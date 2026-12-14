@@ -659,7 +659,9 @@ def _sanitize_bank_secret_text(text: str, api_token: str = "") -> str:
 def _extract_valid_secret(raw_val) -> str:
     if not isinstance(raw_val, str):
         return ""
-    cleaned = raw_val.strip()
+    from services.partner_http import clean_secret_value
+
+    cleaned = clean_secret_value(raw_val)
     if not cleaned or _is_masked_secret(cleaned):
         return ""
     return cleaned
@@ -741,12 +743,8 @@ def get_bank_api_key_status(cfg=None) -> dict:
 def create_zalopay_qr(amount, order_code, cfg=None):
     from services.partner_http import build_partner_headers, clean_secret_value, safe_parse_json_response
 
-    env_zp_token = _extract_valid_secret(os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN", ""))
-    if cfg is None and env_zp_token:
-        api_token = clean_secret_value(env_zp_token)
-    else:
-        api_token, _source = resolve_bank_api_key(cfg)
-        api_token = clean_secret_value(api_token)
+    api_token, _source = resolve_bank_api_key(cfg)
+    api_token = clean_secret_value(api_token)
     if not api_token:
         raise RuntimeError("Bank API key is not configured.")
 
@@ -2118,13 +2116,139 @@ def _all_page_ids_already_known(items: list) -> bool:
         db.close()
 
 
-def _format_bank_http_error(status_code: int | None, err_req: str) -> str:
+def _format_bank_http_error(status_code: int | None, err_req: str, source: str = "") -> str:
     base = str(err_req or "").strip()
+    src_hint = f" (nguồn: {source})" if source else ""
     if status_code == 401:
-        return f"API Ngân hàng từ chối xác thực (HTTP 401 — Token/API Key hết hạn hoặc sai). {base}".strip()
+        return (
+            f"401: token sai/hết hạn{src_hint} — cập nhật tại Admin /admin/settings "
+            f"(ô API Key Thuê Bank) hoặc Vercel Env BANK_API_KEY / THUEBANK_API_KEY / "
+            f"THUEAPIBANK_ZALOPAY_TOKEN / THUEAPIBANK_TOKEN. {base}"
+        ).strip()
     if status_code == 403:
-        return f"API Ngân hàng bị từ chối/chặn WAF (HTTP 403). {base}".strip()
+        return f"API Ngân hàng bị từ chối/chặn WAF (HTTP 403){src_hint}. {base}".strip()
     return base or f"API Ngân hàng trả lỗi HTTP {status_code or 'N/A'}"
+
+
+def test_bank_connection_readonly(cfg=None) -> dict:
+    """Kiểm tra kết nối Bank API chỉ đọc (1 trang lịch sử, không retry 401, không ghi/khớp đơn, không lộ token)."""
+    resolved_cfg = cfg
+    if resolved_cfg is None:
+        try:
+            resolved_cfg = config_manager.load_config() or {}
+        except Exception:
+            resolved_cfg = {}
+
+    from services.partner_http import clean_secret_value, safe_partner_request
+
+    api_token, api_source = resolve_bank_api_key(resolved_cfg)
+    api_token = clean_secret_value(api_token)
+    masked_token = mask_bank_api_key(api_token)
+    if not api_token:
+        err_msg = (
+            "Chưa cấu hình API Key Thuê Bank — dán vào Admin /admin/settings "
+            "(ô API Key Thuê Bank) hoặc Vercel Env BANK_API_KEY / THUEBANK_API_KEY / "
+            "THUEAPIBANK_ZALOPAY_TOKEN / THUEAPIBANK_TOKEN."
+        )
+        return {
+            "ok": False,
+            "success": False,
+            "status": "unconfigured",
+            "http_code": None,
+            "source": "",
+            "masked_key": "",
+            "fetched_count": 0,
+            "error": err_msg,
+            "msg": err_msg,
+        }
+
+    to_dt = now_gmt7()
+    from_dt = to_dt - timedelta(days=3)
+    req_url, req_params, req_headers = _resolve_bank_sync_request(
+        resolved_cfg,
+        api_token,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        page=1,
+        limit=10,
+    )
+    req_kwargs = {"timeout": (3.0, 5.0)}
+    if req_params is not None:
+        req_kwargs["params"] = req_params
+    if req_headers:
+        req_kwargs["headers"] = req_headers
+
+    ok_j, r, data, err_req = safe_partner_request(
+        "GET",
+        req_url,
+        partner_name="Ngân hàng",
+        read_only=True,
+        max_retries=0,
+        mask_replacements={api_token: masked_token},
+        requests_mod=requests,
+        http_fn=pooled_get,
+        **req_kwargs,
+    )
+    status_code = getattr(r, "status_code", None) if r is not None else None
+    if not ok_j or r is None or status_code != 200 or data is None:
+        safe_err = _sanitize_bank_secret_text(
+            _format_bank_http_error(status_code, err_req, source=api_source),
+            api_token,
+        )
+        return {
+            "ok": False,
+            "success": False,
+            "status": "error",
+            "http_code": status_code,
+            "source": api_source,
+            "masked_key": masked_token,
+            "fetched_count": 0,
+            "error": safe_err,
+            "msg": safe_err,
+        }
+
+    payload_err = _detect_bank_api_payload_error(data)
+    if payload_err:
+        safe_err = _sanitize_bank_secret_text(payload_err, api_token)
+        return {
+            "ok": False,
+            "success": False,
+            "status": "error",
+            "http_code": status_code,
+            "source": api_source,
+            "masked_key": masked_token,
+            "fetched_count": 0,
+            "error": safe_err,
+            "msg": safe_err,
+        }
+
+    items, meta = _extract_bank_api_items_and_meta(data)
+    if not meta.get("recognized_envelope"):
+        safe_err = "API Ngân hàng trả về JSON thiếu danh sách giao dịch (data/transactions/records)."
+        return {
+            "ok": False,
+            "success": False,
+            "status": "error",
+            "http_code": status_code,
+            "source": api_source,
+            "masked_key": masked_token,
+            "fetched_count": 0,
+            "error": safe_err,
+            "msg": safe_err,
+        }
+
+    ok_msg = f"Kết nối thành công (HTTP {status_code}) • Nguồn: {api_source} ({masked_token}) • Trả về {len(items)} GD."
+    return {
+        "ok": True,
+        "success": True,
+        "status": "success",
+        "http_code": status_code,
+        "source": api_source,
+        "masked_key": masked_token,
+        "fetched_count": len(items),
+        "error": "",
+        "msg": ok_msg,
+    }
 
 
 def fetch_and_sync_zalopay_bank(
@@ -2310,11 +2434,16 @@ def fetch_and_sync_zalopay_bank(
                     }
 
                 if not ok_j or r is None or status_code != 200 or data is None:
-                    safe_err = _sanitize_bank_secret_text(_format_bank_http_error(status_code, err_req), api_token)
+                    safe_err = _sanitize_bank_secret_text(
+                        _format_bank_http_error(status_code, err_req, source=api_source),
+                        api_token,
+                    )
                     _last_bank_scan_meta.update({
                         "status": "error",
                         "error": safe_err,
                         "http_code": status_code,
+                        "source": api_source,
+                        "masked_key": masked_token,
                         "last_attempt_at": attempt_dt_iso,
                     })
                     return {
@@ -2322,6 +2451,8 @@ def fetch_and_sync_zalopay_bank(
                         "success": False,
                         "status": "error",
                         "http_code": status_code,
+                        "source": api_source,
+                        "masked_key": masked_token,
                         "error": safe_err,
                         "msg": safe_err,
                         "fetched_count": len(collected),

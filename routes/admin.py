@@ -2636,6 +2636,16 @@ def admin_get_all_bank_transactions():
         db.close()
 
 
+@admin_bp.route("/api/admin/bank/test-connection", methods=["POST"])
+@admin_required
+def admin_test_bank_connection():
+    """Kiểm tra kết nối Bank API chỉ đọc (1 trang lịch sử, trả HTTP status code & lỗi, không lộ token)."""
+    import services.bank as bank_svc
+
+    res = bank_svc.test_bank_connection_readonly()
+    return jsonify(_json_safe(res))
+
+
 def manual_match_transaction_core(
     trans_id: str,
     order_id: str,

@@ -1452,8 +1452,8 @@ def safe_partner_request(
                 last_err = f"Máy chủ {partner_name} tạm quá tải (HTTP {status_code})"
             else:
                 last_err = parse_err or f"Máy chủ {partner_name} trả lỗi HTTP {status_code or 'N/A'}"
-                # If non-empty JSON wasn't parsed because HTTP 401/403/400 HTML or 5xx:
-                if not read_only:
+                # Never retry static-key auth rejections (401) or non-idempotent requests
+                if not read_only or status_code == 401:
                     return False, resp, parsed, last_err
         except requests.exceptions.Timeout as exc:
             safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)

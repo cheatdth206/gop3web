@@ -193,6 +193,50 @@
     }
   }
 
+  async function testBankConnection() {
+    const btn = document.getElementById("btnTestBankConnection");
+    const box = document.getElementById("bankTestConnResult");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
+    if (box) {
+      box.style.display = "block";
+      box.style.padding = "10px 12px";
+      box.style.borderRadius = "8px";
+      box.style.border = "1px solid var(--admin-card-border)";
+      box.style.background = "var(--admin-surface-soft)";
+      box.style.color = "var(--admin-text-secondary)";
+      box.textContent = "Đang kiểm tra kết nối chỉ đọc tới Bank API...";
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/bank/test-connection", { method: "POST" });
+      if (box) {
+        box.style.background = "var(--status-completed-bg)";
+        box.style.borderColor = "var(--status-completed-border)";
+        box.style.color = "var(--status-completed)";
+        box.innerHTML = `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${C.escapeHtml(data.msg || "Kết nối Bank API thành công!")}`;
+      }
+      C.showToast(data.msg || "Kết nối Bank API thành công!", "success");
+    } catch (err) {
+      if (err && err.isAuthRedirect) return;
+      const errMsg = (err && err.message) || "Kiểm tra kết nối Bank API thất bại.";
+      if (box) {
+        box.style.background = "var(--status-failed-bg, #fef2f2)";
+        box.style.borderColor = "var(--status-failed-border, #fecaca)";
+        box.style.color = "var(--status-failed, #991b1b)";
+        box.innerHTML = `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${C.escapeHtml(errMsg)}`;
+      }
+      C.showToast(errMsg, "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   // ---------- 2. Services Toggle ----------
   function applyServicesToggleData(data) {
     runWithReloadGuard(() => {
@@ -1628,6 +1672,7 @@
       e.preventDefault();
       savePaymentConfig();
     });
+    document.getElementById("btnTestBankConnection")?.addEventListener("click", testBankConnection);
 
     document.getElementById("btnSaveServicesToggle")?.addEventListener("click", saveServicesToggle);
     ["toggleServiceChungSuc", "toggleServiceHotlike", "toggleServiceLocket", "toggleServiceMxh", "toggleServicePremium", "toggleServiceTop"].forEach((id) => {

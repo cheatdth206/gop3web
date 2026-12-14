@@ -546,3 +546,122 @@ def test_dashboard_ui_contains_error_banner_and_bank_log_pagination():
     assert "Quét lỗi — chưa đồng bộ" in js_src
     assert "force=1" in js_src
     assert "parseTimestampMs(data.last_bank_scan_at) || parseTimestampMs(data.server_time)" not in js_src
+
+
+
+_ORIG_RESOLVE_BANK_KEY = bank_svc.resolve_bank_api_key
+
+
+def test_bank_token_whitespace_priority_and_apisix_401_no_retry(isolated_bank_env, monkeypatch):
+    client = isolated_bank_env["client"]
+    headers = isolated_bank_env["headers"]
+    monkeypatch.setattr(bank_svc, "resolve_bank_api_key", _ORIG_RESOLVE_BANK_KEY)
+
+    # 1. Env vs DB Settings priority: DB Settings MUST win consistently for BOTH sync & create_zalopay_qr
+    monkeypatch.setenv("BANK_API_KEY", "env_bank_key_1111")
+    monkeypatch.setenv("THUEBANK_API_KEY", "env_thuebank_2222")
+    monkeypatch.setenv("THUEAPIBANK_ZALOPAY_TOKEN", "env_zalopay_3333")
+    monkeypatch.setenv("THUEAPIBANK_TOKEN", "env_legacy_4444")
+
+    dirty_db_cfg = {
+        "payment": {
+            "bank_api_key": "  \n\t\u200bdb_settings_tok_9876\r\n  ",
+            "thueapibank": {"enabled": True, "token": "  \n\t\u200bdb_settings_tok_9876\r\n  "},
+        }
+    }
+    monkeypatch.setattr(cfg_mgr.config_manager, "load_config", lambda *a, **kw: dirty_db_cfg)
+
+    resolved_key, resolved_src = bank_svc.resolve_bank_api_key()
+    assert resolved_key == "db_settings_tok_9876"
+    assert resolved_src == "settings"
+
+    seen_get_urls = []
+    seen_post_tokens = []
+
+    def _ok_bank_get(url, **kw):
+        seen_get_urls.append(url)
+        return DummyResponse(200, {"status": "success", "transactions": []})
+
+    def _ok_qr_post(url, **kw):
+        seen_post_tokens.append((kw.get("data") or {}).get("token"))
+        return DummyResponse(200, {"status": "success", "qr_code": "data:image/png;base64,QUJD"})
+
+    monkeypatch.setattr(bank_svc, "pooled_get", _ok_bank_get)
+    monkeypatch.setattr(bank_svc, "pooled_post", _ok_qr_post)
+    monkeypatch.setattr(requests, "get", _ok_bank_get)
+    monkeypatch.setattr(requests, "post", _ok_qr_post)
+
+    # Token with whitespace/newlines/zero-width chars is stripped cleanly before sending
+    sync_ok = bank_svc.fetch_and_sync_zalopay_bank(force=True)
+    assert sync_ok["ok"] is True
+    assert seen_get_urls[0] == "https://thueapibank.vn/historyapizalopay/db_settings_tok_9876"
+
+    qr_ok = bank_svc.create_zalopay_qr(50000, "ZPCHK01")
+    assert qr_ok["qr_url"] == "data:image/png;base64,QUJD"
+    assert seen_post_tokens == ["db_settings_tok_9876"]
+
+    # When DB settings token is empty, fallback strictly to Env priority (BANK_API_KEY > THUEAPIBANK_ZALOPAY_TOKEN)
+    monkeypatch.setattr(cfg_mgr.config_manager, "load_config", lambda *a, **kw: {"payment": {"thueapibank": {"enabled": True, "token": ""}}})
+    seen_get_urls.clear()
+    seen_post_tokens.clear()
+    bank_svc.fetch_and_sync_zalopay_bank(force=True)
+    bank_svc.create_zalopay_qr(50000, "ZPCHK02")
+    assert seen_get_urls[0] == "https://thueapibank.vn/historyapizalopay/env_bank_key_1111"
+    assert seen_post_tokens == ["env_bank_key_1111"]
+
+    # 2. Static API key 401 APISIX HTML -> ZERO retry (exact 1 HTTP call), clear error naming env/Admin field, zero secret leak
+    apisix_calls = []
+
+    def _apisix_401(url, **kw):
+        apisix_calls.append(url)
+        return DummyResponse(
+            401,
+            text="<html><head><title>401 Authorization Required</title></head><body><h1>401 Authorization Required</h1><p>Powered by APISIX</p></body></html>",
+            headers={"Content-Type": "text/html"},
+        )
+
+    monkeypatch.setattr(bank_svc, "pooled_get", _apisix_401)
+    monkeypatch.setattr(requests, "get", _apisix_401)
+
+    res_401 = bank_svc.fetch_and_sync_zalopay_bank(force=True)
+    assert len(apisix_calls) == 1, "Static API key 401 must NOT retry!"
+    assert res_401["ok"] is False
+    assert res_401["http_code"] == 401
+    assert res_401["source"] == "env:BANK_API_KEY"
+    assert "401: token sai/hết hạn" in res_401["error"]
+    assert "/admin/settings" in res_401["error"]
+    assert "BANK_API_KEY" in res_401["error"]
+    assert "env_bank_key_1111" not in res_401["error"]
+
+    # 3. Admin read-only Test Connection endpoint returns status code, source, masked_key, zero token leak
+    apisix_calls.clear()
+    r_test_401 = client.post("/api/admin/bank/test-connection", headers=headers)
+    assert r_test_401.status_code == 200
+    d_401 = r_test_401.get_json()
+    assert len(apisix_calls) == 1
+    assert d_401["ok"] is False
+    assert d_401["http_code"] == 401
+    assert d_401["source"] == "env:BANK_API_KEY"
+    assert d_401["masked_key"] == "••••••••1111"
+    assert "env_bank_key_1111" not in json.dumps(d_401)
+
+    # Test Connection returns 200 success when token is valid
+    monkeypatch.setattr(bank_svc, "pooled_get", _ok_bank_get)
+    monkeypatch.setattr(requests, "get", _ok_bank_get)
+    r_test_ok = client.post("/api/admin/bank/test-connection", headers=headers)
+    assert r_test_ok.status_code == 200
+    d_ok = r_test_ok.get_json()
+    assert d_ok["ok"] is True
+    assert d_ok["http_code"] == 200
+    assert d_ok["source"] == "env:BANK_API_KEY"
+    assert d_ok["masked_key"] == "••••••••1111"
+    assert "env_bank_key_1111" not in json.dumps(d_ok)
+
+
+def test_settings_ui_has_readonly_bank_test_button():
+    settings_html = (ROOT_DIR / "templates/admin/settings.html").read_text(encoding="utf-8")
+    settings_js = (ROOT_DIR / "static/js/admin/settings.js").read_text(encoding="utf-8")
+    assert "btnTestBankConnection" in settings_html
+    assert "bankTestConnResult" in settings_html
+    assert "/api/admin/bank/test-connection" in settings_js
+    assert "testBankConnection" in settings_js

@@ -122,11 +122,15 @@
         </div>
       </div>
 
-      <div class="form-actions">
+      <div class="form-actions" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
         <button type="submit" id="btnSavePaymentConfig" class="btn-admin-primary">
           <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Ngân Hàng
         </button>
+        <button type="button" id="btnTestBankConnection" class="btn-admin-action">
+          <i class="fa-solid fa-plug-circle-check"></i> Test Kết Nối Bank (Chỉ Đọc)
+        </button>
       </div>
+      <div id="bankTestConnResult" style="margin-top: 10px; font-size: 0.84rem; display: none;" aria-live="polite"></div>
     </form>
   </div>
 

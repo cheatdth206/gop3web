@@ -979,7 +979,10 @@
     });
 
     const q = (document.getElementById("unmatchedSearchInput")?.value || "").trim().toLowerCase();
-    const filtered = gUnmatchedItems.filter((item) => {
+    const sourceList = gUnmatchedFilter === "BANK_LOG" && Array.isArray(window.__dthBankLogItems)
+      ? window.__dthBankLogItems
+      : gUnmatchedItems;
+    const filtered = sourceList.filter((item) => {
       const grp = getUnmatchedStatusGroup(item);
       if (gUnmatchedFilter === "UNMATCHED" && grp !== "UNMATCHED") return false;
       if (gUnmatchedFilter === "MATCHED" && grp !== "MATCHED") return false;
@@ -994,6 +997,8 @@
         item.amount,
         item.amount_formatted,
         item.description,
+        item.mismatch_reason,
+        item.reason_code,
         item.matched_order_id,
         candText,
       ]
@@ -1121,6 +1126,15 @@
       const data = await C.adminFetch(`/api/admin/unmatched-transactions${qs}`, {
         timeoutMs: liveScan ? 18000 : 12000,
       });
+      if (gUnmatchedFilter === "BANK_LOG" || liveScan) {
+        try {
+          const logData = await C.adminFetch("/api/admin/bank-transactions?limit=120", { timeoutMs: 12000 });
+          if (logData && Array.isArray(logData.transactions)) {
+            window.__dthBankLogItems = logData.transactions;
+            setText("unmatchedCountBankLog", String(logData.total_count ?? logData.transactions.length));
+          }
+        } catch (_) {}
+      }
       const nextItems = Array.isArray(data.transactions) ? data.transactions : [];
 
       if (
@@ -1816,6 +1830,17 @@
           el.classList.toggle("active", isAct);
           el.setAttribute("aria-selected", isAct ? "true" : "false");
         });
+        if (gUnmatchedFilter === "BANK_LOG" && !Array.isArray(window.__dthBankLogItems)) {
+          C.adminFetch("/api/admin/bank-transactions?limit=120", { timeoutMs: 12000 })
+            .then((logData) => {
+              if (logData && Array.isArray(logData.transactions)) {
+                window.__dthBankLogItems = logData.transactions;
+                setText("unmatchedCountBankLog", String(logData.total_count ?? logData.transactions.length));
+                renderUnmatchedRows();
+              }
+            })
+            .catch(() => {});
+        }
         renderUnmatchedRows();
       });
     }

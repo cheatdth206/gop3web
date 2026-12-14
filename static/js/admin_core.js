@@ -603,7 +603,7 @@
     const canIssueVoucher = new Set(["FAILED", "MANUAL_REVIEW", "PAID"]).has(st);
     const canCancel = !new Set(["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"]).has(st);
     const canMarkRefunded = st !== "REFUNDED";
-    const combinedLog = String(extraLog || order.partner_log || order.error_log || order.error_msg || order.cancel_reason || "").trim();
+    const combinedLog = String(extraLog || order.partner_push_error || order.partner_log || order.error_log || order.error_msg || order.cancel_reason || "").trim();
     const diagHtml = diagnosePartnerErrorHtml(combinedLog);
     const refundAmt = Math.max(
       Math.round(Number(order.item_amount || 0)),

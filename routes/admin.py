@@ -2468,6 +2468,91 @@ def get_unmatched_transactions():
         db.close()
 
 
+@admin_bp.route("/api/admin/bank-transactions", methods=["GET"])
+@admin_required
+def admin_get_all_bank_transactions():
+    """Trả lịch sử toàn bộ giao dịch tiền vào (cả tự khớp ProcessedTransaction lẫn chưa khớp/thiếu tiền + lý do)."""
+    import services.bank as bank_svc
+
+    limit_n = max(10, min(200, int(request.args.get("limit") or 120)))
+    db = models.SessionLocal()
+    try:
+        unmatched_rows = (
+            db.query(models.UnmatchedTransaction)
+            .order_by(
+                models.UnmatchedTransaction.trans_time.desc(),
+                models.UnmatchedTransaction.id.desc(),
+            )
+            .limit(limit_n)
+            .all()
+        )
+        processed_rows = (
+            db.query(models.ProcessedTransaction)
+            .order_by(models.ProcessedTransaction.processed_at.desc())
+            .limit(limit_n)
+            .all()
+        )
+
+        by_tid = {}
+        for row in unmatched_rows:
+            d = _json_safe(row.to_dict())
+            st_up = str(row.status or "PENDING").strip().upper() or "PENDING"
+            d["status_group"] = (
+                "MATCHED"
+                if st_up == "MATCHED"
+                else ("IGNORED" if st_up == "IGNORED" else "UNMATCHED")
+            )
+            dt_vn = _to_vn_dt_safe(row.trans_time)
+            d["trans_time_iso"] = dt_vn.isoformat() if dt_vn else d.get("trans_time_iso")
+            d["_sort_ts"] = dt_vn.timestamp() if dt_vn else 0.0
+            d["source_table"] = "unmatched_transactions"
+            by_tid[str(row.trans_id)] = d
+
+        for pt in processed_rows:
+            tid = str(pt.transaction_id or "").strip()
+            if not tid or tid in by_tid:
+                continue
+            dt_vn = _to_vn_dt_safe(pt.processed_at)
+            moid = str(pt.matched_order_id or "").strip()
+            by_tid[tid] = _json_safe({
+                "id": None,
+                "trans_id": tid,
+                "amount": int(pt.amount or 0),
+                "amount_formatted": f"{int(pt.amount or 0):,}đ",
+                "description": pt.description or "",
+                "bank_name": pt.bank_name or "",
+                "trans_time": format_datetime_vn(dt_vn) if dt_vn else "",
+                "trans_time_iso": dt_vn.isoformat() if dt_vn else None,
+                "status": "AUTO_MATCHED",
+                "status_group": "MATCHED",
+                "matched_order_id": moid or None,
+                "reason_code": "AUTO_MATCHED",
+                "mismatch_reason": f"Đã tự động khớp đơn #{moid}" if moid else "Đã xử lý tự động",
+                "candidate_orders": [],
+                "source_table": "processed_transactions",
+                "_sort_ts": dt_vn.timestamp() if dt_vn else 0.0,
+            })
+
+        merged = sorted(by_tid.values(), key=lambda x: float(x.get("_sort_ts") or 0.0), reverse=True)[:limit_n]
+        for entry in merged:
+            entry.pop("_sort_ts", None)
+
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "transactions": merged,
+            "total_count": len(merged),
+            "server_time": now_gmt7().isoformat(),
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res
+    except Exception as exc:
+        _safe_rollback(db)
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
 def manual_match_transaction_core(
     trans_id: str,
     order_id: str,
@@ -3338,43 +3423,29 @@ def approve_admin_order_in_db(order_id):
         partner_warning = None
 
         try:
-            if stype in ("chungsuc", "hotlike"):
-                if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
-                    try:
-                        from services.partners import autonhanh_process_order
-                        ok_p, res_p = autonhanh_process_order(order_dict, force=True)
-                        if not ok_p:
-                            partner_warning = str(res_p or "Đối tác AutoNhanh báo lỗi, đơn vẫn được lưu trạng thái PAID.")
-                    finally:
-                        db.expire_all()
-                        post_o = db.get(models.Order, oid)
-                        if post_o and str(post_o.status or "").upper() == "DISPATCHING":
-                            post_o.status = "PAID"
-                            post_o.partner_status = post_o.partner_status if post_o.partner_status not in ("DISPATCHING", None, "") else "APPROVED"
-                            post_o.updated_at = now_gmt7()
-                            db.commit()
-                else:
-                    partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
+            if stype in ("chungsuc", "hotlike", "mxh"):
+                from services.fulfillment import fulfill_single_order
+                f_res = fulfill_single_order(
+                    oid,
+                    force=True,
+                    resolve_uid_remote=True,
+                    notify_fail=True,
+                    partner_timeout=5.5,
+                )
+                if not f_res.get("ok"):
+                    partner_warning = str(
+                        f_res.get("error") or "Đối tác báo lỗi, đơn vẫn được giữ trạng thái PAID để đẩy lại."
+                    )
+                    db.expire_all()
+                    post_o = db.get(models.Order, oid)
+                    if post_o is not None and str(post_o.status or "").upper() in ("PAID", "DISPATCHING", "FAILED"):
+                        post_o.status = "PAID"
+                        post_o.partner_status = "APPROVED"
+                        post_o.updated_at = now_gmt7()
+                        db.commit()
             elif stype == "locket":
                 from services.fulfillment import complete_locket_order_in_db
                 complete_locket_order_in_db(db, order, now_dt=now_dt, notify_customer=False)
-            elif stype == "mxh":
-                if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
-                    try:
-                        from services.partners import tangtim_process_order
-                        ok_p, res_p = tangtim_process_order(order_dict)
-                        if not ok_p:
-                            partner_warning = str(res_p or "Đối tác MXH báo lỗi, đơn vẫn được lưu trạng thái PAID.")
-                    finally:
-                        db.expire_all()
-                        post_o = db.get(models.Order, oid)
-                        if post_o and str(post_o.status or "").upper() == "DISPATCHING":
-                            post_o.status = "PAID"
-                            post_o.partner_status = post_o.partner_status if post_o.partner_status not in ("DISPATCHING", None, "") else "APPROVED"
-                            post_o.updated_at = now_gmt7()
-                            db.commit()
-                else:
-                    partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
         except Exception as partner_exc:
             db.rollback()
             partner_warning = f"Lỗi đẩy đối tác ({partner_exc}); đơn vẫn đã lưu trạng thái PAID/APPROVED."

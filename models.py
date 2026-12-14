@@ -3830,7 +3830,8 @@ def init_db(force: bool = False):
                     pass
 
         if should_run_seed:
-            db = SessionLocal()
+            factory = getattr(SessionLocal, "session_factory", None)
+            db = factory() if callable(factory) else SessionLocal()
             try:
                 defaults = [
                     ("chungsuc", True, "OPERATIONAL", "Sự kiện Chung Sức hoạt động 24/7"),
@@ -3991,7 +3992,8 @@ def try_acquire_global_bank_scan_slot(
         if not force and _last_global_bank_scan_mono > 0.0 and (now_mono - _last_global_bank_scan_mono) < cd:
             return False
 
-        db = SessionLocal()
+        factory = getattr(SessionLocal, "session_factory", None)
+        db = factory() if callable(factory) else SessionLocal()
         try:
             row = db.get(AppConfig, _GLOBAL_BANK_SCAN_KEY)
             last_unix = 0.0
@@ -4019,9 +4021,8 @@ def try_acquire_global_bank_scan_slot(
                 db.rollback()
             except Exception:
                 pass
-            if not force and _last_global_bank_scan_mono > 0.0 and (now_mono - _last_global_bank_scan_mono) < cd:
+            if not force:
                 return False
-            _last_global_bank_scan_mono = now_mono
             return True
         finally:
             db.close()
@@ -4033,7 +4034,8 @@ def reset_global_bank_scan_cooldown(clear_db: bool = False):
     with _global_bank_scan_lock:
         _last_global_bank_scan_mono = 0.0
         if clear_db:
-            db = SessionLocal()
+            factory = getattr(SessionLocal, "session_factory", None)
+            db = factory() if callable(factory) else SessionLocal()
             try:
                 row = db.get(AppConfig, _GLOBAL_BANK_SCAN_KEY)
                 if row is not None:

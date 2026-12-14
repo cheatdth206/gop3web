@@ -806,6 +806,35 @@ def pay_for_me_status(token):
                 {"ok": False, "success": False, "msg": "Đơn hàng tương ứng không còn tồn tại."},
                 404,
             )
+        # Backup throttled bank scan when payer keeps Pay-For-Me QR page open
+        res_st = str(resolved.get("status") or "").strip().upper()
+        if res_st in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"):
+            order_code_snap = link.order_code
+            is_cart_snap = bool(link.is_cart)
+            try:
+                if models.try_acquire_global_bank_scan_slot(cooldown_seconds=12, force=False):
+                    db.close()
+                    models.SessionLocal.remove()
+                    try:
+                        from services.bank import fetch_and_sync_zalopay_bank
+                        fetch_and_sync_zalopay_bank(force=False)
+                    except Exception:
+                        pass
+                    finally:
+                        models.SessionLocal.remove()
+                        db = models.SessionLocal()
+                    link = db.query(models.PayForMeLink).filter(models.PayForMeLink.token == clean_tok).first()
+                    if link is None:
+                        return _no_store_response(
+                            {"ok": False, "success": False, "msg": "Không tìm thấy liên kết nhờ thanh toán hộ."},
+                            404,
+                        )
+                    resolved = _resolve_order_or_cart(db, order_code_snap, is_cart_hint=is_cart_snap) or resolved
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
         payload = _build_public_pay_payload(link, resolved)
         return _no_store_response(payload, 200)
     except Exception:

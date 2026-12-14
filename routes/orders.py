@@ -351,6 +351,35 @@ def build_privacy_consent_error_payload() -> dict:
     }
 
 
+_polling_ip_lock = threading.Lock()
+_polling_ip_tracker: dict[str, list[float]] = {}
+_POLLING_MAX_PER_MIN = 45
+
+
+def reset_payment_polling_rate_limit():
+    with _polling_ip_lock:
+        _polling_ip_tracker.clear()
+
+
+def check_payment_polling_rate_limit(client_ip: str) -> bool:
+    """Rate limit QR/payment status polling per IP (max 45 req/min) to protect upstream bank API."""
+    key = str(client_ip or "127.0.0.1").strip() or "127.0.0.1"
+    now_ts = time.monotonic()
+    cutoff = now_ts - 60.0
+    with _polling_ip_lock:
+        if len(_polling_ip_tracker) > 2048:
+            stale = [k for k, v in _polling_ip_tracker.items() if not v or v[-1] <= cutoff]
+            for k in stale:
+                _polling_ip_tracker.pop(k, None)
+        hist = [t for t in _polling_ip_tracker.get(key, []) if t > cutoff]
+        if len(hist) >= _POLLING_MAX_PER_MIN:
+            _polling_ip_tracker[key] = hist
+            return False
+        hist.append(now_ts)
+        _polling_ip_tracker[key] = hist
+        return True
+
+
 def check_order_rate_limit(client_ip):
     """Giới hạn tối đa 5 đơn/phút/IP (thread-safe, bounded memory)."""
     now_ts = time.time()
@@ -1832,6 +1861,7 @@ def _is_gift_pending_order_obj(order_obj, db=None) -> bool:
 @orders_bp.route("/api/payment/check/<order_id>", methods=["GET"])
 @orders_bp.route("/api/payment/check", methods=["GET"])
 def check_order_status(order_id=None):
+    req_deadline = time.monotonic() + 12.5
     if not order_id:
         order_id = request.args.get("order_id") or request.args.get("orderId") or ""
     oid = str(order_id).strip().upper()
@@ -1841,6 +1871,13 @@ def check_order_status(order_id=None):
         return get_cart_batch_status(oid)
 
     client_ip = get_client_ip()
+    if not check_payment_polling_rate_limit(client_ip):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "code": "RATE_LIMITED",
+            "msg": "Bạn kiểm tra trạng thái quá nhanh. Vui lòng đợi ít giây!",
+        }), 429
     db = models.SessionLocal()
     try:
         order = db.get(models.Order, oid)
@@ -1860,32 +1897,65 @@ def check_order_status(order_id=None):
                 and not _is_gift_pending_order_obj(order, db)
                 and not order.partner_order_id
                 and partner_st_now not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
+                and (req_deadline - time.monotonic()) >= 1.5
             ):
                 if svc_kind in ("chungsuc", "hotlike"):
                     if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
                         order = db.get(models.Order, oid)
                         if order:
                             order_data = order.to_dict()
+                            timed_out_ck = False
+                            ok_ck = False
+                            err_ck = None
                             try:
                                 from services.partners import autonhanh_process_order
-                                autonhanh_process_order(order_data)
+                                from services.fulfillment import _call_partner_bounded
+                                timed_out_ck, ok_ck, err_ck = _call_partner_bounded(
+                                    autonhanh_process_order,
+                                    order_data,
+                                    force=False,
+                                    accept_force=False,
+                                    timeout_sec=min(5.5, max(0.5, (req_deadline - time.monotonic()) - 0.5)),
+                                )
                             except Exception as ex_auto:
-                                print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+                                err_ck = str(ex_auto)
                             db.expire_all()
                             order = db.get(models.Order, oid)
                             if order and str(order.status or "").upper() == "DISPATCHING":
                                 order.status = "PAID"
+                                if not (ok_ck or order.partner_order_id or str(order.partner_status or "").upper() in ("PROCESSING", "RUNNING", "QUEUED", "SUCCESS", "COMPLETED")):
+                                    err_txt = str(err_ck or "Đối tác AutoNhanh báo lỗi.")[:500]
+                                    order.partner_status = "DISPATCHING" if timed_out_ck else "FAILED"
+                                    order.cancel_reason = err_txt
+                                    order.set_extra("error_msg", None if timed_out_ck else err_txt)
+                                    order.set_extra("partner_push_error", err_txt)
+                                    if timed_out_ck or "timeout" in err_txt.lower() or "timed out" in err_txt.lower():
+                                        order.set_extra("needs_sync_verify", True)
+                                    try:
+                                        from services.fulfillment import _send_fulfillment_failure_alert
+                                        _send_fulfillment_failure_alert(order, err_txt)
+                                    except Exception:
+                                        pass
                                 order.updated_at = now_gmt7()
                                 db.commit()
                 elif svc_kind == "mxh" or (svc_kind == "locket" and (order.username or order.uid)):
                     try:
                         from services.fulfillment import fulfill_single_order
-                        fulfill_single_order(
-                            oid,
-                            force=False,
-                            resolve_uid_remote=(svc_kind != "locket"),
-                            notify_fail=True,
-                        )
+                        try:
+                            fulfill_single_order(
+                                oid,
+                                force=False,
+                                resolve_uid_remote=(svc_kind != "locket"),
+                                notify_fail=True,
+                                overall_deadline_ts=req_deadline,
+                            )
+                        except TypeError:
+                            fulfill_single_order(
+                                oid,
+                                force=False,
+                                resolve_uid_remote=(svc_kind != "locket"),
+                                notify_fail=True,
+                            )
                         db.expire_all()
                         order = db.get(models.Order, oid)
                     except Exception as ex_ful:
@@ -1928,7 +1998,10 @@ def check_order_status(order_id=None):
                         db.close()
                         models.SessionLocal.remove()
                         try:
-                            fetch_and_sync_zalopay_bank(force=False)
+                            try:
+                                fetch_and_sync_zalopay_bank(force=False, deadline_ts=req_deadline)
+                            except TypeError:
+                                fetch_and_sync_zalopay_bank(force=False)
                         except Exception as ex_sync:
                             print(f"[check_order_status sync error] {ex_sync}")
                         finally:
@@ -1962,37 +2035,72 @@ def check_order_status(order_id=None):
                 order = db.get(models.Order, oid) or order
         partner_status = str(order.partner_status or "").upper()
         svc_kind_post = classify_order_service_type(order, oid)
-        if is_paid and not _is_gift_pending_order_obj(order, db) and not order.partner_order_id and partner_status not in (
-            "PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"
+        if (
+            is_paid
+            and not _is_gift_pending_order_obj(order, db)
+            and not order.partner_order_id
+            and partner_status not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY")
+            and (req_deadline - time.monotonic()) >= 1.5
         ):
             if svc_kind_post in ("chungsuc", "hotlike"):
-                # Atomic claim before handing off to partner submitter (prevents double-push)
                 if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
                     order = db.get(models.Order, oid)
                     if order:
                         order_data = order.to_dict()
+                        timed_out_p = False
+                        ok_p = False
+                        err_p = None
                         try:
                             from services.partners import autonhanh_process_order
-                            autonhanh_process_order(order_data)
+                            from services.fulfillment import _call_partner_bounded
+                            timed_out_p, ok_p, err_p = _call_partner_bounded(
+                                autonhanh_process_order,
+                                order_data,
+                                force=False,
+                                accept_force=False,
+                                timeout_sec=min(5.5, max(0.5, (req_deadline - time.monotonic()) - 0.5)),
+                            )
                         except Exception as ex_auto:
-                            print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+                            err_p = str(ex_auto)
                         db.expire_all()
                         order = db.get(models.Order, oid)
                         if not order:
                             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
                         if str(order.status or "").upper() == "DISPATCHING":
                             order.status = "PAID"
+                            if not (ok_p or order.partner_order_id or str(order.partner_status or "").upper() in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED")):
+                                err_txt = str(err_p or "Đối tác AutoNhanh báo lỗi.")[:500]
+                                order.partner_status = "DISPATCHING" if timed_out_p else "FAILED"
+                                order.cancel_reason = err_txt
+                                order.set_extra("error_msg", None if timed_out_p else err_txt)
+                                order.set_extra("partner_push_error", err_txt)
+                                if timed_out_p or "timeout" in err_txt.lower() or "timed out" in err_txt.lower():
+                                    order.set_extra("needs_sync_verify", True)
+                                try:
+                                    from services.fulfillment import _send_fulfillment_failure_alert
+                                    _send_fulfillment_failure_alert(order, err_txt)
+                                except Exception:
+                                    pass
                             order.updated_at = now_gmt7()
                             db.commit()
             elif svc_kind_post == "mxh" or (svc_kind_post == "locket" and (order.username or order.uid)):
                 try:
                     from services.fulfillment import fulfill_single_order
-                    fulfill_single_order(
-                        oid,
-                        force=False,
-                        resolve_uid_remote=(svc_kind_post != "locket"),
-                        notify_fail=True,
-                    )
+                    try:
+                        fulfill_single_order(
+                            oid,
+                            force=False,
+                            resolve_uid_remote=(svc_kind_post != "locket"),
+                            notify_fail=True,
+                            overall_deadline_ts=req_deadline,
+                        )
+                    except TypeError:
+                        fulfill_single_order(
+                            oid,
+                            force=False,
+                            resolve_uid_remote=(svc_kind_post != "locket"),
+                            notify_fail=True,
+                        )
                     db.expire_all()
                     order = db.get(models.Order, oid)
                     if not order:
@@ -6168,11 +6276,19 @@ def cart_checkout():
 
 @orders_bp.route("/api/cart/status/<batch_code>", methods=["GET"])
 def get_cart_batch_status(batch_code):
+    req_deadline = time.monotonic() + 12.5
     bcode = str(batch_code or "").strip().upper()
     if not bcode:
         return jsonify({"ok": False, "success": False, "msg": "Thiếu mã giỏ hàng."}), 400
 
     client_ip = get_client_ip()
+    if not check_payment_polling_rate_limit(client_ip):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "code": "RATE_LIMITED",
+            "msg": "Bạn kiểm tra trạng thái quá nhanh. Vui lòng đợi ít giây!",
+        }), 429
     db = models.SessionLocal()
     try:
         batch_orders = _query_batch_orders(db, bcode)
@@ -6223,7 +6339,10 @@ def get_cart_batch_status(batch_code):
                         db.close()
                         models.SessionLocal.remove()
                         try:
-                            fetch_and_sync_zalopay_bank(force=False)
+                            try:
+                                fetch_and_sync_zalopay_bank(force=False, deadline_ts=req_deadline)
+                            except TypeError:
+                                fetch_and_sync_zalopay_bank(force=False)
                             bank_scanned = True
                         except Exception as ex_sync:
                             print(f"[get_cart_batch_status sync error] {ex_sync}")
@@ -6263,7 +6382,7 @@ def get_cart_batch_status(batch_code):
         ]
         if paid_or_proc:
             needs_any_rescue = any(order_needs_rescue(o, db=db) for o in paid_or_proc)
-            if needs_any_rescue:
+            if needs_any_rescue and (req_deadline - time.monotonic()) >= 1.5:
                 try:
                     if rescue_stuck_batch_if_needed(db, bcode, resolve_uid_remote=False):
                         batch_orders = _query_batch_orders(db, bcode) or batch_orders

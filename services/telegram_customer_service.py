@@ -578,7 +578,7 @@ def sync_customer_bot_webhook(
         use_get=True,
         http_get=http_get,
         http_post=http_post,
-        timeout=10.0,
+        timeout=5.0,
     )
     if not ok_me:
         return {
@@ -609,7 +609,7 @@ def sync_customer_bot_webhook(
         use_get=False,
         http_get=http_get,
         http_post=http_post,
-        timeout=10.0,
+        timeout=5.0,
     )
     if not ok_set:
         return {
@@ -634,7 +634,7 @@ def sync_customer_bot_webhook(
             use_get=False,
             http_get=http_get,
             http_post=http_post,
-            timeout=8.0,
+            timeout=5.0,
         )
         commands_synced = bool(ok_cmds)
     except Exception as cmd_exc:
@@ -646,7 +646,7 @@ def sync_customer_bot_webhook(
         use_get=True,
         http_get=http_get,
         http_post=http_post,
-        timeout=10.0,
+        timeout=5.0,
     )
     wh_res = body_info.get("result") if ok_info and isinstance(body_info.get("result"), dict) else {}
     actual_url = str(wh_res.get("url") or webhook_url).strip()
@@ -1042,7 +1042,7 @@ def send_customer_photo(
                 data=form_data,
                 files={"photo": ("vietqr.png", img_bytes, "image/png")},
                 requests_mod=requests,
-                timeout=10,
+                timeout=5,
             )
         else:
             payload: dict = {
@@ -1053,7 +1053,7 @@ def send_customer_photo(
             }
             if safe_markup:
                 payload["reply_markup"] = safe_markup
-            resp = pooled_post(url, json=payload, requests_mod=requests, timeout=10)
+            resp = pooled_post(url, json=payload, requests_mod=requests, timeout=5)
 
         if resp.status_code == 200:
             data = resp.json() if resp.content else {}

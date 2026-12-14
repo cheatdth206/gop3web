@@ -9,7 +9,7 @@ import urllib.parse
 import requests
 from requests.adapters import HTTPAdapter
 
-DEFAULT_HTTP_TIMEOUT = (3, 8)
+DEFAULT_HTTP_TIMEOUT = (2.0, 4.0)
 MAX_SAFE_REDIRECTS = 5
 
 _ORIG_GET = requests.get
@@ -40,7 +40,6 @@ _SESSION.headers.update({
     "User-Agent": DEFAULT_USER_AGENT,
 })
 _ORIG_SESSION_REQUEST = _SESSION.request
-_ORIG_SESSION_CLASS_REQUEST = requests.Session.request
 
 _BLOCKED_HOSTNAMES = frozenset({
     "localhost",
@@ -238,7 +237,7 @@ def _normalize_timeout_number(val, fallback):
 
 
 def clamp_timeout(timeout=None):
-    """Preserve caller-supplied positive timeout; ONLY apply DEFAULT_HTTP_TIMEOUT (3, 8) when timeout is None."""
+    """Preserve caller-supplied positive timeout; ONLY apply DEFAULT_HTTP_TIMEOUT (2.0, 4.0) when timeout is None."""
     default_connect, default_read = DEFAULT_HTTP_TIMEOUT
     if timeout is None:
         return DEFAULT_HTTP_TIMEOUT

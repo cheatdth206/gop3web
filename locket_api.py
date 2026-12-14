@@ -10,9 +10,9 @@ from services.http_pool import pooled_get, pooled_post
 from config_manager import config_manager
 
 _PROFILE_CACHE_LOCK = threading.Lock()
-_LOCKET_RESOLVE_TIMEOUT = (3, 6)
+_LOCKET_RESOLVE_TIMEOUT = (2.0, 4.0)
 _LOCKET_RPC_TIMEOUT = 5
-_LOCKET_OVERALL_BUDGET_SEC = 12.0
+_LOCKET_OVERALL_BUDGET_SEC = 10.0
 
 
 def _decode_jwt_payload(token_str):

@@ -361,7 +361,6 @@ _NESTED_SECRET_PATHS = (
     ("autonhanh", "api_token"),
     ("autonhanh", "token"),
     ("tangtim", "api_key"),
-    ("tangtim", "proxy_url"),
     ("payment", "bank_api_key"),
     ("payment", "thueapibank_token"),
     ("payment", "thueapibank", "token"),

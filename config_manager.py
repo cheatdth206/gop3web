@@ -549,14 +549,8 @@ class ConfigManager:
             return False, str(e)
 
     def _sync_github_async(self):
-        if os.environ.get("VERCEL") == "1":
-            # Vercel Serverless freezes CPU immediately after HTTP return: never spawn detached daemon threads.
-            self.sync_github_now()
-            return
-        def _task():
-            self.sync_github_now()
-        import threading
-        threading.Thread(target=_task, daemon=True).start()
+        # Never spawn detached daemon threads in serverless/runtime paths; run bounded synchronous sync.
+        self.sync_github_now()
 
     def save(self, sync_github=False):
         """Persist current configuration to PostgreSQL (dth_portal_config) and local config.json cache."""

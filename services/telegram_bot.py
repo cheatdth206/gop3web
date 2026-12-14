@@ -1497,7 +1497,7 @@ def build_partner_topup_qr(partner_cfg: dict = None, suggested_amount: int = Non
     return f"{base_url}?{qs}" if qs else base_url
 
 
-def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8, reply_markup=None):
+def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=5, reply_markup=None):
     """Gửi ảnh kèm caption HTML qua Telegram Bot API sendPhoto."""
     bot_token, default_chat_id = get_telegram_config()
     target_chat = _resolve_target_chat_id(chat_id, default_chat_id)

@@ -30,8 +30,8 @@ logger = logging.getLogger("fulfillment_service")
 
 LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
 STUCK_DISPATCHING_SECONDS = 180
-PARTNER_CALL_TIMEOUT_SECONDS = 7.5
-CART_BATCH_OVERALL_TIMEOUT_SECONDS = 11.0
+PARTNER_CALL_TIMEOUT_SECONDS = 5.5
+CART_BATCH_OVERALL_TIMEOUT_SECONDS = 9.5
 _AFFILIATE_ELIGIBLE_ORDER_STATUSES = frozenset({
     "PAID",
     "DISPATCHING",
@@ -686,13 +686,32 @@ def _call_partner_bounded(
         PARTNER_CALL_TIMEOUT_SECONDS,
         max(0.1, float(PARTNER_CALL_TIMEOUT_SECONDS if timeout_sec is None else timeout_sec)),
     )
+    req_timeout = (min(2.0, max(0.5, eff_timeout * 0.4)), max(1.0, min(4.0, eff_timeout * 0.8)))
 
     def _invoke():
         if accept_force:
+            for call_args, call_kwargs in (
+                ((order_payload,), {"force": force, "timeout": req_timeout}),
+                ((order_payload,), {"force": force}),
+                ((order_payload,), {"timeout": req_timeout}),
+                ((order_payload,), {}),
+            ):
+                try:
+                    return fn(*call_args, **call_kwargs)
+                except TypeError as te:
+                    if "unexpected keyword" in str(te) or "positional" in str(te):
+                        continue
+                    raise
+        for call_args, call_kwargs in (
+            ((order_payload,), {"timeout": req_timeout}),
+            ((order_payload,), {}),
+        ):
             try:
-                return fn(order_payload, force=force)
-            except TypeError:
-                return fn(order_payload)
+                return fn(*call_args, **call_kwargs)
+            except TypeError as te:
+                if "unexpected keyword" in str(te) or "positional" in str(te):
+                    continue
+                raise
         return fn(order_payload)
 
     pool = ThreadPoolExecutor(max_workers=1)
@@ -840,6 +859,7 @@ def fulfill_single_order(
     tangtim_fn=None,
     notify_fail: bool = True,
     partner_timeout: float = PARTNER_CALL_TIMEOUT_SECONDS,
+    overall_deadline_ts: float | None = None,
 ) -> dict:
     """
     Synchronously fulfill ONE paid order with strict per-order idempotency locking.
@@ -978,7 +998,7 @@ def fulfill_single_order(
                     }
 
             # ---- 2. PREMIUM (Manual Admin Delivery) ----
-            if stype == "premium":
+            if stype in ("premium", "vip") or oid.startswith("VIP"):
                 if not force and (order.get_extra("is_dispatched") or cur_status in ("COMPLETED", "DONE")):
                     return {
                         "ok": True,
@@ -1102,6 +1122,28 @@ def fulfill_single_order(
                 order.set_extra("fail_alert_sent", False)
             db.commit()
 
+            if overall_deadline_ts is not None:
+                rem_total = float(overall_deadline_ts) - time.monotonic()
+                if rem_total < 1.25:
+                    # Preserve PAID pending-dispatch status cleanly before Vercel 15s cap
+                    order.status = "PAID" if (cur_status in ("PAID", "DISPATCHING") or getattr(order, "paid_at", None)) else cur_status
+                    if str(order.partner_status or "").upper() in ("", "DISPATCHING", "APPROVED"):
+                        order.partner_status = "WAITING"
+                    order.set_extra("note", "Hệ thống đang xếp hàng đẩy đơn sang đối tác, vui lòng đợi giây lát.")
+                    db.commit()
+                    return {
+                        "ok": False,
+                        "deferred": True,
+                        "skipped": False,
+                        "order_id": oid,
+                        "status": order.status,
+                        "partner_status": order.partner_status,
+                        "error": "Sắp chạm giới hạn 15s, giữ đơn ở trạng thái PAID chờ đẩy.",
+                    }
+                eff_call_timeout = min(float(partner_timeout or PARTNER_CALL_TIMEOUT_SECONDS), max(0.5, rem_total - 0.5))
+            else:
+                eff_call_timeout = float(partner_timeout or PARTNER_CALL_TIMEOUT_SECONDS)
+
             order_payload = order.to_dict()
             ok = False
             res_or_err = None
@@ -1116,7 +1158,7 @@ def fulfill_single_order(
                         order_payload,
                         force=force,
                         accept_force=True,
-                        timeout_sec=partner_timeout,
+                        timeout_sec=eff_call_timeout,
                     )
                 elif stype == "mxh":
                     fn = tangtim_fn
@@ -1126,7 +1168,7 @@ def fulfill_single_order(
                         fn,
                         order_payload,
                         accept_force=False,
-                        timeout_sec=partner_timeout,
+                        timeout_sec=eff_call_timeout,
                     )
                 else:
                     ok, res_or_err = False, f"Loại dịch vụ không được hỗ trợ tự động: {stype}"
@@ -1150,16 +1192,20 @@ def fulfill_single_order(
                 if already_done_in_thread:
                     ok = True
                 else:
-                    # Keep order in recoverable DISPATCHING (never FAILED/MANUAL_REVIEW) with needs_sync_verify=True
-                    # so rescue_stuck_order_if_needed can recover safely once stale without double-dispatch.
+                    # Preserve PAID state on timeout while marking needs_sync_verify=True
+                    # so Admin retry or next status check inspects /batches before creating duplicates.
                     safe_wait_note = _scrub_partner_error_for_user(str(res_or_err or ""))
-                    if str(fresh.status or "").strip().upper() not in ("PAID", "PROCESSING", "DISPATCHING"):
+                    if cur_status in ("PAID", "DISPATCHING") or getattr(fresh, "paid_at", None):
+                        fresh.status = "PAID"
+                    elif str(fresh.status or "").strip().upper() not in ("PAID", "PROCESSING", "DISPATCHING"):
                         fresh.status = "DISPATCHING"
-                    if str(fresh.status or "").strip().upper() == "DISPATCHING":
-                        fresh.partner_status = "DISPATCHING"
+                    fresh.partner_status = "DISPATCHING"
                     fresh.set_extra("needs_sync_verify", True)
                     fresh.set_extra("note", safe_wait_note)
+                    fresh.set_extra("partner_push_error", str(res_or_err or "")[:500])
                     fresh.set_extra("error_msg", None)
+                    if notify_fail:
+                        _send_fulfillment_failure_alert(fresh, str(res_or_err or "Hết thời gian chờ đối tác."))
                     db.commit()
                     return {
                         "ok": False,
@@ -1618,17 +1664,18 @@ def fulfill_cart_batch(
                             })
                             continue
 
-                        # Keep uncompleted child order in safe recoverable state (PAID / PROCESSING / DISPATCHING)
-                        if st not in ("PAID", "PROCESSING", "DISPATCHING"):
+                        # Keep uncompleted child order in safe recoverable PAID state (never lose paid state)
+                        is_dispatched_now = st == "DISPATCHING"
+                        if st not in ("PAID", "PROCESSING"):
                             ch.status = "PAID"
                             st = "PAID"
-                        if st == "DISPATCHING":
+                        if is_dispatched_now:
                             ch.partner_status = "DISPATCHING"
                             ch.set_extra("needs_sync_verify", True)
                             if notify_fail:
                                 _send_fulfillment_failure_alert(ch, timeout_msg)
                         else:
-                            if pst in ("", "FAILED", "ERROR", "MANUAL_REVIEW"):
+                            if pst in ("", "FAILED", "ERROR", "MANUAL_REVIEW", "DISPATCHING"):
                                 ch.partner_status = "WAITING"
                             ch.updated_at = now_to
                         ch.set_extra("note", timeout_msg)

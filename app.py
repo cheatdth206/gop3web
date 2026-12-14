@@ -1278,9 +1278,8 @@ def sync_file_to_github_async(filename):
     if os.environ.get("VERCEL") == "1":
         # Vercel Serverless freezes CPU immediately after return: never spawn detached daemon threads.
         return
-    def _run():
-        sync_file_to_github_now(filename)
-    threading.Thread(target=_run, daemon=True).start()
+    # Run synchronously and bounded; avoid background daemon threads.
+    sync_file_to_github_now(filename)
 
 _config_cache_mem = None
 _config_cache_mtime = 0
@@ -3282,8 +3281,8 @@ def refresh_orders_live(orders, only_ids=None, max_age=15, force=False):
         # Nếu đã giao đủ số lượng hoặc remains = 0 hoặc máy chủ báo hoàn tất hoặc đã chạy > 48h và đạt >= 80%
         is_completed_now = (
             tt_st in ("completed", "hoàn thành", "finish", "success") or
-            (qty > 0 and (o.get("remains", 999) <= 0 or deliv_cnt >= qty)) or
-            (qty > 0 and deliv_cnt >= int(qty * 0.8) and (now - parse_ts_seconds(o.get("created_at")) > 86400 * 2))
+            (qty > 0 and tt_st not in ("pending", "processing", "in progress", "partial", "canceled", "cancelled") and (o.get("remains", 999) <= 0 or deliv_cnt >= qty)) or
+            False  # Chỉ status Completed (hoặc remains<=0 khi không Processing/Partial/Canceled) mới được 100%
         )
         if is_completed_now:
             o["status"] = "COMPLETED"
@@ -3428,8 +3427,8 @@ def check_web_me_orders_status():
             deliv_cnt = int(o.get("delivered") or 0)
             is_done = (
                 tt_st in ("completed", "hoàn thành", "finish", "success") or
-                (qty > 0 and (o.get("remains", 999) <= 0 or deliv_cnt >= qty)) or
-                (qty > 0 and deliv_cnt >= int(qty * 0.8) and (time.time() - float(o.get("created_at", 0)) > 86400 * 2))
+                (qty > 0 and tt_st not in ("pending", "processing", "in progress", "partial", "canceled", "cancelled") and (o.get("remains", 999) <= 0 or deliv_cnt >= qty)) or
+                False  # Chỉ status Completed (hoặc remains<=0 khi không Processing/Partial/Canceled) mới được 100%
             )
             if is_done:
                 o["status"] = "COMPLETED"
@@ -3686,11 +3685,7 @@ def background_auto_expire_loop():
             print(f"[AutoExpireWorker Error] {e}")
             time.sleep(15)
 
-if os.environ.get("VERCEL") != "1":
-    t = threading.Thread(target=background_bank_sync_loop, daemon=True)
-    t.start()
-    t_expire = threading.Thread(target=background_auto_expire_loop, daemon=True)
-    t_expire.start()
+# Background daemon threads are disabled (all bank/expiry/fulfillment runs synchronously on requests/crons).
 
 # ==========================================
 # PUBLIC FRONTEND & API ROUTES
@@ -9350,15 +9345,22 @@ def _admin_push_order_db_core(oid: str):
         order_dict = db_order.to_dict() if db_order else {"order_id": oid_up, "service_type": stype}
 
         if stype in ("chungsuc", "hotlike"):
-            ok, res = autonhanh_process_order(order_dict, force=True)
+            try:
+                ok, res = autonhanh_process_order(order_dict, force=True, timeout=(2.0, 4.0), allow_retry=False)
+            except TypeError:
+                ok, res = autonhanh_process_order(order_dict, force=True)
         elif stype == "mxh":
-            ok, res = tangtim_process_order(order_dict)
+            try:
+                ok, res = tangtim_process_order(order_dict, timeout=(2.0, 4.0))
+            except TypeError:
+                ok, res = tangtim_process_order(order_dict)
         else:
             return {"success": False, "ok": False, "msg": "Loại đơn không hỗ trợ đẩy tự động."}, 400
 
         was_paid_before_push = (
             cur_st == "PAID"
             or getattr(db_order, "paid_at", None) is not None
+            or bool(getattr(db_order, "bank_trans_id", None))
         )
         # Ensure order never stays stuck in DISPATCHING after synchronous partner call returns
         db_after = models.SessionLocal()
@@ -9373,9 +9375,22 @@ def _admin_push_order_db_core(oid: str):
                     row_after.status = "PAID" if (was_paid_before_push and not is_cust_err) else "FAILED"
                     row_after.partner_status = "FAILED"
                     row_after.set_extra("error_msg", str(res))
+                    row_after.set_extra("partner_push_error", str(res))
                     row_after.cancel_reason = str(res)[:500]
                 row_after.updated_at = models.now_gmt7()
                 db_after.commit()
+                if not ok and row_after and not row_after.get_extra("fail_alert_sent"):
+                    try:
+                        from services.telegram_bot import send_admin_order_alert
+                        send_admin_order_alert(
+                            oid_up,
+                            "LỖI ĐẨY ĐƠN ĐỐI TÁC (GIỮ TRẠNG THÁI ĐÃ THANH TOÁN)",
+                            f"Lỗi: {str(res)[:250]} | Vào Admin bấm Đẩy lại.",
+                        )
+                        row_after.set_extra("fail_alert_sent", True)
+                        db_after.commit()
+                    except Exception:
+                        pass
                 bcode = getattr(row_after, "batch_code", None) or row_after.get_extra("batch_code")
                 if bcode:
                     models.cleanup_or_sync_cart_batch(db_after, bcode)

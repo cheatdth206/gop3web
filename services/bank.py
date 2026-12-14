@@ -107,13 +107,30 @@ def clean_transaction_description(desc):
     return re.sub(r'[^A-Z0-9]', '', str(desc).upper())
 
 
+def _ensure_vn_dt(dt):
+    """Ensure a datetime is timezone-aware in VN_TZ (GMT+7)."""
+    if dt is None:
+        return None
+    if getattr(dt, "tzinfo", None) is None:
+        return dt.replace(tzinfo=models.VN_TZ)
+    return dt.astimezone(models.VN_TZ)
+
+
 def parse_trans_time(tx):
     """Trích xuất và chuẩn hóa thời gian phát sinh giao dịch ngân hàng thành datetime (GMT+7)."""
     if not isinstance(tx, dict):
         return None
     raw_time = (
-        tx.get("trans_time") or tx.get("transactionDate") or tx.get("time") or 
-        tx.get("date") or tx.get("created_at") or tx.get("created_time")
+        tx.get("trans_time")
+        or tx.get("transactionDateTime")
+        or tx.get("transactionDate")
+        or tx.get("when")
+        or tx.get("time")
+        or tx.get("date")
+        or tx.get("created_at")
+        or tx.get("created_time")
+        or tx.get("paid_at")
+        or tx.get("transaction_time")
     )
     if not raw_time:
         return None
@@ -124,10 +141,32 @@ def parse_trans_time(tx):
             return datetime.fromtimestamp(raw_time, tz=models.VN_TZ)
         if isinstance(raw_time, str):
             raw_time = raw_time.strip()
-            if "T" in raw_time:
-                cleaned = raw_time.replace("Z", "+00:00")
-                return datetime.fromisoformat(cleaned).astimezone(models.VN_TZ)
-            for fmt in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y/%m/%d %H:%M:%S"):
+            if not raw_time:
+                return None
+            # Handle numeric epoch string
+            try:
+                num_ts = float(raw_time)
+                if num_ts > 1e11:
+                    num_ts = num_ts / 1000.0
+                if num_ts > 0:
+                    return datetime.fromtimestamp(num_ts, tz=models.VN_TZ)
+            except ValueError:
+                pass
+            # Handle ISO timestamps (including Z or explicit offsets, with 'T' or space)
+            if "T" in raw_time or raw_time.endswith("Z") or re.search(r"[+-]\d{2}:?\d{2}$", raw_time):
+                cleaned = raw_time[:-1] + "+00:00" if raw_time.endswith("Z") else raw_time
+                try:
+                    return _ensure_vn_dt(datetime.fromisoformat(cleaned))
+                except ValueError:
+                    pass
+            for fmt in (
+                "%Y-%m-%d %H:%M:%S.%f",
+                "%Y-%m-%d %H:%M:%S",
+                "%d/%m/%Y %H:%M:%S",
+                "%Y/%m/%d %H:%M:%S",
+                "%d-%m-%Y %H:%M:%S",
+                "%Y-%m-%d",
+            ):
                 try:
                     return datetime.strptime(raw_time, fmt).replace(tzinfo=models.VN_TZ)
                 except ValueError:
@@ -413,9 +452,16 @@ def extract_transaction_details(item):
         or tx.get("transaction_id")
         or tx.get("transactionId")
         or tx.get("id")
+        or tx.get("reference")
+        or tx.get("referenceCode")
+        or tx.get("reference_code")
+        or tx.get("tid")
+        or tx.get("transaction_code")
+        or tx.get("ft_code")
         or ""
     ).strip()
 
+    code_hint = str(tx.get("code") or "").strip()
     desc_parts = [
         str(tx.get("description") or ""),
         str(tx.get("transfer_description") or ""),
@@ -430,7 +476,8 @@ def extract_transaction_details(item):
         str(tx.get("content") or ""),
         str(tx.get("comment") or ""),
         str(tx.get("memo") or ""),
-        str(tx.get("app_trans_id") or "")
+        str(tx.get("app_trans_id") or ""),
+        code_hint if len(code_hint) >= 4 else "",
     ]
     tpl = tx.get("template_info") or {}
     if isinstance(tpl, dict):
@@ -766,15 +813,16 @@ def _invalidate_leaderboard_cache_safe() -> None:
         pass
 
 
-def _fulfill_paid_order(db, order, s_trans_id):
+def _fulfill_paid_order(db, order, s_trans_id, deadline_ts: float | None = None):
     oid = order.order_id.upper()
+    an_fn, tt_fn, notify_fn = _resolve_partner_and_notify_fns()
     # Critical #16: Call notify_payment_success() BEFORE setting is_notified=True in DB
     # so telegram_bot.notify_payment_success() never short-circuits.
     order_dict = order.to_dict()
     order_dict["is_notified"] = False
     order_dict["telegram_paid_notified"] = False
     try:
-        notify_payment_success(order_dict, s_trans_id)
+        notify_fn(order_dict, s_trans_id)
     except Exception as notify_err:
         logger.warning("[notify_payment_success Error] #%s: %s", oid, notify_err)
 
@@ -793,16 +841,41 @@ def _fulfill_paid_order(db, order, s_trans_id):
         db.rollback()
         logger.warning("[set is_notified Error] #%s: %s", oid, flag_err)
 
+    # Check remaining Vercel 15s deadline BEFORE calling partner APIs
+    if deadline_ts is not None and (float(deadline_ts) - time.monotonic()) < 1.25:
+        try:
+            fresh_o = db.get(models.Order, oid)
+            if fresh_o:
+                fresh_o.status = "PAID"
+                if str(fresh_o.partner_status or "").upper() in ("", "DISPATCHING"):
+                    fresh_o.partner_status = "WAITING"
+                fresh_o.set_extra("note", "Đã ghi nhận thanh toán, đơn đang xếp hàng đẩy tự động.")
+                db.commit()
+        except Exception:
+            db.rollback()
+        return
+
     try:
         from services.fulfillment import fulfill_single_order
-        fulfill_single_order(
-            oid,
-            force=False,
-            resolve_uid_remote=True,
-            autonhanh_fn=autonhanh_process_order,
-            tangtim_fn=tangtim_process_order,
-            notify_fail=True,
-        )
+        try:
+            fulfill_single_order(
+                oid,
+                force=False,
+                resolve_uid_remote=True,
+                autonhanh_fn=an_fn,
+                tangtim_fn=tt_fn,
+                notify_fail=True,
+                overall_deadline_ts=deadline_ts,
+            )
+        except TypeError:
+            fulfill_single_order(
+                oid,
+                force=False,
+                resolve_uid_remote=True,
+                autonhanh_fn=an_fn,
+                tangtim_fn=tt_fn,
+                notify_fail=True,
+            )
     except Exception as fulfill_err:
         logger.warning("[_fulfill_paid_order Error] #%s: %s", oid, fulfill_err)
     if db is not None:
@@ -840,7 +913,7 @@ def _claim_processed_transaction(s_trans_id: str, amount: int, raw_desc: str, ma
 
 
 _ORDER_CODE_EXTRACTOR_RE = re.compile(
-    r"(?:^|[^A-Z0-9])#?(CARTB?|CS|LK|TT|PR|HL|BND|VIP|NAP|GOP)[-_\s]?([A-Z0-9]{4,20})(?=[^A-Z0-9]|$)",
+    r"(?:^|[^A-Z0-9])#?(CARTB?|CS|LK|TT|PR|HL|BND|VIP|NAP|GOP)[-_\s:.]*([A-Z0-9]{2,20}(?:[-_][A-Z0-9]{1,12})*)(?=[^A-Z0-9]|$)",
     re.IGNORECASE,
 )
 
@@ -854,18 +927,21 @@ def extract_order_codes_from_description(raw_desc: str) -> list[str]:
     seen = set()
 
     def _add(code: str) -> None:
-        c = str(code or "").strip().upper()
-        if c and c not in seen:
+        c = re.sub(r"[^A-Z0-9]", "", str(code or "").strip().upper())
+        if len(c) >= 6 and c not in seen:
             seen.add(c)
             found.append(c)
 
     for m in _ORDER_CODE_EXTRACTOR_RE.finditer(raw):
-        _add(f"{m.group(1)}{m.group(2)}")
+        tail_clean = re.sub(r"[^A-Z0-9]", "", m.group(2).upper())
+        if 4 <= len(tail_clean) <= 20:
+            _add(f"{m.group(1)}{tail_clean}")
 
     clean = clean_transaction_description(raw)
     if clean:
-        for m in re.finditer(r"(CARTB?|CS|LK|TT|PR|HL|BND|VIP|NAP|GOP)[A-Z0-9]{4,20}", clean, re.IGNORECASE):
-            _add(m.group(0))
+        # Lookahead scan prevents overlapping bank words (e.g. 'THANHLK...') from shadowing the real prefix
+        for m in re.finditer(r"(?=(CARTB?|CS|LK|TT|PR|HL|BND|VIP|NAP|GOP)([A-Z0-9]{4,20}))", clean, re.IGNORECASE):
+            _add(f"{m.group(1)}{m.group(2)}")
     return found
 
 

@@ -43,8 +43,8 @@ SETTING_KEY_BINANCE_PAY_ID = "binance_pay_id"
 SETTING_KEY_REFERRAL_PERCENT = "referral_percent"
 
 MIN_VIETQR_DEPOSIT_VND = 10_000
-_NAP_CODE_RE = re.compile(r"(?<![A-Z0-9])(NAP[A-Z0-9]{4,20})(?![A-Z0-9])", re.IGNORECASE)
-_NAP_LOOSE_RE = re.compile(r"(NAP[A-Z0-9]{4,20})", re.IGNORECASE)
+_NAP_CODE_RE = re.compile(r"(?<![A-Z0-9])(NAP)[-_\s:.]*([A-Z0-9]{4,20})(?![A-Z0-9])", re.IGNORECASE)
+_NAP_LOOSE_RE = re.compile(r"(NAP)[-_\s:.]*([A-Z0-9]{4,20})", re.IGNORECASE)
 
 
 def _new_session():
@@ -789,7 +789,7 @@ def create_vietqr_deposit_request(chat_id: str | int, amount_vnd: int, db=None) 
 
 
 def extract_nap_codes(raw_desc: str, clean_desc: str = "") -> list[str]:
-    """Extract candidate `NAP...` deposit codes from a bank transfer description."""
+    """Extract candidate `NAP...` deposit codes from a bank transfer description (tolerates spaces/hyphens/case)."""
     found: list[str] = []
     for src, pat in (
         (str(raw_desc or ""), _NAP_CODE_RE),
@@ -797,7 +797,7 @@ def extract_nap_codes(raw_desc: str, clean_desc: str = "") -> list[str]:
         (str(clean_desc or ""), _NAP_LOOSE_RE),
     ):
         for m in pat.finditer(src):
-            code = m.group(1).upper()
+            code = f"{m.group(1)}{re.sub(r'[^A-Z0-9]', '', m.group(2).upper())}".upper()
             if code not in found:
                 found.append(code)
     return found
@@ -891,6 +891,66 @@ def reconcile_vietqr_wallet_deposit(
 
     if not matched_chat_id:
         return {"matched": False}
+
+    # Check underpayment against pending VietQR deposit request BEFORE crediting wallet
+    expected_nap_vnd = int(getattr(matched_pending_tx, "amount_vnd", 0) or 0) if matched_pending_tx is not None else 0
+    if matched_pending_tx is not None and expected_nap_vnd > 0 and amt < expected_nap_vnd:
+        claimed_under = bool(
+            models.record_processed_transaction(
+                trans_id=gw_id,
+                amount=amt,
+                description=(raw_desc or "")[:500],
+                bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                matched_order_id=matched_code[:32],
+            )
+        )
+        if not claimed_under:
+            return {
+                "matched": True,
+                "already_processed": True,
+                "tx_code": matched_code,
+                "chat_id": matched_chat_id,
+            }
+        shortfall = expected_nap_vnd - amt
+        mismatch_msg = (
+            f"Nạp ví #{matched_code} chuyển thiếu {shortfall:,}đ "
+            f"(Nhận {amt:,}đ / Yêu cầu {expected_nap_vnd:,}đ)"
+        )
+        try:
+            from services.bank import _record_unmatched_tx_safe
+            _record_unmatched_tx_safe(
+                db,
+                gw_id,
+                amt,
+                raw_desc,
+                reason_code="UNDERPAID",
+                mismatch_reason=mismatch_msg,
+                matched_order_id=matched_code[:32],
+                status="PENDING",
+                notify_telegram=False,
+            )
+        except Exception as rec_err:
+            logger.warning("[nap underpaid unmatched log warning] %s", rec_err)
+        try:
+            from services.telegram_bot import send_telegram_msg
+            send_telegram_msg(
+                f"⚠️ <b>[NẠP VÍ TELEGRAM THIẾU TIỀN #{html.escape(matched_code)}]</b>\n"
+                f"• Chat ID: <code>{html.escape(matched_chat_id)}</code>\n"
+                f"• Số tiền cần nạp: <b>{expected_nap_vnd:,}đ</b>\n"
+                f"• Thực nhận: <b>{amt:,}đ</b> (Thiếu {shortfall:,}đ)\n"
+                f"• Mã GD Bank: <code>{html.escape(gw_id)}</code>\n"
+                f"🛑 Không tự cộng ví."
+            )
+        except Exception as tg_err:
+            logger.warning("[nap underpaid telegram warning] %s", tg_err)
+        return {
+            "matched": True,
+            "underpaid": True,
+            "already_processed": False,
+            "tx_code": None,
+            "chat_id": matched_chat_id,
+            "reason_code": "UNDERPAID",
+        }
 
     # Lock 1: Atomic insert into ProcessedTransaction (unique transaction_id)
     claimed = bool(

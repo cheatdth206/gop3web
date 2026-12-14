@@ -386,7 +386,9 @@
     const isOk = Boolean(res.ok || res.success);
     const statusText = res.status_code !== null && res.status_code !== undefined ? `HTTP ${res.status_code}` : "HTTP N/A";
     const titlePart = res.title ? ` • Title: <code>${C.escapeHtml(res.title)}</code>` : "";
-    const cfPart = res.cf_mitigated ? ` • CF: <code>${C.escapeHtml(res.cf_mitigated)}</code>` : "";
+    const cfPart = (res.cf_mitigated ? ` • cf-mitigated: <code>${C.escapeHtml(res.cf_mitigated)}</code>` : "")
+      + (res.server ? ` • Server: <code>${C.escapeHtml(res.server)}</code>` : "")
+      + (res.curl_cffi_available === false ? " • <strong>curl_cffi: CHƯA CÀI</strong>" : "");
     const proxyPart = res.via_proxy ? " • Proxy: <strong>BẬT</strong>" : " • Proxy: Trực tiếp";
     const transportPart = res.transport ? ` • Transport: <code>${C.escapeHtml(res.transport)}</code>` : "";
     const latPart = Number.isFinite(Number(res.latency_ms)) ? ` • ${Math.round(Number(res.latency_ms))}ms` : "";
@@ -428,7 +430,7 @@
         const balEl = document.getElementById("balTangTim");
         if (balEl) balEl.textContent = data.balance_formatted;
       }
-      C.showToast(data.msg || "Kết nối MXH thành công!", "success");
+      C.showToast(data.msg || "Kết nối MXH thành công!", (data.ok || data.success) ? "success" : "error");
     } catch (err) {
       if (err && err.data) renderConnDiagResult(err.data);
       if (!err.isAuthRedirect) C.showToast(err.message || "Test kết nối MXH thất bại.", "error");

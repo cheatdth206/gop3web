@@ -1132,11 +1132,20 @@
 
     try {
       const data = await adminFetch("/api/admin/check-bank", { method: "POST" });
+      const fetched = Number(data.fetched_count ?? data.count ?? 0);
+      const saved = Number(data.new_saved_count ?? 0);
+      const latestHint = data.latest_tx_time_formatted ? ` (Mới nhất: ${data.latest_tx_time_formatted})` : "";
       if (Array.isArray(data.matched) && data.matched.length > 0) {
         if (isAlertSoundEnabled()) playNotifyBeep();
-        showToast(`Khớp thành công ${data.matched.length} đơn: ${data.matched.join(", ")}`, "success");
+        showToast(
+          `Khớp ${data.matched.length} đơn (${data.matched.join(", ")}) • Bank trả ${fetched} GD, lưu mới ${saved}${latestHint}`,
+          "success"
+        );
       } else {
-        showToast(data.msg || "Đã quét ngân hàng. Chưa có giao dịch mới khớp.", "info");
+        showToast(
+          data.msg || `Đã quét Bank (${fetched} GD, lưu mới ${saved} GD)${latestHint}. Chưa có đơn mới khớp.`,
+          "info"
+        );
       }
       emitRefresh("bank-scan", { data });
       refreshSidebarCounts({ force: true });

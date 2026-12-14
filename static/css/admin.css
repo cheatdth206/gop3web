@@ -7093,6 +7093,115 @@ table.seo-url-table,
   white-space: nowrap;
 }
 
+.unmatched-last-scan.is-error {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .unmatched-last-scan.is-error {
+  color: #fca5a5;
+}
+
+.unmatched-scan-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  background: var(--admin-surface-elevated, #f8fafc);
+  color: var(--admin-text, #0f172a);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.unmatched-scan-banner[hidden] {
+  display: none !important;
+}
+
+.unmatched-scan-banner.is-error {
+  background: var(--status-failed-bg, #fef2f2);
+  border-color: var(--status-failed-border, #fecaca);
+  color: #991b1b;
+}
+
+.unmatched-scan-banner.is-success {
+  background: var(--status-completed-bg, #f0fdf4);
+  border-color: var(--status-completed-border, #bbf7d0);
+  color: #166534;
+}
+
+.unmatched-scan-banner.is-warning {
+  background: var(--status-pending-bg, #fffbeb);
+  border-color: var(--status-pending-border, #fde68a);
+  color: #92400e;
+}
+
+[data-theme="dark"] .unmatched-scan-banner.is-error {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+}
+
+[data-theme="dark"] .unmatched-scan-banner.is-success {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #bbf7d0;
+}
+
+[data-theme="dark"] .unmatched-scan-banner.is-warning {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+}
+
+.unmatched-scan-banner-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 320px;
+}
+
+.unmatched-scan-banner-meta {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+.unmatched-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-border, #e2e8f0);
+  font-size: 0.82rem;
+  color: var(--admin-muted, #64748b);
+}
+
+.unmatched-pagination-bar[hidden] {
+  display: none !important;
+}
+
+.unmatched-pagination-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unmatched-pagination-page {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  color: var(--admin-text, #0f172a);
+}
+
 /* Transfer Description 2-Line Clamp + Expand Toggle */
 .unmatched-desc-preview {
   display: -webkit-box;

@@ -59,6 +59,22 @@ _last_bank_fetch = 0
 _rate_limit_until = 0
 _bank_fetch_lock = threading.Lock()
 _BANK_FETCH_MIN_INTERVAL = 12
+_last_bank_scan_meta: dict = {
+    "status": "never",
+    "error": "",
+    "http_code": None,
+    "last_attempt_at": None,
+    "last_success_at": None,
+    "fetched_count": 0,
+    "new_saved_count": 0,
+    "matched_count": 0,
+    "latest_tx_time": None,
+    "latest_tx_time_formatted": None,
+}
+_last_match_run_stats: dict = {
+    "new_saved_count": 0,
+    "latest_tx_time": None,
+}
 
 # ==============================================================================
 # TẦNG 1 (4-TIER IDEMPOTENCY LOCK): TẬP HỢP GIAO DỊCH ĐÃ XỬ LÝ VĨNH CỬU
@@ -120,21 +136,49 @@ def parse_trans_time(tx):
     """Trích xuất và chuẩn hóa thời gian phát sinh giao dịch ngân hàng thành datetime (GMT+7)."""
     if not isinstance(tx, dict):
         return None
-    raw_time = (
-        tx.get("trans_time")
-        or tx.get("transactionDateTime")
-        or tx.get("transactionDate")
-        or tx.get("when")
-        or tx.get("time")
-        or tx.get("date")
-        or tx.get("created_at")
-        or tx.get("created_time")
-        or tx.get("paid_at")
-        or tx.get("transaction_time")
+    tx_unwrapped = _unwrap_tx_dict(tx)
+    cand_dicts = [tx_unwrapped] if tx_unwrapped is not tx and isinstance(tx_unwrapped, dict) else []
+    cand_dicts.append(tx)
+    raw_time = None
+    time_keys = (
+        "trans_time",
+        "occurred_at",
+        "transactionDateTime",
+        "transaction_datetime",
+        "transactionDate",
+        "transaction_date",
+        "when",
+        "time",
+        "date",
+        "created_at",
+        "created_time",
+        "createdAt",
+        "paid_at",
+        "transaction_time",
+        "posted_at",
+        "postingDate",
+        "posting_date",
+        "trans_date",
+        "transDate",
+        "date_time",
+        "ngayGiaoDich",
+        "thoiGian",
     )
+    for src in cand_dicts:
+        if not isinstance(src, dict):
+            continue
+        for k in time_keys:
+            val = src.get(k)
+            if val is not None and str(val).strip() != "":
+                raw_time = val
+                break
+        if raw_time is not None:
+            break
     if not raw_time:
         return None
     try:
+        if isinstance(raw_time, datetime):
+            return _ensure_vn_dt(raw_time)
         if isinstance(raw_time, (int, float)):
             if raw_time > 1e11:
                 raw_time = raw_time / 1000.0
@@ -152,9 +196,10 @@ def parse_trans_time(tx):
                     return datetime.fromtimestamp(num_ts, tz=models.VN_TZ)
             except ValueError:
                 pass
-            # Handle ISO timestamps (including Z or explicit offsets, with 'T' or space)
+            # Handle ISO timestamps (including Z or +0700 / +07:00 offsets)
             if "T" in raw_time or raw_time.endswith("Z") or re.search(r"[+-]\d{2}:?\d{2}$", raw_time):
                 cleaned = raw_time[:-1] + "+00:00" if raw_time.endswith("Z") else raw_time
+                cleaned = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", cleaned)
                 try:
                     return _ensure_vn_dt(datetime.fromisoformat(cleaned))
                 except ValueError:
@@ -162,9 +207,16 @@ def parse_trans_time(tx):
             for fmt in (
                 "%Y-%m-%d %H:%M:%S.%f",
                 "%Y-%m-%d %H:%M:%S",
+                "%Y-%m-%d %H:%M",
                 "%d/%m/%Y %H:%M:%S",
+                "%d/%m/%Y %H:%M",
+                "%H:%M:%S %d/%m/%Y",
+                "%H:%M %d/%m/%Y",
                 "%Y/%m/%d %H:%M:%S",
+                "%Y/%m/%d %H:%M",
                 "%d-%m-%Y %H:%M:%S",
+                "%d-%m-%Y %H:%M",
+                "%d/%m/%Y",
                 "%Y-%m-%d",
             ):
                 try:
@@ -425,13 +477,21 @@ def classify_bank_transaction(tx_dict=None, description=None) -> str:
 
 
 def get_last_bank_scan_at() -> str | None:
-    """Trả thời điểm quét ngân hàng gần nhất dạng ISO-8601 (GMT+7) hoặc None nếu chưa quét."""
+    """Trả thời điểm quét ngân hàng THÀNH CÔNG gần nhất dạng ISO-8601 (GMT+7) hoặc None nếu chưa từng thành công."""
     if not _last_bank_fetch or _last_bank_fetch <= 0:
         return None
     try:
         return datetime.fromtimestamp(float(_last_bank_fetch), tz=models.VN_TZ).isoformat()
     except Exception:
         return None
+
+
+def get_last_bank_scan_state() -> dict:
+    """Trả trạng thái quét Bank gần nhất (phân biệt rõ lần thành công gần nhất vs lỗi nếu có)."""
+    state = dict(_last_bank_scan_meta or {})
+    success_iso = get_last_bank_scan_at() or state.get("last_success_at")
+    state["last_success_at"] = success_iso
+    return state
 
 
 def extract_transaction_details(item):
@@ -673,6 +733,8 @@ def get_bank_api_key_status(cfg=None) -> dict:
         "masked_key": mask_bank_api_key(api_key),
         "auto_sync_enabled": bool(tapi.get("enabled", True)),
         "last_scan_at": last_scan_at,
+        "last_scan_status": _last_bank_scan_meta.get("status"),
+        "last_scan_error": _last_bank_scan_meta.get("error") or None,
     }
 
 
@@ -896,20 +958,40 @@ def _parse_extra_dict(order) -> dict:
         return {}
 
 
-def _claim_processed_transaction(s_trans_id: str, amount: int, raw_desc: str, matched_order_id: str) -> bool:
+def _claim_processed_transaction(
+    s_trans_id: str,
+    amount: int,
+    raw_desc: str,
+    matched_order_id: str,
+    *,
+    processed_at=None,
+    bank_name: str = "BVBank - ZaloPay (99ZP24261M43061759)",
+) -> bool:
     """
     Atomically claim a transaction ID via insert-only models.record_processed_transaction().
     Returns True ONLY if newly inserted (False if already processed by another order/worker).
     """
-    return bool(
-        models.record_processed_transaction(
-            trans_id=s_trans_id,
-            amount=amount,
-            description=(raw_desc or "")[:500],
-            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-            matched_order_id=matched_order_id,
+    try:
+        return bool(
+            models.record_processed_transaction(
+                trans_id=s_trans_id,
+                amount=amount,
+                description=(raw_desc or "")[:500],
+                bank_name=(bank_name or "BVBank - ZaloPay (99ZP24261M43061759)")[:128],
+                matched_order_id=matched_order_id,
+                processed_at=processed_at,
+            )
         )
-    )
+    except TypeError:
+        return bool(
+            models.record_processed_transaction(
+                trans_id=s_trans_id,
+                amount=amount,
+                description=(raw_desc or "")[:500],
+                bank_name=(bank_name or "BVBank - ZaloPay (99ZP24261M43061759)")[:128],
+                matched_order_id=matched_order_id,
+            )
+        )
 
 
 _ORDER_CODE_EXTRACTOR_RE = re.compile(
@@ -956,13 +1038,19 @@ def _record_unmatched_tx_safe(
     matched_order_id: str | None = None,
     status: str = "PENDING",
     notify_telegram: bool = True,
+    trans_time=None,
+    bank_name: str | None = None,
 ) -> bool:
-    """Persist an unmatched/underpaid/mismatched transfer safely with explicit admin reason."""
+    """Persist an unmatched/underpaid/mismatched transfer safely with explicit admin reason and real trans_time."""
     if not s_trans_id or amount <= 0:
         return False
+    resolved_dt = _ensure_vn_dt(trans_time) if isinstance(trans_time, datetime) else None
     existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
     if existing is not None:
         changed = False
+        if resolved_dt is not None and getattr(existing, "trans_time", None) is None:
+            existing.trans_time = resolved_dt
+            changed = True
         if status == "PENDING" and str(existing.status or "PENDING").upper() == "PENDING":
             if reason_code and not getattr(existing, "reason_code", None):
                 existing.reason_code = reason_code
@@ -982,12 +1070,13 @@ def _record_unmatched_tx_safe(
 
     inserted = False
     try:
+        eff_bank = str(bank_name or "BVBank - ZaloPay (99ZP24261M43061759)").strip()[:128] or "BVBank - ZaloPay (99ZP24261M43061759)"
         row_kwargs = dict(
             trans_id=s_trans_id,
             amount=amount,
             description=(raw_desc or "")[:500],
-            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-            trans_time=now_gmt7(),
+            bank_name=eff_bank,
+            trans_time=resolved_dt or now_gmt7(),
             status=status,
             matched_order_id=matched_order_id,
         )
@@ -1013,8 +1102,22 @@ def _record_unmatched_tx_safe(
     return inserted
 
 
-def match_and_process_transactions(trans_list, deadline_ts: float | None = None):
+def _extract_tx_bank_name(tx: dict) -> str:
+    if isinstance(tx, dict):
+        for k in ("bankName", "bank_name", "gateway", "bank", "bankCode", "bank_code"):
+            v = str(tx.get(k) or "").strip()
+            if v:
+                return v[:128]
+    return "BVBank - ZaloPay (99ZP24261M43061759)"
+
+
+def match_and_process_transactions(trans_list, deadline_ts: float | None = None, stats_out: dict | None = None):
+    global _last_match_run_stats
+    run_stats = {"new_saved_count": 0, "latest_tx_time": None}
     if not trans_list:
+        _last_match_run_stats = dict(run_stats)
+        if isinstance(stats_out, dict):
+            stats_out.update(run_stats)
         return []
 
     eff_deadline = float(deadline_ts) if deadline_ts is not None else (time.monotonic() + 12.5)
@@ -1046,6 +1149,7 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None)
                     active_oid_set=active_oid_set,
                     matched_order_ids=matched_order_ids,
                     deadline_ts=eff_deadline,
+                    run_stats=run_stats,
                 )
             except Exception as item_exc:
                 try:
@@ -1066,6 +1170,9 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None)
     finally:
         db.close()
 
+    _last_match_run_stats = dict(run_stats)
+    if isinstance(stats_out, dict):
+        stats_out.update(run_stats)
     return matched_order_ids
 
 
@@ -1078,6 +1185,7 @@ def _process_single_incoming_tx_item(
     active_oid_set: set,
     matched_order_ids: list,
     deadline_ts: float,
+    run_stats: dict | None = None,
 ):
     if True:
         if True:
@@ -1108,12 +1216,72 @@ def _process_single_incoming_tx_item(
             ):
                 return
 
-            # TẦNG 4: Bộ lọc thời gian giao dịch (24h để không rớt webhook trễ hoặc lệch múi giờ +7h UTC)
-            tx_time = parse_trans_time(tx)
+            tx_time = _ensure_vn_dt(parse_trans_time(tx) or parse_trans_time(item))
+            tx_bank_name = _extract_tx_bank_name(tx)
+
+            if run_stats is not None and tx_time is not None:
+                prev_latest = run_stats.get("latest_tx_time")
+                if prev_latest is None or tx_time > prev_latest:
+                    run_stats["latest_tx_time"] = tx_time
+
+            def _claim_with_stats(tid_val: str, amt_val: int, desc_val: str, oid_val: str) -> bool:
+                ok_c = _claim_processed_transaction(
+                    tid_val,
+                    amt_val,
+                    desc_val,
+                    oid_val,
+                    processed_at=tx_time,
+                    bank_name=tx_bank_name,
+                )
+                if ok_c and run_stats is not None:
+                    run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
+                return ok_c
+
+            def _record_unmatched_with_stats(
+                tid_val: str,
+                amt_val: int,
+                desc_val: str,
+                *,
+                reason_code: str = "",
+                mismatch_reason: str = "",
+                matched_order_id: str | None = None,
+                status: str = "PENDING",
+                notify_telegram: bool = True,
+            ) -> bool:
+                ok_u = _record_unmatched_tx_safe(
+                    db,
+                    tid_val,
+                    amt_val,
+                    desc_val,
+                    reason_code=reason_code,
+                    mismatch_reason=mismatch_reason,
+                    matched_order_id=matched_order_id,
+                    status=status,
+                    notify_telegram=notify_telegram,
+                    trans_time=tx_time,
+                    bank_name=tx_bank_name,
+                )
+                if ok_u and run_stats is not None:
+                    run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
+                return ok_u
+
+            # TẦNG 4: Giao dịch quá 24h -> không tự duyệt đơn mới tránh khớp nhầm, nhưng VẪN lưu vào Lịch sử tiền vào với timestamp thật!
             if tx_time:
-                diff_sec = (now_gmt7() - _ensure_vn_dt(tx_time)).total_seconds()
+                diff_sec = (now_gmt7() - tx_time).total_seconds()
                 if diff_sec > 86400:
-                    logger.debug(f"[Tier 4 Time Window] Bỏ qua giao dịch cũ {s_trans_id} phát sinh {int(diff_sec/3600)} giờ trước (> 24 giờ).")
+                    _record_unmatched_with_stats(
+                        s_trans_id,
+                        amount,
+                        raw_desc,
+                        reason_code="OLD_UNMATCHED_TX",
+                        mismatch_reason=(
+                            f"Giao dịch phát sinh quá 24h ({tx_time.strftime('%d/%m/%Y %H:%M:%S')}) — đã lưu lịch sử để Admin đối soát"
+                        ),
+                        matched_order_id=None,
+                        status="PENDING",
+                        notify_telegram=False,
+                    )
+                    logger.info("[Tier 4 History Log] tx=%s amount=%s recorded (>24h old: %sh)", s_trans_id, amount, int(diff_sec / 3600))
                     return
 
             clean_desc = clean_transaction_description(raw_desc)
@@ -1176,7 +1344,7 @@ def _process_single_incoming_tx_item(
 
                     batch_total = sum(int(o.amount or 0) for o in batch_orders)
                     if is_batch_expired:
-                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, bc):
+                        if not _claim_with_stats(s_trans_id, amount, raw_desc, bc):
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
@@ -1193,8 +1361,7 @@ def _process_single_incoming_tx_item(
                         db.expire_all()
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
-                        _record_unmatched_tx_safe(
-                            db,
+                        _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
                             f"[LATE_EXPIRED #{bc}] {raw_desc[:450]}",
@@ -1227,7 +1394,7 @@ def _process_single_incoming_tx_item(
 
                     if cumulative_batch_paid >= batch_total:
                         # Critical #1: Atomically claim tx before marking batch PAID (blocks 1-pays-N)
-                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, bc):
+                        if not _claim_with_stats(s_trans_id, amount, raw_desc, bc):
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
@@ -1336,7 +1503,7 @@ def _process_single_incoming_tx_item(
 
                     elif 0 < cumulative_batch_paid < batch_total:
                         # Claim tx atomically so same partial tx never spams or double-counts
-                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, bc):
+                        if not _claim_with_stats(s_trans_id, amount, raw_desc, bc):
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
@@ -1368,8 +1535,7 @@ def _process_single_incoming_tx_item(
                         db.expire_all()
 
                         rem_batch = max(0, batch_total - cumulative_batch_paid)
-                        _record_unmatched_tx_safe(
-                            db,
+                        _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
                             raw_desc,
@@ -1459,7 +1625,7 @@ def _process_single_incoming_tx_item(
 
                     if is_order_expired:
                         # Late payment after 15m expiry: claim tx atomically, DO NOT auto-activate; flag for admin review/refund
-                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, oid):
+                        if not _claim_with_stats(s_trans_id, amount, raw_desc, oid):
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
@@ -1477,8 +1643,7 @@ def _process_single_incoming_tx_item(
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
 
-                        _record_unmatched_tx_safe(
-                            db,
+                        _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
                             f"[LATE_EXPIRED #{oid}] {raw_desc[:450]}",
@@ -1538,7 +1703,7 @@ def _process_single_incoming_tx_item(
 
                     if cumulative_paid >= expected_amount:
                         # Critical #1: Atomically claim transaction BEFORE marking order PAID (blocks 1-pays-N)
-                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, oid):
+                        if not _claim_with_stats(s_trans_id, amount, raw_desc, oid):
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
@@ -1588,7 +1753,7 @@ def _process_single_incoming_tx_item(
 
                     elif 0 < cumulative_paid < expected_amount:
                         # High #10: Atomically claim partial tx so it never spams alerts or double-counts
-                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, oid):
+                        if not _claim_with_stats(s_trans_id, amount, raw_desc, oid):
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
@@ -1617,8 +1782,7 @@ def _process_single_incoming_tx_item(
                         db.expire_all()
 
                         remaining_amt = max(0, expected_amount - cumulative_paid)
-                        _record_unmatched_tx_safe(
-                            db,
+                        _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
                             raw_desc,
@@ -1674,6 +1838,8 @@ def _process_single_incoming_tx_item(
                         matched_this_item = True
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
+                        if not nap_res.get("already_processed") and run_stats is not None:
+                            run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
                         if not nap_res.get("already_processed") and nap_res.get("tx_code"):
                             matched_order_ids.append(nap_res["tx_code"])
                             logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=MATCHED_NAP order=%s", s_trans_id, amount, nap_res.get("tx_code"))
@@ -1715,8 +1881,7 @@ def _process_single_incoming_tx_item(
                     r_code = "MISSING_ORDER_CODE"
                     r_msg = "Nội dung chuyển khoản trống hoặc không chứa mã đơn hàng hợp lệ" if not clean_desc else "Nội dung chuyển khoản không chứa mã đơn hàng hợp lệ"
                     m_oid = None
-                _record_unmatched_tx_safe(
-                    db,
+                _record_unmatched_with_stats(
                     s_trans_id,
                     amount,
                     raw_desc,
@@ -1729,93 +1894,611 @@ def _process_single_incoming_tx_item(
                 logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=UNMATCHED reason=%s", s_trans_id, amount, r_code)
 
 
-def fetch_and_sync_zalopay_bank(force=False, deadline_ts: float | None = None):
+def _detect_bank_api_payload_error(data) -> str:
+    """Detect explicit API errors returned inside HTTP 200 JSON responses (without breaking Casso `error: 0`)."""
+    if isinstance(data, list):
+        return ""
+    if not isinstance(data, dict):
+        return "API Ngân hàng trả về định dạng JSON không hợp lệ."
+
+    if data.get("success") is False:
+        return str(data.get("msg") or data.get("message") or data.get("error") or "API Ngân hàng báo thất bại (success=false).")
+    st_val = data.get("status")
+    if isinstance(st_val, bool) and st_val is False:
+        return str(data.get("msg") or data.get("message") or data.get("error") or "API Ngân hàng báo thất bại (status=false).")
+    if isinstance(st_val, str) and st_val.strip().lower() in ("error", "fail", "failed", "false", "unauthorized", "invalid", "expired", "401", "403"):
+        return str(data.get("msg") or data.get("message") or data.get("error") or f"API Ngân hàng trả lỗi (status={st_val}).")
+    if isinstance(st_val, int) and st_val >= 400:
+        return str(data.get("msg") or data.get("message") or data.get("error") or f"API Ngân hàng trả mã lỗi {st_val}.")
+    code_val = data.get("code")
+    if isinstance(code_val, int) and code_val >= 400:
+        return str(data.get("msg") or data.get("message") or data.get("error") or f"API Ngân hàng trả mã lỗi {code_val}.")
+    err_val = data.get("error")
+    if err_val not in (None, False, 0, "0", ""):
+        return str(data.get("msg") or data.get("message") or err_val or "API Ngân hàng trả lỗi.")
+    return ""
+
+
+def _extract_bank_api_items_and_meta(data) -> tuple[list, dict]:
+    """Extract normalized transaction list and optional pagination metadata across ThueAPIBank/SePay/Casso/Web2M."""
+    meta = {
+        "has_more": False,
+        "next_url": "",
+        "total_pages": None,
+        "current_page": None,
+        "recognized_envelope": False,
+    }
+    if isinstance(data, list):
+        meta["recognized_envelope"] = True
+        return [x for x in data if isinstance(x, dict)], meta
+    if not isinstance(data, dict):
+        return [], meta
+
+    raw_items = None
+    for key in ("data", "transactions", "records", "items", "history", "result"):
+        if key in data:
+            val = data.get(key)
+            if isinstance(val, list):
+                raw_items = val
+                meta["recognized_envelope"] = True
+                break
+            if isinstance(val, dict):
+                for sub_k in ("records", "transactions", "items", "data", "rows", "list"):
+                    if sub_k in val and isinstance(val.get(sub_k), list):
+                        raw_items = val.get(sub_k)
+                        meta["recognized_envelope"] = True
+                        for pg_k in ("totalPages", "total_pages", "last_page"):
+                            if val.get(pg_k) is not None:
+                                try:
+                                    meta["total_pages"] = int(val.get(pg_k))
+                                except (TypeError, ValueError):
+                                    pass
+                        for cur_k in ("page", "current_page"):
+                            if val.get(cur_k) is not None:
+                                try:
+                                    meta["current_page"] = int(val.get(cur_k))
+                                except (TypeError, ValueError):
+                                    pass
+                        meta["next_url"] = str(val.get("next_page_url") or val.get("next") or "").strip()
+                        if val.get("has_more") is True or val.get("hasMore") is True:
+                            meta["has_more"] = True
+                        break
+                if raw_items is None:
+                    # Legacy dict-keyed transaction map (e.g. {"data": {"tx1": {...}, ...}})
+                    dict_vals = [v for v in val.values() if isinstance(v, dict)]
+                    if dict_vals or not val:
+                        raw_items = dict_vals
+                        meta["recognized_envelope"] = True
+                if raw_items is not None:
+                    break
+
+    for pg_k in ("totalPages", "total_pages", "last_page"):
+        if meta["total_pages"] is None and data.get(pg_k) is not None:
+            try:
+                meta["total_pages"] = int(data.get(pg_k))
+            except (TypeError, ValueError):
+                pass
+    for cur_k in ("page", "current_page"):
+        if meta["current_page"] is None and data.get(cur_k) is not None:
+            try:
+                meta["current_page"] = int(data.get(cur_k))
+            except (TypeError, ValueError):
+                pass
+    if not meta["next_url"]:
+        meta["next_url"] = str(data.get("next_page_url") or data.get("next") or "").strip()
+    if data.get("has_more") is True or data.get("hasMore") is True:
+        meta["has_more"] = True
+
+    if raw_items is None:
+        return [], meta
+
+    clean_items = [x for x in raw_items if isinstance(x, dict)]
+    if meta["next_url"]:
+        meta["has_more"] = True
+    elif meta["total_pages"] is not None and meta["current_page"] is not None:
+        if meta["current_page"] < meta["total_pages"]:
+            meta["has_more"] = True
+    return clean_items, meta
+
+
+def _resolve_bank_sync_request(
+    cfg: dict,
+    api_token: str,
+    *,
+    from_dt: datetime,
+    to_dt: datetime,
+    page: int = 1,
+    limit: int = 100,
+) -> tuple[str, dict | None, dict | None]:
+    """Build target (url, params, headers) for ThueAPIBank (default) or configured SePay/Casso/Web2M endpoint."""
+    from services.partner_http import clean_secret_value
+
+    pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) and isinstance(cfg.get("payment"), dict) else {}
+    tapi = pay_cfg.get("thueapibank", {}) if isinstance(pay_cfg.get("thueapibank"), dict) else {}
+
+    provider = str(
+        pay_cfg.get("bank_api_provider")
+        or tapi.get("provider")
+        or os.environ.get("BANK_API_PROVIDER")
+        or ""
+    ).strip().lower()
+    raw_custom_url = clean_secret_value(
+        pay_cfg.get("bank_api_url")
+        or tapi.get("api_url")
+        or tapi.get("url")
+        or os.environ.get("BANK_API_URL")
+        or ""
+    )
+
+    if raw_custom_url:
+        eff_url = raw_custom_url.replace("{token}", api_token).replace("{api_key}", api_token)
+        low_u = eff_url.lower()
+        if provider == "casso" or "casso.vn" in low_u:
+            return (
+                eff_url,
+                {
+                    "fromDate": from_dt.strftime("%Y-%m-%d"),
+                    "toDate": to_dt.strftime("%Y-%m-%d"),
+                    "page": page,
+                    "pageSize": limit,
+                    "sort": "DESC",
+                },
+                {"Authorization": f"Apikey {api_token}"},
+            )
+        if provider == "sepay" or "sepay.vn" in low_u:
+            return (
+                eff_url,
+                {
+                    "transaction_date_min": from_dt.strftime("%Y-%m-%d %H:%M:%S"),
+                    "transaction_date_max": to_dt.strftime("%Y-%m-%d %H:%M:%S"),
+                    "limit": limit,
+                    "offset": max(0, (page - 1) * limit),
+                },
+                {"Authorization": f"Bearer {api_token}"},
+            )
+        return (
+            eff_url,
+            {
+                "from_date": from_dt.strftime("%Y-%m-%d"),
+                "to_date": to_dt.strftime("%Y-%m-%d"),
+                "page": page,
+                "limit": limit,
+                "sort": "DESC",
+            },
+            None,
+        )
+
+    base_url = f"https://thueapibank.vn/historyapizalopay/{api_token}"
+    if page <= 1:
+        return base_url, None, None
+    return (
+        base_url,
+        {
+            "from_date": from_dt.strftime("%Y-%m-%d"),
+            "to_date": to_dt.strftime("%Y-%m-%d"),
+            "page": page,
+            "limit": limit,
+            "sort": "DESC",
+        },
+        None,
+    )
+
+
+def _all_page_ids_already_known(items: list) -> bool:
+    """Return True iff `items` is non-empty and every extractable trans_id is already saved in DB."""
+    if not items:
+        return False
+    seen_any_id = False
+    unknown_ids: list[str] = []
+    for item in items:
+        tid, _, _ = extract_transaction_details(item)
+        s_tid = str(tid or "").strip()
+        if not s_tid:
+            continue
+        seen_any_id = True
+        if s_tid in KNOWN_PROCESSED_TRANSACTIONS or models.is_transaction_processed(s_tid):
+            continue
+        unknown_ids.append(s_tid)
+    if not seen_any_id:
+        return False
+    if not unknown_ids:
+        return True
+    db = _new_independent_session()
+    try:
+        existing_unmatched = {
+            r[0]
+            for r in db.query(models.UnmatchedTransaction.trans_id)
+            .filter(models.UnmatchedTransaction.trans_id.in_(unknown_ids))
+            .all()
+        }
+        return all(uid in existing_unmatched for uid in unknown_ids)
+    except Exception:
+        return False
+    finally:
+        db.close()
+
+
+def _format_bank_http_error(status_code: int | None, err_req: str) -> str:
+    base = str(err_req or "").strip()
+    if status_code == 401:
+        return f"API Ngân hàng từ chối xác thực (HTTP 401 — Token/API Key hết hạn hoặc sai). {base}".strip()
+    if status_code == 403:
+        return f"API Ngân hàng bị từ chối/chặn WAF (HTTP 403). {base}".strip()
+    return base or f"API Ngân hàng trả lỗi HTTP {status_code or 'N/A'}"
+
+
+def fetch_and_sync_zalopay_bank(
+    force=False,
+    deadline_ts: float | None = None,
+    max_items: int | None = None,
+    days_back: int = 14,
+):
     """
-    Quét API ZaloPay/BVBank qua thueapibank.vn có kiểm soát cooldown và rate limit an toàn.
-    Tự động khớp đơn hàng PENDING trong cơ sở dữ liệu ACID.
+    Quét API ZaloPay/BVBank (thueapibank.vn hoặc provider cấu hình) có kiểm soát cooldown,
+    phân trang, sắp xếp DESC mới nhất trước, lưu đủ lịch sử & báo lỗi rõ ràng (không nuốt lỗi).
     """
-    global _last_bank_fetch, _rate_limit_until
+    global _last_bank_fetch, _rate_limit_until, _last_bank_scan_meta
     if not _bank_fetch_lock.acquire(blocking=False):
-        return {"status": "skipped", "msg": "Bank sync already in progress"}
+        return {
+            "ok": True,
+            "success": True,
+            "status": "skipped",
+            "msg": "Đang có tiến trình quét Bank chạy song song.",
+            "last_success_scan_at": get_last_bank_scan_at(),
+        }
 
     eff_deadline = float(deadline_ts) if deadline_ts is not None else (time.monotonic() + 12.5)
+    attempt_dt_iso = now_gmt7().isoformat()
     try:
         now = time.time()
         if now < _rate_limit_until:
-            return {"status": "rate_limited", "wait_seconds": int(_rate_limit_until - now)}
+            wait_s = max(1, int(_rate_limit_until - now))
+            err_msg = f"API Ngân hàng đang giới hạn tần suất (429), vui lòng đợi {wait_s}s."
+            _last_bank_scan_meta.update({
+                "status": "rate_limited",
+                "error": err_msg,
+                "http_code": 429,
+                "last_attempt_at": attempt_dt_iso,
+            })
+            return {
+                "ok": False,
+                "success": False,
+                "status": "rate_limited",
+                "wait_seconds": wait_s,
+                "http_code": 429,
+                "error": err_msg,
+                "msg": err_msg,
+                "fetched_count": 0,
+                "count": 0,
+                "new_saved_count": 0,
+                "matched": [],
+                "latest_tx_time": _last_bank_scan_meta.get("latest_tx_time"),
+                "latest_tx_time_formatted": _last_bank_scan_meta.get("latest_tx_time_formatted"),
+                "last_success_scan_at": get_last_bank_scan_at(),
+            }
 
-        if not force and now - _last_bank_fetch < _BANK_FETCH_MIN_INTERVAL:
-            return {"status": "skipped", "msg": f"Cooldown {int(_BANK_FETCH_MIN_INTERVAL)}s active"}
+        if not force and _last_bank_fetch > 0 and (now - _last_bank_fetch) < _BANK_FETCH_MIN_INTERVAL:
+            return {
+                "ok": True,
+                "success": True,
+                "status": "skipped",
+                "msg": f"Cooldown {int(_BANK_FETCH_MIN_INTERVAL)}s active",
+                "last_success_scan_at": get_last_bank_scan_at(),
+            }
 
         cfg = config_manager.load_config() or {}
         pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
         tapi = pay_cfg.get("thueapibank", {}) if isinstance(pay_cfg, dict) else {}
         if not tapi.get("enabled", True):
-            return {"status": "disabled", "msg": "Quét ngân hàng tự động đang tắt"}
+            err_msg = "Quét ngân hàng tự động đang tắt trong cấu hình."
+            _last_bank_scan_meta.update({
+                "status": "disabled",
+                "error": err_msg,
+                "http_code": None,
+                "last_attempt_at": attempt_dt_iso,
+            })
+            return {
+                "ok": False,
+                "success": False,
+                "status": "disabled",
+                "error": err_msg,
+                "msg": err_msg,
+                "fetched_count": 0,
+                "count": 0,
+                "new_saved_count": 0,
+                "matched": [],
+                "last_success_scan_at": get_last_bank_scan_at(),
+            }
 
         api_token, api_source = resolve_bank_api_key(cfg)
         from services.partner_http import clean_secret_value, safe_partner_request
 
         api_token = clean_secret_value(api_token)
         if not api_token:
-            return {"status": "unconfigured", "msg": "Chưa cấu hình API Key Thuê Bank (Settings hoặc BANK_API_KEY / THUEBANK_API_KEY)"}
-        api_url = f"https://thueapibank.vn/historyapizalopay/{api_token}"
+            err_msg = "Chưa cấu hình API Key Thuê Bank (Settings hoặc BANK_API_KEY / THUEBANK_API_KEY / THUEAPIBANK_TOKEN)"
+            _last_bank_scan_meta.update({
+                "status": "unconfigured",
+                "error": err_msg,
+                "http_code": None,
+                "last_attempt_at": attempt_dt_iso,
+            })
+            return {
+                "ok": False,
+                "success": False,
+                "status": "unconfigured",
+                "error": err_msg,
+                "msg": err_msg,
+                "fetched_count": 0,
+                "count": 0,
+                "new_saved_count": 0,
+                "matched": [],
+                "last_success_scan_at": get_last_bank_scan_at(),
+            }
 
         try:
             masked_token = mask_bank_api_key(api_token)
-            _last_bank_fetch = now
-            ok_j, r, data, err_req = safe_partner_request(
-                "GET",
-                api_url,
-                partner_name="Ngân hàng",
-                read_only=True,
-                mask_replacements={api_token: masked_token},
-                requests_mod=requests,
-                http_fn=pooled_get,
-                timeout=DEFAULT_HTTP_TIMEOUT,
-            )
+            to_dt = now_gmt7()
+            from_dt = to_dt - timedelta(days=max(1, int(days_back or 14)))
+            page_limit = 100
+            max_pages = 5 if force else 3
 
-            if r is not None and getattr(r, "status_code", 0) == 429:
-                _rate_limit_until = now + 60
-                return {"status": "rate_limited", "msg": "429 backoff 60s"}
+            collected: list[dict] = []
+            seen_tids: set[str] = set()
+            next_override_url = ""
+            page = 1
 
-            if ok_j and r is not None and getattr(r, "status_code", 0) == 200 and data is not None:
-                trans_list = []
-                if isinstance(data, dict):
-                    trans_list = data.get("data") or data.get("transactions") or data.get("records") or []
-                    if isinstance(trans_list, dict):
-                        trans_list = list(trans_list.values())
-                elif isinstance(data, list):
-                    trans_list = data
+            while page <= max_pages:
+                if page > 1 and (eff_deadline - time.monotonic()) < 1.8:
+                    break
 
-                if len(trans_list) > 15:
-                    fallback_dt = datetime.min.replace(tzinfo=models.VN_TZ)
-                    timed_transactions = [
-                        (parse_trans_time(item) or fallback_dt, -index, item)
-                        for index, item in enumerate(trans_list)
-                    ]
-                    trans_list = [
-                        item for _, _, item in sorted(
-                            timed_transactions,
-                            key=lambda entry: (entry[0], entry[1]),
-                            reverse=True,
-                        )[:15]
-                    ]
+                req_url, req_params, req_headers = _resolve_bank_sync_request(
+                    cfg,
+                    api_token,
+                    from_dt=from_dt,
+                    to_dt=to_dt,
+                    page=page,
+                    limit=page_limit,
+                )
+                if next_override_url:
+                    req_url = next_override_url
+                    req_params = None
 
-                try:
-                    matched = match_and_process_transactions(trans_list, deadline_ts=eff_deadline)
-                except TypeError:
-                    matched = match_and_process_transactions(trans_list)
-                return {"status": "success", "matched": matched, "count": len(trans_list), "source": api_source}
+                rem_budget = max(1.0, eff_deadline - time.monotonic())
+                step_read_timeout = min(float(DEFAULT_HTTP_TIMEOUT[1] if isinstance(DEFAULT_HTTP_TIMEOUT, (tuple, list)) else 5.5), 5.5, max(1.0, rem_budget - 0.6))
+                step_conn_timeout = min(float(DEFAULT_HTTP_TIMEOUT[0] if isinstance(DEFAULT_HTTP_TIMEOUT, (tuple, list)) else 3.0), 3.0, step_read_timeout)
+                req_kwargs = {
+                    "timeout": (step_conn_timeout, step_read_timeout),
+                }
+                if req_params is not None:
+                    req_kwargs["params"] = req_params
+                if req_headers:
+                    req_kwargs["headers"] = req_headers
 
-            if r is not None and getattr(r, "status_code", 0) != 200:
-                return {"status": "error", "http_code": r.status_code, "error": err_req}
-            return {"status": "error", "error": err_req}
+                ok_j, r, data, err_req = safe_partner_request(
+                    "GET",
+                    req_url,
+                    partner_name="Ngân hàng",
+                    read_only=True,
+                    mask_replacements={api_token: masked_token},
+                    requests_mod=requests,
+                    http_fn=pooled_get,
+                    **req_kwargs,
+                )
+
+                status_code = getattr(r, "status_code", None) if r is not None else None
+                if status_code == 429:
+                    _rate_limit_until = time.time() + 60
+                    err_msg = "API Ngân hàng báo quá tải (HTTP 429), tạm giãn 60s."
+                    _last_bank_scan_meta.update({
+                        "status": "rate_limited",
+                        "error": err_msg,
+                        "http_code": 429,
+                        "last_attempt_at": attempt_dt_iso,
+                    })
+                    return {
+                        "ok": False,
+                        "success": False,
+                        "status": "rate_limited",
+                        "http_code": 429,
+                        "error": err_msg,
+                        "msg": err_msg,
+                        "fetched_count": len(collected),
+                        "count": 0,
+                        "new_saved_count": 0,
+                        "matched": [],
+                        "last_success_scan_at": get_last_bank_scan_at(),
+                    }
+
+                if not ok_j or r is None or status_code != 200 or data is None:
+                    safe_err = _sanitize_bank_secret_text(_format_bank_http_error(status_code, err_req), api_token)
+                    _last_bank_scan_meta.update({
+                        "status": "error",
+                        "error": safe_err,
+                        "http_code": status_code,
+                        "last_attempt_at": attempt_dt_iso,
+                    })
+                    return {
+                        "ok": False,
+                        "success": False,
+                        "status": "error",
+                        "http_code": status_code,
+                        "error": safe_err,
+                        "msg": safe_err,
+                        "fetched_count": len(collected),
+                        "count": 0,
+                        "new_saved_count": 0,
+                        "matched": [],
+                        "last_success_scan_at": get_last_bank_scan_at(),
+                    }
+
+                payload_err = _detect_bank_api_payload_error(data)
+                if payload_err:
+                    safe_err = _sanitize_bank_secret_text(payload_err, api_token)
+                    _last_bank_scan_meta.update({
+                        "status": "error",
+                        "error": safe_err,
+                        "http_code": status_code,
+                        "last_attempt_at": attempt_dt_iso,
+                    })
+                    return {
+                        "ok": False,
+                        "success": False,
+                        "status": "error",
+                        "http_code": status_code,
+                        "error": safe_err,
+                        "msg": safe_err,
+                        "fetched_count": len(collected),
+                        "count": 0,
+                        "new_saved_count": 0,
+                        "matched": [],
+                        "last_success_scan_at": get_last_bank_scan_at(),
+                    }
+
+                page_items, page_meta = _extract_bank_api_items_and_meta(data)
+                if not page_meta.get("recognized_envelope"):
+                    safe_err = "API Ngân hàng trả về JSON thiếu danh sách giao dịch (data/transactions/records)."
+                    _last_bank_scan_meta.update({
+                        "status": "error",
+                        "error": safe_err,
+                        "http_code": status_code,
+                        "last_attempt_at": attempt_dt_iso,
+                    })
+                    return {
+                        "ok": False,
+                        "success": False,
+                        "status": "error",
+                        "http_code": status_code,
+                        "error": safe_err,
+                        "msg": safe_err,
+                        "fetched_count": len(collected),
+                        "count": 0,
+                        "new_saved_count": 0,
+                        "matched": [],
+                        "last_success_scan_at": get_last_bank_scan_at(),
+                    }
+
+                for item in page_items:
+                    tid, _, _ = extract_transaction_details(item)
+                    s_tid = str(tid or "").strip()
+                    if s_tid and s_tid in seen_tids:
+                        continue
+                    if s_tid:
+                        seen_tids.add(s_tid)
+                    collected.append(item)
+
+                # Multi-page dedup early stop when descending page is already 100% present in DB
+                if not page_meta.get("has_more"):
+                    break
+                if page >= 1 and _all_page_ids_already_known(page_items):
+                    break
+                next_override_url = str(page_meta.get("next_url") or "").strip()
+                page += 1
+
+            fetched_total = len(collected)
+            fallback_dt = datetime.min.replace(tzinfo=models.VN_TZ)
+            parsed_pairs = []
+            latest_dt = None
+            for index, item in enumerate(collected):
+                parsed_dt = parse_trans_time(item)
+                if parsed_dt is not None:
+                    vn_dt = _ensure_vn_dt(parsed_dt)
+                    if latest_dt is None or vn_dt > latest_dt:
+                        latest_dt = vn_dt
+                    parsed_pairs.append((1, vn_dt, -index, item))
+                else:
+                    parsed_pairs.append((0, fallback_dt, -index, item))
+
+            sorted_items = [
+                entry[3]
+                for entry in sorted(
+                    parsed_pairs,
+                    key=lambda entry: (entry[0], entry[1], entry[2]),
+                    reverse=True,
+                )
+            ]
+
+            if max_items is not None:
+                effective_cap = max(1, int(max_items))
+            elif not force:
+                effective_cap = 15
+            else:
+                effective_cap = 200
+            trans_list = sorted_items[:effective_cap]
+
+            global _last_match_run_stats
+            _last_match_run_stats = {"new_saved_count": 0, "latest_tx_time": None}
+            try:
+                matched = match_and_process_transactions(trans_list, deadline_ts=eff_deadline)
+            except TypeError:
+                matched = match_and_process_transactions(trans_list)
+
+            new_saved_count = int((_last_match_run_stats or {}).get("new_saved_count") or 0)
+            stats_latest_dt = (_last_match_run_stats or {}).get("latest_tx_time")
+            eff_latest_dt = latest_dt or stats_latest_dt
+            latest_iso = eff_latest_dt.isoformat() if eff_latest_dt is not None else None
+            latest_fmt = eff_latest_dt.strftime("%d/%m/%Y %H:%M:%S") if eff_latest_dt is not None else None
+
+            # ONLY update `_last_bank_fetch` after Bank API succeeded cleanly
+            _last_bank_fetch = time.time()
+            success_iso = get_last_bank_scan_at() or now_gmt7().isoformat()
+            _last_bank_scan_meta = {
+                "status": "success",
+                "error": "",
+                "http_code": 200,
+                "last_attempt_at": attempt_dt_iso,
+                "last_success_at": success_iso,
+                "fetched_count": fetched_total,
+                "new_saved_count": new_saved_count,
+                "matched_count": len(matched or []),
+                "latest_tx_time": latest_iso,
+                "latest_tx_time_formatted": latest_fmt,
+            }
+
+            msg_parts = [f"Bank API trả về {fetched_total} GD"]
+            if new_saved_count > 0:
+                msg_parts.append(f"lưu mới {new_saved_count} GD")
+            if matched:
+                msg_parts.append(f"khớp {len(matched)} đơn")
+            if latest_fmt:
+                msg_parts.append(f"GD mới nhất: {latest_fmt}")
+
+            return {
+                "ok": True,
+                "success": True,
+                "status": "success",
+                "matched": matched,
+                "count": len(trans_list),
+                "fetched_count": fetched_total,
+                "new_saved_count": new_saved_count,
+                "matched_count": len(matched or []),
+                "latest_tx_time": latest_iso,
+                "latest_tx_time_formatted": latest_fmt,
+                "last_success_scan_at": success_iso,
+                "source": api_source,
+                "msg": " • ".join(msg_parts),
+            }
 
         except Exception as e:
             safe_err = _sanitize_bank_secret_text(str(e), api_token)
             logger.warning("[fetch_and_sync_zalopay_bank Error] source=%s: %s", api_source or "unknown", safe_err)
-            return {"status": "error", "error": safe_err}
+            _last_bank_scan_meta.update({
+                "status": "error",
+                "error": safe_err,
+                "http_code": None,
+                "last_attempt_at": attempt_dt_iso,
+            })
+            return {
+                "ok": False,
+                "success": False,
+                "status": "error",
+                "error": safe_err,
+                "msg": safe_err,
+                "fetched_count": 0,
+                "count": 0,
+                "new_saved_count": 0,
+                "matched": [],
+                "last_success_scan_at": get_last_bank_scan_at(),
+            }
     finally:
         _bank_fetch_lock.release()
 

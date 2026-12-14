@@ -790,12 +790,17 @@ def client_confirm_paid():
             total_amount = sum(int(o.amount or 0) for o in batch_orders)
             amount_formatted = format_currency_vnd(total_amount)
             any_child_cust_upd = any(bool(it.get("needs_customer_update")) for it in child_list)
+            agg_st_up = str(agg_status or "").strip().upper()
             batch_dispatching = bool(
-                str(agg_status or "").upper() in ("FAILED", "MANUAL_REVIEW")
+                agg_st_up in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "MANUAL_REVIEW")
                 and not any_child_cust_upd
             )
             display_status = "DISPATCHING" if batch_dispatching else agg_status
-            status_text = models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else None
+            status_text = (
+                models.PUBLIC_DISPATCHING_STATUS_TEXT
+                if batch_dispatching
+                else ("Thất bại" if agg_st_up == "FAILED" else None)
+            )
             note_text = models.PUBLIC_DISPATCHING_NOTE if batch_dispatching else None
             summary_order = {
                 "order_id": order_id,

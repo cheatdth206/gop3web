@@ -429,3 +429,266 @@ def test_admin_test_mxh_connection_endpoint_and_ui_wiring(monkeypatch):
     assert 'id="mxhConnDiagResult"' in mxh_html
     assert "/api/admin/mxh/test-connection" in mxh_js
     assert "btnTestMxhConn" in mxh_js
+
+
+def test_curl_cffi_impersonate_omits_ua_and_never_falls_back_to_requests(monkeypatch):
+    import sys
+    import types
+
+    captured_cf = []
+    req_post_calls = []
+
+    class _FakeCurlMod:
+        @staticmethod
+        def request(method, url, **kwargs):
+            captured_cf.append((method, url, dict(kwargs)))
+            return _FakeResp(
+                status_code=200,
+                text='{"balance": "2.50", "currency": "USD"}',
+                json_data={"balance": "2.50", "currency": "USD"},
+                headers={"Content-Type": "application/json"},
+                url=url,
+            )
+
+    fake_pkg = types.ModuleType("curl_cffi")
+    fake_pkg.requests = _FakeCurlMod
+    monkeypatch.setitem(sys.modules, "curl_cffi", fake_pkg)
+    monkeypatch.setitem(sys.modules, "curl_cffi.requests", _FakeCurlMod)
+    monkeypatch.setattr(http_pool, "validate_outbound_url", lambda u, resolve_dns=True: u)
+    monkeypatch.setenv("MXH_PROXY_URL", "socks5://usr:pw123@127.0.0.1:1080")
+    monkeypatch.setattr(http_pool, "pooled_request", lambda *a, **kw: req_post_calls.append(a))
+
+    res_ok = partner_http.mxh_partner_request(
+        "POST",
+        "https://tangtim.vn/api/v2",
+        partner_name="MXH",
+        read_only=True,
+        secret_values=("SECRET_KEY_1",),
+        data={"key": "SECRET_KEY_1", "action": "balance"},
+    )
+    assert res_ok["ok"] is True
+    assert res_ok["transport"] == "curl_cffi:chrome"
+    assert res_ok["via_proxy"] is True
+    assert req_post_calls == []
+    assert len(captured_cf) == 1
+    cf_kw = captured_cf[0][2]
+    assert cf_kw["impersonate"] == "chrome"
+    assert cf_kw["proxies"] == {
+        "http": "socks5://usr:pw123@127.0.0.1:1080",
+        "https": "socks5://usr:pw123@127.0.0.1:1080",
+    }
+    sent_hdr_keys = {k.lower() for k in cf_kw["headers"].keys()}
+    assert "user-agent" not in sent_hdr_keys
+    assert cf_kw["headers"]["Origin"] == "https://tangtim.vn"
+    assert cf_kw["headers"]["Referer"] == "https://tangtim.vn/"
+    assert "vi-VN" in cf_kw["headers"]["Accept-Language"]
+
+    # When curl_cffi errors on write `add`, it MUST NOT silently fall back to requests (zero duplicate POST)
+    def _boom(*a, **kw):
+        raise TimeoutError("curl: (28) timed out usr:pw123@127.0.0.1:1080")
+
+    monkeypatch.setattr(_FakeCurlMod, "request", _boom)
+    monkeypatch.setattr(partner_http.time, "sleep", lambda *_: None)
+    res_fail = partner_http.mxh_partner_request(
+        "POST",
+        "https://tangtim.vn/api/v2",
+        partner_name="MXH",
+        read_only=False,
+        secret_values=("SECRET_KEY_1",),
+        data={"key": "SECRET_KEY_1", "action": "add", "service": "1", "link": "https://x.com", "quantity": "100"},
+    )
+    assert res_fail["ok"] is False
+    assert res_fail["transport"] == "curl_cffi"
+    assert req_post_calls == []
+    assert "pw123" not in res_fail["error"]
+    assert "SECRET_KEY_1" not in res_fail["error"]
+
+    # Read-only request on curl_cffi timeout retries ONCE (~0.5s) still via curl_cffi, never falling back to requests
+    ro_attempts = []
+
+    def _timeout_then_ok(method, url, **kwargs):
+        ro_attempts.append(method)
+        if len(ro_attempts) == 1:
+            raise TimeoutError("curl: (28) timed out")
+        return _FakeResp(
+            status_code=200,
+            text='{"balance": "9.00", "currency": "USD"}',
+            json_data={"balance": "9.00", "currency": "USD"},
+            headers={"Content-Type": "application/json"},
+            url=url,
+        )
+
+    monkeypatch.setattr(_FakeCurlMod, "request", _timeout_then_ok)
+    res_retry = partner_http.mxh_partner_request(
+        "POST",
+        "https://tangtim.vn/api/v2",
+        partner_name="MXH",
+        read_only=True,
+        secret_values=("SECRET_KEY_1",),
+        data={"key": "SECRET_KEY_1", "action": "balance"},
+    )
+    assert res_retry["ok"] is True
+    assert len(ro_attempts) == 2
+    assert res_retry["transport"] == "curl_cffi:chrome"
+    assert req_post_calls == []
+
+
+@pytest.mark.parametrize("status_code", [200, 500, 502])
+def test_safe_parse_empty_body_statuses_and_logging(caplog, status_code):
+    secret = "MY_SECRET_TOKEN_XYZ"
+    resp = _FakeResp(
+        status_code=status_code,
+        text="   \r\n",
+        headers={"Content-Type": "application/json", "Server": "cloudflare", "cf-mitigated": "challenge"},
+        url=f"https://thueapibank.vn/historyapizalopay/{secret}",
+    )
+    with caplog.at_level(logging.WARNING):
+        ok, data, err = partner_http.safe_parse_json_response(
+            resp,
+            partner_name="Ngân hàng",
+            url=resp.url,
+            secret_values=(secret,),
+        )
+    assert ok is False
+    assert data is None
+    assert f"HTTP {status_code}" in err
+    assert "rỗng" in err.lower()
+    assert f"status={status_code}" in caplog.text
+    assert "content_type=application/json" in caplog.text
+    assert "server='cloudflare'" in caplog.text
+    assert "cf_mitigated='challenge'" in caplog.text
+    assert secret not in err
+    assert secret not in caplog.text
+
+
+def test_safe_parse_html_200_403_502_503_and_json_error_across_partners(caplog, monkeypatch):
+    secret = "PARTNER_KEY_403_LOG"
+    caplog.clear()
+
+    # 1. HTTP 200 HTML (e.g., wrong path without /api/v2)
+    r_html_200 = _FakeResp(
+        status_code=200,
+        text=f"<html><head><title>TangTim Home {secret}</title></head><body><div>Welcome</div></body></html>",
+        headers={"Content-Type": "text/html; charset=utf-8", "Server": "nginx"},
+        url="https://tangtim.vn/",
+    )
+    with caplog.at_level(logging.WARNING):
+        ok, data, err = partner_http.safe_parse_json_response(
+            r_html_200, partner_name="MXH", url=r_html_200.url, secret_values=(secret,)
+        )
+    assert ok is False and data is None
+    assert "HTML thay vì JSON (HTTP 200" in err
+    assert "TangTim Home" in err
+    assert secret not in err and secret not in caplog.text
+    assert "content_type=text/html; charset=utf-8" in caplog.text
+    assert "server='nginx'" in caplog.text
+
+    # 2. HTTP 403 Cloudflare Challenge
+    caplog.clear()
+    r_cf = _FakeResp(
+        status_code=403,
+        text=f"<html><head><title>Just a moment...</title></head><body>cf-browser-verification key={secret}</body></html>",
+        headers={"Content-Type": "text/html", "Server": "cloudflare", "cf-mitigated": "challenge"},
+        url="https://tangtim.vn/api/v2",
+    )
+    with caplog.at_level(logging.WARNING):
+        ok_cf, _, err_cf = partner_http.safe_parse_json_response(
+            r_cf, partner_name="Hotlike", url=r_cf.url, secret_values=(secret,)
+        )
+    assert ok_cf is False
+    assert "Cloudflare" in err_cf and "403" in err_cf
+    assert "status=403" in caplog.text
+    assert "content_type=text/html" in caplog.text
+    assert "title='Just a moment...'" in caplog.text
+    assert "server='cloudflare'" in caplog.text
+    assert "cf_mitigated='challenge'" in caplog.text
+    assert "body_preview=" in caplog.text
+    assert secret not in caplog.text
+
+    # 3. HTTP 503 HTML Maintenance
+    r_503 = _FakeResp(
+        status_code=503,
+        text="<html><head><title>503 Service Temporarily Unavailable</title></head><body>Busy</body></html>",
+        headers={"Content-Type": "text/html", "Server": "nginx"},
+    )
+    ok_503, _, err_503 = partner_http.safe_parse_json_response(r_503, partner_name="Locket", url="https://api.locketcamera.com/getUserByUsername")
+    assert ok_503 is False and "503" in err_503
+
+    # 4. Valid JSON (normal and {"error": ...}) across Locket & config_manager
+    ok_good, parsed_good, err_good = partner_http.safe_parse_json_response(
+        _FakeResp(status_code=200, text='{"order": 42}', json_data={"order": 42}),
+        partner_name="MXH",
+    )
+    assert ok_good is True and parsed_good == {"order": 42} and err_good == ""
+
+    ok_jerr, parsed_jerr, _ = partner_http.safe_parse_json_response(
+        _FakeResp(status_code=200, text=f'{{"error": "Invalid key {secret}"}}', json_data={"error": f"Invalid key {secret}"}),
+        partner_name="MXH",
+        secret_values=(secret,),
+    )
+    assert ok_jerr is True and "error" in parsed_jerr
+    assert secret not in caplog.text
+
+    # 5. Locket RPC & Firebase token refresh survive HTML 502 without JSONDecodeError
+    import locket_api
+    import config_manager
+
+    monkeypatch.setattr("shutil.which", lambda *a, **kw: None)
+    monkeypatch.setattr(locket_api, "pooled_post", lambda *a, **kw: _FakeResp(status_code=502, text="<html><title>502</title></html>"))
+    assert locket_api.LocketAPI()._call_locket_rpc("getUserByUsername", {"data": {}}, "tok_secret") is None
+
+    cm = config_manager.ConfigManager.__new__(config_manager.ConfigManager)
+    monkeypatch.setattr(cm, "get_data", lambda: {"api_tokens": {"locket_refresh_token": "rf_tok", "firebase_web_api_key": "fb_key"}})
+    monkeypatch.setattr(http_pool._SESSION, "request", lambda *a, **kw: _FakeResp(status_code=502, text="<html><title>502</title></html>"))
+    assert cm.refresh_firebase_auth_token() is None
+
+
+def test_sync_smm_order_live_status_mapping_and_negative_remains(monkeypatch):
+    models.init_db()
+    oid = f"TTSMM{secrets.token_hex(3).upper()}"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="mxh",
+                package_id="3234",
+                package_name="Tim TikTok Status Test",
+                quantity=1000,
+                amount=15000,
+                status="PROCESSING",
+                partner_status="PROCESSING",
+                partner_order_id="880011",
+                token=f"tok_{oid.lower()}",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        cases = [
+            ("Pending", "-5", "PROCESSING", "PENDING", 0),
+            ("Processing", "-1", "PROCESSING", "PROCESSING", 0),
+            ("In progress", "0", "PROCESSING", "PROCESSING", 0),
+            ("Paused", "0", "PROCESSING", "PROCESSING", 0),  # unknown status NEVER auto-completes even when remains==0
+            ("Partial", "0", "MANUAL_REVIEW", "PARTIAL", 0),
+            ("Canceled", "0", "FAILED", "FAILED", 0),
+            ("Completed", "-2", "COMPLETED", "SUCCESS", 0),
+        ]
+        for raw_st, raw_rem, exp_status, exp_pstatus, exp_rem in cases:
+            order_obj = db.get(models.Order, oid)
+            monkeypatch.setattr(
+                partners_svc,
+                "check_smm_order_status",
+                lambda _pid, s=raw_st, r=raw_rem: {"charge": "0.5", "start_count": "10", "status": s, "remains": r},
+            )
+            partners_svc.sync_smm_order_live(order_obj, db=db, force=True)
+            assert order_obj.status == exp_status, f"status mismatch for {raw_st}: {order_obj.status}"
+            assert order_obj.partner_status == exp_pstatus, f"partner_status mismatch for {raw_st}: {order_obj.partner_status}"
+            assert order_obj.remains == exp_rem
+    finally:
+        db.rollback()
+        row = db.get(models.Order, oid)
+        if row:
+            db.delete(row)
+            db.commit()
+        db.close()

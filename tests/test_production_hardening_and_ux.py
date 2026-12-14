@@ -169,7 +169,8 @@ def test_p0_public_lookup_cart8b9bb0_masks_phone_voucher_and_hides_supplier_erro
         assert batch["voucher_code"] == "RF****PF"
         assert batch["is_public_lookup"] is True
         assert batch["voucher_code_masked"] is True
-        assert batch["status_text"] == "⏳ Đang Điều Phối Xử Lý"
+        assert batch["status_text"] == "Thất bại"
+        assert batch["is_terminal_negative"] is True
         for child in batch["items"]:
             assert child["zalo"] == "0899***660"
             assert child["voucher_code"] == "RF****PF"

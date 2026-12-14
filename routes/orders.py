@@ -2414,21 +2414,31 @@ def lookup_orders():
                         if v_rem is None and cart_batch_row is not None:
                             v_rem = cart_batch_row.voucher_remaining_after
                         any_customer_update = any(bool(it.get("needs_customer_update")) for it in batch_items_clean if isinstance(it, dict))
+                        agg_st_up = str(agg_st or "").strip().upper()
                         batch_dispatching = bool(
-                            str(agg_st or "").upper() in ("FAILED", "MANUAL_REVIEW")
+                            agg_st_up in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "MANUAL_REVIEW")
                             and not any_customer_update
+                        )
+                        batch_tracking = models.compute_public_order_tracking_state(
+                            {"order_id": q_clean, "service_type": "cart", "status": agg_st_up},
+                            log_unknown=False,
                         )
                         first_completed_child = next(
                             (
                                 it.get("order_id")
                                 for it in batch_items_clean
                                 if isinstance(it, dict)
-                                and str(it.get("status") or "").upper() == "COMPLETED"
+                                and str(it.get("status") or "").upper() in ("COMPLETED", "DONE", "SUCCESS")
                                 and it.get("order_id")
                             ),
                             None,
                         )
-                        is_batch_completed = str(agg_st or "").strip().upper() == "COMPLETED"
+                        is_batch_completed = agg_st_up in ("COMPLETED", "DONE", "SUCCESS")
+                        batch_status_text = (
+                            models.PUBLIC_DISPATCHING_STATUS_TEXT
+                            if batch_dispatching
+                            else ("Thất bại" if agg_st_up == "FAILED" else formatted_b.get("status_text"))
+                        )
                         matched_batch_payload = {
                             **formatted_b,
                             "order_id": q_clean,
@@ -2439,8 +2449,12 @@ def lookup_orders():
                             "package_name": f"Giỏ Hàng Gộp ({len(batch_children)} món)",
                             "status": agg_st,
                             "is_system_dispatching": batch_dispatching,
+                            "is_terminal_negative": batch_tracking["is_terminal_negative"],
+                            "progress_percent": batch_tracking["progress_percent"],
+                            "progress": batch_tracking["progress_percent"],
+                            "pipeline_step": batch_tracking["pipeline_step"],
                             "display_status": "DISPATCHING" if batch_dispatching else agg_st,
-                            "status_text": models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else formatted_b.get("status_text"),
+                            "status_text": batch_status_text,
                             "note": models.PUBLIC_DISPATCHING_NOTE if batch_dispatching else None,
                             "zalo": batch_children[0].zalo or (cart_batch_row.zalo if cart_batch_row else ""),
                             "items": batch_items_clean,
@@ -4561,66 +4575,25 @@ def public_track_order(order_id=None):
             "premium": "Chợ Tài Khoản Premium"
         }
 
-        # Pipeline progress calculation (strictly NO fallback to 100%; ONLY COMPLETED/DONE/SUCCESS = 100%)
-        raw_status_up = str(order.status or "").strip().upper()
+        raw_status_up = str(order.status or "PENDING").strip().upper()
         raw_pstatus_up = str(order.partner_status or "").strip().upper()
         needs_cust_upd = bool(order.get_extra("needs_customer_update")) if hasattr(order, "get_extra") else False
-        is_term_neg = bool(
-            raw_status_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED")
-            or (raw_status_up == "FAILED" and needs_cust_upd)
+        tracking_state = models.compute_public_order_tracking_state(
+            order,
+            is_gift_waiting_claim=is_gift_waiting_claim,
+            gift_claim_status=gift_claim_status,
+            is_gift_waiting=is_gift_waiting,
+            log_unknown=True,
         )
-        is_sys_dispatching = bool(
-            (not is_term_neg)
-            and (not needs_cust_upd)
-            and raw_status_up not in ("COMPLETED", "DONE", "SUCCESS")
-            and (
-                raw_status_up in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "FAILED", "MANUAL_REVIEW")
-                or raw_pstatus_up in ("DISPATCHING", "COORDINATING", "FAILED", "ERROR", "MANUAL_REVIEW")
-            )
-        )
-
-        is_gift_waiting_state = bool(
-            is_gift_waiting_claim
-            or (is_gift_waiting and gift_claim_status in (None, "", "READY", "WAITING_PAYMENT"))
-        )
-
-        if raw_status_up in ("COMPLETED", "DONE", "SUCCESS") and not is_gift_waiting_state:
-            pct = 100
-        elif is_term_neg:
-            pct = 0
-        elif raw_status_up in ("PENDING", "UNPAID", "WAITING_PAYMENT", "PARTIAL_PAID"):
-            pct = 25
-        elif is_gift_waiting_state or gift_claim_status == "READY":
-            pct = 50
-        elif (
-            raw_status_up in ("PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "COORDINATING", "PAID_PENDING", "DISPATCHING", "FAILED", "MANUAL_REVIEW")
-            or raw_pstatus_up in ("PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "COORDINATING", "DISPATCHING", "FAILED", "ERROR", "MANUAL_REVIEW")
-            or is_sys_dispatching
-        ):
-            pct = 75
-        elif raw_status_up == "PAID":
-            pct = 50
-        else:
-            pct = 50
-
+        pct = tracking_state["progress_percent"]
+        buff_pct = tracking_state["buff_percent"]
+        actual_delivered = tracking_state["actual_delivered"]
+        actual_remains = tracking_state["actual_remains"]
+        is_term_neg = tracking_state["is_terminal_negative"]
+        is_sys_dispatching = tracking_state["is_system_dispatching"]
+        pipeline_step = tracking_state["pipeline_step"]
+        is_buff_order = tracking_state["is_buff_order"]
         qty_int = max(0, int(order.quantity or 0))
-        delivered_raw = max(0, int(order.delivered or 0))
-        if raw_status_up in ("COMPLETED", "DONE", "SUCCESS") and qty_int > 0:
-            actual_delivered = max(delivered_raw, qty_int)
-            actual_remains = 0
-            buff_pct = 100
-        elif qty_int > 0:
-            if order.remains is not None:
-                actual_remains = max(0, min(qty_int, int(order.remains or 0)))
-                actual_delivered = max(delivered_raw, qty_int - actual_remains)
-            else:
-                actual_delivered = min(qty_int, delivered_raw)
-                actual_remains = max(0, qty_int - actual_delivered)
-            buff_pct = max(0, min(99, int(round(actual_delivered * 100 / qty_int))))
-        else:
-            actual_delivered = delivered_raw
-            actual_remains = max(0, int(order.remains or 0)) if order.remains is not None else 0
-            buff_pct = 100 if raw_status_up in ("COMPLETED", "DONE", "SUCCESS") else 0
 
         raw_hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None
         safe_hp = None
@@ -4656,6 +4629,8 @@ def public_track_order(order_id=None):
             "actual_remains": actual_remains,
             "buff_percent": buff_pct,
             "progress_percent": pct,
+            "pipeline_step": pipeline_step,
+            "is_buff_order": is_buff_order,
             "telegram_link_url": tg_link_url,
             "telegram_start_param": tg_start_param,
             "show_locket_vip_config": show_vip,
@@ -6443,17 +6418,18 @@ def get_cart_batch_status(batch_code):
         total_amount = sum(int(o.amount or 0) for o in batch_orders)
         first = batch_orders[0]
         any_child_cust_upd = any(bool(it.get("needs_customer_update")) for it in child_list)
+        agg_st_up = str(agg_status or "").strip().upper()
         batch_dispatching = bool(
-            str(agg_status or "").upper() in ("FAILED", "MANUAL_REVIEW")
+            agg_st_up in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "MANUAL_REVIEW")
             and not any_child_cust_upd
         )
-        is_batch_completed = str(agg_status or "").strip().upper() == "COMPLETED"
+        is_batch_completed = agg_st_up in ("COMPLETED", "DONE", "SUCCESS")
         first_completed_oid = next(
             (
                 it.get("order_id")
                 for it in child_list
                 if isinstance(it, dict)
-                and str(it.get("status") or "").upper() == "COMPLETED"
+                and str(it.get("status") or "").upper() in ("COMPLETED", "DONE", "SUCCESS")
                 and it.get("order_id")
             ),
             None,
@@ -6466,8 +6442,9 @@ def get_cart_batch_status(batch_code):
             "content": bcode,
             "status": agg_status,
             "is_system_dispatching": batch_dispatching,
+            "is_terminal_negative": agg_st_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED"),
             "display_status": "DISPATCHING" if batch_dispatching else agg_status,
-            "status_text": models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else None,
+            "status_text": models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else ("Thất bại" if agg_st_up == "FAILED" else None),
             "note": models.PUBLIC_DISPATCHING_NOTE if batch_dispatching else None,
             "is_paid": is_paid,
             "total_amount": total_amount,

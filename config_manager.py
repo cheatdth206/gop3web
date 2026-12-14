@@ -722,19 +722,27 @@ class ConfigManager:
             return None
         try:
             import requests
+            from services.http_pool import pooled_post
+            from services.partner_http import safe_parse_json_response
             url = f"https://securetoken.googleapis.com/v1/token?key={firebase_api_key}"
             headers = {
                 "X-Ios-Bundle-Identifier": "com.locket.Locket",
                 "User-Agent": "Locket/2283 CFNetwork/3896.100.1.2.1 Darwin/27.0.0"
             }
-            res = requests.post(
+            res = pooled_post(
                 url,
                 headers=headers,
                 data={"grant_type": "refresh_token", "refresh_token": rf_token},
+                requests_mod=requests,
                 timeout=8
             )
-            if res.ok:
-                data = res.json()
+            ok_j, data, _ = safe_parse_json_response(
+                res,
+                partner_name="Locket Firebase",
+                url=url,
+                secret_values=(firebase_api_key, rf_token),
+            )
+            if res.ok and ok_j and isinstance(data, dict):
                 new_id_token = data.get("id_token")
                 new_refresh = data.get("refresh_token")
                 if new_id_token:

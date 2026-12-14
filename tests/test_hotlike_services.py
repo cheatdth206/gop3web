@@ -992,8 +992,10 @@ def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
 
         track_fail = app.test_client().get(f"/track/{oid_fail}")
         assert track_fail.status_code == 200
-        assert "ĐANG ĐIỀU PHỐI XỬ LÝ" in track_fail.get_data(as_text=True)
-        assert "77777" not in track_fail.get_data(as_text=True)
+        track_fail_html = track_fail.get_data(as_text=True)
+        assert "THẤT BẠI" in track_fail_html
+        assert "width: 0%;" in track_fail_html
+        assert "77777" not in track_fail_html
 
         # Case B: DONE
         monkeypatch.setattr(

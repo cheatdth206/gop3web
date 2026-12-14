@@ -139,6 +139,19 @@ def get_mxh_proxy_url(cfg: dict | None = None) -> str:
     return cleaned
 
 
+def _strip_user_agent_header(headers: dict[str, str] | None) -> dict[str, str] | None:
+    """Remove explicit User-Agent so curl_cffi `impersonate='chrome'` keeps its native UA + Client Hints."""
+    if not isinstance(headers, dict):
+        return None
+    cleaned: dict[str, str] = {}
+    for k, v in headers.items():
+        if str(k).strip().lower() == "user-agent":
+            continue
+        if v is not None:
+            cleaned[str(k)] = str(v)
+    return cleaned
+
+
 def build_partner_headers(
     extra_headers: dict[str, str] | None = None,
     *,
@@ -453,23 +466,45 @@ def safe_parse_json_response(
     status_disp = status_code if status_code is not None else "N/A"
     headers_obj = getattr(resp, "headers", None)
     content_type = _get_header_ci(headers_obj, "Content-Type")
+    server_hdr = redact_partner_secrets(
+        _get_header_ci(headers_obj, "Server"),
+        secret_values,
+        mask_replacements=mask_replacements,
+    )
+    cf_mitigated_hdr = redact_partner_secrets(
+        _get_header_ci(headers_obj, "cf-mitigated"),
+        secret_values,
+        mask_replacements=mask_replacements,
+    )
 
     has_text, raw_text = _extract_response_body_text(resp)
     stripped = raw_text.strip() if has_text else ""
+    title_for_log = extract_html_title(stripped, secret_values=secret_values) if stripped else ""
+    preview_200 = (
+        redact_partner_secrets(stripped, secret_values, mask_replacements=mask_replacements)[:200]
+        .replace("\r", " ")
+        .replace("\n", " ")
+        if stripped
+        else ""
+    )
 
     if has_text and not stripped:
         logger.warning(
-            "[%s HTTP Empty] status=%s url=%s content_type=%s body=<empty>",
+            "[%s HTTP Empty] status=%s url=%s content_type=%s title=%r server=%r cf_mitigated=%r body_preview=%r",
             label,
             status_disp,
             masked_url or "<unknown>",
             content_type or "<unknown>",
+            "",
+            server_hdr,
+            cf_mitigated_hdr,
+            "",
         )
         if status_code == 403:
             return (
                 False,
                 None,
-                f"Bị chặn truy cập hoặc phản hồi rỗng từ {label} (HTTP 403 Forbidden) — kiểm tra Cloudflare/WAF, IP whitelist hoặc cấu hình API",
+                f"Bị chặn truy cập hoặc phản hồi rỗng từ {label} (HTTP 403 Forbidden{_waf_diag_suffix(resp, '', '')}) — kiểm tra Cloudflare/WAF, IP whitelist hoặc cấu hình API",
             )
         return (
             False,
@@ -487,18 +522,24 @@ def safe_parse_json_response(
         else:
             return False, None, f"Máy chủ {label} không trả dữ liệu JSON (HTTP {status_disp})"
     except (ValueError, TypeError):
-        snippet = redact_partner_secrets(
-            stripped, secret_values, mask_replacements=mask_replacements
-        )[:200].replace("\r", " ").replace("\n", " ")
         logger.warning(
-            "[%s HTTP Non-JSON] status=%s url=%s content_type=%s body_preview=%r",
+            "[%s HTTP Non-JSON] status=%s url=%s content_type=%s title=%r server=%r cf_mitigated=%r body_preview=%r",
             label,
             status_disp,
             masked_url or "<unknown>",
             content_type or "<unknown>",
-            snippet,
+            title_for_log,
+            server_hdr,
+            cf_mitigated_hdr,
+            preview_200,
         )
         if not has_text or not stripped:
+            if status_code == 403:
+                return (
+                    False,
+                    None,
+                    f"Bị chặn truy cập hoặc phản hồi rỗng từ {label} (HTTP 403 Forbidden{_waf_diag_suffix(resp, '', '')}) — kiểm tra Cloudflare/WAF, IP whitelist hoặc cấu hình API",
+                )
             return (
                 False,
                 None,
@@ -581,17 +622,17 @@ def safe_parse_json_response(
         )
     except Exception as exc:
         safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
-        snippet = redact_partner_secrets(
-            stripped, secret_values, mask_replacements=mask_replacements
-        )[:200].replace("\r", " ").replace("\n", " ")
         logger.warning(
-            "[%s HTTP Parse Failure] status=%s url=%s content_type=%s err=%s body_preview=%r",
+            "[%s HTTP Parse Failure] status=%s url=%s content_type=%s title=%r server=%r cf_mitigated=%r err=%s body_preview=%r",
             label,
             status_disp,
             masked_url or "<unknown>",
             content_type or "<unknown>",
+            title_for_log,
+            server_hdr,
+            cf_mitigated_hdr,
             safe_exc,
-            snippet,
+            preview_200,
         )
         return (
             False,
@@ -604,6 +645,23 @@ def safe_parse_json_response(
             False,
             None,
             f"Máy chủ {label} báo lỗi HTTP {status_code} — kiểm tra lại cấu hình/API đối tác",
+        )
+    if (isinstance(parsed, dict) and parsed.get("error")) or (isinstance(status_code, int) and status_code >= 400):
+        json_preview = preview_200 or redact_partner_secrets(
+            json.dumps(parsed, ensure_ascii=False, default=str),
+            secret_values,
+            mask_replacements=mask_replacements,
+        )[:200]
+        logger.warning(
+            "[%s HTTP JSON Error] status=%s url=%s content_type=%s title=%r server=%r cf_mitigated=%r body_preview=%r",
+            label,
+            status_disp,
+            masked_url or "<unknown>",
+            content_type or "<unknown>",
+            title_for_log,
+            server_hdr,
+            cf_mitigated_hdr,
+            json_preview,
         )
     return True, parsed, ""
 
@@ -618,16 +676,21 @@ def _cf_tls_fallback_request(
     params: Any = None,
     timeout: Any = (4, 8),
     proxy_url: str = "",
+    strict_curl: bool = False,
+    secret_values: Iterable[Any] = (),
 ) -> tuple[Any, str]:
-    """Attempt a Chrome-TLS-impersonated fallback via `curl_cffi` or `cloudscraper`.
+    """Execute request via `curl_cffi` (`impersonate='chrome'`, never overriding User-Agent).
 
-    Never raises; returns `(response_obj, transport_name)` or `(None, "")`.
+    When `strict_curl=True` (primary MXH transport when `MXH_PREFER_CURL_CFFI` is enabled),
+    errors are raised cleanly so `mxh_partner_request` never silently falls back to `requests`.
     """
     from services.http_pool import validate_outbound_url
 
     safe_url = validate_outbound_url(url, resolve_dns=True)
     proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
     req_method = str(method or "POST").strip().upper()
+    redacted_secrets = tuple(s for s in (*(secret_values or ()), proxy_url) if s)
+    masked_url = mask_url_secrets(safe_url, redacted_secrets)
 
     # Convert (connect, read) tuple cleanly for curl_cffi
     if isinstance(timeout, (tuple, list)) and len(timeout) == 2:
@@ -640,6 +703,9 @@ def _cf_tls_fallback_request(
         timeout_val = (4.0, 8.0)
         timeout_scalar = 8.0
 
+    # CRITICAL: NEVER override User-Agent when impersonate="chrome" is active!
+    impersonate_headers = _strip_user_agent_header(headers)
+
     # 1. Preferred: curl_cffi Chrome TLS + HTTP/2 impersonation
     try:
         from curl_cffi import requests as curl_requests  # type: ignore
@@ -647,7 +713,7 @@ def _cf_tls_fallback_request(
         for profile in ("chrome", "chrome124", "chrome120", "chrome110"):
             try:
                 kw: dict[str, Any] = {
-                    "headers": headers,
+                    "headers": impersonate_headers,
                     "data": data,
                     "json": json_body,
                     "params": params,
@@ -663,14 +729,36 @@ def _cf_tls_fallback_request(
                 msg_low = str(exc).lower()
                 if "impersonate" in msg_low or "browser" in msg_low:
                     continue
-                logger.debug("[MXH curl_cffi fallback failed] %s", redact_partner_secrets(str(exc), (proxy_url,)))
+                safe_exc = redact_partner_secrets(str(exc), redacted_secrets)
+                logger.warning(
+                    "[MXH curl_cffi Error] profile=%s method=%s url=%s err=%s",
+                    profile,
+                    req_method,
+                    masked_url,
+                    safe_exc,
+                )
+                if strict_curl:
+                    if "timeout" in type(exc).__name__.lower() or "timed out" in msg_low or "curl: (28)" in msg_low:
+                        raise requests.exceptions.Timeout(safe_exc) from exc
+                    raise requests.exceptions.ConnectionError(safe_exc) from exc
                 break
-    except ImportError:
-        pass
+    except ImportError as exc:
+        safe_exc = redact_partner_secrets(str(exc), redacted_secrets)
+        logger.warning("[MXH curl_cffi Unavailable] %s", safe_exc)
+        if strict_curl:
+            raise requests.exceptions.ConnectionError(f"curl_cffi không khả dụng: {safe_exc}") from exc
+    except requests.exceptions.RequestException:
+        raise
     except Exception as exc:
-        logger.debug("[MXH curl_cffi import/init failed] %s", redact_partner_secrets(str(exc), (proxy_url,)))
+        safe_exc = redact_partner_secrets(str(exc), redacted_secrets)
+        logger.warning("[MXH curl_cffi Init Error] url=%s err=%s", masked_url, safe_exc)
+        if strict_curl:
+            raise requests.exceptions.ConnectionError(safe_exc) from exc
 
-    # 2. Secondary: cloudscraper (if available)
+    if strict_curl:
+        raise requests.exceptions.ConnectionError("curl_cffi không hỗ trợ profile Chrome impersonate")
+
+    # 2. Secondary fallback only for non-strict 403 retry: cloudscraper (if available)
     try:
         import cloudscraper  # type: ignore
 
@@ -716,7 +804,7 @@ def _is_transport_monkeypatched(req_lib: Any, post_fn: Any = None, http_fn: Any 
     if _resolve_patched_http_fn(http_fn=http_fn, post_fn=post_fn) is not None:
         return True
     orig_sess_req = getattr(http_pool, "_ORIG_SESSION_REQUEST", None)
-    if orig_sess_req is not None and http_pool._SESSION.request is not orig_sess_req:
+    if orig_sess_req is not None and http_pool._SESSION.request != orig_sess_req:
         return True
     if req_lib is not None:
         cand_post = getattr(req_lib, "post", None)
@@ -755,9 +843,13 @@ def _extract_response_meta(
     }
 
 
-def _prefer_curl_cffi_enabled() -> bool:
+def _prefer_curl_cffi_setting() -> bool:
     raw = str(os.environ.get("MXH_PREFER_CURL_CFFI", "1")).strip().lower()
-    return raw not in ("0", "false", "no", "off") and curl_cffi_available()
+    return raw not in ("0", "false", "no", "off")
+
+
+def _prefer_curl_cffi_enabled() -> bool:
+    return _prefer_curl_cffi_setting() and curl_cffi_available()
 
 
 def mxh_partner_request(
@@ -852,8 +944,9 @@ def mxh_partner_request(
                 and not is_patched
                 and allow_cf_fallback
                 and not cf_hook_patched
-                and _prefer_curl_cffi_enabled()
+                and _prefer_curl_cffi_setting()
             ):
+                used_transport = "curl_cffi"
                 pref_resp, pref_transport = _cf_tls_fallback_request(
                     method.upper(),
                     norm_url,
@@ -862,10 +955,11 @@ def mxh_partner_request(
                     params=req_kwargs.get("params"),
                     timeout=req_kwargs.get("timeout", (4, 8)),
                     proxy_url=eff_proxy,
+                    strict_curl=True,
+                    secret_values=all_secrets,
                 )
-                if pref_resp is not None:
-                    resp = pref_resp
-                    used_transport = pref_transport or "curl_cffi"
+                resp = pref_resp
+                used_transport = pref_transport or "curl_cffi"
             if resp is not None:
                 pass
             elif patched_http_fn is not None:
@@ -901,6 +995,7 @@ def mxh_partner_request(
                     params=req_kwargs.get("params"),
                     timeout=req_kwargs.get("timeout", (4, 8)),
                     proxy_url=eff_proxy,
+                    secret_values=all_secrets,
                 )
                 if fb_resp is not None:
                     fb_ok, fb_parsed, fb_err = safe_parse_json_response(
@@ -1295,6 +1390,8 @@ def safe_partner_request(
         req_kwargs["headers"] = build_partner_headers(form_encoded=form_encoded)
 
     patched_http_fn = _resolve_patched_http_fn(http_fn=http_fn)
+    is_patched = _is_transport_monkeypatched(req_lib, http_fn=http_fn)
+    cf_hook_patched = _cf_tls_fallback_request is not _ORIG_CF_FALLBACK_FN
     retries = (1 if max_retries is None else max(0, int(max_retries))) if read_only else 0
     total_attempts = 1 + retries
     masked_url = mask_url_secrets(norm_url, secret_values, mask_replacements=mask_replacements)
@@ -1304,6 +1401,7 @@ def safe_partner_request(
 
     for attempt in range(total_attempts):
         try:
+            used_cf_tls = False
             if patched_http_fn is not None:
                 resp = patched_http_fn(norm_url, requests_mod=req_lib, **req_kwargs)
             else:
@@ -1317,6 +1415,37 @@ def safe_partner_request(
                 mask_replacements=mask_replacements,
             )
             status_code = getattr(resp, "status_code", None)
+            if (
+                not ok_json
+                and status_code == 403
+                and ((not is_patched) or cf_hook_patched)
+                and not used_cf_tls
+            ):
+                fb_resp, _fb_transport = _cf_tls_fallback_request(
+                    method.upper(),
+                    norm_url,
+                    headers=req_kwargs.get("headers"),
+                    data=req_kwargs.get("data"),
+                    params=req_kwargs.get("params"),
+                    timeout=req_kwargs.get("timeout", (4, 8)),
+                    secret_values=secret_values,
+                )
+                if fb_resp is not None:
+                    fb_ok, fb_parsed, fb_err = safe_parse_json_response(
+                        fb_resp,
+                        partner_name=partner_name,
+                        url=norm_url,
+                        secret_values=secret_values,
+                        mask_replacements=mask_replacements,
+                    )
+                    fb_status = getattr(fb_resp, "status_code", None)
+                    if fb_ok or fb_status != 403:
+                        resp = fb_resp
+                        last_resp = fb_resp
+                        ok_json = fb_ok
+                        parsed = fb_parsed
+                        parse_err = fb_err
+                        status_code = fb_status
             if ok_json and (not isinstance(status_code, int) or status_code not in _TRANSIENT_HTTP_STATUSES):
                 return True, resp, parsed, ""
             if ok_json and isinstance(status_code, int) and status_code in _TRANSIENT_HTTP_STATUSES:

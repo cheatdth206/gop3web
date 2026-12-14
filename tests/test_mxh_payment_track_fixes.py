@@ -594,48 +594,74 @@ def test_partner_error_preserves_paid_status_and_underpay_or_wrong_code_logs_rea
 
 
 @pytest.mark.parametrize(
-    "status,partner_status,is_gift,expected_pct,expected_step4_done,expected_badge_sub",
+    "status,partner_status,svc_type,is_gift,remains,qty,expected_pct,expected_step,expected_step4_done,expected_badge_sub,expect_negative",
     [
-        ("PENDING", "WAITING", False, "25%", False, "ĐANG CHỜ THANH TOÁN"),
-        ("PAID", "WAITING", False, "50%", False, "ĐÃ THANH TOÁN - CHỜ TRẢ HÀNG"),
-        ("PAID", "GIFT_READY", True, "50%", False, "CHỜ NGƯỜI NHẬN MỞ QUÀ"),
-        ("PROCESSING", "PROCESSING", False, "75%", False, "ĐANG XỬ LÝ HỆ THỐNG"),
-        ("COORDINATING", "DISPATCHING", False, "75%", False, "ĐANG ĐIỀU PHỐI XỬ LÝ"),
-        ("DISPATCHING", "DISPATCHING", False, "75%", False, "ĐANG ĐIỀU PHỐI XỬ LÝ"),
-        ("PAID_PENDING", "WAITING", False, "75%", False, "ĐANG ĐIỀU PHỐI XỬ LÝ"),
-        ("FAILED", "FAILED", False, "75%", False, "ĐANG ĐIỀU PHỐI XỬ LÝ"),
-        ("PAID", "FAILED", False, "75%", False, "ĐANG ĐIỀU PHỐI XỬ LÝ"),
-        ("COMPLETED", "SUCCESS", False, "100%", True, "ĐÃ HOÀN TẤT 100%"),
-        ("SUCCESS", "SUCCESS", False, "100%", True, "ĐÃ HOÀN TẤT 100%"),
-        ("CANCELLED", "FAILED", False, "0%", False, "ĐÃ HỦY ĐƠN"),
-        ("REFUNDED", "FAILED", False, "0%", False, "ĐÃ HOÀN TIỀN"),
-        ("UNKNOWN_FUTURE_STATE", "WAITING", False, "50%", False, "UNKNOWN_FUTURE_STATE"),
+        ("PENDING", "WAITING", "mxh", False, 1000, 1000, "25%", 1, False, "ĐANG CHỜ THANH TOÁN", False),
+        ("UNPAID", "WAITING", "mxh", False, 1000, 1000, "25%", 1, False, "ĐANG CHỜ THANH TOÁN", False),
+        ("PAID", "WAITING", "mxh", False, 1000, 1000, "50%", 2, False, "ĐÃ THANH TOÁN - CHỜ TRẢ HÀNG", False),
+        ("PAID", "GIFT_READY", "locket", True, 1, 1, "50%", 3, False, "CHỜ NGƯỜI NHẬN MỞ QUÀ", False),
+        ("WAITING_GIFT_CLAIM", "GIFT_READY", "locket", True, 1, 1, "50%", 3, False, "CHỜ NGƯỜI NHẬN MỞ QUÀ", False),
+        # Buff orders in step 3: actual % from remains/quantity (0% when no progress yet)
+        ("COORDINATING", "DISPATCHING", "mxh", False, 1000, 1000, "0%", 3, False, "ĐANG ĐIỀU PHỐI XỬ LÝ", False),
+        ("DISPATCHING", "DISPATCHING", "mxh", False, 1000, 1000, "0%", 3, False, "ĐANG ĐIỀU PHỐI XỬ LÝ", False),
+        ("PAID_PENDING", "WAITING", "mxh", False, 1000, 1000, "0%", 3, False, "ĐANG ĐIỀU PHỐI XỬ LÝ", False),
+        ("PROCESSING", "PROCESSING", "mxh", False, 1000, 1000, "0%", 3, False, "ĐANG XỬ LÝ HỆ THỐNG", False),
+        ("IN_PROGRESS", "PROCESSING", "hotlike", False, 400, 1000, "60%", 3, False, "ĐANG XỬ LÝ HỆ THỐNG", False),
+        ("RUNNING", "RUNNING", "chungsuc", False, 250, 1000, "75%", 3, False, "ĐANG XỬ LÝ HỆ THỐNG", False),
+        ("PARTIAL", "PARTIAL", "mxh", False, 0, 1000, "99%", 3, False, "ĐANG XỬ LÝ HỆ THỐNG", False),  # never 100% until Completed
+        ("PAID", "FAILED", "mxh", False, 1000, 1000, "0%", 3, False, "ĐANG ĐIỀU PHỐI XỬ LÝ", False),
+        # Non-buff orders in step 3 -> 75%
+        ("COORDINATING", "DISPATCHING", "locket", False, 1, 1, "75%", 3, False, "ĐANG ĐIỀU PHỐI XỬ LÝ", False),
+        ("PROCESSING", "PROCESSING", "premium", False, 1, 1, "75%", 3, False, "ĐANG XỬ LÝ HỆ THỐNG", False),
+        # ONLY completed/done/success reaches 100% & step 4
+        ("COMPLETED", "SUCCESS", "mxh", False, 0, 1000, "100%", 4, True, "ĐÃ HOÀN TẤT 100%", False),
+        ("DONE", "SUCCESS", "locket", False, 0, 1, "100%", 4, True, "ĐÃ HOÀN TẤT 100%", False),
+        ("SUCCESS", "SUCCESS", "mxh", False, 0, 1000, "100%", 4, True, "ĐÃ HOÀN TẤT 100%", False),
+        # Terminal negative: red/gray 0%, NO green bar
+        ("CANCELLED", "FAILED", "mxh", False, 1000, 1000, "0%", 0, False, "ĐÃ HỦY ĐƠN", True),
+        ("REFUNDED", "FAILED", "mxh", False, 500, 1000, "0%", 0, False, "ĐÃ HOÀN TIỀN", True),
+        ("FAILED", "FAILED", "mxh", False, 1000, 1000, "0%", 0, False, "THẤT BẠI", True),
+        # Unknown status -> 50% + logs warning
+        ("UNKNOWN_FUTURE_STATE", "WAITING", "mxh", False, 1000, 1000, "50%", 2, False, "UNKNOWN_FUTURE_STATE", False),
     ],
 )
 def test_track_page_progress_steps_and_single_icon(
-    monkeypatch, status, partner_status, is_gift, expected_pct, expected_step4_done, expected_badge_sub
+    monkeypatch,
+    caplog,
+    status,
+    partner_status,
+    svc_type,
+    is_gift,
+    remains,
+    qty,
+    expected_pct,
+    expected_step,
+    expected_step4_done,
+    expected_badge_sub,
+    expect_negative,
 ):
+    monkeypatch.setattr(fulfillment_svc, "rescue_stuck_order_if_needed", lambda *a, **kw: False)
     models.init_db()
     oid = f"TTTRK{secrets.token_hex(3).upper()}"
     db = models.SessionLocal()
     try:
         o = models.Order(
             order_id=oid,
-            service_type="locket" if is_gift else "mxh",
-            package_id="with_dns" if is_gift else "101",
+            service_type=svc_type,
+            package_id="with_dns" if svc_type == "locket" else "101",
             package_name="Gói Test Track",
             username="GIFT_PENDING" if is_gift else None,
             target="GIFT_PENDING" if is_gift else "https://www.tiktok.com/@demo/video/99",
-            link=None if is_gift else "https://www.tiktok.com/@demo/video/99",
-            quantity=1 if is_gift else 1000,
-            delivered=1 if status in ("COMPLETED", "SUCCESS") else 0,
-            remains=0 if status in ("COMPLETED", "SUCCESS") else 1000,
+            link=None if svc_type == "locket" else "https://www.tiktok.com/@demo/video/99",
+            quantity=qty,
+            delivered=qty if status in ("COMPLETED", "DONE", "SUCCESS") else 0,
+            remains=remains,
             amount=30000,
             status=status,
             partner_status=partner_status,
             token=f"tok_{oid.lower()}",
             created_at=models.now_gmt7(),
-            paid_at=None if status == "PENDING" else models.now_gmt7(),
+            paid_at=None if status in ("PENDING", "UNPAID") else models.now_gmt7(),
         )
         if is_gift:
             o.set_extra("is_gift", True)
@@ -653,18 +679,45 @@ def test_track_page_progress_steps_and_single_icon(
         db.close()
 
     try:
-        resp = app_mod.app.test_client().get(f"/track/{oid}")
-        assert resp.status_code == 200
-        html_body = resp.get_data(as_text=True)
+        with caplog.at_level(logging.WARNING):
+            client = app_mod.app.test_client()
+            resp = client.get(f"/track/{oid}")
+            assert resp.status_code == 200
+            html_body = resp.get_data(as_text=True)
+
+            # Verify /api/orders/lookup (?tab=lookup) stays 100% synced
+            lookup_resp = client.get(f"/api/orders/lookup?q={oid}")
+            assert lookup_resp.status_code == 200
+            lk_item = lookup_resp.get_json()["orders"][0]
+
+        expected_pct_num = int(expected_pct.rstrip("%"))
+        assert lk_item["progress_percent"] == expected_pct_num
+        assert lk_item["pipeline_step"] == expected_step
+        assert lk_item["is_terminal_negative"] is expect_negative
+        assert lk_item["progress"] <= (100 if expected_step4_done else 99)
+
+        if status == "UNKNOWN_FUTURE_STATE":
+            assert "OrderTrackUnknownStatus" in caplog.text
+            assert "UNKNOWN_FUTURE_STATE" in caplog.text
 
         assert expected_badge_sub in html_body
-        # Zero duplicate hourglass icons (⏳ emoji beside fa-hourglass-half)
+        # Zero duplicate hourglass icons (⏳ or ⌛ beside FontAwesome)
         assert "⏳" not in html_body
+        assert "⌛" not in html_body
 
-        # Progress bar width matches exact expected %
+        # Progress bar width & no green bar on terminal negative states
         assert f"width: {expected_pct};" in html_body
+        fill_match = re.search(r'<div class="progress-bar-fill" style="([^"]*)">', html_body)
+        assert fill_match is not None
+        if expect_negative:
+            assert "background: #ef4444;" in fill_match.group(1)
+            assert "var(--green)" not in fill_match.group(1)
+        elif expected_step4_done:
+            assert "background: var(--green);" in fill_match.group(1)
+        else:
+            assert "var(--green)" not in fill_match.group(1)
 
-        # Step 4 ("4. Hoàn tất") is ticked `.done` ONLY when COMPLETED/SUCCESS
+        # Step 4 ("4. Hoàn tất") is ticked `.done` ONLY when COMPLETED/DONE/SUCCESS
         step4_match = re.search(
             r'<div class="step-item([^"]*)">(?:(?!<div class="step-item).)*?4\. Hoàn tất',
             html_body,
@@ -674,9 +727,41 @@ def test_track_page_progress_steps_and_single_icon(
         has_done_cls = "done" in step4_match.group(1).split()
         assert has_done_cls is expected_step4_done
 
-        # Non-completed MXH order with 0/1,000 delivered shows real buff counter instead of misleading 100%
-        if not is_gift and status in ("COORDINATING", "DISPATCHING", "PROCESSING", "FAILED"):
+        # Buff order without progress shows 0% (+0 / 1,000 lượt)
+        if not is_gift and svc_type in ("mxh", "hotlike", "chungsuc") and status in ("COORDINATING", "DISPATCHING", "PROCESSING"):
             assert "Tiến độ buff thực tế:" in html_body
             assert "0% (+0 / 1,000 lượt)" in html_body
     finally:
         _cleanup_order_artifacts(order_ids=[oid])
+
+
+def test_order_to_dict_never_reports_100_while_coordinating_or_buffing():
+    o = models.Order(
+        order_id="TT99NONCOMP",
+        service_type="mxh",
+        status="COORDINATING",
+        partner_status="DISPATCHING",
+        quantity=1000,
+        delivered=1000,
+        remains=0,
+    )
+    d = o.to_dict()
+    assert d["progress"] == 99
+    pub = models.build_public_lookup_item(o)
+    assert pub["progress_percent"] == 99
+    assert pub["progress"] == 99
+    assert pub["pipeline_step"] == 3
+
+    o_empty_qty = models.Order(
+        order_id="TT0QTY",
+        service_type="mxh",
+        status="PROCESSING",
+        partner_status="PROCESSING",
+        quantity=0,
+        delivered=0,
+        remains=None,
+    )
+    pub_0 = models.build_public_lookup_item(o_empty_qty)
+    assert pub_0["progress_percent"] == 0
+    assert pub_0["buff_percent"] == 0
+    assert pub_0["pipeline_step"] == 3

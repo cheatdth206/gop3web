@@ -586,18 +586,27 @@ _ASSISTANT_DEFAULT_CHIPS = [
 
 _STATUS_LABEL_VI = {
     "PENDING": "Chờ thanh toán VietQR",
+    "UNPAID": "Chờ thanh toán VietQR",
     "WAITING_PAYMENT": "Chờ thanh toán VietQR",
     "PARTIAL_PAID": "Thanh toán một phần",
     "PAID": "Đã thanh toán — Chờ xử lý",
+    "WAITING_GIFT_CLAIM": "Đã thanh toán — Chờ người nhận mở quà",
     "PROCESSING": "Đang chạy hệ thống",
+    "IN_PROGRESS": "Đang chạy hệ thống",
+    "RUNNING": "Đang chạy hệ thống",
+    "PARTIAL": "Hoàn thành một phần",
+    "COORDINATING": models.PUBLIC_DISPATCHING_STATUS_TEXT,
+    "PAID_PENDING": models.PUBLIC_DISPATCHING_STATUS_TEXT,
+    "DISPATCHING": models.PUBLIC_DISPATCHING_STATUS_TEXT,
+    "MANUAL_REVIEW": models.PUBLIC_DISPATCHING_STATUS_TEXT,
     "COMPLETED": "Hoàn thành",
     "DONE": "Hoàn thành",
     "SUCCESS": "Hoàn thành",
     "EXPIRED": "Đã hết hạn thanh toán",
     "CANCELLED": "Đã hủy",
-    "FAILED": models.PUBLIC_DISPATCHING_STATUS_TEXT,
-    "MANUAL_REVIEW": models.PUBLIC_DISPATCHING_STATUS_TEXT,
-    "DISPATCHING": models.PUBLIC_DISPATCHING_STATUS_TEXT,
+    "CANCELED": "Đã hủy",
+    "REFUNDED": "Đã hoàn tiền",
+    "FAILED": "Thất bại",
 }
 
 

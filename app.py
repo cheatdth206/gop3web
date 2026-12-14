@@ -2022,16 +2022,19 @@ def autonhanh_check_batch_status(batch_id, token=None):
         "User-Agent": "Mozilla/5.0"
     }
     try:
+        from services.partner_http import safe_parse_json_response
         res = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if res.status_code == 200:
-            return res.json()
+            ok_j, parsed_b, _ = safe_parse_json_response(res, partner_name="AutoNhanh", url=url, secret_values=(token,))
+            return parsed_b if ok_j else None
         elif res.status_code == 401:
             new_tok, _ = autonhanh_login()
             if new_tok:
                 headers["Authorization"] = f"Bearer {new_tok}"
                 r2 = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
                 if r2.status_code == 200:
-                    return r2.json()
+                    ok_j2, parsed_b2, _ = safe_parse_json_response(r2, partner_name="AutoNhanh", url=url, secret_values=(new_tok,))
+                    return parsed_b2 if ok_j2 else None
     except Exception as e:
         logger.error(f"Error checking AutoNhanh batch {batch_id}: {e}")
     return None
@@ -2085,8 +2088,18 @@ def autonhanh_process_order(order, force=False):
         if hl_service_id:
             payload["service_id"] = hl_service_id
         try:
+            from services.partner_http import safe_parse_json_response
             res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=(5, 25))
-            res_data = res.json() if res.content else {}
+            ok_j, parsed_res, parse_err = safe_parse_json_response(res, partner_name="AutoNhanh", url=url, secret_values=(token,))
+            res_data = parsed_res if (ok_j and isinstance(parsed_res, dict)) else {}
+            if not ok_j and res.status_code not in (200, 201):
+                err_msg = parse_err or f"HTTP {res.status_code}"
+                order["autonhanh_status"] = "FAILED"
+                order["autonhanh_error"] = err_msg
+                orders = load_orders()
+                orders[order.get("order_id")] = order
+                save_orders(orders)
+                return False, err_msg
             if res.status_code in (200, 201) and (res_data.get("id") or res_data.get("success")):
                 batch_id = res_data.get("id")
                 raw_st = str(res_data.get("status", "RUNNING")).upper()
@@ -3306,12 +3319,7 @@ def refresh_orders_live(orders, only_ids=None, max_age=15, force=False):
 
         tt_st = str(info.get("status", "")).strip().lower()
         deliv_cnt = int(o.get("delivered") or 0)
-        # Nếu đã giao đủ số lượng hoặc remains = 0 hoặc máy chủ báo hoàn tất hoặc đã chạy > 48h và đạt >= 80%
-        is_completed_now = (
-            tt_st in ("completed", "hoàn thành", "finish", "success") or
-            (qty > 0 and tt_st not in ("pending", "processing", "in progress", "partial", "canceled", "cancelled") and (o.get("remains", 999) <= 0 or deliv_cnt >= qty)) or
-            False  # Chỉ status Completed (hoặc remains<=0 khi không Processing/Partial/Canceled) mới được 100%
-        )
+        is_completed_now = tt_st in ("completed", "hoàn thành", "hoan thanh")
         if is_completed_now:
             o["status"] = "COMPLETED"
             o["tangtim_status"] = "Completed"
@@ -3343,7 +3351,13 @@ def refresh_orders_live(orders, only_ids=None, max_age=15, force=False):
         o["state_text"] = live_state_text(o)
         if qty:
             deliv = int(o.get("delivered") or 0)
-            o["progress"] = min(100, max(0, int(round(deliv * 100 / qty))))
+            st_cur = str(o.get("status") or "").strip().upper()
+            if st_cur in ("COMPLETED", "DONE", "SUCCESS"):
+                o["progress"] = 100
+            elif st_cur in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED"):
+                o["progress"] = 0
+            else:
+                o["progress"] = min(99, max(0, int(round(deliv * 100 / qty))))
 
     if changed:
         save_orders(orders)
@@ -9488,9 +9502,27 @@ def admin_push_order():
 @app.route("/api/admin/check-bank", methods=["POST"])
 @admin_required
 def admin_manual_check_bank():
-    from services.bank import fetch_and_sync_zalopay_bank
-    res = fetch_and_sync_zalopay_bank(force=True)
-    return jsonify(res)
+    from services.bank import fetch_and_sync_zalopay_bank, get_last_bank_scan_at, get_last_bank_scan_state
+
+    deadline_ts = time.monotonic() + 12.5
+    try:
+        res = fetch_and_sync_zalopay_bank(force=True, deadline_ts=deadline_ts)
+    except TypeError:
+        res = fetch_and_sync_zalopay_bank(force=True)
+    if not isinstance(res, dict):
+        res = {"status": "error", "error": "Phản hồi kiểm tra ngân hàng không hợp lệ."}
+    out = dict(res)
+    st = str(out.get("status") or "").strip().lower()
+    is_ok = st in ("success", "skipped") and out.get("ok") is not False and out.get("success") is not False
+    out["ok"] = is_ok
+    out["success"] = is_ok
+    if not is_ok and not out.get("error") and out.get("msg"):
+        out["error"] = out["msg"]
+    if not is_ok and not out.get("msg") and out.get("error"):
+        out["msg"] = out["error"]
+    out.setdefault("last_success_scan_at", get_last_bank_scan_at())
+    out["last_bank_scan_state"] = get_last_bank_scan_state()
+    return jsonify(out)
 
 # ==========================================
 # ADMIN CONFIGURATIONS (ALL 3 SERVICES)

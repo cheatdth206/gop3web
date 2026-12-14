@@ -1636,7 +1636,10 @@ def _lookup_uid_from_autonhanh_batches(clean_uid: str, an_cfg: dict):
         )
         if resp.status_code != 200:
             return None
-        payload = resp.json()
+        from services.partner_http import safe_parse_json_response
+        ok_j, payload, _ = safe_parse_json_response(resp, partner_name="AutoNhanh", url=f"{AUTONHANH_API_BASE}/batches")
+        if not ok_j:
+            return None
     except Exception:
         return None
 
@@ -1779,11 +1782,9 @@ def fetch_mother_uid_profile(uid, mode="moment"):
                 logger.warning("Mother UID check request failed (%s, mode=%s)", type(exc).__name__, try_mode)
                 break
 
-            raw = None
-            try:
-                raw = resp.json()
-            except ValueError:
-                raw = None
+            from services.partner_http import safe_parse_json_response
+            ok_j, parsed_raw, _ = safe_parse_json_response(resp, partner_name="Hotlike", url=check_url)
+            raw = parsed_raw if ok_j else None
 
             if isinstance(raw, dict) and _response_indicates_uid_not_found(resp.status_code, raw):
                 return {
@@ -2073,7 +2074,10 @@ def _find_existing_autonhanh_batch(
         )
         if resp.status_code != 200:
             return None
-        data = resp.json()
+        from services.partner_http import safe_parse_json_response
+        ok_j, data, _ = safe_parse_json_response(resp, partner_name="AutoNhanh", url=f"{AUTONHANH_API_BASE}/batches")
+        if not ok_j:
+            return None
     except Exception as exc:
         logger.warning("[AutoNhanh sync verify] Could not query /batches for #%s: %s", order_id, exc)
         return None
@@ -2311,10 +2315,14 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None, *, timeout=None, allow_re
                         req_headers = {**headers, "Idempotency-Key": idem_key}
                         r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=eff_batch_timeout)
 
-                try:
-                    response_data = r.json()
-                except ValueError:
-                    response_data = {"raw": (r.text or "")[:200]}
+                from services.partner_http import safe_parse_json_response
+                ok_j, parsed_hl, _ = safe_parse_json_response(
+                    r,
+                    partner_name="Hotlike",
+                    url=post_url,
+                    secret_values=(an_cfg.get("api_token"), an_cfg.get("token")),
+                )
+                response_data = parsed_hl if ok_j else {"raw": (getattr(r, "text", None) or "")[:200]}
 
                 if _autonanh_response_indicates_maintenance(response_data):
                     mark_autonanh_service_maintenance(
@@ -2892,7 +2900,7 @@ def sync_smm_order_live(order_obj, db=None, force=False):
         'canceled', 'cancelled', 'refunded', 'failed', 'error',
         'hủy', 'đã hủy', 'huy', 'da huy', 'hoàn tiền', 'hoan tien',
     )
-    completed_keywords = ('hoàn thành', 'hoan thanh', 'completed', 'success', 'done', 'da_chay', 'finish', 'finished')
+    completed_keywords = ('completed', 'hoàn thành', 'hoan thanh')
     in_progress_keywords = ('in progress', 'in_progress', 'processing', 'running', 'đang chạy', 'dang chay')
     pending_keywords = ('pending', 'queued')
 
@@ -2906,17 +2914,7 @@ def sync_smm_order_live(order_obj, db=None, force=False):
         order_obj.partner_status = "FAILED"
         if hasattr(order_obj, "set_extra"):
             order_obj.set_extra("smm_partner_raw_status", status_str)
-    elif (
-        (status_str in completed_keywords)
-        or (
-            qty > 0
-            and rem_val is not None
-            and rem_val <= 0
-            and status_str not in in_progress_keywords
-            and status_str not in pending_keywords
-        )
-        or (status_str == "" and rem_val == 0)
-    ):
+    elif status_str in completed_keywords:
         order_obj.status = "COMPLETED"
         order_obj.partner_status = "SUCCESS"
         order_obj.remains = 0
@@ -2930,7 +2928,7 @@ def sync_smm_order_live(order_obj, db=None, force=False):
             order_obj.partner_status = "PROCESSING"
     elif status_str in pending_keywords:
         if order_obj.status != "COMPLETED":
-            order_obj.partner_status = "PROCESSING"
+            order_obj.partner_status = "PENDING"
 
     if hasattr(order_obj, "set_extra"):
         order_obj.set_extra("tangtim_order_id", tt_id)
@@ -3167,10 +3165,9 @@ def fetch_autonhanh_order_progress(partner_order_id, force_refresh=False):
         logger.warning("AutoNhanh order progress HTTP %s", resp.status_code)
         return dict(cached["data"]) if cached else None
 
-    try:
-        payload = resp.json()
-    except ValueError:
-        logger.warning("AutoNhanh order progress invalid JSON response")
+    from services.partner_http import safe_parse_json_response
+    ok_j, payload, _ = safe_parse_json_response(resp, partner_name="AutoNhanh", url=history_url)
+    if not ok_j:
         return dict(cached["data"]) if cached else None
 
     matched = _match_mother_order_record(payload, pid)

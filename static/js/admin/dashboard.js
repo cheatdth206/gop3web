@@ -22,6 +22,14 @@
   let gUnmatchedTickerTimer = null;
   let gUnmatchedLastScanTs = 0;
   let gUnmatchedLastFetchTs = 0;
+  let gBankLogPage = 1;
+  let gBankLogPerPage = 100;
+  let gBankLogTotalCount = null;
+  let gBankLogTotalPages = 1;
+  let gBankLogError = "";
+  let gUnmatchedScanError = "";
+  let gUnmatchedLastScanResult = null;
+  let gUnmatchedLastScanState = null;
   let gUnmatchedPromise = null;
   let gUnmatchedCounts = null;
   let gUnmatchedKnownPendingIds = new Set();
@@ -693,6 +701,12 @@
   function updateUnmatchedLastScanLabel() {
     const el = document.getElementById("unmatchedLastScanText");
     if (!el) return;
+    if (gUnmatchedScanError) {
+      el.classList.add("is-error");
+      el.textContent = "Quét lỗi — chưa đồng bộ";
+      return;
+    }
+    el.classList.remove("is-error");
     if (!gUnmatchedLastScanTs) {
       el.textContent = "Quét lần cuối: —";
       return;
@@ -704,6 +718,162 @@
       const mins = Math.floor(diffSec / 60);
       const secs = diffSec % 60;
       el.textContent = `Quét lần cuối: ${mins}p ${secs}s trước`;
+    }
+  }
+
+  function updateBankLogPaginationUi() {
+    const bar = document.getElementById("unmatchedBankPaginationBar");
+    const summaryEl = document.getElementById("unmatchedBankPageSummary");
+    const pageLabelEl = document.getElementById("unmatchedBankPageLabel");
+    const prevBtn = document.getElementById("btnBankLogPrevPage");
+    const nextBtn = document.getElementById("btnBankLogNextPage");
+    if (!bar) return;
+    if (gUnmatchedFilter !== "BANK_LOG") {
+      bar.hidden = true;
+      return;
+    }
+    const items = Array.isArray(window.__dthBankLogItems) ? window.__dthBankLogItems : [];
+    const totalCount = Number.isFinite(Number(gBankLogTotalCount)) ? Number(gBankLogTotalCount) : items.length;
+    const totalPages = Math.max(1, Number(gBankLogTotalPages) || 1);
+    const curPage = Math.max(1, Math.min(totalPages, Number(gBankLogPage) || 1));
+    bar.hidden = false;
+    if (summaryEl) {
+      if (gBankLogError) {
+        summaryEl.textContent = `Lỗi tải lịch sử tiền vào: ${gBankLogError}`;
+      } else {
+        const startIdx = totalCount > 0 && items.length > 0 ? (curPage - 1) * gBankLogPerPage + 1 : 0;
+        const endIdx = totalCount > 0 && items.length > 0 ? startIdx + items.length - 1 : 0;
+        summaryEl.textContent = `Hiển thị ${startIdx}–${endIdx} / ${totalCount} giao dịch tiền vào`;
+      }
+    }
+    if (pageLabelEl) {
+      pageLabelEl.textContent = `Trang ${curPage} / ${totalPages}`;
+    }
+    if (prevBtn) prevBtn.disabled = curPage <= 1;
+    if (nextBtn) nextBtn.disabled = curPage >= totalPages;
+  }
+
+  function renderUnmatchedScanBanner(scanResult, scanState) {
+    const banner = document.getElementById("unmatchedScanStatusBanner");
+    if (!banner) return;
+    const C = window.AdminCore;
+    const esc = (val) => (C && typeof C.escapeHtml === "function" ? C.escapeHtml(val) : String(val ?? ""));
+    const fmtTime = (val) => (C && typeof C.formatTimeVN === "function" ? C.formatTimeVN(val) : String(val ?? "—"));
+    const res = scanResult && typeof scanResult === "object" ? scanResult : null;
+    const stObj = scanState && typeof scanState === "object" ? scanState : null;
+
+    const resStatus = String((res && res.status) || "").trim().toLowerCase();
+    const stateStatus = String((stObj && stObj.status) || "").trim().toLowerCase();
+    const resHasErr = res && (res.ok === false || res.success === false || resStatus === "error" || resStatus === "unconfigured" || resStatus === "disabled");
+    const resErr = resHasErr ? String(res.error || res.msg || "Quét Bank API thất bại") : "";
+    const stateErr = !resErr && stObj && (stateStatus === "error" || stateStatus === "unconfigured" || stateStatus === "disabled")
+      ? String(stObj.error || "Quét Bank API gần nhất gặp lỗi")
+      : "";
+    const errText = resErr || stateErr;
+
+    if (errText) {
+      gUnmatchedScanError = errText;
+      const httpCode = (res && res.http_code) || (stObj && stObj.http_code);
+      const codeBadge = httpCode ? ` [HTTP ${esc(String(httpCode))}]` : "";
+      const lastSuccessRaw = (res && res.last_success_scan_at) || (stObj && stObj.last_success_at) || "";
+      const lastSuccessMs = parseTimestampMs(lastSuccessRaw);
+      const lastSuccessHint = lastSuccessMs
+        ? `Quét thành công gần nhất: ${esc(fmtTime(lastSuccessMs))}`
+        : "Chưa có lần quét Bank thành công nào";
+      banner.className = "status-banner status-banner-compact unmatched-scan-banner is-error";
+      banner.innerHTML = `
+        <div class="unmatched-scan-banner-main">
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+          <div>
+            <strong>Cảnh báo quét Bank API thất bại${codeBadge}:</strong>
+            ${esc(errText)}
+          </div>
+        </div>
+        <span class="unmatched-scan-banner-meta">${lastSuccessHint}</span>
+      `;
+      banner.hidden = false;
+      updateUnmatchedLastScanLabel();
+      return;
+    }
+
+    gUnmatchedScanError = "";
+    if (res && resStatus === "success") {
+      const fetched = Number(res.fetched_count ?? res.count ?? 0);
+      const saved = Number(res.new_saved_count ?? 0);
+      const matched = Number(res.matched_count ?? (Array.isArray(res.matched) ? res.matched.length : 0));
+      const latestFmt = res.latest_tx_time_formatted || (res.latest_tx_time ? fmtTime(res.latest_tx_time) : "—");
+      banner.className = "status-banner status-banner-compact unmatched-scan-banner is-success";
+      banner.innerHTML = `
+        <div class="unmatched-scan-banner-main">
+          <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+          <div>
+            <strong>Quét Bank thành công:</strong>
+            API trả <strong>${fetched}</strong> GD • lưu mới <strong>${saved}</strong> GD • khớp <strong>${matched}</strong> đơn
+          </div>
+        </div>
+        <span class="unmatched-scan-banner-meta">GD mới nhất: ${esc(String(latestFmt))}</span>
+      `;
+      banner.hidden = false;
+      updateUnmatchedLastScanLabel();
+      return;
+    }
+
+    if (res && resStatus === "rate_limited") {
+      const waitMsg = String(res.msg || res.error || "Bank API đang giới hạn tần suất quét.");
+      banner.className = "status-banner status-banner-compact unmatched-scan-banner is-warning";
+      banner.innerHTML = `
+        <div class="unmatched-scan-banner-main">
+          <i class="fa-solid fa-clock" aria-hidden="true"></i>
+          <div><strong>Tạm chờ Bank API:</strong> ${esc(waitMsg)}</div>
+        </div>
+      `;
+      banner.hidden = false;
+      updateUnmatchedLastScanLabel();
+      return;
+    }
+
+    banner.hidden = true;
+    banner.innerHTML = "";
+    updateUnmatchedLastScanLabel();
+  }
+
+  async function fetchBankLogPage(page = gBankLogPage, options = {}) {
+    const C = window.AdminCore;
+    if (!C) return null;
+    const reqPage = Math.max(1, Number(page) || 1);
+    gBankLogPage = reqPage;
+    try {
+      const logData = await C.adminFetch(
+        `/api/admin/bank-transactions?page=${encodeURIComponent(reqPage)}&per_page=${encodeURIComponent(gBankLogPerPage)}`,
+        { timeoutMs: 12000 }
+      );
+      if (logData && Array.isArray(logData.transactions)) {
+        gBankLogError = "";
+        window.__dthBankLogItems = logData.transactions;
+        gBankLogTotalCount = Number(logData.total_count ?? logData.transactions.length);
+        gBankLogTotalPages = Math.max(1, Number(logData.total_pages ?? 1));
+        gBankLogPage = Math.max(1, Number(logData.page ?? reqPage));
+        setText("unmatchedCountBankLog", String(gBankLogTotalCount));
+        if (!options.skipBanner && (logData.last_bank_scan_state || logData.last_bank_scan_at)) {
+          const scanMs = parseTimestampMs(logData.last_bank_scan_at);
+          if (scanMs) gUnmatchedLastScanTs = scanMs;
+          if (logData.last_bank_scan_state && !gUnmatchedLastScanResult) {
+            gUnmatchedLastScanState = logData.last_bank_scan_state;
+            renderUnmatchedScanBanner(null, gUnmatchedLastScanState);
+          }
+        }
+        updateBankLogPaginationUi();
+        return logData;
+      }
+      return null;
+    } catch (err) {
+      if (err && err.isAuthRedirect) throw err;
+      gBankLogError = (err && err.message) || "Không tải được lịch sử tiền vào.";
+      updateBankLogPaginationUi();
+      if (!options.silent) {
+        C.showToast(`Lỗi tải lịch sử tiền vào: ${gBankLogError}`, "error");
+      }
+      return null;
     }
   }
 
@@ -978,6 +1148,7 @@
       }
     });
 
+    updateBankLogPaginationUi();
     const q = (document.getElementById("unmatchedSearchInput")?.value || "").trim().toLowerCase();
     const sourceList = gUnmatchedFilter === "BANK_LOG" && Array.isArray(window.__dthBankLogItems)
       ? window.__dthBankLogItems
@@ -1122,18 +1293,16 @@
     gUnmatchedLastFetchTs = Date.now();
     gUnmatchedPromise = (async () => {
     try {
-      const qs = liveScan ? "?live_scan=1" : "";
+      const forceScan = Boolean(options && options.forceScan);
+      const qs = liveScan ? (forceScan ? "?live_scan=1&force=1" : "?live_scan=1") : "";
       const data = await C.adminFetch(`/api/admin/unmatched-transactions${qs}`, {
         timeoutMs: liveScan ? 18000 : 12000,
       });
-      if (gUnmatchedFilter === "BANK_LOG" || liveScan) {
-        try {
-          const logData = await C.adminFetch("/api/admin/bank-transactions?limit=120", { timeoutMs: 12000 });
-          if (logData && Array.isArray(logData.transactions)) {
-            window.__dthBankLogItems = logData.transactions;
-            setText("unmatchedCountBankLog", String(logData.total_count ?? logData.transactions.length));
-          }
-        } catch (_) {}
+      if (gUnmatchedFilter === "BANK_LOG" || liveScan || !Array.isArray(window.__dthBankLogItems)) {
+        await fetchBankLogPage(forceScan ? 1 : gBankLogPage, {
+          silent: Boolean(options && options.silent),
+          skipBanner: true,
+        });
       }
       const nextItems = Array.isArray(data.transactions) ? data.transactions : [];
 
@@ -1152,11 +1321,13 @@
         gUnmatchedCounts = null;
       }
 
-      const scanTs = parseTimestampMs(data.last_bank_scan_at) || parseTimestampMs(data.server_time) || Date.now();
+      const scanTs = parseTimestampMs(data.last_bank_scan_at);
       if (scanTs) {
         gUnmatchedLastScanTs = scanTs;
-        updateUnmatchedLastScanLabel();
       }
+      gUnmatchedLastScanResult = data.scan_result || null;
+      gUnmatchedLastScanState = data.last_bank_scan_state || null;
+      renderUnmatchedScanBanner(gUnmatchedLastScanResult, gUnmatchedLastScanState);
 
       // Phát hiện giao dịch PENDING mới sau lần tải đầu tiên -> highlight + toast
       const newlyArrived = [];
@@ -1567,9 +1738,23 @@
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang quét...';
     }
     try {
-      const res = await loadUnmatchedTransactions({ liveScan: true, silent: true });
+      const res = await loadUnmatchedTransactions({ liveScan: true, forceScan: true, silent: true });
       if (res) {
-        C.showToast("Đã quét ngân hàng và cập nhật hàng chờ dòng tiền mới nhất!", "success");
+        const sr = res.scan_result || {};
+        const st = String(sr.status || "").trim().toLowerCase();
+        if (sr.ok === false || sr.success === false || st === "error" || st === "unconfigured" || st === "disabled") {
+          C.showToast(sr.error || sr.msg || "Quét Bank API thất bại — xem cảnh báo đỏ.", "error");
+        } else if (st === "rate_limited") {
+          C.showToast(sr.msg || "Bank API đang tạm chờ giới hạn tần suất.", "warning");
+        } else {
+          const fetched = Number(sr.fetched_count ?? sr.count ?? 0);
+          const saved = Number(sr.new_saved_count ?? 0);
+          const matched = Number(sr.matched_count ?? (Array.isArray(sr.matched) ? sr.matched.length : 0));
+          C.showToast(
+            `Đã quét Bank: API trả ${fetched} GD • lưu mới ${saved} GD • khớp ${matched} đơn.`,
+            "success"
+          );
+        }
       }
     } finally {
       if (btn && btn.isConnected) {
@@ -1830,18 +2015,26 @@
           el.classList.toggle("active", isAct);
           el.setAttribute("aria-selected", isAct ? "true" : "false");
         });
-        if (gUnmatchedFilter === "BANK_LOG" && !Array.isArray(window.__dthBankLogItems)) {
-          C.adminFetch("/api/admin/bank-transactions?limit=120", { timeoutMs: 12000 })
-            .then((logData) => {
-              if (logData && Array.isArray(logData.transactions)) {
-                window.__dthBankLogItems = logData.transactions;
-                setText("unmatchedCountBankLog", String(logData.total_count ?? logData.transactions.length));
-                renderUnmatchedRows();
-              }
-            })
-            .catch(() => {});
+        if (gUnmatchedFilter === "BANK_LOG") {
+          fetchBankLogPage(gBankLogPage, { silent: false }).then(() => {
+            renderUnmatchedRows();
+          });
         }
         renderUnmatchedRows();
+      });
+    }
+    const prevBankBtn = document.getElementById("btnBankLogPrevPage");
+    const nextBankBtn = document.getElementById("btnBankLogNextPage");
+    if (prevBankBtn) {
+      prevBankBtn.addEventListener("click", () => {
+        if (gBankLogPage <= 1) return;
+        fetchBankLogPage(gBankLogPage - 1).then(() => renderUnmatchedRows());
+      });
+    }
+    if (nextBankBtn) {
+      nextBankBtn.addEventListener("click", () => {
+        if (gBankLogPage >= gBankLogTotalPages) return;
+        fetchBankLogPage(gBankLogPage + 1).then(() => renderUnmatchedRows());
       });
     }
 

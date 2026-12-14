@@ -155,8 +155,9 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
         cb_dump = json.dumps(cb_pub, ensure_ascii=False).lower()
         for forbidden in ("autonhanh", "tangtim", "not enough balance", "httpsconnectionpool", "read timed out", "/api/batches"):
             assert forbidden not in cb_dump
-        assert cb_pub["is_system_dispatching"] is True
-        assert cb_pub["status_text"] == models.PUBLIC_DISPATCHING_STATUS_TEXT
+        assert cb_pub["is_system_dispatching"] is False
+        assert cb_pub["is_terminal_negative"] is True
+        assert cb_pub["status_text"] == "Thất bại"
     finally:
         db.close()
 
@@ -189,11 +190,12 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
             for tok in forbidden_tokens:
                 assert tok not in body_text, f"Leaked '{tok}' in {url}: {body_text[:400]}"
 
-        # Verify friendly status & preserved Locket Gold VIP config in batch lookup
+        # Verify FAILED state cleanly maps to terminal negative (no leaks) & preserved Locket Gold VIP config in batch lookup
         batch_json = client.get(f"/api/orders/lookup?q={bcode}").get_json()
         batch_obj = batch_json["orders"][0]
-        assert batch_obj["is_system_dispatching"] is True
-        assert batch_obj["status_text"] == "⏳ Đang Điều Phối Xử Lý"
+        assert batch_obj["is_system_dispatching"] is False
+        assert batch_obj["is_terminal_negative"] is True
+        assert batch_obj["status_text"] == "Thất bại"
         items_by_id = {it["order_id"]: it for it in batch_obj["items"]}
 
         lk_item = items_by_id[oid_lk]
@@ -204,11 +206,11 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
 
         for fail_oid in (oid_mxh, oid_hl):
             fi = items_by_id[fail_oid]
-            assert fi["is_system_dispatching"] is True
-            assert fi["display_status"] == "DISPATCHING"
-            assert fi["status_text"] == "⏳ Đang Điều Phối Xử Lý"
+            assert fi["is_system_dispatching"] is False
+            assert fi["is_terminal_negative"] is True
+            assert fi["progress_percent"] == 0
+            assert fi["status_text"] == "Thất bại"
             assert fi["error_msg"] is None
-            assert "điều phối xử lý ưu tiên" in (fi.get("note") or "")
         # Customer's own Facebook URL MUST still be preserved cleanly
         assert "facebook.com/ngoc.ruby3160" in (items_by_id[oid_mxh].get("link") or "")
     finally:
@@ -550,6 +552,8 @@ const src = fs.readFileSync(process.argv[1], 'utf8');
 const fnMatches = [
   /function truncateDisplayTarget\([\s\S]*?\n\}/,
   /function isOrderSystemDispatching\([\s\S]*?\n\}/,
+  /function stripLeadingStatusIcon\([\s\S]*?\n\}/,
+  /function resolveLookupTrackingState\([\s\S]*?\n\}/,
   /function sanitizeClientDisplayNote\([\s\S]*?\n\}/,
 ];
 const ctx = {};
@@ -565,11 +569,33 @@ const shortTarget = ctx.truncateDisplayTarget(longUrl, 55);
 if (!shortTarget.startsWith('facebook.com/ngoc.ruby3160')) throw new Error('Bad truncation: ' + shortTarget);
 if (!shortTarget.endsWith('...') || shortTarget.length > 55) throw new Error('Too long: ' + shortTarget);
 
-if (ctx.isOrderSystemDispatching({ status: 'FAILED', needs_customer_update: false }) !== true) {
-  throw new Error('Expected FAILED without customer update to be dispatching');
+if (ctx.isOrderSystemDispatching({ status: 'FAILED', needs_customer_update: false }) !== false) {
+  throw new Error('Expected FAILED NOT to be dispatching');
 }
-if (ctx.isOrderSystemDispatching({ status: 'FAILED', needs_customer_update: true }) !== false) {
-  throw new Error('Expected FAILED with customer update NOT to be dispatching');
+if (ctx.isOrderSystemDispatching({ status: 'MANUAL_REVIEW', needs_customer_update: false }) !== true) {
+  throw new Error('Expected MANUAL_REVIEW without customer update to be dispatching');
+}
+if (ctx.isOrderSystemDispatching({ status: 'COORDINATING', needs_customer_update: false }) !== true) {
+  throw new Error('Expected COORDINATING without customer update to be dispatching');
+}
+if (ctx.stripLeadingStatusIcon('⏳ Đang Điều Phối Xử Lý') !== 'Đang Điều Phối Xử Lý') {
+  throw new Error('stripLeadingStatusIcon failed');
+}
+const trkBuff0 = ctx.resolveLookupTrackingState({ status: 'PROCESSING', service_type: 'mxh', quantity: 1000, remains: 1000, delivered: 0 });
+if (trkBuff0.pct !== 0 || trkBuff0.step !== 3 || trkBuff0.buffPct !== 0) {
+  throw new Error('Bad buff 0 state: ' + JSON.stringify(trkBuff0));
+}
+const trkBuffPartial99 = ctx.resolveLookupTrackingState({ status: 'PARTIAL', service_type: 'mxh', quantity: 1000, remains: 0, delivered: 1000 });
+if (trkBuffPartial99.pct !== 99 || trkBuffPartial99.step !== 3 || trkBuffPartial99.isCompleted) {
+  throw new Error('Non-completed PARTIAL must never reach 100%: ' + JSON.stringify(trkBuffPartial99));
+}
+const trkFail = ctx.resolveLookupTrackingState({ status: 'FAILED', service_type: 'mxh', quantity: 1000, delivered: 500, remains: 500 });
+if (trkFail.pct !== 0 || !trkFail.isNegative) {
+  throw new Error('FAILED must be negative 0%: ' + JSON.stringify(trkFail));
+}
+const trkDone = ctx.resolveLookupTrackingState({ status: 'DONE', service_type: 'locket' });
+if (trkDone.pct !== 100 || trkDone.step !== 4 || !trkDone.isCompleted) {
+  throw new Error('DONE must be 100% step 4: ' + JSON.stringify(trkDone));
 }
 
 const clean1 = ctx.sanitizeClientDisplayNote('Not enough balance');

@@ -223,12 +223,27 @@ class Order(Base):
         sc = self._safe_attr("start_count", None)
         if sc is None:
             sc = self.get_extra("start_count")
-        qty = int(self._safe_attr("quantity", 0) or 0)
-        deliv = int(self._safe_attr("delivered", 0) or 0)
+        qty = max(0, int(self._safe_attr("quantity", 0) or 0))
+        deliv_raw = max(0, int(self._safe_attr("delivered", 0) or 0))
         rem_raw = self._safe_attr("remains", None)
-        rem = rem_raw if rem_raw is not None else max(0, qty - deliv)
+        st_up = str(st or "PENDING").strip().upper()
+        if st_up in ("COMPLETED", "DONE", "SUCCESS"):
+            deliv = max(deliv_raw, qty) if qty > 0 else deliv_raw
+            rem = 0
+            prog = 100
+        elif qty > 0:
+            if rem_raw is not None:
+                rem = max(0, min(qty, int(rem_raw or 0)))
+                deliv = max(deliv_raw, qty - rem)
+            else:
+                deliv = min(qty, deliv_raw)
+                rem = max(0, qty - deliv)
+            prog = 0 if st_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED") else max(0, min(99, int(round(deliv * 100 / qty))))
+        else:
+            deliv = deliv_raw
+            rem = max(0, int(rem_raw or 0)) if rem_raw is not None else 0
+            prog = 0
         curr = (sc + deliv) if sc is not None else None
-        prog = 100 if st in ("COMPLETED", "SUCCESS") else (min(100, max(0, int(round(deliv * 100 / qty)))) if qty else 0)
 
         created_at_val = self._safe_attr("created_at", None)
         expires_at_val = self._safe_attr("expires_at", None)
@@ -682,8 +697,14 @@ class CartBatch(Base):
         any_customer_update = any(isinstance(it, dict) and bool(it.get("needs_customer_update")) for it in items)
         batch_dispatching = bool(
             for_client
-            and st_up in ("FAILED", "MANUAL_REVIEW")
+            and st_up in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "MANUAL_REVIEW")
             and not any_customer_update
+        )
+        batch_negative = st_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED")
+        batch_status_text = (
+            PUBLIC_DISPATCHING_STATUS_TEXT
+            if batch_dispatching
+            else ("Thất bại" if (for_client and st_up == "FAILED") else None)
         )
         payload = {
             "batch_code": self.batch_code,
@@ -697,8 +718,9 @@ class CartBatch(Base):
             "amount_formatted": self.amount_formatted or f"{int(self.total_amount or 0):,}đ",
             "status": self.status or "PENDING",
             "is_system_dispatching": batch_dispatching,
+            "is_terminal_negative": batch_negative,
             "display_status": "DISPATCHING" if batch_dispatching else st_up,
-            "status_text": PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else None,
+            "status_text": batch_status_text,
             "note": PUBLIC_DISPATCHING_NOTE if batch_dispatching else None,
             "qr_url": self.qr_url or "",
             "bank_name": self.bank_name or "",
@@ -2574,7 +2596,14 @@ def is_transaction_processed(trans_id: str) -> bool:
 
     return False
 
-def record_processed_transaction(trans_id: str, amount: int = 0, description: str = "", bank_name: str = "", matched_order_id: str = "") -> bool:
+def record_processed_transaction(
+    trans_id: str,
+    amount: int = 0,
+    description: str = "",
+    bank_name: str = "",
+    matched_order_id: str = "",
+    processed_at=None,
+) -> bool:
     """
     Ghi nhận nguyên tử (insert-only) transaction_id vào Database (chống 1-trả-N / replay).
     Trả về True CHỈ KHI chèn mới thành công; trả về False nếu transaction_id đã tồn tại (IntegrityError) hoặc lỗi.
@@ -2585,6 +2614,19 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
     if not t_clean:
         return False
 
+    resolved_ts = None
+    if processed_at is not None:
+        if isinstance(processed_at, datetime):
+            resolved_ts = (
+                processed_at.astimezone(VN_TZ)
+                if processed_at.tzinfo is not None
+                else processed_at.replace(tzinfo=VN_TZ)
+            )
+        else:
+            resolved_ts = _parse_dt_vn(processed_at)
+    if resolved_ts is None:
+        resolved_ts = now_gmt7()
+
     # 1. Atomic INSERT vào Database (KHÔNG dùng db.merge() để tránh ghi đè / lặp giao dịch)
     db = SessionLocal.session_factory()
     try:
@@ -2594,6 +2636,7 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
             description=str(description or "")[:500],
             bank_name=str(bank_name or "BVBank - ZaloPay (99ZP24261M43061759)")[:128],
             matched_order_id=str(matched_order_id or "")[:32],
+            processed_at=resolved_ts,
         )
         db.add(pt)
         db.commit()
@@ -5010,16 +5053,175 @@ sanitize_public_error = sanitize_public_text
 
 
 def is_internal_partner_error(order_dict: dict) -> bool:
-    """Return True when an order hit an internal/partner error rather than a customer input mistake."""
+    """Return True when an order is in active dispatching/manual-review (excludes FAILED & terminal states)."""
     if not isinstance(order_dict, dict):
         return False
     if bool(order_dict.get("needs_customer_update")):
         return False
     st = str(order_dict.get("status") or "").strip().upper()
-    if st in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "COMPLETED", "DONE", "SUCCESS"):
+    if st in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED", "COMPLETED", "DONE", "SUCCESS"):
         return False
     pst = str(order_dict.get("partner_status") or "").strip().upper()
-    return st in ("FAILED", "MANUAL_REVIEW") or pst in ("FAILED", "ERROR", "MANUAL_REVIEW")
+    return (
+        st in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "MANUAL_REVIEW")
+        or pst in ("DISPATCHING", "COORDINATING", "FAILED", "ERROR", "MANUAL_REVIEW")
+    )
+
+
+def compute_public_order_tracking_state(
+    order_obj_or_dict,
+    *,
+    is_gift_waiting_claim: bool = False,
+    gift_claim_status: str | None = None,
+    is_gift_waiting: bool = False,
+    log_unknown: bool = True,
+) -> dict:
+    """Canonical public progress, buff % and pipeline step mapping shared by `/track/` & `?tab=lookup`.
+
+    Table:
+    - cancelled / refunded / failed / expired -> 0%, step 0, is_terminal_negative=True (never green bar)
+    - completed / done / success (not gift-waiting) -> 100%, step 4 (ONLY case reaching 100% / Step 4)
+    - pending / unpaid / waiting_payment / partial_paid -> 25%, step 1
+    - waiting_gift_claim (or paid gift awaiting claim) -> 50%, step 3
+    - coordinating / paid_pending / processing / in_progress / running / partial / dispatching -> step 3
+      * buff order (`mxh`, `hotlike`, `chungsuc`): actual % from `remains`/`quantity` (0% if no metrics, cap 99%)
+      * other order (`locket`, `premium`, ...): 75%
+    - paid -> 50%, step 2
+    - unknown -> 50%, step 2 + warning log
+    """
+    def _val(key, default=None):
+        if isinstance(order_obj_or_dict, dict):
+            return order_obj_or_dict.get(key, default)
+        if hasattr(order_obj_or_dict, "_safe_attr"):
+            return order_obj_or_dict._safe_attr(key, default)
+        return getattr(order_obj_or_dict, key, default)
+
+    oid = str(_val("order_id", "") or _val("order_code", "") or "").strip().upper()
+    st_up = str(_val("status", "") or "PENDING").strip().upper()
+    pst_up = str(_val("partner_status", "") or "").strip().upper()
+    stype = str(_val("service_type", "") or "").strip().lower()
+    is_buff_order = bool(
+        stype in ("mxh", "hotlike", "chungsuc")
+        or (not stype and oid.startswith(("TT", "HL", "CS")))
+    )
+
+    try:
+        qty_int = max(0, int(_val("quantity", 0) or 0))
+    except (TypeError, ValueError):
+        qty_int = 0
+    try:
+        delivered_raw = max(0, int(_val("delivered", 0) or 0))
+    except (TypeError, ValueError):
+        delivered_raw = 0
+    rem_raw = _val("remains", None)
+
+    claim_up = str(gift_claim_status or "").strip().upper()
+    is_gift_waiting_state = bool(
+        st_up == "WAITING_GIFT_CLAIM"
+        or is_gift_waiting_claim
+        or (is_gift_waiting and claim_up in ("", "READY", "WAITING_PAYMENT"))
+    )
+
+    is_completed = st_up in ("COMPLETED", "DONE", "SUCCESS") and not is_gift_waiting_state
+    is_term_neg = st_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED")
+
+    if is_completed and qty_int > 0:
+        actual_delivered = max(delivered_raw, qty_int)
+        actual_remains = 0
+        buff_pct = 100
+    elif is_completed:
+        actual_delivered = delivered_raw
+        actual_remains = 0
+        buff_pct = 100
+    elif qty_int > 0:
+        if rem_raw is not None:
+            try:
+                actual_remains = max(0, min(qty_int, int(rem_raw or 0)))
+            except (TypeError, ValueError):
+                actual_remains = qty_int
+            actual_delivered = max(delivered_raw, qty_int - actual_remains)
+        else:
+            actual_delivered = min(qty_int, delivered_raw)
+            actual_remains = max(0, qty_int - actual_delivered)
+        buff_pct = 0 if is_term_neg else max(0, min(99, int(round(actual_delivered * 100 / qty_int))))
+    else:
+        actual_delivered = delivered_raw
+        try:
+            actual_remains = max(0, int(rem_raw or 0)) if rem_raw is not None else 0
+        except (TypeError, ValueError):
+            actual_remains = 0
+        buff_pct = 0
+
+    is_sys_dispatching = False
+    is_unknown = False
+    step_3_statuses = (
+        "COORDINATING",
+        "PAID_PENDING",
+        "PROCESSING",
+        "IN_PROGRESS",
+        "RUNNING",
+        "PARTIAL",
+        "DISPATCHING",
+        "MANUAL_REVIEW",
+    )
+    step_3_partner_statuses = (
+        "COORDINATING",
+        "DISPATCHING",
+        "PROCESSING",
+        "IN_PROGRESS",
+        "RUNNING",
+        "PARTIAL",
+        "FAILED",
+        "ERROR",
+        "MANUAL_REVIEW",
+    )
+
+    if is_completed:
+        pct = 100
+        step = 4
+    elif is_term_neg:
+        pct = 0
+        step = 0
+    elif st_up in ("PENDING", "UNPAID", "WAITING_PAYMENT", "PARTIAL_PAID"):
+        pct = 25
+        step = 1
+    elif is_gift_waiting_state or claim_up == "READY":
+        pct = 50
+        step = 3
+    elif st_up in step_3_statuses or pst_up in step_3_partner_statuses:
+        step = 3
+        pct = buff_pct if is_buff_order else 75
+        is_sys_dispatching = bool(
+            st_up in ("COORDINATING", "PAID_PENDING", "DISPATCHING", "MANUAL_REVIEW")
+            or pst_up in ("COORDINATING", "DISPATCHING", "FAILED", "ERROR", "MANUAL_REVIEW")
+        )
+    elif st_up == "PAID":
+        pct = 50
+        step = 2
+    else:
+        pct = 50
+        step = 2
+        is_unknown = True
+        if log_unknown:
+            _db_logger.warning(
+                "[OrderTrackUnknownStatus] order_id=%s status=%r partner_status=%r service_type=%r -> fallback 50%%",
+                oid or "<unknown>",
+                st_up,
+                pst_up,
+                stype,
+            )
+
+    return {
+        "progress_percent": pct,
+        "buff_percent": buff_pct,
+        "actual_delivered": actual_delivered,
+        "actual_remains": actual_remains,
+        "pipeline_step": step,
+        "is_terminal_negative": is_term_neg,
+        "is_buff_order": is_buff_order,
+        "is_system_dispatching": is_sys_dispatching,
+        "is_unknown_status": is_unknown,
+    }
 
 
 def _sanitize_hotlike_progress_for_client(hp):
@@ -5085,14 +5287,33 @@ def sanitize_client_payload_dict(payload: dict, preserve_vip_links: bool = False
     # 2. Convert internal partner/system errors into calm customer-friendly dispatching status
     dispatching = is_internal_partner_error(d)
     d["is_system_dispatching"] = dispatching
+    st_up = str(d.get("status") or "PENDING").strip().upper()
+    d["is_terminal_negative"] = st_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED")
     if dispatching:
         d["display_status"] = "DISPATCHING"
         d["status_text"] = PUBLIC_DISPATCHING_STATUS_TEXT
         d["note"] = PUBLIC_DISPATCHING_NOTE
         d["error_msg"] = None
     else:
-        st_up = str(d.get("status") or "PENDING").strip().upper()
         d.setdefault("display_status", st_up)
+        if st_up == "FAILED" and not d.get("status_text"):
+            d["status_text"] = "Thất bại"
+
+    if "status" in d and "progress_percent" not in d and not d.get("is_cart_batch"):
+        _st_calc = compute_public_order_tracking_state(
+            d,
+            is_gift_waiting_claim=bool(d.get("is_gift_waiting_claim")),
+            gift_claim_status=d.get("gift_claim_status"),
+            log_unknown=False,
+        )
+        d["progress_percent"] = _st_calc["progress_percent"]
+        d["buff_percent"] = _st_calc["buff_percent"]
+        d["actual_delivered"] = _st_calc["actual_delivered"]
+        d["actual_remains"] = _st_calc["actual_remains"]
+        d["pipeline_step"] = _st_calc["pipeline_step"]
+        d["is_terminal_negative"] = _st_calc["is_terminal_negative"]
+        d["is_buff_order"] = _st_calc["is_buff_order"]
+        d["progress"] = _st_calc["progress_percent"]
 
     # 3. Scrub every remaining string value against upstream/supplier/technical leakage
     for key, val in list(d.items()):
@@ -5172,17 +5393,27 @@ def build_public_lookup_item(order, db=None, public_base_url=None):
     }
     status_texts = {
         "PENDING": "Chờ thanh toán",
+        "UNPAID": "Chờ thanh toán",
         "WAITING_PAYMENT": "Chờ thanh toán",
         "PARTIAL_PAID": "Thanh toán một phần",
         "PAID": "Đã thanh toán — Chờ xử lý",
+        "WAITING_GIFT_CLAIM": "Đã thanh toán — Chờ người nhận mở quà",
         "PROCESSING": "Đang chạy hệ thống",
+        "IN_PROGRESS": "Đang chạy hệ thống",
+        "RUNNING": "Đang chạy hệ thống",
+        "PARTIAL": "Hoàn thành một phần",
+        "COORDINATING": PUBLIC_DISPATCHING_STATUS_TEXT,
+        "PAID_PENDING": PUBLIC_DISPATCHING_STATUS_TEXT,
+        "DISPATCHING": PUBLIC_DISPATCHING_STATUS_TEXT,
+        "MANUAL_REVIEW": PUBLIC_DISPATCHING_STATUS_TEXT,
         "COMPLETED": "Hoàn thành",
         "DONE": "Hoàn thành",
         "SUCCESS": "Hoàn thành",
         "EXPIRED": "Đã hết hạn",
-        "FAILED": PUBLIC_DISPATCHING_STATUS_TEXT,
-        "MANUAL_REVIEW": PUBLIC_DISPATCHING_STATUS_TEXT,
+        "FAILED": "Thất bại",
         "CANCELLED": "Đã hủy",
+        "CANCELED": "Đã hủy",
+        "REFUNDED": "Đã hoàn tiền",
     }
     oid_val = str(d.get("order_id") or "").strip()
     stype_val = d.get("service_type") or ""
@@ -5307,6 +5538,14 @@ def build_public_lookup_item(order, db=None, public_base_url=None):
         except Exception:
             tg_link_url = "https://t.me/huonglyai_bot?start=web"
 
+    tracking_state = compute_public_order_tracking_state(
+        d,
+        is_gift_waiting_claim=is_gift_waiting_claim if is_gift_flag else False,
+        gift_claim_status=gift_claim_status if is_gift_flag else None,
+        is_gift_waiting=bool(is_gift_flag and is_gift_waiting_claim),
+        log_unknown=True,
+    )
+    qty_val = int(d.get("quantity") or 0)
     d.update({
         "order_code": oid_val,
         "track_url": f"/track/{oid_val}" if oid_val else None,
@@ -5325,6 +5564,16 @@ def build_public_lookup_item(order, db=None, public_base_url=None):
         "expires_at_ms": exp_ms,
         "server_time_ms": srv_ms,
         "hotlike_progress": None if is_gift_waiting_claim else safe_hp,
+        "progress_percent": tracking_state["progress_percent"],
+        "buff_percent": tracking_state["buff_percent"],
+        "actual_delivered": tracking_state["actual_delivered"],
+        "actual_remains": tracking_state["actual_remains"],
+        "delivered": tracking_state["actual_delivered"] if qty_val > 0 else d.get("delivered"),
+        "remains": tracking_state["actual_remains"] if qty_val > 0 else d.get("remains"),
+        "progress": tracking_state["progress_percent"],
+        "pipeline_step": tracking_state["pipeline_step"],
+        "is_terminal_negative": tracking_state["is_terminal_negative"],
+        "is_buff_order": tracking_state["is_buff_order"],
     })
     if not is_gift_flag or not is_paid:
         d["gift_url"] = None

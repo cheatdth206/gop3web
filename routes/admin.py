@@ -2364,12 +2364,19 @@ def get_unmatched_transactions():
     import services.bank as bank_svc
 
     live_scan = _parse_bool_flag_admin(request.args.get("live_scan"), default=False)
+    force_scan = _parse_bool_flag_admin(request.args.get("force"), default=False)
     scan_result = None
     if live_scan:
         try:
-            scan_result = bank_svc.fetch_and_sync_zalopay_bank(force=False)
+            scan_result = bank_svc.fetch_and_sync_zalopay_bank(force=force_scan)
         except Exception as scan_err:
-            scan_result = {"status": "error", "error": str(scan_err)}
+            scan_result = {"ok": False, "success": False, "status": "error", "error": str(scan_err), "msg": str(scan_err)}
+        if isinstance(scan_result, dict):
+            st_scan = str(scan_result.get("status") or "").strip().lower()
+            if "ok" not in scan_result:
+                scan_result["ok"] = st_scan in ("success", "skipped")
+            if "success" not in scan_result:
+                scan_result["success"] = scan_result["ok"]
 
     db = models.SessionLocal()
     try:
@@ -2407,7 +2414,7 @@ def get_unmatched_transactions():
         items = (
             db.query(models.UnmatchedTransaction)
             .order_by(
-                models.UnmatchedTransaction.trans_time.desc(),
+                models.UnmatchedTransaction.trans_time.desc().nulls_last(),
                 models.UnmatchedTransaction.id.desc(),
             )
             .limit(100)
@@ -2445,6 +2452,8 @@ def get_unmatched_transactions():
 
         last_scan_fn = getattr(bank_svc, "get_last_bank_scan_at", None)
         last_bank_scan_at = last_scan_fn() if callable(last_scan_fn) else None
+        last_state_fn = getattr(bank_svc, "get_last_bank_scan_state", None)
+        last_bank_scan_state = last_state_fn() if callable(last_state_fn) else None
 
         res = jsonify({
             "ok": True,
@@ -2455,6 +2464,7 @@ def get_unmatched_transactions():
             "matched_count": matched_count,
             "ignored_count": ignored_count,
             "last_bank_scan_at": last_bank_scan_at,
+            "last_bank_scan_state": _json_safe(last_bank_scan_state),
             "server_time": now_gmt7().isoformat(),
             "purged_noise": _json_safe(purged_noise),
             "scan_result": _json_safe(scan_result),
@@ -2471,27 +2481,71 @@ def get_unmatched_transactions():
 @admin_bp.route("/api/admin/bank-transactions", methods=["GET"])
 @admin_required
 def admin_get_all_bank_transactions():
-    """Trả lịch sử toàn bộ giao dịch tiền vào (cả tự khớp ProcessedTransaction lẫn chưa khớp/thiếu tiền + lý do)."""
+    """Trả lịch sử toàn bộ giao dịch tiền vào (cả tự khớp ProcessedTransaction lẫn chưa khớp/thiếu tiền + lý do),
+    sắp xếp theo thời gian giao dịch thực tế giảm dần (`occurred_at DESC, id DESC`), hỗ trợ phân trang."""
     import services.bank as bank_svc
 
-    limit_n = max(10, min(200, int(request.args.get("limit") or 120)))
+    try:
+        page = max(1, int(request.args.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        raw_per_page = request.args.get("per_page") or request.args.get("limit") or 100
+        per_page = max(10, min(200, int(raw_per_page)))
+    except (TypeError, ValueError):
+        per_page = 100
+
+    offset = (page - 1) * per_page
     db = models.SessionLocal()
     try:
+        u_tids = {str(r[0]).strip() for r in db.query(models.UnmatchedTransaction.trans_id).all() if r[0]}
+        p_tids = {str(r[0]).strip() for r in db.query(models.ProcessedTransaction.transaction_id).all() if r[0]}
+        total_all_count = len(u_tids | p_tids)
+        total_pages = max(1, (total_all_count + per_page - 1) // per_page) if total_all_count > 0 else 1
+
+        fetch_cap = min(max(offset + per_page, 100) * 2 + 100, max(total_all_count, 200))
+
         unmatched_rows = (
             db.query(models.UnmatchedTransaction)
             .order_by(
-                models.UnmatchedTransaction.trans_time.desc(),
+                models.UnmatchedTransaction.trans_time.desc().nulls_last(),
                 models.UnmatchedTransaction.id.desc(),
             )
-            .limit(limit_n)
+            .limit(fetch_cap)
             .all()
         )
         processed_rows = (
             db.query(models.ProcessedTransaction)
-            .order_by(models.ProcessedTransaction.processed_at.desc())
-            .limit(limit_n)
+            .order_by(
+                models.ProcessedTransaction.processed_at.desc().nulls_last(),
+                models.ProcessedTransaction.transaction_id.desc(),
+            )
+            .limit(fetch_cap)
             .all()
         )
+
+        # If heavy overlap caused fewer unique rows than required for the requested page, widen cleanly
+        if total_all_count > fetch_cap:
+            uniq_preview = {str(r.trans_id).strip() for r in unmatched_rows if r.trans_id} | {
+                str(p.transaction_id).strip() for p in processed_rows if p.transaction_id
+            }
+            if len(uniq_preview) < (offset + per_page):
+                unmatched_rows = (
+                    db.query(models.UnmatchedTransaction)
+                    .order_by(
+                        models.UnmatchedTransaction.trans_time.desc().nulls_last(),
+                        models.UnmatchedTransaction.id.desc(),
+                    )
+                    .all()
+                )
+                processed_rows = (
+                    db.query(models.ProcessedTransaction)
+                    .order_by(
+                        models.ProcessedTransaction.processed_at.desc().nulls_last(),
+                        models.ProcessedTransaction.transaction_id.desc(),
+                    )
+                    .all()
+                )
 
         by_tid = {}
         for row in unmatched_rows:
@@ -2503,8 +2557,11 @@ def admin_get_all_bank_transactions():
                 else ("IGNORED" if st_up == "IGNORED" else "UNMATCHED")
             )
             dt_vn = _to_vn_dt_safe(row.trans_time)
-            d["trans_time_iso"] = dt_vn.isoformat() if dt_vn else d.get("trans_time_iso")
+            iso_str = dt_vn.isoformat() if dt_vn else d.get("trans_time_iso")
+            d["trans_time_iso"] = iso_str
+            d["occurred_at"] = iso_str
             d["_sort_ts"] = dt_vn.timestamp() if dt_vn else 0.0
+            d["_sort_id"] = int(getattr(row, "id", 0) or 0)
             d["source_table"] = "unmatched_transactions"
             by_tid[str(row.trans_id)] = d
 
@@ -2513,6 +2570,7 @@ def admin_get_all_bank_transactions():
             if not tid or tid in by_tid:
                 continue
             dt_vn = _to_vn_dt_safe(pt.processed_at)
+            iso_str = dt_vn.isoformat() if dt_vn else None
             moid = str(pt.matched_order_id or "").strip()
             by_tid[tid] = _json_safe({
                 "id": None,
@@ -2522,7 +2580,8 @@ def admin_get_all_bank_transactions():
                 "description": pt.description or "",
                 "bank_name": pt.bank_name or "",
                 "trans_time": format_datetime_vn(dt_vn) if dt_vn else "",
-                "trans_time_iso": dt_vn.isoformat() if dt_vn else None,
+                "trans_time_iso": iso_str,
+                "occurred_at": iso_str,
                 "status": "AUTO_MATCHED",
                 "status_group": "MATCHED",
                 "matched_order_id": moid or None,
@@ -2531,17 +2590,41 @@ def admin_get_all_bank_transactions():
                 "candidate_orders": [],
                 "source_table": "processed_transactions",
                 "_sort_ts": dt_vn.timestamp() if dt_vn else 0.0,
+                "_sort_id": 0,
             })
 
-        merged = sorted(by_tid.values(), key=lambda x: float(x.get("_sort_ts") or 0.0), reverse=True)[:limit_n]
-        for entry in merged:
+        ordered = sorted(
+            by_tid.values(),
+            key=lambda x: (
+                float(x.get("_sort_ts") or 0.0),
+                int(x.get("_sort_id") or 0),
+                str(x.get("trans_id") or ""),
+            ),
+            reverse=True,
+        )
+        page_items = ordered[offset : offset + per_page]
+        for entry in page_items:
             entry.pop("_sort_ts", None)
+            entry.pop("_sort_id", None)
+
+        latest_tx_time = ordered[0].get("occurred_at") if ordered else None
+        last_scan_fn = getattr(bank_svc, "get_last_bank_scan_at", None)
+        last_state_fn = getattr(bank_svc, "get_last_bank_scan_state", None)
 
         res = jsonify({
             "ok": True,
             "success": True,
-            "transactions": merged,
-            "total_count": len(merged),
+            "transactions": page_items,
+            "count": len(page_items),
+            "total_count": total_all_count,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages,
+            "has_next": page < total_pages,
+            "has_prev": page > 1,
+            "latest_tx_time": latest_tx_time,
+            "last_bank_scan_at": last_scan_fn() if callable(last_scan_fn) else None,
+            "last_bank_scan_state": _json_safe(last_state_fn() if callable(last_state_fn) else None),
             "server_time": now_gmt7().isoformat(),
         })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"

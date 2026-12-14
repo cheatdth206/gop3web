@@ -6515,11 +6515,96 @@ function truncateDisplayTarget(rawText, maxLen = 50) {
 
 function isOrderSystemDispatching(o) {
   if (!o || o.needs_customer_update) return false;
+  const st = String(o.status || "").trim().toUpperCase();
+  if (["CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED", "COMPLETED", "DONE", "SUCCESS"].includes(st)) {
+    return false;
+  }
   if (o.is_system_dispatching === true || String(o.display_status || "").toUpperCase() === "DISPATCHING") {
     return true;
   }
-  const st = String(o.status || "").toUpperCase();
-  return st === "FAILED" || st === "MANUAL_REVIEW";
+  const pst = String(o.partner_status || "").trim().toUpperCase();
+  return ["DISPATCHING", "COORDINATING", "PAID_PENDING", "MANUAL_REVIEW"].includes(st) || ["DISPATCHING", "COORDINATING", "FAILED", "ERROR", "MANUAL_REVIEW"].includes(pst);
+}
+
+function stripLeadingStatusIcon(rawText) {
+  return String(rawText ?? "").replace(/^[\s\u23F3\u231B\u2705\u2699\uFE0F\u274C\u26A0]+/gu, "").trim();
+}
+
+function resolveLookupTrackingState(o) {
+  const st = String((o && o.status) || "PENDING").trim().toUpperCase();
+  const pst = String((o && o.partner_status) || "").trim().toUpperCase();
+  const oid = String((o && (o.order_id || o.order_code)) || "").trim().toUpperCase();
+  const stype = String((o && o.service_type) || "").trim().toLowerCase();
+  const isBuff = (o && typeof o.is_buff_order === "boolean")
+    ? o.is_buff_order
+    : (["mxh", "hotlike", "chungsuc"].includes(stype) || (!stype && /^(TT|HL|CS)/.test(oid)));
+  const isGiftWait = Boolean(
+    (o && o.is_gift_waiting_claim && String(o.gift_claim_status || "").toUpperCase() === "READY") ||
+    st === "WAITING_GIFT_CLAIM"
+  );
+  const isCompleted = ["COMPLETED", "DONE", "SUCCESS"].includes(st) && !isGiftWait;
+  const isNegative = Boolean(o && o.is_terminal_negative) || ["CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED"].includes(st);
+
+  const qty = Math.max(0, Number((o && (o.quantity ?? o.turns)) || 0) || 0);
+  const delivRaw = Math.max(0, Number((o && (o.actual_delivered ?? o.delivered)) || 0) || 0);
+  let actualRemains = 0;
+  let actualDelivered = delivRaw;
+  let buffPct = 0;
+
+  if (isCompleted && qty > 0) {
+    actualDelivered = Math.max(delivRaw, qty);
+    actualRemains = 0;
+    buffPct = 100;
+  } else if (isCompleted) {
+    actualRemains = 0;
+    buffPct = 100;
+  } else if (qty > 0) {
+    if (o && o.actual_remains != null) {
+      actualRemains = Math.max(0, Math.min(qty, Number(o.actual_remains) || 0));
+      actualDelivered = Math.max(delivRaw, qty - actualRemains);
+    } else if (o && o.remains != null) {
+      actualRemains = Math.max(0, Math.min(qty, Number(o.remains) || 0));
+      actualDelivered = Math.max(delivRaw, qty - actualRemains);
+    } else {
+      actualDelivered = Math.min(qty, delivRaw);
+      actualRemains = Math.max(0, qty - actualDelivered);
+    }
+    buffPct = isNegative ? 0 : Math.max(0, Math.min(99, Math.round((actualDelivered * 100) / qty)));
+  }
+
+  let pct = 50;
+  let step = 2;
+  if (o && typeof o.progress_percent === "number" && Number.isFinite(o.progress_percent) && typeof o.pipeline_step === "number") {
+    pct = isCompleted ? 100 : (isNegative ? 0 : Math.max(0, Math.min(99, Math.round(o.progress_percent))));
+    step = isCompleted ? 4 : (isNegative ? 0 : Number(o.pipeline_step));
+  } else if (isCompleted) {
+    pct = 100;
+    step = 4;
+  } else if (isNegative) {
+    pct = 0;
+    step = 0;
+  } else if (["PENDING", "UNPAID", "WAITING_PAYMENT", "PARTIAL_PAID"].includes(st)) {
+    pct = 25;
+    step = 1;
+  } else if (isGiftWait) {
+    pct = 50;
+    step = 3;
+  } else if (
+    ["COORDINATING", "PAID_PENDING", "PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "DISPATCHING", "MANUAL_REVIEW"].includes(st) ||
+    ["COORDINATING", "DISPATCHING", "PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "FAILED", "ERROR", "MANUAL_REVIEW"].includes(pst) ||
+    isOrderSystemDispatching(o)
+  ) {
+    step = 3;
+    pct = isBuff ? buffPct : 75;
+  } else if (st === "PAID") {
+    pct = 50;
+    step = 2;
+  } else {
+    pct = 50;
+    step = 2;
+  }
+
+  return { isCompleted, isNegative, isBuff, isGiftWait, qty, actualDelivered, actualRemains, buffPct, pct, step };
 }
 
 function sanitizeClientDisplayNote(rawNote) {
@@ -6569,20 +6654,26 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     const st = String(o.status || "PENDING").toUpperCase();
     const childItems = Array.isArray(o.items) ? o.items : (Array.isArray(o.orders) ? o.orders : []);
     const batchDispatching = isOrderSystemDispatching(o) || (
-      (st === "FAILED" || st === "MANUAL_REVIEW") && !childItems.some(it => it && it.needs_customer_update)
+      st === "MANUAL_REVIEW" && !childItems.some(it => it && it.needs_customer_update)
     );
     const isBatchCompleted = st === "COMPLETED" || st === "DONE" || st === "SUCCESS";
     let statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
     if (isBatchCompleted) {
       statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
-    } else if (st === "PROCESSING" || st === "PAID") {
-      statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
+    } else if (st === "WAITING_GIFT_CLAIM") {
+      statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-gift"></i> Chờ Mở Quà</span>`;
+    } else if (st === "CANCELLED" || st === "CANCELED") {
+      statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-ban"></i> Đã Hủy</span>`;
+    } else if (st === "REFUNDED") {
+      statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-rotate-left"></i> Đã Hoàn Tiền</span>`;
+    } else if (st === "FAILED") {
+      statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-triangle-exclamation"></i> ${childItems.some(it => it && it.needs_customer_update) ? "Cần Cập Nhật Link/Mã" : "Thất Bại"}</span>`;
     } else if (st === "EXPIRED") {
       statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
     } else if (batchDispatching) {
       statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
-    } else if (st === "FAILED" || st === "MANUAL_REVIEW") {
-      statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật Link/Mã</span>`;
+    } else if (st === "PROCESSING" || st === "IN_PROGRESS" || st === "RUNNING" || st === "PARTIAL" || st === "PAID") {
+      statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
     }
 
     const renderedLocketVipUsers = new Set();
@@ -6591,20 +6682,26 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     const itemsHtml = childItems.map((it, idx) => {
       const cSt = String(it.status || st || "PENDING").toUpperCase();
       const itemDispatching = isOrderSystemDispatching(it);
-      const isChildGiftWaiting = Boolean(it.is_gift_waiting_claim && String(it.gift_claim_status || "").toUpperCase() === "READY");
-      const cBadge = (cSt === "COMPLETED" || cSt === "DONE")
+      const isChildGiftWaiting = Boolean((it.is_gift_waiting_claim && String(it.gift_claim_status || "").toUpperCase() === "READY") || cSt === "WAITING_GIFT_CLAIM");
+      const cBadge = (cSt === "COMPLETED" || cSt === "DONE" || cSt === "SUCCESS")
         ? `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`
         : isChildGiftWaiting
           ? `<span class="status-pill pending"><i class="fa-solid fa-gift"></i> Chờ Mở Quà</span>`
-          : (cSt === "PROCESSING" || cSt === "PAID")
-            ? `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`
-            : cSt === "EXPIRED"
-              ? `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`
-              : itemDispatching
-                ? `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`
-                : (cSt === "FAILED" || cSt === "MANUAL_REVIEW")
-                  ? `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật</span>`
-                  : `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
+          : (cSt === "CANCELLED" || cSt === "CANCELED")
+            ? `<span class="status-pill failed"><i class="fa-solid fa-ban"></i> Đã Hủy</span>`
+            : cSt === "REFUNDED"
+              ? `<span class="status-pill failed"><i class="fa-solid fa-rotate-left"></i> Đã Hoàn Tiền</span>`
+              : cSt === "FAILED"
+                ? `<span class="status-pill failed"><i class="fa-solid fa-triangle-exclamation"></i> ${it.needs_customer_update ? "Cần Cập Nhật" : "Thất Bại"}</span>`
+                : cSt === "EXPIRED"
+                  ? `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`
+                  : itemDispatching
+                    ? `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`
+                    : (cSt === "PROCESSING" || cSt === "IN_PROGRESS" || cSt === "RUNNING" || cSt === "PARTIAL" || cSt === "PAID")
+                      ? `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`
+                      : (cSt === "PENDING" || cSt === "UNPAID" || cSt === "WAITING_PAYMENT" || cSt === "PARTIAL_PAID")
+                        ? `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`
+                        : `<span class="status-pill pending"><i class="fa-solid fa-circle-info"></i> ${esc(cSt)}</span>`;
       const rawTargetText = String(it.target || it.uid || it.username || it.link || it.code || "").trim();
       const targetText = /^@?GIFT_PENDING$/i.test(rawTargetText) ? "" : rawTargetText;
       const targetDisplay = truncateDisplayTarget(targetText, 50);
@@ -6748,29 +6845,33 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
 
   const singleDispatching = isOrderSystemDispatching(o);
   const isGiftReadyWaiting = Boolean(
-    o.is_gift_waiting_claim &&
-    String(o.gift_claim_status || "").trim().toUpperCase() === "READY"
+    (o.is_gift_waiting_claim && String(o.gift_claim_status || "").trim().toUpperCase() === "READY") ||
+    st === "WAITING_GIFT_CLAIM"
   );
   if (o.needs_customer_update) {
-    statusHtml = `<span class="status-pill failed" style="background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1.5px solid var(--border-tint-gold);font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
+    statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
   } else if (isCompletedOrder) {
     statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
   } else if (isGiftReadyWaiting) {
     statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-gift"></i> Chờ Mở Quà</span>`;
-  } else if (singleDispatching) {
-    statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
-  } else if (st === "PROCESSING" || st === "IN_PROGRESS" || st === "RUNNING" || st === "PARTIAL" || st === "COORDINATING" || st === "PAID_PENDING" || st === "PAID") {
-    statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
-  } else if (st === "PENDING" || st === "UNPAID" || st === "WAITING_PAYMENT" || st === "PARTIAL_PAID") {
-    statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
-  } else if (st === "EXPIRED") {
-    statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
   } else if (st === "CANCELLED" || st === "CANCELED") {
     statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-ban"></i> Đã Hủy</span>`;
   } else if (st === "REFUNDED") {
     statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-rotate-left"></i> Đã Hoàn Tiền</span>`;
-  } else {
+  } else if (st === "FAILED") {
+    statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-triangle-exclamation"></i> Thất Bại</span>`;
+  } else if (st === "EXPIRED") {
+    statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
+  } else if (singleDispatching) {
     statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
+  } else if (st === "PROCESSING" || st === "IN_PROGRESS" || st === "RUNNING" || st === "PARTIAL") {
+    statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
+  } else if (st === "PAID") {
+    statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-clock"></i> Đã Thanh Toán</span>`;
+  } else if (st === "PENDING" || st === "UNPAID" || st === "WAITING_PAYMENT" || st === "PARTIAL_PAID") {
+    statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
+  } else {
+    statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-circle-info"></i> ${esc(stripLeadingStatusIcon(o.status_text) || st)}</span>`;
   }
 
   const singleStoreKey = registerLookupOrder(o);
@@ -6835,43 +6936,40 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   // VIP Download box: ONLY when backend explicitly confirms show_locket_vip_config === true
   const vipDownloadHtml = showLocketVip ? buildLocketVipBoxHtml(o) : "";
 
-  // Progress Bar & Counter (Đã tăng / Còn lại / Gốc / Hiện tại)
-  let progressHtml = "";
-  const isMxh = ((o.service_type === "mxh") || (o.order_id && String(o.order_id).startsWith("TT")) || Boolean(o.delivered || o.quantity) || Boolean(o.link)) && !isPremium && !isLocket;
-  const qty = Number(o.quantity || o.turns || 0);
-  const delivered = Number(o.delivered || 0);
-  const remains = Number(o.remains != null ? o.remains : Math.max(0, qty - delivered));
+  // Unified Pipeline Progress & Buff Counter (synced 1-1 with /track/<order_code>)
+  const trk = resolveLookupTrackingState(o);
+  const qty = trk.qty;
+  const delivered = trk.actualDelivered;
+  const remains = trk.actualRemains;
   const startCount = o.start_count != null ? Number(o.start_count) : null;
   const currentCount = startCount != null ? (startCount + delivered) : null;
-  const progressPct = Math.min(100, Math.max(0, o.progress != null ? Number(o.progress) : (qty ? Math.round(delivered * 100 / qty) : (isCompletedOrder ? 100 : 0))));
-
-  if ((isMxh || qty > 0) && !isLocket && !isPremium) {
-    const barColor = isCompletedOrder ? "#10b981" : "#007BFF";
-    const refreshBtn = (st === "PROCESSING" || st === "PAID") ? `
+  const progressPct = trk.pct;
+  const barColor = trk.isNegative ? "#ef4444" : (trk.isCompleted ? "#10b981" : (progressPct <= 0 ? "#9ca3af" : "#2563eb"));
+  const barBgFill = trk.isNegative ? "#ef4444" : (trk.isCompleted ? "#10b981" : (progressPct <= 0 ? "#9ca3af" : "linear-gradient(90deg, #007BFF 0%, #2563eb 100%)"));
+  const trackBgStyle = trk.isNegative ? "background:rgba(239,68,68,0.16);" : "background:var(--border-strong);";
+  const step3Label = trk.isGiftWait ? "3. Chờ mở quà" : (o.is_gift ? "3. Mở quà" : (trk.isBuff ? "3. Đang buff" : "3. Xử lý"));
+  const stepClass = (targetStep) => {
+    if (trk.isNegative) return "";
+    if (targetStep === 4) return trk.isCompleted && trk.step >= 4 ? "done" : "";
+    if (trk.step > targetStep) return "done";
+    if (trk.step === targetStep) return "active";
+    return "";
+  };
+  const showBuffMetrics = (trk.isBuff || qty > 0) && !isLocket && !isPremium && !trk.isGiftWait;
+  const refreshBtn = (!trk.isNegative && !trk.isCompleted && ["PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "COORDINATING", "PAID_PENDING", "PAID"].includes(st)) ? `
       <button type="button" data-refresh-order="${esc(o.order_id || "")}" style="background:var(--bg-tint-blue);border:1px solid var(--border-tint-blue);color:var(--text-tint-blue);padding:3px 8px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:700;">
         <i class="fa-solid fa-arrows-rotate"></i> Cập nhật
       </button>
     ` : "";
 
-    progressHtml = `
-      <div class="lookup-progress-box" style="margin-top: 14px; padding: 14px; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 12px; color: var(--text-primary);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-          <span style="font-weight: 800; font-size: 0.9rem; color: var(--text-primary); display: flex; align-items: center; gap: 7px;">
-            <i class="fa-solid fa-chart-line" style="color: ${barColor}"></i> Tiến độ buff thực tế:
-          </span>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-weight: 800; font-size: 0.95rem; color: ${barColor}; font-variant-numeric: tabular-nums;">
-              ${progressPct}% (Đã tăng: +${delivered.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')} lượt)
-            </span>
-            ${refreshBtn}
-          </div>
-        </div>
+  const progressCounterText = trk.isNegative
+    ? `Trạng thái: 0%`
+    : (showBuffMetrics && !trk.isCompleted
+      ? `${trk.buffPct}% (+${delivered.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')} lượt)`
+      : `${progressPct}%`);
 
-        <div style="height: 10px; width: 100%; background: var(--border-strong); border-radius: 999px; overflow: hidden; margin-bottom: 12px;">
-          <div style="height: 100%; width: ${progressPct}%; background: linear-gradient(90deg, #007BFF 0%, ${barColor} 100%); border-radius: 999px; transition: width 0.5s ease;"></div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; text-align: center;">
+  const buffStatsGridHtml = showBuffMetrics ? `
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; text-align: center; margin-top: 10px;">
           <div style="background: var(--bg-surface-solid); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 6px;">
             <div style="color: var(--text-muted); font-size: 0.75rem; font-weight: 600; margin-bottom: 2px;">Gốc ban đầu</div>
             <div style="font-weight: 800; font-size: 1rem; color: var(--text-primary); font-variant-numeric: tabular-nums;">${startCount != null ? startCount.toLocaleString('vi-VN') : '-'}</div>
@@ -6889,9 +6987,35 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
             <div style="font-weight: 800; font-size: 1rem; color: var(--text-tint-gold); font-variant-numeric: tabular-nums;">${remains.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')}</div>
           </div>
         </div>
+  ` : "";
+
+  const progressHtml = `
+      <div class="lookup-progress-box" style="margin-top: 14px; padding: 14px; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 12px; color: var(--text-primary);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+          <span style="font-weight: 800; font-size: 0.9rem; color: var(--text-primary); display: flex; align-items: center; gap: 7px;">
+            <i class="fa-solid fa-chart-line" style="color: ${barColor}"></i> ${showBuffMetrics ? "Tiến độ buff thực tế:" : "Tiến độ đơn hàng:"}
+          </span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-weight: 800; font-size: 0.95rem; color: ${barColor}; font-variant-numeric: tabular-nums;">
+              ${progressCounterText}
+            </span>
+            ${refreshBtn}
+          </div>
+        </div>
+
+        <div style="height: 10px; width: 100%; ${trackBgStyle} border-radius: 999px; overflow: hidden; margin-bottom: 10px;">
+          <div style="height: 100%; width: ${progressPct}%; background: ${barBgFill}; border-radius: 999px; transition: width 0.5s ease;"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font-size:0.74rem;text-align:center;color:var(--text-muted);">
+          <span style="${stepClass(1) === "done" ? "color:#10b981;font-weight:700;" : (stepClass(1) === "active" ? "color:var(--text-primary);font-weight:800;" : "")}">1. Tiếp nhận</span>
+          <span style="${stepClass(2) === "done" ? "color:#10b981;font-weight:700;" : (stepClass(2) === "active" ? "color:var(--text-primary);font-weight:800;" : "")}">2. Thanh toán</span>
+          <span style="${stepClass(3) === "done" ? "color:#10b981;font-weight:700;" : (stepClass(3) === "active" ? "color:var(--text-primary);font-weight:800;" : "")}">${step3Label}</span>
+          <span style="${stepClass(4) === "done" ? "color:#10b981;font-weight:700;" : ""}">4. Hoàn tất</span>
+        </div>
+        ${buffStatsGridHtml}
       </div>
     `;
-  }
 
   let updateActionHtml = "";
   if (o.needs_customer_update) {
@@ -7006,7 +7130,8 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     </div>
     <div class="lookup-card-body">
       <div class="lookup-row"><span>Dịch vụ:</span> <strong>${esc(o.service_label || o.package_name || "Dịch vụ")}</strong></div>
-      ${o.status_text ? `<div class="lookup-row"><span>Trạng thái:</span> <strong>${esc(o.status_text)}</strong></div>` : ""}
+      ${!trk.isNegative && !trk.isCompleted && o.status_text ? `<div class="lookup-row"><span>Trạng thái:</span> <strong>${esc(o.status_text)}</strong></div>` : ""}
+      ${trk.isNegative && o.status_text ? `<div class="lookup-row"><span>Trạng thái:</span> <strong style="color:var(--text-tint-rose);">${esc(stripLeadingStatusIcon(o.status_text) || st)}</strong></div>` : ""}
       ${o.platform_name ? `<div class="lookup-row"><span>Nền tảng:</span> <strong class="text-gold">${esc(o.platform_name)}</strong></div>` : ""}
       ${cleanTargetMasked && !cleanTarget && !isHotlikeOrder ? `<div class="lookup-row"><span>Mục tiêu:</span> <code>${esc(cleanTargetMasked)}</code></div>` : ""}
       ${cleanTarget && !isHotlikeOrder && !(isLocket && cleanUsername) ? `<div class="lookup-row"><span>Tài khoản/Email:</span> <code>${esc(cleanTarget)}</code></div>` : ""}

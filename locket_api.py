@@ -313,8 +313,21 @@ class LocketAPI:
                     errors="replace",
                     timeout=rpc_budget + 1.0,
                 )
-                if proc.returncode == 0 and proc.stdout:
-                    jdata = json.loads(proc.stdout)
+                if proc.returncode == 0:
+                    from services.partner_http import safe_parse_json_response
+                    curl_resp = type("_CurlProcResp", (), {
+                        "status_code": 200,
+                        "text": proc.stdout or "",
+                        "headers": {},
+                        "url": url,
+                    })()
+                    ok_c, parsed_c, _ = safe_parse_json_response(
+                        curl_resp,
+                        partner_name="Locket",
+                        url=url,
+                        secret_values=(locket_bearer, appcheck, iid_token),
+                    )
+                    jdata = parsed_c if ok_c else None
             except Exception:
                 pass
 
@@ -329,7 +342,12 @@ class LocketAPI:
                     timeout=(min(2.0, rem_http), rem_http),
                 )
                 from services.partner_http import safe_parse_json_response
-                ok_j, parsed_j, _ = safe_parse_json_response(res, partner_name="Locket", url=url)
+                ok_j, parsed_j, _ = safe_parse_json_response(
+                    res,
+                    partner_name="Locket",
+                    url=url,
+                    secret_values=(locket_bearer, appcheck, iid_token),
+                )
                 jdata = parsed_j if ok_j else None
             except Exception:
                 pass

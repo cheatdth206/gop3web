@@ -208,10 +208,19 @@ def _refill_items(data: Any, key: str) -> list[dict[str, Any]]:
     for it in data if isinstance(data, list) else []:
         if not isinstance(it, dict):
             continue
-        if it.get("error"):
-            items.append({"ok": False, "id": it.get(key) or it.get("order"), "error": str(it["error"])})
+        nested = it.get(key) if isinstance(it.get(key), dict) else (
+            it.get("refill") if isinstance(it.get("refill"), dict) else (
+                it.get("status") if isinstance(it.get("status"), dict) else None
+            )
+        )
+        err_val = it.get("error") or (nested.get("error") if isinstance(nested, dict) else None)
+        item_id = None if isinstance(it.get(key), dict) else it.get(key)
+        if item_id is None and not isinstance(it.get("order"), dict):
+            item_id = it.get("order")
+        if err_val:
+            items.append({"ok": False, "id": item_id, "error": str(err_val)})
         else:
-            items.append({"ok": True, "id": it.get(key) or it.get("order"), **it})
+            items.append({"ok": True, "id": item_id, **it})
     return items
 
 

@@ -429,6 +429,8 @@
       </div>
     </div>
 
+    <div id="unmatchedScanStatusBanner" class="status-banner status-banner-compact unmatched-scan-banner" role="status" aria-live="polite" hidden></div>
+
     <div class="unmatched-toolbar-wrap">
       <div class="status-pills-row" id="unmatchedStatusPills" role="tablist" aria-label="Lọc trạng thái giao dịch">
         <button type="button" class="status-pill active" data-unmatched-filter="UNMATCHED" role="tab" aria-selected="true">Chưa gán <span class="pill-count" id="unmatchedCountPending">0</span></button>
@@ -461,6 +463,18 @@
           </tr>
         </tbody>
       </table>
+    </div>
+    <div class="unmatched-pagination-bar" id="unmatchedBankPaginationBar" hidden>
+      <span class="unmatched-pagination-summary" id="unmatchedBankPageSummary">Hiển thị 0 / 0 giao dịch</span>
+      <div class="unmatched-pagination-actions">
+        <button type="button" class="btn-admin-action" id="btnBankLogPrevPage" disabled>
+          <i class="fa-solid fa-chevron-left"></i> Trang trước
+        </button>
+        <span class="unmatched-pagination-page" id="unmatchedBankPageLabel">Trang 1 / 1</span>
+        <button type="button" class="btn-admin-action" id="btnBankLogNextPage" disabled>
+          Trang sau <i class="fa-solid fa-chevron-right"></i>
+        </button>
+      </div>
     </div>
   </div>
 

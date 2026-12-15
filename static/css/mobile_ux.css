@@ -1,0 +1,124 @@
+/* ==========================================================================
+   DTHub — Mobile-First Public UX Layer (360px -> min-width 768px)
+   Covers: horizontal overflow, >=44px tap targets, >=16px inputs, dvh/svh,
+   non-overlapping bottom stack, and mobile bottom-sheet modals.
+   ========================================================================== */
+
+:root {
+  --mob-gap: 8px;
+  --mob-tap: 44px;
+  --mob-radius-sheet: 24px;
+  --mob-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mob-nav-h: 64px;
+}
+
+/* 1. Zero Horizontal Overflow & Safe Viewport Height */
+html,
+body:not(.admin-page):not(.admin-login-page) {
+  max-width: 100%;
+  overflow-x: hidden;
+  min-height: 100svh;
+  min-height: 100dvh;
+}
+
+/* 2. Prevent iOS/WebView Auto-Zoom on Inputs */
+body:not(.admin-page):not(.admin-login-page) input:not([type="checkbox"]):not([type="radio"]),
+body:not(.admin-page):not(.admin-login-page) select,
+body:not(.admin-page):not(.admin-login-page) textarea {
+  font-size: max(16px, 1rem);
+}
+
+/* 3. Minimum 44x44px Tap Targets & >=8px Spacing */
+body:not(.admin-page):not(.admin-login-page) button,
+body:not(.admin-page):not(.admin-login-page) [role="button"],
+body:not(.admin-page):not(.admin-login-page) a.btn-action,
+body:not(.admin-page):not(.admin-login-page) a.nav-btn,
+body:not(.admin-page):not(.admin-login-page) a.legal-back-btn,
+body:not(.admin-page):not(.admin-login-page) a.legal-doc-tab,
+body:not(.admin-page):not(.admin-login-page) .btn-primary,
+body:not(.admin-page):not(.admin-login-page) .btn-secondary,
+body:not(.admin-page):not(.admin-login-page) .guide-jump-btn,
+body:not(.admin-page):not(.admin-login-page) .guide-topic-pill,
+body:not(.admin-page):not(.admin-login-page) .modal-close-btn,
+body:not(.admin-page):not(.admin-login-page) .receipt-modal-close,
+body:not(.admin-page):not(.admin-login-page) .gift-video-close {
+  min-height: var(--mob-tap);
+  min-width: var(--mob-tap);
+}
+
+/* 4. Mobile-First (< 768px): Bottom Nav, Sticky Thumb Bar, Chat FAB & Bottom Sheet Modals */
+@media (max-width: 767px) {
+  body.has-bottom-nav {
+    padding-bottom: calc(var(--mob-nav-h) + 72px + var(--mob-safe-bottom));
+  }
+
+  body.has-bottom-nav .mobile-bottom-nav {
+    height: calc(var(--mob-nav-h) + var(--mob-safe-bottom));
+    padding-bottom: var(--mob-safe-bottom);
+    z-index: 9500;
+  }
+
+  /* Keep Chat FAB above mobile bottom nav so they never overlap */
+  body.has-bottom-nav #dthAssistantLauncher.dth-assistant-launcher {
+    bottom: calc(var(--mob-nav-h) + 14px + var(--mob-safe-bottom)) !important;
+    z-index: 9520;
+  }
+
+  /* Sticky thumb-zone checkout bar sits cleanly above mobile bottom nav */
+  .dth-sticky-checkout-bar,
+  .sticky-checkout-bar {
+    position: sticky;
+    bottom: calc(var(--mob-nav-h) + 8px + var(--mob-safe-bottom));
+    z-index: 9490;
+    padding-bottom: 8px;
+  }
+
+  /* Bottom Sheet Modals on Mobile */
+  .modal-backdrop,
+  .receipt-modal-backdrop,
+  .gift-video-backdrop {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+
+  .modal-backdrop .modal-card,
+  .receipt-modal-backdrop .receipt-modal-card,
+  .gift-video-backdrop .gift-video-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 90dvh !important;
+    margin: 0 !important;
+    border-radius: var(--mob-radius-sheet) var(--mob-radius-sheet) 0 0 !important;
+    overflow-y: auto !important;
+    padding-bottom: max(20px, var(--mob-safe-bottom)) !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-backdrop .modal-card::before,
+  .receipt-modal-backdrop .receipt-modal-card::before,
+  .gift-video-backdrop .gift-video-modal::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(128, 128, 128, 0.38);
+    margin: 6px auto 12px;
+  }
+}
+
+@media (min-width: 768px) {
+  .modal-backdrop .modal-card::before,
+  .receipt-modal-backdrop .receipt-modal-card::before,
+  .gift-video-backdrop .gift-video-modal::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:not(.admin-page):not(.admin-login-page) * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

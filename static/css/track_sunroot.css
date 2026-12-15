@@ -37,7 +37,7 @@ body.track-page {
   background-color: var(--sr-bg);
   color: var(--sr-text);
   padding: 24px clamp(20px, 5vw, 64px) 48px;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 html[data-theme="dark"] body.track-page,

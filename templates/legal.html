@@ -61,8 +61,12 @@
   </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  {% if doc_key == 'terms' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/legal_terms_cirralto.css', v=asset_ver) }}">
+  {% endif %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="legal-page" data-page="legal" data-active-doc="{{ doc_key }}">
   <header class="legal-topbar" data-screen-label="Thanh Điều Hướng Trung Tâm Pháp Lý">
@@ -378,95 +382,129 @@
         </div>
       </header>
 
-      <section class="legal-tldr" id="sec-tldr" aria-label="Điểm cốt lõi cần biết trong 30 giây">
-        <h2 class="legal-tldr-title">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-          <span>Điểm cốt lõi cần biết trong 30 giây</span>
-        </h2>
-        <ul class="legal-tldr-list">
-          <li><strong>Chỉ phục vụ nội dung hợp pháp:</strong> Nghiêm cấm tuyệt đối đặt đơn cho nội dung vi phạm pháp luật Việt Nam, lừa đảo, cờ bạc, tín dụng đen, văn hóa phẩm đồi trụy hoặc giả mạo — vi phạm sẽ bị từ chối &amp; Blacklist không hoàn tiền.</li>
-          <li><strong>Dịch vụ độc lập:</strong> DTHub là nền tảng cung cấp tiện ích số độc lập, không trực thuộc Garena, Meta, ByteDance, Google hay Locket Labs.</li>
-          <li><strong>Mở chế độ Công khai trước khi đặt:</strong> Khách hàng có trách nhiệm kiểm tra chính xác UID/liên kết và giữ bài viết ở trạng thái Công khai trong suốt thời gian đơn chạy.</li>
-        </ul>
-      </section>
-
-      <section class="legal-section" id="sec-1">
-        <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Chấp Thuận Điều Khoản Dịch Vụ</h2>
-        <p class="legal-prose">
-          Khi bạn truy cập, khởi tạo đơn hàng hoặc xác nhận thanh toán trên <strong>DTHub</strong>, bạn xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc bởi toàn bộ Điều khoản Dịch vụ này cùng <a href="/privacy">Chính sách Bảo mật</a> và <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>. Nếu bạn không đồng ý với bất kỳ điều khoản nào, vui lòng dừng sử dụng dịch vụ trước khi thanh toán.
-        </p>
-      </section>
-
-      <section class="legal-section" id="sec-2">
-        <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Quy Tắc Sử Dụng Hợp Pháp &amp; Hành Vi Nghiêm Cấm Tuyệt Đối</h2>
-        <div class="legal-callout is-warning">
-          <i class="fa-solid fa-ban" aria-hidden="true"></i>
-          <div>
-            <strong>Chính sách Không Khoan Nhượng:</strong> Hệ thống nghiêm cấm tuyệt đối việc sử dụng dịch vụ cho mọi liên kết, tài khoản hoặc nội dung vi phạm pháp luật Việt Nam. Khi phát hiện vi phạm, DTHub có toàn quyền <strong>hủy đơn ngay lập tức, từ chối phục vụ vĩnh viễn và đưa vào danh sách chặn (Blacklist) không hoàn tiền</strong>, đồng thời phối hợp cung cấp thông tin khi cơ quan chức năng có yêu cầu hợp pháp.
+      <div class="cirralto-shell" role="region" aria-label="Điều khoản dịch vụ dạng thu gọn">
+        <details class="cirralto-row" id="sec-tldr" open>
+          <summary class="cirralto-summary">
+            <span>Điểm cốt lõi cần biết trong 30 giây</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <ul class="legal-tldr-list">
+              <li><strong>Chỉ phục vụ nội dung hợp pháp:</strong> Nghiêm cấm tuyệt đối đặt đơn cho nội dung vi phạm pháp luật Việt Nam, lừa đảo, cờ bạc, tín dụng đen, văn hóa phẩm đồi trụy hoặc giả mạo — vi phạm sẽ bị từ chối &amp; Blacklist không hoàn tiền.</li>
+              <li><strong>Dịch vụ độc lập:</strong> DTHub là nền tảng cung cấp tiện ích số độc lập, không trực thuộc Garena, Meta, ByteDance, Google hay Locket Labs.</li>
+              <li><strong>Mở chế độ Công khai trước khi đặt:</strong> Khách hàng có trách nhiệm kiểm tra chính xác UID/liên kết và giữ bài viết ở trạng thái Công khai trong suốt thời gian đơn chạy.</li>
+            </ul>
           </div>
-        </div>
-        <p class="legal-prose">Các nhóm nội dung và hành vi bị nghiêm cấm tuyệt đối bao gồm:</p>
-        <ul class="legal-list">
-          <li>Nội dung chống phá Nhà nước Cộng hòa XHCN Việt Nam, xuyên tạc lịch sử, kích động bạo lực, chia rẽ đoàn kết dân tộc hoặc gây phương hại an ninh quốc gia.</li>
-          <li>Hành vi lừa đảo chiếm đoạt tài sản, chiếm đoạt tài khoản, phát tán mã độc, trang web giả mạo ngân hàng/cơ quan công quyền.</li>
-          <li>Tổ chức hoặc quảng bá cờ bạc, cá độ trực tuyến, lô đề, tín dụng đen, cho vay nặng lãi trái phép, mua bán chất cấm hoặc hàng hóa bị pháp luật cấm lưu hành.</li>
-          <li>Văn hóa phẩm đồi trụy, khiêu dâm, bạo lực cực đoan hoặc nội dung xâm hại trẻ em.</li>
-          <li>Bôi nhọ danh dự, nhân phẩm, vu khống, quấy rối cá nhân hoặc giả mạo tổ chức, cơ quan, doanh nghiệp, cá nhân khác.</li>
-          <li>Tấn công kỹ thuật vào hệ thống DTHub (spam request, khai thác lỗ hổng, giả mạo chuyển khoản hoặc lạm dụng mã khuyến mãi).</li>
-        </ul>
-      </section>
+        </details>
 
-      <section class="legal-section" id="sec-3">
-        <h2 class="legal-section-heading"><span class="legal-section-num">3</span> Tuyên Bố Miễn Trừ Thương Hiệu Độc Lập</h2>
-        <div class="legal-callout is-info">
-          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-          <div>
-            <strong>DTHub hoạt động hoàn toàn độc lập:</strong> Chúng tôi <strong>không trực thuộc, không được tài trợ và không đại diện</strong> cho Garena (Liên Quân Mobile), Meta Platforms (Facebook, Instagram, Threads), ByteDance (TikTok), Google LLC (YouTube), X Corp (Twitter/X), Telegram FZ-LLC, Sea Limited (Shopee) hay Locket Labs, Inc. Mọi tên thương hiệu, biểu tượng và nhãn hiệu sản phẩm được nhắc đến đều thuộc quyền sở hữu hợp pháp của các chủ sở hữu tương ứng và chỉ dùng nhằm mô tả tính tương thích của dịch vụ.
+        <details class="cirralto-row" id="sec-1">
+          <summary class="cirralto-summary">
+            <span>1. Chấp Thuận Điều Khoản Dịch Vụ</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <p class="legal-prose">
+              Khi bạn truy cập, khởi tạo đơn hàng hoặc xác nhận thanh toán trên <strong>DTHub</strong>, bạn xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc bởi toàn bộ Điều khoản Dịch vụ này cùng <a href="/privacy">Chính sách Bảo mật</a> và <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>. Nếu bạn không đồng ý với bất kỳ điều khoản nào, vui lòng dừng sử dụng dịch vụ trước khi thanh toán.
+            </p>
           </div>
-        </div>
-      </section>
+        </details>
 
-      <section class="legal-section" id="sec-4">
-        <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Quy Trình Đặt Đơn &amp; Thanh Toán VietQR</h2>
-        <ul class="legal-list">
-          <li><strong>Minh bạch đơn giá trước khi thanh toán:</strong> Hệ thống hiển thị đầy đủ tên gói, số lượng tối thiểu/tối đa, chiết khấu VIP/Voucher (nếu có) và tổng tiền thanh toán chính xác trước khi bạn xác nhận tạo mã VietQR.</li>
-          <li><strong>Hiệu lực đơn hàng chờ thanh toán:</strong> Mỗi mã VietQR có thời gian đếm ngược cố định để tự động đối soát. Vui lòng chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản tự động.</li>
-          <li><strong>Tự động kích hoạt 24/7:</strong> Ngay sau khi hệ thống ngân hàng xác nhận tiền về đúng nội dung, đơn hàng sẽ chuyển sang trạng thái đang chạy tự động mà không cần xác nhận thủ công.</li>
-          <li><strong>Bản chất sản phẩm số:</strong> Do dịch vụ tương tác số và kích hoạt cấu hình được thực thi ngay khi thanh toán thành công, khách hàng không thể tự hủy đơn khi máy chủ đã bắt đầu chạy (các trường hợp hoàn tiền áp dụng theo <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>).</li>
-        </ul>
-      </section>
-
-      <section class="legal-section" id="sec-5">
-        <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Trách Nhiệm Bảo Đảm Đường Dẫn Công Khai</h2>
-        <p class="legal-prose">
-          Trước khi đặt đơn dịch vụ Mạng Xã Hội hoặc trò chơi, khách hàng có trách nhiệm kiểm tra và bảo đảm:
-        </p>
-        <ul class="legal-list">
-          <li>Nhập chính xác UID, <code>@username</code> hoặc đường dẫn bài viết/video mục tiêu.</li>
-          <li>Đặt bài viết, video hoặc tài khoản ở chế độ <strong>Công khai (Mọi người / Quả địa cầu)</strong> và tắt giới hạn độ tuổi/quốc gia trong suốt quá trình đơn đang xử lý.</li>
-          <li>Không đặt cùng lúc nhiều đơn chồng chéo cho cùng một đường dẫn từ nhiều hệ thống khác nhau để tránh sai lệch bộ đếm số lượng ban đầu.</li>
-        </ul>
-      </section>
-
-      <section class="legal-section" id="sec-6">
-        <h2 class="legal-section-heading"><span class="legal-section-num">6</span> Giới Hạn Trách Nhiệm &amp; Kênh Liên Hệ Hỗ Trợ</h2>
-        <p class="legal-prose">
-          Các nền tảng mạng xã hội và trò chơi có thể thay đổi thuật toán hiển thị hoặc chính sách vận hành bất cứ lúc nào ngoài tầm kiểm soát của DTHub. DTHub chịu trách nhiệm hoàn thành đúng số lượng và cam kết bảo hành được ghi rõ trên từng gói dịch vụ; mức bồi hoàn tối đa trong mọi trường hợp không vượt quá tổng giá trị thực tế khách hàng đã thanh toán cho đơn hàng phát sinh sự cố.
-        </p>
-        <div class="legal-contact-card">
-          <p class="legal-prose">Cần giải đáp về Điều khoản Dịch vụ hoặc hỗ trợ đơn hàng? Liên hệ đội ngũ DTHub:</p>
-          <div class="legal-contact-links">
-            <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
-              <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
-              <span>Zalo Hỗ trợ: <strong>0899195660</strong></span>
-            </a>
-            <a href="https://t.me/dth260106" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
-              <i class="fa-brands fa-telegram" aria-hidden="true"></i>
-              <span>Telegram Admin: <strong>@dth260106</strong></span>
-            </a>
+        <details class="cirralto-row" id="sec-2">
+          <summary class="cirralto-summary">
+            <span>2. Quy Tắc Sử Dụng Hợp Pháp &amp; Hành Vi Nghiêm Cấm Tuyệt Đối</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <div class="legal-callout is-warning">
+              <i class="fa-solid fa-ban" aria-hidden="true"></i>
+              <div>
+                <strong>Chính sách Không Khoan Nhượng:</strong> Hệ thống nghiêm cấm tuyệt đối việc sử dụng dịch vụ cho mọi liên kết, tài khoản hoặc nội dung vi phạm pháp luật Việt Nam. Khi phát hiện vi phạm, DTHub có toàn quyền <strong>hủy đơn ngay lập tức, từ chối phục vụ vĩnh viễn và đưa vào danh sách chặn (Blacklist) không hoàn tiền</strong>, đồng thời phối hợp cung cấp thông tin khi cơ quan chức năng có yêu cầu hợp pháp.
+              </div>
+            </div>
+            <p class="legal-prose">Các nhóm nội dung và hành vi bị nghiêm cấm tuyệt đối bao gồm:</p>
+            <ul class="legal-list">
+              <li>Nội dung chống phá Nhà nước Cộng hòa XHCN Việt Nam, xuyên tạc lịch sử, kích động bạo lực, chia rẽ đoàn kết dân tộc hoặc gây phương hại an ninh quốc gia.</li>
+              <li>Hành vi lừa đảo chiếm đoạt tài sản, chiếm đoạt tài khoản, phát tán mã độc, trang web giả mạo ngân hàng/cơ quan công quyền.</li>
+              <li>Tổ chức hoặc quảng bá cờ bạc, cá độ trực tuyến, lô đề, tín dụng đen, cho vay nặng lãi trái phép, mua bán chất cấm hoặc hàng hóa bị pháp luật cấm lưu hành.</li>
+              <li>Văn hóa phẩm đồi trụy, khiêu dâm, bạo lực cực đoan hoặc nội dung xâm hại trẻ em.</li>
+              <li>Bôi nhọ danh dự, nhân phẩm, vu khống, quấy rối cá nhân hoặc giả mạo tổ chức, cơ quan, doanh nghiệp, cá nhân khác.</li>
+              <li>Tấn công kỹ thuật vào hệ thống DTHub (spam request, khai thác lỗ hổng, giả mạo chuyển khoản hoặc lạm dụng mã khuyến mãi).</li>
+            </ul>
           </div>
-        </div>
-      </section>
+        </details>
+
+        <details class="cirralto-row" id="sec-3">
+          <summary class="cirralto-summary">
+            <span>3. Tuyên Bố Miễn Trừ Thương Hiệu Độc Lập</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <div class="legal-callout is-info">
+              <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+              <div>
+                <strong>DTHub hoạt động hoàn toàn độc lập:</strong> Chúng tôi <strong>không trực thuộc, không được tài trợ và không đại diện</strong> cho Garena (Liên Quân Mobile), Meta Platforms (Facebook, Instagram, Threads), ByteDance (TikTok), Google LLC (YouTube), X Corp (Twitter/X), Telegram FZ-LLC, Sea Limited (Shopee) hay Locket Labs, Inc. Mọi tên thương hiệu, biểu tượng và nhãn hiệu sản phẩm được nhắc đến đều thuộc quyền sở hữu hợp pháp của các chủ sở hữu tương ứng và chỉ dùng nhằm mô tả tính tương thích của dịch vụ.
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="cirralto-row" id="sec-4">
+          <summary class="cirralto-summary">
+            <span>4. Quy Trình Đặt Đơn &amp; Thanh Toán VietQR</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <ul class="legal-list">
+              <li><strong>Minh bạch đơn giá trước khi thanh toán:</strong> Hệ thống hiển thị đầy đủ tên gói, số lượng tối thiểu/tối đa, chiết khấu VIP/Voucher (nếu có) và tổng tiền thanh toán chính xác trước khi bạn xác nhận tạo mã VietQR.</li>
+              <li><strong>Hiệu lực đơn hàng chờ thanh toán:</strong> Mỗi mã VietQR có thời gian đếm ngược cố định để tự động đối soát. Vui lòng chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản tự động.</li>
+              <li><strong>Tự động kích hoạt 24/7:</strong> Ngay sau khi hệ thống ngân hàng xác nhận tiền về đúng nội dung, đơn hàng sẽ chuyển sang trạng thái đang chạy tự động mà không cần xác nhận thủ công.</li>
+              <li><strong>Bản chất sản phẩm số:</strong> Do dịch vụ tương tác số và kích hoạt cấu hình được thực thi ngay khi thanh toán thành công, khách hàng không thể tự hủy đơn khi máy chủ đã bắt đầu chạy (các trường hợp hoàn tiền áp dụng theo <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>).</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="cirralto-row" id="sec-5">
+          <summary class="cirralto-summary">
+            <span>5. Trách Nhiệm Bảo Đảm Đường Dẫn Công Khai</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <p class="legal-prose">
+              Trước khi đặt đơn dịch vụ Mạng Xã Hội hoặc trò chơi, khách hàng có trách nhiệm kiểm tra và bảo đảm:
+            </p>
+            <ul class="legal-list">
+              <li>Nhập chính xác UID, <code>@username</code> hoặc đường dẫn bài viết/video mục tiêu.</li>
+              <li>Đặt bài viết, video hoặc tài khoản ở chế độ <strong>Công khai (Mọi người / Quả địa cầu)</strong> và tắt giới hạn độ tuổi/quốc gia trong suốt quá trình đơn đang xử lý.</li>
+              <li>Không đặt cùng lúc nhiều đơn chồng chéo cho cùng một đường dẫn từ nhiều hệ thống khác nhau để tránh sai lệch bộ đếm số lượng ban đầu.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="cirralto-row" id="sec-6">
+          <summary class="cirralto-summary">
+            <span>6. Giới Hạn Trách Nhiệm &amp; Kênh Liên Hệ Hỗ Trợ</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <p class="legal-prose">
+              Các nền tảng mạng xã hội và trò chơi có thể thay đổi thuật toán hiển thị hoặc chính sách vận hành bất cứ lúc nào ngoài tầm kiểm soát của DTHub. DTHub chịu trách nhiệm hoàn thành đúng số lượng và cam kết bảo hành được ghi rõ trên từng gói dịch vụ; mức bồi hoàn tối đa trong mọi trường hợp không vượt quá tổng giá trị thực tế khách hàng đã thanh toán cho đơn hàng phát sinh sự cố.
+            </p>
+            <div class="legal-contact-card">
+              <p class="legal-prose">Cần giải đáp về Điều khoản Dịch vụ hoặc hỗ trợ đơn hàng? Liên hệ đội ngũ DTHub:</p>
+              <div class="legal-contact-links">
+                <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+                  <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+                  <span>Zalo Hỗ trợ: <strong>0899195660</strong></span>
+                </a>
+                <a href="https://t.me/dth260106" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+                  <i class="fa-brands fa-telegram" aria-hidden="true"></i>
+                  <span>Telegram Admin: <strong>@dth260106</strong></span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
     </main>
 
     {% else %}
@@ -600,5 +638,6 @@
       <div class="site-legal-meta">&copy; 2026 {{ brand_name }} • Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân</div>
     </div>
   </footer>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

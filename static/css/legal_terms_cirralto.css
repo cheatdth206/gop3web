@@ -1,0 +1,223 @@
+/* ==========================================================================
+   DTHub — /terms Cirralto Accordion Style
+   Scoped strictly to body.legal-page[data-active-doc="terms"]
+   ========================================================================== */
+
+body.legal-page[data-active-doc="terms"] {
+  --cir-page: var(--bg, #f7f2e8);
+  --cir-ink: var(--text, #26190f);
+  --cir-accent: #c1512e;
+  --cir-accent-ink: #7e2f18;
+  --cir-accent-wash: #fbeae4;
+  --cir-shell: #141118;
+  --cir-row: #201d25;
+  --cir-row-hover: #27232e;
+  --cir-row-ink: #f5f3f7;
+  --cir-row-ink-2: #d8d3e0;
+  --cir-row-line: rgba(255, 255, 255, 0.07);
+
+  background: var(--cir-page);
+  color: var(--cir-ink);
+}
+
+html[data-theme="dark"] body.legal-page[data-active-doc="terms"] {
+  --cir-page: #1e140c;
+  --cir-ink: #f7f2e8;
+  --cir-accent: #e0a88c;
+  --cir-accent-ink: #fffdf8;
+  --cir-accent-wash: #35200f;
+}
+
+body.legal-page[data-active-doc="terms"] .legal-shell {
+  max-width: 1120px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.legal-page[data-active-doc="terms"] .legal-toc {
+  display: none;
+}
+
+body.legal-page[data-active-doc="terms"] .legal-hero {
+  text-align: center;
+  border: none;
+  background: transparent;
+  padding: 24px 0 36px;
+  box-shadow: none;
+}
+
+body.legal-page[data-active-doc="terms"] .legal-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--cir-accent-wash);
+  color: var(--cir-accent-ink);
+  font-size: 16px;
+  font-weight: 500;
+  border: 1px solid rgba(193, 81, 46, 0.25);
+  margin: 0 auto 20px;
+}
+
+body.legal-page[data-active-doc="terms"] .legal-hero-title {
+  font-size: 84px;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+  color: var(--cir-ink);
+  text-align: center;
+  margin: 0 auto 20px;
+}
+
+body.legal-page[data-active-doc="terms"] .legal-hero-meta {
+  justify-content: center;
+}
+
+/* Dark Accordion Shell */
+body.legal-page[data-active-doc="terms"] .cirralto-shell {
+  background: var(--cir-shell);
+  padding: 13px;
+  border-radius: 26px;
+  box-shadow: 0 28px 60px -24px rgba(20, 17, 24, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-row {
+  background: var(--cir-row);
+  border: 1px solid var(--cir-row-line);
+  border-radius: 18px;
+  color: var(--cir-row-ink);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-row:hover,
+body.legal-page[data-active-doc="terms"] .cirralto-row[open] {
+  background: var(--cir-row-hover);
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 24px 24px 32px;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--cir-row-ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-summary::-webkit-details-marker {
+  display: none;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-summary:focus-visible {
+  outline: 2px solid var(--cir-accent);
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--cir-row-line);
+  color: var(--cir-row-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon::before {
+  content: "+";
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-row[open] .cirralto-toggle-icon {
+  transform: rotate(180deg);
+  background: var(--cir-accent);
+  color: #fffdf8;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-row[open] .cirralto-toggle-icon::before {
+  content: "−";
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body {
+  padding: 0 32px 26px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--cir-row-ink-2);
+  max-width: 96ch;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body .legal-prose,
+body.legal-page[data-active-doc="terms"] .cirralto-body .legal-list li,
+body.legal-page[data-active-doc="terms"] .cirralto-body .legal-tldr-list li {
+  color: var(--cir-row-ink-2);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body strong {
+  color: var(--cir-row-ink);
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body a {
+  color: #f3d372;
+  text-decoration: underline;
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body .legal-callout {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--cir-row-line);
+  color: var(--cir-row-ink-2);
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body .legal-contact-card {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--cir-row-line);
+}
+
+body.legal-page[data-active-doc="terms"] .cirralto-body .legal-contact-pill {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--cir-row-ink);
+  border-color: var(--cir-row-line);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1020px) {
+  body.legal-page[data-active-doc="terms"] .legal-hero-title {
+    font-size: 56px;
+  }
+}
+
+@media (max-width: 600px) {
+  body.legal-page[data-active-doc="terms"] .legal-hero-title {
+    font-size: 44px;
+  }
+  body.legal-page[data-active-doc="terms"] .cirralto-summary {
+    padding: 18px 16px 18px 20px;
+    font-size: 16px;
+  }
+  body.legal-page[data-active-doc="terms"] .cirralto-body {
+    padding: 0 20px 20px;
+    font-size: 15.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.legal-page[data-active-doc="terms"] .cirralto-row,
+  body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon {
+    transition: none !important;
+  }
+}

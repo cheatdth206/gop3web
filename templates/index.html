@@ -107,6 +107,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}"></noscript>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body>
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -375,7 +377,7 @@
           <div class="form-group hotlike-zalo-group">
             <label for="hotLikeZalo"><span class="step-num">3</span> Số Zalo Nhận Thông Báo &amp; Hỗ Trợ <span class="req text-danger" aria-hidden="true">*</span></label>
             <div class="dth-input-wrap">
-              <input type="tel" id="hotLikeZalo" class="form-input" inputmode="numeric" autocomplete="tel" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="15" required>
+              <input type="tel" id="hotLikeZalo" class="form-input" inputmode="tel" autocomplete="tel" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="15" required>
               <div class="dth-inline-actions">
                 <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="hotLikeZalo" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="hotLikeZalo" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -603,7 +605,7 @@
             <div class="form-group">
               <label for="csZaloInput"><span class="step-num">3</span> Số Điện Thoại Zalo Hỗ Trợ &amp; Bảo Hiểm <span class="req text-danger" aria-hidden="true">*</span></label>
               <div class="dth-input-wrap">
-                <input type="tel" id="csZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="15" required>
+                <input type="tel" id="csZaloInput" class="form-input" inputmode="tel" autocomplete="tel" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="15" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="csZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="csZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1678,7 +1680,7 @@
           <div class="input-with-action lb-lookup-row">
             <label for="lbLookupPhone" class="sr-only">Số Zalo tra cứu hạng VIP</label>
             <div class="dth-input-wrap">
-              <input type="tel" id="lbLookupPhone" class="form-input" inputmode="numeric" placeholder="SĐT Zalo của bạn..." aria-label="Số Zalo tra cứu thứ hạng Top Đại Gia">
+              <input type="tel" id="lbLookupPhone" class="form-input" inputmode="tel" autocomplete="tel" placeholder="SĐT Zalo của bạn..." aria-label="Số Zalo tra cứu thứ hạng Top Đại Gia">
               <div class="dth-inline-actions">
                 <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lbLookupPhone" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="lbLookupPhone" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -2643,22 +2645,33 @@
     <!-- ========================================== -->
     <!-- TAB 7: HƯỚNG DẪN SỬ DỤNG ĐỘC LẬP           -->
     <!-- ========================================== -->
-    <section class="tab-content-panel service-panel" id="panel-guide" data-brand-theme="guide" data-screen-label="Màn Hình Hướng Dẫn Sử Dụng" role="tabpanel" aria-labelledby="tab-guide" hidden>
+    <section class="tab-content-panel service-panel loupe-guide" id="panel-guide" data-brand-theme="guide" data-screen-label="Màn Hình Hướng Dẫn Sử Dụng" role="tabpanel" aria-labelledby="tab-guide" hidden>
       {% set _guide_svc_names = [] %}
       {% if en_hotlike or en_chungsuc %}{% set _ = _guide_svc_names.append('Liên Quân') %}{% endif %}
       {% if en_locket %}{% set _ = _guide_svc_names.append('Locket') %}{% endif %}
       {% if en_mxh %}{% set _ = _guide_svc_names.append('MXH') %}{% endif %}
       {% if en_premium %}{% set _ = _guide_svc_names.append('Premium') %}{% endif %}
+      <div class="loupe-top-row">
+        <button type="button" class="loupe-back-btn" data-go-tab="{{ first_tab or 'hotlike' }}">
+          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <span>Quay lại</span>
+        </button>
+      </div>
+      <div class="loupe-grid">
+        <div class="loupe-main-col">
       <!-- Hero & Instant Search -->
       <div class="guide-hero-card">
-        <div class="guide-hero-badge">
-          <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
-          <span>TRUNG TÂM HƯỚNG DẪN DTHUB 24/7</span>
-        </div>
-        <h2 class="hero-title">Hướng Dẫn Sử Dụng Chi Tiết Từ A–Z</h2>
-        <p class="hero-desc">
+        <p class="loupe-eyebrow">Hướng dẫn</p>
+        <h2 class="hero-title loupe-title">Hướng Dẫn Sử Dụng Chi Tiết Từ A–Z</h2>
+        <p class="hero-desc loupe-lead">
           Hướng dẫn từng bước đặt đơn, gộp giỏ hàng 10 dịch vụ, thanh toán VietQR tự động 5–15 giây, nhập GiftCode 0đ, {{ _tools_count }} công cụ miễn phí, dùng Voucher hoàn tiền và bảo hành 24/7.
         </p>
+        <div class="loupe-share-row">
+          <button type="button" class="loupe-share-pill" id="btnGuideCopyLink" onclick="(function(b){var u=window.location.origin+'/?tab=guide';if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){var s=b.querySelector('span');if(s){var o=s.textContent;s.textContent='Đã sao chép link';setTimeout(function(){s.textContent=o;},1800);}});}else{window.prompt('Sao chép liên kết:',u);}})(this)">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i>
+            <span>Sao chép link</span>
+          </button>
+        </div>
 
         <div class="guide-search-wrap">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -3102,6 +3115,59 @@
           </a>
         </div>
       </div>
+        </div><!-- /.loupe-main-col -->
+
+        <aside class="loupe-aside" aria-label="Thông tin nhanh DTHub">
+          <div class="loupe-aside-card">
+            <div class="loupe-logo-box" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="42" height="42" focusable="false">
+                <path fill="currentColor" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+                <circle fill="currentColor" cx="24.9" cy="22.1" r="2.4" />
+              </svg>
+            </div>
+            <div class="loupe-aside-name">DTHub</div>
+            <button type="button" class="loupe-primary-cta" data-go-tab="{{ first_tab or 'hotlike' }}">
+              <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+              <span>Đặt đơn ngay</span>
+            </button>
+            <dl class="loupe-dl">
+              <div class="loupe-dl-item">
+                <dt>Thanh toán</dt>
+                <dd>VietQR tự động 5–15 giây</dd>
+              </div>
+              <div class="loupe-dl-item">
+                <dt>Giỏ hàng</dt>
+                <dd>Gộp tối đa 10 dịch vụ</dd>
+              </div>
+              <div class="loupe-dl-item">
+                <dt>Công cụ</dt>
+                <dd>{{ _tools_count }} công cụ miễn phí</dd>
+              </div>
+              <div class="loupe-dl-item">
+                <dt>Hỗ trợ</dt>
+                <dd>24/7 qua Zalo &amp; Telegram</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="loupe-see-more">
+            <div class="loupe-see-more-title">Xem thêm</div>
+            <div class="loupe-see-more-list">
+              <button type="button" class="loupe-see-more-link" data-go-tab="lookup">
+                <span>Tra cứu đơn hàng</span>
+                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="loupe-see-more-link" data-go-tab="giftcode">
+                <span>Nhập GiftCode 0đ</span>
+                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="loupe-see-more-link" data-go-tab="{{ 'top' if en_top else 'vip' }}">
+                <span>Ưu đãi VIP &amp; Hoa hồng</span>
+                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div><!-- /.loupe-grid -->
     </section>
   </main>
 
@@ -3340,7 +3406,7 @@
         <p id="existingCustVerifyPrompt" class="existing-verify-prompt">
           Nhập đúng <strong>SĐT Zalo đã dùng khi mua đơn cũ</strong> để xác minh và xem lại mã đơn hàng.
         </p>
-        <input type="tel" id="existingCustVerifyPhone" class="existing-verify-input" inputmode="numeric" placeholder="Nhập SĐT Zalo (VD: 09xx...)" autocomplete="tel">
+        <input type="tel" id="existingCustVerifyPhone" class="existing-verify-input" inputmode="tel" placeholder="Nhập SĐT Zalo (VD: 09xx...)" autocomplete="tel">
         <div id="existingCustVerifyError" class="existing-verify-error" style="display: none;" role="alert"></div>
         <button type="button" id="btnVerifyExistingLocket" class="btn-primary-gradient existing-verify-btn">
           <i class="fa-solid fa-shield-halved"></i> Xác minh &amp; Xem đơn cũ
@@ -4732,5 +4798,6 @@
       });
     })();
   </script>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

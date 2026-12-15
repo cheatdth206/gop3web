@@ -78,6 +78,7 @@
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/bio_builder.js', v=_asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="bio-body" data-edit-username="{{ edit_username }}">
   <header class="bio-topbar">
@@ -454,5 +455,6 @@
       }
     })();
   </script>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

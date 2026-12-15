@@ -56,6 +56,7 @@
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bio_pages.css', v=_asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="bio-body">
   <header class="bio-topbar">
@@ -243,5 +244,6 @@
       });
     })();
   </script>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

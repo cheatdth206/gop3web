@@ -77,6 +77,7 @@
   <script src="{{ url_for('static', filename='js/share_card_renderer.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/share_card_controller.js', v=asset_ver) }}" defer></script>
   {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="seo-page" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -734,5 +735,6 @@
       // 6. HD Story Card Studio is powered directly by share_card_themes.js + share_card_renderer.js + share_card_controller.js
     })();
   </script>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

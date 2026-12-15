@@ -118,7 +118,7 @@
       font-feature-settings: "tnum" 1, "zero" 0;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -967,6 +967,7 @@
     }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/track_sunroot.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="track-page">
 
@@ -1406,7 +1407,7 @@
         </div>
         <div class="track-ticket-field">
           <label for="ticketZaloInput">SĐT Zalo đặt đơn (để Admin liên hệ nhanh)</label>
-          <input type="tel" id="ticketZaloInput" inputmode="tel" maxlength="20" placeholder="VD: 0912345678">
+          <input type="tel" id="ticketZaloInput" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="VD: 0912345678">
         </div>
         <div class="track-ticket-presets" role="group" aria-label="Chọn nhanh lý do hỗ trợ">
           <button type="button" class="track-ticket-chip" data-ticket-preset="Đơn bị tụt số lượng, nhờ Admin hỗ trợ bảo hành/bù giúp mình.">Bảo hành / Bù tụt</button>
@@ -2123,5 +2124,6 @@
       }
     });
   </script>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

@@ -303,6 +303,7 @@
     ]
   }
   </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="vip-body">
   <a href="#vipMain" class="vip-skip-link">Chuyển đến nội dung chính</a>
@@ -826,5 +827,6 @@
   <!-- SSR Bootstrap Payload for Instant Hydration & Live Sync -->
   <script id="vipTiersBootstrap" type="application/json">{{ _vip_payload | tojson }}</script>
   <script src="{{ url_for('static', filename='js/vip_privileges.js', v=_asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

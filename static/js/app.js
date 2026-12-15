@@ -18572,6 +18572,16 @@ function markNotificationsAsRead() {
   renderNotificationDropdown(items);
 }
 
+let gNotifFilter = "all";
+let gNotifError = false;
+
+function getNotifCategoryKey(it) {
+  const kind = String((it && (it.kind || it.type)) || "info").toLowerCase();
+  if (kind.includes("flash") || kind.includes("sale") || kind.includes("promo")) return "promo";
+  if (kind.includes("order")) return "order";
+  return "system";
+}
+
 function renderNotificationDropdown(items) {
   const listEl = document.getElementById("headerNotifList");
   const badgeEl = document.getElementById("headerNotifBadge");
@@ -18589,15 +18599,28 @@ function renderNotificationDropdown(items) {
   if (badgeEl) {
     badgeEl.textContent = unread > 9 ? "9+" : String(unread);
     badgeEl.hidden = unread <= 0;
+    badgeEl.setAttribute("aria-label", `${unread} thông báo chưa đọc`);
   }
 
   const botHandle = String(window.gTelegramBotUsername || "huonglyai_bot").replace(/^@+/, "") || "huonglyai_bot";
   const tgUrl = getSafeTelegramBotStartUrl(botHandle);
-  if (list.length === 0) {
+
+  if (gNotifError && list.length === 0) {
     listEl.innerHTML = `
-      <div class="dth-empty-state" style="padding: 16px 12px;">
+      <div class="dth-empty-state" style="padding: 20px 16px;">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <p style="margin:6px 0 10px;font-size:0.86rem;">Không thể tải thông báo lúc này. Vui lòng thử lại.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const filtered = gNotifFilter === "all" ? list : list.filter((it) => getNotifCategoryKey(it) === gNotifFilter);
+  if (filtered.length === 0) {
+    listEl.innerHTML = `
+      <div class="dth-empty-state" style="padding: 20px 16px;">
         <i class="fa-regular fa-bell-slash" aria-hidden="true"></i>
-        <p style="margin:6px 0 10px;font-size:0.84rem;">Chưa có thông báo mới. Theo dõi đơn tự động 24/7 qua Bot tự động (@${escapeHtmlSafe(botHandle)}).</p>
+        <p style="margin:6px 0 10px;font-size:0.86rem;">Chưa có thông báo.</p>
         <a href="${escapeHtmlSafe(tgUrl)}" target="_blank" rel="noopener noreferrer" class="dth-inline-action-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
           <i class="fa-brands fa-telegram"></i> Mở Bot tự động (@${escapeHtmlSafe(botHandle)})
         </a>
@@ -18606,9 +18629,11 @@ function renderNotificationDropdown(items) {
     return;
   }
 
-  const rowsHtml = list.map((it) => {
+  const catLabels = { order: "Đơn hàng", promo: "Khuyến mãi", system: "Hệ thống" };
+  const rowsHtml = filtered.map((it) => {
     const id = String(it.id || it.notif_id || it.title || "").trim();
     const isUnread = Boolean(id && !seen.has(id) && it.unread !== false);
+    const catKey = getNotifCategoryKey(it);
     const kind = String(it.kind || it.type || "info").toLowerCase();
     const iconCls = kind.includes("flash") || kind.includes("sale")
       ? "fa-solid fa-bolt text-gold"
@@ -18624,15 +18649,16 @@ function renderNotificationDropdown(items) {
     const candidateHref = rawLink ? safeHrefUrl(rawLink, false) : "";
     const linkHref = candidateHref && candidateHref !== "#" ? candidateHref : "";
     return `
-      <div class="dth-notif-item${isUnread ? " is-unread" : ""}" style="padding:10px 12px;border-bottom:1px solid var(--border-subtle);display:flex;gap:10px;align-items:flex-start;">
-        <i class="${iconCls}" style="margin-top:3px;flex-shrink:0;" aria-hidden="true"></i>
+      <div class="dth-notif-item${isUnread ? " is-unread" : ""}">
+        <span class="dth-notif-icon-box" aria-hidden="true"><i class="${iconCls}"></i></span>
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:700;font-size:0.85rem;color:var(--text-primary);line-height:1.35;">${escapeHtmlSafe(it.title || "Thông báo")}</div>
-          ${descText ? `<div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;line-height:1.4;">${escapeHtmlSafe(descText)}</div>` : ""}
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px;flex-wrap:wrap;">
-            ${timeText ? `<span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtmlSafe(timeText)}</span>` : "<span></span>"}
-            ${orderCode ? `<button type="button" class="dth-inline-action-btn" data-notif-lookup="${escapeHtmlSafe(orderCode)}" style="font-size:0.75rem;padding:2px 8px;">Xem đơn ${escapeHtmlSafe(orderCode)}</button>` : (linkHref ? `<a href="${escapeHtmlSafe(linkHref)}" class="dth-inline-action-btn" style="font-size:0.75rem;padding:2px 8px;text-decoration:none;">Chi tiết</a>` : "")}
+          <div class="dth-notif-meta-row">
+            <span class="dth-notif-kind-label">${escapeHtmlSafe(catLabels[catKey] || "Hệ thống")}</span>
+            ${timeText ? `<span class="dth-notif-time">${escapeHtmlSafe(timeText)}</span>` : ""}
           </div>
+          <div class="dth-notif-item-title">${escapeHtmlSafe(it.title || "Thông báo")}</div>
+          ${descText ? `<div class="dth-notif-item-desc">${escapeHtmlSafe(descText)}</div>` : ""}
+          ${(orderCode || linkHref) ? `<div style="margin-top:8px;">${orderCode ? `<button type="button" class="dth-inline-action-btn" data-notif-lookup="${escapeHtmlSafe(orderCode)}">Xem đơn ${escapeHtmlSafe(orderCode)}</button>` : `<a href="${escapeHtmlSafe(linkHref)}" class="dth-inline-action-btn" style="text-decoration:none;">Chi tiết</a>`}</div>` : ""}
         </div>
       </div>
     `;
@@ -18677,11 +18703,16 @@ async function loadNotifications(force = false) {
             : [];
         gNotifItemsCache = items;
         gNotifLoadedAt = Date.now();
+        gNotifError = false;
         renderNotificationDropdown(items);
+      } else {
+        gNotifError = true;
+        renderNotificationDropdown(gNotifItemsCache);
       }
       return gNotifItemsCache;
     })
     .catch(() => {
+      gNotifError = true;
       renderNotificationDropdown(gNotifItemsCache);
       return gNotifItemsCache;
     })
@@ -18710,6 +18741,36 @@ function initHeaderNotificationBell() {
   });
 
   dropdown.addEventListener("click", (e) => {
+    const closeBtn = e.target.closest("#btnNotifCloseSheet");
+    if (closeBtn) {
+      e.preventDefault();
+      dropdown.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      btn.focus();
+      return;
+    }
+    const pushBtn = e.target.closest("#btnNotifEnablePush");
+    if (pushBtn) {
+      e.preventDefault();
+      if ("Notification" in window && typeof Notification.requestPermission === "function") {
+        Notification.requestPermission().then((perm) => {
+          showToast(perm === "granted" ? "Đã bật thông báo trình duyệt!" : "Trình duyệt chưa cấp quyền thông báo.", perm === "granted" ? "success" : "info");
+        }).catch(() => {});
+      } else {
+        showToast("Trình duyệt hiện tại không hỗ trợ thông báo đẩy.", "info");
+      }
+      return;
+    }
+    const chipBtn = e.target.closest("[data-notif-filter]");
+    if (chipBtn) {
+      e.preventDefault();
+      gNotifFilter = chipBtn.getAttribute("data-notif-filter") || "all";
+      dropdown.querySelectorAll("[data-notif-filter]").forEach((c) => {
+        c.setAttribute("aria-pressed", c === chipBtn ? "true" : "false");
+      });
+      renderNotificationDropdown(gNotifItemsCache);
+      return;
+    }
     const readBtn = e.target.closest('#btnNotifMarkRead, [data-action="notif-read"]');
     if (readBtn) {
       e.preventDefault();
@@ -18725,6 +18786,14 @@ function initHeaderNotificationBell() {
       if (oid && typeof runOrderLookup === "function") {
         runOrderLookup(oid);
       }
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !dropdown.hidden) {
+      dropdown.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      btn.focus();
     }
   });
 

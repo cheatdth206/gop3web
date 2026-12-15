@@ -109,6 +109,8 @@
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}"></noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
 </head>
 <body>
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -175,12 +177,22 @@
             <i class="fa-regular fa-bell" aria-hidden="true"></i>
             <span id="headerNotifBadge" class="dth-notif-badge" hidden>0</span>
           </button>
-          <div id="headerNotifDropdown" class="dth-notif-dropdown" role="region" aria-label="Trung tâm thông báo DTHub" hidden>
+          <div id="headerNotifDropdown" class="dth-notif-dropdown" role="dialog" aria-modal="false" aria-label="Thông báo" hidden>
             <div class="dth-notif-head">
-              <span><i class="fa-solid fa-bell" aria-hidden="true"></i> Thông báo &amp; Đơn hàng</span>
-              <button type="button" id="btnNotifMarkRead" class="dth-inline-action-btn" data-action="notif-read">Đã đọc</button>
+              <h3 class="dth-notif-title">Thông báo</h3>
+              <div class="dth-notif-head-actions">
+                <button type="button" id="btnNotifEnablePush" class="dth-inline-action-btn" title="Bật thông báo trình duyệt" aria-label="Bật thông báo trình duyệt"><i class="fa-regular fa-bell" aria-hidden="true"></i></button>
+                <button type="button" id="btnNotifMarkRead" class="dth-inline-action-btn" data-action="notif-read">Đã đọc</button>
+                <button type="button" id="btnNotifCloseSheet" class="dth-inline-action-btn is-clear" aria-label="Đóng thông báo">&times;</button>
+              </div>
             </div>
-            <div id="headerNotifList" class="dth-notif-list">
+            <div class="dth-notif-chips" id="headerNotifChips" role="group" aria-label="Lọc loại thông báo">
+              <button type="button" class="dth-notif-chip" data-notif-filter="all" aria-pressed="true">Tất cả</button>
+              <button type="button" class="dth-notif-chip" data-notif-filter="order" aria-pressed="false">Đơn hàng</button>
+              <button type="button" class="dth-notif-chip" data-notif-filter="system" aria-pressed="false">Hệ thống</button>
+              <button type="button" class="dth-notif-chip" data-notif-filter="promo" aria-pressed="false">Khuyến mãi</button>
+            </div>
+            <div id="headerNotifList" class="dth-notif-list" aria-live="polite">
               <div class="dth-notif-empty">Đang tải thông báo mới nhất...</div>
             </div>
           </div>
@@ -2589,7 +2601,7 @@
         </div>
 
         <!-- Tool 3: QR Generator -->
-        <div class="tool-content-pane" id="toolPaneQr" style="display: none;">
+        <div class="tool-content-pane riffle-qr-tool" id="toolPaneQr" style="display: none;">
           <form onsubmit="handleGenerateQR(event); return false;">
             <div class="qr-tool-form-grid">
               <div class="form-group" style="margin: 0;">
@@ -2616,7 +2628,7 @@
             </div>
           </form>
           <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
-            <div class="qr-scan-frame" style="display: inline-block; padding: 16px; border-radius: 14px; border: 1px solid var(--border-subtle);">
+            <div class="qr-scan-frame riffle-qr-card" style="display: inline-block; padding: 16px; border-radius: 16px; border: 1px solid rgba(12,18,19,.07);">
               <img id="toolQrImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy" decoding="async">
             </div>
             <div style="margin-top: 12px;">
@@ -3445,7 +3457,7 @@
     </div>
   </div>
 
-  <div class="modal-backdrop" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
+  <div class="modal-backdrop riffle-qr-modal" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
     <div class="modal-card">
       <button type="button" class="modal-close-btn" id="btnCloseModal" aria-label="Đóng cửa sổ modal">&times;</button>
       
@@ -3458,7 +3470,7 @@
       <div class="modal-body">
         <!-- QR Code Column -->
         <div class="qr-code-wrapper">
-          <div class="qr-scan-frame">
+          <div class="qr-scan-frame qr-code-box">
             <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="lazy" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;">
           </div>
           <button type="button" class="btn-download-qr" id="btnDownloadQr" onclick="downloadQrImage()" aria-label="Tải ảnh QR chuyển khoản về máy">
@@ -3467,6 +3479,11 @@
           <div class="qr-scan-hint">
             <i class="fa-solid fa-camera"></i> Quét mã bằng App Ngân hàng hoặc ZaloPay
           </div>
+          <ol class="riffle-steps">
+            <li>Mở app ngân hàng hoặc ZaloPay</li>
+            <li>Chọn quét mã QR chuyển khoản</li>
+            <li>Giữ nguyên nội dung chuyển khoản</li>
+          </ol>
           <div class="qr-timer">
             <i class="fa-regular fa-clock"></i> Thời gian còn lại: <span id="payModalCountdown">--:--</span>
           </div>
@@ -4758,7 +4775,7 @@
         <div class="form-group" style="margin-bottom: 0;">
           <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span></label>
           <div class="dth-input-wrap">
-            <input type="tel" id="cartZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số Zalo nhận hỗ trợ đơn gộp" required>
+            <input type="tel" id="cartZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số Zalo nhận hỗ trợ đơn gộp" required>
             <div class="dth-inline-actions">
               <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="cartZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
               <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="cartZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>

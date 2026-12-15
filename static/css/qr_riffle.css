@@ -1,0 +1,151 @@
+/* ==========================================================================
+   DTHub — VietQR Payment & Personal QR Tool (Riffle Style)
+   Scoped strictly to #paymentModal.riffle-qr-modal and #toolPaneQr.riffle-qr-tool
+   ========================================================================== */
+
+#paymentModal.riffle-qr-modal,
+#toolPaneQr.riffle-qr-tool {
+  --rif-ink: var(--text-primary, #0c1213);
+  --rif-ink-2: var(--text-secondary, #364346);
+  --rif-ink-3: var(--text-muted, #5c6c70);
+  --rif-line: var(--border-subtle, #e0e9eb);
+  --rif-surface: var(--bg-surface, #fbfeff);
+  --rif-page: var(--bg-surface-2, #f0f8fa);
+  --rif-accent: #b1344b;
+  --rif-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-theme="dark"] #paymentModal.riffle-qr-modal,
+body.dark-mode #paymentModal.riffle-qr-modal,
+html[data-theme="dark"] #toolPaneQr.riffle-qr-tool,
+body.dark-mode #toolPaneQr.riffle-qr-tool {
+  --rif-ink: #f1f5f9;
+  --rif-ink-2: #cbd5e1;
+  --rif-ink-3: #94a3b8;
+  --rif-line: #2b3544;
+  --rif-surface: #161e29;
+  --rif-page: #0f141c;
+}
+
+#paymentModal.riffle-qr-modal :focus-visible,
+#toolPaneQr.riffle-qr-tool :focus-visible {
+  outline: 2px solid var(--rif-accent);
+  outline-offset: 3px;
+}
+
+#paymentModal.riffle-qr-modal .modal-title {
+  text-align: center;
+  font-size: clamp(24px, 3.2vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--rif-ink);
+}
+
+/* Crisp High-Contrast QR Card (Always White Quiet Zone Behind QR) */
+#paymentModal.riffle-qr-modal .qr-code-box,
+#toolPaneQr.riffle-qr-tool .riffle-qr-card {
+  width: 250px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #ffffff !important;
+  border: 1px solid rgba(12, 18, 19, 0.08);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 26px 54px -28px rgba(13, 23, 25, 0.38), 0 1px 2px rgba(13, 23, 25, 0.05);
+  transition: transform 0.28s var(--rif-ease), box-shadow 0.28s var(--rif-ease);
+}
+
+@media (hover: hover) {
+  #paymentModal.riffle-qr-modal .qr-code-box:hover,
+  #toolPaneQr.riffle-qr-tool .riffle-qr-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* QR Scan Safety: crisp pixels, white background, zero filter/opacity/clipping */
+#paymentModal.riffle-qr-modal #qrImage,
+#toolPaneQr.riffle-qr-tool #toolQrImg {
+  display: block;
+  width: 100%;
+  min-width: 200px;
+  height: auto;
+  background: #ffffff !important;
+  padding: 10px;
+  border-radius: 0 !important;
+  filter: none !important;
+  opacity: 1 !important;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#paymentModal.riffle-qr-modal .riffle-steps {
+  margin: 16px auto 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--rif-ink-2);
+  counter-reset: rifstep;
+  max-width: 34ch;
+  text-align: left;
+}
+
+#paymentModal.riffle-qr-modal .riffle-steps li {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#paymentModal.riffle-qr-modal .riffle-steps li::before {
+  counter-increment: rifstep;
+  content: counter(rifstep) ".";
+  color: var(--rif-ink-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* Expired QR state */
+#paymentModal.riffle-qr-modal .qr-code-box.is-expired #qrImage {
+  opacity: 0.25 !important;
+  filter: grayscale(1) !important;
+}
+
+/* Bank Details List Card */
+#paymentModal.riffle-qr-modal .bank-details-box {
+  background: var(--rif-surface);
+  border: 1px solid var(--rif-line);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+#paymentModal.riffle-qr-modal .bank-field {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rif-line);
+}
+
+#paymentModal.riffle-qr-modal .bank-field:last-of-type {
+  border-bottom: none;
+}
+
+/* Mobile Priority Order: Amount/Timer -> Bank Apps & Download QR -> QR Card -> Bank Details */
+@media (max-width: 767px) {
+  #paymentModal.riffle-qr-modal .pay-grid,
+  #paymentModal.riffle-qr-modal .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  #paymentModal.riffle-qr-modal .qr-timer {
+    order: -2;
+  }
+  #paymentModal.riffle-qr-modal .banking-app-picker {
+    order: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #paymentModal.riffle-qr-modal *,
+  #toolPaneQr.riffle-qr-tool * {
+    transition: none !important;
+  }
+}

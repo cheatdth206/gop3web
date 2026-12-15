@@ -541,7 +541,13 @@
         return;
       }
       triggerBlobDownload(blob, getExportFilename());
-      notify(customToast || "Đã tải Thẻ Khoe PNG HD về máy! Sẵn sàng đăng Story.", "success");
+      const ua = (global.navigator && global.navigator.userAgent) || "";
+      const isRestrictedWebView = /Zalo|TikTok|FBAN|FBAV|Instagram/i.test(ua);
+      if (isRestrictedWebView) {
+        notify("Nếu Zalo/TikTok không tự tải ảnh, hãy nhấn giữ ảnh xem trước để lưu về máy.", "info");
+      } else {
+        notify(customToast || "Đã tải Thẻ Khoe PNG HD về máy! Sẵn sàng đăng Story.", "success");
+      }
     });
   }
 

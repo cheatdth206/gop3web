@@ -231,6 +231,50 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
     background: rgba(128, 128, 128, 0.38);
     margin: 6px auto 12px;
   }
+
+  /* Stage 3: Sticky bottom CTA inside paymentModal / cartModal bottom sheets */
+  .modal-backdrop .modal-card .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--bg-surface, var(--card-bg, #ffffff));
+    border-top: 1px solid var(--border-subtle, #e0e3e9);
+    padding: 12px 16px max(14px, var(--mob-safe-bottom)) !important;
+  }
+
+  #paymentModal .btn-paid-confirm,
+  #cartModal #btnCheckoutCartBatch {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  #paymentModal .btn-copy {
+    min-height: 44px;
+    min-width: 72px;
+    padding: 0 14px;
+    font-weight: 700;
+  }
+
+  #paymentModal .qr-timer {
+    font-size: 0.96rem;
+    font-weight: 800;
+    padding: 8px 12px;
+    border-radius: 12px;
+  }
+
+  #paymentModal .banking-apps-grid {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  #paymentModal .btn-bank-app {
+    min-height: 52px;
+  }
+
+  #cartModal #cartItemsList button {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 @media (min-width: 768px) {
@@ -245,5 +289,30 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   body:not(.admin-page):not(.admin-login-page) * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Stage 4: Wide Tables, VIP/Leaderboard/Tools Grids & Image Export Previews */
+body:not(.admin-page):not(.admin-login-page) .table-wrap,
+body:not(.admin-page):not(.admin-login-page) .lb-table-wrap,
+body:not(.admin-page):not(.admin-login-page) .vip-compare-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+body:not(.admin-page):not(.admin-login-page) canvas,
+body:not(.admin-page):not(.admin-login-page) .sc-preview-stage img,
+body:not(.admin-page):not(.admin-login-page) #toolQrPreview img {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 767px) {
+  .sc-action-row button,
+  .vip-export-actions button,
+  .vip-sim-presets button {
+    min-height: 44px;
+    min-width: 44px;
   }
 }

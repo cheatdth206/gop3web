@@ -124,17 +124,17 @@
       <span id="tgAutoLoginText">Đang tự động xác thực chính chủ Telegram Admin...</span>
     </div>
 
-    <form id="adminLoginForm" class="admin-form">
+    <form id="adminLoginForm" class="admin-form" novalidate>
       <div class="form-group">
         <label for="adminPassword">Mật khẩu quản trị viên</label>
         <div class="password-toggle-wrap">
-          <input class="admin-input" type="password" id="adminPassword" name="password" placeholder="Nhập mật khẩu quản trị..." autocomplete="current-password" required autofocus>
-          <button type="button" class="btn-toggle-pw" id="btnToggleLoginPw" aria-label="Hiện hoặc ẩn mật khẩu">
-            <i class="fa-regular fa-eye"></i>
+          <input class="admin-input" type="password" id="adminPassword" name="password" placeholder="Nhập mật khẩu quản trị..." autocomplete="current-password" aria-invalid="false" aria-describedby="capsWarning loginError" required autofocus>
+          <button type="button" class="btn-toggle-pw" id="btnToggleLoginPw" aria-label="Hiện hoặc ẩn mật khẩu" aria-pressed="false">
+            <i class="fa-regular fa-eye" aria-hidden="true"></i>
           </button>
         </div>
         <span id="capsWarning" class="caps-warning" aria-live="polite">
-          <i class="fa-solid fa-triangle-exclamation"></i> Đang bật phím Caps Lock
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Đang bật phím Caps Lock
         </span>
       </div>
 
@@ -248,6 +248,7 @@
         toggleBtn.addEventListener("click", () => {
           const isPw = pwInput.type === "password";
           pwInput.type = isPw ? "text" : "password";
+          toggleBtn.setAttribute("aria-pressed", isPw ? "true" : "false");
           const icon = toggleBtn.querySelector("i");
           if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
           pwInput.focus();
@@ -256,10 +257,22 @@
 
       const checkCaps = (e) => {
         if (!capsWarning || typeof e.getModifierState !== "function") return;
-        capsWarning.classList.toggle("show", e.getModifierState("CapsLock"));
+        const isFocused = document.activeElement === pwInput;
+        capsWarning.classList.toggle("show", isFocused && e.getModifierState("CapsLock"));
       };
       pwInput?.addEventListener("keydown", checkCaps);
       pwInput?.addEventListener("keyup", checkCaps);
+      pwInput?.addEventListener("blur", () => {
+        capsWarning?.classList.remove("show");
+      });
+      pwInput?.addEventListener("input", () => {
+        pwInput.setAttribute("aria-invalid", "false");
+        pwInput.classList.remove("is-invalid");
+        if (loginError && loginError.textContent) loginError.textContent = "";
+      });
+      card?.addEventListener("animationend", () => {
+        card.classList.remove("is-shake");
+      });
 
       async function tryAutoAuthenticate() {
         const curPath = String(window.location.pathname || "");
@@ -325,10 +338,22 @@
 
       loginForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (!pwInput.value.trim()) {
+          loginError.textContent = "Vui lòng nhập mật khẩu quản trị viên.";
+          pwInput.setAttribute("aria-invalid", "true");
+          pwInput.classList.add("is-invalid");
+          card?.classList.remove("is-shake");
+          requestAnimationFrame(() => card?.classList.add("is-shake"));
+          pwInput.focus();
+          return;
+        }
         const origHtml = loginButton.innerHTML;
         loginButton.disabled = true;
-        loginButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xác thực...</span>';
+        loginButton.setAttribute("aria-busy", "true");
+        loginButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Đang xác thực...</span>';
         loginError.textContent = "";
+        pwInput.setAttribute("aria-invalid", "false");
+        pwInput.classList.remove("is-invalid");
         card?.classList.remove("is-shake");
         try {
           const response = await fetch("/api/admin/login", {
@@ -350,8 +375,11 @@
           window.location.replace(buildAuthedDestination(data.admin_token || ""));
         } catch (err) {
           loginError.textContent = err.message || "Không thể kết nối máy chủ.";
+          pwInput.setAttribute("aria-invalid", "true");
+          pwInput.classList.add("is-invalid");
           card?.classList.add("is-shake");
           loginButton.disabled = false;
+          loginButton.removeAttribute("aria-busy");
           loginButton.innerHTML = origHtml;
           pwInput.focus();
           pwInput.select();

@@ -534,6 +534,29 @@ body.admin-login-page {
     linear-gradient(90deg, var(--admin-grid-line) 1px, transparent 1px);
   background-size: 28px 28px;
   color: var(--admin-text);
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+body.admin-login-page .login-topbar {
+  top: max(16px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
+  right: max(20px, env(safe-area-inset-right));
+}
+
+body.admin-login-page .btn-toggle-pw:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.admin-login-page .login-card.is-shake {
+    animation: none !important;
+  }
+  body.admin-login-page .btn-topbar-action,
+  body.admin-login-page .btn-admin-primary,
+  body.admin-login-page .admin-input {
+    transition: none !important;
+  }
 }
 
 body.admin-login-page .login-card {

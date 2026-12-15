@@ -1,0 +1,478 @@
+/* ==========================================================================
+   DTHub — /gift/<token> Claymorphism (Đất sét) Theme
+   Scoped strictly to body.gift-clay-page.
+   ========================================================================== */
+
+body.gift-clay-page {
+  /* Light Claymorphism Pastel Tokens */
+  --clay-bg: #F3EEF8;
+  --clay-card: #FFF8F3;
+  --clay-card-shadow: rgba(176, 118, 92, 0.18);
+  --clay-card-inset: rgba(176, 118, 92, 0.15);
+
+  --clay-tile-sky: #E3F0FF;
+  --clay-tile-sky-shadow: rgba(68, 118, 178, 0.18);
+  --clay-tile-sky-inset: rgba(68, 118, 178, 0.15);
+  --clay-tile-sky-text: #172E4D;
+
+  --clay-tile-peach: #FFE9DE;
+  --clay-tile-peach-shadow: rgba(186, 102, 74, 0.18);
+  --clay-tile-peach-inset: rgba(186, 102, 74, 0.15);
+  --clay-tile-peach-text: #4A2016;
+
+  --clay-btn-primary: #FF8C7A;
+  --clay-btn-primary-shadow: rgba(178, 62, 46, 0.22);
+  --clay-btn-primary-inset: rgba(178, 62, 46, 0.18);
+  --clay-btn-primary-text: #2B0E09;
+
+  --clay-btn-soft: #E7E3FC;
+  --clay-btn-soft-shadow: rgba(92, 78, 168, 0.18);
+  --clay-btn-soft-inset: rgba(92, 78, 168, 0.15);
+  --clay-btn-soft-text: #251D47;
+
+  --clay-pill-mint: #D9F7E6;
+  --clay-pill-mint-shadow: rgba(38, 134, 86, 0.18);
+  --clay-pill-mint-inset: rgba(38, 134, 86, 0.15);
+  --clay-pill-mint-text: #0E4429;
+
+  --clay-pill-lemon: #FFF1C2;
+  --clay-pill-lemon-shadow: rgba(166, 122, 24, 0.18);
+  --clay-pill-lemon-inset: rgba(166, 122, 24, 0.15);
+  --clay-pill-lemon-text: #4A3405;
+
+  --clay-pill-rose: #FFE0E6;
+  --clay-pill-rose-shadow: rgba(174, 52, 78, 0.18);
+  --clay-pill-rose-inset: rgba(174, 52, 78, 0.15);
+  --clay-pill-rose-text: #5E1324;
+
+  --clay-input-bg: #FFFFFF;
+  --clay-input-shadow: rgba(112, 92, 148, 0.14);
+  --clay-input-inset: rgba(112, 92, 148, 0.12);
+
+  --clay-text: #231A2E;
+  --clay-text-muted: #554866;
+  --clay-highlight: rgba(255, 255, 255, 0.55);
+  --clay-focus: #7C3AED;
+
+  /* Map existing CSS variables */
+  --bg: var(--clay-bg);
+  --card-bg: var(--clay-card);
+  --text: var(--clay-text);
+  --text-sub: var(--clay-text);
+  --text-muted: var(--clay-text-muted);
+  --accent-emerald: var(--clay-pill-mint-text);
+  --accent-amber: var(--clay-pill-lemon-text);
+
+  font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", Roboto, sans-serif;
+  background: var(--clay-bg);
+  color: var(--clay-text);
+  min-height: 100vh;
+}
+
+html[data-theme="dark"] body.gift-clay-page,
+body.gift-clay-page.dark-mode {
+  --clay-bg: #1C1826;
+  --clay-card: #282236;
+  --clay-card-shadow: rgba(12, 8, 22, 0.45);
+  --clay-card-inset: rgba(12, 8, 22, 0.35);
+
+  --clay-tile-sky: #263345;
+  --clay-tile-sky-shadow: rgba(12, 18, 30, 0.45);
+  --clay-tile-sky-inset: rgba(12, 18, 30, 0.35);
+  --clay-tile-sky-text: #EBF4FF;
+
+  --clay-tile-peach: #382729;
+  --clay-tile-peach-shadow: rgba(20, 10, 12, 0.45);
+  --clay-tile-peach-inset: rgba(20, 10, 12, 0.35);
+  --clay-tile-peach-text: #FFEBE3;
+
+  --clay-btn-primary: #FF9987;
+  --clay-btn-primary-shadow: rgba(92, 24, 16, 0.42);
+  --clay-btn-primary-inset: rgba(92, 24, 16, 0.28);
+  --clay-btn-primary-text: #2B0E09;
+
+  --clay-btn-soft: #342D4A;
+  --clay-btn-soft-shadow: rgba(14, 10, 26, 0.45);
+  --clay-btn-soft-inset: rgba(14, 10, 26, 0.35);
+  --clay-btn-soft-text: #EFEAFF;
+
+  --clay-pill-mint: #21382E;
+  --clay-pill-mint-shadow: rgba(10, 22, 16, 0.45);
+  --clay-pill-mint-inset: rgba(10, 22, 16, 0.35);
+  --clay-pill-mint-text: #D9F7E6;
+
+  --clay-pill-lemon: #3A311E;
+  --clay-pill-lemon-shadow: rgba(24, 18, 8, 0.45);
+  --clay-pill-lemon-inset: rgba(24, 18, 8, 0.35);
+  --clay-pill-lemon-text: #FFF1C2;
+
+  --clay-pill-rose: #3D232A;
+  --clay-pill-rose-shadow: rgba(24, 10, 14, 0.45);
+  --clay-pill-rose-inset: rgba(24, 10, 14, 0.35);
+  --clay-pill-rose-text: #FFE0E6;
+
+  --clay-input-bg: #201B2C;
+  --clay-input-shadow: rgba(10, 8, 18, 0.45);
+  --clay-input-inset: rgba(10, 8, 18, 0.35);
+
+  --clay-text: #F5F1FA;
+  --clay-text-muted: #C8BDD9;
+  --clay-highlight: rgba(255, 255, 255, 0.14);
+  --clay-focus: #F3D372;
+
+  --bg: var(--clay-bg);
+  --card-bg: var(--clay-card);
+  --text: var(--clay-text);
+  --text-sub: var(--clay-text);
+  --text-muted: var(--clay-text-muted);
+}
+
+/* Topbar */
+body.gift-clay-page .topbar {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 20px 8px;
+}
+
+body.gift-clay-page .nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 26px;
+  background: var(--clay-btn-soft);
+  color: var(--clay-btn-soft-text);
+  font-weight: 700;
+  box-shadow:
+    0 18px 32px var(--clay-btn-soft-shadow),
+    inset 0 -8px 16px var(--clay-btn-soft-inset),
+    inset 0 8px 16px var(--clay-highlight);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+body.gift-clay-page .nav-btn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 26px var(--clay-btn-soft-shadow),
+    inset 0 -10px 18px var(--clay-btn-soft-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .nav-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 8px 18px var(--clay-btn-soft-shadow),
+    inset 0 -12px 22px var(--clay-btn-soft-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+/* Main Gift Card */
+body.gift-clay-page .main-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 20px 56px;
+}
+
+body.gift-clay-page .gift-card {
+  background: var(--clay-card);
+  color: var(--clay-text);
+  border: none;
+  border-radius: 32px;
+  padding: clamp(24px, 4vw, 40px);
+  overflow: visible;
+  box-shadow:
+    0 24px 40px var(--clay-card-shadow),
+    inset 0 -8px 16px var(--clay-card-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .gift-emblem {
+  width: 72px;
+  height: 72px;
+  border-radius: 26px;
+  border: none;
+  background: var(--clay-tile-peach);
+  color: var(--clay-tile-peach-text);
+  box-shadow:
+    0 16px 28px var(--clay-tile-peach-shadow),
+    inset 0 -8px 16px var(--clay-tile-peach-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .gift-title {
+  font-weight: 700;
+  color: var(--clay-text);
+  letter-spacing: -0.02em;
+}
+
+body.gift-clay-page .gift-subtitle {
+  color: var(--clay-text-muted);
+  font-weight: 600;
+}
+
+/* Status Pills */
+body.gift-clay-page .status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  border-radius: 26px;
+  border: none;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+body.gift-clay-page .status-pill.ready,
+body.gift-clay-page .status-pill.claimed {
+  background: var(--clay-pill-mint);
+  color: var(--clay-pill-mint-text);
+  box-shadow:
+    0 14px 26px var(--clay-pill-mint-shadow),
+    inset 0 -6px 12px var(--clay-pill-mint-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+body.gift-clay-page .status-pill.waiting {
+  background: var(--clay-pill-lemon);
+  color: var(--clay-pill-lemon-text);
+  box-shadow:
+    0 14px 26px var(--clay-pill-lemon-shadow),
+    inset 0 -6px 12px var(--clay-pill-lemon-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+body.gift-clay-page .status-pill.error {
+  background: var(--clay-pill-rose);
+  color: var(--clay-pill-rose-text);
+  box-shadow:
+    0 14px 26px var(--clay-pill-rose-shadow),
+    inset 0 -6px 12px var(--clay-pill-rose-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+/* Meta Tiles & Wish Box (Each with distinct pastel surface) */
+body.gift-clay-page .gift-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+body.gift-clay-page .meta-tile {
+  background: var(--clay-tile-sky);
+  color: var(--clay-tile-sky-text);
+  border: none;
+  border-radius: 26px;
+  padding: 16px 20px;
+  box-shadow:
+    0 18px 30px var(--clay-tile-sky-shadow),
+    inset 0 -8px 16px var(--clay-tile-sky-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .meta-tile .meta-label,
+body.gift-clay-page .meta-tile .meta-value {
+  color: var(--clay-tile-sky-text);
+  font-weight: 700;
+}
+
+body.gift-clay-page .meta-tile .meta-label {
+  opacity: 0.85;
+  font-size: 0.78rem;
+}
+
+body.gift-clay-page .wish-box {
+  background: var(--clay-tile-peach);
+  color: var(--clay-tile-peach-text);
+  border: none;
+  border-radius: 28px;
+  padding: 20px 24px;
+  box-shadow:
+    0 20px 34px var(--clay-tile-peach-shadow),
+    inset 0 -8px 16px var(--clay-tile-peach-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .wish-box .meta-label,
+body.gift-clay-page .wish-box .wish-quote {
+  color: var(--clay-tile-peach-text);
+  font-weight: 600;
+}
+
+/* Form Input & Clay Buttons */
+body.gift-clay-page .field-label {
+  color: var(--clay-text);
+  font-weight: 700;
+}
+
+body.gift-clay-page .text-input {
+  min-height: 56px;
+  padding: 0 20px;
+  border-radius: 26px;
+  border: none;
+  background: var(--clay-input-bg);
+  color: var(--clay-text);
+  font-weight: 600;
+  box-shadow:
+    0 12px 24px var(--clay-input-shadow),
+    inset 0 -6px 12px var(--clay-input-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+body.gift-clay-page .btn-primary,
+body.gift-clay-page .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 24px;
+  border: none;
+  border-radius: 26px;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+body.gift-clay-page .btn-primary {
+  background: var(--clay-btn-primary);
+  color: var(--clay-btn-primary-text);
+  box-shadow:
+    0 22px 36px var(--clay-btn-primary-shadow),
+    inset 0 -8px 16px var(--clay-btn-primary-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .btn-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 28px var(--clay-btn-primary-shadow),
+    inset 0 -11px 20px var(--clay-btn-primary-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    0 10px 20px var(--clay-btn-primary-shadow),
+    inset 0 -13px 22px var(--clay-btn-primary-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+body.gift-clay-page .btn-secondary {
+  background: var(--clay-btn-soft);
+  color: var(--clay-btn-soft-text);
+  box-shadow:
+    0 18px 32px var(--clay-btn-soft-shadow),
+    inset 0 -8px 16px var(--clay-btn-soft-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .btn-secondary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 24px var(--clay-btn-soft-shadow),
+    inset 0 -11px 20px var(--clay-btn-soft-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    0 8px 18px var(--clay-btn-soft-shadow),
+    inset 0 -13px 22px var(--clay-btn-soft-inset),
+    inset 0 6px 12px var(--clay-highlight);
+}
+
+/* Disabled State (Claymorphism preserved) */
+body.gift-clay-page button:disabled,
+body.gift-clay-page .btn-primary:disabled,
+body.gift-clay-page .btn-secondary:disabled,
+body.gift-clay-page .text-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Focus-visible (Never clipped by overflow) */
+body.gift-clay-page a:focus-visible,
+body.gift-clay-page button:focus-visible,
+body.gift-clay-page input:focus-visible {
+  outline: 3px solid var(--clay-focus);
+  outline-offset: 3px;
+}
+
+/* Notice, Loading & Error States */
+body.gift-clay-page .notice-box {
+  background: var(--clay-pill-lemon);
+  color: var(--clay-pill-lemon-text);
+  border: none;
+  border-radius: 28px;
+  padding: 20px 24px;
+  box-shadow:
+    0 18px 32px var(--clay-pill-lemon-shadow),
+    inset 0 -8px 16px var(--clay-pill-lemon-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page .notice-box.success {
+  background: var(--clay-pill-mint);
+  color: var(--clay-pill-mint-text);
+  box-shadow:
+    0 18px 32px var(--clay-pill-mint-shadow),
+    inset 0 -8px 16px var(--clay-pill-mint-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+body.gift-clay-page #giftErrorState {
+  background: var(--clay-pill-rose);
+  color: var(--clay-pill-rose-text);
+  border-radius: 28px;
+  padding: 24px;
+  box-shadow:
+    0 20px 36px var(--clay-pill-rose-shadow),
+    inset 0 -8px 16px var(--clay-pill-rose-inset),
+    inset 0 8px 16px var(--clay-highlight);
+}
+
+/* Responsive: 1440 / 1024 / 768 / 390px */
+@media (max-width: 768px) {
+  body.gift-clay-page .main-wrap {
+    padding: 12px 16px 40px;
+  }
+  body.gift-clay-page .gift-card {
+    border-radius: 28px;
+    padding: 22px 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  body.gift-clay-page .topbar {
+    padding: 14px 16px 6px;
+  }
+  body.gift-clay-page .nav-btn {
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 24px;
+  }
+  body.gift-clay-page .gift-meta-grid {
+    grid-template-columns: 1fr;
+  }
+  body.gift-clay-page .btn-primary,
+  body.gift-clay-page .btn-secondary {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.gift-clay-page *,
+  body.gift-clay-page .nav-btn,
+  body.gift-clay-page .btn-primary,
+  body.gift-clay-page .btn-secondary {
+    transition: none !important;
+    animation: none !important;
+  }
+}

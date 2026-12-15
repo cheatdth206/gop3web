@@ -727,10 +727,10 @@ def test_track_page_progress_steps_and_single_icon(
         has_done_cls = "done" in step4_match.group(1).split()
         assert has_done_cls is expected_step4_done
 
-        # Buff order without progress shows 0% (+0 / 1,000 lượt)
+        # Buff order without progress shows 0% (+0 / 1.000 lượt)
         if not is_gift and svc_type in ("mxh", "hotlike", "chungsuc") and status in ("COORDINATING", "DISPATCHING", "PROCESSING"):
             assert "Tiến độ buff thực tế:" in html_body
-            assert "0% (+0 / 1,000 lượt)" in html_body
+            assert "0% (+0 / 1.000 lượt)" in html_body
     finally:
         _cleanup_order_artifacts(order_ids=[oid])
 

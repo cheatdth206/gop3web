@@ -16,7 +16,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#0F1117':'#FAF9F6');}catch(e){}})();</script>
+  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#1e140c':'#f7f2e8');}catch(e){}})();</script>
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -966,8 +966,9 @@
       line-height: 1.45;
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/track_sunroot.css', v=asset_ver) }}">
 </head>
-<body>
+<body class="track-page">
 
   <div class="track-card">
     <button type="button" class="theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
@@ -976,7 +977,7 @@
     <div class="brand-header">
       <div class="brand-badge"><i class="fa-solid fa-shield-halved"></i> DTHUB • BẢO MẬT 100%</div>
       {% if order %}
-      <h1 class="order-title">Tiến Độ Đơn Hàng #{{ order.order_id }}</h1>
+      <h1 class="order-title">Đơn hàng <span class="font-mono">#{{ order.order_id }}</span></h1>
       <p class="order-sub">{{ order.service_name }}</p>
       {% elif initial_query %}
       <h1 class="order-title">Tra Cứu Đơn Hàng</h1>
@@ -1032,46 +1033,71 @@
       <span class="badge-status badge-pending"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> {{ order.status }}</span>
       {% endif %}
 
-      {% set track_fill_color = '#ef4444' if order.is_terminal_negative else ('var(--green)' if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') else ('#9ca3af' if order.progress_percent <= 0 else '#2563eb')) %}
-      <div class="progress-bar-bg"{% if order.is_terminal_negative %} style="background: rgba(239, 68, 68, 0.16);"{% endif %}>
-        <div class="progress-bar-fill" style="width: {{ 0 if order.is_terminal_negative else order.progress_percent }}%; background: {{ track_fill_color }};"></div>
-      </div>
-      <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">
-        {% if order.status in ('CANCELLED', 'CANCELED') %}
-        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">Đã hủy (0%)</strong>
-        {% elif order.status == 'REFUNDED' %}
-        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">Đã hoàn tiền (0%)</strong>
-        {% elif order.status == 'EXPIRED' %}
-        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">Hết hạn thanh toán (0%)</strong>
-        {% elif order.status == 'FAILED' %}
-        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">{{ 'Cần cập nhật (0%)' if order.needs_customer_update else 'Thất bại (0%)' }}</strong>
-        {% else %}
-        Tiến độ hoàn thành: <strong class="font-mono" style="color: {% if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--text){% endif %};">{{ order.progress_percent }}%</strong>
-        {% endif %}
+      {% set is_buff_progress_visible = (order.is_buff_order or order.service_type in ('mxh', 'hotlike', 'chungsuc')) and not order.is_terminal_negative and not order.is_gift_waiting_claim and not (order.hotlike_progress and order.hotlike_progress.target_hot is not none and order.hotlike_progress.start_hot is not none) %}
+      <div class="track-hero-metric">
+        <div class="track-hero-pct">{{ 0 if order.is_terminal_negative else order.progress_percent }}%</div>
+        <div class="track-hero-accent-line">
+          {% if is_buff_progress_visible %}
+            +{{ "{:,}".format(order.actual_delivered|int)|replace(",", ".") }} / {{ "{:,}".format((order.quantity or 0)|int)|replace(",", ".") }} lượt
+          {% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}
+            Đơn hàng đã hoàn tất
+          {% elif order.is_terminal_negative %}
+            Đơn hàng đã dừng xử lý
+          {% else %}
+            {{ order.service_name }}
+          {% endif %}
+        </div>
       </div>
 
-      {% if (order.is_buff_order or order.service_type in ('mxh', 'hotlike', 'chungsuc')) and not order.is_terminal_negative and not order.is_gift_waiting_claim and not (order.hotlike_progress and order.hotlike_progress.target_hot is not none and order.hotlike_progress.start_hot is not none) %}
-      <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">
-        Tiến độ buff thực tế: <strong class="font-mono" style="color: var(--text);">{{ order.buff_percent }}% (+{{ "{:,}".format(order.actual_delivered|int) }} / {{ "{:,}".format((order.quantity or 0)|int) }} lượt)</strong>
+      {% set track_fill_color = '#ef4444' if order.is_terminal_negative else ('var(--green)' if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') else ('#9ca3af' if order.progress_percent <= 0 else 'linear-gradient(90deg, var(--sr-accent-dark), var(--sr-accent-light))')) %}
+      <div class="track-progress-wrap">
+        <div class="progress-bar-bg" role="progressbar" aria-valuenow="{{ 0 if order.is_terminal_negative else order.progress_percent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến độ đơn hàng"{% if order.is_terminal_negative %} style="background: rgba(239, 68, 68, 0.16);"{% endif %}>
+          <div class="progress-bar-fill" style="width: {{ 0 if order.is_terminal_negative else order.progress_percent }}%; background: {{ track_fill_color }};"></div>
+        </div>
+        <div class="track-milestones-overlay" aria-hidden="true">
+          <span class="track-knob {% if not order.is_terminal_negative and pstep == 1 %}is-current{% elif not order.is_terminal_negative and pstep >= 1 %}is-reached{% endif %}"></span>
+          <span class="track-knob {% if not order.is_terminal_negative and pstep == 2 %}is-current{% elif not order.is_terminal_negative and pstep >= 2 %}is-reached{% endif %}"></span>
+          <span class="track-knob {% if not order.is_terminal_negative and pstep == 3 %}is-current{% elif not order.is_terminal_negative and pstep >= 3 %}is-reached{% endif %}"></span>
+          <span class="track-knob {% if not order.is_terminal_negative and pstep >= 4 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}is-reached{% endif %}"></span>
+        </div>
       </div>
-      {% endif %}
+      <div class="track-progress-summary">
+        <div>
+          {% if order.status in ('CANCELLED', 'CANCELED') %}
+          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">Đã hủy (0%)</strong>
+          {% elif order.status == 'REFUNDED' %}
+          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">Đã hoàn tiền (0%)</strong>
+          {% elif order.status == 'EXPIRED' %}
+          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">Hết hạn thanh toán (0%)</strong>
+          {% elif order.status == 'FAILED' %}
+          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">{{ 'Cần cập nhật (0%)' if order.needs_customer_update else 'Thất bại (0%)' }}</strong>
+          {% else %}
+          Tiến độ hoàn thành: <strong style="color: {% if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--text){% endif %};">{{ order.progress_percent }}%</strong>
+          {% endif %}
+        </div>
+        {% if is_buff_progress_visible %}
+        <div>
+          Tiến độ buff thực tế: <strong style="color: var(--text);">{{ order.buff_percent }}% (+{{ "{:,}".format(order.actual_delivered|int)|replace(",", ".") }} / {{ "{:,}".format((order.quantity or 0)|int)|replace(",", ".") }} lượt)</strong>
+        </div>
+        {% endif %}
+      </div>
 
       <!-- 4 Steps Indicator -->
       <div class="steps-container">
         <div class="step-item {% if not order.is_terminal_negative and pstep > 1 %}done{% elif not order.is_terminal_negative and pstep == 1 %}active{% endif %}">
-          <div class="step-icon"><i class="fa-solid fa-file-invoice"></i></div>
+          <div class="step-icon"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i></div>
           <span>1. Tiếp nhận</span>
         </div>
         <div class="step-item {% if not order.is_terminal_negative and pstep > 2 %}done{% elif not order.is_terminal_negative and pstep == 2 %}active{% endif %}">
-          <div class="step-icon"><i class="fa-solid fa-qrcode"></i></div>
+          <div class="step-icon"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></div>
           <span>2. Thanh toán</span>
         </div>
         <div class="step-item {% if not order.is_terminal_negative and pstep > 3 %}done{% elif not order.is_terminal_negative and pstep == 3 %}active{% endif %}">
-          <div class="step-icon"><i class="fa-solid {% if order.is_gift or order.is_gift_waiting_claim %}fa-gift{% else %}fa-gears{% endif %}"></i></div>
-          <span>{% if order.is_gift_waiting_claim or order.status == 'WAITING_GIFT_CLAIM' %}3. Chờ mở quà{% elif order.is_gift %}3. Mở quà{% else %}3. Đang buff{% endif %}</span>
+          <div class="step-icon"><i class="fa-solid {% if order.is_gift or order.is_gift_waiting_claim %}fa-gift{% else %}fa-gears{% endif %}" aria-hidden="true"></i></div>
+          <span>{% if order.is_gift_waiting_claim or order.status == 'WAITING_GIFT_CLAIM' %}3. Chờ mở quà{% elif order.is_gift %}3. Mở quà{% else %}3. Điều phối / xử lý{% endif %}</span>
         </div>
         <div class="step-item {% if not order.is_terminal_negative and pstep >= 4 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}done{% endif %}">
-          <div class="step-icon"><i class="fa-solid fa-circle-check"></i></div>
+          <div class="step-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></div>
           <span>4. Hoàn tất</span>
         </div>
       </div>
@@ -1120,7 +1146,7 @@
     {% set hot_pct_clamped = 0 if (order.is_terminal_negative or hot_pct < 0) else (hot_max_cap if hot_pct > hot_max_cap else hot_pct) %}
     <div style="margin-top: 14px; text-align: left;">
       <div style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 4px;">
-        <span>Tiến độ Hot: <strong>{{ "{:,}".format(hp.start_hot) }}</strong> → <strong>{{ "{:,}".format(hp.current_hot) }}</strong> / <strong>{{ "{:,}".format(hp.target_hot) }}</strong></span>
+        <span>Tiến độ Hot: <strong>{{ "{:,}".format(hp.start_hot)|replace(",", ".") }}</strong> → <strong>{{ "{:,}".format(hp.current_hot)|replace(",", ".") }}</strong> / <strong>{{ "{:,}".format(hp.target_hot)|replace(",", ".") }}</strong></span>
         <strong style="color: {% if order.is_terminal_negative %}var(--text-tint-danger, #ef4444){% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--text){% endif %};">{{ hot_pct_clamped }}%</strong>
       </div>
       <div class="progress-bar-bg" style="margin: 0;{% if order.is_terminal_negative %} background: rgba(239, 68, 68, 0.16);{% endif %}">
@@ -1139,31 +1165,31 @@
       {% if hp.speed_per_min is not none %}
       <div class="hotlike-stat-item">
         <span class="hotlike-stat-label">Tốc độ</span>
-        <span class="hotlike-stat-val">{{ "{:,}".format(hp.speed_per_min) }} like/phút</span>
+        <span class="hotlike-stat-val">{{ "{:,}".format(hp.speed_per_min)|replace(",", ".") }} like/phút</span>
       </div>
       {% endif %}
       {% if hp.start_hot is not none %}
       <div class="hotlike-stat-item">
         <span class="hotlike-stat-label">Hot ban đầu</span>
-        <span class="hotlike-stat-val">{{ "{:,}".format(hp.start_hot) }}</span>
+        <span class="hotlike-stat-val">{{ "{:,}".format(hp.start_hot)|replace(",", ".") }}</span>
       </div>
       {% endif %}
       {% if hp.current_hot is not none %}
       <div class="hotlike-stat-item">
         <span class="hotlike-stat-label">Hot hiện tại</span>
-        <span class="hotlike-stat-val">{{ "{:,}".format(hp.current_hot) }}</span>
+        <span class="hotlike-stat-val">{{ "{:,}".format(hp.current_hot)|replace(",", ".") }}</span>
       </div>
       {% endif %}
       {% if hp.target_hot is not none %}
       <div class="hotlike-stat-item">
         <span class="hotlike-stat-label">Hot mục tiêu</span>
-        <span class="hotlike-stat-val">{{ "{:,}".format(hp.target_hot) }}</span>
+        <span class="hotlike-stat-val">{{ "{:,}".format(hp.target_hot)|replace(",", ".") }}</span>
       </div>
       {% endif %}
       {% if hp.delivered_points is not none %}
       <div class="hotlike-stat-item">
         <span class="hotlike-stat-label">Đã tăng</span>
-        <span class="hotlike-stat-val">{{ "{:,}".format(hp.delivered_points) }}</span>
+        <span class="hotlike-stat-val">{{ "{:,}".format(hp.delivered_points)|replace(",", ".") }}</span>
       </div>
       {% endif %}
     </div>
@@ -1182,29 +1208,29 @@
       {% if order.service_type == 'hotlike' and order.uid %}
       <div class="detail-row">
         <span class="detail-label">Mã Liên Quân:</span>
-        <span class="detail-value font-mono">{{ order.uid }}</span>
+        <span class="detail-value">{{ order.uid }}</span>
       </div>
       {% endif %}
       {% if order.start_count is defined and order.start_count and order.start_count > 0 %}
       <div class="detail-row">
         <span class="detail-label">Chỉ số gốc lúc đặt (Start):</span>
-        <span class="detail-value font-mono">{{ "{:,}".format(order.start_count|int) }}</span>
+        <span class="detail-value">{{ "{:,}".format(order.start_count|int)|replace(",", ".") }}</span>
       </div>
       {% endif %}
       {% if order.quantity and order.quantity > 0 %}
       <div class="detail-row">
         <span class="detail-label">Số lượng đăng ký:</span>
-        <span class="detail-value font-mono">{{ "{:,}".format(order.quantity) }}</span>
+        <span class="detail-value">{{ "{:,}".format(order.quantity)|replace(",", ".") }}</span>
       </div>
       {% endif %}
       <div class="detail-row">
         <span class="detail-label">Thời gian tạo đơn:</span>
-        <span class="detail-value font-mono">{{ order.created_at }}</span>
+        <span class="detail-value">{{ order.created_at }}</span>
       </div>
       {% if order.completed_at %}
       <div class="detail-row">
         <span class="detail-label">Thời gian hoàn thành:</span>
-        <span class="detail-value font-mono text-green">{{ order.completed_at }}</span>
+        <span class="detail-value text-green">{{ order.completed_at }}</span>
       </div>
       {% endif %}
     </div>
@@ -1272,7 +1298,7 @@
       <div class="dth-voucher-receipt-info">
         <i class="fa-solid fa-ticket" aria-hidden="true"></i>
         <span>
-          Đã áp dụng Voucher [<strong class="font-mono">{{ order.voucher_code }}</strong>]: đã trừ <strong class="font-mono">-{{ "{:,}".format(order.voucher_discount|int) }}đ</strong>{% if v_rem is not none %} • Số dư còn lại: <strong class="font-mono">{{ "{:,}".format(v_rem|int) }}đ</strong>{% endif %}.
+          Đã áp dụng Voucher [<strong class="font-mono">{{ order.voucher_code }}</strong>]: đã trừ <strong>-{{ "{:,}".format(order.voucher_discount|int)|replace(",", ".") }}đ</strong>{% if v_rem is not none %} • Số dư còn lại: <strong>{{ "{:,}".format(v_rem|int)|replace(",", ".") }}đ</strong>{% endif %}.
         </span>
       </div>
       {% if v_rem is not none and v_rem|int > 0 %}
@@ -1313,29 +1339,37 @@
     <div class="action-group">
       {% if order.status in ('COMPLETED', 'SUCCESS') %}
       <button type="button" id="btnViewOrderReceipt" class="btn-action btn-secondary" onclick="openTrackReceiptModal()">
-        <span>🧾 Xem Biên Lai</span>
+        <i class="fa-solid fa-receipt" aria-hidden="true"></i>
+        <span>Xem Biên Lai</span>
       </button>
       <a href="/danh-gia?order={{ order.order_id }}" id="btnReviewOrderCta" class="btn-action btn-gold-cta">
-        <span>⭐ Đánh giá đơn nhận Voucher 3%–5%</span>
+        <i class="fa-solid fa-star" aria-hidden="true"></i>
+        <span>Đánh giá nhận Voucher</span>
       </a>
       {% endif %}
       <button type="button" id="btnOpenSupportTicket" class="btn-action btn-secondary" data-open-ticket="{{ order.order_id }}">
-        <span>📩 Tạo Ticket Hỗ Trợ / Bảo Hành</span>
+        <i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i>
+        <span>Tạo Ticket Hỗ Trợ</span>
       </button>
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
-        <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
+        <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+        <span>Sao Chép Link</span>
       </button>
       <a href="{{ order.telegram_link_url or ('https://t.me/' ~ bot_username ~ '?start=' ~ (order.telegram_start_param or ('ord_' ~ order.order_id))) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
-        <i class="fa-brands fa-telegram" aria-hidden="true"></i> Bot đặt đơn &amp; thông báo tự động (@{{ bot_username }})
+        <i class="fa-brands fa-telegram" aria-hidden="true"></i>
+        <span>Bot thông báo (@{{ bot_username }})</span>
       </a>
       <a href="{{ support_telegram_url|default('https://t.me/dth260106', true) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
-        <i class="fa-solid fa-headset" aria-hidden="true"></i> Hỗ trợ trực tiếp chủ shop (@dth260106)
+        <i class="fa-solid fa-headset" aria-hidden="true"></i>
+        <span>Hỗ trợ chủ shop</span>
       </a>
       <button type="button" class="btn-action btn-secondary" data-notify-order="{{ order.order_id }}">
-        <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
+        <i class="fa-regular fa-bell" aria-hidden="true"></i>
+        <span>Bật thông báo</span>
       </button>
       <a href="/" class="btn-action btn-primary">
-        <i class="fa-solid fa-house"></i> Về Trang Chủ DTHub
+        <i class="fa-solid fa-house" aria-hidden="true"></i>
+        <span>Về Trang Chủ</span>
       </a>
     </div>
 
@@ -1352,7 +1386,8 @@
           <i class="fa-solid fa-house"></i> Về Trang Chủ DTHub
         </a>
         <button type="button" id="btnOpenSupportTicketEmpty" class="btn-action btn-secondary" data-open-ticket="{{ initial_query or '' }}" style="flex:0 0 auto;">
-          <span>📩 Tạo Ticket Hỗ Trợ / Bảo Hành</span>
+          <i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i>
+          <span>Tạo Ticket Hỗ Trợ</span>
         </button>
       </div>
     </div>
@@ -1361,7 +1396,7 @@
     <!-- Inline Support / Warranty Ticket Section (POST /api/public/support-tickets -> /admin/inbox) -->
     <section id="trackSupportTicketSection" class="track-ticket-box" aria-label="Gửi phiếu hỗ trợ hoặc bảo hành đơn hàng" hidden>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-        <strong style="font-size:0.96rem;">📩 Tạo Ticket Hỗ Trợ / Bảo Hành</strong>
+        <strong style="font-size:0.96rem;"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i> Tạo Ticket Hỗ Trợ / Bảo Hành</strong>
         <button type="button" id="btnCloseSupportTicket" class="btn-action btn-secondary" style="flex:0 0 auto;min-width:44px;min-height:36px;padding:4px 10px;" aria-label="Đóng biểu mẫu Ticket">✕</button>
       </div>
       <form id="trackSupportTicketForm" style="display:flex;flex-direction:column;gap:10px;" novalidate>

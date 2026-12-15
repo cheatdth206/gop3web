@@ -1,127 +1,250 @@
 /* ==========================================================================
-   DTHub — /terms Cirralto Accordion Style
-   Scoped strictly to body.legal-page[data-active-doc="terms"]
+   DTHub — Legal Center (/privacy, /terms, /refund-policy) Cirralto Style
+   Scoped strictly to body.legal-page
    ========================================================================== */
 
-body.legal-page[data-active-doc="terms"] {
+body.legal-page {
   --cir-page: var(--bg, #f7f2e8);
-  --cir-ink: var(--text, #26190f);
+  --cir-surface: #fffdf8;
+  --cir-ink: #26190f;
+  --cir-ink-muted: #594a3c;
+  --cir-line: #e4d8c4;
   --cir-accent: #c1512e;
   --cir-accent-ink: #7e2f18;
   --cir-accent-wash: #fbeae4;
+  --cir-tab-active-bg: #fac10a;
+  --cir-tab-active-ink: #151410;
   --cir-shell: #141118;
+  --cir-shell-border: rgba(20, 17, 24, 0.12);
   --cir-row: #201d25;
   --cir-row-hover: #27232e;
+  --cir-row-tldr: #25212c;
   --cir-row-ink: #f5f3f7;
-  --cir-row-ink-2: #d8d3e0;
-  --cir-row-line: rgba(255, 255, 255, 0.07);
+  --cir-row-ink-2: #dfd9e8;
+  --cir-row-line: rgba(255, 255, 255, 0.09);
+  --cir-bullet: #34d399;
+  --cir-max-width: 960px;
 
   background: var(--cir-page);
   color: var(--cir-ink);
+  overflow-x: clip;
 }
 
-html[data-theme="dark"] body.legal-page[data-active-doc="terms"] {
+html[data-theme="dark"] body.legal-page,
+html.dark body.legal-page {
   --cir-page: #1e140c;
+  --cir-surface: #2a1e15;
   --cir-ink: #f7f2e8;
+  --cir-ink-muted: #d3c6b6;
+  --cir-line: rgba(247, 242, 232, 0.16);
   --cir-accent: #e0a88c;
   --cir-accent-ink: #fffdf8;
   --cir-accent-wash: #35200f;
+  --cir-shell-border: rgba(247, 242, 232, 0.16);
 }
 
-body.legal-page[data-active-doc="terms"] .legal-shell {
-  max-width: 1120px;
-  grid-template-columns: minmax(0, 1fr);
+/* Unified centered container across header, tabs, hero, and accordion */
+body.legal-page .legal-topbar-inner {
+  width: min(var(--cir-max-width), calc(100% - 40px));
+  max-width: var(--cir-max-width);
+  margin: 0 auto;
+  padding: 10px 0;
 }
 
-body.legal-page[data-active-doc="terms"] .legal-toc {
+body.legal-page > .legal-doc-tabs {
+  width: min(var(--cir-max-width), calc(100% - 40px));
+  max-width: var(--cir-max-width);
+  margin: 20px auto 0;
+  padding: 6px;
+  background: var(--cir-surface);
+  border: 1px solid var(--cir-line);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+body.legal-page > .legal-doc-tabs::-webkit-scrollbar {
   display: none;
 }
 
-body.legal-page[data-active-doc="terms"] .legal-hero {
+body.legal-page .legal-doc-tab,
+body.legal-page .legal-doc-tab:visited {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  color: var(--cir-ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+body.legal-page .legal-doc-tab:hover {
+  background: rgba(193, 81, 46, 0.08);
+  color: var(--cir-ink);
+}
+
+html[data-theme="dark"] body.legal-page .legal-doc-tab:hover,
+html.dark body.legal-page .legal-doc-tab:hover {
+  background: rgba(247, 242, 232, 0.08);
+  color: var(--cir-ink);
+}
+
+body.legal-page .legal-doc-tab.is-active,
+body.legal-page .legal-doc-tab.is-active:visited,
+body.legal-page .legal-doc-tab.is-active:hover,
+body.legal-page .legal-doc-tab.is-active:focus-visible {
+  background: var(--cir-tab-active-bg);
+  color: var(--cir-tab-active-ink) !important;
+  font-weight: 700;
+}
+
+body.legal-page .legal-doc-tab:focus-visible {
+  outline: 2px solid var(--cir-accent);
+  outline-offset: 2px;
+}
+
+body.legal-page .legal-shell {
+  width: min(var(--cir-max-width), calc(100% - 40px));
+  max-width: var(--cir-max-width);
+  margin: 24px auto 48px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.legal-page .legal-toc {
+  display: none;
+}
+
+body.legal-page .legal-article {
+  width: 100%;
+  max-width: var(--cir-max-width);
+  margin: 0 auto;
+  min-width: 0;
+}
+
+body.legal-page .legal-hero {
+  width: 100%;
+  margin: 0 auto;
   text-align: center;
   border: none;
   background: transparent;
-  padding: 24px 0 36px;
+  padding: 12px 0 32px;
   box-shadow: none;
 }
 
-body.legal-page[data-active-doc="terms"] .legal-hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 18px;
-  border-radius: 999px;
-  background: var(--cir-accent-wash);
-  color: var(--cir-accent-ink);
-  font-size: 16px;
-  font-weight: 500;
-  border: 1px solid rgba(193, 81, 46, 0.25);
-  margin: 0 auto 20px;
+/* Remove floating yellow top bar from style.css */
+body.legal-page .legal-hero::before {
+  display: none !important;
+  content: none !important;
 }
 
-body.legal-page[data-active-doc="terms"] .legal-hero-title {
-  font-size: 84px;
+body.legal-page .legal-hero-title {
+  font-size: clamp(2rem, 3.8vw, 3.25rem);
   font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.05em;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
   color: var(--cir-ink);
   text-align: center;
-  margin: 0 auto 20px;
+  max-width: 24ch;
+  margin: 0 auto 18px;
 }
 
-body.legal-page[data-active-doc="terms"] .legal-hero-meta {
+body.legal-page .legal-hero-meta {
   justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  gap: 10px 20px;
+  color: var(--cir-ink-muted);
+}
+
+body.legal-page .legal-hero-meta strong {
+  color: var(--cir-ink);
 }
 
 /* Dark Accordion Shell */
-body.legal-page[data-active-doc="terms"] .cirralto-shell {
+body.legal-page .cirralto-shell {
+  width: 100%;
+  margin: 0 auto;
   background: var(--cir-shell);
+  border: 1px solid var(--cir-shell-border);
   padding: 13px;
   border-radius: 26px;
-  box-shadow: 0 28px 60px -24px rgba(20, 17, 24, 0.52);
+  box-shadow: 0 28px 60px -24px rgba(20, 17, 24, 0.48);
   display: flex;
   flex-direction: column;
   gap: 13px;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-row {
+html[data-theme="dark"] body.legal-page .cirralto-shell,
+html.dark body.legal-page .cirralto-shell {
+  box-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+body.legal-page .cirralto-row {
   background: var(--cir-row);
   border: 1px solid var(--cir-row-line);
   border-radius: 18px;
   color: var(--cir-row-ink);
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  scroll-margin-top: 88px;
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-row:hover,
-body.legal-page[data-active-doc="terms"] .cirralto-row[open] {
+body.legal-page .cirralto-row:hover,
+body.legal-page .cirralto-row[open] {
   background: var(--cir-row-hover);
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-summary {
+/* Highlight first TL;DR row */
+body.legal-page .cirralto-row.is-tldr {
+  background: var(--cir-row-tldr);
+  border-color: rgba(250, 193, 10, 0.38);
+}
+
+body.legal-page .cirralto-row.is-tldr .cirralto-summary {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+body.legal-page .cirralto-summary {
   list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 24px 24px 24px 32px;
+  min-height: 60px;
+  padding: 20px 24px 20px 32px;
   font-size: 18px;
   font-weight: 500;
+  line-height: 1.4;
   color: var(--cir-row-ink);
   cursor: pointer;
   user-select: none;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-summary::-webkit-details-marker {
+body.legal-page .cirralto-summary::-webkit-details-marker {
   display: none;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-summary:focus-visible {
-  outline: 2px solid var(--cir-accent);
+body.legal-page .cirralto-summary:focus-visible {
+  outline: 2px solid var(--cir-tab-active-bg);
   outline-offset: 2px;
   border-radius: 16px;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon {
+body.legal-page .cirralto-toggle-icon {
   width: 36px;
   height: 36px;
   flex-shrink: 0;
@@ -138,86 +261,187 @@ body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon {
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon::before {
+body.legal-page .cirralto-toggle-icon::before {
   content: "+";
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-row[open] .cirralto-toggle-icon {
+body.legal-page .cirralto-row[open] .cirralto-toggle-icon {
   transform: rotate(180deg);
   background: var(--cir-accent);
+  color: #151410;
+}
+
+html:not([data-theme="dark"]) body.legal-page .cirralto-row[open] .cirralto-toggle-icon {
   color: #fffdf8;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-row[open] .cirralto-toggle-icon::before {
+body.legal-page .cirralto-row[open] .cirralto-toggle-icon::before {
   content: "−";
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body {
+body.legal-page .cirralto-body {
   padding: 0 32px 26px;
-  font-size: 17px;
+  font-size: 16.5px;
   line-height: 1.6;
   color: var(--cir-row-ink-2);
-  max-width: 96ch;
+  max-width: 70ch;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body .legal-prose,
-body.legal-page[data-active-doc="terms"] .cirralto-body .legal-list li,
-body.legal-page[data-active-doc="terms"] .cirralto-body .legal-tldr-list li {
+body.legal-page .cirralto-body .legal-prose,
+body.legal-page .cirralto-body .legal-list li,
+body.legal-page .cirralto-body .legal-tldr-list li {
   color: var(--cir-row-ink-2);
-  font-size: 17px;
+  font-size: 16.5px;
   line-height: 1.6;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body strong {
+body.legal-page .cirralto-body .legal-list,
+body.legal-page .cirralto-body .legal-tldr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.legal-page .cirralto-body .legal-list li,
+body.legal-page .cirralto-body .legal-tldr-list li {
+  position: relative;
+  padding-left: 22px;
+}
+
+body.legal-page .cirralto-body .legal-list li::before,
+body.legal-page .cirralto-body .legal-tldr-list li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0.6em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cir-bullet);
+}
+
+body.legal-page .cirralto-body .legal-list li:has(> i:first-child),
+body.legal-page .cirralto-body .legal-tldr-list li:has(> i:first-child) {
+  padding-left: 22px;
+}
+
+body.legal-page .cirralto-body .legal-list li:has(> i:first-child)::before,
+body.legal-page .cirralto-body .legal-tldr-list li:has(> i:first-child)::before {
+  display: block;
+}
+
+body.legal-page .cirralto-body strong {
   color: var(--cir-row-ink);
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body a {
+body.legal-page .cirralto-body a {
   color: #f3d372;
   text-decoration: underline;
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body .legal-callout {
+body.legal-page .cirralto-body .legal-callout {
   background: rgba(255, 255, 255, 0.05);
   border-color: var(--cir-row-line);
   color: var(--cir-row-ink-2);
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body .legal-contact-card {
+body.legal-page .cirralto-body .legal-callout strong,
+body.legal-page .cirralto-body .legal-callout-title {
+  color: var(--cir-row-ink);
+}
+
+body.legal-page .cirralto-body .legal-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+body.legal-page .cirralto-body .legal-tool-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--cir-row-line);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+body.legal-page .cirralto-body .legal-tool-title,
+body.legal-page .cirralto-body .legal-tool-desc {
+  color: var(--cir-row-ink-2);
+}
+
+body.legal-page .cirralto-body .legal-tool-title {
+  color: var(--cir-row-ink);
+}
+
+body.legal-page .cirralto-body .legal-contact-card {
   background: rgba(255, 255, 255, 0.04);
   border-color: var(--cir-row-line);
 }
 
-body.legal-page[data-active-doc="terms"] .cirralto-body .legal-contact-pill {
+body.legal-page .cirralto-body .legal-contact-pill {
   background: rgba(255, 255, 255, 0.08);
   color: var(--cir-row-ink);
   border-color: var(--cir-row-line);
 }
 
+body.legal-page .legal-footer {
+  width: min(var(--cir-max-width), calc(100% - 40px));
+  max-width: var(--cir-max-width);
+  margin: 0 auto 36px;
+}
+
 /* Responsive Breakpoints */
-@media (max-width: 1020px) {
-  body.legal-page[data-active-doc="terms"] .legal-hero-title {
-    font-size: 56px;
+@media (max-width: 767px) {
+  body.legal-page .legal-topbar-inner,
+  body.legal-page > .legal-doc-tabs,
+  body.legal-page .legal-shell,
+  body.legal-page .legal-footer {
+    width: calc(100% - 28px);
+  }
+
+  body.legal-page .legal-doc-tab,
+  body.legal-page .legal-doc-tab:visited {
+    padding: 9px 12px;
+    font-size: 13.5px;
+  }
+
+  body.legal-page .cirralto-summary {
+    padding: 18px 16px 18px 20px;
+    font-size: 16.5px;
+  }
+
+  body.legal-page .cirralto-body {
+    padding: 0 20px 22px;
+    font-size: 16px;
+  }
+
+  body.legal-page .cirralto-body .legal-prose,
+  body.legal-page .cirralto-body .legal-list li,
+  body.legal-page .cirralto-body .legal-tldr-list li {
+    font-size: 16px;
   }
 }
 
-@media (max-width: 600px) {
-  body.legal-page[data-active-doc="terms"] .legal-hero-title {
-    font-size: 44px;
+@media (max-width: 480px) {
+  body.legal-page .legal-topbar-inner,
+  body.legal-page > .legal-doc-tabs,
+  body.legal-page .legal-shell,
+  body.legal-page .legal-footer {
+    width: calc(100% - 24px);
   }
-  body.legal-page[data-active-doc="terms"] .cirralto-summary {
-    padding: 18px 16px 18px 20px;
-    font-size: 16px;
-  }
-  body.legal-page[data-active-doc="terms"] .cirralto-body {
-    padding: 0 20px 20px;
-    font-size: 15.5px;
+
+  body.legal-page .legal-hero {
+    padding: 8px 0 24px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.legal-page[data-active-doc="terms"] .cirralto-row,
-  body.legal-page[data-active-doc="terms"] .cirralto-toggle-icon {
+  body.legal-page .cirralto-row,
+  body.legal-page .cirralto-toggle-icon,
+  body.legal-page .legal-doc-tab {
     transition: none !important;
   }
 }

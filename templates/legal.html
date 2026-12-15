@@ -61,9 +61,7 @@
   </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
-  {% if doc_key == 'terms' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/legal_terms_cirralto.css', v=asset_ver) }}">
-  {% endif %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
@@ -124,10 +122,6 @@
 
     <main class="legal-article" id="legalArticleMain">
       <header class="legal-hero">
-        <div class="legal-hero-badge">
-          <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
-          <span>TUÂN THỦ NGHỊ ĐỊNH 13/2023/NĐ-CP</span>
-        </div>
         <h1 class="legal-hero-title">Chính Sách Bảo Mật &amp; Bảo Vệ Dữ Liệu Cá Nhân</h1>
         <div class="legal-hero-meta">
           <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
@@ -136,21 +130,28 @@
         </div>
       </header>
 
-      <section class="legal-tldr" id="sec-tldr" aria-label="Điểm cốt lõi cần biết trong 30 giây">
-        <h2 class="legal-tldr-title">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-          <span>Điểm cốt lõi cần biết trong 30 giây</span>
-        </h2>
-        <ul class="legal-tldr-list">
-          <li><strong>Tuyệt đối KHÔNG hỏi mật khẩu hay mã OTP:</strong> DTHub chỉ sử dụng UID game, <code>@username</code> hoặc liên kết công khai để xử lý đơn hàng.</li>
-          <li><strong>Che khuyết SĐT mặc định:</strong> Số điện thoại Zalo của bạn luôn được ẩn một phần (dạng <code>0899***660</code>) trên bảng tra cứu công khai và Bảng Xếp Hạng.</li>
-          <li><strong>Không bán dữ liệu &amp; không Cookie quảng cáo chéo trang:</strong> Dữ liệu chỉ dùng để thực hiện đơn, đối soát VietQR, bảo hành và ưu đãi VIP cho chính bạn.</li>
-          <li><strong>Toàn quyền kiểm soát tức thì:</strong> Bạn có thể xóa toàn bộ dữ liệu lưu tạm trên trình duyệt bằng 1 chạm hoặc gửi yêu cầu thực thi quyền dữ liệu (phản hồi trong 72 giờ) ngay tại Mục 7 bên dưới.</li>
-        </ul>
-      </section>
+      <div class="cirralto-shell" role="region" aria-label="Chính sách bảo mật dạng thu gọn">
+        <details class="cirralto-row is-tldr" id="sec-tldr" open>
+          <summary class="cirralto-summary" aria-expanded="true">
+            <span>Điểm cốt lõi cần biết trong 30 giây</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <ul class="legal-tldr-list">
+              <li><strong>Tuyệt đối KHÔNG hỏi mật khẩu hay mã OTP:</strong> DTHub chỉ sử dụng UID game, <code>@username</code> hoặc liên kết công khai để xử lý đơn hàng.</li>
+              <li><strong>Che khuyết SĐT mặc định:</strong> Số điện thoại Zalo của bạn luôn được ẩn một phần (dạng <code>0899***660</code>) trên bảng tra cứu công khai và Bảng Xếp Hạng.</li>
+              <li><strong>Không bán dữ liệu &amp; không Cookie quảng cáo chéo trang:</strong> Dữ liệu chỉ dùng để thực hiện đơn, đối soát VietQR, bảo hành và ưu đãi VIP cho chính bạn.</li>
+              <li><strong>Toàn quyền kiểm soát tức thì:</strong> Bạn có thể xóa toàn bộ dữ liệu lưu tạm trên trình duyệt bằng 1 chạm hoặc gửi yêu cầu thực thi quyền dữ liệu (phản hồi trong 72 giờ) ngay tại Mục 7 bên dưới.</li>
+            </ul>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-1">
-        <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Căn Cứ Pháp Lý &amp; Phạm Vi Áp Dụng</h2>
+        <details class="cirralto-row" id="sec-1">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>1 Căn Cứ Pháp Lý &amp; Phạm Vi Áp Dụng</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">
           Chính sách Bảo mật và Bảo vệ Dữ liệu Cá nhân này được xây dựng và vận hành tuân thủ nghiêm ngặt các quy định hiện hành của pháp luật Việt Nam, bao gồm:
         </p>
@@ -162,10 +163,15 @@
         <p class="legal-prose">
           Chính sách này áp dụng cho mọi cá nhân truy cập, tra cứu đơn hàng, sử dụng công cụ miễn phí hoặc đặt dịch vụ số trên hệ thống <strong>DTHub</strong> (tên miền chính thức <code>dth206.vercel.app</code> và các trang thành phần trực thuộc).
         </p>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-2">
-        <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Danh Mục Dữ Liệu Cá Nhân Được Thu Thập</h2>
+        <details class="cirralto-row" id="sec-2">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>2 Danh Mục Dữ Liệu Cá Nhân Được Thu Thập</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">
           DTHub chỉ thu thập <strong>dữ liệu cá nhân cơ bản</strong> ở mức tối thiểu cần thiết để cung cấp dịch vụ. Hệ thống <strong>không thu thập dữ liệu cá nhân nhạy cảm</strong> (như hồ sơ y tế, sinh trắc học, tôn giáo, quan điểm chính trị hay thông tin thẻ thanh toán).
         </p>
@@ -210,10 +216,15 @@
             </tbody>
           </table>
         </div>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-3">
-        <h2 class="legal-section-heading"><span class="legal-section-num">3</span> Mục Đích &amp; Phương Thức Xử Lý Dữ Liệu</h2>
+        <details class="cirralto-row" id="sec-3">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>3 Mục Đích &amp; Phương Thức Xử Lý Dữ Liệu</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">Dữ liệu của bạn được xử lý tự động và minh bạch chỉ nhằm các mục đích hợp pháp sau:</p>
         <ul class="legal-list">
           <li><strong>Khởi tạo và vận hành đơn hàng tự động 24/7:</strong> Chuyển tiếp đúng thông số mục tiêu (UID, liên kết công khai, số lượng) tới hệ thống thực thi dịch vụ và cập nhật tiến độ đơn theo thời gian thực.</li>
@@ -222,30 +233,45 @@
           <li><strong>Tích lũy hạng thành viên VIP &amp; Hoa hồng giới thiệu:</strong> Tự động cộng dồn tổng chi tiêu theo SĐT Zalo để áp dụng chiết khấu VIP và ghi nhận hoa hồng hợp lệ cho liên kết giới thiệu.</li>
           <li><strong>Bảo đảm an ninh hệ thống:</strong> Ngăn chặn tấn công giả mạo máy chủ (SSRF), giới hạn tần suất (rate-limit) chống spam và phát hiện giao dịch bất thường.</li>
         </ul>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-4">
-        <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Cam Kết Không Mua Bán &amp; Phạm Vi Chia Sẻ Dữ Liệu</h2>
+        <details class="cirralto-row" id="sec-4">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>4 Cam Kết Không Mua Bán &amp; Phạm Vi Chia Sẻ Dữ Liệu</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">
           DTHub cam kết <strong>tuyệt đối không bán, cho thuê, trao đổi hay tiết lộ</strong> số điện thoại Zalo hoặc dữ liệu cá nhân của khách hàng cho bất kỳ bên thứ ba nào phục vụ mục đích quảng cáo, tiếp thị hoặc môi giới thương mại.
         </p>
         <p class="legal-prose">
           Trong quá trình hoàn thành đơn hàng bạn chủ động khởi tạo, hệ thống chỉ truyền <strong>duy nhất tham số mục tiêu công khai tối thiểu</strong> (như <code>UID</code> hoặc đường dẫn bài viết công khai và số lượng yêu cầu) đến cổng vận hành kỹ thuật tương ứng. Số điện thoại Zalo và thông tin cá nhân khác của bạn <strong>không bị gửi kèm</strong> ra các nhà cung cấp dịch vụ bên ngoài. Dữ liệu chỉ được cung cấp cho cơ quan Nhà nước có thẩm quyền khi có yêu cầu hợp pháp bằng văn bản theo quy định pháp luật Việt Nam.
         </p>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-5">
-        <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Thời Hạn Lưu Trữ &amp; Biện Pháp Bảo Mật Kỹ Thuật</h2>
+        <details class="cirralto-row" id="sec-5">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>5 Thời Hạn Lưu Trữ &amp; Biện Pháp Bảo Mật Kỹ Thuật</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <ul class="legal-list">
           <li><strong>Mã hóa đường truyền HTTPS/TLS:</strong> Toàn bộ kết nối giữa thiết bị của bạn và DTHub được mã hóa đầu cuối qua giao thức HTTPS hiện đại.</li>
           <li><strong>Ký số xác thực HMAC:</strong> Các liên kết tải cấu hình iOS (DNS Profile / Module Shadowrocket) được bảo vệ bằng chữ ký số HMAC có thời hạn nhằm ngăn truy cập trái phép.</li>
           <li><strong>Tự động dọn dẹp dữ liệu tạm:</strong> Dữ liệu nhật ký kỹ thuật ngắn hạn, bộ nhớ đệm kiểm tra link (cache) và dữ liệu phiên tạm được hệ thống tự động dọn dẹp định kỳ trong chu kỳ <strong>3 đến 65 ngày</strong>.</li>
           <li><strong>Lưu trữ hồ sơ bảo hành:</strong> Thông tin đơn hàng đã thanh toán được lưu giữ ở trạng thái bảo vệ trong thời gian cần thiết để tra cứu lịch sử, bảo hành dịch vụ, giải quyết khiếu nại và thực hiện nghĩa vụ theo quy định pháp luật, hoặc cho đến khi bạn gửi yêu cầu ẩn/xóa hợp lệ.</li>
         </ul>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-6">
-        <h2 class="legal-section-heading"><span class="legal-section-num">6</span> Quyền &amp; Nghĩa Vụ Của Chủ Thể Dữ Liệu</h2>
+        <details class="cirralto-row" id="sec-6">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>6 Quyền &amp; Nghĩa Vụ Của Chủ Thể Dữ Liệu</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">
           Theo <strong>Điều 9 Nghị định 13/2023/NĐ-CP</strong>, bạn có đầy đủ các quyền hợp pháp đối với dữ liệu cá nhân của mình:
         </p>
@@ -259,10 +285,15 @@
         <p class="legal-prose">
           <strong>Nghĩa vụ của Chủ thể dữ liệu:</strong> Cung cấp SĐT Zalo chính chủ để nhận hỗ trợ, bảo đảm liên kết/UID gửi lên là công khai hợp pháp và không xâm phạm quyền lợi hợp pháp của tổ chức, cá nhân khác; tự bảo vệ thông tin tài khoản và mã Voucher cá nhân của mình.
         </p>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-tools">
-        <h2 class="legal-section-heading"><span class="legal-section-num">7</span> Công Cụ Tự Quản Lý Dữ Liệu Cá Nhân</h2>
+        <details class="cirralto-row" id="sec-tools">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>7 Công Cụ Tự Quản Lý Dữ Liệu Cá Nhân</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">
           Bạn có thể chủ động kiểm soát dữ liệu trên trình duyệt của thiết bị hiện tại hoặc gửi yêu cầu thực thi quyền Chủ thể dữ liệu trực tiếp tới hệ thống quản trị DTHub (cam kết tiếp nhận và xử lý trong thời hạn tối đa <strong>72 giờ</strong> theo Nghị định 13/2023/NĐ-CP).
         </p>
@@ -270,10 +301,10 @@
         <div class="legal-tools-grid">
           <!-- Tool Card 1: Clear Local Browser Data -->
           <div class="legal-tool-card">
-            <h3 class="legal-tool-title">
+            <h2 class="legal-tool-title">
               <i class="fa-solid fa-broom" aria-hidden="true"></i>
               <span>Dữ Liệu Lưu Tạm Trên Thiết Bị Này</span>
-            </h3>
+            </h2>
             <p class="legal-tool-desc">
               Xóa ngay toàn bộ bộ nhớ trình duyệt (<code>localStorage</code> &amp; <code>sessionStorage</code>) do DTHub lưu trên máy này: gợi ý UID/Link/SĐT Zalo, giỏ hàng tạm, lịch sử đơn gần đây, mã giới thiệu và trạng thái đồng ý chính sách (<code>dth_privacy_consent_v1</code>).
             </p>
@@ -286,10 +317,10 @@
 
           <!-- Tool Card 2: Formal DSAR Request Form -->
           <div class="legal-tool-card">
-            <h3 class="legal-tool-title">
+            <h2 class="legal-tool-title">
               <i class="fa-solid fa-file-shield" aria-hidden="true"></i>
               <span>Gửi Yêu Cầu Thực Thi Quyền Dữ Liệu Cá Nhân Trên Hệ Thống (Phản hồi trong 72h)</span>
-            </h3>
+            </h2>
             <p class="legal-tool-desc">
               Gửi yêu cầu chính thức theo Nghị định 13/2023/NĐ-CP. Hệ thống cấp mã tiếp nhận <code>#PRV-...</code> ngay lập tức để bạn theo dõi tiến độ giải quyết.
             </p>
@@ -329,10 +360,15 @@
             </form>
           </div>
         </div>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-8">
-        <h2 class="legal-section-heading"><span class="legal-section-num">8</span> Liên Hệ Bộ Phận Phụ Trách Bảo Vệ Dữ Liệu</h2>
+        <details class="cirralto-row" id="sec-8">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>8 Liên Hệ Bộ Phận Phụ Trách Bảo Vệ Dữ Liệu</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <div class="legal-contact-card">
           <p class="legal-prose">
             Mọi thắc mắc, khiếu nại hoặc yêu cầu hỗ trợ khẩn cấp liên quan đến quyền riêng tư và bảo vệ dữ liệu cá nhân trên <strong>DTHub</strong>, vui lòng liên hệ trực tiếp bộ phận phụ trách bảo vệ dữ liệu:
@@ -347,8 +383,9 @@
               <span>Telegram Hỗ trợ: <strong>@dth260106</strong></span>
             </a>
           </div>
-        </div>
-      </section>
+          </div>
+        </details>
+      </div>
     </main>
 
     {% elif doc_key == 'terms' %}
@@ -370,10 +407,6 @@
 
     <main class="legal-article" id="legalArticleMain">
       <header class="legal-hero">
-        <div class="legal-hero-badge">
-          <i class="fa-solid fa-file-contract" aria-hidden="true"></i>
-          <span>ĐIỀU KHOẢN SỬ DỤNG DỊCH VỤ</span>
-        </div>
         <h1 class="legal-hero-title">Điều Khoản Dịch Vụ &amp; Quy Tắc Sử Dụng Hợp Pháp</h1>
         <div class="legal-hero-meta">
           <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
@@ -383,7 +416,7 @@
       </header>
 
       <div class="cirralto-shell" role="region" aria-label="Điều khoản dịch vụ dạng thu gọn">
-        <details class="cirralto-row" id="sec-tldr" open>
+        <details class="cirralto-row is-tldr" id="sec-tldr" open>
           <summary class="cirralto-summary">
             <span>Điểm cốt lõi cần biết trong 30 giây</span>
             <span class="cirralto-toggle-icon" aria-hidden="true"></span>
@@ -525,10 +558,6 @@
 
     <main class="legal-article" id="legalArticleMain">
       <header class="legal-hero">
-        <div class="legal-hero-badge">
-          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
-          <span>MINH BẠCH BẢO HÀNH &amp; HOÀN TIỀN</span>
-        </div>
         <h1 class="legal-hero-title">Chính Sách Bảo Hành, Đổi Trả &amp; Hoàn Tiền</h1>
         <div class="legal-hero-meta">
           <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
@@ -537,20 +566,27 @@
         </div>
       </header>
 
-      <section class="legal-tldr" id="sec-tldr" aria-label="Điểm cốt lõi cần biết trong 30 giây">
-        <h2 class="legal-tldr-title">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-          <span>Điểm cốt lõi cần biết trong 30 giây</span>
-        </h2>
-        <ul class="legal-tldr-list">
-          <li><strong>Hoàn 100% khi lỗi từ máy chủ:</strong> Đơn không thể khởi chạy do lỗi kỹ thuật hoặc gói ngừng cung cấp sẽ được cấp <strong>Voucher Hoàn Tiền 100%</strong> hoặc hoàn trả minh bạch.</li>
-          <li><strong>Bảo hành bù số lượng rõ ràng:</strong> Các gói gắn nhãn <em>Có bảo hành</em> được hỗ trợ chạy bù miễn phí nếu tỷ lệ tụt vượt ngưỡng trong thời hạn bảo hành.</li>
-          <li><strong>Không bảo hành lỗi phía người đặt:</strong> Bài chuyển sang Riêng tư, xóa bài, đổi <code>@username</code> khi đơn đang chạy, nhập sai link/UID hoặc đặt chồng chéo nhiều nơi sẽ không đủ điều kiện bảo hành.</li>
-        </ul>
-      </section>
+      <div class="cirralto-shell" role="region" aria-label="Chính sách bảo hành và hoàn tiền dạng thu gọn">
+        <details class="cirralto-row is-tldr" id="sec-tldr" open>
+          <summary class="cirralto-summary" aria-expanded="true">
+            <span>Điểm cốt lõi cần biết trong 30 giây</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
+            <ul class="legal-tldr-list">
+              <li><strong>Hoàn 100% khi lỗi từ máy chủ:</strong> Đơn không thể khởi chạy do lỗi kỹ thuật hoặc gói ngừng cung cấp sẽ được cấp <strong>Voucher Hoàn Tiền 100%</strong> hoặc hoàn trả minh bạch.</li>
+              <li><strong>Bảo hành bù số lượng rõ ràng:</strong> Các gói gắn nhãn <em>Có bảo hành</em> được hỗ trợ chạy bù miễn phí nếu tỷ lệ tụt vượt ngưỡng trong thời hạn bảo hành.</li>
+              <li><strong>Không bảo hành lỗi phía người đặt:</strong> Bài chuyển sang Riêng tư, xóa bài, đổi <code>@username</code> khi đơn đang chạy, nhập sai link/UID hoặc đặt chồng chéo nhiều nơi sẽ không đủ điều kiện bảo hành.</li>
+            </ul>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-1">
-        <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Trường Hợp Được Cấp Voucher Hoàn Tiền 100% Hoặc Hoàn Trả</h2>
+        <details class="cirralto-row" id="sec-1">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>1 Trường Hợp Được Cấp Voucher Hoàn Tiền 100% Hoặc Hoàn Trả</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <div class="legal-callout is-safe">
           <i class="fa-solid fa-ticket" aria-hidden="true"></i>
           <div>
@@ -563,10 +599,15 @@
           <li><strong>Dịch vụ tạm ngưng hoặc ngừng cung cấp:</strong> Gói dịch vụ gặp sự cố bảo trì đột xuất từ nền tảng khiến đơn bị hủy tự động (trạng thái <code>Canceled</code> / <code>Partial</code>).</li>
           <li><strong>Thanh toán dư hoặc chuyển nhầm hai lần:</strong> Hệ thống đối soát xác minh khách hàng đã chuyển khoản trùng lặp cho cùng một đơn hàng.</li>
         </ul>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-2">
-        <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Quy Trình Bảo Hành Bù Số Lượng (Gói Có Bảo Hành)</h2>
+        <details class="cirralto-row" id="sec-2">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>2 Quy Trình Bảo Hành Bù Số Lượng (Gói Có Bảo Hành)</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <p class="legal-prose">
           Đối với các gói dịch vụ Mạng Xã Hội hiển thị rõ nhãn <strong>Có bảo hành</strong> (ví dụ: bảo hành 7 ngày, 30 ngày, 60 ngày):
         </p>
@@ -576,10 +617,15 @@
           <li><strong>Thời gian xử lý:</strong> Gửi mã đơn qua Zalo <code>0899195660</code> hoặc Telegram <code>@dth260106</code>; quản trị viên đối chiếu số liệu gốc và kích hoạt lệnh chạy bù (Refill) trong vòng <strong>1 đến 24 giờ</strong>.</li>
           <li><strong>Gói giá rẻ / Không bảo hành:</strong> Các gói ghi chú rõ <em>Không bảo hành</em> chỉ cam kết giao đủ tại thời điểm hoàn thành, không áp dụng bù nếu nền tảng quét tụt về sau.</li>
         </ul>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-3">
-        <h2 class="legal-section-heading"><span class="legal-section-num">3</span> Các Trường Hợp Từ Chối Bảo Hành &amp; Không Hoàn Tiền</h2>
+        <details class="cirralto-row" id="sec-3">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>3 Các Trường Hợp Từ Chối Bảo Hành &amp; Không Hoàn Tiền</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <div class="legal-callout is-warning">
           <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
           <div>
@@ -594,18 +640,28 @@
           <li>Nhập sai định dạng đường dẫn, sai UID trò chơi, sai loại gói (ví dụ: mua gói Like bài viết nhưng dán link trang cá nhân sau khi bỏ qua cảnh báo).</li>
           <li>Liên kết chứa nội dung vi phạm pháp luật bị hủy theo Điều 2 <a href="/terms">Điều khoản Dịch vụ</a>.</li>
         </ul>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-4">
-        <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Chính Sách Riêng Cho Locket Gold &amp; Chợ Premium</h2>
+        <details class="cirralto-row" id="sec-4">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>4 Chính Sách Riêng Cho Locket Gold &amp; Chợ Premium</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <ul class="legal-list">
           <li><strong>Locket Gold VIP (iOS):</strong> Hỗ trợ bảo hành hướng dẫn cài đặt lại cấu hình DNS Profile &amp; Module Shadowrocket trọn đời cho đúng tài khoản đã kích hoạt. Khách hàng cần thực hiện đúng hướng dẫn bật cấu hình giữ Gold trên thiết bị iOS.</li>
           <li><strong>Chợ Premium (Nâng cấp tài khoản chính chủ):</strong> Áp dụng đúng thời hạn bảo hành hiển thị trên từng gói (1 tháng, 3 tháng, 1 năm...). Nếu phát sinh lỗi mất gói giữa kỳ do phía hệ thống, DTHub hỗ trợ gia hạn lại hoặc hoàn tiền theo tỷ lệ thời gian còn lại.</li>
         </ul>
-      </section>
+          </div>
+        </details>
 
-      <section class="legal-section" id="sec-5">
-        <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Cách Gửi Yêu Cầu Bảo Hành &amp; Hoàn Tiền</h2>
+        <details class="cirralto-row" id="sec-5">
+          <summary class="cirralto-summary" aria-expanded="false">
+            <span>5 Cách Gửi Yêu Cầu Bảo Hành &amp; Hoàn Tiền</span>
+            <span class="cirralto-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="cirralto-body">
         <div class="legal-contact-card">
           <p class="legal-prose">
             Khi cần bảo hành hoặc đối soát hoàn tiền, bạn chỉ cần chuẩn bị <strong>Mã đơn hàng</strong> (xem tại <a href="/track">Tra cứu đơn hàng</a>) và nhắn trực tiếp tới kênh hỗ trợ chính thức của DTHub:
@@ -620,8 +676,9 @@
               <span>Telegram CSKH: <strong>@dth260106</strong></span>
             </a>
           </div>
-        </div>
-      </section>
+          </div>
+        </details>
+      </div>
     </main>
     {% endif %}
   </div>
@@ -639,5 +696,18 @@
     </div>
   </footer>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
+  <script>
+    (function () {
+      var rows = document.querySelectorAll('.cirralto-row');
+      rows.forEach(function (det) {
+        var sum = det.querySelector('summary.cirralto-summary');
+        if (!sum) return;
+        sum.setAttribute('aria-expanded', det.open ? 'true' : 'false');
+        det.addEventListener('toggle', function () {
+          sum.setAttribute('aria-expanded', det.open ? 'true' : 'false');
+        });
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -151,7 +151,7 @@
       ]
     },
     {
-      "source": "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|tools/trending-hashtags|services)",
+      "source": "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|public/assistant/faq|tools/trending-hashtags|services)",
       "missing": [
         { "type": "query", "key": "fresh" },
         { "type": "query", "key": "nocache" },
@@ -163,6 +163,21 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/api/public/notifications",
+      "missing": [
+        { "type": "query", "key": "orders" },
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=15, s-maxage=30, stale-while-revalidate=60"
         }
       ]
     },

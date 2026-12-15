@@ -18772,7 +18772,9 @@ async function loadNotifications(force = false) {
     .slice(0, 12)
     .map((o) => String(o.order_id || "").trim())
     .filter(Boolean);
-  const url = `/api/public/notifications?orders=${encodeURIComponent(orders.join(","))}`;
+  const url = orders.length
+    ? `/api/public/notifications?orders=${encodeURIComponent(orders.join(","))}`
+    : "/api/public/notifications";
 
   const listEl = document.getElementById("headerNotifList");
   if (listEl && gNotifItemsCache.length === 0) {

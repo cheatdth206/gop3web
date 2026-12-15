@@ -780,6 +780,8 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/home-feed",
     "/api/public/recent-history",
     "/api/public/config",
+    "/api/public/assistant/faq",
+    "/api/public/notifications",
     "/api/public/services",
     "/api/public/leaderboard",
     "/api/public/trending-packages",
@@ -1126,7 +1128,15 @@ def add_cache_headers(response):
     ):
         # Vercel Edge CDN cho các GET danh mục & home-feed công khai (xóa Vary & Set-Cookie)
         existing_cc = str(response.headers.get("Cache-Control") or "").strip()
-        if req_path == "/api/public/leaderboard":
+        if req_path == "/api/public/notifications":
+            if existing_cc.lower().startswith("public"):
+                response.headers.pop("Vary", None)
+                response.headers.pop("Set-Cookie", None)
+                response.headers.pop("Pragma", None)
+                response.headers.pop("Expires", None)
+            else:
+                set_no_store_fn(response)
+        elif req_path == "/api/public/leaderboard":
             if existing_cc.lower().startswith("public"):
                 response.headers.pop("Vary", None)
                 response.headers.pop("Set-Cookie", None)

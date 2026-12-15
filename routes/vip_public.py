@@ -1441,7 +1441,6 @@ def api_public_assistant_faq():
         cfg = config_manager.load_config() or {}
         payload = _build_assistant_faq_payload(cfg=cfg, db=db)
         resp = make_response(jsonify(payload), 200)
-        set_no_store(resp)
         return resp
     except Exception as exc:
         db.rollback()
@@ -1748,7 +1747,14 @@ def api_public_notifications():
             "updated_at": now_iso,
         })
         resp = make_response(jsonify(payload), 200)
-        set_no_store(resp)
+        if order_ids:
+            set_no_store(resp)
+        else:
+            resp.headers["Cache-Control"] = "public, max-age=15, s-maxage=30, stale-while-revalidate=60"
+            resp.headers.pop("Vary", None)
+            resp.headers.pop("Set-Cookie", None)
+            resp.headers.pop("Pragma", None)
+            resp.headers.pop("Expires", None)
         return resp
     except Exception as exc:
         db.rollback()

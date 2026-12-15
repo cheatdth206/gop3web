@@ -508,10 +508,11 @@ app.secret_key = resolve_persistent_secret_key()
 get_popup_announcement = models.get_popup_announcement
 save_popup_announcement = models.save_popup_announcement
 
-try:
-    models.migrate_legacy_json_to_db()
-except Exception as _mig_exc:
-    logger.debug("migrate_legacy_json_to_db warning: %s", _mig_exc)
+if not os.environ.get("VERCEL"):
+    try:
+        models.migrate_legacy_json_to_db()
+    except Exception as _mig_exc:
+        logger.debug("migrate_legacy_json_to_db warning: %s", _mig_exc)
 
 
 @app.teardown_appcontext

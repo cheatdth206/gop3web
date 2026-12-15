@@ -151,13 +151,27 @@
       ]
     },
     {
-      "source": "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|public/assistant/faq|tools/trending-hashtags|services)",
+      "source": "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|tools/trending-hashtags|services)",
       "missing": [
         { "type": "query", "key": "fresh" },
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
         { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/api/public/assistant/faq",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" }
       ],
       "headers": [
         {

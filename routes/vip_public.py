@@ -1436,10 +1436,21 @@ def _build_assistant_reply(message: str, explicit_order_code: str, db) -> dict:
 @vip_public_bp.route("/api/public/assistant/faq", methods=["GET"])
 def api_public_assistant_faq():
     """Live FAQ & pricing summary for the 24/7 service assistant (0 outbound HTTP, partner-scrubbed)."""
+    app_mod = sys.modules.get("app")
+    cache_get = getattr(app_mod, "ram_cache_get", None)
+    cache_set = getattr(app_mod, "ram_cache_set", None)
+    force_fresh = str(request.args.get("fresh") or request.args.get("nocache") or "").strip().lower() in ("1", "true", "yes")
+    if callable(cache_get) and not force_fresh:
+        cached = cache_get("public:assistant_faq")
+        if isinstance(cached, dict):
+            return make_response(jsonify(cached), 200)
+
     db = models.SessionLocal()
     try:
         cfg = config_manager.load_config() or {}
         payload = _build_assistant_faq_payload(cfg=cfg, db=db)
+        if callable(cache_set):
+            cache_set("public:assistant_faq", payload, ttl=30.0)
         resp = make_response(jsonify(payload), 200)
         return resp
     except Exception as exc:

@@ -116,8 +116,11 @@
   <!-- In-App Browser Warning (Zalo / TikTok / Messenger) -->
   <div id="inAppBrowserWarning" class="in-app-banner hidden">
     <div class="container in-app-flex">
-      <span><i class="fa-solid fa-triangle-exclamation"></i> <strong>Bạn đang mở trong Zalo/TikTok:</strong> Vui lòng bấm dấu <strong>( ... )</strong> góc trên và chọn <strong>"Mở bằng Safari"</strong> để cài đặt Locket Gold một chạm!</span>
-      <button type="button" class="btn-copy-url" onclick="copyCurrentUrl()" aria-label="Sao chép liên kết trang"><i class="fa-regular fa-copy"></i> Sao Chép Link</button>
+      <span><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>Đang mở trong Zalo/TikTok:</strong> Bấm <strong>(...)</strong> chọn <strong>"Mở bằng trình duyệt"</strong>.</span>
+      <div class="in-app-actions">
+        <button type="button" class="btn-copy-url" onclick="copyCurrentUrl()" aria-label="Sao chép liên kết trang"><i class="fa-regular fa-copy" aria-hidden="true"></i> Sao Chép Link</button>
+        <button type="button" id="btnCloseInAppBanner" class="in-app-close-btn" aria-label="Đóng thông báo trình duyệt">&times;</button>
+      </div>
     </div>
   </div>
 
@@ -301,7 +304,7 @@
         <p class="hero-desc">Chọn loại hot, nhập UID Liên Quân và tự chọn số like muốn nhận.</p>
       </div>
 
-      <div class="hotlike-layout">
+      <div class="hotlike-layout{% if hotlike_service_status.is_maintenance %} is-service-maintenance{% endif %}">
         <div class="order-form-card hotlike-order-card">
           <h2 class="card-title"><i class="fa-solid fa-fire-flame-curved"></i> Tạo yêu cầu Tăng Hot{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance">Bảo trì</span>{% endif %}</h2>
 
@@ -392,6 +395,11 @@
             </a>
           </div>
 
+          <details class="dth-adv-collapse">
+            <summary class="dth-adv-summary">
+              <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Tùy chọn thêm: Quà tặng ẩn danh, Thiệp 3D &amp; Voucher</span>
+              <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
+            </summary>
           <div class="dth-gift-voucher-row">
             <div class="dth-gift-option-card">
               <label class="dth-gift-toggle" for="hotlikeIsGift">
@@ -452,6 +460,7 @@
               </div>
             </div>
           </div>
+          </details>
 
           <div class="order-summary-box hotlike-summary">
             <div class="summary-row">
@@ -560,7 +569,7 @@
         <p class="hero-desc">Dán link chia sẻ hoặc mã mời sự kiện Chung Sức Liên Quân — hệ thống tự động tách mã, buff lượt 24/7 và bảo hiểm hoàn tiền minh bạch.</p>
       </div>
 
-      <div class="hotlike-layout">
+      <div class="hotlike-layout{% if hotlike_service_status.is_maintenance %} is-service-maintenance{% endif %}">
         <div class="order-form-card">
           <h2 class="card-title"><i class="fa-solid fa-people-group text-cyan"></i> Đặt Đơn Chung Sức Liên Quân</h2>
 
@@ -794,6 +803,11 @@
               </a>
             </div>
 
+            <details class="dth-adv-collapse">
+              <summary class="dth-adv-summary">
+                <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Tùy chọn thêm: Quà tặng ẩn danh, Thiệp 3D &amp; Voucher</span>
+                <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
+              </summary>
             <div class="dth-gift-voucher-row">
               <div class="dth-gift-option-card">
                 <label class="dth-gift-toggle" for="locketIsGift">
@@ -854,6 +868,7 @@
                 </div>
               </div>
             </div>
+            </details>
 
             <!-- Summary -->
             <div class="order-summary-box">
@@ -1196,6 +1211,11 @@
               <div id="mxhVipBadge" class="vip-tier-badge" hidden style="display: none;"></div>
             </div>
 
+            <details class="dth-adv-collapse">
+              <summary class="dth-adv-summary">
+                <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Tùy chọn thêm: Quà tặng ẩn danh, Thiệp 3D &amp; Voucher</span>
+                <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
+              </summary>
             <div class="dth-gift-voucher-row">
               <div class="dth-gift-option-card">
                 <label class="dth-gift-toggle" for="mxhIsGift">
@@ -1256,6 +1276,7 @@
                 </div>
               </div>
             </div>
+            </details>
 
             <!-- Wide Total Payment Hero Box (WCAG AAA >= 7:1 Light & Dark) -->
             <div id="mxhTotalHeroBox" class="mxh-total-hero-box is-loading-summary">
@@ -3724,7 +3745,7 @@
 
   <!-- Mobile Sticky Checkout Bar (Shown on active order tabs <= 768px) -->
   <div id="mobileStickyCheckoutBar" class="dth-mobile-sticky-checkout" role="region" aria-label="Thanh thanh toán nhanh trên di động" hidden>
-    <div class="dth-mobile-sticky-info">
+    <div class="dth-mobile-sticky-info" role="button" tabindex="0" aria-label="Xem chi tiết giá" onclick="document.getElementById('btnMobileStickySummary')?.click()">
       <span id="mobileStickyLabel" class="dth-mobile-sticky-label">Tổng thanh toán</span>
       <strong id="mobileStickyTotal" class="dth-mobile-sticky-total vip-num" data-vnd="0">—</strong>
     </div>

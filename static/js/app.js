@@ -9172,7 +9172,19 @@ function checkInAppBrowser() {
   const isInApp = /Zalo|TikTok|FBAN|FBAV|Instagram/i.test(ua);
   const banner = document.getElementById("inAppBrowserWarning") || document.getElementById("inAppBrowserAlert");
   if (!banner) return;
-  if (isInApp) {
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem("dth_inapp_banner_dismissed") === "1"; } catch (_) {}
+  const closeBtn = document.getElementById("btnCloseInAppBanner");
+  if (closeBtn && closeBtn.dataset.bound !== "1") {
+    closeBtn.dataset.bound = "1";
+    closeBtn.addEventListener("click", () => {
+      try { sessionStorage.setItem("dth_inapp_banner_dismissed", "1"); } catch (_) {}
+      banner.classList.add("hidden");
+      banner.classList.remove("show-banner");
+      banner.style.setProperty("display", "none", "important");
+    });
+  }
+  if (isInApp && !dismissed) {
     banner.classList.remove("hidden");
     banner.classList.add("show-banner");
     banner.style.setProperty("display", "block", "important");
@@ -9180,9 +9192,9 @@ function checkInAppBrowser() {
     if (spanMsg) {
       const isAndroid = /Android/i.test(ua);
       if (isAndroid) {
-        spanMsg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> <strong>Bạn đang mở trong Zalo/TikTok:</strong> Vui lòng bấm dấu <strong>( ... )</strong> góc trên và chọn <strong>"Mở bằng Trình duyệt / Chrome"</strong> để trải nghiệm mượt mà!';
+        spanMsg.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>Đang mở trong Zalo/TikTok:</strong> Bấm <strong>(...)</strong> chọn <strong>"Mở bằng Chrome"</strong> để trải nghiệm mượt mà!';
       } else {
-        spanMsg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> <strong>Bạn đang mở trong Zalo/TikTok:</strong> Vui lòng bấm dấu <strong>( ... )</strong> góc trên và chọn <strong>"Mở bằng Safari"</strong> để cài đặt Locket Gold một chạm!';
+        spanMsg.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>Đang mở trong Zalo/TikTok:</strong> Bấm <strong>(...)</strong> chọn <strong>"Mở bằng Safari"</strong> để cài Locket 1 chạm!';
       }
     }
   } else {
@@ -9193,8 +9205,11 @@ function checkInAppBrowser() {
 }
 
 function copyCurrentUrl() {
-  navigator.clipboard.writeText(window.location.href)
-    .then(() => showToast("Đã sao chép link! Hãy dán vào Safari để mở nhé.", "success"))
+  const copyFn = typeof window.dthSafeCopy === "function"
+    ? window.dthSafeCopy
+    : (t) => navigator.clipboard.writeText(t);
+  Promise.resolve(copyFn(window.location.href))
+    .then(() => showToast("Đã sao chép link! Hãy dán vào trình duyệt để mở nhé.", "success"))
     .catch(() => showToast(window.location.href, "info"));
 }
 
@@ -18369,6 +18384,16 @@ function openDthSideDrawer() {
   if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "true");
   if (document.body) document.body.classList.add("dth-drawer-open");
 
+  // Swipe left on drawer to close
+  let drawerTouchX = 0;
+  drawer.addEventListener("touchstart", (e) => {
+    if (e.touches && e.touches.length) drawerTouchX = e.touches[0].clientX;
+  }, { passive: true });
+  drawer.addEventListener("touchend", (e) => {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    if (e.changedTouches[0].clientX - drawerTouchX < -60) closeDthSideDrawer(false);
+  }, { passive: true });
+
   try { renderDrawerVipRank(gHomeVipLastCheck); } catch (_) {}
   try {
     if (window.DTHCurrency && typeof window.DTHCurrency.syncSwitchUI === "function") {
@@ -18465,6 +18490,16 @@ function initDthSideDrawer() {
       closeDthSideDrawer(false);
     }
   });
+
+  // Swipe left on drawer to close
+  let drawerTouchX = 0;
+  drawer.addEventListener("touchstart", (e) => {
+    if (e.touches && e.touches.length) drawerTouchX = e.touches[0].clientX;
+  }, { passive: true });
+  drawer.addEventListener("touchend", (e) => {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    if (e.changedTouches[0].clientX - drawerTouchX < -60) closeDthSideDrawer(false);
+  }, { passive: true });
 
   try { renderDrawerVipRank(gHomeVipLastCheck); } catch (_) {}
 }

@@ -888,7 +888,7 @@ def test_mother_order_progress_sync_paused_and_no_financial_leak(monkeypatch):
         assert track_resp.status_code == 200
         track_html = track_resp.get_data(as_text=True)
         assert "DTH_ProPlayer" in track_html
-        assert "13,250" in track_html
+        assert "13.250" in track_html
         assert "45 like/phút" in track_html
         assert "UID đang online, vui lòng thoát game để hệ thống chạy tiếp" in track_html
         assert "Đang chờ bài viết mới để thả tim" in track_html

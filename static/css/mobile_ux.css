@@ -41,9 +41,127 @@ body:not(.admin-page):not(.admin-login-page) .guide-jump-btn,
 body:not(.admin-page):not(.admin-login-page) .guide-topic-pill,
 body:not(.admin-page):not(.admin-login-page) .modal-close-btn,
 body:not(.admin-page):not(.admin-login-page) .receipt-modal-close,
-body:not(.admin-page):not(.admin-login-page) .gift-video-close {
+body:not(.admin-page):not(.admin-login-page) .gift-video-close,
+body:not(.admin-page):not(.admin-login-page) .dth-inline-action-btn,
+body:not(.admin-page):not(.admin-login-page) .lb-refresh-btn,
+body:not(.admin-page):not(.admin-login-page) .in-app-close-btn,
+body:not(.admin-page):not(.admin-login-page) .service-tab-btn,
+body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   min-height: var(--mob-tap);
   min-width: var(--mob-tap);
+}
+
+/* Stage 1: In-App WebView Banner & Side Drawer (>= 48px touch targets) */
+.in-app-banner .in-app-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.in-app-banner .in-app-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.in-app-banner .btn-copy-url {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.in-app-banner .in-app-close-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#dthSideDrawer .dth-drawer-item,
+#dthSideDrawer .dth-drawer-link,
+#dthSideDrawer #dthDrawerCloseBtn {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+/* Stage 2: Collapsible Secondary Options & Maintenance Compression */
+.dth-adv-collapse {
+  margin: 12px 0;
+  border: 1px solid var(--border-subtle, #e0e3e9);
+  border-radius: 16px;
+  background: var(--bg-surface-2, #f5f4f1);
+  padding: 2px 12px;
+}
+
+.dth-adv-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary, #151410);
+  cursor: pointer;
+}
+
+.dth-adv-summary::-webkit-details-marker {
+  display: none;
+}
+
+.dth-adv-collapse[open] .dth-adv-chevron {
+  transform: rotate(180deg);
+}
+
+.dth-adv-collapse .dth-gift-voucher-row {
+  padding-bottom: 10px;
+}
+
+.hotlike-layout.is-service-maintenance .hotlike-order-card > .form-group,
+.hotlike-layout.is-service-maintenance .hotlike-order-card > .dth-adv-collapse,
+.hotlike-layout.is-service-maintenance .hotlike-order-card > .hotlike-summary,
+.hotlike-layout.is-service-maintenance .hotlike-order-card > .hotlike-buy-button {
+  display: none !important;
+}
+
+.hotlike-layout.is-service-maintenance {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+#mobileStickyCheckoutBar .dth-mobile-sticky-info {
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  #mxhPlatformFilter,
+  #mxhActionFilter {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+  #mxhPlatformFilter::-webkit-scrollbar,
+  #mxhActionFilter::-webkit-scrollbar {
+    display: none;
+  }
+  #mxhPlatformFilter .platform-pill,
+  #mxhActionFilter .action-pill {
+    flex-shrink: 0;
+    min-height: 44px;
+  }
 }
 
 /* 4. Mobile-First (< 768px): Bottom Nav, Sticky Thumb Bar, Chat FAB & Bottom Sheet Modals */
@@ -58,19 +176,26 @@ body:not(.admin-page):not(.admin-login-page) .gift-video-close {
     z-index: 9500;
   }
 
-  /* Keep Chat FAB above mobile bottom nav so they never overlap */
+  /* Keep Chat FAB above mobile bottom nav & sticky checkout bar so they never overlap */
   body.has-bottom-nav #dthAssistantLauncher.dth-assistant-launcher {
     bottom: calc(var(--mob-nav-h) + 14px + var(--mob-safe-bottom)) !important;
     z-index: 9520;
   }
 
+  body.has-bottom-nav:has(#mobileStickyCheckoutBar:not([hidden])) #dthAssistantLauncher.dth-assistant-launcher {
+    bottom: calc(var(--mob-nav-h) + 74px + var(--mob-safe-bottom)) !important;
+  }
+
   /* Sticky thumb-zone checkout bar sits cleanly above mobile bottom nav */
+  #mobileStickyCheckoutBar.dth-mobile-sticky-checkout,
   .dth-sticky-checkout-bar,
   .sticky-checkout-bar {
-    position: sticky;
-    bottom: calc(var(--mob-nav-h) + 8px + var(--mob-safe-bottom));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--mob-nav-h) + var(--mob-safe-bottom));
     z-index: 9490;
-    padding-bottom: 8px;
+    padding: 10px 14px;
   }
 
   /* Bottom Sheet Modals on Mobile */

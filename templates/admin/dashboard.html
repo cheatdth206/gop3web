@@ -4,8 +4,13 @@
 {% block title %}Tổng Quan Hệ Thống{% endblock %}
 {% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}
 
+{% block head_extra %}
+<script src="https://unpkg.com/@tailwindcss/browser@4"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard_maple.css', v=asset_ver) }}">
+{% endblock %}
+
 {% block content %}
-<section class="admin-panel active" id="panel-dashboard" data-screen-label="admin-dashboard">
+<section class="admin-panel active maple-dashboard" id="panel-dashboard" data-screen-label="admin-dashboard">
   <!-- Low-Balance Watchdog Alert Banner (AutoNhanh & TangTim) -->
   <div class="low-balance-watchdog-banner" id="dashLowBalanceBanner" hidden role="alert">
     <div class="watchdog-banner-left">
@@ -22,6 +27,11 @@
     </div>
   </div>
 
+  <!-- Maple Ridge House (React + Tailwind CSS) Operational Shell -->
+  <div id="mapleDashboardReactRoot"></div>
+
+  <!-- Legacy IDs preserved off-screen so dashboard.js updates React via MutationObserver -->
+  <div class="maple-sync-mirror" aria-hidden="true">
   <!-- Quick Operations Toolbar -->
   <div class="quick-ops-strip">
     <div class="quick-ops-group">
@@ -200,6 +210,7 @@
         <small class="text-dim" id="balTangTimNote">Cảnh báo Telegram khi dưới ngưỡng</small>
       </div>
     </div>
+  </div>
   </div>
 
   <!-- 30-Day / Monthly Web Traffic Analytics Card (Linear/Vercel Style, Pure CSS Flexbox) -->
@@ -495,6 +506,11 @@
 {% endblock %}
 
 {% block page_scripts %}
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="{{ url_for('static', filename='js/admin/dashboard_maple_data.js', v=asset_ver) }}"></script>
+<script type="text/babel" src="{{ url_for('static', filename='js/admin/dashboard_maple_react.jsx', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static', filename='js/admin/dashboard.js', v=asset_ver) }}"></script>

@@ -141,8 +141,9 @@ def test_bank_sync_multipage_unsorted_sorts_desc_persists_all_and_dedups(isolate
     sess_factory = isolated_bank_env["session"]
     fixed_now = datetime(2026, 12, 15, 16, 0, 0, tzinfo=models.VN_TZ)
     monkeypatch.setattr(bank_svc, "now_gmt7", lambda: fixed_now)
+    monkeypatch.setattr(models, "now_gmt7", lambda: fixed_now)
 
-    oid_match = f"M{uuid.uuid4().hex[:7].upper()}"
+    oid_match = f"TT{uuid.uuid4().hex[:6].upper()}"
     db = sess_factory()
     try:
         db.add(
@@ -155,6 +156,7 @@ def test_bank_sync_multipage_unsorted_sorts_desc_persists_all_and_dedups(isolate
                 status="PENDING",
                 token=f"tok_{uuid.uuid4().hex[:12]}",
                 created_at=datetime(2026, 12, 15, 13, 0, 0, tzinfo=models.VN_TZ),
+                expires_at=datetime(2026, 12, 15, 23, 59, 59, tzinfo=models.VN_TZ),
             )
         )
         db.commit()
@@ -536,11 +538,21 @@ def test_bank_transactions_tab_sorts_real_timestamp_desc_paginates_past_70(isola
 def test_dashboard_ui_contains_error_banner_and_bank_log_pagination():
     html_src = (ROOT_DIR / "templates/admin/dashboard.html").read_text(encoding="utf-8")
     css_src = (ROOT_DIR / "static/css/admin.css").read_text(encoding="utf-8")
+    maple_css = (ROOT_DIR / "static/css/dashboard_maple.css").read_text(encoding="utf-8")
+    maple_data = (ROOT_DIR / "static/js/admin/dashboard_maple_data.js").read_text(encoding="utf-8")
+    maple_jsx = (ROOT_DIR / "static/js/admin/dashboard_maple_react.jsx").read_text(encoding="utf-8")
     js_src = (ROOT_DIR / "static/js/admin/dashboard.js").read_text(encoding="utf-8")
 
     assert "unmatchedScanStatusBanner" in html_src
     assert "unmatchedBankPaginationBar" in html_src
     assert "btnBankLogPrevPage" in html_src and "btnBankLogNextPage" in html_src
+    assert "mapleDashboardReactRoot" in html_src
+    assert "dashboard_maple.css" in html_src
+    assert "dashboard_maple_data.js" in html_src
+    assert "dashboard_maple_react.jsx" in html_src
+    assert "#ECE7E1" in maple_css and "maple-raised" in maple_css and "maple-recessed" in maple_css
+    assert "MapleDashboardData" in maple_data
+    assert "MapleDashboardApp" in maple_jsx and "MapleArcDial" in maple_jsx
     assert ".unmatched-scan-banner.is-error" in css_src
     assert ".unmatched-last-scan.is-error" in css_src
     assert "Quét lỗi — chưa đồng bộ" in js_src

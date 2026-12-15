@@ -1,0 +1,195 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Nunito+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;500;600&display=swap');
+
+/* Maple Ridge House — Warm Clay Neumorphic Design System (scoped to #panel-dashboard) */
+#panel-dashboard.maple-dashboard {
+  --maple-bg: #ECE7E1;
+  --maple-shadow-dark: #D6CFC6;
+  --maple-shadow-light: #FBF8F4;
+  --maple-dim-dark: #DCD5CC;
+  --maple-dim-light: #F4EFE9;
+  --maple-ink-strong: #4a4239;
+  --maple-ink-base: #5A5048;
+  --maple-ink-mid: #6b6258;
+  --maple-ink-muted: #756a60;
+  --maple-ink-inactive: #8a7f73;
+  --maple-amber: #E8A552;
+  --maple-sage: #7FB069;
+  --maple-slate: #5B7DB1;
+
+  background-color: var(--maple-bg);
+  color: var(--maple-ink-base);
+  font-family: 'Nunito Sans', -apple-system, 'Segoe UI', sans-serif;
+  border-radius: 24px;
+  padding: 28px 24px;
+}
+
+@media (min-width: 1024px) {
+  #panel-dashboard.maple-dashboard {
+    padding: 36px 40px;
+  }
+}
+
+.maple-font-display {
+  font-family: 'Poppins', 'Nunito Sans', sans-serif;
+}
+
+.maple-font-body {
+  font-family: 'Nunito Sans', -apple-system, 'Segoe UI', sans-serif;
+}
+
+.maple-font-mono {
+  font-family: 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature Neumorphic Elevation Primitives */
+.maple-raised {
+  background-color: #ECE7E1;
+  box-shadow: 8px 8px 16px #D6CFC6, -8px -8px 16px #FBF8F4;
+}
+
+.maple-raised-sm {
+  background-color: #ECE7E1;
+  box-shadow: 5px 5px 11px #D6CFC6, -5px -5px 11px #FBF8F4;
+}
+
+.maple-recessed {
+  background-color: #ECE7E1;
+  box-shadow: inset 6px 6px 12px #D6CFC6, inset -6px -6px 12px #FBF8F4;
+}
+
+.maple-recessed-sm {
+  background-color: #ECE7E1;
+  box-shadow: inset 4px 4px 8px #D6CFC6, inset -4px -4px 8px #FBF8F4;
+}
+
+.maple-dim {
+  background-color: #ECE7E1;
+  box-shadow: 4px 4px 9px #DCD5CC, -4px -4px 9px #F4EFE9;
+}
+
+.maple-glow-amber {
+  background-color: #ECE7E1;
+  box-shadow: inset 4px 4px 9px #cf9145, inset -3px -3px 8px #ffc97e;
+}
+
+.maple-glow-sage {
+  background-color: #ECE7E1;
+  box-shadow: inset 4px 4px 9px #5f8a4d, inset -3px -3px 8px #9fd187;
+}
+
+.maple-press {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, color 180ms ease;
+}
+
+.maple-press:hover {
+  transform: translateY(-1px);
+}
+
+.maple-press:active {
+  transform: scale(0.96);
+}
+
+.maple-press:focus-visible {
+  outline: 2px solid #E8A552;
+  outline-offset: 2px;
+}
+
+/* Keep legacy DOM IDs alive for dashboard.js MutationObserver without visual clutter */
+.maple-sync-mirror {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Restyle lower operational cards cleanly into Warm Clay Neumorphism */
+#panel-dashboard.maple-dashboard .admin-card {
+  background: #ECE7E1;
+  border: 1px solid rgba(214, 207, 198, 0.55);
+  border-radius: 20px;
+  box-shadow: 8px 8px 16px #D6CFC6, -8px -8px 16px #FBF8F4;
+  color: #5A5048;
+  padding: 24px;
+}
+
+#panel-dashboard.maple-dashboard .admin-card h3,
+#panel-dashboard.maple-dashboard .admin-card h4 {
+  font-family: 'Poppins', 'Nunito Sans', sans-serif;
+  color: #4a4239;
+}
+
+#panel-dashboard.maple-dashboard .admin-card .card-subtitle,
+#panel-dashboard.maple-dashboard .admin-card .text-muted {
+  color: #756a60;
+}
+
+#panel-dashboard.maple-dashboard .traffic-mini-metric,
+#panel-dashboard.maple-dashboard .traffic-subpanel,
+#panel-dashboard.maple-dashboard .breakdown-box,
+#panel-dashboard.maple-dashboard .traffic-chart-wrap {
+  background: #ECE7E1;
+  border: none;
+  border-radius: 16px;
+  box-shadow: inset 4px 4px 8px #D6CFC6, inset -4px -4px 8px #FBF8F4;
+}
+
+#panel-dashboard.maple-dashboard .breakdown-box {
+  box-shadow: 5px 5px 11px #D6CFC6, -5px -5px 11px #FBF8F4;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+#panel-dashboard.maple-dashboard .breakdown-box:hover {
+  transform: translateY(-2px);
+}
+
+#panel-dashboard.maple-dashboard .status-pill,
+#panel-dashboard.maple-dashboard .btn-admin-action,
+#panel-dashboard.maple-dashboard .btn-admin-secondary,
+#panel-dashboard.maple-dashboard .btn-live-sync {
+  background: #ECE7E1;
+  border: none;
+  border-radius: 16px;
+  color: #6b6258;
+  box-shadow: 4px 4px 9px #DCD5CC, -4px -4px 9px #F4EFE9;
+  transition: transform 180ms ease, box-shadow 180ms ease, color 180ms ease;
+}
+
+#panel-dashboard.maple-dashboard .status-pill.active,
+#panel-dashboard.maple-dashboard .btn-live-sync.is-active {
+  box-shadow: inset 4px 4px 8px #D6CFC6, inset -4px -4px 8px #FBF8F4;
+  color: #b46d18;
+  font-weight: 700;
+}
+
+#panel-dashboard.maple-dashboard .admin-input,
+#panel-dashboard.maple-dashboard .admin-select,
+#panel-dashboard.maple-dashboard .unmatched-search-input {
+  background: #ECE7E1;
+  border: 1px solid rgba(117, 106, 96, 0.18);
+  border-radius: 14px;
+  color: #4a4239;
+  box-shadow: inset 4px 4px 8px #D6CFC6, inset -4px -4px 8px #FBF8F4;
+}
+
+#panel-dashboard.maple-dashboard .admin-table thead th {
+  color: #756a60;
+  border-bottom-color: #D6CFC6;
+}
+
+#panel-dashboard.maple-dashboard .admin-table tbody td {
+  color: #4a4239;
+  border-bottom-color: rgba(214, 207, 198, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maple-press,
+  #panel-dashboard.maple-dashboard .breakdown-box,
+  .maple-dial-arc {
+    transition: none !important;
+  }
+}

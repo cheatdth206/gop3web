@@ -1,0 +1,146 @@
+(function () {
+  "use strict";
+
+  function readElText(id, fallback) {
+    const el = document.getElementById(id);
+    const val = el ? String(el.textContent || "").trim() : "";
+    return val || fallback;
+  }
+
+  function parseFirstNumber(text) {
+    const cleaned = String(text || "").replace(/[^\d.,-]/g, "").replace(/\./g, "").replace(",", ".");
+    const num = parseFloat(cleaned);
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  function clampPct(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+
+  function readAdminDashboardSnapshot() {
+    const cashRev = readElText("statCashRev", "0đ");
+    const grossRev = readElText("statGrossRev", "0đ");
+    const monthRev = readElText("statMonthRev", "0đ");
+    const voucherRev = readElText("statVoucherRev", "0đ");
+    const todayProfit = readElText("statTodayProfit", "0đ");
+    const todayCost = readElText("statTodayCost", "0đ");
+    const marginText = readElText("statTodayMarginPct", "Biên lãi: 0%");
+    const marginPct = clampPct(parseFirstNumber(marginText));
+
+    const monthVisitors = readElText("statMonthUniqueVisitors", "0");
+    const onlineNow = readElText("statOnlineNow", "0");
+    const totalOrders = readElText("statTotalOrders", "0");
+    const pendingOrders = readElText("statPendingOrders", "0");
+    const returningPctText = readElText("trMetricReturningPct", "0%");
+    const conversionPctText = readElText("trMetricConversionRate", "0%");
+
+    const balAn = readElText("balAutoNhanh", "—");
+    const balTt = readElText("balTangTim", "—");
+    const anStatus = readElText("anWalletStatusPill", "Chưa kiểm tra");
+    const ttStatus = readElText("ttWalletStatusPill", "Chưa kiểm tra");
+
+    const unmatchedCount = readElText("unmatchedCountBadge", "0 chờ gán");
+    const lastScanText = readElText("unmatchedLastScanText", "Quét lần cuối: —");
+    const scanBanner = document.getElementById("unmatchedScanStatusBanner");
+    const hasBankErr = Boolean(
+      scanBanner && !scanBanner.hidden && scanBanner.classList.contains("is-error")
+    );
+    const lowBalBanner = document.getElementById("dashLowBalanceBanner");
+    const hasLowBalAlert = Boolean(lowBalBanner && !lowBalBanner.hidden);
+
+    const activePeriodBtn = document.querySelector("#dashProfitPeriodTabs .status-pill.active");
+    const activePeriod = activePeriodBtn
+      ? String(activePeriodBtn.getAttribute("data-profit-period") || "today")
+      : "today";
+
+    const onlineNum = parseFirstNumber(onlineNow);
+    const returningPct = clampPct(parseFirstNumber(returningPctText));
+    const conversionPct = clampPct(parseFirstNumber(conversionPctText));
+    const onlineGaugePct = clampPct(onlineNum > 0 ? Math.min(100, Math.max(12, onlineNum * 4)) : 0);
+
+    return {
+      activePeriod,
+      cashRev,
+      grossRev,
+      monthRev,
+      voucherRev,
+      todayProfit,
+      todayCost,
+      marginPct,
+      monthVisitors,
+      onlineNow,
+      totalOrders,
+      pendingOrders,
+      balAn,
+      balTt,
+      anStatus,
+      ttStatus,
+      unmatchedCount,
+      lastScanText,
+      hasBankErr,
+      hasLowBalAlert,
+      dials: [
+        {
+          id: "online",
+          label: "Đang Online",
+          read: onlineNow,
+          unit: "khách",
+          pct: onlineGaugePct,
+          color: "#E8A552",
+        },
+        {
+          id: "margin",
+          label: "Biên Lãi",
+          read: `${marginPct}`,
+          unit: "%",
+          pct: marginPct,
+          color: "#5B7DB1",
+        },
+        {
+          id: "returning",
+          label: "Quay Lại",
+          read: `${returningPct}`,
+          unit: "%",
+          pct: returningPct,
+          color: "#7FB069",
+        },
+        {
+          id: "conversion",
+          label: "Chốt Đơn",
+          read: `${conversionPct}`,
+          unit: "%",
+          pct: conversionPct,
+          color: "#7FB069",
+        },
+      ],
+    };
+  }
+
+  function triggerElementClick(id) {
+    const el = document.getElementById(id);
+    if (el) el.click();
+  }
+
+  function switchProfitPeriod(period) {
+    const btn = document.querySelector(`#dashProfitPeriodTabs [data-profit-period="${period}"]`);
+    if (btn) btn.click();
+  }
+
+  window.MapleDashboardData = {
+    readSnapshot: readAdminDashboardSnapshot,
+    triggerElementClick,
+    switchProfitPeriod,
+    modes: [
+      { id: "today", label: "Hôm Nay", icon: "fa-sun" },
+      { id: "month", label: "Tháng Này", icon: "fa-calendar-days" },
+      { id: "all_time", label: "Toàn Thời Gian", icon: "fa-infinity" },
+    ],
+    quickActions: [
+      { id: "scan", label: "Quét Bank", icon: "fa-building-columns", color: "#E8A552", targetId: "btnDashQuickScanBank" },
+      { id: "sync", label: "Đồng Bộ MXH", icon: "fa-arrows-rotate", color: "#5B7DB1", targetId: "btnDashSyncAllMxh" },
+      { id: "reload", label: "Làm Mới", icon: "fa-rotate", color: "#7FB069", targetId: "btnDashReloadAll" },
+    ],
+  };
+})();

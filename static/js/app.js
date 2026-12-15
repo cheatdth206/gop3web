@@ -2294,43 +2294,88 @@ function initHotLikeUi() {
       cardEl.classList.toggle("is-maintenance-card", isOptMaint);
     });
 
+    const hasAnyAvailable = serviceOptions.some(
+      (opt) => !opt.disabled && opt.dataset.maintenance !== "true" && opt.dataset.statusError !== "true"
+    );
     const maintenanceOption = serviceOptions.find(
       (option) => option.dataset.maintenance === "true"
     );
     const statusErrorOption = serviceOptions.find(
       (option) => option.dataset.statusError === "true"
     );
-    const isSelectedMaint = Boolean(
-      service &&
-        (service.dataset.maintenance === "true" || service.dataset.statusError === "true")
-    );
+    const isFullMaint = !hasAnyAvailable && Boolean(maintenanceOption);
+    const isFullUnknown = !hasAnyAvailable && !isFullMaint && Boolean(statusErrorOption);
+    const hotlikeLayout = document.querySelector("#panel-hotlike .hotlike-layout");
+    const hotlikeOrderCard = document.querySelector("#panel-hotlike .hotlike-order-card");
+    const hotlikeStickyTop = document.querySelector("#panel-hotlike .dth-summary-tier-top");
+    if (hotlikeLayout) {
+      hotlikeLayout.classList.toggle("is-service-maintenance", isFullMaint);
+      hotlikeLayout.classList.toggle("is-status-unknown", isFullUnknown);
+    }
+    [hotlikeOrderCard, hotlikeStickyTop].forEach((el) => {
+      if (!el) return;
+      const hideBlock = isFullMaint || isFullUnknown;
+      el.hidden = hideBlock;
+      if (hideBlock) {
+        el.setAttribute("inert", "");
+        el.setAttribute("aria-hidden", "true");
+      } else {
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      }
+    });
     if (maintenanceNotice) {
-      maintenanceNotice.hidden = !maintenanceOption && !statusErrorOption;
-      maintenanceNotice.textContent = maintenanceOption
-        ? maintenanceOption.dataset.maintenanceReason ||
-          "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
-        : statusErrorOption
-          ? "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
-          : "";
+      const showPartialNotice = hasAnyAvailable && Boolean(maintenanceOption || statusErrorOption);
+      maintenanceNotice.hidden = !showPartialNotice;
+      maintenanceNotice.textContent = showPartialNotice
+        ? (maintenanceOption
+            ? (maintenanceOption.dataset.maintenanceReason || "Một loại hot đang tạm bảo trì.")
+            : "Một loại hot hiện chưa thể kiểm tra trạng thái.")
+        : "";
     }
     if (maintCard) {
-      const showMaintCard = isSelectedMaint || (!service && Boolean(maintenanceOption || statusErrorOption));
-      maintCard.hidden = !showMaintCard;
-      maintCard.classList.toggle("is-maintenance-card", showMaintCard);
+      const showStateCard = isFullMaint || isFullUnknown;
+      maintCard.hidden = !showStateCard;
+      maintCard.classList.toggle("is-maintenance-card", isFullMaint);
+      maintCard.classList.toggle("is-neutral", isFullUnknown);
+      const titleEl = maintCard.querySelector(".hotlike-state-title");
+      if (titleEl) {
+        titleEl.textContent = isFullMaint ? "Tăng Hot đang bảo trì" : "Đang kiểm tra trạng thái dịch vụ";
+      }
       const maintMsgEl = maintCard.querySelector(".dth-maint-card-msg");
       if (maintMsgEl) {
-        maintMsgEl.textContent =
-          (service && service.dataset.maintenanceReason) ||
-          (maintenanceOption && maintenanceOption.dataset.maintenanceReason) ||
-          "Hệ thống Tăng Hot đang bảo trì tạm thời. Nhấn nút bên dưới để nhận thông báo Telegram khi mở lại.";
+        maintMsgEl.textContent = isFullMaint
+          ? ((maintenanceOption && maintenanceOption.dataset.maintenanceReason) ||
+             "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.")
+          : "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau.";
       }
+      const notifyBtn = maintCard.querySelector("[data-maint-service]");
+      if (notifyBtn) notifyBtn.hidden = !isFullMaint;
+    }
+
+    const uidVal = uidInput ? uidInput.value.trim() : "";
+    const isGiftChecked = Boolean(document.getElementById("hotlikeIsGift")?.checked);
+    const zaloDigits = zaloInput ? zaloInput.value.replace(/\D/g, "") : "";
+    const consentCb = document.getElementById("privacyConsentCb_hotlike");
+    const consentOk = !consentCb || consentCb.checked;
+    const missingItems = [];
+    if (!isGiftChecked && uidVal.length < 4) missingItems.push("UID Liên Quân");
+    if (zaloDigits.length < 9) missingItems.push("SĐT Zalo");
+    if (!consentOk) missingItems.push("đồng ý điều khoản");
+    const missingHint = document.getElementById("hotLikeMissingHint");
+    if (missingHint) {
+      const showMissing = hasAnyAvailable && service && missingItems.length > 0;
+      missingHint.hidden = !showMissing;
+      missingHint.textContent = showMissing ? `Còn thiếu: ${missingItems.join(", ")}.` : "";
     }
     if (buyButton) {
       buyButton.disabled =
         !service ||
         service.disabled ||
         service.dataset.maintenance === "true" ||
-        service.dataset.statusError === "true";
+        service.dataset.statusError === "true" ||
+        !isValid ||
+        missingItems.length > 0;
       buyButton.dataset.maintenance = (service && service.dataset.maintenance === "true") ? "true" : "false";
     }
 
@@ -2369,16 +2414,25 @@ function initHotLikeUi() {
 
     if (qtyPresetsWrap) {
       qtyPresetsWrap.hidden = isFixedQty;
-      const chips = qtyPresetsWrap.querySelectorAll(".dth-qty-chip[data-qty]");
-      chips.forEach((chip) => {
-        const chipQty = Number(chip.dataset.qty || 0);
-        const inRange = !isFixedQty && chipQty >= minimum && (maximum <= 0 || chipQty <= maximum);
-        chip.hidden = !inRange;
-        const isActive = inRange && chipQty === quantity;
-        chip.classList.toggle("active", isActive);
-        chip.classList.toggle("is-active", isActive);
-        chip.setAttribute("aria-pressed", isActive ? "true" : "false");
-      });
+      if (!isFixedQty) {
+        const effMin = minimum > 0 ? minimum : 2000;
+        const candidates = [effMin, 5000, 10000, 20000, 50000];
+        const validPresets = [];
+        candidates.forEach((q) => {
+          if (q >= effMin && (maximum <= 0 || q <= maximum) && !validPresets.includes(q)) {
+            validPresets.push(q);
+          }
+        });
+        qtyPresetsWrap.innerHTML = validPresets
+          .map((q) => {
+            const isActive = q === quantity;
+            return (
+              `<button type="button" class="dth-qty-chip${isActive ? " active is-active" : ""}" ` +
+              `data-qty="${q}" aria-pressed="${isActive ? "true" : "false"}">${q.toLocaleString("vi-VN")}</button>`
+            );
+          })
+          .join("");
+      }
     }
 
     if (service) {
@@ -2493,6 +2547,24 @@ function initHotLikeUi() {
   }
 
   quantityInput.addEventListener("input", updateHotLikeSummary);
+  if (uidInput && !uidInput.dataset.hlBound) {
+    uidInput.dataset.hlBound = "1";
+    uidInput.addEventListener("input", updateHotLikeSummary);
+  }
+  if (zaloInput && !zaloInput.dataset.hlBound) {
+    zaloInput.dataset.hlBound = "1";
+    zaloInput.addEventListener("input", updateHotLikeSummary);
+  }
+  const hlConsentCb = document.getElementById("privacyConsentCb_hotlike");
+  if (hlConsentCb && !hlConsentCb.dataset.hlBound) {
+    hlConsentCb.dataset.hlBound = "1";
+    hlConsentCb.addEventListener("change", updateHotLikeSummary);
+  }
+  const hlGiftCb = document.getElementById("hotlikeIsGift");
+  if (hlGiftCb && !hlGiftCb.dataset.hlBound) {
+    hlGiftCb.dataset.hlBound = "1";
+    hlGiftCb.addEventListener("change", updateHotLikeSummary);
+  }
   serviceOptions.forEach((option) => {
     option.addEventListener("change", () => {
       const minimum = Number(option.dataset.minimum);
@@ -13883,16 +13955,33 @@ function showHotlikeMaintenanceNotice(message) {
       ? message
       : "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
   if (notice) {
-    notice.textContent = cleanMsg;
-    notice.hidden = false;
+    notice.textContent = "";
+    notice.hidden = true;
   }
+  const hotlikeLayout = document.querySelector("#panel-hotlike .hotlike-layout");
+  const hotlikeOrderCard = document.querySelector("#panel-hotlike .hotlike-order-card");
+  const hotlikeStickyTop = document.querySelector("#panel-hotlike .dth-summary-tier-top");
+  if (hotlikeLayout) {
+    hotlikeLayout.classList.add("is-service-maintenance");
+    hotlikeLayout.classList.remove("is-status-unknown");
+  }
+  [hotlikeOrderCard, hotlikeStickyTop].forEach((el) => {
+    if (!el) return;
+    el.hidden = true;
+    el.setAttribute("inert", "");
+    el.setAttribute("aria-hidden", "true");
+  });
   if (maintCard) {
     maintCard.hidden = false;
     maintCard.classList.add("is-maintenance-card");
+    maintCard.classList.remove("is-neutral");
+    const titleEl = maintCard.querySelector(".hotlike-state-title");
+    if (titleEl) titleEl.textContent = "Tăng Hot đang bảo trì";
     const msgEl = maintCard.querySelector(".dth-maint-card-msg");
     if (msgEl) msgEl.textContent = cleanMsg;
     const notifyBtn = maintCard.querySelector("[data-maint-service]");
     if (notifyBtn) {
+      notifyBtn.hidden = false;
       notifyBtn.dataset.maintService = "hotlike";
       notifyBtn.dataset.serviceName = "Tăng Hot Liên Quân";
     }

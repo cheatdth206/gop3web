@@ -127,17 +127,7 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   padding-bottom: 10px;
 }
 
-.hotlike-layout.is-service-maintenance .hotlike-order-card > .form-group,
-.hotlike-layout.is-service-maintenance .hotlike-order-card > .dth-adv-collapse,
-.hotlike-layout.is-service-maintenance .hotlike-order-card > .hotlike-summary,
-.hotlike-layout.is-service-maintenance .hotlike-order-card > .hotlike-buy-button {
-  display: none !important;
-}
-
-.hotlike-layout.is-service-maintenance {
-  display: flex;
-  flex-direction: column-reverse;
-}
+/* Hotlike maintenance layout handled by hotlike_ux.css */
 
 #mobileStickyCheckoutBar .dth-mobile-sticky-info {
   cursor: pointer;

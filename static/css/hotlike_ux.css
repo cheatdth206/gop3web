@@ -1,0 +1,240 @@
+/* ==========================================================================
+   DTHub — #panel-hotlike (Tăng Hot Liên Quân) Scoped Layout & UX
+   Scoped strictly to #panel-hotlike so other tabs are unaffected.
+   ========================================================================== */
+
+#panel-hotlike {
+  --hl-max-w: 1120px;
+}
+
+#panel-hotlike .hero-hotlike {
+  max-width: var(--hl-max-w);
+  margin: 0 auto 20px;
+}
+
+#panel-hotlike .hotlike-layout {
+  width: 100%;
+  max-width: var(--hl-max-w);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  #panel-hotlike .hotlike-layout:not(.is-service-maintenance):not(.is-status-unknown) {
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+    gap: 24px;
+  }
+}
+
+/* Single maintenance / unknown-status state */
+#panel-hotlike .hotlike-layout.is-service-maintenance,
+#panel-hotlike .hotlike-layout.is-status-unknown {
+  grid-template-columns: minmax(0, 760px);
+  justify-content: center;
+  gap: 16px;
+}
+
+#panel-hotlike .hotlike-state-card {
+  width: 100%;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-tint-gold);
+  box-shadow: var(--shadow-bento);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#panel-hotlike .hotlike-state-card[hidden] {
+  display: none !important;
+}
+
+#panel-hotlike .hotlike-state-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#panel-hotlike .hotlike-state-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--bg-tint-warning);
+  color: var(--text-tint-warning);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 1.05rem;
+}
+
+#panel-hotlike .hotlike-state-card.is-neutral .hotlike-state-icon {
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+}
+
+#panel-hotlike .hotlike-state-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+#panel-hotlike .hotlike-state-msg {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+#panel-hotlike .hotlike-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#panel-hotlike .hotlike-state-actions .dth-maint-alert-btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 12px;
+}
+
+#panel-hotlike .hotlike-alt-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+#panel-hotlike .hotlike-alt-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+#panel-hotlike .hotlike-alt-pill:hover {
+  border-color: var(--border-strong);
+}
+
+/* Hide form & summary cleanly when in full maintenance */
+#panel-hotlike .hotlike-layout.is-service-maintenance .hotlike-order-card,
+#panel-hotlike .hotlike-layout.is-service-maintenance .dth-summary-tier-top,
+#panel-hotlike .hotlike-layout.is-status-unknown .hotlike-order-card,
+#panel-hotlike .hotlike-layout.is-status-unknown .dth-summary-tier-top {
+  display: none !important;
+}
+
+#panel-hotlike .hotlike-layout.is-service-maintenance .hotlike-info-column,
+#panel-hotlike .hotlike-layout.is-status-unknown .hotlike-info-column {
+  position: static;
+  width: 100%;
+  margin: 0;
+}
+
+/* Service option cards */
+#panel-hotlike .hotlike-service-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+#panel-hotlike .hotlike-service-option {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+#panel-hotlike .hotlike-service-option.is-disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+#panel-hotlike .hotlike-service-price-tag {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-tint-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* UID & Action buttons >= 44px */
+#panel-hotlike .dth-inline-action-btn,
+#panel-hotlike #btnCheckHotUid {
+  min-height: 44px;
+}
+
+#panel-hotlike .dth-qty-chip {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 6px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+#panel-hotlike .dth-order-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+#panel-hotlike #btnBuyHotlike,
+#panel-hotlike #btnAddHotlikeToCart {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#panel-hotlike #btnBuyHotlike {
+  flex: 1 1 220px;
+  background: var(--primary-bg);
+  color: var(--on-primary);
+  border: 1px solid var(--primary-bg);
+}
+
+#panel-hotlike #btnBuyHotlike:disabled {
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+#panel-hotlike .hotlike-missing-hint {
+  margin: 8px 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-tint-warning);
+}
+
+#panel-hotlike .hotlike-missing-hint[hidden] {
+  display: none !important;
+}
+
+#panel-hotlike input[type="text"],
+#panel-hotlike input[type="number"],
+#panel-hotlike input[type="tel"],
+#panel-hotlike select {
+  font-size: max(16px, 1rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #panel-hotlike * {
+    transition-duration: 0.01ms !important;
+  }
+}

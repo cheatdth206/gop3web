@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Đăng nhập quản trị - DTHub Admin</title>
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#CFE8D6">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (function () {
@@ -15,7 +15,7 @@
         root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
+        if (m) m.setAttribute('content', t === 'dark' ? '#111613' : '#CFE8D6');
       } catch (e) {}
     })();
   </script>
@@ -23,19 +23,21 @@
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_tokens.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
   <style>
     html, html[data-theme="light"] {
       color-scheme: light;
-      background-color: #FFFFFF;
-      color: #151410;
+      background-color: #CFE8D6;
+      color: #121210;
     }
     html[data-theme="dark"], html.dark, .dark, body.dark-mode {
       color-scheme: dark;
-      background-color: #141310;
-      color: #F5F4F1;
+      background-color: #111613;
+      color: #F2F7F3;
     }
     body {
       background-color: inherit;
@@ -53,7 +55,7 @@
       font-size: 0.84rem;
       font-weight: 600;
       background: var(--admin-active-bg);
-      border: 1px solid var(--admin-active-border);
+      border: 2px solid var(--admin-active-border);
       color: var(--admin-active-text);
     }
     .tg-autologin-banner[hidden] { display: none !important; }
@@ -64,22 +66,22 @@
       padding: 0;
     }
     .dthub-brand-mark svg { display: block; width: 100%; height: 100%; }
-    .dthub-brand-mark .dthub-svg-bg { fill: #151410; }
+    .dthub-brand-mark .dthub-svg-bg { fill: #2E8C42; }
     .dthub-brand-mark .dthub-svg-mark { fill: #FFFFFF; }
-    .dthub-brand-mark .dthub-svg-dot { fill: #FAC10A; }
+    .dthub-brand-mark .dthub-svg-dot { fill: #E8A030; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-bg,
     html.dark .dthub-brand-mark .dthub-svg-bg,
     .dark .dthub-brand-mark .dthub-svg-bg,
-    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: #FAC10A; }
+    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: #2E8C42; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-mark,
     html.dark .dthub-brand-mark .dthub-svg-mark,
     .dark .dthub-brand-mark .dthub-svg-mark,
-    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: #151410; }
+    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: #FFFFFF; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-dot,
     html.dark .dthub-brand-mark .dthub-svg-dot,
     .dark .dthub-brand-mark .dthub-svg-dot,
-    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: #151410; }
-    .dthub-brand-dot { color: var(--admin-gold); }
+    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: #E8A030; }
+    .dthub-brand-dot { color: var(--admin-emerald); }
     .login-topbar a.btn-topbar-action {
       width: auto;
       min-width: 0;
@@ -155,7 +157,7 @@
     (function () {
       function syncAdminThemeColor(theme) {
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', theme === 'dark' ? '#141310' : '#FFFFFF');
+        if (m) m.setAttribute('content', theme === 'dark' ? '#111613' : '#CFE8D6');
       }
       syncAdminThemeColor(document.documentElement.getAttribute('data-theme'));
       window.addEventListener('dth:themechange', function (e) {

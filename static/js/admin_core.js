@@ -71,14 +71,23 @@
     map.forEach(([id, val]) => {
       if (val === undefined || val === null) return;
       const el = document.getElementById(id);
-      if (el) el.textContent = String(val);
+      if (el) {
+        const num = Math.max(0, Math.round(Number(val) || 0));
+        el.textContent = String(num);
+        if (typeof el.setAttribute === "function") el.setAttribute("data-count", String(num));
+        if (el.classList && typeof el.classList.toggle === "function") el.classList.toggle("is-zero", num <= 0);
+      }
     });
     if (cached.inbox_open !== undefined && cached.inbox_open !== null) {
       const inboxNum = Math.max(0, Math.round(Number(cached.inbox_open) || 0));
       const inboxEl = document.getElementById("badgeCountInbox");
       if (inboxEl) {
         inboxEl.textContent = String(inboxNum);
-        inboxEl.classList.toggle("has-unread", inboxNum > 0);
+        if (typeof inboxEl.setAttribute === "function") inboxEl.setAttribute("data-count", String(inboxNum));
+        if (inboxEl.classList && typeof inboxEl.classList.toggle === "function") {
+          inboxEl.classList.toggle("is-zero", inboxNum <= 0);
+          inboxEl.classList.toggle("has-unread", inboxNum > 0);
+        }
       }
     }
     if (cached.pending !== undefined && cached.pending !== null) {
@@ -1487,7 +1496,11 @@
     const el = document.getElementById("badgeCountInbox");
     if (el) {
       el.textContent = String(num);
-      el.classList.toggle("has-unread", num > 0);
+      if (typeof el.setAttribute === "function") el.setAttribute("data-count", String(num));
+      if (el.classList && typeof el.classList.toggle === "function") {
+        el.classList.toggle("is-zero", num <= 0);
+        el.classList.toggle("has-unread", num > 0);
+      }
       el.setAttribute(
         "aria-label",
         num > 0 ? `${num} phiếu hỗ trợ đang mở` : "Không có phiếu hỗ trợ đang mở"
@@ -1566,7 +1579,12 @@
         const stCounts = (data && data.status_counts) || {};
         const setB = (id, val) => {
           const el = document.getElementById(id);
-          if (el && val !== undefined && val !== null) el.textContent = String(val);
+          if (el && val !== undefined && val !== null) {
+            const num = Math.max(0, Math.round(Number(val) || 0));
+            el.textContent = String(num);
+            if (typeof el.setAttribute === "function") el.setAttribute("data-count", String(num));
+            if (el.classList && typeof el.classList.toggle === "function") el.classList.toggle("is-zero", num <= 0);
+          }
         };
         setB("badgeCountCs", c.chungsuc ?? 0);
         setB("badgeCountHl", c.hotlike ?? 0);

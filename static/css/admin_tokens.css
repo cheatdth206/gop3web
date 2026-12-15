@@ -1,0 +1,340 @@
+/* ==========================================================================
+   DTHub Admin — Neo-Brutalist Ledger Design Tokens (Light & Dark)
+   ========================================================================== */
+
+:root,
+html[data-theme="light"],
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Typography */
+  --font-display: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Core Canvas & Surfaces (Light: Mint Ledger) */
+  --bg: #CFE8D6;
+  --panel: #E3F2E7;
+  --line: #121210;
+  --border: #121210;
+  --fg: #121210;
+  --muted: #3B423D;
+  --primary: #121210;
+  --brand: #E8A030;
+  --danger: #C03A3A;
+  --success: #2E8C42;
+  --radius: 0px;
+
+  --admin-bg: #CFE8D6;
+  --admin-surface: #FFFFFF;
+  --admin-surface-elevated: #F4FAF6;
+  --admin-surface-soft: #E3F2E7;
+  --admin-card: #FFFFFF;
+  --admin-elevated: #F4FAF6;
+  --admin-border: #121210;
+  --admin-card-border: #121210;
+  --admin-border-strong: #121210;
+  --admin-border-subtle: rgba(18, 18, 16, 0.22);
+  --admin-grid-line: rgba(18, 18, 16, 0.06);
+  --admin-inner-highlight: 0 0 0 0 transparent;
+
+  --admin-topbar-bg: #CFE8D6;
+  --admin-table-head-bg: #E3F2E7;
+  --admin-table-head-text: #121210;
+  --admin-backdrop-bg: rgba(18, 18, 16, 0.55);
+
+  /* Sidebar */
+  --admin-sidebar: #CFE8D6;
+  --admin-sidebar-border: #121210;
+  --admin-sidebar-brand-text: #121210;
+  --admin-sidebar-text: #121210;
+  --admin-sidebar-muted: #3B423D;
+  --admin-sidebar-heading: #3B423D;
+  --admin-sidebar-hover: #F4FAF6;
+  --admin-sidebar-hover-text: #121210;
+  --admin-sidebar-active-bg: #E8A030;
+  --admin-sidebar-active-border: #121210;
+  --admin-sidebar-active-text: #121210;
+  --admin-sidebar-active-bar: #121210;
+  --admin-sidebar-badge-bg: #121210;
+  --admin-sidebar-badge-border: #121210;
+  --admin-sidebar-badge-text: #FFFFFF;
+  --admin-sidebar-badge-active-bg: #121210;
+  --admin-sidebar-badge-active-border: #121210;
+  --admin-sidebar-badge-active-text: #FFFFFF;
+  --admin-sidebar-danger: #C03A3A;
+  --admin-sidebar-danger-hover-bg: #FCE8E8;
+  --admin-sidebar-danger-hover-text: #A52828;
+
+  /* Text */
+  --admin-text: #121210;
+  --admin-text-secondary: #2A302C;
+  --admin-muted: #3B423D;
+  --admin-dim: #525C55;
+
+  /* Interactive & Brand */
+  --admin-primary: #121210;
+  --admin-primary-hover: #2A2A26;
+  --admin-primary-btn-bg: #121210;
+  --admin-primary-btn-hover: #2A2A26;
+  --admin-primary-gradient: #121210;
+  --admin-primary-shadow: 3px 3px 0 #121210;
+  --admin-primary-shadow-hover: 5px 5px 0 #121210;
+  --admin-on-primary: #FFFFFF;
+  --admin-focus-ring: 0 0 0 3px rgba(232, 160, 48, 0.55);
+
+  --admin-brand-bg: #2E8C42;
+  --admin-brand-border: #121210;
+  --admin-brand-fg: #FFFFFF;
+  --admin-brand-shadow: 3px 3px 0 #121210;
+
+  --admin-hover-bg: #F4FAF6;
+  --admin-active-bg: #E8A030;
+  --admin-active-border: #121210;
+  --admin-active-text: #121210;
+
+  --admin-input-bg: #FFFFFF;
+  --admin-input-border: #121210;
+  --admin-row-border: rgba(18, 18, 16, 0.16);
+  --admin-row-hover: #F4FAF6;
+  --admin-row-selected-bg: rgba(232, 160, 48, 0.18);
+
+  --admin-toggle-track: #B7D5BF;
+  --admin-toggle-knob: #121210;
+  --admin-skeleton-base: #B7D5BF;
+  --admin-skeleton-shine: #E3F2E7;
+
+  /* Brutalist Offset Shadows */
+  --brut-border-w: 2px;
+  --brut-border-lg: 3px;
+  --brut-shadow-sm: 3px 3px 0 #121210;
+  --brut-shadow: 4px 4px 0 #121210;
+  --brut-shadow-lg: 6px 6px 0 #121210;
+  --brut-shadow-hover: 6px 6px 0 #121210;
+
+  --admin-card-shadow: 4px 4px 0 #121210;
+  --admin-card-shadow-hover: 6px 6px 0 #121210;
+  --admin-shadow-sm: 3px 3px 0 #121210;
+  --admin-modal-shadow: 8px 8px 0 #121210;
+  --admin-drawer-shadow: 6px 0 0 #121210;
+  --admin-toast-shadow: 4px 4px 0 #121210;
+
+  /* Semantic Status */
+  --admin-gold: #8A5600;
+  --admin-emerald: #2E8C42;
+  --admin-cyan: #0F6A8B;
+  --admin-blue: #1D4ED8;
+  --admin-pink: #B81D5B;
+  --admin-purple: #6B38B8;
+  --admin-danger: #C03A3A;
+  --admin-danger-hover: #A52828;
+  --admin-warning: #8A5600;
+
+  --status-completed: #1E6B30;
+  --status-completed-bg: #DCF2E2;
+  --status-completed-border: #121210;
+
+  --status-processing: #0F5E7A;
+  --status-processing-bg: #DCEFF6;
+  --status-processing-border: #121210;
+
+  --status-pending: #121210;
+  --status-pending-bg: #F4D89A;
+  --status-pending-border: #121210;
+
+  --status-failed: #FFFFFF;
+  --status-failed-bg: #C03A3A;
+  --status-failed-border: #121210;
+
+  --status-cyan: #0F5E7A;
+  --status-cyan-bg: #DCEFF6;
+  --status-cyan-border: #121210;
+
+  --status-purple: #542B96;
+  --status-purple-bg: #EDE4FA;
+  --status-purple-border: #121210;
+
+  --status-refunded: #9E184D;
+  --status-refunded-bg: #FCE4EE;
+  --status-refunded-border: #121210;
+
+  --status-neutral: #3B423D;
+  --status-neutral-bg: #E3F2E7;
+  --status-neutral-border: #121210;
+
+  --status-paid: #0F5E7A;
+  --status-cancelled: #3B423D;
+
+  /* Scrollbar */
+  --scrollbar-track: #B7D5BF;
+  --scrollbar-thumb: #121210;
+  --scrollbar-thumb-hover: #2E8C42;
+
+  /* Geometry */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 72px;
+  --topbar-height: 68px;
+  --radius-badge: 0px;
+  --radius-control: 0px;
+  --radius-card: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
+html[data-theme="dark"],
+[data-theme="dark"],
+html.dark,
+.dark,
+body.dark-mode {
+  color-scheme: dark;
+
+  --bg: #111613;
+  --panel: #171E1A;
+  --line: #3B4D42;
+  --border: #3B4D42;
+  --fg: #F2F7F3;
+  --muted: #9DB0A3;
+  --primary: #CFE8D6;
+  --brand: #E8A030;
+  --danger: #F87171;
+  --success: #4ADE80;
+
+  --admin-bg: #111613;
+  --admin-surface: #1B231E;
+  --admin-surface-elevated: #222C26;
+  --admin-surface-soft: #171E1A;
+  --admin-card: #1B231E;
+  --admin-elevated: #222C26;
+  --admin-border: #3B4D42;
+  --admin-card-border: #3B4D42;
+  --admin-border-strong: #5C7766;
+  --admin-border-subtle: rgba(207, 232, 214, 0.16);
+  --admin-grid-line: rgba(207, 232, 214, 0.05);
+  --admin-inner-highlight: 0 0 0 0 transparent;
+
+  --admin-topbar-bg: #111613;
+  --admin-table-head-bg: #222C26;
+  --admin-table-head-text: #CFE8D6;
+  --admin-backdrop-bg: rgba(7, 10, 8, 0.78);
+
+  --admin-sidebar: #141B17;
+  --admin-sidebar-border: #3B4D42;
+  --admin-sidebar-brand-text: #F2F7F3;
+  --admin-sidebar-text: #F2F7F3;
+  --admin-sidebar-muted: #9DB0A3;
+  --admin-sidebar-heading: #9DB0A3;
+  --admin-sidebar-hover: #222C26;
+  --admin-sidebar-hover-text: #F2F7F3;
+  --admin-sidebar-active-bg: #E8A030;
+  --admin-sidebar-active-border: #E8A030;
+  --admin-sidebar-active-text: #121210;
+  --admin-sidebar-active-bar: #CFE8D6;
+  --admin-sidebar-badge-bg: #CFE8D6;
+  --admin-sidebar-badge-border: #CFE8D6;
+  --admin-sidebar-badge-text: #121210;
+  --admin-sidebar-badge-active-bg: #121210;
+  --admin-sidebar-badge-active-border: #121210;
+  --admin-sidebar-badge-active-text: #FFFFFF;
+  --admin-sidebar-danger: #FCA5A5;
+  --admin-sidebar-danger-hover-bg: rgba(217, 83, 83, 0.18);
+  --admin-sidebar-danger-hover-text: #FECACA;
+
+  --admin-text: #F2F7F3;
+  --admin-text-secondary: #CFE8D6;
+  --admin-muted: #9DB0A3;
+  --admin-dim: #8FA395;
+
+  --admin-primary: #CFE8D6;
+  --admin-primary-hover: #E3F2E7;
+  --admin-primary-btn-bg: #CFE8D6;
+  --admin-primary-btn-hover: #E3F2E7;
+  --admin-primary-gradient: #CFE8D6;
+  --admin-primary-shadow: 3px 3px 0 #070A08;
+  --admin-primary-shadow-hover: 5px 5px 0 #070A08;
+  --admin-on-primary: #121210;
+  --admin-focus-ring: 0 0 0 3px rgba(232, 160, 48, 0.45);
+
+  --admin-brand-bg: #2E8C42;
+  --admin-brand-border: #3B4D42;
+  --admin-brand-fg: #FFFFFF;
+  --admin-brand-shadow: 3px 3px 0 #070A08;
+
+  --admin-hover-bg: #222C26;
+  --admin-active-bg: rgba(232, 160, 48, 0.20);
+  --admin-active-border: #E8A030;
+  --admin-active-text: #F6C162;
+
+  --admin-input-bg: #111613;
+  --admin-input-border: #3B4D42;
+  --admin-row-border: #2B3830;
+  --admin-row-hover: #222C26;
+  --admin-row-selected-bg: rgba(232, 160, 48, 0.14);
+
+  --admin-toggle-track: #3B4D42;
+  --admin-toggle-knob: #F2F7F3;
+  --admin-skeleton-base: #1B231E;
+  --admin-skeleton-shine: #2A362F;
+
+  --brut-shadow-sm: 3px 3px 0 #070A08;
+  --brut-shadow: 4px 4px 0 #070A08;
+  --brut-shadow-lg: 6px 6px 0 #070A08;
+  --brut-shadow-hover: 6px 6px 0 #070A08;
+
+  --admin-card-shadow: 4px 4px 0 #070A08;
+  --admin-card-shadow-hover: 6px 6px 0 #070A08;
+  --admin-shadow-sm: 3px 3px 0 #070A08;
+  --admin-modal-shadow: 8px 8px 0 #070A08;
+  --admin-drawer-shadow: 6px 0 0 #070A08;
+  --admin-toast-shadow: 4px 4px 0 #070A08;
+
+  --admin-gold: #F6C162;
+  --admin-emerald: #6EE787;
+  --admin-cyan: #67E8F9;
+  --admin-blue: #93C5FD;
+  --admin-pink: #F9A8D4;
+  --admin-purple: #C4B5FD;
+  --admin-danger: #FCA5A5;
+  --admin-danger-hover: #FECACA;
+  --admin-warning: #F6C162;
+
+  --status-completed: #6EE787;
+  --status-completed-bg: rgba(46, 140, 66, 0.22);
+  --status-completed-border: #3AA752;
+
+  --status-processing: #67E8F9;
+  --status-processing-bg: rgba(15, 106, 139, 0.24);
+  --status-processing-border: #38BDF8;
+
+  --status-pending: #F6C162;
+  --status-pending-bg: rgba(232, 160, 48, 0.20);
+  --status-pending-border: #E8A030;
+
+  --status-failed: #FECACA;
+  --status-failed-bg: rgba(192, 58, 58, 0.30);
+  --status-failed-border: #F87171;
+
+  --status-cyan: #67E8F9;
+  --status-cyan-bg: rgba(15, 106, 139, 0.22);
+  --status-cyan-border: #38BDF8;
+
+  --status-purple: #C4B5FD;
+  --status-purple-bg: rgba(107, 56, 184, 0.22);
+  --status-purple-border: #A78BFA;
+
+  --status-refunded: #F9A8D4;
+  --status-refunded-bg: rgba(184, 29, 91, 0.24);
+  --status-refunded-border: #F472B6;
+
+  --status-neutral: #CFE8D6;
+  --status-neutral-bg: #222C26;
+  --status-neutral-border: #3B4D42;
+
+  --status-paid: #67E8F9;
+  --status-cancelled: #9DB0A3;
+
+  --scrollbar-track: #171E1A;
+  --scrollbar-thumb: #3B4D42;
+  --scrollbar-thumb-hover: #5C7766;
+}

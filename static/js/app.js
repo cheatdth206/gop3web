@@ -12003,7 +12003,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
 
   if (status === "PUBLIC") {
     const richPreviewLine = buildLinkDoctorPublicPreviewText(preview);
-    const titleText = richPreviewLine || "Đã xác thực Công khai — Bài viết / tài khoản hợp lệ, sẵn sàng lên đơn!";
+    const isInstagram = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "instagram";
+    const titleText = isInstagram
+      ? "Công khai (Public)"
+      : (richPreviewLine || "Đã xác thực Công khai — Bài viết / tài khoản hợp lệ, sẵn sàng lên đơn!");
     const subText = richPreviewLine
       ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
       : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
@@ -12104,8 +12107,12 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
       </div>
     `;
   } else if (status === "UNVERIFIED") {
-    const defaultUnverifiedMsg =
-      "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra chế độ Công khai trên bài viết/tài khoản trước khi đặt!";
+    const isInstagram = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "instagram";
+    const defaultUnverifiedMsg = isInstagram
+      ? (data.ig_reason === "not_found"
+          ? "Không tìm thấy tài khoản. Vui lòng kiểm tra lại link."
+          : "Chưa xác minh được tự động — vui lòng tự kiểm tra tài khoản đã để Công khai.")
+      : "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra chế độ Công khai trên bài viết/tài khoản trước khi đặt!";
     const subText = msgInfo.all || defaultUnverifiedMsg;
 
     box.hidden = false;
@@ -12130,11 +12137,14 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   } else {
     const isInvalid = status === "INVALID";
     const isPrivateInvite = linkKind === "private_invite";
+    const isInstagramPrivate = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "instagram";
     const defaultLockedMsg = isInvalid
       ? "Liên kết chưa đúng định dạng mạng xã hội hợp lệ hoặc không thể truy cập. Vui lòng kiểm tra lại link trước khi đặt đơn!"
       : (isPrivateInvite
         ? "Đây là link mời Nhóm/Kênh Riêng Tư — chỉ dùng cho các gói có hỗ trợ kênh riêng tư, gói thường cần link kênh Công khai (t.me/tenkenh)."
-        : "Bài viết hoặc tài khoản này hiện KHÔNG ở chế độ Công khai (có thể đang để Chỉ mình tôi, Bạn bè, Riêng tư hoặc đã bị xóa). Nếu lên đơn lúc này máy chủ sẽ không thể chạy và không hoàn tiền!");
+        : (isInstagramPrivate
+          ? "Tài khoản đang Riêng tư (Private) — vui lòng bật Công khai trước khi đặt đơn"
+          : "Bài viết hoặc tài khoản này hiện KHÔNG ở chế độ Công khai (có thể đang để Chỉ mình tôi, Bạn bè, Riêng tư hoặc đã bị xóa). Nếu lên đơn lúc này máy chủ sẽ không thể chạy và không hoàn tiền!"));
     const primaryReason = msgInfo.primary || defaultLockedMsg;
     const secondaryReason = msgInfo.extra && msgInfo.extra !== primaryReason ? msgInfo.extra : "";
     const lockedHeading = isInvalid

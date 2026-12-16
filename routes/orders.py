@@ -3254,7 +3254,7 @@ def smm_link_doctor():
     """
     9-Service Pre-Flight Link Doctor (Delegated to `services.link_doctor.analyze_link`):
     - Supports TikTok, YouTube, Facebook, Instagram, Threads (.net & .com), Twitter/X, Telegram, Shopee, Locket.
-    - Auto-cleans noisy copy-paste strings & `@username`, cookie-less, SSRF-hardened, <= 4.5s wall-clock budget.
+    - Auto-cleans noisy copy-paste strings & `@username`, cookie-less, SSRF-hardened, <= 6.0s wall-clock budget.
     - Unified JSON schema with HTTP 400 ONLY on status == "INVALID" / empty input and zero raw tracebacks.
     """
     try:

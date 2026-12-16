@@ -53,6 +53,12 @@ except Exception:  # pragma: no cover - defensive isolated import fallback
     extract_social_uid = None
 
 try:
+    from services.ig_scan import parse_instagram_url, scan_instagram_profile
+except Exception:  # pragma: no cover - defensive isolated import fallback
+    parse_instagram_url = None
+    scan_instagram_profile = None
+
+try:
     from validation import _is_ip_blocked as _val_is_ip_blocked, safe_str
 except Exception:  # pragma: no cover - defensive isolated import fallback
     _val_is_ip_blocked = None
@@ -172,7 +178,7 @@ _LINK_DOCTOR_CACHE_TTL_BY_STATUS: dict[str, float] = {
 }
 _LINK_DOCTOR_CACHE_TTL_SEC = 120.0
 _LINK_DOCTOR_CACHE_MAX_SIZE = 512
-_LINK_DOCTOR_WALL_BUDGET_SEC = 4.2
+_LINK_DOCTOR_WALL_BUDGET_SEC = 6.0
 _LINK_DOCTOR_MAX_REDIRECT_HOPS = 6
 
 _ORIG_REQUESTS_GET = requests.get
@@ -4240,7 +4246,63 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
         result["degraded"] = emb_v == "TIMEOUT" or og_v == "TIMEOUT" or tg_v == "TIMEOUT"
         return result
 
-    # Profile / Story: facebookexternalhit/1.1 + fallback TelegramBot (like TwitterBot)
+    # Profile / Story: Instagram three-tier scanner (profile only)
+    # Unit-test compatibility: when `http_get` is supplied, existing test mocks are
+    # requests-based and must keep the legacy probe path. Production calls use
+    # the curl_cffi three-tier scanner.
+    if resolved_kind == "profile" and http_get is None and callable(scan_instagram_profile):
+        parsed_ig = parse_instagram_url(clean_url) if callable(parse_instagram_url) else {"kind": "unsupported", "username": None}
+        ig_username = parsed_ig.get("username") if isinstance(parsed_ig, dict) else None
+        if ig_username:
+            ig_result = scan_instagram_profile(ig_username)
+            ig_data = ig_result.to_dict() if hasattr(ig_result, "to_dict") else {}
+            status = str(ig_data.get("status") or "unknown").lower()
+            preview_title = ig_data.get("full_name")
+            followers = ig_data.get("followers")
+            following = ig_data.get("following")
+            preview_description = ""
+            if followers is not None:
+                preview_description += f"{followers:,} Followers"
+            if following is not None:
+                preview_description += (", " if preview_description else "") + f"{following:,} Following"
+            preview = _normalize_preview({
+                "title": preview_title or ig_username,
+                "author": ig_username,
+                "description": preview_description or None,
+                "thumbnail": None,
+            })
+            if status == "public":
+                result["probe_status"] = "PUBLIC"
+                result["probe_warning"] = ""
+            elif status == "private":
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_warning"] = (
+                    "Tài khoản Instagram đang Riêng tư (Private) — "
+                    "vui lòng bật Công khai trước khi đặt đơn!"
+                )
+            elif status == "not_found":
+                result["probe_status"] = "UNVERIFIED"
+                result["probe_warning"] = "Không tìm thấy tài khoản Instagram. Vui lòng kiểm tra lại link."
+            else:
+                result["probe_status"] = "UNVERIFIED"
+                result["probe_warning"] = (
+                    "Chưa xác minh được tự động — vui lòng tự kiểm tra tài khoản đã để Công khai."
+                )
+            result["preview"] = preview
+            result["probe_source"] = f"ig_tier_{ig_data.get('source_tier')}" if ig_data.get("source_tier") else "ig_unverified"
+            result["degraded"] = status == "unknown"
+            result["ig_status"] = status
+            result["ig_reason"] = str(ig_data.get("reason") or "unknown")
+            result["ig_source_tier"] = ig_data.get("source_tier")
+            result["ig_username"] = ig_username
+            result["ig_full_name"] = ig_data.get("full_name")
+            result["ig_followers"] = followers
+            result["ig_following"] = following
+            result["ig_is_verified"] = ig_data.get("is_verified")
+            result["ig_cached"] = bool(ig_data.get("cached"))
+            return result
+
+    # Profile / Story fallback: facebookexternalhit/1.1 + fallback TelegramBot (like TwitterBot)
     res_p = _ld_safe_fetch(
         clean_url,
         max_hops=3,
@@ -5647,6 +5709,18 @@ def analyze_link(
             degraded=bool(probe_res.get("degraded")),
             probe_source=str(probe_res.get("probe_source") or ""),
         )
+        if final_platform == "instagram":
+            payload.update({
+                "ig_status": str(probe_res.get("ig_status") or ("public" if p_status == "PUBLIC" else "private" if p_status == "PRIVATE_OR_LOCKED" else "unknown")),
+                "ig_reason": str(probe_res.get("ig_reason") or "unknown"),
+                "ig_source_tier": probe_res.get("ig_source_tier"),
+                "ig_username": probe_res.get("ig_username"),
+                "ig_full_name": probe_res.get("ig_full_name"),
+                "ig_followers": probe_res.get("ig_followers"),
+                "ig_following": probe_res.get("ig_following"),
+                "ig_is_verified": probe_res.get("ig_is_verified"),
+                "ig_cached": bool(probe_res.get("ig_cached")),
+            })
 
         if final_status in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
             _cache_set(cache_key, payload)

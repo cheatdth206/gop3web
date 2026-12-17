@@ -11916,6 +11916,67 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
   return false;
 }
 
+function formatLinkDoctorVnInt(val) {
+  if (typeof val !== "number" || !Number.isFinite(val) || val < 0) return "";
+  return Math.round(val).toLocaleString("vi-VN");
+}
+
+function buildInstagramProfileSummaryHtml(data, preview) {
+  if (!data || typeof data !== "object") return "";
+  const rawUser = String(data.username || data.ig_username || "").trim().replace(/^@+/, "");
+  const fullName = String(data.full_name || data.ig_full_name || "").trim();
+  const isVerified = Boolean(data.is_verified || data.ig_is_verified);
+  const followers =
+    typeof data.followers === "number"
+      ? data.followers
+      : (typeof data.ig_followers === "number" ? data.ig_followers : null);
+  const following =
+    typeof data.following === "number"
+      ? data.following
+      : (typeof data.ig_following === "number" ? data.ig_following : null);
+  const avatarUrl = getSafeLinkDoctorThumbUrl(
+    data.profile_pic_url || (preview && typeof preview === "object" ? preview.thumbnail : "")
+  );
+
+  const statParts = [];
+  const flwTxt = formatLinkDoctorVnInt(followers);
+  const flgTxt = formatLinkDoctorVnInt(following);
+  if (flwTxt) statParts.push(`${flwTxt} Follower`);
+  if (flgTxt) statParts.push(`${flgTxt} Đang theo dõi`);
+
+  if (!rawUser && !fullName && statParts.length === 0 && !avatarUrl) {
+    return "";
+  }
+
+  const verifiedBadgeHtml = isVerified
+    ? ` <i class="fa-solid fa-circle-check" style="color:#0095f6;" title="Tài khoản đã xác minh" aria-label="Tài khoản đã xác minh"></i>`
+    : "";
+  const handleText = rawUser ? `@${escapeHtmlSafe(rawUser)}` : "";
+  const nameLineHtml =
+    fullName && rawUser && fullName.toLowerCase() !== rawUser.toLowerCase()
+      ? `<div style="font-weight:700;font-size:0.88rem;line-height:1.35;word-break:break-word;">${escapeHtmlSafe(fullName)}${verifiedBadgeHtml} <span style="font-weight:500;opacity:0.82;">(${handleText})</span></div>`
+      : `<div style="font-weight:700;font-size:0.88rem;line-height:1.35;word-break:break-word;">${escapeHtmlSafe(fullName || (rawUser ? `@${rawUser}` : "Instagram"))}${verifiedBadgeHtml}</div>`;
+
+  const statsHtml =
+    statParts.length > 0
+      ? `<div style="font-size:0.8rem;line-height:1.4;opacity:0.9;margin-top:2px;">${escapeHtmlSafe(statParts.join(" • "))}</div>`
+      : "";
+
+  const avatarHtml = avatarUrl
+    ? `<img class="ig-ld-avatar" src="${escapeHtmlSafe(avatarUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:44px;height:44px;object-fit:cover;border-radius:999px;flex-shrink:0;">`
+    : "";
+
+  return `
+    <div class="ig-ld-profile-card" style="display:flex;gap:10px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,120,120,0.16);">
+      ${avatarHtml}
+      <div style="flex:1 1 auto;min-width:0;">
+        ${nameLineHtml}
+        ${statsHtml}
+      </div>
+    </div>
+  `;
+}
+
 function buildLinkDoctorPublicPreviewText(preview) {
   const { headPart, descSnippet } = formatLinkDoctorPreviewParts(preview);
   if (headPart && descSnippet) {
@@ -12003,33 +12064,36 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
 
   if (status === "PUBLIC") {
     const richPreviewLine = buildLinkDoctorPublicPreviewText(preview);
-    const isInstagram = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "instagram";
+    const isInstagram = detectedPlat === "instagram";
+    const igProfileHtml = isInstagram ? buildInstagramProfileSummaryHtml(data, preview) : "";
     const titleText = isInstagram
-      ? "Công khai (Public)"
+      ? (String(data.badge || "").trim() || "Công khai (Public)")
       : (richPreviewLine || "Đã xác thực Công khai — Bài viết / tài khoản hợp lệ, sẵn sàng lên đơn!");
-    const subText = richPreviewLine
-      ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
-      : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
+    const subText = isInstagram
+      ? (String(data.message || "").trim() || "Tài khoản Instagram đang ở chế độ Công khai (Public) — sẵn sàng đặt đơn.")
+      : (richPreviewLine
+        ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
+        : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn."));
 
     const authorText = String(preview.author || preview.username || "").trim();
     const captionSnippet = String(preview.caption || preview.title || preview.description || "").trim();
     const sanitizedAuthor = escapeHtmlSafe(authorText);
     const sanitizedCaption = escapeHtmlSafe(captionSnippet.substring(0, 120));
 
-    const previewCardHtml = safeThumb || sanitizedAuthor || sanitizedCaption ? `
+    const previewCardHtml = igProfileHtml || (safeThumb || sanitizedAuthor || sanitizedCaption ? `
       <div style="display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(4, 120, 87, 0.12);">
-        ${safeThumb ? `<img src="${escapeHtmlSafe(safeThumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px; flex-shrink: 0;">` : ""}
+        ${safeThumb ? `<img class="link-doctor-thumb-inline" src="${escapeHtmlSafe(safeThumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px; flex-shrink: 0;">` : ""}
         <div style="flex: 1 1 auto; min-width: 0;">
           ${sanitizedAuthor ? `<div style="font-weight: 600; font-size: 0.875rem; color: inherit; word-break: break-word;">${sanitizedAuthor}</div>` : ""}
           ${sanitizedCaption ? `<div style="font-size: 0.8rem; line-height: 1.4; color: inherit; opacity: 0.86; word-break: break-word; margin-top: ${sanitizedAuthor ? '4px' : '0'};">${sanitizedCaption}${captionSnippet.length > 120 ? '…' : ''}</div>` : ""}
         </div>
       </div>
-    ` : "";
+    ` : "");
 
     box.hidden = false;
     box.innerHTML = `
       <div class="link-doctor-banner is-valid" role="status">
-        ${thumbHtml}
+        ${igProfileHtml ? "" : thumbHtml}
         <div class="link-doctor-body">
           <div class="link-doctor-title">
             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -12107,37 +12171,136 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
       </div>
     `;
   } else if (status === "UNVERIFIED") {
-    const isInstagram = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "instagram";
-    const defaultUnverifiedMsg = isInstagram
-      ? (data.ig_reason === "not_found"
-          ? "Không tìm thấy tài khoản. Vui lòng kiểm tra lại link."
-          : "Chưa xác minh được tự động — vui lòng tự kiểm tra tài khoản đã để Công khai.")
-      : "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra chế độ Công khai trên bài viết/tài khoản trước khi đặt!";
-    const subText = msgInfo.all || defaultUnverifiedMsg;
+    const isInstagram = detectedPlat === "instagram";
+    if (isInstagram) {
+      const igStatus = String(data.ig_status || "").trim().toLowerCase();
+      const igKind = String(data.kind || data.ig_kind || linkKind || "").trim().toLowerCase();
+      const igReason = String(data.reason || data.ig_reason || "").trim().toLowerCase();
+      const isContentLink =
+        igStatus === "content_link" || igKind === "post" || igKind === "reel" || igKind === "tv";
 
-    box.hidden = false;
-    box.innerHTML = `
-      <div class="link-doctor-banner is-unverified" role="status">
-        ${thumbHtml}
-        <div class="link-doctor-body">
-          <div class="link-doctor-title">
-            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-            ${platTagHtml}
-            <strong>Chưa thể quét tự động do tường lửa MXH</strong>
+      if (isContentLink) {
+        const contentHeading =
+          igKind === "reel"
+            ? "Reels Instagram"
+            : (igKind === "tv"
+              ? "Video IGTV Instagram"
+              : (String(data.badge || "").trim() || "Bài viết Instagram"));
+        const contentSub =
+          String(data.message || "").trim() ||
+          `Đã nhận diện ${contentHeading} hợp lệ — hãy đảm bảo bài đăng ở chế độ Công khai trước khi đặt đơn.`;
+        box.hidden = false;
+        box.innerHTML = `
+          <div class="link-doctor-banner is-unverified" role="status">
+            <div class="link-doctor-body">
+              <div class="link-doctor-title">
+                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                ${platTagHtml}
+                <strong>${escapeHtmlSafe(contentHeading)}</strong>
+              </div>
+              <div class="link-doctor-sub">${escapeHtmlSafe(contentSub)}</div>
+            </div>
           </div>
-          <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
-          ${previewLine ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(previewLine)}</div>` : ""}
-          <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
-            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
-            <span>Thử quét lại</span>
-          </button>
+        `;
+      } else if (igStatus === "privacy_unverified") {
+        // R1: Show Follower / Following / name when present, NEVER claim "Công khai"
+        const igProfileHtml = buildInstagramProfileSummaryHtml(data, preview);
+        const unvReminder =
+          String(data.warning || data.message || "").trim() ||
+          "Chưa xác minh được chế độ Công khai/Riêng tư — vui lòng tự kiểm tra tài khoản đã bật Công khai trước khi đặt đơn.";
+        box.hidden = false;
+        box.innerHTML = `
+          <div class="link-doctor-banner is-unverified" role="status">
+            ${igProfileHtml ? "" : thumbHtml}
+            <div class="link-doctor-body">
+              <div class="link-doctor-title">
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                ${platTagHtml}
+                <strong>Chưa xác minh riêng tư</strong>
+              </div>
+              ${igProfileHtml}
+              <div class="link-doctor-sub" style="margin-top:${igProfileHtml ? "6px" : "0"};">${escapeHtmlSafe(unvReminder)}</div>
+              <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                <span>Thử quét lại</span>
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (igStatus === "not_found" || igReason === "not_found") {
+        const nfMsg =
+          String(data.warning || data.message || "").trim() ||
+          "Không tìm thấy tài khoản Instagram này — vui lòng kiểm tra lại username hoặc đường dẫn.";
+        box.hidden = false;
+        box.innerHTML = `
+          <div class="link-doctor-banner is-unverified" role="status">
+            <div class="link-doctor-body">
+              <div class="link-doctor-title">
+                <i class="fa-solid fa-user-xmark" aria-hidden="true"></i>
+                ${platTagHtml}
+                <strong>Không tìm thấy tài khoản</strong>
+              </div>
+              <div class="link-doctor-sub">${escapeHtmlSafe(nfMsg)}</div>
+              <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                <span>Thử quét lại</span>
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        // firewall_fallback or unknown future status (safe default branch per R5, fail-open per R2)
+        const fwMsg =
+          String(data.message || data.warning || "").trim() ||
+          "Tường lửa Instagram tạm chặn quét tự động — bạn vẫn đặt đơn bình thường, nhớ kiểm tra tài khoản đã bật Công khai.";
+        box.hidden = false;
+        box.innerHTML = `
+          <div class="link-doctor-banner is-unverified" role="status">
+            <div class="link-doctor-body">
+              <div class="link-doctor-title">
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                ${platTagHtml}
+                <strong>Chưa quét tự động</strong>
+              </div>
+              <div class="link-doctor-sub">${escapeHtmlSafe(fwMsg)}</div>
+              <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                <span>Thử quét lại</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      const defaultUnverifiedMsg =
+        "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra chế độ Công khai trên bài viết/tài khoản trước khi đặt!";
+      const subText = msgInfo.all || defaultUnverifiedMsg;
+
+      box.hidden = false;
+      box.innerHTML = `
+        <div class="link-doctor-banner is-unverified" role="status">
+          ${thumbHtml}
+          <div class="link-doctor-body">
+            <div class="link-doctor-title">
+              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+              ${platTagHtml}
+              <strong>Chưa thể quét tự động do tường lửa MXH</strong>
+            </div>
+            <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
+            ${previewLine ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(previewLine)}</div>` : ""}
+            <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+              <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+              <span>Thử quét lại</span>
+            </button>
+          </div>
         </div>
-      </div>
-    `;
+      `;
+    }
   } else {
     const isInvalid = status === "INVALID";
     const isPrivateInvite = linkKind === "private_invite";
-    const isInstagramPrivate = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "instagram";
+    const isInstagramPrivate = !isInvalid && detectedPlat === "instagram";
+    const igPrivateProfileHtml = isInstagramPrivate ? buildInstagramProfileSummaryHtml(data, preview) : "";
     const defaultLockedMsg = isInvalid
       ? "Liên kết chưa đúng định dạng mạng xã hội hợp lệ hoặc không thể truy cập. Vui lòng kiểm tra lại link trước khi đặt đơn!"
       : (isPrivateInvite
@@ -12145,13 +12308,15 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
         : (isInstagramPrivate
           ? "Tài khoản đang Riêng tư (Private) — vui lòng bật Công khai trước khi đặt đơn"
           : "Bài viết hoặc tài khoản này hiện KHÔNG ở chế độ Công khai (có thể đang để Chỉ mình tôi, Bạn bè, Riêng tư hoặc đã bị xóa). Nếu lên đơn lúc này máy chủ sẽ không thể chạy và không hoàn tiền!"));
-    const primaryReason = msgInfo.primary || defaultLockedMsg;
+    const primaryReason = (isInstagramPrivate && String(data.warning || "").trim()) || msgInfo.primary || defaultLockedMsg;
     const secondaryReason = msgInfo.extra && msgInfo.extra !== primaryReason ? msgInfo.extra : "";
     const lockedHeading = isInvalid
       ? "Liên kết không hợp lệ"
       : (isPrivateInvite
         ? "Cảnh báo: Link mời Nhóm / Kênh Riêng Tư"
-        : "Cảnh báo: Bài viết / tài khoản KHÔNG ở chế độ Công khai!");
+        : (isInstagramPrivate
+          ? "Riêng tư (Private)"
+          : "Cảnh báo: Bài viết / tài khoản KHÔNG ở chế độ Công khai!"));
     const overrideLabelHtml = isPrivateInvite
       ? `<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Tôi xác nhận gói đã chọn hỗ trợ <strong>nhóm/kênh riêng tư</strong> hoặc sẽ đổi sang link Công khai`
       : `<i class="fa-solid fa-globe" aria-hidden="true"></i> Tôi cam kết đã đổi trạng thái bài viết / tài khoản sang <strong>Công khai</strong>`;
@@ -12159,7 +12324,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     box.hidden = false;
     box.innerHTML = `
       <div class="link-doctor-banner is-locked" role="alert">
-        ${thumbHtml}
+        ${igPrivateProfileHtml ? "" : thumbHtml}
         <div class="link-doctor-body">
           <div class="link-doctor-title">
             <i class="fa-solid ${isInvalid ? "fa-circle-xmark" : "fa-lock"}" aria-hidden="true"></i>
@@ -12167,8 +12332,9 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             <strong>${escapeHtmlSafe(lockedHeading)}</strong>
           </div>
           <div class="link-doctor-sub">${escapeHtmlSafe(primaryReason)}</div>
+          ${igPrivateProfileHtml}
           ${secondaryReason ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(secondaryReason)}</div>` : ""}
-          ${previewLine ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(previewLine)}</div>` : ""}
+          ${!igPrivateProfileHtml && previewLine ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(previewLine)}</div>` : ""}
           <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
             <span>Đã mở Công khai — Kiểm tra lại ngay</span>
@@ -12182,10 +12348,9 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     `;
   }
 
-  const thumbImg = box.querySelector(".link-doctor-thumb");
-  if (thumbImg) {
-    thumbImg.addEventListener("error", () => thumbImg.remove());
-  }
+  box.querySelectorAll(".link-doctor-thumb, .link-doctor-thumb-inline, .ig-ld-avatar").forEach((imgEl) => {
+    imgEl.addEventListener("error", () => imgEl.remove());
+  });
 }
 
 function buildMxhLinkCheckKey(rawUrl) {

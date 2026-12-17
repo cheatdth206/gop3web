@@ -53,8 +53,20 @@ except Exception:  # pragma: no cover - defensive isolated import fallback
     extract_social_uid = None
 
 try:
-    from services.ig_scan import parse_instagram_url, scan_instagram_profile
+    from services.instagram_checker import (
+        check_instagram_profile,
+        clear_instagram_cache,
+        parse_instagram_url as parse_ig_checker_url,
+    )
 except Exception:  # pragma: no cover - defensive isolated import fallback
+    check_instagram_profile = None
+    clear_instagram_cache = None
+    parse_ig_checker_url = None
+
+try:
+    from services.ig_scan import clear_ig_scan_cache, parse_instagram_url, scan_instagram_profile
+except Exception:  # pragma: no cover - defensive isolated import fallback
+    clear_ig_scan_cache = None
     parse_instagram_url = None
     scan_instagram_profile = None
 
@@ -412,9 +424,13 @@ _TELEGRAM_PRIVATE_INVITE_MSG = (
 
 
 def clear_link_doctor_cache() -> None:
-    """Clear the module-level bounded TTL cache."""
+    """Clear the module-level bounded TTL cache and Instagram tier caches."""
     with _LINK_DOCTOR_CACHE_LOCK:
         _LINK_DOCTOR_CACHE.clear()
+    if callable(clear_instagram_cache):
+        clear_instagram_cache()
+    if callable(clear_ig_scan_cache):
+        clear_ig_scan_cache()
 
 
 def _empty_preview() -> dict[str, str | None]:
@@ -909,22 +925,31 @@ def _ld_classify_link_kind(platform: str, parsed_url) -> str:
 
     # 4. Instagram
     if platform == "instagram":
-        if path_lower.startswith("/share/reel/"):
+        if path_lower.startswith("/share/reel/") or path_lower.startswith("/share/reels/") or path_lower.startswith("/share/tv/"):
             return "video"
         if path_lower.startswith("/share/p/"):
             return "post"
         if path_lower.startswith("/share/"):
             return "unknown"
-        if "/reel/" in path_lower or "/reels/" in path_lower or path_lower.startswith("/tv/"):
-            return "video"
-        if path_lower.startswith("/stories/"):
-            return "story"
-        if path_lower.startswith("/p/") or "/p/" in path_lower:
-            return "post"
         ig_reserved = {
             "explore", "accounts", "direct", "reels", "reel", "p", "tv",
-            "stories", "about", "developer", "legal", "api", "challenge", "share",
+            "stories", "story", "about", "developer", "legal", "api", "challenge", "share",
         }
+        ig_profile_subtabs = {"reels", "tagged", "channel", "guides", "saved"}
+        if len(segments) == 2 and segments[0].lower() not in ig_reserved and segments[1].lower() in ig_profile_subtabs:
+            return "profile"
+        if (
+            (len(segments) >= 2 and segments[0].lower() in ("reel", "reels", "tv"))
+            or (len(segments) >= 3 and segments[1].lower() in ("reel", "reels", "tv"))
+        ):
+            return "video"
+        if path_lower.startswith(("/stories/", "/story/")):
+            return "story"
+        if (
+            (len(segments) >= 2 and segments[0].lower() == "p")
+            or (len(segments) >= 3 and segments[1].lower() == "p")
+        ):
+            return "post"
         if len(segments) == 1 and segments[0].lower() not in ig_reserved:
             return "profile"
         return "unknown"
@@ -1152,16 +1177,20 @@ def extract_social_object_id(canonical_url: str, platform: str) -> str:
 
     # 4. Instagram
     if plat == "instagram":
-        m_ig = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]{4,64})", path)
+        ig_reserved = {"p", "reel", "reels", "tv", "stories", "story", "explore", "accounts", "share", "direct", "about", "legal", "developer", "api", "challenge"}
+        ig_profile_subtabs = {"reels", "tagged", "channel", "guides", "saved"}
+        if len(segments) == 2 and segments[0].lower() not in ig_reserved and segments[1].lower() in ig_profile_subtabs:
+            return segments[0].lstrip("@")[:80]
+        m_ig = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]{3,64})", path)
         if m_ig:
             return m_ig.group(1)
-        m_sh = re.search(r"/share/(?:p/|reel/)?([A-Za-z0-9_-]{4,64})", path)
+        m_sh = re.search(r"/share/(?:p/|reel/|reels/|tv/)?([A-Za-z0-9_-]{3,64})", path)
         if m_sh:
             return m_sh.group(1)
         m_st = re.search(r"/stories/([A-Za-z0-9_.-]+)(?:/(\d+))?", path)
         if m_st:
             return m_st.group(2) or m_st.group(1)
-        if len(segments) == 1 and segments[0].lower() not in ("p", "reel", "reels", "tv", "stories", "explore", "accounts", "share"):
+        if len(segments) == 1 and segments[0].lower() not in ig_reserved:
             return segments[0].lstrip("@")[:80]
         return ""
 
@@ -4099,7 +4128,15 @@ def _ld_eval_ig_crawler_resp(res_og: dict | None, is_profile: bool = False) -> t
     return "INCONCLUSIVE", {}, ""
 
 
-def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
+def _ld_probe_instagram(
+    url: str,
+    link_kind: str,
+    deadline: float,
+    http_get=None,
+    dns_resolver=None,
+    *,
+    force_refresh: bool = False,
+) -> dict:
     target_url = _ld_clean_social_url(url, "instagram")
     resolved_kind = link_kind
 
@@ -4125,6 +4162,157 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
         "degraded": False,
         "ssrf_blocked": False,
     }
+
+    # Production multi-tier Instagram checker (`services.instagram_checker`).
+    # Unit-test compatibility: when `http_get` is explicitly supplied by legacy tests,
+    # keep the requests-based probe path below so existing platform tests remain untouched.
+    if http_get is None and callable(check_instagram_profile) and callable(parse_ig_checker_url):
+        parsed_ig = parse_ig_checker_url(target_url)
+        ig_kind = str(parsed_ig.get("kind") or "")
+        if parsed_ig.get("valid"):
+            ig_data = check_instagram_profile(target_url, use_cache=not force_refresh)
+            ig_status = str(ig_data.get("status") or "firewall_fallback").lower()
+            norm_u = str(ig_data.get("normalized_url") or target_url).strip() or target_url
+            result["resolved_url"] = norm_u
+
+            if ig_kind == "profile":
+                result["resolved_kind"] = "profile"
+            elif ig_kind in ("reel", "tv"):
+                result["resolved_kind"] = "video"
+            elif ig_kind == "post":
+                result["resolved_kind"] = "post"
+
+            ig_username = ig_data.get("username")
+            full_name = ig_data.get("full_name")
+            followers = ig_data.get("followers")
+            following = ig_data.get("following")
+            pic_url = ig_data.get("profile_pic_url")
+
+            desc_parts: list[str] = []
+            if isinstance(followers, int):
+                desc_parts.append(f"{followers:,}".replace(",", ".") + " người theo dõi")
+            if isinstance(following, int):
+                desc_parts.append(f"{following:,}".replace(",", ".") + " đang theo dõi")
+            preview_desc = " • ".join(desc_parts) if desc_parts else None
+
+            if ig_status == "content_link":
+                badge_lbl = str(ig_data.get("badge") or "Nội dung Instagram")
+                shortcode = parsed_ig.get("shortcode")
+                result["preview"] = _normalize_preview({
+                    "title": f"{badge_lbl} ({shortcode})" if shortcode else badge_lbl,
+                    "author": f"@{ig_username}" if ig_username else None,
+                    "description": None,
+                    "thumbnail": None,
+                })
+                result["probe_status"] = "UNVERIFIED"
+                result["probe_warning"] = str(ig_data.get("message") or "")
+                result["probe_source"] = "ig_content_link"
+                result["degraded"] = False
+            else:
+                result["preview"] = _normalize_preview({
+                    "title": full_name or (f"@{ig_username}" if ig_username else None),
+                    "author": f"@{ig_username}" if ig_username else None,
+                    "description": preview_desc,
+                    "thumbnail": pic_url,
+                })
+                if ig_status == "public" and ig_data.get("is_private") is False:
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_warning"] = ""
+                elif ig_status == "private" and ig_data.get("is_private") is True:
+                    result["probe_status"] = "PRIVATE_OR_LOCKED"
+                    result["probe_warning"] = str(
+                        ig_data.get("warning")
+                        or "Tài khoản đang Riêng tư (Private) — vui lòng bật Công khai trước khi đặt đơn"
+                    )
+                elif ig_status == "not_found":
+                    result["probe_status"] = "UNVERIFIED"
+                    result["probe_warning"] = str(
+                        ig_data.get("warning")
+                        or "Không tìm thấy tài khoản Instagram này — vui lòng kiểm tra lại username hoặc đường dẫn."
+                    )
+                elif ig_status == "privacy_unverified":
+                    # R1: NEVER return PUBLIC when privacy is unverified
+                    result["probe_status"] = "UNVERIFIED"
+                    result["probe_warning"] = str(
+                        ig_data.get("warning")
+                        or "Chưa xác minh được chế độ Công khai/Riêng tư — vui lòng tự kiểm tra tài khoản đã bật Công khai trước khi đặt đơn."
+                    )
+                else:
+                    result["probe_status"] = "UNVERIFIED"
+                    result["probe_warning"] = str(
+                        ig_data.get("message")
+                        or "Tường lửa Instagram tạm chặn quét tự động — bạn vẫn đặt đơn bình thường, nhớ kiểm tra tài khoản đã bật Công khai."
+                    )
+                tier_val = ig_data.get("tier")
+                result["probe_source"] = f"ig_tier_{tier_val}" if tier_val else "ig_unverified"
+                result["degraded"] = ig_status == "firewall_fallback"
+
+            result.update({
+                "ig_status": ig_status,
+                "ig_reason": str(ig_data.get("reason") or "blocked"),
+                "ig_source_tier": ig_data.get("tier"),
+                "ig_username": ig_username,
+                "ig_full_name": full_name,
+                "ig_followers": followers,
+                "ig_following": following,
+                "ig_is_verified": bool(ig_data.get("is_verified")),
+                "ig_cached": bool(ig_data.get("cached")),
+                "ig_kind": ig_data.get("kind"),
+                "kind": ig_data.get("kind"),
+                "tier": ig_data.get("tier"),
+                "username": ig_username,
+                "full_name": full_name,
+                "is_private": ig_data.get("is_private"),
+                "is_verified": bool(ig_data.get("is_verified")),
+                "followers": followers,
+                "following": following,
+                "profile_pic_url": pic_url,
+                "badge": str(ig_data.get("badge") or ""),
+                "badge_color": str(ig_data.get("badge_color") or "amber"),
+                "warning": str(ig_data.get("warning") or ""),
+                "can_order": bool(ig_data.get("can_order", True)),
+                "normalized_url": norm_u,
+                "reason": str(ig_data.get("reason") or "ok"),
+            })
+            return result
+
+        if ig_kind == "story":
+            story_msg = (
+                "Liên kết Story Instagram tạm không hỗ trợ kiểm tra trang cá nhân tự động — "
+                "hãy đảm bảo tài khoản đang để Công khai trước khi đặt đơn."
+            )
+            result["probe_status"] = "UNVERIFIED"
+            result["probe_warning"] = story_msg
+            result["probe_source"] = "ig_story"
+            result["degraded"] = False
+            result.update({
+                "ig_status": "story_unverified",
+                "ig_reason": "parse_error",
+                "ig_source_tier": None,
+                "ig_username": parsed_ig.get("username"),
+                "ig_full_name": None,
+                "ig_followers": None,
+                "ig_following": None,
+                "ig_is_verified": False,
+                "ig_cached": False,
+                "ig_kind": "story",
+                "kind": "story",
+                "tier": None,
+                "username": parsed_ig.get("username"),
+                "full_name": None,
+                "is_private": None,
+                "is_verified": False,
+                "followers": None,
+                "following": None,
+                "profile_pic_url": None,
+                "badge": "Story Instagram",
+                "badge_color": "amber",
+                "warning": story_msg,
+                "can_order": True,
+                "normalized_url": str(parsed_ig.get("normalized_url") or target_url),
+                "reason": "parse_error",
+            })
+            return result
 
     # Resolve Instagram /share/... links hop-by-hop (up to 6 hops)
     if _ld_is_shortlink(target_url, "instagram"):
@@ -5081,6 +5269,8 @@ def _dispatch_platform_probe(
     deadline: float,
     http_get=None,
     dns_resolver=None,
+    *,
+    force_refresh: bool = False,
 ) -> dict:
     if platform == "tiktok":
         return _ld_probe_tiktok(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
@@ -5089,7 +5279,14 @@ def _dispatch_platform_probe(
     if platform == "threads":
         return _ld_probe_threads(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
     if platform == "instagram":
-        return _ld_probe_instagram(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
+        return _ld_probe_instagram(
+            url,
+            link_kind,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+            force_refresh=force_refresh,
+        )
     if platform == "twitter":
         return _ld_probe_twitter(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
     if platform == "telegram":
@@ -5612,6 +5809,7 @@ def analyze_link(
                 deadline=deadline,
                 http_get=http_get,
                 dns_resolver=dns_resolver,
+                force_refresh=force_refresh,
             ),
             deadline,
             lambda: {
@@ -5687,7 +5885,8 @@ def analyze_link(
                 probe_res.get("probe_warning")
                 or f"Chưa thể xác minh tự động do tường lửa {fin_plat_lbl} — vui lòng tự kiểm tra Công khai trước khi đặt đơn!"
             )
-            warnings.append(message)
+            if probe_res.get("ig_status") != "content_link":
+                warnings.append(message)
 
         payload = _build_unified_response(
             ok=True,
@@ -5705,21 +5904,52 @@ def analyze_link(
             preview=preview,
             message=message,
             warnings=warnings,
-            cached=False,
+            cached=bool(probe_res.get("ig_cached")),
             degraded=bool(probe_res.get("degraded")),
             probe_source=str(probe_res.get("probe_source") or ""),
         )
         if final_platform == "instagram":
+            default_ig_status = (
+                "public" if p_status == "PUBLIC" else ("private" if p_status == "PRIVATE_OR_LOCKED" else "firewall_fallback")
+            )
+            eff_ig_status = str(probe_res.get("ig_status") or default_ig_status)
+            eff_is_priv = (
+                probe_res.get("is_private")
+                if "is_private" in probe_res
+                else (False if p_status == "PUBLIC" else (True if p_status == "PRIVATE_OR_LOCKED" else None))
+            )
             payload.update({
-                "ig_status": str(probe_res.get("ig_status") or ("public" if p_status == "PUBLIC" else "private" if p_status == "PRIVATE_OR_LOCKED" else "unknown")),
-                "ig_reason": str(probe_res.get("ig_reason") or "unknown"),
+                "ig_status": eff_ig_status,
+                "ig_reason": str(probe_res.get("ig_reason") or ("ok" if p_status in ("PUBLIC", "PRIVATE_OR_LOCKED") else "blocked")),
                 "ig_source_tier": probe_res.get("ig_source_tier"),
                 "ig_username": probe_res.get("ig_username"),
                 "ig_full_name": probe_res.get("ig_full_name"),
                 "ig_followers": probe_res.get("ig_followers"),
                 "ig_following": probe_res.get("ig_following"),
-                "ig_is_verified": probe_res.get("ig_is_verified"),
+                "ig_is_verified": bool(probe_res.get("ig_is_verified")),
                 "ig_cached": bool(probe_res.get("ig_cached")),
+                "ig_kind": probe_res.get("ig_kind") or link_kind,
+                "kind": probe_res.get("kind") or link_kind,
+                "tier": probe_res.get("tier") if "tier" in probe_res else probe_res.get("ig_source_tier"),
+                "username": probe_res.get("username") if "username" in probe_res else probe_res.get("ig_username"),
+                "full_name": probe_res.get("full_name") if "full_name" in probe_res else probe_res.get("ig_full_name"),
+                "is_private": eff_is_priv,
+                "is_verified": bool(probe_res.get("is_verified") if "is_verified" in probe_res else probe_res.get("ig_is_verified")),
+                "followers": probe_res.get("followers") if "followers" in probe_res else probe_res.get("ig_followers"),
+                "following": probe_res.get("following") if "following" in probe_res else probe_res.get("ig_following"),
+                "profile_pic_url": probe_res.get("profile_pic_url"),
+                "badge": str(
+                    probe_res.get("badge")
+                    or ("Công khai (Public)" if p_status == "PUBLIC" else ("Riêng tư (Private)" if p_status == "PRIVATE_OR_LOCKED" else "Chưa quét tự động"))
+                ),
+                "badge_color": str(
+                    probe_res.get("badge_color")
+                    or ("green" if p_status == "PUBLIC" else ("red" if p_status == "PRIVATE_OR_LOCKED" else "amber"))
+                ),
+                "warning": str(probe_res.get("warning") or ("" if p_status == "PUBLIC" else message)),
+                "can_order": bool(probe_res.get("can_order", True)),
+                "normalized_url": str(probe_res.get("normalized_url") or final_canonical),
+                "reason": str(probe_res.get("reason") or probe_res.get("ig_reason") or ("ok" if p_status in ("PUBLIC", "PRIVATE_OR_LOCKED") else "blocked")),
             })
 
         if final_status in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):

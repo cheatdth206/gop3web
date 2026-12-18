@@ -4170,8 +4170,8 @@ def _ld_probe_instagram(
         parsed_ig = parse_ig_checker_url(target_url)
         ig_kind = str(parsed_ig.get("kind") or "")
         if parsed_ig.get("valid"):
-            ig_data = check_instagram_profile(target_url, use_cache=not force_refresh)
-            ig_status = str(ig_data.get("status") or "firewall_fallback").lower()
+            ig_data = check_instagram_profile(target_url, use_cache=True, force_refresh=bool(force_refresh))
+            ig_status = str(ig_data.get("status") or "unverified").lower()
             norm_u = str(ig_data.get("normalized_url") or target_url).strip() or target_url
             result["resolved_url"] = norm_u
 
@@ -4241,11 +4241,11 @@ def _ld_probe_instagram(
                     result["probe_status"] = "UNVERIFIED"
                     result["probe_warning"] = str(
                         ig_data.get("message")
-                        or "Tường lửa Instagram tạm chặn quét tự động — bạn vẫn đặt đơn bình thường, nhớ kiểm tra tài khoản đã bật Công khai."
+                        or "Chưa thể xác minh tự động — vui lòng kiểm tra đúng link và bật Công khai trước khi đặt đơn"
                     )
                 tier_val = ig_data.get("tier")
                 result["probe_source"] = f"ig_tier_{tier_val}" if tier_val else "ig_unverified"
-                result["degraded"] = ig_status == "firewall_fallback"
+                result["degraded"] = ig_status in ("unverified", "firewall_fallback")
 
             result.update({
                 "ig_status": ig_status,
@@ -5910,7 +5910,7 @@ def analyze_link(
         )
         if final_platform == "instagram":
             default_ig_status = (
-                "public" if p_status == "PUBLIC" else ("private" if p_status == "PRIVATE_OR_LOCKED" else "firewall_fallback")
+                "public" if p_status == "PUBLIC" else ("private" if p_status == "PRIVATE_OR_LOCKED" else "unverified")
             )
             eff_ig_status = str(probe_res.get("ig_status") or default_ig_status)
             eff_is_priv = (
@@ -5940,7 +5940,7 @@ def analyze_link(
                 "profile_pic_url": probe_res.get("profile_pic_url"),
                 "badge": str(
                     probe_res.get("badge")
-                    or ("Công khai (Public)" if p_status == "PUBLIC" else ("Riêng tư (Private)" if p_status == "PRIVATE_OR_LOCKED" else "Chưa quét tự động"))
+                    or ("Công khai (Public)" if p_status == "PUBLIC" else ("Riêng tư (Private)" if p_status == "PRIVATE_OR_LOCKED" else "Chưa xác minh tự động"))
                 ),
                 "badge_color": str(
                     probe_res.get("badge_color")

@@ -12227,7 +12227,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             </div>
           </div>
         `;
-      } else if (igStatus === "not_found" || igReason === "not_found") {
+      } else if (igStatus === "not_found") {
         const nfMsg =
           String(data.warning || data.message || "").trim() ||
           "Không tìm thấy tài khoản Instagram này — vui lòng kiểm tra lại username hoặc đường dẫn.";
@@ -12249,10 +12249,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
           </div>
         `;
       } else {
-        // firewall_fallback or unknown future status (safe default branch per R5, fail-open per R2)
+        // unverified / firewall_fallback or unknown future status (safe default branch per R5, fail-open per R2)
         const fwMsg =
           String(data.message || data.warning || "").trim() ||
-          "Tường lửa Instagram tạm chặn quét tự động — bạn vẫn đặt đơn bình thường, nhớ kiểm tra tài khoản đã bật Công khai.";
+          "Chưa thể xác minh tự động — vui lòng kiểm tra đúng link và bật Công khai trước khi đặt đơn";
         box.hidden = false;
         box.innerHTML = `
           <div class="link-doctor-banner is-unverified" role="status">
@@ -12260,7 +12260,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
               <div class="link-doctor-title">
                 <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                 ${platTagHtml}
-                <strong>Chưa quét tự động</strong>
+                <strong>Chưa thể xác minh tự động</strong>
               </div>
               <div class="link-doctor-sub">${escapeHtmlSafe(fwMsg)}</div>
               <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
@@ -12488,7 +12488,8 @@ async function runMxhLinkDoctor(rawArg = null) {
     };
     if (ctrl) fetchOpts.signal = ctrl.signal;
 
-    const res = await fetch("/api/smm/link-doctor", fetchOpts);
+    const endpointUrl = forceRefresh ? "/api/smm/link-doctor?force_refresh=1" : "/api/smm/link-doctor";
+    const res = await fetch(endpointUrl, fetchOpts);
     if (reqSeq !== gLinkDoctorReqSeq) return;
     let data = null;
     try { data = await res.json(); } catch (_) {}

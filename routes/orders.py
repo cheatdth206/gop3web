@@ -3271,7 +3271,15 @@ def smm_link_doctor():
         service_type_hint = safe_str(data.get("service_type_hint"), max_len=160)
         service_name = safe_str(data.get("service_name"), max_len=240)
         service_id = safe_str(data.get("service_id"), max_len=64)
-        force_refresh = bool(data.get("force_refresh"))
+        raw_fr = data.get("force_refresh")
+        if raw_fr is None:
+            raw_fr = request.args.get("force_refresh")
+        if raw_fr is None:
+            force_refresh = False
+        elif isinstance(raw_fr, str):
+            force_refresh = raw_fr.strip().lower() in ("1", "true", "yes", "on")
+        else:
+            force_refresh = bool(raw_fr)
         is_follow_service = bool(data.get("is_follow_service"))
 
         raw_cp = data.get("check_public")

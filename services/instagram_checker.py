@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 # Time budget constants (fits comfortably within Vercel maxDuration = 15s)
 TOTAL_BUDGET_SECONDS = 6.0
 MIN_REMAINING_FOR_TIER_SECONDS = 0.25
-TIER1_WWW_TIMEOUT_SECONDS = 2.0
+TIER1_WWW_TIMEOUT_SECONDS = 1.6
+TIER2_EMBED_TIMEOUT_SECONDS = 1.5
+TIER3_HTML_TIMEOUT_SECONDS = 1.4
 TIER1_I_TIMEOUT_SECONDS = 1.5
-TIER2_EMBED_TIMEOUT_SECONDS = 1.3
-TIER3_HTML_TIMEOUT_SECONDS = 1.2
 
 MAX_BODY_BYTES = 2_000_000
 MAX_REDIRECTS = 2
@@ -39,8 +39,8 @@ DEFAULT_POS_TTL_SECONDS = 600.0
 MIN_POS_TTL_SECONDS = 60.0
 MAX_POS_TTL_SECONDS = 1800.0
 
-DEFAULT_NEG_TTL_SECONDS = 90.0
-MIN_NEG_TTL_SECONDS = 30.0
+DEFAULT_NEG_TTL_SECONDS = 20.0
+MIN_NEG_TTL_SECONDS = 5.0
 MAX_NEG_TTL_SECONDS = 300.0
 
 IG_WEB_HOST = "www.instagram.com"
@@ -518,10 +518,53 @@ def _extract_meta_tags(body: str) -> dict[str, str]:
 
     return {
         "og_title": _find("og:title") or _find("twitter:title"),
-        "og_description": _find("og:description") or _find("twitter:description"),
+        "og_description": _find("og:description") or _find("twitter:description") or _find("description"),
         "og_image": _find("og:image") or _find("twitter:image"),
         "html_title": html_title,
     }
+
+
+def _is_explicit_ig_api_json_404(status_code: int, body: str) -> bool:
+    """
+    Return True ONLY when `web_profile_info` returned HTTP 404 with a genuine Instagram JSON
+    error object (NEVER HTML/Cloudflare/WAF/empty body, and NEVER a login/rate-limit payload).
+    """
+    if status_code != 404:
+        return False
+    stripped = (body or "").strip()
+    if not stripped.startswith("{") or stripped.lstrip().startswith("<"):
+        return False
+    low = stripped[:4000].lower()
+    if any(
+        tok in low
+        for tok in (
+            "login_required",
+            "require_login",
+            "checkpoint_required",
+            "challenge_required",
+            "rate_limit",
+            "please wait",
+            "/accounts/login",
+            "cloudflare",
+            "access denied",
+        )
+    ):
+        return False
+    try:
+        payload = json.loads(stripped)
+    except Exception:
+        return False
+    if not isinstance(payload, dict) or not payload:
+        return False
+    if payload.get("require_login") is True or payload.get("spam") is True:
+        return False
+    has_ig_err_shape = bool(
+        payload.get("status") == "fail"
+        or payload.get("message")
+        or payload.get("error")
+        or ("data" in payload and payload.get("data") is None)
+    )
+    return has_ig_err_shape
 
 
 def _classify_http_response(status_code: int, body: str, final_url: str, *, expect_json: bool = False) -> str:
@@ -563,7 +606,23 @@ def _classify_http_response(status_code: int, body: str, final_url: str, *, expe
 
     if status_code == 404:
         low_head = stripped[:4000].lower()
-        if any(tok in low_head for tok in ("login_required", "require_login", "rate_limit", "challenge_required", "/accounts/login")):
+        if any(
+            tok in low_head
+            for tok in (
+                "login_required",
+                "require_login",
+                "rate_limit",
+                "challenge_required",
+                "checkpoint_required",
+                "please wait",
+                "/accounts/login",
+                "cloudflare",
+                "just a moment",
+            )
+        ):
+            return "blocked"
+        if expect_json and not _is_explicit_ig_api_json_404(status_code, body):
+            # Non-JSON 404 on JSON API endpoint (e.g. HTML error shell / datacenter WAF) is NOT a valid not_found
             return "blocked"
         return "not_found"
 
@@ -694,9 +753,10 @@ def _parse_tier1_json(body: str, expected_username: str) -> tuple[dict[str, Any]
         if isinstance(data_obj, dict):
             user = data_obj.get("user")
 
-    if user is None and payload.get("status") == "ok" and isinstance(payload.get("data"), dict) and "user" in payload["data"]:
-        # Explicit {"data": {"user": null}, "status": "ok"} -> user does not exist
-        return None, "not_found"
+    if user is None:
+        # Unauthenticated / datacenter `web_profile_info` frequently returns `{"data":{"user":null},"status":"ok"}`
+        # even for real active accounts (e.g. qahn_gru). NEVER conclude `not_found` from `user: null`!
+        return None, "parse_error"
 
     if not isinstance(user, dict):
         return None, "parse_error"
@@ -754,14 +814,15 @@ def _extract_scoped_is_private(text: str, username: str) -> bool | None:
     return None
 
 
-def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, str]:
+def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, str, bool]:
     """
-    Parse `/<u>/embed/` HTML (fixes K1 & K2 + handles escaped `contextJSON` payload).
+    Parse `/<u>/embed/` HTML (fixes K1 & K2 + handles escaped `contextJSON` & visible embed DOM).
+    Returns `(parsed_dict_or_none, reason, confirmed_missing)`.
     - NEVER infers `is_private=False` from `EmbeddedMedia` / `"View this profile"` (K1).
     - NEVER scans `<script>` tags for free-text `"this account is private"` (K2).
     """
     if not body:
-        return None, "parse_error"
+        return None, "parse_error", False
 
     candidate_blobs = [body]
     # Decode escaped `contextJSON` string literal if present in Instagram embed page
@@ -779,8 +840,12 @@ def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, 
     full_name: str | None = None
     is_ver: bool | None = None
     pic: str | None = None
+    has_json_username = False
+    u_esc = re.escape(username)
 
     for blob in candidate_blobs:
+        if not has_json_username and re.search(rf'"username"\s*:\s*"{u_esc}"', blob, flags=re.IGNORECASE):
+            has_json_username = True
         if is_priv is None:
             is_priv = _extract_scoped_is_private(blob, username)
         if followers is None:
@@ -808,21 +873,68 @@ def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, 
                         full_name = parsed_nm.strip()
                 except Exception:
                     pass
+        if pic is None:
+            pm = re.search(r'"(?:profile_pic_url_hd|profile_pic_url)"\s*:\s*("(?:\\.|[^"\\])*")', blob)
+            if pm:
+                try:
+                    parsed_pic = json.loads(pm.group(1))
+                    if isinstance(parsed_pic, str) and parsed_pic.startswith(("https://", "http://")):
+                        pic = parsed_pic
+                except Exception:
+                    pass
 
     meta = _extract_meta_tags(body)
     if not full_name and meta["og_title"]:
         cleaned_title = re.sub(r"\s*\(@[^)]+\).*$", "", meta["og_title"]).strip()
         if cleaned_title and cleaned_title.lower() not in ("instagram", username):
             full_name = cleaned_title
-    if meta["og_image"] and meta["og_image"].startswith(("https://", "http://")):
-        pic = meta["og_image"]
+    if not pic and meta["og_image"] and meta["og_image"].startswith(("https://", "http://")):
+        if not any(tok in meta["og_image"].lower() for tok in ("/rsrc.php", "static.cdninstagram.com/rsrc", "favicon")):
+            pic = meta["og_image"]
 
     # Check visible DOM text ONLY after stripping all <script> and <style> blocks (fixes K2)
+    stripped_dom = _SCRIPT_STYLE_RE.sub(" ", body)
+    visible_only = _HTML_TAG_RE.sub(" ", stripped_dom)
+    vis_norm = re.sub(r"\s+", " ", html.unescape(visible_only)).strip()
+    vis_low = vis_norm.lower()
+
+    is_broken_embed = bool(
+        re.search(r'class=["\'][^"\']*EmbedIsBroken[^"\']*["\']', stripped_dom, flags=re.IGNORECASE)
+        or "sorry, this page isn't available" in vis_low
+        or "the link you followed may be broken" in vis_low
+        or "trang này hiện không khả dụng" in vis_low
+        or "liên kết bạn theo dõi có thể bị hỏng" in vis_low
+    )
+
     if is_priv is None:
-        visible_only = _HTML_TAG_RE.sub(" ", _SCRIPT_STYLE_RE.sub(" ", body))
-        vis_norm = re.sub(r"\s+", " ", html.unescape(visible_only)).strip().lower()
-        if "this account is private" in vis_norm or "tài khoản này ở chế độ riêng tư" in vis_norm:
+        if "this account is private" in vis_low or "tài khoản này ở chế độ riêng tư" in vis_low:
             is_priv = True
+
+    if followers is None:
+        dom_flw = re.search(
+            r"([0-9][0-9.,\s]*?(?:\s*(?:K|M|B|Tr|Triệu|Trieu|N|Nghìn|Nghin|Tỷ|Ty))?)\s*(?:followers|người theo dõi)\b",
+            vis_norm,
+            flags=re.IGNORECASE,
+        )
+        if dom_flw:
+            followers = _parse_count(dom_flw.group(1))
+
+    if following is None:
+        dom_flg = re.search(
+            r"([0-9][0-9.,\s]*?(?:\s*(?:K|M|B|Tr|Triệu|Trieu|N|Nghìn|Nghin|Tỷ|Ty))?)\s*(?:following|đang theo dõi)\b",
+            vis_norm,
+            flags=re.IGNORECASE,
+        )
+        if dom_flg:
+            following = _parse_count(dom_flg.group(1))
+
+    has_dom_username = bool(
+        not is_broken_embed
+        and (
+            re.search(rf'class=["\'][^"\']*UsernameText[^"\']*["\'][^>]*>\s*@?{u_esc}\s*<', stripped_dom, flags=re.IGNORECASE)
+            or re.search(rf"(?:^|\s)@{u_esc}(?:\s|$|[•·|)])", vis_norm, flags=re.IGNORECASE)
+        )
+    )
 
     if type(is_priv) is bool:
         return {
@@ -834,10 +946,17 @@ def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, 
             "followers": followers,
             "following": following,
             "profile_pic_url": pic,
-        }, "ok"
+        }, "ok", False
 
-    # K1: If embed rendered stats/name without explicit is_private, return privacy_unverified (NEVER public!)
-    if followers is not None or following is not None:
+    # K1: If embed rendered user identity/stats/name without explicit is_private, return privacy_unverified (NEVER public, NEVER not_found!)
+    if not is_broken_embed and (
+        followers is not None
+        or following is not None
+        or full_name is not None
+        or pic is not None
+        or has_json_username
+        or has_dom_username
+    ):
         return {
             "status": "privacy_unverified",
             "username": username,
@@ -847,25 +966,42 @@ def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, 
             "followers": followers,
             "following": following,
             "profile_pic_url": pic,
-        }, "ok"
+        }, "ok", False
 
-    return None, "parse_error"
+    if is_broken_embed:
+        return None, "not_found", True
+
+    return None, "parse_error", False
 
 
-def _parse_tier3_meta_html(body: str, username: str) -> tuple[dict[str, Any] | None, str]:
+def _parse_tier3_meta_html(body: str, username: str) -> tuple[dict[str, Any] | None, str, bool]:
     """
-    Parse main profile HTML `<meta>` tags (`og:title` / `og:description`).
+    Parse main profile HTML `<meta>` tags (`og:title` / `og:description` / `description`).
+    Returns `(parsed_dict_or_none, reason, confirmed_missing)`.
     Tier 3 alone NEVER concludes `public` or `private` -> always `privacy_unverified` (R1).
     """
     if not body:
-        return None, "parse_error"
+        return None, "parse_error", False
 
-    meta = _extract_meta_tags(body[:120_000])
+    head_slice = body[:120_000]
+    meta = _extract_meta_tags(head_slice)
     desc = meta["og_description"]
-    title = meta["og_title"]
-    combined = f"{desc} | {title}".strip()
+    title = meta["og_title"] or meta["html_title"]
+    combined = f"{desc} | {title}".strip(" |")
+
+    stripped_dom = _SCRIPT_STYLE_RE.sub(" ", head_slice)
+    vis_low = re.sub(r"\s+", " ", html.unescape(_HTML_TAG_RE.sub(" ", stripped_dom))).strip().lower()
+    t_low_all = (title or "").lower()
+    is_missing_page = bool(
+        "page not found" in t_low_all
+        or "không tìm thấy trang" in t_low_all
+        or "sorry, this page isn't available" in vis_low
+        or "the link you followed may be broken" in vis_low
+        or "trang này hiện không khả dụng" in vis_low
+    )
+
     if not combined:
-        return None, "parse_error"
+        return (None, "not_found", True) if is_missing_page else (None, "parse_error", False)
 
     flw_m = re.search(
         r"([0-9][0-9.,\s]*?(?:\s*(?:K|M|B|Tr|Triệu|Trieu|N|Nghìn|Nghin|Tỷ|Ty))?)\s*(?:Followers|Người theo dõi)\b",
@@ -881,19 +1017,22 @@ def _parse_tier3_meta_html(body: str, username: str) -> tuple[dict[str, Any] | N
     following = _parse_count(flg_m.group(1)) if flg_m else None
 
     full_name: str | None = None
-    if title:
-        t_low = title.lower()
-        if not any(g in t_low for g in ("login", "log in", "đăng nhập", "sign up")) and t_low != "instagram":
-            m_name = re.match(r"^(.+?)\s*\(@[A-Za-z0-9._]+\)", title)
+    has_handle_in_meta = bool(re.search(rf"\(@{re.escape(username)}\)", combined, flags=re.IGNORECASE))
+    if meta["og_title"]:
+        t_low = meta["og_title"].lower()
+        if not any(g in t_low for g in ("login", "log in", "đăng nhập", "sign up", "page not found")) and t_low != "instagram":
+            m_name = re.match(r"^(.+?)\s*\(@[A-Za-z0-9._]+\)", meta["og_title"])
             if m_name:
                 cand = m_name.group(1).strip()
                 if cand and cand.lower() != "instagram":
                     full_name = cand
 
     pic = meta["og_image"] if meta["og_image"].startswith(("https://", "http://")) else None
+    if pic and any(tok in pic.lower() for tok in ("/rsrc.php", "static.cdninstagram.com/rsrc", "favicon")):
+        pic = None
 
-    if followers is None and following is None and full_name is None:
-        return None, "parse_error"
+    if followers is None and following is None and full_name is None and not has_handle_in_meta:
+        return (None, "not_found", True) if is_missing_page else (None, "parse_error", False)
 
     return {
         "status": "privacy_unverified",
@@ -904,7 +1043,7 @@ def _parse_tier3_meta_html(body: str, username: str) -> tuple[dict[str, Any] | N
         "followers": followers,
         "following": following,
         "profile_pic_url": pic,
-    }, "ok"
+    }, "ok", False
 
 
 def _build_contract_result(
@@ -1059,12 +1198,13 @@ def _decorate_profile_result(
             reason="ok" if reason == "ok" else reason,
         )
 
-    # Default: firewall_fallback (never blocks ordering per R2/K12)
-    warn = "Tường lửa Instagram tạm chặn quét tự động — bạn vẫn đặt đơn bình thường, nhớ kiểm tra tài khoản đã bật Công khai."
+    # Default: unverified / firewall_fallback (never blocks ordering per R2/K12, never falsely claims not_found)
+    eff_status = "unverified" if status == "unverified" else "firewall_fallback"
+    warn = "Chưa thể xác minh tự động — vui lòng kiểm tra đúng link và bật Công khai trước khi đặt đơn"
     return _build_contract_result(
         ok=True,
         kind="profile",
-        status="firewall_fallback",
+        status=eff_status,
         tier=None,
         username=username,
         full_name=full_name,
@@ -1073,7 +1213,7 @@ def _decorate_profile_result(
         followers=followers,
         following=following,
         profile_pic_url=profile_pic_url,
-        badge="Chưa quét tự động",
+        badge="Chưa xác minh tự động",
         badge_color="amber",
         warning=warn,
         can_order=True,
@@ -1084,22 +1224,31 @@ def _decorate_profile_result(
     )
 
 
-def _log_scan(username: str, result: dict[str, Any], start_ts: float) -> None:
+def _log_scan(username: str, result: dict[str, Any], start_ts: float, tier_trace: list[str] | None = None) -> None:
     elapsed_ms = max(0, int(round((float(_now()) - start_ts) * 1000)))
+    trace_str = ",".join(tier_trace) if tier_trace else ("cache_hit" if result.get("cached") else "none")
     logger.info(
-        "ig_scan username=%s status=%s tier=%s reason=%s ms=%d cached=%s",
+        "ig_scan username=%s status=%s tier=%s reason=%s trace=%s ms=%d cached=%s",
         username,
         result.get("status"),
         result.get("tier"),
         result.get("reason"),
+        trace_str,
         elapsed_ms,
         bool(result.get("cached")),
     )
 
 
-def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str, Any]:
+def check_instagram_profile(
+    raw_url: Any,
+    *,
+    use_cache: bool = True,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
     """
-    Validate & inspect an Instagram URL across up to 3 tiers within <= 6.0s total budget.
+    Validate & inspect an Instagram URL across 3+ fallback tiers within <= 6.0s total budget.
+    Strict `not_found` rule: ONLY returns `not_found` when `web_profile_info` returns HTTP 404
+    with an explicit Instagram JSON error AND `/embed/` AND main profile HTML both confirm absence.
     Never raises uncaught exceptions; always returns whitelisted contract dict.
     """
     start_ts = float(_now())
@@ -1173,7 +1322,10 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
             reason="parse_error",
         )
 
-    if use_cache:
+    if force_refresh:
+        with _CACHE_LOCK:
+            _CACHE.pop(username, None)
+    elif use_cache:
         hit = _cache_get(username)
         if hit is not None:
             _log_scan(username, hit, start_ts)
@@ -1183,29 +1335,27 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
         from curl_cffi import requests as curl_requests
     except Exception:
         fallback = _decorate_profile_result(
-            status="firewall_fallback",
+            status="unverified",
             tier=None,
             username=username,
             normalized_url=norm_url,
             reason="missing_curl_cffi",
         )
-        if use_cache:
-            _cache_set(username, fallback, is_positive=False)
-        _log_scan(username, fallback, start_ts)
+        _log_scan(username, fallback, start_ts, ["nocurl"])
         return fallback
 
     deadline = start_ts + TOTAL_BUDGET_SECONDS
     proxies = _get_proxy_dict()
     last_reason = "blocked"
     safe_u = urllib.parse.quote(username, safe="")
+    tier_trace: list[str] = []
 
-    # ------------------------------------------------------------------
-    # TIER 1: web_profile_info JSON API (www.instagram.com -> i.instagram.com)
-    # ------------------------------------------------------------------
-    tier1_targets = (
-        (f"https://{IG_WEB_HOST}/api/v1/users/web_profile_info/?username={safe_u}", TIER1_WWW_TIMEOUT_SECONDS),
-        (f"https://{IG_API_HOST}/api/v1/users/web_profile_info/?username={safe_u}", TIER1_I_TIMEOUT_SECONDS),
-    )
+    t1_json_404 = False
+    t2_confirmed_missing = False
+    t3_confirmed_missing = False
+    embed_partial: dict[str, Any] | None = None
+    t3_partial: dict[str, Any] | None = None
+
     tier1_headers = {
         "Accept": "*/*",
         "Accept-Language": "en-US,en;q=0.9",
@@ -1219,11 +1369,14 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
         "Referer": f"https://{IG_WEB_HOST}/{safe_u}/",
     }
 
-    for t1_url, t1_cap in tier1_targets:
+    def _run_tier1_endpoint(label: str, t1_url: str, t1_cap: float) -> dict[str, Any] | None:
+        nonlocal last_reason, t1_json_404
         if deadline - float(_now()) <= MIN_REMAINING_FOR_TIER_SECONDS:
             if last_reason == "blocked":
                 last_reason = "timeout"
-            break
+            tier_trace.append(f"{label}:skip_budget")
+            return None
+
         code, body, final_u, transport_err = _fetch_ig_tier(
             curl_requests,
             t1_url,
@@ -1235,66 +1388,62 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
         )
         if transport_err:
             last_reason = transport_err
-            continue
+            tier_trace.append(f"{label}:err_{transport_err}")
+            return None
+
+        if _is_explicit_ig_api_json_404(code, body):
+            # Record Tier-1 JSON 404 candidate; MUST cross-check /embed/ and main HTML before concluding not_found!
+            t1_json_404 = True
+            last_reason = "not_found"
+            tier_trace.append(f"{label}:404_json")
+            return None
 
         cls_reason = _classify_http_response(code, body, final_u, expect_json=True)
-        if cls_reason == "not_found":
-            res = _decorate_profile_result(
-                status="not_found",
-                tier=1,
-                username=username,
-                normalized_url=norm_url,
-                reason="not_found",
-            )
-            if use_cache:
-                _cache_set(username, res, is_positive=True)
-            _log_scan(username, res, start_ts)
-            return res
-
         if cls_reason != "ok":
-            last_reason = cls_reason
-            continue
+            last_reason = "blocked" if cls_reason == "not_found" else cls_reason
+            tier_trace.append(f"{label}:{code}_{last_reason}")
+            return None
 
         parsed_t1, p_reason = _parse_tier1_json(body, username)
-        if p_reason == "not_found":
-            res = _decorate_profile_result(
-                status="not_found",
-                tier=1,
-                username=username,
-                normalized_url=norm_url,
-                reason="not_found",
-            )
-            if use_cache:
-                _cache_set(username, res, is_positive=True)
-            _log_scan(username, res, start_ts)
-            return res
-
         if parsed_t1 is not None:
-            st = "private" if parsed_t1["is_private"] else "public"
-            res = _decorate_profile_result(
-                status=st,
-                tier=1,
-                username=parsed_t1["username"],
-                normalized_url=norm_url,
-                reason="ok",
-                full_name=parsed_t1["full_name"],
-                is_private=parsed_t1["is_private"],
-                is_verified=parsed_t1["is_verified"],
-                followers=parsed_t1["followers"],
-                following=parsed_t1["following"],
-                profile_pic_url=parsed_t1["profile_pic_url"],
-            )
-            if use_cache:
-                _cache_set(username, res, is_positive=True)
-            _log_scan(username, res, start_ts)
-            return res
+            tier_trace.append(f"{label}:200_ok")
+            return parsed_t1
 
         last_reason = p_reason
+        tier_trace.append(f"{label}:200_{p_reason}")
+        return None
 
     # ------------------------------------------------------------------
-    # TIER 2: Public iframe `/<u>/embed/`
+    # STEP 1: Tier 1a `www.instagram.com` web_profile_info JSON API
     # ------------------------------------------------------------------
-    embed_partial: dict[str, Any] | None = None
+    t1_www_data = _run_tier1_endpoint(
+        "t1_www",
+        f"https://{IG_WEB_HOST}/api/v1/users/web_profile_info/?username={safe_u}",
+        TIER1_WWW_TIMEOUT_SECONDS,
+    )
+    if t1_www_data is not None:
+        st = "private" if t1_www_data["is_private"] else "public"
+        res = _decorate_profile_result(
+            status=st,
+            tier=1,
+            username=t1_www_data["username"],
+            normalized_url=norm_url,
+            reason="ok",
+            full_name=t1_www_data["full_name"],
+            is_private=t1_www_data["is_private"],
+            is_verified=t1_www_data["is_verified"],
+            followers=t1_www_data["followers"],
+            following=t1_www_data["following"],
+            profile_pic_url=t1_www_data["profile_pic_url"],
+        )
+        if use_cache:
+            _cache_set(username, res, is_positive=True)
+        _log_scan(username, res, start_ts, tier_trace)
+        return res
+
+    # ------------------------------------------------------------------
+    # STEP 2: Tier 2 Public iframe `/<u>/embed/`
+    # ------------------------------------------------------------------
     if deadline - float(_now()) > MIN_REMAINING_FOR_TIER_SECONDS:
         t2_url = f"https://{IG_WEB_HOST}/{safe_u}/embed/"
         t2_headers = {
@@ -1316,26 +1465,23 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
         )
         if transport_err:
             last_reason = transport_err
+            tier_trace.append(f"t2_embed:err_{transport_err}")
         else:
             cls_reason = _classify_http_response(code, body, final_u, expect_json=False)
             if cls_reason == "not_found":
-                res = _decorate_profile_result(
-                    status="not_found",
-                    tier=2,
-                    username=username,
-                    normalized_url=norm_url,
-                    reason="not_found",
-                )
-                if use_cache:
-                    _cache_set(username, res, is_positive=True)
-                _log_scan(username, res, start_ts)
-                return res
-            if cls_reason != "ok":
+                t2_confirmed_missing = True
+                tier_trace.append("t2_embed:404")
+            elif cls_reason != "ok":
                 last_reason = cls_reason
+                tier_trace.append(f"t2_embed:{code}_{cls_reason}")
             else:
-                parsed_t2, p2_reason = _parse_embed_html(body, username)
-                if parsed_t2 is not None:
+                parsed_t2, p2_reason, emb_missing = _parse_embed_html(body, username)
+                if emb_missing:
+                    t2_confirmed_missing = True
+                    tier_trace.append("t2_embed:200_broken")
+                elif parsed_t2 is not None:
                     if parsed_t2["status"] in ("public", "private"):
+                        tier_trace.append(f"t2_embed:200_{parsed_t2['status']}")
                         res = _decorate_profile_result(
                             status=parsed_t2["status"],
                             tier=2,
@@ -1351,14 +1497,16 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
                         )
                         if use_cache:
                             _cache_set(username, res, is_positive=True)
-                        _log_scan(username, res, start_ts)
+                        _log_scan(username, res, start_ts, tier_trace)
                         return res
                     embed_partial = parsed_t2
+                    tier_trace.append("t2_embed:200_partial")
                 else:
                     last_reason = p2_reason
+                    tier_trace.append(f"t2_embed:200_{p2_reason}")
 
     # ------------------------------------------------------------------
-    # TIER 3: Profile HTML `<meta property="og:...">` (counts only -> privacy_unverified)
+    # STEP 3: Tier 3 Profile HTML `<meta property="og:...">`
     # ------------------------------------------------------------------
     if deadline - float(_now()) > MIN_REMAINING_FOR_TIER_SECONDS:
         t3_url = f"https://{IG_WEB_HOST}/{safe_u}/"
@@ -1381,71 +1529,162 @@ def check_instagram_profile(raw_url: Any, *, use_cache: bool = True) -> dict[str
         )
         if transport_err:
             last_reason = transport_err
+            tier_trace.append(f"t3_html:err_{transport_err}")
         else:
             cls_reason = _classify_http_response(code, body, final_u, expect_json=False)
             if cls_reason == "not_found":
-                res = _decorate_profile_result(
-                    status="not_found",
-                    tier=3,
-                    username=username,
-                    normalized_url=norm_url,
-                    reason="not_found",
-                )
-                if use_cache:
-                    _cache_set(username, res, is_positive=True)
-                _log_scan(username, res, start_ts)
-                return res
-            if cls_reason != "ok":
+                t3_confirmed_missing = True
+                tier_trace.append("t3_html:404")
+            elif cls_reason != "ok":
                 last_reason = cls_reason
+                tier_trace.append(f"t3_html:{code}_{cls_reason}")
             else:
-                parsed_t3, p3_reason = _parse_tier3_meta_html(body, username)
-                if parsed_t3 is not None:
-                    res = _decorate_profile_result(
-                        status="privacy_unverified",
-                        tier=3,
-                        username=username,
-                        normalized_url=norm_url,
-                        reason="ok",
-                        full_name=parsed_t3["full_name"] or (embed_partial and embed_partial["full_name"]),
-                        is_private=None,
-                        is_verified=bool(embed_partial and embed_partial["is_verified"]),
-                        followers=parsed_t3["followers"] if parsed_t3["followers"] is not None else (embed_partial and embed_partial["followers"]),
-                        following=parsed_t3["following"] if parsed_t3["following"] is not None else (embed_partial and embed_partial["following"]),
-                        profile_pic_url=parsed_t3["profile_pic_url"] or (embed_partial and embed_partial["profile_pic_url"]),
-                    )
-                    if use_cache:
-                        _cache_set(username, res, is_positive=False)
-                    _log_scan(username, res, start_ts)
-                    return res
-                last_reason = p3_reason
+                parsed_t3, p3_reason, html_missing = _parse_tier3_meta_html(body, username)
+                if html_missing:
+                    t3_confirmed_missing = True
+                    tier_trace.append("t3_html:200_missing")
+                elif parsed_t3 is not None:
+                    t3_partial = parsed_t3
+                    tier_trace.append("t3_html:200_meta")
+                else:
+                    last_reason = p3_reason
+                    tier_trace.append(f"t3_html:200_{p3_reason}")
 
-    if embed_partial is not None:
+    # ------------------------------------------------------------------
+    # STEP 3b: Link-Preview OG Crawler fallback (when Chrome HTML hit login_wall/blocked)
+    # ------------------------------------------------------------------
+    if (
+        t3_partial is None
+        and not t3_confirmed_missing
+        and last_reason != "timeout"
+        and deadline - float(_now()) > MIN_REMAINING_FOR_TIER_SECONDS
+    ):
+        t3b_url = f"https://{IG_WEB_HOST}/{safe_u}/"
+        t3b_headers = {
+            "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+        }
+        code, body, final_u, transport_err = _fetch_ig_tier(
+            curl_requests,
+            t3b_url,
+            headers=t3b_headers,
+            deadline=deadline,
+            tier_cap=1.0,
+            proxies=proxies,
+            send_cookie=False,
+        )
+        if transport_err:
+            tier_trace.append(f"t3_og:err_{transport_err}")
+        else:
+            cls_reason = _classify_http_response(code, body, final_u, expect_json=False)
+            if cls_reason == "ok":
+                parsed_t3b, _, _ = _parse_tier3_meta_html(body, username)
+                if parsed_t3b is not None:
+                    t3_partial = parsed_t3b
+                    tier_trace.append("t3_og:200_meta")
+                else:
+                    tier_trace.append("t3_og:200_empty")
+            else:
+                tier_trace.append(f"t3_og:{code}_{cls_reason}")
+
+    # ------------------------------------------------------------------
+    # STEP 4: Tier 1b `i.instagram.com` fallback (unless all 3 tiers already confirmed 404)
+    # ------------------------------------------------------------------
+    if not (t1_json_404 and t2_confirmed_missing and t3_confirmed_missing):
+        t1_i_data = _run_tier1_endpoint(
+            "t1_i",
+            f"https://{IG_API_HOST}/api/v1/users/web_profile_info/?username={safe_u}",
+            TIER1_I_TIMEOUT_SECONDS,
+        )
+        if t1_i_data is not None:
+            st = "private" if t1_i_data["is_private"] else "public"
+            merged_name = t1_i_data["full_name"] or (t3_partial and t3_partial["full_name"]) or (embed_partial and embed_partial["full_name"])
+            merged_flw = (
+                t1_i_data["followers"]
+                if t1_i_data["followers"] is not None
+                else ((t3_partial and t3_partial["followers"]) if (t3_partial and t3_partial["followers"] is not None) else (embed_partial and embed_partial["followers"]))
+            )
+            merged_flg = (
+                t1_i_data["following"]
+                if t1_i_data["following"] is not None
+                else ((t3_partial and t3_partial["following"]) if (t3_partial and t3_partial["following"] is not None) else (embed_partial and embed_partial["following"]))
+            )
+            merged_pic = t1_i_data["profile_pic_url"] or (t3_partial and t3_partial["profile_pic_url"]) or (embed_partial and embed_partial["profile_pic_url"])
+            res = _decorate_profile_result(
+                status=st,
+                tier=1,
+                username=t1_i_data["username"],
+                normalized_url=norm_url,
+                reason="ok",
+                full_name=merged_name,
+                is_private=t1_i_data["is_private"],
+                is_verified=bool(t1_i_data["is_verified"] or (embed_partial and embed_partial["is_verified"])),
+                followers=merged_flw,
+                following=merged_flg,
+                profile_pic_url=merged_pic,
+            )
+            if use_cache:
+                _cache_set(username, res, is_positive=True)
+            _log_scan(username, res, start_ts, tier_trace)
+            return res
+
+    # ------------------------------------------------------------------
+    # FINAL RESOLUTION: Partial Profile -> Cross-Verified 404 -> Safe Unverified
+    # ------------------------------------------------------------------
+    if t3_partial is not None or embed_partial is not None:
+        primary_tier = 2 if embed_partial is not None else 3
         res = _decorate_profile_result(
             status="privacy_unverified",
-            tier=2,
+            tier=primary_tier,
             username=username,
             normalized_url=norm_url,
             reason="ok",
-            full_name=embed_partial["full_name"],
+            full_name=(embed_partial and embed_partial["full_name"]) or (t3_partial and t3_partial["full_name"]),
             is_private=None,
-            is_verified=embed_partial["is_verified"],
-            followers=embed_partial["followers"],
-            following=embed_partial["following"],
-            profile_pic_url=embed_partial["profile_pic_url"],
+            is_verified=bool(embed_partial and embed_partial["is_verified"]),
+            followers=(
+                embed_partial["followers"]
+                if (embed_partial and embed_partial["followers"] is not None)
+                else (t3_partial and t3_partial["followers"])
+            ),
+            following=(
+                embed_partial["following"]
+                if (embed_partial and embed_partial["following"] is not None)
+                else (t3_partial and t3_partial["following"])
+            ),
+            profile_pic_url=(embed_partial and embed_partial["profile_pic_url"]) or (t3_partial and t3_partial["profile_pic_url"]),
         )
         if use_cache:
             _cache_set(username, res, is_positive=False)
-        _log_scan(username, res, start_ts)
+        _log_scan(username, res, start_ts, tier_trace)
         return res
 
+    # Strict 100% cross-verified `not_found`: requires explicit JSON 404 from `web_profile_info`
+    # AND both `/embed/` and main HTML confirming absence (no login wall / 401 / 403 / 429 / WAF).
+    if t1_json_404 and t2_confirmed_missing and t3_confirmed_missing:
+        res = _decorate_profile_result(
+            status="not_found",
+            tier=1,
+            username=username,
+            normalized_url=norm_url,
+            reason="not_found",
+        )
+        if use_cache:
+            # Never cache `not_found` with long positive TTL
+            _cache_set(username, res, is_positive=False)
+        _log_scan(username, res, start_ts, tier_trace)
+        return res
+
+    safe_reason = last_reason if last_reason in REASON_ENUM and last_reason not in ("ok", "not_found") else "blocked"
     fallback_res = _decorate_profile_result(
-        status="firewall_fallback",
+        status="unverified",
         tier=None,
         username=username,
         normalized_url=norm_url,
-        reason=last_reason if last_reason in REASON_ENUM and last_reason != "ok" else "blocked",
+        reason=safe_reason,
     )
-    if use_cache:
+    if use_cache and safe_reason not in ("timeout", "network_error", "missing_curl_cffi"):
         _cache_set(username, fallback_res, is_positive=False)
-    _log_scan(username, fallback_res, start_ts)
+    _log_scan(username, fallback_res, start_ts, tier_trace)
     return fallback_res

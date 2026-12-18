@@ -291,7 +291,7 @@ def test_tier1_missing_or_non_bool_is_private_falls_to_tier2(monkeypatch):
     assert res["tier"] == 2
     assert res["is_private"] is False
     assert res["followers"] == 777
-    assert len(calls) == 3
+    assert len(calls) == 2
 
 
 def test_tier1_www_blocked_retries_i_instagram_host(monkeypatch):
@@ -301,13 +301,15 @@ def test_tier1_www_blocked_retries_i_instagram_host(monkeypatch):
         calls.append(url)
         if "www.instagram.com/api/v1/" in url:
             return FakeCurlResponse(401, '{"message":"login_required","require_login":true}', url)
+        if url.endswith("/embed/") or url.endswith("/i_host_user/"):
+            return FakeCurlResponse(403, "blocked", url)
         if "i.instagram.com/api/v1/" in url:
             return FakeCurlResponse(
                 200,
                 '{"user":{"username":"i_host_user","is_private":false,"follower_count":512,"following_count":19}}',
                 url,
             )
-        raise AssertionError("Should have succeeded on i.instagram.com Tier 1")
+        raise AssertionError(f"Unexpected URL: {url}")
 
     _install_mock_curl(monkeypatch, responder)
     res = ic.check_instagram_profile("https://www.instagram.com/i_host_user/")
@@ -315,7 +317,7 @@ def test_tier1_www_blocked_retries_i_instagram_host(monkeypatch):
     assert res["tier"] == 1
     assert res["followers"] == 512
     assert res["following"] == 19
-    assert len(calls) == 2
+    assert any("i.instagram.com" in u for u in calls)
 
 
 # ==============================================================================
@@ -341,7 +343,7 @@ def test_k1_embed_without_explicit_is_private_never_claims_public(monkeypatch):
     res = ic.check_instagram_profile("https://www.instagram.com/ambig_user/")
     assert res["status"] != "public"
     assert res["is_private"] is None
-    assert res["status"] == "firewall_fallback"
+    assert res["status"] == "unverified"
     assert res["can_order"] is True
 
 
@@ -460,15 +462,28 @@ def test_error_classifications_429_404_masked404_timeout_and_missing_curl(monkey
         lambda method, url, **kw: FakeCurlResponse(429, '{"message":"Please wait before login"}', url),
     )
     r_429 = ic.check_instagram_profile("https://www.instagram.com/rate_u/", use_cache=False)
-    assert r_429["status"] == "firewall_fallback"
+    assert r_429["status"] == "unverified"
     assert r_429["reason"] == "rate_limited"
     assert r_429["can_order"] is True
 
-    # 2) Clean HTTP 404 -> not_found
+    # 2a) HTTP 404 plain text/HTML across tiers (NOT valid JSON on web_profile_info) -> unverified (NEVER false not_found!)
     _install_mock_curl(
         monkeypatch,
-        lambda method, url, **kw: FakeCurlResponse(404, "Sorry, this page isn't available.", url),
+        lambda method, url, **kw: FakeCurlResponse(404, "<html>Sorry, this page isn't available.</html>", url),
     )
+    r_404_html = ic.check_instagram_profile("https://www.instagram.com/ghost_html_u/", use_cache=False)
+    assert r_404_html["status"] == "unverified"
+    assert r_404_html["can_order"] is True
+
+    # 2b) Cross-verified 404: explicit JSON 404 on web_profile_info AND 404/broken on /embed/ AND main HTML -> not_found
+    def _all_tiers_confirmed_404(method, url, **kw):
+        if "/api/v1/" in url:
+            return FakeCurlResponse(404, '{"message":"User not found","status":"fail"}', url)
+        if url.endswith("/embed/"):
+            return FakeCurlResponse(404, "<html><div class=\"EmbedIsBroken\">Sorry, this page isn't available.</div></html>", url)
+        return FakeCurlResponse(404, "<html><head><title>Page Not Found • Instagram</title></head><body>Sorry, this page isn't available.</body></html>", url)
+
+    _install_mock_curl(monkeypatch, _all_tiers_confirmed_404)
     r_404 = ic.check_instagram_profile("https://www.instagram.com/ghost_u/", use_cache=False)
     assert r_404["status"] == "not_found"
     assert r_404["reason"] == "not_found"
@@ -480,7 +495,7 @@ def test_error_classifications_429_404_masked404_timeout_and_missing_curl(monkey
         lambda method, url, **kw: FakeCurlResponse(404, '{"message":"login_required"}', url),
     )
     r_masked_json = ic.check_instagram_profile("https://www.instagram.com/masked_u/", use_cache=False)
-    assert r_masked_json["status"] == "firewall_fallback"
+    assert r_masked_json["status"] == "unverified"
     assert r_masked_json["reason"] == "login_wall"
 
     # 3b) Masked HTTP 404 HTML containing /accounts/login or rate_limit -> NOT not_found (K8 -> blocked)
@@ -489,7 +504,7 @@ def test_error_classifications_429_404_masked404_timeout_and_missing_curl(monkey
         lambda method, url, **kw: FakeCurlResponse(404, "<html>Please visit /accounts/login to continue</html>", url),
     )
     r_masked_html = ic.check_instagram_profile("https://www.instagram.com/masked_html_u/", use_cache=False)
-    assert r_masked_html["status"] == "firewall_fallback"
+    assert r_masked_html["status"] == "unverified"
     assert r_masked_html["reason"] == "blocked"
 
     # 4) Timeout exception -> reason="timeout"
@@ -498,14 +513,14 @@ def test_error_classifications_429_404_masked404_timeout_and_missing_curl(monkey
 
     _install_mock_curl(monkeypatch, _raise_timeout)
     r_to = ic.check_instagram_profile("https://www.instagram.com/slow_u/", use_cache=False)
-    assert r_to["status"] == "firewall_fallback"
+    assert r_to["status"] == "unverified"
     assert r_to["reason"] == "timeout"
     assert r_to["can_order"] is True
 
     # 5) Missing curl_cffi -> missing_curl_cffi
     monkeypatch.setitem(sys.modules, "curl_cffi", None)
     r_nocurl = ic.check_instagram_profile("https://www.instagram.com/nocurl_u/", use_cache=False)
-    assert r_nocurl["status"] == "firewall_fallback"
+    assert r_nocurl["status"] == "unverified"
     assert r_nocurl["reason"] == "missing_curl_cffi"
     assert r_nocurl["can_order"] is True
 
@@ -521,7 +536,7 @@ def test_foreign_redirect_blocked_and_cookie_never_leaked(monkeypatch):
 
     _install_mock_curl(monkeypatch, responder)
     res = ic.check_instagram_profile("https://www.instagram.com/redir_victim/", use_cache=False)
-    assert res["status"] == "firewall_fallback"
+    assert res["status"] == "unverified"
     assert res["reason"] == "blocked"
     # Verify evil.example.org was NEVER fetched and Tier 2 (/embed/) did not attach Cookie
     for called_url, hdrs in seen_requests:
@@ -537,7 +552,7 @@ def test_oversized_body_over_2mb_returns_parse_error_safely(monkeypatch):
         lambda method, url, **kw: FakeCurlResponse(200, big_bytes, url),
     )
     res = ic.check_instagram_profile("https://www.instagram.com/huge_page/", use_cache=False)
-    assert res["status"] == "firewall_fallback"
+    assert res["status"] == "unverified"
     assert res["reason"] == "parse_error"
     assert res["can_order"] is True
 
@@ -560,10 +575,10 @@ def test_k4_total_scan_budget_never_exceeds_6_seconds(monkeypatch):
     elapsed = clock["t"] - start
 
     assert elapsed <= ic.TOTAL_BUDGET_SECONDS
-    # Tier 3 must be skipped because remaining budget (0.15s) <= MIN_REMAINING_FOR_TIER_SECONDS (0.25s)
+    # Step 4 (i.instagram.com) must be skipped because remaining budget (0.15s) <= MIN_REMAINING_FOR_TIER_SECONDS (0.25s)
     assert len(called_urls) == 3
-    assert not any(u.endswith("/budget_user/") for u, _ in called_urls)
-    assert res["status"] == "firewall_fallback"
+    assert not any("i.instagram.com" in u for u, _ in called_urls)
+    assert res["status"] == "unverified"
     assert res["reason"] == "timeout"
 
 
@@ -601,16 +616,16 @@ def test_positive_and_negative_cache_ttl_and_max_capacity(monkeypatch):
     assert r3["cached"] is False
     assert calls["n"] == 2
 
-    # Negative cache hit & expiry (4 tiers attempted on first miss: Tier1 www, Tier1 i, Tier2, Tier3 = 4 calls)
+    # Negative cache hit & expiry (4 tiers attempted on first miss: t1_www, t2_embed, t3_html, t1_i)
     before_neg = calls["n"]
     n1 = ic.check_instagram_profile("https://www.instagram.com/neg_user/")
-    assert n1["status"] == "firewall_fallback" and n1["cached"] is False
+    assert n1["status"] == "unverified" and n1["cached"] is False
     after_first_neg = calls["n"]
     assert after_first_neg > before_neg
 
     clock["t"] += 45.0
     n2 = ic.check_instagram_profile("https://www.instagram.com/neg_user/")
-    assert n2["status"] == "firewall_fallback" and n2["cached"] is True
+    assert n2["status"] == "unverified" and n2["cached"] is True
     assert calls["n"] == after_first_neg
 
     clock["t"] += 50.0  # total 95s > 90s negative TTL
@@ -644,7 +659,8 @@ def test_secrets_never_logged_or_returned_and_structured_log_emitted(monkeypatch
         assert forbidden not in caplog.text
 
     assert res["reason"] in ic.REASON_ENUM
-    assert "ig_scan username=sec_test_user status=firewall_fallback tier=None reason=network_error" in caplog.text
+    assert "ig_scan username=sec_test_user status=unverified tier=None reason=network_error" in caplog.text
+    assert "trace=" in caplog.text
 
 
 # ==============================================================================
@@ -716,7 +732,7 @@ def test_api_smm_link_doctor_instagram_end_to_end(monkeypatch):
     assert d_unv["following"] == 120
     assert d_unv["can_order"] is True
 
-    # 3) All tiers fail -> 200 UNVERIFIED firewall_fallback (never 500, never blocks ordering)
+    # 3) All tiers fail -> 200 UNVERIFIED (never 500, never not_found, never blocks ordering)
     ld.clear_link_doctor_cache()
     _install_mock_curl(monkeypatch, lambda method, url, **kw: FakeCurlResponse(429, "Too Many Requests", url))
     resp_fw = client.post(
@@ -728,9 +744,10 @@ def test_api_smm_link_doctor_instagram_end_to_end(monkeypatch):
     assert d_fw["ok"] is True
     assert d_fw["status"] == "UNVERIFIED"
     assert d_fw["is_public"] is True
-    assert d_fw["ig_status"] == "firewall_fallback"
+    assert d_fw["ig_status"] == "unverified"
     assert d_fw["reason"] == "rate_limited"
     assert d_fw["can_order"] is True
+    assert "Không tìm thấy tài khoản" not in d_fw["message"]
 
     # 4) Content link (Reel) -> 200 content_link, 0 curl_cffi calls
     ld.clear_link_doctor_cache()
@@ -750,3 +767,222 @@ def test_api_smm_link_doctor_instagram_end_to_end(monkeypatch):
     assert d_reel["badge"] == "Reels Instagram"
     assert d_reel["extracted_id"] == "C9ReelXYZ"
     assert d_reel["can_order"] is True
+
+
+# ==============================================================================
+# 7. HOTFIX REGRESSIONS: qahn_gru FALSE not_found, CROSS-CHECK 404 & FORCE REFRESH
+# ==============================================================================
+def test_qahn_gru_user_null_and_login_wall_never_returns_not_found(monkeypatch):
+    """
+    `web_profile_info` returning `{"data":{"user":null},"status":"ok"}` or HTML `/accounts/login/`
+    MUST NEVER return `not_found`; must fall back to `/embed/` or return safe `unverified`.
+    """
+    # Case A: data.user is null on web_profile_info + all fallbacks hit login wall -> unverified (NOT not_found)
+    def _null_then_login(method, url, **kw):
+        if "/api/v1/" in url:
+            return FakeCurlResponse(200, '{"data":{"user":null},"status":"ok"}', url)
+        return FakeCurlResponse(302, "", url, {"Location": "https://www.instagram.com/accounts/login/"})
+
+    _install_mock_curl(monkeypatch, _null_then_login)
+    r_null = ic.check_instagram_profile("https://www.instagram.com/qahn_gru", use_cache=False)
+    assert r_null["status"] == "unverified"
+    assert r_null["status"] != "not_found"
+    assert r_null["can_order"] is True
+    assert "Chưa thể xác minh tự động" in r_null["message"]
+
+    # Case B: web_profile_info returns HTTP 200 HTML login page -> falls back to /embed/ with qahn_gru profile
+    def _html_login_then_embed(method, url, **kw):
+        if "www.instagram.com/api/v1/" in url:
+            return FakeCurlResponse(
+                200,
+                "<html><head><title>Login • Instagram</title></head><body><a href='/accounts/login/'>Log in</a></body></html>",
+                url,
+            )
+        if url.endswith("/embed/"):
+            ctx = json.dumps({"context": {"username": "qahn_gru", "full_name": "Qahn Gru", "is_private": False, "followers_count": 1240, "following_count": 88}})
+            return FakeCurlResponse(200, f'<html><script>var d = {{"contextJSON": {json.dumps(ctx)}}};</script></html>', url)
+        return FakeCurlResponse(403, "blocked", url)
+
+    _install_mock_curl(monkeypatch, _html_login_then_embed)
+    r_embed = ic.check_instagram_profile("https://www.instagram.com/qahn_gru", use_cache=False)
+    assert r_embed["status"] == "public"
+    assert r_embed["tier"] == 2
+    assert r_embed["username"] == "qahn_gru"
+    assert r_embed["full_name"] == "Qahn Gru"
+    assert r_embed["followers"] == 1240
+    assert r_embed["following"] == 88
+    assert r_embed["can_order"] is True
+
+
+@pytest.mark.parametrize("vercel_status", [404, 401, 403])
+def test_qahn_gru_vercel_404_401_403_falls_back_to_embed_profile(monkeypatch, vercel_status):
+    """
+    When `web_profile_info` returns 404/401/403 from Vercel datacenter IP,
+    `/embed/` containing `qahn_gru` profile data MUST return the real profile info (never `not_found`).
+    """
+    def _responder(method, url, **kw):
+        if "www.instagram.com/api/v1/" in url:
+            body = '{"message":"User not found","status":"fail"}' if vercel_status == 404 else "Blocked"
+            return FakeCurlResponse(vercel_status, body, url)
+        if url.endswith("/embed/"):
+            html_doc = """
+            <html>
+              <head><meta property="og:title" content="Qahn Gru (@qahn_gru)" /></head>
+              <body>
+                <span class="UsernameText">qahn_gru</span>
+                <div class="ProfileStats">2.450 followers • 120 following</div>
+              </body>
+            </html>
+            """
+            return FakeCurlResponse(200, html_doc, url)
+        return FakeCurlResponse(403, "Blocked", url)
+
+    _install_mock_curl(monkeypatch, _responder)
+    res = ic.check_instagram_profile("https://www.instagram.com/qahn_gru", use_cache=False)
+    assert res["status"] == "privacy_unverified"
+    assert res["status"] != "not_found"
+    assert res["tier"] == 2
+    assert res["username"] == "qahn_gru"
+    assert res["full_name"] == "Qahn Gru"
+    assert res["followers"] == 2450
+    assert res["following"] == 120
+    assert res["can_order"] is True
+
+
+def test_not_found_requires_all_tiers_cross_verified(monkeypatch):
+    """
+    Only when `web_profile_info` returns HTTP 404 JSON error AND `/embed/` AND main HTML
+    both confirm absence may `not_found` be returned. If `/embed/` or main HTML hits login wall/403 -> `unverified`.
+    """
+    # 1) Tier 1 JSON 404, but Tier 2 /embed/ hits 302 login wall -> NOT not_found (must be unverified!)
+    def _t1_404_t2_login(method, url, **kw):
+        if "/api/v1/" in url:
+            return FakeCurlResponse(404, '{"message":"User not found","status":"fail"}', url)
+        if url.endswith("/embed/"):
+            return FakeCurlResponse(302, "", url, {"Location": "https://www.instagram.com/accounts/login/"})
+        return FakeCurlResponse(404, "<html><title>Page Not Found • Instagram</title></html>", url)
+
+    _install_mock_curl(monkeypatch, _t1_404_t2_login)
+    r_partial = ic.check_instagram_profile("https://www.instagram.com/uncertain_ghost/", use_cache=False)
+    assert r_partial["status"] == "unverified"
+    assert r_partial["can_order"] is True
+
+    # 2) All 3 tiers explicitly confirm real 404 absence -> not_found
+    def _all_confirmed(method, url, **kw):
+        if "/api/v1/" in url:
+            return FakeCurlResponse(404, '{"message":"User not found","status":"fail"}', url)
+        if url.endswith("/embed/"):
+            return FakeCurlResponse(200, '<html><body><div class="EmbedIsBroken">Sorry, this page isn\'t available.</div></body></html>', url)
+        return FakeCurlResponse(404, "<html><head><title>Page Not Found • Instagram</title></head><body></body></html>", url)
+
+    _install_mock_curl(monkeypatch, _all_confirmed)
+    r_real_404 = ic.check_instagram_profile("https://www.instagram.com/truly_deleted_999/", use_cache=False)
+    assert r_real_404["status"] == "not_found"
+    assert r_real_404["reason"] == "not_found"
+    assert r_real_404["can_order"] is True
+
+
+def test_recheck_force_refresh_bypasses_and_overwrites_cache(monkeypatch):
+    """
+    Clicking 'Thử quét lại' sends `force_refresh=1` / `force_refresh: true` and must bypass
+    AND overwrite both Link Doctor cache and `instagram_checker` cache.
+    """
+    _stub_ig_public_dns_for_route(monkeypatch)
+    client = app_mod.app.test_client()
+    state = {"phase": "blocked", "calls": 0}
+
+    def _dynamic_ig(method, url, **kw):
+        state["calls"] += 1
+        if state["phase"] == "blocked":
+            return FakeCurlResponse(403, "WAF Blocked", url)
+        if "/api/v1/" in url:
+            return FakeCurlResponse(
+                200,
+                '{"user":{"username":"qahn_gru","full_name":"Qahn Gru","is_private":false,"edge_followed_by":{"count":987},"edge_follow":{"count":45}}}',
+                url,
+            )
+        return FakeCurlResponse(403, "Blocked", url)
+
+    _install_mock_curl(monkeypatch, _dynamic_ig)
+
+    # First scan: blocked -> cached as unverified
+    r1 = client.post(
+        "/api/smm/link-doctor",
+        json={"url": "https://www.instagram.com/qahn_gru", "selected_platform": "instagram", "service_name": "Tăng Follow Instagram"},
+    )
+    assert r1.status_code == 200
+    d1 = r1.get_json()
+    assert d1["status"] == "UNVERIFIED"
+    assert d1["ig_status"] == "unverified"
+    calls_after_first = state["calls"]
+
+    # Upstream recovers; without force_refresh, cache serves previous result (0 new network calls)
+    state["phase"] = "public"
+    r_cached = client.post(
+        "/api/smm/link-doctor",
+        json={"url": "https://www.instagram.com/qahn_gru", "selected_platform": "instagram", "service_name": "Tăng Follow Instagram"},
+    )
+    assert r_cached.status_code == 200
+    assert r_cached.get_json()["cached"] is True
+    assert state["calls"] == calls_after_first
+
+    # Clicking "Thử quét lại" (`?force_refresh=1` + `force_refresh: true`) bypasses & overwrites cache!
+    r_fresh = client.post(
+        "/api/smm/link-doctor?force_refresh=1",
+        json={
+            "url": "https://www.instagram.com/qahn_gru",
+            "selected_platform": "instagram",
+            "service_name": "Tăng Follow Instagram",
+            "force_refresh": True,
+        },
+    )
+    assert r_fresh.status_code == 200
+    d_fresh = r_fresh.get_json()
+    assert d_fresh["status"] == "PUBLIC"
+    assert d_fresh["ig_status"] == "public"
+    assert d_fresh["username"] == "qahn_gru"
+    assert d_fresh["followers"] == 987
+    assert state["calls"] > calls_after_first
+
+    # Subsequent normal call now reads the overwritten fresh PUBLIC entry from cache
+    calls_after_refresh = state["calls"]
+    r_after = client.post(
+        "/api/smm/link-doctor",
+        json={"url": "https://www.instagram.com/qahn_gru", "selected_platform": "instagram", "service_name": "Tăng Follow Instagram"},
+    )
+    assert r_after.status_code == 200
+    assert r_after.get_json()["status"] == "PUBLIC"
+    assert r_after.get_json()["cached"] is True
+    assert state["calls"] == calls_after_refresh
+
+
+def test_dth206_dot_underscore_og_crawler_fallback_recovers_followers(monkeypatch):
+    """
+    When `https://www.instagram.com/dth206._/` hits `data.user=null` / login_wall on Chrome
+    from Vercel datacenter IP, Step 3b OG crawler recovers full_name + followers + following
+    without ever returning `not_found`.
+    """
+    def _responder(method, url, **kwargs):
+        ua = str((kwargs.get("headers") or {}).get("User-Agent") or "")
+        if "/api/v1/" in url:
+            return FakeCurlResponse(200, '{"data":{"user":null},"status":"ok"}', url)
+        if url.endswith("/embed/"):
+            return FakeCurlResponse(302, "", url, {"Location": "https://www.instagram.com/accounts/login/"})
+        if "facebookexternalhit" in ua:
+            return FakeCurlResponse(
+                200,
+                '<html><head><meta property="og:title" content="DTHub (@dth206._)" />'
+                '<meta property="og:description" content="120 Followers, 45 Following, 10 Posts - See Instagram photos" /></head></html>',
+                url,
+            )
+        return FakeCurlResponse(302, "", url, {"Location": "https://www.instagram.com/accounts/login/"})
+
+    _install_mock_curl(monkeypatch, _responder)
+    res = ic.check_instagram_profile("https://www.instagram.com/dth206._/", use_cache=False)
+    assert res["username"] == "dth206._"
+    assert res["status"] == "privacy_unverified"
+    assert res["status"] != "not_found"
+    assert res["full_name"] == "DTHub"
+    assert res["followers"] == 120
+    assert res["following"] == 45
+    assert res["can_order"] is True

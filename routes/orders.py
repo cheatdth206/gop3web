@@ -3273,7 +3273,11 @@ def smm_link_doctor():
         service_id = safe_str(data.get("service_id"), max_len=64)
         raw_fr = data.get("force_refresh")
         if raw_fr is None:
+            raw_fr = data.get("forceRefresh")
+        if raw_fr is None:
             raw_fr = request.args.get("force_refresh")
+        if raw_fr is None:
+            raw_fr = request.args.get("forceRefresh")
         if raw_fr is None:
             force_refresh = False
         elif isinstance(raw_fr, str):
@@ -3352,6 +3356,95 @@ def smm_link_doctor():
     res = jsonify(out)
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res, 200
+
+
+_IG_IMAGE_PROXY_ALLOWED_SUFFIXES = (".cdninstagram.com", ".fbcdn.net", ".instagram.com")
+_IG_IMAGE_PROXY_MAX_BYTES = 1_500_000
+
+
+@orders_bp.route("/api/image-proxy", methods=["GET"])
+def ig_image_proxy():
+    """
+    SSRF-hardened image proxy for Instagram CDN avatars (which send Cross-Origin-Resource-Policy: same-origin).
+    Allowlists ONLY HTTPS images from Instagram/Meta CDN hosts after verifying public DNS resolution.
+    """
+    raw_url = safe_str(request.args.get("url"), max_len=1200)
+    if not raw_url:
+        return jsonify({"ok": False, "error": "Missing url"}), 400
+    try:
+        parsed = urllib.parse.urlparse(raw_url)
+    except Exception:
+        return jsonify({"ok": False, "error": "Invalid url"}), 400
+
+    if (parsed.scheme or "").lower() != "https" or parsed.username or parsed.password:
+        return jsonify({"ok": False, "error": "Forbidden url scheme"}), 400
+    try:
+        port = parsed.port
+    except ValueError:
+        return jsonify({"ok": False, "error": "Invalid port"}), 400
+    if port is not None and port != 443:
+        return jsonify({"ok": False, "error": "Forbidden port"}), 400
+
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host or not any(host.endswith(suf) for suf in _IG_IMAGE_PROXY_ALLOWED_SUFFIXES):
+        return jsonify({"ok": False, "error": "Host not allowed"}), 403
+
+    dns_ok, dns_offline, _ = link_doctor._resolve_and_check_public_dns(
+        host, 443, dns_resolver=_resolve_test_dns_resolver()
+    )
+    if not dns_ok or dns_offline:
+        return jsonify({"ok": False, "error": "Blocked destination"}), 403
+
+    http_get_fn = _resolve_test_http_get() or requests.get
+    try:
+        resp = http_get_fn(
+            raw_url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+                "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                "Referer": "https://www.instagram.com/",
+            },
+            timeout=4.0,
+            allow_redirects=False,
+            stream=True,
+        )
+    except Exception:
+        return jsonify({"ok": False, "error": "Upstream image fetch failed"}), 502
+
+    try:
+        status_code = int(getattr(resp, "status_code", 0) or 0)
+        if status_code != 200:
+            return jsonify({"ok": False, "error": "Upstream image unavailable"}), 502
+        ctype = str((getattr(resp, "headers", None) or {}).get("Content-Type") or "").split(";")[0].strip().lower()
+        if not ctype.startswith("image/"):
+            return jsonify({"ok": False, "error": "Invalid content type"}), 415
+
+        chunks: list[bytes] = []
+        total = 0
+        if hasattr(resp, "iter_content"):
+            for chunk in resp.iter_content(chunk_size=16384):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > _IG_IMAGE_PROXY_MAX_BYTES:
+                    return jsonify({"ok": False, "error": "Image too large"}), 413
+                chunks.append(chunk)
+            body = b"".join(chunks)
+        else:
+            body = bytes(getattr(resp, "content", b"") or b"")
+            if len(body) > _IG_IMAGE_PROXY_MAX_BYTES:
+                return jsonify({"ok": False, "error": "Image too large"}), 413
+
+        out_resp = Response(body, status=200, content_type=ctype)
+        out_resp.headers["Cache-Control"] = "public, max-age=3600"
+        out_resp.headers["X-Content-Type-Options"] = "nosniff"
+        return out_resp
+    finally:
+        if hasattr(resp, "close"):
+            try:
+                resp.close()
+            except Exception:
+                pass
 
 
 @orders_bp.route("/api/smm/generate-comments", methods=["GET", "POST"])

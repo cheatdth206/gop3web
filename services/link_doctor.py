@@ -4249,6 +4249,8 @@ def _ld_probe_instagram(
 
             result.update({
                 "ig_status": ig_status,
+                "ig_lookup_status": str(ig_data.get("lookup_status") or ("found" if ig_status in ("public", "private", "privacy_unverified", "content_link") else ("not_found" if ig_status == "not_found" else "rate_limited"))),
+                "lookup_status": str(ig_data.get("lookup_status") or ("found" if ig_status in ("public", "private", "privacy_unverified", "content_link") else ("not_found" if ig_status == "not_found" else "rate_limited"))),
                 "ig_reason": str(ig_data.get("reason") or "blocked"),
                 "ig_source_tier": ig_data.get("tier"),
                 "ig_username": ig_username,
@@ -4262,11 +4264,16 @@ def _ld_probe_instagram(
                 "tier": ig_data.get("tier"),
                 "username": ig_username,
                 "full_name": full_name,
+                "fullName": full_name,
                 "is_private": ig_data.get("is_private"),
+                "isPrivate": ig_data.get("is_private"),
                 "is_verified": bool(ig_data.get("is_verified")),
                 "followers": followers,
+                "followerCount": followers,
                 "following": following,
+                "followingCount": following,
                 "profile_pic_url": pic_url,
+                "avatarUrl": pic_url,
                 "badge": str(ig_data.get("badge") or ""),
                 "badge_color": str(ig_data.get("badge_color") or "amber"),
                 "warning": str(ig_data.get("warning") or ""),
@@ -5920,6 +5927,8 @@ def analyze_link(
             )
             payload.update({
                 "ig_status": eff_ig_status,
+                "ig_lookup_status": str(probe_res.get("ig_lookup_status") or ("found" if p_status in ("PUBLIC", "PRIVATE_OR_LOCKED") else ("not_found" if eff_ig_status == "not_found" else "rate_limited"))),
+                "lookup_status": str(probe_res.get("lookup_status") or ("found" if p_status in ("PUBLIC", "PRIVATE_OR_LOCKED") else ("not_found" if eff_ig_status == "not_found" else "rate_limited"))),
                 "ig_reason": str(probe_res.get("ig_reason") or ("ok" if p_status in ("PUBLIC", "PRIVATE_OR_LOCKED") else "blocked")),
                 "ig_source_tier": probe_res.get("ig_source_tier"),
                 "ig_username": probe_res.get("ig_username"),
@@ -5933,14 +5942,19 @@ def analyze_link(
                 "tier": probe_res.get("tier") if "tier" in probe_res else probe_res.get("ig_source_tier"),
                 "username": probe_res.get("username") if "username" in probe_res else probe_res.get("ig_username"),
                 "full_name": probe_res.get("full_name") if "full_name" in probe_res else probe_res.get("ig_full_name"),
+                "fullName": probe_res.get("fullName") if "fullName" in probe_res else probe_res.get("ig_full_name"),
                 "is_private": eff_is_priv,
+                "isPrivate": eff_is_priv,
                 "is_verified": bool(probe_res.get("is_verified") if "is_verified" in probe_res else probe_res.get("ig_is_verified")),
                 "followers": probe_res.get("followers") if "followers" in probe_res else probe_res.get("ig_followers"),
+                "followerCount": probe_res.get("followerCount") if "followerCount" in probe_res else probe_res.get("ig_followers"),
                 "following": probe_res.get("following") if "following" in probe_res else probe_res.get("ig_following"),
+                "followingCount": probe_res.get("followingCount") if "followingCount" in probe_res else probe_res.get("ig_following"),
                 "profile_pic_url": probe_res.get("profile_pic_url"),
+                "avatarUrl": probe_res.get("avatarUrl") if "avatarUrl" in probe_res else probe_res.get("profile_pic_url"),
                 "badge": str(
                     probe_res.get("badge")
-                    or ("Công khai (Public)" if p_status == "PUBLIC" else ("Riêng tư (Private)" if p_status == "PRIVATE_OR_LOCKED" else "Chưa xác minh tự động"))
+                    or ("Công khai (Public)" if p_status == "PUBLIC" else ("Tài khoản Riêng tư (Private)" if p_status == "PRIVATE_OR_LOCKED" else "Tạm giới hạn kiểm tra tự động"))
                 ),
                 "badge_color": str(
                     probe_res.get("badge_color")

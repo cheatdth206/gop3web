@@ -11878,6 +11878,28 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
 
   const status = String(gLinkDoctorLastState.status || gLinkDoctorLastState.public_status || "").toUpperCase();
   const publicStatus = String(gLinkDoctorLastState.public_status || "").toUpperCase();
+  const detectedPlat =
+    normalizeMxhPlatformKey(gLinkDoctorLastState.detected_platform || gLinkDoctorLastState.platform || "") ||
+    detectMxhPlatformFromUrl(link, "");
+  const isInstagramConfirmedPrivate =
+    detectedPlat === "instagram" &&
+    (gLinkDoctorLastState.isPrivate === true ||
+      gLinkDoctorLastState.is_private === true ||
+      String(gLinkDoctorLastState.ig_status || "").toLowerCase() === "private");
+
+  // Strict block for confirmed Private Instagram accounts until re-scanned as Public
+  if (isInstagramConfirmedPrivate) {
+    const box = document.getElementById("mxhLinkDoctorBox");
+    if (box && typeof box.scrollIntoView === "function") {
+      try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+    }
+    showToast(
+      "Tài khoản Instagram đang ở chế độ Riêng tư (Private). Vui lòng mở Công khai rồi bấm 'Đã mở Công khai — Kiểm tra lại ngay' trước khi đặt đơn!",
+      "error"
+    );
+    return false;
+  }
+
   const isExplicitlyLocked =
     status === "PRIVATE_OR_LOCKED" ||
     status === "INVALID" ||
@@ -11921,30 +11943,67 @@ function formatLinkDoctorVnInt(val) {
   return Math.round(val).toLocaleString("vi-VN");
 }
 
+function syncMxhDetectedFollowerCount(data) {
+  let count = null;
+  if (data && typeof data === "object") {
+    const raw =
+      typeof data.followerCount === "number"
+        ? data.followerCount
+        : (typeof data.followers === "number"
+          ? data.followers
+          : (typeof data.ig_followers === "number" ? data.ig_followers : null));
+    if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
+      count = Math.round(raw);
+    }
+  }
+  window.gMxhDetectedFollowerCount = count;
+  try {
+    document.dispatchEvent(
+      new CustomEvent("dth:mxh-link-profile-updated", { detail: { followerCount: count } })
+    );
+  } catch (_) {}
+}
+
+function buildInstagramAvatarProxyUrl(rawUrl) {
+  const safe = getSafeLinkDoctorThumbUrl(rawUrl);
+  if (!safe) return "";
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    if (host.endsWith(".cdninstagram.com") || host.endsWith(".fbcdn.net") || host.endsWith(".instagram.com")) {
+      return `/api/image-proxy?url=${encodeURIComponent(safe)}`;
+    }
+  } catch (_) {}
+  return safe;
+}
+
 function buildInstagramProfileSummaryHtml(data, preview) {
   if (!data || typeof data !== "object") return "";
   const rawUser = String(data.username || data.ig_username || "").trim().replace(/^@+/, "");
-  const fullName = String(data.full_name || data.ig_full_name || "").trim();
+  const fullName = String(data.fullName || data.full_name || data.ig_full_name || "").trim();
   const isVerified = Boolean(data.is_verified || data.ig_is_verified);
   const followers =
-    typeof data.followers === "number"
-      ? data.followers
-      : (typeof data.ig_followers === "number" ? data.ig_followers : null);
+    typeof data.followerCount === "number"
+      ? data.followerCount
+      : (typeof data.followers === "number"
+        ? data.followers
+        : (typeof data.ig_followers === "number" ? data.ig_followers : null));
   const following =
-    typeof data.following === "number"
-      ? data.following
-      : (typeof data.ig_following === "number" ? data.ig_following : null);
-  const avatarUrl = getSafeLinkDoctorThumbUrl(
-    data.profile_pic_url || (preview && typeof preview === "object" ? preview.thumbnail : "")
+    typeof data.followingCount === "number"
+      ? data.followingCount
+      : (typeof data.following === "number"
+        ? data.following
+        : (typeof data.ig_following === "number" ? data.ig_following : null));
+  const proxiedAvatarUrl = buildInstagramAvatarProxyUrl(
+    data.avatarUrl || data.profile_pic_url || (preview && typeof preview === "object" ? preview.thumbnail : "")
   );
 
   const statParts = [];
   const flwTxt = formatLinkDoctorVnInt(followers);
   const flgTxt = formatLinkDoctorVnInt(following);
-  if (flwTxt) statParts.push(`${flwTxt} Follower`);
-  if (flgTxt) statParts.push(`${flgTxt} Đang theo dõi`);
+  if (flwTxt) statParts.push(`${flwTxt} người theo dõi`);
+  if (flgTxt) statParts.push(`${flgTxt} đang theo dõi`);
 
-  if (!rawUser && !fullName && statParts.length === 0 && !avatarUrl) {
+  if (!rawUser && !fullName && statParts.length === 0 && !proxiedAvatarUrl) {
     return "";
   }
 
@@ -11959,16 +12018,17 @@ function buildInstagramProfileSummaryHtml(data, preview) {
 
   const statsHtml =
     statParts.length > 0
-      ? `<div style="font-size:0.8rem;line-height:1.4;opacity:0.9;margin-top:2px;">${escapeHtmlSafe(statParts.join(" • "))}</div>`
+      ? `<div style="font-size:0.82rem;font-weight:600;line-height:1.4;opacity:0.94;margin-top:2px;">${escapeHtmlSafe(statParts.join(" • "))}</div>`
       : "";
 
-  const avatarHtml = avatarUrl
-    ? `<img class="ig-ld-avatar" src="${escapeHtmlSafe(avatarUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:44px;height:44px;object-fit:cover;border-radius:999px;flex-shrink:0;">`
-    : "";
+  const initialChar = escapeHtmlSafe(((fullName || rawUser || "I").trim().charAt(0) || "I").toUpperCase());
+  const avatarSlotHtml = proxiedAvatarUrl
+    ? `<span class="ig-ld-avatar-wrap" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;background:var(--bg-tint-gold, #f3ece0);color:var(--text-primary, #1f1a17);font-weight:800;font-size:1rem;flex-shrink:0;overflow:hidden;border:1px solid rgba(120,120,120,0.22);"><img class="ig-ld-avatar" src="${escapeHtmlSafe(proxiedAvatarUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;display:block;"><span class="ig-ld-avatar-fallback" hidden>${initialChar}</span></span>`
+    : `<span class="ig-ld-avatar-wrap" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;background:var(--bg-tint-gold, #f3ece0);color:var(--text-primary, #1f1a17);font-weight:800;font-size:1rem;flex-shrink:0;border:1px solid rgba(120,120,120,0.22);">${initialChar}</span>`;
 
   return `
     <div class="ig-ld-profile-card" style="display:flex;gap:10px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,120,120,0.16);">
-      ${avatarHtml}
+      ${avatarSlotHtml}
       <div style="flex:1 1 auto;min-width:0;">
         ${nameLineHtml}
         ${statsHtml}
@@ -12000,6 +12060,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     gLinkDoctorLastState = null;
     gLinkDoctorLastUrl = "";
     gLinkDoctorSoftWarnedUrl = "";
+    syncMxhDetectedFollowerCount(null);
     box.hidden = true;
     box.innerHTML = "";
     return;
@@ -12007,6 +12068,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
 
   gLinkDoctorLastState = data;
   gLinkDoctorLastUrl = String(checkedUrl || document.getElementById("mxhLinkInput")?.value || "").trim();
+  syncMxhDetectedFollowerCount(data);
   const rawStatus = String(data.status || data.public_status || "UNVERIFIED").toUpperCase();
   const publicStatus = String(data.public_status || "").toUpperCase();
   const status =
@@ -12249,10 +12311,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
           </div>
         `;
       } else {
-        // unverified / firewall_fallback or unknown future status (safe default branch per R5, fail-open per R2)
+        // rate_limited / unverified / firewall_fallback or unknown future status (never blocks order)
         const fwMsg =
           String(data.message || data.warning || "").trim() ||
-          "Chưa thể xác minh tự động — vui lòng kiểm tra đúng link và bật Công khai trước khi đặt đơn";
+          "Instagram đang tạm giới hạn kiểm tra tự động — bạn vẫn có thể đặt đơn nếu chắc chắn đúng link và tài khoản đã mở Công khai";
         box.hidden = false;
         box.innerHTML = `
           <div class="link-doctor-banner is-unverified" role="status">
@@ -12260,7 +12322,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
               <div class="link-doctor-title">
                 <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                 ${platTagHtml}
-                <strong>Chưa thể xác minh tự động</strong>
+                <strong>Tạm giới hạn kiểm tra tự động</strong>
               </div>
               <div class="link-doctor-sub">${escapeHtmlSafe(fwMsg)}</div>
               <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
@@ -12349,7 +12411,14 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   }
 
   box.querySelectorAll(".link-doctor-thumb, .link-doctor-thumb-inline, .ig-ld-avatar").forEach((imgEl) => {
-    imgEl.addEventListener("error", () => imgEl.remove());
+    imgEl.addEventListener("error", () => {
+      const wrap = imgEl.closest(".ig-ld-avatar-wrap");
+      if (wrap) {
+        const fb = wrap.querySelector(".ig-ld-avatar-fallback");
+        if (fb) fb.hidden = false;
+      }
+      imgEl.remove();
+    });
   });
 }
 
@@ -12480,6 +12549,7 @@ async function runMxhLinkDoctor(rawArg = null) {
       service_name: gMxhSelectedService ? String(gMxhSelectedService.name || "") : "",
       service_id: gMxhSelectedService ? String(gMxhSelectedService.service_id || "") : "",
       force_refresh: Boolean(forceRefresh),
+      forceRefresh: Boolean(forceRefresh),
     };
     const fetchOpts = {
       method: "POST",

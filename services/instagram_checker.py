@@ -23,19 +23,20 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Time budget constants (fits comfortably within Vercel maxDuration = 15s)
+# Time budget constants (fits comfortably within Vercel maxDuration = 15s & Link Doctor 6.0s wall budget)
 TOTAL_BUDGET_SECONDS = 6.0
 MIN_REMAINING_FOR_TIER_SECONDS = 0.25
-TIER1_WWW_TIMEOUT_SECONDS = 1.6
-TIER2_EMBED_TIMEOUT_SECONDS = 1.5
-TIER3_HTML_TIMEOUT_SECONDS = 1.4
-TIER1_I_TIMEOUT_SECONDS = 1.5
+TIER1_RAPIDAPI_TIMEOUT_SECONDS = 2.5
+TIER2_API_TIMEOUT_SECONDS = 1.8
+TIER3_EMBED_TIMEOUT_SECONDS = 1.5
+TIER4_OG_TIMEOUT_SECONDS = 1.4
 
 MAX_BODY_BYTES = 2_000_000
 MAX_REDIRECTS = 2
 CACHE_MAX_ENTRIES = 500
 
-DEFAULT_POS_TTL_SECONDS = 600.0
+# 3-minute positive cache for successful (`found`) lookups by username
+DEFAULT_POS_TTL_SECONDS = 180.0
 MIN_POS_TTL_SECONDS = 60.0
 MAX_POS_TTL_SECONDS = 1800.0
 
@@ -46,6 +47,7 @@ MAX_NEG_TTL_SECONDS = 300.0
 IG_WEB_HOST = "www.instagram.com"
 IG_API_HOST = "i.instagram.com"
 IG_APP_ID = "936619743392459"
+DEFAULT_RAPIDAPI_IG_HOST = "instagram-scraper-api2.p.rapidapi.com"
 
 _INPUT_IG_HOSTS = frozenset({
     "instagram.com",
@@ -202,7 +204,16 @@ def _cache_set(username: str, payload: dict[str, Any], *, is_positive: bool) -> 
 
 
 def _is_valid_username(candidate: str) -> bool:
+    """
+    Validate Instagram username rules:
+    - 1..30 chars of `[a-z0-9._]` (caller lowercases)
+    - No consecutive `..`
+    - Cannot start or end with `.`
+    - Ending with `_` (including right after `.`, e.g. `dth206._`) is 100% VALID.
+    """
     if not candidate or not _USERNAME_RE.fullmatch(candidate):
+        return False
+    if candidate.startswith(".") or candidate.endswith(".") or ".." in candidate:
         return False
     if candidate.replace(".", "") == "":
         return False
@@ -211,16 +222,14 @@ def _is_valid_username(candidate: str) -> bool:
 
 def parse_instagram_url(raw_url: Any) -> dict[str, Any]:
     """
-    Pure URL parser (0 network I/O).
-    Returns:
-      {
-        "valid": bool,           # True ONLY for profile | post | reel | tv
-        "kind": str,             # profile | post | reel | tv | story | unsupported | invalid
-        "username": str | None,  # lowercase profile username (None for content links)
-        "owner_username": str | None,
-        "shortcode": str | None,
-        "normalized_url": str,
-      }
+    Pure URL / @handle parser (0 network I/O).
+    Handles:
+      - `https://www.instagram.com/dth206._/`
+      - `https://www.instagram.com/dth206._?igsh=...`
+      - `@dth206._` (with optional leading/trailing whitespace)
+      - Profile subtabs `/<u>/reels/`, `/<u>/tagged/`
+      - Content links `/p/`, `/reel/`, `/reels/<c>`, `/tv/<c>`, `/<u>/p/<c>`, `/share/...`
+      - Stories `/stories/...` (`valid=False, kind="story"`)
     """
     base_invalid = {
         "valid": False,
@@ -235,6 +244,20 @@ def parse_instagram_url(raw_url: Any) -> dict[str, Any]:
 
     text = raw_url.strip()
     if not text or any(ch in text for ch in ("\r", "\n", "\t", " ")):
+        return dict(base_invalid)
+
+    # Direct `@username` handle (e.g. `@dth206._`) — NEVER strip trailing `_`
+    if text.startswith("@"):
+        cand = text[1:].strip().lower()
+        if cand and cand not in RESERVED_PATHS and _is_valid_username(cand):
+            return {
+                "valid": True,
+                "kind": "profile",
+                "username": cand,
+                "owner_username": None,
+                "shortcode": None,
+                "normalized_url": f"https://{IG_WEB_HOST}/{cand}/",
+            }
         return dict(base_invalid)
 
     if not _SCHEME_RE.match(text):
@@ -499,6 +522,111 @@ def _get_proxy_dict() -> dict[str, str] | None:
 
 def _get_ig_cookie() -> str:
     return (os.getenv("IG_COOKIE") or "").strip()
+
+
+def _get_rapidapi_config() -> tuple[str, str]:
+    """Return `(rapidapi_key, rapidapi_host)` from env; empty key disables Tier 1 RapidAPI."""
+    key = (os.getenv("RAPIDAPI_KEY") or "").strip()
+    if not key:
+        return "", ""
+    host = (os.getenv("RAPIDAPI_INSTAGRAM_HOST") or DEFAULT_RAPIDAPI_IG_HOST).strip().lower()
+    # SSRF safety: only allow RapidAPI hosts
+    if not host or "/" in host or "@" in host or not (host.endswith(".p.rapidapi.com") or host.endswith(".rapidapi.com")):
+        host = DEFAULT_RAPIDAPI_IG_HOST
+    return key, host
+
+
+def _fetch_rapidapi_profile(
+    curl_requests: Any,
+    username: str,
+    *,
+    rapidapi_key: str,
+    rapidapi_host: str,
+    deadline: float,
+) -> tuple[dict[str, Any] | None, str]:
+    """
+    Tier 1 optional RapidAPI adapter. Never logs `rapidapi_key` and never sends `IG_COOKIE`.
+    Returns `(parsed_profile_or_none, reason_token)`.
+    """
+    remaining = deadline - float(_now())
+    if remaining <= MIN_REMAINING_FOR_TIER_SECONDS:
+        return None, "timeout"
+    req_timeout = min(TIER1_RAPIDAPI_TIMEOUT_SECONDS, remaining)
+    safe_u = urllib.parse.quote(username, safe="")
+    url = f"https://{rapidapi_host}/v1/info?username_or_id_or_url={safe_u}"
+    headers = {
+        "x-rapidapi-key": rapidapi_key,
+        "x-rapidapi-host": rapidapi_host,
+        "Accept": "application/json",
+    }
+    try:
+        resp = curl_requests.request(
+            "GET",
+            url,
+            headers=headers,
+            timeout=req_timeout,
+            allow_redirects=False,
+        )
+    except Exception as exc:
+        err_low = type(exc).__name__.lower() + " " + str(exc).lower()
+        return None, "timeout" if ("timeout" in err_low or "timed out" in err_low) else "network_error"
+
+    code = int(getattr(resp, "status_code", 0) or 0)
+    if code == 429:
+        return None, "rate_limited"
+    if code in (401, 403):
+        return None, "blocked"
+    if code == 404:
+        return None, "not_found"
+    if code != 200:
+        return None, "blocked"
+
+    raw_text = getattr(resp, "text", "") or ""
+    try:
+        payload = json.loads(raw_text)
+    except Exception:
+        return None, "parse_error"
+    if not isinstance(payload, dict):
+        return None, "parse_error"
+
+    user = payload.get("data")
+    if isinstance(user, dict) and isinstance(user.get("user"), dict):
+        user = user["user"]
+    elif not isinstance(user, dict):
+        user = payload.get("user") if isinstance(payload.get("user"), dict) else payload
+
+    if not isinstance(user, dict) or not (user.get("username") or user.get("id") or "is_private" in user or "follower_count" in user):
+        return None, "parse_error"
+
+    is_priv = user.get("is_private")
+    if type(is_priv) is not bool:
+        is_priv = None
+    is_ver = user.get("is_verified") if type(user.get("is_verified")) is bool else False
+
+    fb_obj = user.get("edge_followed_by")
+    fl_obj = user.get("edge_follow")
+    followers = _parse_count(user.get("follower_count"))
+    if followers is None and isinstance(fb_obj, dict):
+        followers = _parse_count(fb_obj.get("count"))
+    following = _parse_count(user.get("following_count"))
+    if following is None and isinstance(fl_obj, dict):
+        following = _parse_count(fl_obj.get("count"))
+
+    pic = str(user.get("profile_pic_url_hd") or user.get("profile_pic_url") or user.get("avatar_url") or "").strip() or None
+    if pic and not pic.startswith(("https://", "http://")):
+        pic = None
+
+    uname = str(user.get("username") or username).strip().lower() or username
+    full_name = str(user.get("full_name") or "").strip() or None
+    return {
+        "username": uname,
+        "full_name": full_name,
+        "is_private": is_priv,
+        "is_verified": is_ver,
+        "followers": followers,
+        "following": following,
+        "profile_pic_url": pic,
+    }, "ok"
 
 
 def _extract_meta_tags(body: str) -> dict[str, str]:
@@ -899,7 +1027,8 @@ def _parse_embed_html(body: str, username: str) -> tuple[dict[str, Any] | None, 
     vis_low = vis_norm.lower()
 
     is_broken_embed = bool(
-        re.search(r'class=["\'][^"\']*EmbedIsBroken[^"\']*["\']', stripped_dom, flags=re.IGNORECASE)
+        re.search(r'class=["\'][^"\']*(?:EmbedIsBroken|ebm_broken_link)[^"\']*["\']', stripped_dom, flags=re.IGNORECASE)
+        or "ebm_broken_link" in body.lower()
         or "sorry, this page isn't available" in vis_low
         or "the link you followed may be broken" in vis_low
         or "trang này hiện không khả dụng" in vis_low
@@ -1067,21 +1196,37 @@ def _build_contract_result(
     message: str = "",
     normalized_url: str = "",
     reason: str = "ok",
+    lookup_status: str | None = None,
 ) -> dict[str, Any]:
     safe_reason = reason if reason in REASON_ENUM else "blocked"
+    if lookup_status is None:
+        if status in ("public", "private", "privacy_unverified", "content_link"):
+            lookup_status = "found"
+        elif status == "not_found":
+            lookup_status = "not_found"
+        elif status == "invalid_url":
+            lookup_status = "invalid_url"
+        else:
+            lookup_status = "rate_limited"
     return {
         "ok": bool(ok),
         "platform": "instagram",
         "kind": kind,
         "status": status,
+        "lookup_status": lookup_status,
         "tier": tier,
         "username": username,
         "full_name": full_name,
+        "fullName": full_name,
         "is_private": is_private,
+        "isPrivate": is_private,
         "is_verified": bool(is_verified),
         "followers": followers,
+        "followerCount": followers,
         "following": following,
+        "followingCount": following,
         "profile_pic_url": profile_pic_url,
+        "avatarUrl": profile_pic_url,
         "badge": badge,
         "badge_color": badge_color,
         "warning": warning,
@@ -1132,11 +1277,12 @@ def _decorate_profile_result(
         )
 
     if status == "private":
-        warn = "Tài khoản đang Riêng tư (Private) — vui lòng bật Công khai trước khi đặt đơn"
+        warn = "Vui lòng mở Công khai tài khoản trước khi đặt đơn (không hoàn tiền nếu để Riêng tư)"
         return _build_contract_result(
             ok=True,
             kind="profile",
             status="private",
+            lookup_status="found",
             tier=tier,
             username=username,
             full_name=full_name,
@@ -1145,10 +1291,10 @@ def _decorate_profile_result(
             followers=followers,
             following=following,
             profile_pic_url=profile_pic_url,
-            badge="Riêng tư (Private)",
+            badge="Tài khoản Riêng tư (Private)",
             badge_color="red",
             warning=warn,
-            can_order=True,
+            can_order=False,
             cached=cached,
             message=warn,
             normalized_url=normalized_url,
@@ -1198,13 +1344,14 @@ def _decorate_profile_result(
             reason="ok" if reason == "ok" else reason,
         )
 
-    # Default: unverified / firewall_fallback (never blocks ordering per R2/K12, never falsely claims not_found)
-    eff_status = "unverified" if status == "unverified" else "firewall_fallback"
-    warn = "Chưa thể xác minh tự động — vui lòng kiểm tra đúng link và bật Công khai trước khi đặt đơn"
+    # Default: rate_limited / unverified (never blocks ordering, never falsely claims not_found)
+    eff_status = "unverified" if status == "unverified" else "rate_limited"
+    warn = "Instagram đang tạm giới hạn kiểm tra tự động — bạn vẫn có thể đặt đơn nếu chắc chắn đúng link và tài khoản đã mở Công khai"
     return _build_contract_result(
         ok=True,
         kind="profile",
         status=eff_status,
+        lookup_status="rate_limited",
         tier=None,
         username=username,
         full_name=full_name,
@@ -1213,7 +1360,7 @@ def _decorate_profile_result(
         followers=followers,
         following=following,
         profile_pic_url=profile_pic_url,
-        badge="Chưa xác minh tự động",
+        badge="Tạm giới hạn kiểm tra tự động",
         badge_color="amber",
         warning=warn,
         can_order=True,
@@ -1414,12 +1561,50 @@ def check_instagram_profile(
         return None
 
     # ------------------------------------------------------------------
-    # STEP 1: Tier 1a `www.instagram.com` web_profile_info JSON API
+    # STEP 0 (Tier 1 Optional): RapidAPI Scraper Adapter when RAPIDAPI_KEY is configured
+    # ------------------------------------------------------------------
+    rapid_key, rapid_host = _get_rapidapi_config()
+    if rapid_key:
+        r_data, r_reason = _fetch_rapidapi_profile(
+            curl_requests,
+            username,
+            rapidapi_key=rapid_key,
+            rapidapi_host=rapid_host,
+            deadline=deadline,
+        )
+        if r_data is not None:
+            tier_trace.append("t0_rapidapi:200_ok")
+            st = (
+                "private"
+                if r_data["is_private"] is True
+                else ("public" if r_data["is_private"] is False else "privacy_unverified")
+            )
+            res = _decorate_profile_result(
+                status=st,
+                tier=1,
+                username=r_data["username"],
+                normalized_url=norm_url,
+                reason="ok",
+                full_name=r_data["full_name"],
+                is_private=r_data["is_private"],
+                is_verified=r_data["is_verified"],
+                followers=r_data["followers"],
+                following=r_data["following"],
+                profile_pic_url=r_data["profile_pic_url"],
+            )
+            if use_cache:
+                _cache_set(username, res, is_positive=(st in ("public", "private")))
+            _log_scan(username, res, start_ts, tier_trace)
+            return res
+        tier_trace.append(f"t0_rapidapi:{r_reason}")
+
+    # ------------------------------------------------------------------
+    # STEP 1 (Tier 2a): `www.instagram.com` web_profile_info JSON API
     # ------------------------------------------------------------------
     t1_www_data = _run_tier1_endpoint(
         "t1_www",
         f"https://{IG_WEB_HOST}/api/v1/users/web_profile_info/?username={safe_u}",
-        TIER1_WWW_TIMEOUT_SECONDS,
+        TIER2_API_TIMEOUT_SECONDS,
     )
     if t1_www_data is not None:
         st = "private" if t1_www_data["is_private"] else "public"
@@ -1459,7 +1644,7 @@ def check_instagram_profile(
             t2_url,
             headers=t2_headers,
             deadline=deadline,
-            tier_cap=TIER2_EMBED_TIMEOUT_SECONDS,
+            tier_cap=TIER3_EMBED_TIMEOUT_SECONDS,
             proxies=proxies,
             send_cookie=False,
         )
@@ -1523,7 +1708,7 @@ def check_instagram_profile(
             t3_url,
             headers=t3_headers,
             deadline=deadline,
-            tier_cap=TIER3_HTML_TIMEOUT_SECONDS,
+            tier_cap=TIER4_OG_TIMEOUT_SECONDS,
             proxies=proxies,
             send_cookie=True,
         )
@@ -1551,7 +1736,7 @@ def check_instagram_profile(
                     tier_trace.append(f"t3_html:200_{p3_reason}")
 
     # ------------------------------------------------------------------
-    # STEP 3b: Link-Preview OG Crawler fallback (when Chrome HTML hit login_wall/blocked)
+    # STEP 3b (Tier 4): Link-Preview OG Crawler fallback (`facebookexternalhit/1.1` -> `TelegramBot`)
     # ------------------------------------------------------------------
     if (
         t3_partial is None
@@ -1560,42 +1745,52 @@ def check_instagram_profile(
         and deadline - float(_now()) > MIN_REMAINING_FOR_TIER_SECONDS
     ):
         t3b_url = f"https://{IG_WEB_HOST}/{safe_u}/"
-        t3b_headers = {
-            "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
-        }
-        code, body, final_u, transport_err = _fetch_ig_tier(
-            curl_requests,
-            t3b_url,
-            headers=t3b_headers,
-            deadline=deadline,
-            tier_cap=1.0,
-            proxies=proxies,
-            send_cookie=False,
-        )
-        if transport_err:
-            tier_trace.append(f"t3_og:err_{transport_err}")
-        else:
+        for crawler_tag, crawler_ua in (
+            ("t3_og_fb", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"),
+            ("t3_og_tg", "TelegramBot (like TwitterBot)"),
+        ):
+            if t3_partial is not None or deadline - float(_now()) <= MIN_REMAINING_FOR_TIER_SECONDS:
+                break
+            t3b_headers = {
+                "User-Agent": crawler_ua,
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+            }
+            code, body, final_u, transport_err = _fetch_ig_tier(
+                curl_requests,
+                t3b_url,
+                headers=t3b_headers,
+                deadline=deadline,
+                tier_cap=1.0,
+                proxies=proxies,
+                send_cookie=False,
+            )
+            if transport_err:
+                tier_trace.append(f"{crawler_tag}:err_{transport_err}")
+                continue
             cls_reason = _classify_http_response(code, body, final_u, expect_json=False)
             if cls_reason == "ok":
-                parsed_t3b, _, _ = _parse_tier3_meta_html(body, username)
+                parsed_t3b, _, html_missing_b = _parse_tier3_meta_html(body, username)
                 if parsed_t3b is not None:
                     t3_partial = parsed_t3b
-                    tier_trace.append("t3_og:200_meta")
-                else:
-                    tier_trace.append("t3_og:200_empty")
+                    tier_trace.append(f"{crawler_tag}:200_meta")
+                    break
+                if html_missing_b:
+                    t3_confirmed_missing = True
+                    tier_trace.append(f"{crawler_tag}:200_missing")
+                    break
+                tier_trace.append(f"{crawler_tag}:200_empty")
             else:
-                tier_trace.append(f"t3_og:{code}_{cls_reason}")
+                tier_trace.append(f"{crawler_tag}:{code}_{cls_reason}")
 
     # ------------------------------------------------------------------
-    # STEP 4: Tier 1b `i.instagram.com` fallback (unless all 3 tiers already confirmed 404)
+    # STEP 4 (Tier 2b): `i.instagram.com` fallback (unless all 3 tiers already confirmed 404)
     # ------------------------------------------------------------------
     if not (t1_json_404 and t2_confirmed_missing and t3_confirmed_missing):
         t1_i_data = _run_tier1_endpoint(
             "t1_i",
             f"https://{IG_API_HOST}/api/v1/users/web_profile_info/?username={safe_u}",
-            TIER1_I_TIMEOUT_SECONDS,
+            TIER2_API_TIMEOUT_SECONDS,
         )
         if t1_i_data is not None:
             st = "private" if t1_i_data["is_private"] else "public"

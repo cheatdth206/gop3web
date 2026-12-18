@@ -261,11 +261,13 @@ def test_tier1_public_and_private_profiles(monkeypatch):
     priv = ic.check_instagram_profile("https://www.instagram.com/priv_acc/")
     assert priv["ok"] is True
     assert priv["status"] == "private"
+    assert priv["lookup_status"] == "found"
     assert priv["tier"] == 1
     assert priv["is_private"] is True
-    assert priv["badge"] == "Riêng tư (Private)"
+    assert priv["isPrivate"] is True
+    assert priv["badge"] == "Tài khoản Riêng tư (Private)"
     assert "Riêng tư" in priv["warning"]
-    assert priv["can_order"] is True
+    assert priv["can_order"] is False
     assert priv["reason"] == "ok"
 
 
@@ -786,9 +788,10 @@ def test_qahn_gru_user_null_and_login_wall_never_returns_not_found(monkeypatch):
     _install_mock_curl(monkeypatch, _null_then_login)
     r_null = ic.check_instagram_profile("https://www.instagram.com/qahn_gru", use_cache=False)
     assert r_null["status"] == "unverified"
+    assert r_null["lookup_status"] == "rate_limited"
     assert r_null["status"] != "not_found"
     assert r_null["can_order"] is True
-    assert "Chưa thể xác minh tự động" in r_null["message"]
+    assert "tạm giới hạn kiểm tra tự động" in r_null["message"]
 
     # Case B: web_profile_info returns HTTP 200 HTML login page -> falls back to /embed/ with qahn_gru profile
     def _html_login_then_embed(method, url, **kw):
@@ -981,8 +984,112 @@ def test_dth206_dot_underscore_og_crawler_fallback_recovers_followers(monkeypatc
     res = ic.check_instagram_profile("https://www.instagram.com/dth206._/", use_cache=False)
     assert res["username"] == "dth206._"
     assert res["status"] == "privacy_unverified"
+    assert res["lookup_status"] == "found"
     assert res["status"] != "not_found"
     assert res["full_name"] == "DTHub"
+    assert res["fullName"] == "DTHub"
     assert res["followers"] == 120
+    assert res["followerCount"] == 120
     assert res["following"] == 45
     assert res["can_order"] is True
+
+
+def test_required_4_inputs_username_validation_and_rapidapi_tier1(monkeypatch, caplog):
+    """
+    Verify all required inputs:
+    1) https://www.instagram.com/dth206._/
+    2) https://www.instagram.com/dth206._?igsh=NTc4MTIwNjQ2YQ==
+    3) @dth206._
+    4) invalid double-dot / leading-dot / trailing-dot usernames
+    5) Tier 1 RapidAPI adapter (success + fallback on 429 + secret never logged)
+    """
+    for inp in (
+        "https://www.instagram.com/dth206._/",
+        "https://www.instagram.com/dth206._?igsh=NTc4MTIwNjQ2YQ==",
+        "  @dth206._  ",
+    ):
+        p = ic.parse_instagram_url(inp)
+        assert p["valid"] is True, inp
+        assert p["kind"] == "profile", inp
+        assert p["username"] == "dth206._", inp
+        assert p["normalized_url"] == "https://www.instagram.com/dth206._/", inp
+
+    for bad_handle in ("@.dth206", "@dth206.", "@dth..206", "https://www.instagram.com/dth..206/"):
+        p_bad = ic.parse_instagram_url(bad_handle)
+        assert p_bad["valid"] is False, bad_handle
+
+    # Tier 1 RapidAPI active
+    caplog.set_level(logging.INFO)
+    monkeypatch.setenv("RAPIDAPI_KEY", "SUPER_SECRET_RAPID_KEY_XYZ")
+    monkeypatch.setenv("RAPIDAPI_INSTAGRAM_HOST", "instagram-scraper-api2.p.rapidapi.com")
+
+    def _rapid_ok(method, url, **kwargs):
+        assert "instagram-scraper-api2.p.rapidapi.com" in url
+        assert kwargs["headers"]["x-rapidapi-key"] == "SUPER_SECRET_RAPID_KEY_XYZ"
+        assert "Cookie" not in kwargs["headers"]
+        return FakeCurlResponse(
+            200,
+            json.dumps({
+                "data": {
+                    "username": "dth206._",
+                    "full_name": "DTHub Official",
+                    "is_private": False,
+                    "is_verified": False,
+                    "follower_count": 1520,
+                    "following_count": 30,
+                    "profile_pic_url_hd": "https://scontent.cdninstagram.com/v/dth206.jpg",
+                }
+            }),
+            url,
+        )
+
+    _install_mock_curl(monkeypatch, _rapid_ok)
+    res_rapid = ic.check_instagram_profile("@dth206._", use_cache=False)
+    assert res_rapid["lookup_status"] == "found"
+    assert res_rapid["status"] == "public"
+    assert res_rapid["isPrivate"] is False
+    assert res_rapid["followerCount"] == 1520
+    assert res_rapid["avatarUrl"] == "https://scontent.cdninstagram.com/v/dth206.jpg"
+    assert "SUPER_SECRET_RAPID_KEY_XYZ" not in json.dumps(res_rapid)
+    assert "SUPER_SECRET_RAPID_KEY_XYZ" not in caplog.text
+
+
+def test_image_proxy_allowlist_and_ssrf_guard(monkeypatch):
+    _stub_ig_public_dns_for_route(monkeypatch)
+    # Also allow scontent.cdninstagram.com in fake DNS stub
+    def _dns_cdn(host, port, *a, **kw):
+        h = str(host or "").lower().rstrip(".")
+        if h.endswith(".cdninstagram.com") or h.endswith(".instagram.com"):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("157.240.22.63", port or 443))]
+        raise AssertionError(f"Unexpected DNS lookup: {h}")
+
+    monkeypatch.setattr(orders_routes.socket, "getaddrinfo", _dns_cdn)
+    monkeypatch.setattr(ld.socket, "getaddrinfo", _dns_cdn)
+
+    class _FakeImgResp:
+        status_code = 200
+        headers = {"Content-Type": "image/jpeg"}
+        content = b"\xff\xd8\xff\xe0FAKEJPEG"
+
+        def iter_content(self, chunk_size=16384):
+            yield self.content
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(orders_routes.requests, "get", lambda *a, **kw: _FakeImgResp())
+    client = app_mod.app.test_client()
+
+    # Allowed Instagram CDN image -> 200 image/jpeg
+    r_ok = client.get("/api/image-proxy?url=https://scontent.cdninstagram.com/v/avatar.jpg")
+    assert r_ok.status_code == 200
+    assert r_ok.mimetype == "image/jpeg"
+    assert r_ok.data.startswith(b"\xff\xd8\xff")
+
+    # Blocked foreign host -> 403
+    r_evil = client.get("/api/image-proxy?url=https://evil.example.com/secret.jpg")
+    assert r_evil.status_code == 403
+
+    # Blocked non-https scheme -> 400
+    r_http = client.get("/api/image-proxy?url=http://scontent.cdninstagram.com/v/avatar.jpg")
+    assert r_http.status_code == 400

@@ -773,20 +773,38 @@
       const qty = Math.max(0, parseInt(String(qtyInput.value || "0").replace(/\D/g, ""), 10) || 0);
       const ctx = readSelectedMxhContext();
       const metric = resolveSocialProofMetric(ctx.serviceName, ctx.serviceType);
-      const beforeVal = metric.baseEst;
-      const afterVal = beforeVal + qty;
+      const realFollowers =
+        metric.isFollow &&
+        typeof window.gMxhDetectedFollowerCount === "number" &&
+        Number.isFinite(window.gMxhDetectedFollowerCount) &&
+        window.gMxhDetectedFollowerCount >= 0
+          ? Math.round(window.gMxhDetectedFollowerCount)
+          : null;
+
+      const hasRealFollowBase = metric.isFollow && realFollowers !== null;
+      const beforeVal = metric.isFollow ? realFollowers : metric.baseEst;
+      const afterVal = beforeVal !== null ? beforeVal + qty : qty;
       const showLiveUnlock = metric.isFollow && afterVal >= 1000;
       const liveTag = showLiveUnlock
         ? '<span class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Mở LIVE &amp; Giỏ Hàng</span>'
         : "";
 
+      const beforeLabelHtml =
+        beforeVal !== null
+          ? '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(beforeVal)) + "</strong></span>"
+          : '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">—</strong></span>';
+      const afterLabelHtml =
+        hasRealFollowBase || !metric.isFollow
+          ? '<span class="vip-sp-inline-label is-after">Sau: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + "</strong></span>"
+          : '<span class="vip-sp-inline-label is-after">Dự kiến tăng: <strong class="vip-sp-inline-num">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</strong></span>";
+
       box.innerHTML =
         '<div class="vip-sp-line">' +
           '<span class="vip-sp-inline-icon" aria-hidden="true"><i class="fa-solid fa-chart-line"></i></span>' +
-          '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(beforeVal)) + '</strong></span>' +
+          beforeLabelHtml +
           '<span class="vip-sp-inline-arrow" aria-hidden="true">&rarr;</span>' +
-          '<span class="vip-sp-inline-label is-after">Sau: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + '</strong></span>' +
-          '<span class="vip-sp-delta">(+' + escHtml(fmtNum(qty)) + ")</span>" +
+          afterLabelHtml +
+          (hasRealFollowBase || !metric.isFollow ? '<span class="vip-sp-delta">(+' + escHtml(fmtNum(qty)) + ")</span>" : "") +
           liveTag +
         "</div>";
     }
@@ -822,6 +840,10 @@
         if (ev && ev.detail && typeof ev.detail === "object") {
           lastSelectionDetail = ev.detail;
         }
+        renderPreview();
+      });
+
+      document.addEventListener("dth:mxh-link-profile-updated", function () {
         renderPreview();
       });
 

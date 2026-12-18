@@ -72,10 +72,6 @@
         <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
         <span>100% Xử lý tại trình duyệt</span>
       </span>
-      <a href="/admin/login?next=/mod-aov" id="mhAdminStatusLink" class="mh-back-link">
-        <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
-        <span id="mhAdminStatusText">Đăng nhập Admin</span>
-      </a>
       <button type="button" class="mh-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
     </div>
   </header>
@@ -675,7 +671,7 @@
         try {
           var url = new URL(href, window.location.origin);
           if (url.origin !== window.location.origin) return false;
-          if (url.pathname === "/" || url.pathname === "" || url.pathname.indexOf("/admin") === 0) return true;
+          if (url.pathname === "/" || url.pathname === "") return true;
         } catch (e) {}
         return false;
       }

@@ -57,9 +57,19 @@ def test_mod_aov_public_page_renders_all_modules_and_no_admin_leak():
     assert "createFolders: false" in norm_js
     assert "createFolders: false" in merger_js
 
-    # Guest must NOT see unhidden Admin actions or any hardcoded credentials
+    # Guest must NOT see Admin login links/hints, unhidden Admin actions, or hardcoded credentials
     assert 'id="mhAdminModsActions" hidden' in html
+    assert "Đăng nhập Admin" not in html
+    assert "/admin/login" not in html
+    assert "mhAdminStatusLink" not in html
+    assert "mhAdminStatusText" not in html
     assert "admin123" not in html.lower()
+
+    assert "Đăng nhập Admin" not in mod_app_js
+    assert "/admin/login" not in mod_app_js
+    assert "mhAdminStatusLink" not in mod_app_js
+    assert "mhAdminStatusText" not in mod_app_js
+    assert "Kho mod hiện chưa có gói nào. Vui lòng quay lại sau." in mod_app_js
 
     # Alias redirect /kho-mod -> /mod-aov
     redir = client.get("/kho-mod?ref=menu")
@@ -73,7 +83,9 @@ def test_mod_aov_session_endpoint_and_admin_auth_integration(monkeypatch):
 
     r_anon = anon.get("/api/tools/mod-aov/session")
     assert r_anon.status_code == 200
-    assert r_anon.get_json()["is_admin"] is False
+    anon_data = r_anon.get_json()
+    assert anon_data["is_admin"] is False
+    assert "login_url" not in anon_data
     assert "no-store" in (r_anon.headers.get("Cache-Control") or "").lower()
 
     # Cookie session login

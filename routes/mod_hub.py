@@ -49,7 +49,6 @@ def mod_aov_session_status():
             {
                 "ok": True,
                 "is_admin": authed,
-                "login_url": "/admin/login?next=/mod-aov",
             }
         ),
         200,

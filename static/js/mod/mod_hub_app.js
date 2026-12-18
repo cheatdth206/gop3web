@@ -18,7 +18,6 @@
   const state = {
     route: "catalog",
     isAdmin: false,
-    loginUrl: "/admin/login?next=/mod-aov",
     mods: [],
     activeCategory: "all",
     searchQuery: "",
@@ -187,7 +186,6 @@
       if (res.ok) {
         const data = await res.json();
         state.isAdmin = Boolean(data && data.is_admin);
-        if (data && data.login_url) state.loginUrl = data.login_url;
       } else {
         state.isAdmin = false;
       }
@@ -200,18 +198,6 @@
   function syncAdminUi() {
     const adminActions = $("mhAdminModsActions");
     if (adminActions) adminActions.hidden = !state.isAdmin;
-
-    const statusLink = $("mhAdminStatusLink");
-    const statusText = $("mhAdminStatusText");
-    if (statusLink && statusText) {
-      if (state.isAdmin) {
-        statusLink.href = "/admin";
-        statusText.textContent = "Admin Đã Đăng Nhập";
-      } else {
-        statusLink.href = state.loginUrl || "/admin/login?next=/mod-aov";
-        statusText.textContent = "Đăng nhập Admin";
-      }
-    }
     renderModsGrid();
   }
 
@@ -315,7 +301,7 @@
       } else if (state.mods.length === 0) {
         const adminHint = state.isAdmin
           ? 'Bấm nút <strong>"Tạo gói .zip mẫu"</strong> hoặc <strong>"Up File"</strong> ở góc trên để nạp gói vào Kho Mod.'
-          : "Kho Mod trình duyệt của bạn hiện đang trống. Bạn có thể chuyển sang tab <strong>Gộp File</strong> hoặc <strong>Chuyển Đổi</strong> để nạp gói trực tiếp từ máy.";
+          : "Kho mod hiện chưa có gói nào. Vui lòng quay lại sau.";
         grid.innerHTML = '<div class="mh-empty" style="grid-column:1/-1;">' + adminHint + "</div>";
       } else {
         grid.innerHTML = '<div class="mh-empty" style="grid-column:1/-1;">Không có gói mod nào khớp bộ lọc tìm kiếm hiện tại.</div>';
@@ -454,7 +440,6 @@
   // Admin Modal CRUD
   function openUpFileModal(editId) {
     if (!state.isAdmin) {
-      showToast("Vui lòng đăng nhập Admin để dùng chức năng Up File.", "error");
       return;
     }
     const modal = $("mhUpFileModal");

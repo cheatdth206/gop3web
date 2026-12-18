@@ -82,6 +82,8 @@ RESERVED_SLUGS = frozenset({
     "hashtag-xu-huong",
     "tao-gop-quy",
     "tao-khung-avatar",
+    "mod-aov",
+    "kho-mod",
 } | set(SEO_SLUG_ALIASES.keys()))
 
 

@@ -586,6 +586,7 @@ _register_blueprint_if_available("routes.viral_vip_tools", "viral_vip_tools_bp")
 _register_blueprint_if_available("routes.admin_vip_ops", "admin_vip_ops_bp")
 _register_blueprint_if_available("routes.partner_api_v1", "partner_api_v1_bp")
 _register_blueprint_if_available("routes.admin_stock_vault", "admin_stock_vault_bp")
+_register_blueprint_if_available("routes.mod_hub", "mod_hub_bp")
 
 from routes.seo import seo_bp
 
@@ -4384,7 +4385,7 @@ def inject_asset_version():
         from services.catalog_registry import get_free_tools_count
         studio_tools_count = int(get_free_tools_count(active_only=True, studio_only=True))
     except Exception:
-        studio_tools_count = 14
+        studio_tools_count = 15
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
@@ -4448,11 +4449,18 @@ def index():
         core_tools_count=core_tools_count,
     )
 
+def _is_safe_post_login_next(next_path: str) -> bool:
+    p = str(next_path or "").strip()
+    if not p or p.startswith("//") or "\\" in p or p == "/admin/login":
+        return False
+    return p.startswith("/admin") or p == "/mod-aov" or p.startswith("/mod-aov?") or p.startswith("/mod-aov#")
+
+
 @app.route("/admin/login")
 def admin_login_page():
     if is_admin_authenticated():
         next_path = str(request.args.get("next") or "/admin").strip()
-        if not next_path.startswith("/admin") or next_path.startswith("//") or "\\" in next_path or next_path == "/admin/login":
+        if not _is_safe_post_login_next(next_path):
             next_path = "/admin"
         return redirect(next_path)
     return render_template("admin_login.html")
@@ -10649,7 +10657,7 @@ _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "u", "dich-vu", "kiem-tra-shadowban-tiktok", "tinh-thu-nhap-kenh",
     "tao-bio-mien-phi", "tao-ten-ki-tu-dac-biet-lien-quan",
     "pk-do-hot-lien-quan", "cham-diem-kenh-tiktok",
-    "hashtag-xu-huong", "tao-gop-quy", "tao-khung-avatar",
+    "hashtag-xu-huong", "tao-gop-quy", "tao-khung-avatar", "mod-aov", "kho-mod",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
     "google70aa8656fc0d4244.html",
     "favicon.png", "favicon.svg", "apple-touch-icon.png", "manifest.json",
@@ -11072,6 +11080,16 @@ _PHASE17B_VIRAL_SEO_ENTRIES = (
         ),
         "changefreq": "weekly",
         "priority": "0.85",
+    },
+    {
+        "slug": "mod-aov",
+        "h1_title": "Kho Mod & Công Cụ Gộp File Mod Liên Quân (.zip / .3105) Trực Tiếp Trên Trình Duyệt",
+        "meta_description": (
+            "Quản lý Kho Mod Liên Quân, chuẩn hoá cấu trúc Resources/, gộp cộng dồn nhiều gói mod "
+            "không mất tiếng, xem cây thư mục và chuyển đổi .zip ⇄ .3105 100% trên trình duyệt."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.90",
     },
 )
 

@@ -40,6 +40,7 @@ const TOOLS_EMBED_CONFIG = {
   "channel-income": { path: "/tinh-thu-nhap-kenh", title: "Tính Thu Nhập Kênh TikTok & YouTube" },
   "hotlike-check": { path: "/kiem-tra-do-hot-lien-quan", title: "Check UID Liên Quân" },
   "link-check": { path: "/kiem-tra-link-cong-khai", title: "Kiểm Tra Link Công Khai" },
+  "mod-aov": { path: "/mod-aov", title: "Kho & Gộp Mod Liên Quân (.zip / .3105)" },
 };
 const TOOLS_SUBTOOL_ALIASES = {
   "story-card": "story-card",
@@ -99,6 +100,9 @@ const TOOLS_SUBTOOL_ALIASES = {
   "kiem-tra-do-hot-lien-quan": "hotlike-check",
   "link-check": "link-check",
   "kiem-tra-link-cong-khai": "link-check",
+  "mod-aov": "mod-aov",
+  "kho-mod": "mod-aov",
+  "gop-mod": "mod-aov",
 };
 const ZALO_SYNC_INPUT_IDS = [
   "hotLikeZalo",

@@ -51,6 +51,8 @@ RESERVED_SLUGS = frozenset({
     "tao-ten-ki-tu-dac-biet-lien-quan",
     "pk-do-hot-lien-quan",
     "cham-diem-kenh-tiktok",
+    "mod-aov",
+    "kho-mod",
     "favicon.ico",
     "favicon.svg",
     "manifest.json",

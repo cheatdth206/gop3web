@@ -204,7 +204,7 @@
           const params = new URLSearchParams(window.location.search || "");
           const rawNext = String(params.get("next") || "").trim();
           if (
-            rawNext.startsWith("/admin") &&
+            (rawNext.startsWith("/admin") || rawNext === "/mod-aov" || rawNext.startsWith("/mod-aov?") || rawNext.startsWith("/mod-aov#")) &&
             !rawNext.startsWith("//") &&
             !rawNext.includes("\\") &&
             rawNext !== "/admin/login"

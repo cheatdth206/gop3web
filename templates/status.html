@@ -4,7 +4,7 @@
   {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
   {% set svc_enabled = services_enabled if (services_enabled is defined and services_enabled is mapping) else {} %}
   {% set svc_catalog = services_catalog if (services_catalog is defined and services_catalog) else [] %}
-  {% set tools_cnt = (studio_tools_count|default(free_tools_count|default(14, true), true))|int %}
+  {% set tools_cnt = (studio_tools_count|default(free_tools_count|default(15, true), true))|int %}
   {% set bot_username = (telegram_bot_username|default('huonglyai_bot', true))|replace('@', '') %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">

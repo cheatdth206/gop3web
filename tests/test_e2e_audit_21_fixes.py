@@ -572,7 +572,7 @@ def test_a5_b12_home_cart_badge_viewport_and_14_studio_tools(audit_env):
     assert m_badge, "#headerCartBadge missing in GET /"
     assert re.search(r"\bhidden\b", m_badge.group(0)), f"#headerCartBadge missing hidden attr: {m_badge.group(0)}"
 
-    # B.12: viewport unlocked & Free Tools studio has exactly 14 tabs & count 14
+    # B.12: viewport unlocked & Free Tools studio has exactly 15 tabs & count 15
     m_vp = re.search(r'<meta[^>]*name="viewport"[^>]*content="([^"]*)"', html)
     assert m_vp, "viewport meta missing"
     vp_content = m_vp.group(1).lower()
@@ -581,9 +581,9 @@ def test_a5_b12_home_cart_badge_viewport_and_14_studio_tools(audit_env):
 
     m_tabs = re.search(r'<div[^>]*id="toolsStudioTabs"[^>]*>([\s\S]*?)</div>', html)
     assert m_tabs, "#toolsStudioTabs missing"
-    assert 'data-tools-count="14"' in m_tabs.group(0)
+    assert 'data-tools-count="15"' in m_tabs.group(0)
     studio_links = re.findall(r'<a\b[^>]*class="[^"]*\btool-tab-pill\b[^"]*"', m_tabs.group(1))
-    assert len(studio_links) == 14, f"Expected 14 studio tool buttons, got {len(studio_links)}"
+    assert len(studio_links) == 15, f"Expected 15 studio tool buttons, got {len(studio_links)}"
 
 
 def test_b6_shadowban_over_10m_followers_preserved(audit_env):

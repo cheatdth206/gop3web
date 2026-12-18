@@ -6989,7 +6989,7 @@ def _load_status_catalog_snapshot(cfg: dict | None = None) -> tuple[dict, list[d
     """Load live config + catalog_registry services & free tools count safely (0 outbound HTTP)."""
     resolved_cfg = cfg if isinstance(cfg, dict) else _load_live_checkout_config()
     services_catalog: list[dict] = []
-    free_tools_count = 16
+    free_tools_count = 17
     try:
         from services.catalog_registry import get_free_tools_count, get_services_catalog
         services_catalog = get_services_catalog(resolved_cfg) or []
@@ -7277,12 +7277,12 @@ def system_status_page():
         if bool(services_enabled.get(svc_key, True)):
             expected_service_count += 1
 
-    studio_tools_count = 14
+    studio_tools_count = 15
     try:
         from services.catalog_registry import get_free_tools_count
         studio_tools_count = int(get_free_tools_count(active_only=True, studio_only=True) or 0)
     except Exception:
-        studio_tools_count = 14
+        studio_tools_count = 15
 
     return render_template(
         "status.html",

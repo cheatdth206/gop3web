@@ -33,7 +33,7 @@
   {% set _vip_min_pct = (_vip_tiers_sorted[0].discount_pct) if _vip_tiers_sorted else 2 %}
   {% set _vip_max_pct = (_vip_tiers_sorted | map(attribute='discount_pct') | max) if _vip_tiers_sorted else 25 %}
   {% set _vip_tier_count = (_vip_tiers_sorted | length) if _vip_tiers_sorted else 9 %}
-  {% set _tools_count = studio_tools_count|default(14, true) %}
+  {% set _tools_count = studio_tools_count|default(15, true) %}
   {% set _svc_map = services_catalog_map if (services_catalog_map is defined and services_catalog_map is mapping) else {} %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
@@ -2402,7 +2402,26 @@
       <div class="hero-section hero-tools" style="background: var(--bg-tint-violet); border-color: var(--border-tint-violet);">
         <div class="hero-badge" style="background: var(--bg-tint-violet); color: var(--text-tint-violet); border: 1px solid var(--border-tint-violet);"><i class="fa-solid fa-wand-magic-sparkles"></i> {{ _tools_count }} TIỆN ÍCH MIỄN PHÍ 100% CHO CREATOR</div>
         <h2 class="hero-title">Bộ {{ _tools_count }} Công Cụ Sáng Tạo Nội Dung &amp; Share Card Studio</h2>
-        <p class="hero-desc">Check Shadowban TikTok, Tính Thu Nhập Kênh, Tạo Trang Bio Cá Nhân, Tên Kí Tự Liên Quân, PK Độ Hot 1v1, Chấm Điểm Kênh TikTok, Thẻ Khoe Story và tạo mã QR miễn phí.</p>
+        <p class="hero-desc">Kho &amp; Gộp Mod Liên Quân (.zip / .3105), Check Shadowban TikTok, Tính Thu Nhập Kênh, Tạo Trang Bio Cá Nhân, Tên Kí Tự Liên Quân, PK Độ Hot 1v1, Chấm Điểm Kênh TikTok, Thẻ Khoe Story và tạo mã QR miễn phí.</p>
+      </div>
+
+      <div class="mod-hub-entry-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px 20px;margin:0 0 18px;border-radius:var(--radius-md);background:var(--bg-surface);border:1px solid var(--border-tint-gold);box-shadow:var(--shadow-bento);">
+        <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 260px;">
+          <div style="width:44px;height:44px;border-radius:12px;background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1px solid var(--border-tint-gold);display:inline-flex;align-items:center;justify-content:center;font-size:1.15rem;flex-shrink:0;">
+            <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+          </div>
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <strong style="font-size:0.98rem;color:var(--text-primary);">Kho Mod &amp; Gộp File Mod Liên Quân (.zip / .3105)</strong>
+              <span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:700;background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1px solid var(--border-tint-gold);">100% Trình duyệt</span>
+            </div>
+            <p style="margin:0;font-size:0.84rem;color:var(--text-muted);line-height:1.45;">Chuẩn hoá Resources/, gộp cộng dồn không mất tiếng, xem cây thư mục &amp; chuyển đổi .zip ⇄ .3105 không upload tệp lên máy chủ.</p>
+          </div>
+        </div>
+        <a href="/mod-aov" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:var(--radius-md);background:var(--primary-bg);color:var(--on-primary);font-weight:700;font-size:0.88rem;text-decoration:none;white-space:nowrap;">
+          <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+          <span>Mở Bộ Công Cụ Mod AOV</span>
+        </a>
       </div>
 
       <div class="tools-studio-shell">
@@ -2421,7 +2440,8 @@
           {'subtool': 'avatar-frame', 'tool_attr': '', 'tab_href': '/tao-khung-avatar', 'url': '/tao-khung-avatar', 'short_label': 'Khung Avatar VIP', 'icon': 'fa-solid fa-crown', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'affiliate', 'tool_attr': 'affiliate', 'tab_href': '#tool-affiliate', 'url': '/?tab=tools&tool=affiliate', 'short_label': 'Kiếm Hoa Hồng', 'icon': 'fa-solid fa-link', 'is_standalone': false, 'in_studio_tabs': true, 'dom_id': 'btnQuickJumpAffiliate'},
           {'subtool': 'shadowban-check', 'tool_attr': '', 'tab_href': '/kiem-tra-shadowban-tiktok', 'url': '/kiem-tra-shadowban-tiktok', 'short_label': 'Check Shadowban TikTok', 'icon': 'fa-solid fa-shield-halved', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
-          {'subtool': 'channel-income', 'tool_attr': '', 'tab_href': '/tinh-thu-nhap-kenh', 'url': '/tinh-thu-nhap-kenh', 'short_label': 'Tính Thu Nhập Kênh', 'icon': 'fa-solid fa-sack-dollar', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''}
+          {'subtool': 'channel-income', 'tool_attr': '', 'tab_href': '/tinh-thu-nhap-kenh', 'url': '/tinh-thu-nhap-kenh', 'short_label': 'Tính Thu Nhập Kênh', 'icon': 'fa-solid fa-sack-dollar', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
+          {'subtool': 'mod-aov', 'tool_attr': '', 'tab_href': '/mod-aov', 'url': '/mod-aov', 'short_label': 'Kho & Gộp Mod LQ', 'icon': 'fa-solid fa-box-archive', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''}
         ] %}
         {% set _tools_list = free_tools if (free_tools is defined and free_tools) else _fallback_studio_tools %}
         <!-- Free Tools Studio Navigation (SSOT Synced) -->
@@ -3318,6 +3338,15 @@
           <span aria-hidden="true">📖</span>
           <span>Hướng Dẫn</span>
         </button>
+      </div>
+
+      <div class="dth-drawer-group">
+        <div class="dth-drawer-group-title">Mod Liên Quân AOV</div>
+        <a href="/mod-aov" class="dth-drawer-item dth-drawer-link" id="drawerLinkModAov" aria-label="Kho Mod và Gộp Gói Mod Liên Quân 100% Trình Duyệt">
+          <i class="fa-solid fa-box-archive text-gold" aria-hidden="true"></i>
+          <span>Kho &amp; Gộp Mod LQ</span>
+          <span class="dth-drawer-item-badge vip-num">100% Web</span>
+        </a>
       </div>
 
       <div class="dth-drawer-group">

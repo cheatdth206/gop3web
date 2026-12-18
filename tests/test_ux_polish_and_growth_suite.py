@@ -306,7 +306,7 @@ def test_ssot_catalog_registry_syncs_across_home_blog_status_llms_and_sitemap(qa
     assert r_home.status_code == 200
     home_html = r_home.get_data(as_text=True)
     studio_count = len(studio_tools)
-    assert studio_count == 14
+    assert studio_count == 15
     assert 'id="toolsStudioTabs"' in home_html
     assert f'data-tools-count="{studio_count}"' in home_html
     assert f"Free Tools ({studio_count})" in home_html

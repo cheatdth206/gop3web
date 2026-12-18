@@ -6,7 +6,7 @@
       "memory": 512,
       "maxDuration": 15,
       "includeFiles": "private_assets/**",
-      "excludeFiles": "{static/css,static/js,tests,.pytest_cache,.agent-hq,.graphify,docs,scripts,backups,*screenshots}/**"
+      "excludeFiles": "{static/css,static/js,static/vendor,tests,.pytest_cache,.agent-hq,.graphify,docs,scripts,backups,*screenshots}/**"
     }
   },
   "headers": [
@@ -308,7 +308,7 @@
       ]
     },
     {
-      "source": "/(blog|danh-gia|uy-tin|sitemap\\.xml|llms\\.txt|tao-bio-mien-phi|tao-ten-ki-tu-dac-biet-lien-quan|pk-do-hot-lien-quan|cham-diem-kenh-tiktok|hashtag-xu-huong|tao-khung-avatar|tao-gop-quy|kiem-tra-shadowban-tiktok|tinh-thu-nhap-kenh)",
+      "source": "/(blog|danh-gia|uy-tin|sitemap\\.xml|llms\\.txt|tao-bio-mien-phi|tao-ten-ki-tu-dac-biet-lien-quan|pk-do-hot-lien-quan|cham-diem-kenh-tiktok|hashtag-xu-huong|tao-khung-avatar|tao-gop-quy|kiem-tra-shadowban-tiktok|tinh-thu-nhap-kenh|mod-aov)",
       "missing": [
         { "type": "query", "key": "fresh" },
         { "type": "query", "key": "nocache" },

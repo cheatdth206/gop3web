@@ -358,21 +358,42 @@
           </div>
 
           <div id="mhPatchPackAdvisory" class="mh-advisory-yellow" hidden style="margin-top:14px;">
-            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true" style="margin-top:2px;"></i>
+            <i class="fa-solid fa-circle-info" aria-hidden="true" style="margin-top:2px;"></i>
             <div>
-              <strong>Lưu ý về bản gốc iOS:</strong> Ứng dụng gốc trên iOS dùng khoá mã hoá <strong>AES-GCM / PBKDF2 riêng</strong> nên gói đóng từ trình duyệt sẽ không dùng chung khoá độc quyền đó. Tuy nhiên, app mod trên iOS vẫn nhận trực tiếp file <code class="mh-mono">.zip</code> chuẩn <code class="mh-mono">Resources/</code> để đè file bình thường.
+              <strong>Chuẩn thật iOS 3105 (3105PATCH\0 v9):</strong> Hệ thống đã hỗ trợ đóng gói chuẩn <code class="mh-mono">3105PATCH\0 + bplist00 + AES-256-GCM</code> (tự gắn <code class="mh-mono">Documents/Resources/...</code> &amp; <code class="mh-mono">replacementDigests</code> SHA-256 tương thích app 3105 iOS). Bạn cũng luôn có nút <strong>"Xuất gói .zip chuẩn cho app 3105"</strong> an toàn để dùng trực tiếp trên app.
+            </div>
+          </div>
+
+          <div id="mhPatchNativeMetaBox" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;" hidden>
+            <div class="mh-form-grid">
+              <div class="mh-field">
+                <label for="mhPatchPkgNameInput">Tên gói Patch (tuỳ chọn)</label>
+                <input type="text" class="mh-input" id="mhPatchPkgNameInput" placeholder="Mặc định lấy theo tên tệp .zip" autocomplete="off">
+              </div>
+              <div class="mh-field">
+                <label for="mhPatchAuthorInput">Tác giả (tuỳ chọn)</label>
+                <input type="text" class="mh-input" id="mhPatchAuthorInput" value="DTHub Mod Studio" autocomplete="off">
+              </div>
+            </div>
+            <div class="mh-field">
+              <label for="mhPatchBundleIdInput">Bundle ID ứng dụng đích</label>
+              <input type="text" class="mh-input mh-mono" id="mhPatchBundleIdInput" value="com.garena.game.kgvn" autocomplete="off">
             </div>
           </div>
 
           <div id="mhPatchCryptoOptions" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;" hidden>
-            <label class="mh-switch-row" id="mhPatchWebAesWrap" hidden>
-              <input type="checkbox" id="mhPatchWebAesToggle">
-              <span>Đóng gói .3105 bằng khoá Web AES-GCM riêng (tương thích ngược với chế độ Giải nén .3105 của web)</span>
-            </label>
             <div class="mh-field" id="mhPatchPassphraseWrap">
-              <label for="mhPatchPassphraseInput">Mật khẩu giải mã / mã hoá PBKDF2 (tuỳ chọn, bỏ trống để dùng khoá Web mặc định)</label>
-              <input type="password" class="mh-input" id="mhPatchPassphraseInput" placeholder="Nhập mật khẩu nếu gói có đặt khoá riêng..." autocomplete="off">
+              <label for="mhPatchPassphraseInput">Mật khẩu gói .3105 (tuỳ chọn — bỏ trống nếu là gói công khai)</label>
+              <input type="password" class="mh-input" id="mhPatchPassphraseInput" placeholder="Nhập mật khẩu nếu muốn khoá/mở khoá gói .3105..." autocomplete="off">
             </div>
+            <label class="mh-switch-row" id="mhPatchWebAesWrap" hidden style="border-color:rgba(198,47,61,0.45);background:var(--mh-danger-soft);">
+              <input type="checkbox" id="mhPatchWebAesToggle">
+              <span><strong>Đóng gói .3105 khóa Web riêng</strong> — <span style="color:var(--mh-danger);">KHÔNG tương thích app 3105 iOS — chỉ dùng để tự giải nén lại trên Web</span> (mặc định xuất <code>.web3105.zip</code>)</span>
+            </label>
+            <label class="mh-switch-row" id="mhPatchWebExtConfirmWrap" hidden>
+              <input type="checkbox" id="mhPatchWebExtConfirm">
+              <span>Tôi hiểu gói khóa Web riêng không dùng được trên app 3105 iOS và xác nhận tải với đuôi <code>.3105</code>.</span>
+            </label>
           </div>
 
           <label class="mh-dropzone" id="mhPatchDropzone" for="mhPatchFileInput" style="margin-top:14px;">
@@ -381,6 +402,21 @@
             <strong id="mhPatchDropTitle">Chọn tệp .zip cần chuẩn hoá đường dẫn Resources/</strong>
             <small id="mhPatchDropSub">Tự động loại bỏ thư mục gốc dư thừa, __MACOSX và chuẩn hoá đường dẫn con.</small>
           </label>
+
+          <div id="mhPatchAnalyzerBox" class="mh-card" hidden style="margin-top:14px;background:var(--mh-surface-2);">
+            <div class="mh-section-head" style="margin-bottom:8px;">
+              <div>
+                <h2 class="mh-h3" style="margin:0;"><i class="fa-solid fa-microscope text-gold" aria-hidden="true"></i> Soi Header .3105 (Chỉ đọc — không upload)</h2>
+                <div class="mh-mod-sub mh-mono" id="mhAnalyzerSummary"></div>
+              </div>
+              <button type="button" class="mh-btn mh-btn-sm" id="mhBtnCopyHeaderInfo">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                <span>Sao chép thông tin header (64 byte đầu)</span>
+              </button>
+            </div>
+            <div id="mhAnalyzerDetails" style="font-size:0.84rem;line-height:1.55;margin-bottom:10px;color:var(--mh-ink);"></div>
+            <pre class="mh-code-pre" id="mhAnalyzerHexDump" style="max-height:160px;font-size:0.76rem;"></pre>
+          </div>
 
           <div id="mhPatchErrorBox" class="mh-advisory-yellow" hidden style="margin-top:14px;border-color:var(--mh-danger);color:var(--mh-danger);background:var(--mh-danger-soft);">
             <i class="fa-solid fa-circle-exclamation" aria-hidden="true" style="margin-top:2px;"></i>
@@ -394,7 +430,11 @@
                 <div class="mh-mod-sub" id="mhPatchResultSummary"></div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="mh-btn mh-btn-primary" id="mhBtnPatchDownload">
+                <button type="button" class="mh-btn mh-btn-primary" id="mhBtnPatchDownloadZipSafe" hidden>
+                  <i class="fa-solid fa-file-zipper" aria-hidden="true"></i>
+                  <span>Xuất gói .zip chuẩn cho app 3105</span>
+                </button>
+                <button type="button" class="mh-btn mh-btn-gold" id="mhBtnPatchDownload">
                   <i class="fa-solid fa-download" aria-hidden="true"></i>
                   <span id="mhBtnPatchDownloadLabel">Tải kết quả</span>
                 </button>

@@ -36,14 +36,26 @@ def test_mod_aov_public_page_renders_all_modules_and_no_admin_leak():
     # Core UI features present
     assert "Đẩy sang mục Gộp file" in html
     assert "Bắt đầu tạo mod" in html
-    assert "Đóng gói .3105 bằng khoá Web AES-GCM riêng" in html
+    assert "Xuất gói .zip chuẩn cho app 3105" in html
+    assert "Đóng gói .3105 khóa Web riêng" in html
+    assert "KHÔNG tương thích app 3105 iOS" in html
+    assert "Soi Header .3105" in html
+    assert "Sao chép thông tin header (64 byte đầu)" in html
     assert "Miễn phí hoàn toàn" in html
 
-    # Free Font Awesome icon check & [hidden] specificity guard
+    # Free Font Awesome icon check, [hidden] specificity guard & real 3105PATCH v9 engine markers
     mod_app_js = (ROOT_DIR / "static/js/mod/mod_hub_app.js").read_text(encoding="utf-8")
     mod_css = (ROOT_DIR / "static/css/mod_hub.css").read_text(encoding="utf-8")
+    crypto_js = (ROOT_DIR / "static/js/mod/crypto_3105.js").read_text(encoding="utf-8")
+    norm_js = (ROOT_DIR / "static/js/mod/zip_normalizer.js").read_text(encoding="utf-8")
+    merger_js = (ROOT_DIR / "static/js/mod/zip_merger.js").read_text(encoding="utf-8")
     assert "fa-brackets-curly" not in mod_app_js
     assert ".mh-body [hidden]" in mod_css
+    assert "3105PATCH" in crypto_js
+    assert "replacementDigests" in crypto_js
+    assert "inspect3105Package" in crypto_js
+    assert "createFolders: false" in norm_js
+    assert "createFolders: false" in merger_js
 
     # Guest must NOT see unhidden Admin actions or any hardcoded credentials
     assert 'id="mhAdminModsActions" hidden' in html

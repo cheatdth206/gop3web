@@ -269,7 +269,7 @@
 
     const outZip = new JSZipCtor();
     mergedMap.forEach(function (bytes, path) {
-      outZip.file(path, bytes, normalizer.getCompressionOptions(path));
+      outZip.file(path, bytes, Object.assign({ createFolders: false }, normalizer.getCompressionOptions(path)));
     });
 
     const outputBytes = await outZip.generateAsync(

@@ -283,7 +283,7 @@
     }
 
     entriesMap.forEach(function (bytes, path) {
-      outZip.file(path, bytes, getCompressionOptions(path));
+      outZip.file(path, bytes, Object.assign({ createFolders: false }, getCompressionOptions(path)));
     });
 
     const stats = {

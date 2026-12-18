@@ -28,6 +28,7 @@
     lastMerged: null,
     patchMode: "normalize-zip",
     patchResult: null,
+    lastHeaderReportText: "",
     explorer: null,
     previewObjectUrls: [],
   };
@@ -694,6 +695,78 @@
   // ========================================================================
   // CHUYEN DOI HAI CHIEU (#/patch)
   // ========================================================================
+  function renderPatchAnalyzer(report, projectMeta) {
+    const box = $("mhPatchAnalyzerBox");
+    const sumEl = $("mhAnalyzerSummary");
+    const detEl = $("mhAnalyzerDetails");
+    const hexEl = $("mhAnalyzerHexDump");
+    if (!box || !report) return;
+
+    const copyLines = [
+      "Format: " + report.format + " — " + report.formatLabel,
+      "Size: " + report.sizeBytes + " bytes (" + formatBytes(report.sizeBytes) + ")",
+      "Entropy: " + report.entropyTotal + "/8.0 (head64: " + report.entropyHead64 + ")",
+      "PK\\x03\\x04 offset: " + (report.zipOffset >= 0 ? report.zipOffset : "none"),
+    ];
+
+    const detailRows = [
+      "<div><strong>Định dạng nhận diện:</strong> " + escapeHtml(report.formatLabel) + "</div>",
+      "<div><strong>Kích thước:</strong> <span class=\"mh-mono\">" + report.sizeBytes + " bytes (" + formatBytes(report.sizeBytes) + ")</span> • <strong>Entropy:</strong> <span class=\"mh-mono\">" + report.entropyTotal + " / 8.0</span> • <strong>Chữ ký PK\\x03\\x04:</strong> <span class=\"mh-mono\">" + (report.zipOffset >= 0 ? "offset " + report.zipOffset : "không tìm thấy") + "</span></div>",
+    ];
+
+    if (report.envelope) {
+      const env = report.envelope;
+      const fpCheck = report.fingerprintValid === null
+        ? "cần mật khẩu để đối chiếu"
+        : (report.fingerprintValid ? "KHỚP SHA-256" : "SAI LỆCH");
+      detailRows.push(
+        "<div><strong>Envelope 3105PATCH:</strong> schemaVersion=<span class=\"mh-mono\">" + env.schemaVersion +
+        "</span> • packageID=<span class=\"mh-mono\">" + escapeHtml(env.packageID) +
+        "</span> • khoá mật khẩu=<strong>" + (env.isPasswordProtected ? "Có" : "Không") +
+        "</strong> • fingerprint=<strong>" + fpCheck + "</strong>" +
+        (env.kdfIterations ? " • PBKDF2=" + env.kdfIterations + " vòng" : "") + "</div>"
+      );
+      copyLines.push("schemaVersion: " + env.schemaVersion);
+      copyLines.push("packageID: " + env.packageID);
+      copyLines.push("isPasswordProtected: " + env.isPasswordProtected);
+      copyLines.push("keyFingerprint: " + env.keyFingerprintHex);
+    }
+
+    if (projectMeta) {
+      detailRows.push(
+        "<div style=\"color:var(--mh-success);\"><strong>Đã giải mã gói:</strong> " + escapeHtml(projectMeta.name || "(không tên)") +
+        (projectMeta.author ? " • Tác giả: " + escapeHtml(projectMeta.author) : "") +
+        " • App: <span class=\"mh-mono\">" + escapeHtml((projectMeta.bundleIdentifiers || []).join(", ") || "?") +
+        "</span> • Rules: " + projectMeta.rulesCount + " • SHA-256 hợp lệ: " + projectMeta.digestVerifiedCount + "/" + projectMeta.rulesCount + "</div>"
+      );
+    }
+
+    copyLines.push("--- HEAD 64 BYTES ---");
+    copyLines.push(report.hexAscii64);
+    state.lastHeaderReportText = copyLines.join("\n");
+
+    if (sumEl) sumEl.textContent = formatBytes(report.sizeBytes) + " • Entropy " + report.entropyTotal + "/8.0";
+    if (detEl) detEl.innerHTML = detailRows.join("");
+    if (hexEl) hexEl.textContent = report.hexAscii64;
+    box.hidden = false;
+  }
+
+  function syncWebOnlyExtUi() {
+    const webToggle = $("mhPatchWebAesToggle");
+    const confirmWrap = $("mhPatchWebExtConfirmWrap");
+    const confirmBox = $("mhPatchWebExtConfirm");
+    const isWebOn = Boolean(webToggle && webToggle.checked && state.patchMode === "pack-3105");
+    if (confirmWrap) confirmWrap.hidden = !isWebOn;
+    if (!isWebOn && confirmBox) confirmBox.checked = false;
+
+    if (state.patchResult && state.patchResult.isWebOnly) {
+      const ext = confirmBox && confirmBox.checked ? ".3105" : ".web3105.zip";
+      state.patchResult.fileName = state.patchResult.baseName + ext;
+      if ($("mhPatchResultName")) $("mhPatchResultName").textContent = state.patchResult.fileName;
+      if ($("mhBtnPatchDownloadLabel")) $("mhBtnPatchDownloadLabel").textContent = "Tải " + state.patchResult.fileName;
+    }
+  }
+
   function setPatchMode(mode) {
     state.patchMode = mode;
     const tabs = document.querySelectorAll(".mh-mode-tab[data-patch-mode]");
@@ -704,8 +777,14 @@
     }
 
     const advisory = $("mhPatchPackAdvisory");
+    const nativeMeta = $("mhPatchNativeMetaBox");
     const cryptoOpts = $("mhPatchCryptoOptions");
     const webAesWrap = $("mhPatchWebAesWrap");
+    const webToggle = $("mhPatchWebAesToggle");
+    const confirmWrap = $("mhPatchWebExtConfirmWrap");
+    const confirmBox = $("mhPatchWebExtConfirm");
+    const analyzerBox = $("mhPatchAnalyzerBox");
+    const safeZipBtn = $("mhBtnPatchDownloadZipSafe");
     const fileInput = $("mhPatchFileInput");
     const dropTitle = $("mhPatchDropTitle");
     const dropSub = $("mhPatchDropSub");
@@ -714,29 +793,38 @@
 
     if (errBox) errBox.hidden = true;
     if (resBox) resBox.hidden = true;
+    if (analyzerBox) analyzerBox.hidden = true;
+    if (safeZipBtn) safeZipBtn.hidden = true;
     state.patchResult = null;
+    state.lastHeaderReportText = "";
+    if (webToggle) webToggle.checked = false;
+    if (confirmBox) confirmBox.checked = false;
+    if (confirmWrap) confirmWrap.hidden = true;
 
     if (mode === "normalize-zip") {
       if (advisory) advisory.hidden = true;
+      if (nativeMeta) nativeMeta.hidden = true;
       if (cryptoOpts) cryptoOpts.hidden = true;
       if (webAesWrap) webAesWrap.hidden = true;
       if (fileInput) fileInput.accept = ".zip";
       if (dropTitle) dropTitle.textContent = "Chọn tệp .zip cần chuẩn hoá đường dẫn Resources/";
-      if (dropSub) dropSub.textContent = "Tự động cắt bỏ thư mục gốc thừa, loại file rác và đưa vào đúng Resources/.";
+      if (dropSub) dropSub.textContent = "Tự động cắt bỏ thư mục gốc thừa, loại file rác, không tạo thư mục rỗng.";
     } else if (mode === "unpack-3105") {
       if (advisory) advisory.hidden = true;
+      if (nativeMeta) nativeMeta.hidden = true;
       if (cryptoOpts) cryptoOpts.hidden = false;
       if (webAesWrap) webAesWrap.hidden = true;
       if (fileInput) fileInput.accept = ".3105,.zip";
-      if (dropTitle) dropTitle.textContent = "Chọn tệp .3105 để giải nén sang .zip chuẩn Resources/";
-      if (dropSub) dropSub.textContent = "Tự động dò magic bytes PK\\x03\\x04 hoặc giải mã gói PBKDF2 + AES-GCM.";
+      if (dropTitle) dropTitle.textContent = "Chọn tệp .3105 để soi Header & giải nén sang .zip";
+      if (dropSub) dropSub.textContent = "Hỗ trợ gói gốc 3105PATCH\\0 v9 (AES-256-GCM / PBKDF2), ZIP bọc header PK\\x03\\x04 và gói Web cũ.";
     } else {
       if (advisory) advisory.hidden = false;
+      if (nativeMeta) nativeMeta.hidden = false;
       if (cryptoOpts) cryptoOpts.hidden = false;
       if (webAesWrap) webAesWrap.hidden = false;
       if (fileInput) fileInput.accept = ".zip";
-      if (dropTitle) dropTitle.textContent = "Chọn tệp .zip để đóng gói sang định dạng .3105";
-      if (dropSub) dropSub.textContent = "Chuẩn hoá Resources/ trước khi đóng gói. Bật nút gạt nếu muốn mã hoá AES-GCM khoá Web.";
+      if (dropTitle) dropTitle.textContent = "Chọn tệp .zip để tạo gói chuẩn cho app 3105 iOS";
+      if (dropSub) dropSub.textContent = "Chuẩn hoá Resources/, xuất cả .zip chuẩn và .3105 (3105PATCH\\0 schemaVersion 9).";
     }
   }
 
@@ -745,11 +833,18 @@
     const errBox = $("mhPatchErrorBox");
     const errText = $("mhPatchErrorText");
     const resBox = $("mhPatchResultBox");
+    const analyzerBox = $("mhPatchAnalyzerBox");
+    const safeZipBtn = $("mhBtnPatchDownloadZipSafe");
     if (errBox) errBox.hidden = true;
     if (resBox) resBox.hidden = true;
+    if (analyzerBox) analyzerBox.hidden = true;
+    if (safeZipBtn) safeZipBtn.hidden = true;
+
+    let rawBytes = null;
+    let headerReport = null;
 
     try {
-      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      rawBytes = new Uint8Array(await file.arrayBuffer());
       const passphrase = ($("mhPatchPassphraseInput") && $("mhPatchPassphraseInput").value) || "";
       const baseName = file.name.replace(/\.(zip|3105)$/i, "");
 
@@ -758,6 +853,7 @@
       let outFileName;
       let mappings = [];
       let summaryText = "";
+      let isWebOnly = false;
 
       if (state.patchMode === "normalize-zip") {
         const norm = await window.DTHModNormalizer.normalizeZipArchive(rawBytes);
@@ -767,35 +863,67 @@
         mappings = norm.mappings;
         summaryText = norm.stats.outputFilesCount + " tệp trong Resources/ • Đã chỉnh " + norm.stats.changedPathCount + " đường dẫn • Bỏ " + norm.stats.skippedJunkCount + " rác • " + formatBytes(outputBytes.byteLength);
       } else if (state.patchMode === "unpack-3105") {
+        headerReport = await window.DTHModCrypto3105.inspect3105Package(rawBytes);
+        renderPatchAnalyzer(headerReport, null);
+
         const unpacked = await window.DTHModCrypto3105.unpack3105ToZip(rawBytes, passphrase);
+        if (unpacked.projectMeta) {
+          renderPatchAnalyzer(headerReport, unpacked.projectMeta);
+        }
         outputBytes = unpacked.outputBytes;
         zipBytesForExplore = outputBytes;
         outFileName = baseName + ".zip";
         mappings = unpacked.mappings;
-        summaryText = "Đã giải nén (" + unpacked.mode + ") • " + unpacked.stats.outputFilesCount + " tệp chuẩn Resources/ • " + formatBytes(outputBytes.byteLength);
+        const metaExtra = unpacked.projectMeta
+          ? " • " + unpacked.projectMeta.name + " (" + unpacked.projectMeta.digestVerifiedCount + "/" + unpacked.projectMeta.rulesCount + " SHA-256 OK)"
+          : "";
+        summaryText = "Đã giải nén (" + unpacked.mode + ") • " + unpacked.stats.outputFilesCount + " tệp chuẩn Resources/" + metaExtra + " • " + formatBytes(outputBytes.byteLength);
       } else {
-        const useAes = Boolean($("mhPatchWebAesToggle") && $("mhPatchWebAesToggle").checked);
+        const useWebOnly = Boolean($("mhPatchWebAesToggle") && $("mhPatchWebAesToggle").checked);
+        const confirmExt = Boolean($("mhPatchWebExtConfirm") && $("mhPatchWebExtConfirm").checked);
+        const pkgName = ($("mhPatchPkgNameInput") && $("mhPatchPkgNameInput").value.trim()) || baseName;
+        const author = ($("mhPatchAuthorInput") && $("mhPatchAuthorInput").value.trim()) || "DTHub Mod Studio";
+        const bundleID = ($("mhPatchBundleIdInput") && $("mhPatchBundleIdInput").value.trim()) || "com.garena.game.kgvn";
+
         const packed = await window.DTHModCrypto3105.packZipTo3105(rawBytes, {
-          useWebAesGcm: useAes,
+          useWebAesGcm: useWebOnly,
           passphrase: passphrase,
+          packageName: pkgName,
+          author: author,
+          bundleID: bundleID,
         });
         outputBytes = packed.outputBytes;
         zipBytesForExplore = packed.normalizedZipBytes;
-        outFileName = baseName + ".3105";
         mappings = packed.mappings;
-        summaryText = (useAes ? "Đã mã hoá Web AES-GCM + PBKDF2" : "Đóng gói .3105 tiêu chuẩn") + " • " + packed.stats.outputFilesCount + " tệp • " + formatBytes(outputBytes.byteLength);
+        isWebOnly = useWebOnly;
+
+        if (useWebOnly) {
+          outFileName = baseName + (confirmExt ? ".3105" : ".web3105.zip");
+          summaryText = "Khoá Web riêng (KHÔNG tương thích app 3105 iOS) • " + packed.stats.outputFilesCount + " tệp • " + formatBytes(outputBytes.byteLength);
+        } else {
+          outFileName = baseName + ".3105";
+          const pm = packed.packageMeta;
+          summaryText = "Chuẩn thật iOS 3105PATCH v" + pm.schemaVersion + " (" + (pm.isPasswordProtected ? "có mật khẩu PBKDF2" : "công khai") + ") • " + pm.rulesCount + " rules • " + pm.directoriesCount + " thư mục • " + formatBytes(outputBytes.byteLength);
+        }
+        if (safeZipBtn) safeZipBtn.hidden = false;
       }
 
       state.patchResult = {
+        baseName: baseName,
         fileName: outFileName,
         bytes: outputBytes,
         zipBytesForExplore: zipBytesForExplore,
         exploreName: baseName + "_Resources.zip",
+        isWebOnly: isWebOnly,
       };
 
       if ($("mhPatchResultName")) $("mhPatchResultName").textContent = outFileName;
       if ($("mhPatchResultSummary")) $("mhPatchResultSummary").textContent = summaryText;
-      if ($("mhBtnPatchDownloadLabel")) $("mhBtnPatchDownloadLabel").textContent = "Tải " + outFileName;
+      if ($("mhBtnPatchDownloadLabel")) {
+        $("mhBtnPatchDownloadLabel").textContent = state.patchMode === "pack-3105" && !isWebOnly
+          ? "Tải .3105 chuẩn iOS"
+          : ("Tải " + outFileName);
+      }
 
       const tbody = $("mhPatchDiffBody");
       if (tbody) {
@@ -819,6 +947,7 @@
       if (resBox) resBox.hidden = false;
       showToast("Chuyển đổi hoàn tất: " + outFileName, "success");
     } catch (err) {
+      if (headerReport) renderPatchAnalyzer(headerReport, null);
       const msg = err && err.message ? err.message : "Không thể xử lý tệp.";
       if (errText) errText.textContent = msg;
       if (errBox) errBox.hidden = false;
@@ -1306,10 +1435,34 @@
         ev.target.value = "";
       });
     }
+    if ($("mhPatchWebAesToggle")) {
+      $("mhPatchWebAesToggle").addEventListener("change", syncWebOnlyExtUi);
+    }
+    if ($("mhPatchWebExtConfirm")) {
+      $("mhPatchWebExtConfirm").addEventListener("change", syncWebOnlyExtUi);
+    }
+    if ($("mhBtnCopyHeaderInfo")) {
+      $("mhBtnCopyHeaderInfo").addEventListener("click", async function () {
+        if (!state.lastHeaderReportText) return;
+        try {
+          await navigator.clipboard.writeText(state.lastHeaderReportText);
+          showToast("Đã sao chép thông tin header (64 byte đầu).", "success");
+        } catch (_) {
+          window.prompt("Sao chép thông tin header .3105:", state.lastHeaderReportText);
+        }
+      });
+    }
+    if ($("mhBtnPatchDownloadZipSafe")) {
+      $("mhBtnPatchDownloadZipSafe").addEventListener("click", function () {
+        if (!state.patchResult || !state.patchResult.zipBytesForExplore) return;
+        triggerBlobDownload(state.patchResult.zipBytesForExplore, state.patchResult.exploreName, "application/zip");
+      });
+    }
     if ($("mhBtnPatchDownload")) {
       $("mhBtnPatchDownload").addEventListener("click", function () {
         if (!state.patchResult) return;
-        triggerBlobDownload(state.patchResult.bytes, state.patchResult.fileName, "application/octet-stream");
+        const mime = /\.zip$/i.test(state.patchResult.fileName) ? "application/zip" : "application/octet-stream";
+        triggerBlobDownload(state.patchResult.bytes, state.patchResult.fileName, mime);
       });
     }
     if ($("mhBtnPatchInspect")) {

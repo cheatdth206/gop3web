@@ -85,10 +85,21 @@
     document.body.removeChild(a);
     setTimeout(function () {
       URL.revokeObjectURL(url);
-    }, 1500);
+    }, 3000);
   }
 
   function revokePreviewObjectUrls() {
+    const previewPane = $("mhFilesPreviewPane");
+    if (previewPane) {
+      const mediaEls = previewPane.querySelectorAll("audio, video");
+      for (let i = 0; i < mediaEls.length; i += 1) {
+        try {
+          mediaEls[i].pause();
+          mediaEls[i].removeAttribute("src");
+          mediaEls[i].load();
+        } catch (_) {}
+      }
+    }
     while (state.previewObjectUrls.length > 0) {
       const u = state.previewObjectUrls.pop();
       try { URL.revokeObjectURL(u); } catch (_) {}
@@ -124,7 +135,11 @@
   }
 
   function applyRoute(routeName) {
+    const prevRoute = state.route;
     state.route = VALID_ROUTES.has(routeName) ? routeName : "catalog";
+    if (prevRoute === "files" && state.route !== "files") {
+      revokePreviewObjectUrls();
+    }
     const views = document.querySelectorAll("[data-route-view]");
     for (let i = 0; i < views.length; i += 1) {
       const el = views[i];
@@ -138,6 +153,8 @@
     closeMobileSidebar();
     if (state.route === "catalog" || state.route === "settings") {
       refreshStorageAndDashboardStats();
+    } else if (state.route === "files" && state.explorer && state.explorer.selectedPath) {
+      previewExplorerFile(state.explorer.selectedPath);
     }
   }
 
@@ -842,7 +859,7 @@
 
   function getFileIconClass(fileName) {
     const ext = getExt(fileName);
-    if (ext === "json") return "fa-solid fa-brackets-curly";
+    if (ext === "json") return "fa-solid fa-code";
     if (TEXT_PREVIEW_EXTS.has(ext)) return "fa-regular fa-file-lines";
     if (IMAGE_PREVIEW_EXTS.has(ext)) return "fa-regular fa-file-image";
     if (AUDIO_PREVIEW_EXTS.has(ext) || ext === "wem" || ext === "bnk" || ext === "acb") return "fa-regular fa-file-audio";
@@ -934,9 +951,14 @@
           '<strong class="mh-mono" style="word-break:break-all;">' + escapeHtml(filePath) + "</strong>" +
           '<div class="mh-mod-sub mh-mono">' + formatBytes(bytes.byteLength) + "</div>" +
         "</div>" +
-        '<button type="button" class="mh-btn mh-btn-sm mh-btn-primary" id="mhBtnPreviewDownloadSingle">' +
-          '<i class="fa-solid fa-download" aria-hidden="true"></i> <span>Tải tệp này</span>' +
-        "</button>" +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="mh-btn mh-btn-sm" id="mhBtnClosePreview">' +
+            '<i class="fa-solid fa-xmark" aria-hidden="true"></i> <span>Đóng xem trước</span>' +
+          "</button>" +
+          '<button type="button" class="mh-btn mh-btn-sm mh-btn-primary" id="mhBtnPreviewDownloadSingle">' +
+            '<i class="fa-solid fa-download" aria-hidden="true"></i> <span>Tải tệp này</span>' +
+          "</button>" +
+        "</div>" +
       "</div>";
 
     if (IMAGE_PREVIEW_EXTS.has(ext)) {
@@ -960,6 +982,18 @@
       pane.innerHTML = headerHtml + '<pre class="mh-code-pre">' + escapeHtml(text + truncatedNote) + "</pre>";
     } else {
       pane.innerHTML = headerHtml + '<div class="mh-empty">Tệp nhị phân (' + escapeHtml(ext || "binary") + ") dung lượng " + formatBytes(bytes.byteLength) + ". Bấm \"Tải tệp này\" để lưu về máy.</div>";
+    }
+
+    const closePreviewBtn = $("mhBtnClosePreview");
+    if (closePreviewBtn) {
+      closePreviewBtn.addEventListener("click", function () {
+        revokePreviewObjectUrls();
+        if (state.explorer) state.explorer.selectedPath = null;
+        renderExplorerTree();
+        if ($("mhFilesPreviewPane")) {
+          $("mhFilesPreviewPane").innerHTML = '<div class="mh-empty">Chọn một tệp ở cây thư mục bên trái để xem trước JSON / văn bản / ảnh / âm thanh.</div>';
+        }
+      });
     }
 
     const dlSingleBtn = $("mhBtnPreviewDownloadSingle");
@@ -997,7 +1031,7 @@
         const unpacked = await window.DTHModCrypto3105.unpack3105ToZip(rawBytes, "");
         zipBytes = unpacked.outputBytes;
       } catch (err) {
-        showToast(err && err.message ? err.message : "Không giải nén được file .3105.", "error");
+        showToast((err && err.message ? err.message : "Không giải nén được file .3105.") + " (Nếu tệp có mật khẩu riêng, hãy mở ở mục Chuyển Đổi.)", "error");
         return;
       }
     }
@@ -1033,6 +1067,7 @@
       selectedPath: null,
     };
 
+    if ($("mhFilesDropzone")) $("mhFilesDropzone").hidden = true;
     if ($("mhFilesLoadedWrap")) $("mhFilesLoadedWrap").hidden = false;
     if ($("mhFilesPkgName")) $("mhFilesPkgName").textContent = pkgName;
     if ($("mhFilesPkgMeta")) $("mhFilesPkgMeta").textContent = entriesMap.size + " tệp • " + formatBytes(zipBytes.byteLength);
@@ -1345,6 +1380,7 @@
         state.patchResult = null;
         state.explorer = null;
         if ($("mhFilesLoadedWrap")) $("mhFilesLoadedWrap").hidden = true;
+        if ($("mhFilesDropzone")) $("mhFilesDropzone").hidden = false;
         if ($("mhPatchResultBox")) $("mhPatchResultBox").hidden = true;
         if ($("mhBtnDownloadMerged")) $("mhBtnDownloadMerged").hidden = true;
         if ($("mhMergeStatsGrid")) $("mhMergeStatsGrid").hidden = true;

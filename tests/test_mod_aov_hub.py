@@ -39,6 +39,12 @@ def test_mod_aov_public_page_renders_all_modules_and_no_admin_leak():
     assert "Đóng gói .3105 bằng khoá Web AES-GCM riêng" in html
     assert "Miễn phí hoàn toàn" in html
 
+    # Free Font Awesome icon check & [hidden] specificity guard
+    mod_app_js = (ROOT_DIR / "static/js/mod/mod_hub_app.js").read_text(encoding="utf-8")
+    mod_css = (ROOT_DIR / "static/css/mod_hub.css").read_text(encoding="utf-8")
+    assert "fa-brackets-curly" not in mod_app_js
+    assert ".mh-body [hidden]" in mod_css
+
     # Guest must NOT see unhidden Admin actions or any hardcoded credentials
     assert 'id="mhAdminModsActions" hidden' in html
     assert "admin123" not in html.lower()

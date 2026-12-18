@@ -102,6 +102,7 @@
       const keys = Object.keys(incomingVal);
       for (let i = 0; i < keys.length; i += 1) {
         const k = keys[i];
+        if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
         if (Object.prototype.hasOwnProperty.call(out, k)) {
           out[k] = deepAdditiveMergeJson(out[k], incomingVal[k]);
         } else {
@@ -133,8 +134,9 @@
     const seenBlocks = new Set(blocksA.map((blk) => blk.trim()).filter(Boolean));
     const seenLines = new Set();
 
-    for (let i = 0; i < textA.split("\n").length; i += 1) {
-      const lineTrim = textA.split("\n")[i].trim();
+    const linesA = textA.split("\n");
+    for (let i = 0; i < linesA.length; i += 1) {
+      const lineTrim = linesA[i].trim();
       if (lineTrim && !STRUCTURAL_LINES.has(lineTrim)) {
         seenLines.add(lineTrim);
       }

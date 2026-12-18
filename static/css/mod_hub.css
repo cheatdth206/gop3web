@@ -79,6 +79,14 @@ body.mh-body {
   min-height: 100vh;
 }
 
+.mh-body [hidden] {
+  display: none !important;
+}
+
+.mh-body .text-gold {
+  color: var(--mh-gold-text);
+}
+
 .mh-mono {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }

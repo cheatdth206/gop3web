@@ -645,7 +645,7 @@
       norm.includes("theo doi") ||
       /(?:^|[^a-z0-9])(?:follow(?:er|ers)?|sub(?:s|scribe|scriber|scribers)?)(?:$|[^a-z0-9])/.test(norm)
     ) {
-      return { key: "follow", unit: "Follower", baseEst: 120, isFollow: true };
+      return { key: "follow", unit: "Follower", isFollow: true };
     }
     if (
       norm === "xem" ||
@@ -660,35 +660,43 @@
       norm.includes("xem tin") ||
       /(?:^|[^a-z0-9])(?:view(?:s|ers?)?)(?:$|[^a-z0-9])/.test(norm)
     ) {
-      return { key: "view", unit: "Lượt xem", baseEst: 350, isFollow: false };
+      return { key: "view", unit: "Lượt xem", isFollow: false };
     }
     if (
       norm.includes("binh luan") ||
       /(?:^|[^a-z0-9])(?:comment(?:s)?|cmt)(?:$|[^a-z0-9])/.test(norm)
     ) {
-      return { key: "comment", unit: "Bình luận", baseEst: 8, isFollow: false };
+      return { key: "comment", unit: "Bình luận", isFollow: false };
     }
     if (
       norm.includes("chia se") ||
       /(?:^|[^a-z0-9])(?:share(?:s)?|save(?:s|d)?)(?:$|[^a-z0-9])/.test(norm)
     ) {
-      return { key: "share", unit: "Lượt chia sẻ", baseEst: 30, isFollow: false };
+      return { key: "share", unit: "Lượt chia sẻ", isFollow: false };
     }
     return null;
   }
 
-  function resolveSocialProofMetric(serviceName, serviceType) {
-    const normName = normalizeMetricText(serviceName);
-    const fromName = matchMetricFromNormalizedText(normName);
-    if (fromName) return fromName;
-
+  function resolveSocialProofMetric(serviceName, serviceType, explicitType) {
+    // Priority: explicit package target type > selected UI group/action > package name keywords (last resort)
+    const exp = normalizeMetricText(explicitType);
+    if (exp === "profile" || exp === "follow") {
+      return { key: "follow", unit: "Follower", isFollow: true };
+    }
     const normType = normalizeMetricText(serviceType);
     if (normType && normType !== "all") {
       const fromType = matchMetricFromNormalizedText(normType);
       if (fromType) return fromType;
     }
+    if (exp === "post" || exp === "video" || exp === "post_or_video") {
+      return { key: "like", unit: "Tim / Like", isFollow: false };
+    }
 
-    return { key: "like", unit: "Tim / Like", baseEst: 45, isFollow: false };
+    const normName = normalizeMetricText(serviceName);
+    const fromName = matchMetricFromNormalizedText(normName);
+    if (fromName) return fromName;
+
+    return { key: "like", unit: "Tim / Like", isFollow: false };
   }
 
   function resolveMxhFullWidthAnchor(qtyInput) {
@@ -757,46 +765,52 @@
         String(document.getElementById("mxhCategoryTitle")?.textContent || "").trim();
 
       const serviceTypeParts = [
+        pillAction && pillAction !== "all" ? pillAction : "",
         detailAction,
-        detailCategory,
         rowAction && rowAction !== "all" ? rowAction : "",
-        pillAction && pillAction !== "all" ? pillAction : ""
+        detailCategory
       ].filter(Boolean);
+
+      /* global gMxhSelectedService */
+      const selectedSvc =
+        typeof gMxhSelectedService !== "undefined" && gMxhSelectedService && typeof gMxhSelectedService === "object"
+          ? gMxhSelectedService
+          : null;
+      const explicitType = selectedSvc
+        ? String(selectedSvc.target_type || selectedSvc.targetType || selectedSvc.link_type || selectedSvc.linkType || selectedSvc.category_type || selectedSvc.categoryType || "")
+        : "";
 
       return {
         serviceName: primaryName,
-        serviceType: serviceTypeParts.join(" ")
+        serviceType: serviceTypeParts[0] || "",
+        explicitType: explicitType
       };
     }
 
     function renderPreview() {
       const qty = Math.max(0, parseInt(String(qtyInput.value || "0").replace(/\D/g, ""), 10) || 0);
       const ctx = readSelectedMxhContext();
-      const metric = resolveSocialProofMetric(ctx.serviceName, ctx.serviceType);
-      const realFollowers =
-        metric.isFollow &&
-        typeof window.gMxhDetectedFollowerCount === "number" &&
-        Number.isFinite(window.gMxhDetectedFollowerCount) &&
-        window.gMxhDetectedFollowerCount >= 0
-          ? Math.round(window.gMxhDetectedFollowerCount)
-          : null;
-
-      const hasRealFollowBase = metric.isFollow && realFollowers !== null;
-      const beforeVal = metric.isFollow ? realFollowers : metric.baseEst;
-      const afterVal = beforeVal !== null ? beforeVal + qty : qty;
-      const showLiveUnlock = metric.isFollow && afterVal >= 1000;
+      const metric = resolveSocialProofMetric(ctx.serviceName, ctx.serviceType, ctx.explicitType);
+      const numOrNull = function (v) {
+        return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+      };
+      // Only REAL scanned numbers are used — never fake defaults (old 45 / 120 removed)
+      const beforeVal = metric.isFollow
+        ? numOrNull(window.gMxhDetectedFollowerCount)
+        : (metric.key === "like" ? numOrNull(window.gMxhDetectedLikeCount) : null);
+      const hasRealBase = beforeVal !== null;
+      const afterVal = hasRealBase ? beforeVal + qty : qty;
+      const showLiveUnlock = metric.isFollow && hasRealBase && afterVal >= 1000;
       const liveTag = showLiveUnlock
         ? '<span class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Mở LIVE &amp; Giỏ Hàng</span>'
         : "";
 
-      const beforeLabelHtml =
-        beforeVal !== null
-          ? '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(beforeVal)) + "</strong></span>"
-          : '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">—</strong></span>';
-      const afterLabelHtml =
-        hasRealFollowBase || !metric.isFollow
-          ? '<span class="vip-sp-inline-label is-after">Sau: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + "</strong></span>"
-          : '<span class="vip-sp-inline-label is-after">Dự kiến tăng: <strong class="vip-sp-inline-num">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</strong></span>";
+      const beforeLabelHtml = hasRealBase
+        ? '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(beforeVal)) + "</strong></span>"
+        : '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">' + (metric.isFollow ? "—" : "Đang ẩn / --") + "</strong></span>";
+      const afterLabelHtml = hasRealBase
+        ? '<span class="vip-sp-inline-label is-after">Sau: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + "</strong></span>"
+        : '<span class="vip-sp-inline-label is-after">Dự kiến cộng: <strong class="vip-sp-inline-num">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</strong></span>";
 
       box.innerHTML =
         '<div class="vip-sp-line">' +
@@ -804,7 +818,7 @@
           beforeLabelHtml +
           '<span class="vip-sp-inline-arrow" aria-hidden="true">&rarr;</span>' +
           afterLabelHtml +
-          (hasRealFollowBase || !metric.isFollow ? '<span class="vip-sp-delta">(+' + escHtml(fmtNum(qty)) + ")</span>" : "") +
+          (hasRealBase ? '<span class="vip-sp-delta">(+' + escHtml(fmtNum(qty)) + ")</span>" : "") +
           liveTag +
         "</div>";
     }

@@ -3741,10 +3741,12 @@ function detectMxhLinkTypeFromUrl(rawUrl, linkKindHint = "") {
   if (!url) return "all";
   if (/(?:\/live(?:$|\/|\?)|watch\/live|livestream)/.test(url)) return "livestream";
   if (/(?:\/stories\/|\/story(?:\/|$))/.test(url)) return "story";
+  // Threads posts: /@user/post/CODE, /t/CODE, /post/CODE (checked BEFORE profile)
+  if (/^https?:\/\/(?:www\.|m\.)?threads\.(?:com|net)\/(?:@[^/?#]+\/post\/|t\/|post\/)[^/?#]+/.test(url)) return "video";
   if (/(?:\/video\/|\/reel\/|\/reels\/|\/shorts\/|\/watch(?:\/|\?|$)|youtu\.be\/|\/p\/|\/posts\/|\/photos\/|\/photo\/|story_fbid=)/.test(url)) {
     return "video";
   }
-  if (/^https?:\/\/(?:www\.|m\.)?(?:tiktok\.com\/@[^/?#]+\/?(?:$|\?)|instagram\.com\/[^/?#]+\/?(?:$|\?)|youtube\.com\/(?:@|channel\/|c\/|user\/)[^/?#]+|facebook\.com\/(?:profile\.php\?id=\d+|[^/?#]+\/?(?:$|\?))|threads\.net\/@[^/?#]+\/?(?:$|\?))/.test(url)) {
+  if (/^https?:\/\/(?:www\.|m\.)?(?:tiktok\.com\/@[^/?#]+\/?(?:$|\?)|instagram\.com\/[^/?#]+\/?(?:$|\?)|youtube\.com\/(?:@|channel\/|c\/|user\/)[^/?#]+|facebook\.com\/(?:profile\.php\?id=\d+|[^/?#]+\/?(?:$|\?))|threads\.(?:com|net)\/@?[^/?#]+\/?(?:$|\?))/.test(url)) {
     return "profile";
   }
   return "all";
@@ -11440,6 +11442,10 @@ function detectMxhPlatformFromUrl(rawUrl, hintPlat = "") {
 }
 
 function isCurrentMxhFollowService() {
+  const groupAct = String(gMxhAction || "").trim().toLowerCase();
+  if (groupAct === "follow" || groupAct === "sub" || groupAct === "member") {
+    return true;
+  }
   const cat = getMxhSelectedCategory();
   if (cat === "follow" || cat === "sub" || cat === "member" || cat === "subscriber") {
     return true;
@@ -11465,7 +11471,7 @@ function buildProfileUrlForPlatform(username, platformKey) {
     case "instagram":
       return `https://www.instagram.com/${cleanUser}/`;
     case "threads":
-      return `https://www.threads.net/@${cleanUser}`;
+      return `https://www.threads.com/@${cleanUser}`;
     case "twitter":
       return `https://x.com/${cleanUser}`;
     case "telegram":
@@ -11612,6 +11618,20 @@ function getMxhSelectedCategory() {
       "all"
   ).trim().toLowerCase();
   return cat || "all";
+}
+
+// Strict link-target context: explicit package config > selected UI group > (server-side) name keywords
+function getMxhRequiredTargetContext() {
+  const svc = gMxhSelectedService && typeof gMxhSelectedService === "object" ? gMxhSelectedService : null;
+  const explicitType = svc
+    ? String(
+        svc.target_type || svc.targetType || svc.link_type || svc.linkType || svc.category_type || svc.categoryType || ""
+      ).trim().toLowerCase()
+    : "";
+  const pillGroup = String(gMxhAction || "").trim().toLowerCase();
+  const svcAction = svc ? String(svc.action || "").trim().toLowerCase() : "";
+  const group = pillGroup && pillGroup !== "all" ? pillGroup : svcAction;
+  return { targetType: explicitType, group: group || "" };
 }
 
 function combineLinkDoctorMessages(data) {
@@ -11848,6 +11868,11 @@ function switchMxhActionProgrammatically(actionKey) {
   });
   gMxhAction = target;
   gMxhPickerCollapsed = false;
+  // Reset link-type sub filter so the new group always shows its packages (first package auto-selected)
+  if (typeof gMxhLinkType !== "undefined" && gMxhLinkType !== "all") {
+    gMxhLinkType = "all";
+    if (typeof syncMxhLinkTypePillsUi === "function") syncMxhLinkTypePillsUi();
+  }
   populateMxhCatalogSelect("");
   return true;
 }
@@ -11882,19 +11907,21 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
     normalizeMxhPlatformKey(gLinkDoctorLastState.detected_platform || gLinkDoctorLastState.platform || "") ||
     detectMxhPlatformFromUrl(link, "");
   const isInstagramConfirmedPrivate =
-    detectedPlat === "instagram" &&
+    (detectedPlat === "instagram" || detectedPlat === "threads") &&
+    String(gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type || "profile").toLowerCase() === "profile" &&
     (gLinkDoctorLastState.isPrivate === true ||
       gLinkDoctorLastState.is_private === true ||
       String(gLinkDoctorLastState.ig_status || "").toLowerCase() === "private");
 
-  // Strict block for confirmed Private Instagram accounts until re-scanned as Public
+  // Strict block for confirmed Private Instagram / Threads accounts until re-scanned as Public
   if (isInstagramConfirmedPrivate) {
     const box = document.getElementById("mxhLinkDoctorBox");
     if (box && typeof box.scrollIntoView === "function") {
       try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
     }
+    const platName = detectedPlat === "threads" ? "Threads" : "Instagram";
     showToast(
-      "Tài khoản Instagram đang ở chế độ Riêng tư (Private). Vui lòng mở Công khai rồi bấm 'Đã mở Công khai — Kiểm tra lại ngay' trước khi đặt đơn!",
+      `Tài khoản ${platName} đang ở chế độ Riêng tư (Private). Vui lòng mở Công khai rồi bấm 'Đã mở Công khai — Kiểm tra lại ngay' trước khi đặt đơn!`,
       "error"
     );
     return false;
@@ -11945,6 +11972,8 @@ function formatLinkDoctorVnInt(val) {
 
 function syncMxhDetectedFollowerCount(data) {
   let count = null;
+  let likeCount = null;
+  let kind = "";
   if (data && typeof data === "object") {
     const raw =
       typeof data.followerCount === "number"
@@ -11955,11 +11984,18 @@ function syncMxhDetectedFollowerCount(data) {
     if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
       count = Math.round(raw);
     }
+    const rawLike = typeof data.likeCount === "number" ? data.likeCount : (typeof data.like_count === "number" ? data.like_count : null);
+    if (typeof rawLike === "number" && Number.isFinite(rawLike) && rawLike >= 0) {
+      likeCount = Math.round(rawLike);
+    }
+    kind = String(data.link_kind || data.type || "").trim().toLowerCase();
   }
   window.gMxhDetectedFollowerCount = count;
+  window.gMxhDetectedLikeCount = likeCount;
+  window.gMxhDetectedLinkKind = kind;
   try {
     document.dispatchEvent(
-      new CustomEvent("dth:mxh-link-profile-updated", { detail: { followerCount: count } })
+      new CustomEvent("dth:mxh-link-profile-updated", { detail: { followerCount: count, likeCount, linkKind: kind } })
     );
   } catch (_) {}
 }
@@ -12127,15 +12163,27 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   if (status === "PUBLIC") {
     const richPreviewLine = buildLinkDoctorPublicPreviewText(preview);
     const isInstagram = detectedPlat === "instagram";
-    const igProfileHtml = isInstagram ? buildInstagramProfileSummaryHtml(data, preview) : "";
-    const titleText = isInstagram
+    const isThreads = detectedPlat === "threads";
+    const isThreadsProfile = isThreads && linkKind === "profile";
+    const isThreadsPost = isThreads && linkKind !== "profile";
+    const igProfileHtml = isInstagram || isThreadsProfile ? buildInstagramProfileSummaryHtml(data, preview) : "";
+    const threadsLikeTxt = isThreadsPost ? formatLinkDoctorVnInt(typeof data.likeCount === "number" ? data.likeCount : null) : "";
+    const titleText = isInstagram || isThreadsProfile
       ? (String(data.badge || "").trim() || "Công khai (Public)")
-      : (richPreviewLine || "Đã xác thực Công khai — Bài viết / tài khoản hợp lệ, sẵn sàng lên đơn!");
+      : (isThreadsPost
+        ? "Bài viết Threads hợp lệ (Công khai)"
+        : (richPreviewLine || "Đã xác thực Công khai — Bài viết / tài khoản hợp lệ, sẵn sàng lên đơn!"));
     const subText = isInstagram
       ? (String(data.message || "").trim() || "Tài khoản Instagram đang ở chế độ Công khai (Public) — sẵn sàng đặt đơn.")
-      : (richPreviewLine
-        ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
-        : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn."));
+      : (isThreadsProfile
+        ? "Trang cá nhân Threads đang Công khai — sẵn sàng đặt đơn."
+        : (isThreadsPost
+          ? (threadsLikeTxt
+            ? `Bài viết đang có ${threadsLikeTxt} lượt thích — sẵn sàng đặt đơn.`
+            : "Bài viết đang Công khai — Threads đang ẩn số lượt thích công khai.")
+          : (richPreviewLine
+            ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
+            : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn."))));
 
     const authorText = String(preview.author || preview.username || "").trim();
     const captionSnippet = String(preview.caption || preview.title || preview.description || "").trim();
@@ -12204,11 +12252,21 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
       `;
     } else if (linkKind === "post" || linkKind === "video" || linkKind === "story" || linkKind === "product") {
       const targetNoun = kindLabel ? kindLabel.toLowerCase() : "bài viết";
+      const isThreadsPostMismatch = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") === "threads";
+      const ownerMatch = String(data.canonical_url || gLinkDoctorLastUrl || "").match(
+        /threads\.(?:com|net)\/@([A-Za-z0-9._]{1,30})\/post\//i
+      );
+      const ownerHandle = ownerMatch ? ownerMatch[1] : "";
       actionBtnHtml = `
         <button type="button" class="link-doctor-action-btn" data-ld-action="switch-action" data-action="like">
           <i class="fa-solid fa-heart" aria-hidden="true"></i>
-          <span>Chuyển nhanh sang nhóm gói Tim / Like / View cho ${escapeHtmlSafe(targetNoun)}</span>
+          <span>${isThreadsPostMismatch ? "Chuyển sang nhóm gói Tim / Like bài viết" : `Chuyển nhanh sang nhóm gói Tim / Like / View cho ${escapeHtmlSafe(targetNoun)}`}</span>
         </button>
+        ${isThreadsPostMismatch && ownerHandle ? `
+        <button type="button" class="link-doctor-action-btn" data-ld-action="extract-profile" data-profile-url="${escapeHtmlSafe(`https://www.threads.com/@${ownerHandle}`)}">
+          <i class="fa-solid fa-user" aria-hidden="true"></i>
+          <span>Tự lấy trang cá nhân @${escapeHtmlSafe(ownerHandle)} từ bài viết này</span>
+        </button>` : ""}
       `;
     }
 
@@ -12334,9 +12392,17 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
         `;
       }
     } else {
-      const defaultUnverifiedMsg =
-        "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra chế độ Công khai trên bài viết/tài khoản trước khi đặt!";
-      const subText = msgInfo.all || defaultUnverifiedMsg;
+      const isThreadsUnv = detectedPlat === "threads";
+      const thLookup = String(data.lookup_status || data.th_status || "").trim().toLowerCase();
+      const defaultUnverifiedMsg = isThreadsUnv
+        ? "Threads đang tạm giới hạn kiểm tra tự động — bạn vẫn có thể đặt đơn nếu chắc chắn đúng link Công khai"
+        : "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra chế độ Công khai trên bài viết/tài khoản trước khi đặt!";
+      const subText = isThreadsUnv
+        ? defaultUnverifiedMsg
+        : (msgInfo.all || defaultUnverifiedMsg);
+      const unvHeading = isThreadsUnv && thLookup === "rate_limited"
+        ? "Tạm giới hạn kiểm tra tự động"
+        : "Chưa thể quét tự động do tường lửa MXH";
 
       box.hidden = false;
       box.innerHTML = `
@@ -12346,7 +12412,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             <div class="link-doctor-title">
               <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
               ${platTagHtml}
-              <strong>Chưa thể quét tự động do tường lửa MXH</strong>
+              <strong>${escapeHtmlSafe(unvHeading)}</strong>
             </div>
             <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
             ${previewLine ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(previewLine)}</div>` : ""}
@@ -12361,23 +12427,27 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   } else {
     const isInvalid = status === "INVALID";
     const isPrivateInvite = linkKind === "private_invite";
-    const isInstagramPrivate = !isInvalid && detectedPlat === "instagram";
+    const isInstagramPrivate =
+      !isInvalid &&
+      (detectedPlat === "instagram" ||
+        (detectedPlat === "threads" && linkKind === "profile" && (data.isPrivate === true || data.is_private === true)));
+    const isThreadsPrivate = detectedPlat === "threads" && isInstagramPrivate;
     const igPrivateProfileHtml = isInstagramPrivate ? buildInstagramProfileSummaryHtml(data, preview) : "";
     const defaultLockedMsg = isInvalid
       ? "Liên kết chưa đúng định dạng mạng xã hội hợp lệ hoặc không thể truy cập. Vui lòng kiểm tra lại link trước khi đặt đơn!"
       : (isPrivateInvite
         ? "Đây là link mời Nhóm/Kênh Riêng Tư — chỉ dùng cho các gói có hỗ trợ kênh riêng tư, gói thường cần link kênh Công khai (t.me/tenkenh)."
         : (isInstagramPrivate
-          ? "Tài khoản đang Riêng tư (Private) — vui lòng bật Công khai trước khi đặt đơn"
+          ? "Vui lòng mở Công khai tài khoản trước khi đặt đơn (không hoàn tiền nếu để Riêng tư)"
           : "Bài viết hoặc tài khoản này hiện KHÔNG ở chế độ Công khai (có thể đang để Chỉ mình tôi, Bạn bè, Riêng tư hoặc đã bị xóa). Nếu lên đơn lúc này máy chủ sẽ không thể chạy và không hoàn tiền!"));
-    const primaryReason = (isInstagramPrivate && String(data.warning || "").trim()) || msgInfo.primary || defaultLockedMsg;
+    const primaryReason = (isInstagramPrivate && !isThreadsPrivate && String(data.warning || "").trim()) || (isThreadsPrivate ? defaultLockedMsg : "") || msgInfo.primary || defaultLockedMsg;
     const secondaryReason = msgInfo.extra && msgInfo.extra !== primaryReason ? msgInfo.extra : "";
     const lockedHeading = isInvalid
       ? "Liên kết không hợp lệ"
       : (isPrivateInvite
         ? "Cảnh báo: Link mời Nhóm / Kênh Riêng Tư"
         : (isInstagramPrivate
-          ? "Riêng tư (Private)"
+          ? (isThreadsPrivate ? "Tài khoản Riêng tư" : "Riêng tư (Private)")
           : "Cảnh báo: Bài viết / tài khoản KHÔNG ở chế độ Công khai!"));
     const overrideLabelHtml = isPrivateInvite
       ? `<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Tôi xác nhận gói đã chọn hỗ trợ <strong>nhóm/kênh riêng tư</strong> hoặc sẽ đổi sang link Công khai`
@@ -12426,7 +12496,8 @@ function buildMxhLinkCheckKey(rawUrl) {
   const normalizedUrl = String(rawUrl || "").trim().replace(/\?+$/, "");
   const selectedPlatform = normalizeMxhPlatformKey(gMxhPlatform) || "tiktok";
   const selectedCategory = getMxhSelectedCategory();
-  return `${normalizedUrl}|${selectedPlatform}|${selectedCategory}`;
+  const targetCtx = getMxhRequiredTargetContext();
+  return `${normalizedUrl}|${selectedPlatform}|${selectedCategory}|${targetCtx.group}|${targetCtx.targetType}`;
 }
 
 function updateMxhExtractedIdBadge(data, rawUrl) {
@@ -12542,10 +12613,13 @@ async function runMxhLinkDoctor(rawArg = null) {
   try {
     const selectedPlatform = normalizeMxhPlatformKey(gMxhPlatform) || "tiktok";
     const selectedCategory = getMxhSelectedCategory();
+    const targetCtx = getMxhRequiredTargetContext();
     const payload = {
       url,
       selected_platform: selectedPlatform,
       selected_category: selectedCategory,
+      selected_group: targetCtx.group,
+      target_type: targetCtx.targetType,
       service_name: gMxhSelectedService ? String(gMxhSelectedService.name || "") : "",
       service_id: gMxhSelectedService ? String(gMxhSelectedService.service_id || "") : "",
       force_refresh: Boolean(forceRefresh),
@@ -12798,6 +12872,15 @@ function initSmmSmartTools() {
         if (switchMxhPlatformProgrammatically(plat, desiredAction)) {
           showToast(`Đã chuyển sang mục ${MXH_PLATFORM_LABELS[plat] || plat} — đang kiểm tra lại link!`, "success");
           scheduleMxhLinkCheck(null, { forceRefresh: true, immediate: true });
+        }
+      } else if (action === "extract-profile") {
+        const profileUrl = String(btn.getAttribute("data-profile-url") || "").trim();
+        const inp = document.getElementById("mxhLinkInput");
+        if (inp && /^https:\/\/www\.threads\.com\/@[A-Za-z0-9._]{1,30}$/.test(profileUrl)) {
+          inp.value = profileUrl;
+          try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+          showToast("Đã đổi sang link trang cá nhân — đang kiểm tra lại!", "success");
+          scheduleMxhLinkCheck(profileUrl, { forceRefresh: true, immediate: true });
         }
       } else if (action === "switch-action") {
         const act = btn.getAttribute("data-action");

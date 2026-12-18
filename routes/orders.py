@@ -3271,6 +3271,11 @@ def smm_link_doctor():
         service_type_hint = safe_str(data.get("service_type_hint"), max_len=160)
         service_name = safe_str(data.get("service_name"), max_len=240)
         service_id = safe_str(data.get("service_id"), max_len=64)
+        target_type = safe_str(
+            data.get("target_type") or data.get("targetType") or data.get("link_type") or data.get("linkType"),
+            max_len=64,
+        )
+        selected_group = safe_str(data.get("selected_group") or data.get("selectedGroup"), max_len=64)
         raw_fr = data.get("force_refresh")
         if raw_fr is None:
             raw_fr = data.get("forceRefresh")
@@ -3307,6 +3312,8 @@ def smm_link_doctor():
             service_name=service_name,
             service_id=service_id,
             is_follow_service=is_follow_service,
+            target_type=target_type,
+            selected_group=selected_group,
         )
         out = dict(raw_payload) if isinstance(raw_payload, dict) else {}
     except Exception:

@@ -54,11 +54,13 @@ except Exception:  # pragma: no cover - defensive isolated import fallback
 
 try:
     from services.instagram_checker import (
+        _parse_count as _ig_parse_count,
         check_instagram_profile,
         clear_instagram_cache,
         parse_instagram_url as parse_ig_checker_url,
     )
 except Exception:  # pragma: no cover - defensive isolated import fallback
+    _ig_parse_count = None
     check_instagram_profile = None
     clear_instagram_cache = None
     parse_ig_checker_url = None
@@ -914,13 +916,11 @@ def _ld_classify_link_kind(platform: str, parsed_url) -> str:
             return "profile"
         return "unknown"
 
-    # 3. Threads (threads.com & threads.net)
+    # 3. Threads (threads.com & threads.net) — POST patterns are ALWAYS checked BEFORE profile
     if platform == "threads":
-        if "/post/" in path_lower or path_lower.startswith(("/t/", "/post/")):
-            return "post"
-        th_reserved = {"login", "search", "activity", "settings", "t", "post", "intent", "privacy", "terms", "explore"}
-        if len(segments) == 1 and segments[0].lstrip("@").lower() not in th_reserved and segments[0].lstrip("@"):
-            return "profile"
+        th_parsed = parse_threads_url(f"https://{host or 'www.threads.com'}{path}")
+        if th_parsed.get("link_type") in ("post", "profile"):
+            return th_parsed["link_type"]
         return "unknown"
 
     # 4. Instagram
@@ -1040,6 +1040,118 @@ def _ld_classify_link_kind(platform: str, parsed_url) -> str:
 
 
 classify_link_kind = _ld_classify_link_kind
+
+
+# ==============================================================================
+# THREADS URL PARSER (threads.com & threads.net) — POST FIRST, THEN PROFILE
+# ==============================================================================
+
+_TH_HOST_RE = r"(?:www\.|m\.)?threads\.(?:com|net)"
+_TH_USERNAME_PAT = r"[A-Za-z0-9._]{1,30}"
+_TH_POST_WITH_USER_RE = re.compile(
+    rf"^https?://{_TH_HOST_RE}/@({_TH_USERNAME_PAT})/post/([A-Za-z0-9_-]+)(?:/media)?/?$",
+    re.IGNORECASE,
+)
+_TH_POST_SHORT_RE = re.compile(rf"^https?://{_TH_HOST_RE}/(?:t|post)/([A-Za-z0-9_-]+)/?$", re.IGNORECASE)
+_TH_PROFILE_RE = re.compile(rf"^https?://{_TH_HOST_RE}/@?({_TH_USERNAME_PAT})/?$", re.IGNORECASE)
+_TH_RESERVED_PATHS = frozenset({
+    "login", "logout", "settings", "search", "explore", "about", "activity", "intent",
+    "privacy", "terms", "t", "post", "embed", "legal", "help", "api", "accounts", "notifications",
+})
+
+
+def is_valid_threads_username(candidate: str) -> bool:
+    """1-30 chars `[A-Za-z0-9._]`, no consecutive `..`; trailing `_`/`__` and inner dots are valid (e.g. `chan.gnkiee__`)."""
+    if not candidate or not re.fullmatch(_TH_USERNAME_PAT, candidate):
+        return False
+    if ".." in candidate or candidate.replace(".", "") == "":
+        return False
+    return candidate.lower() not in _TH_RESERVED_PATHS
+
+
+def parse_threads_url(raw_input: str, allow_bare_handle: bool = False) -> dict:
+    """
+    Parse Threads links (threads.com / threads.net), strictly checking POST patterns BEFORE profile.
+    Strips whitespace, trailing `/` and every query/fragment (`?xmt=`, `?hl=`, `?igshid=`, `?utm_source=`).
+    Returns: {platform, link_type: post|profile|unknown, username, post_code, object_id, label, canonical_url}.
+    """
+    out = {
+        "platform": "threads",
+        "link_type": "unknown",
+        "username": None,
+        "post_code": None,
+        "object_id": None,
+        "label": "Threads",
+        "canonical_url": "",
+    }
+    text = str(raw_input or "").strip()
+    if not text:
+        return out
+
+    if allow_bare_handle and not re.match(r"^[a-z][a-z0-9+.-]*://", text, flags=re.IGNORECASE) and "/" not in text:
+        handle = text[1:] if text.startswith("@") else text
+        if is_valid_threads_username(handle):
+            out.update({
+                "link_type": "profile",
+                "username": handle,
+                "object_id": handle,
+                "label": "Threads • Trang cá nhân",
+                "canonical_url": f"https://www.threads.com/@{handle}",
+            })
+        return out
+
+    if not re.match(r"^https?://", text, flags=re.IGNORECASE):
+        text = "https://" + text.lstrip("/")
+    try:
+        p = urllib.parse.urlparse(text)
+    except Exception:
+        return out
+    host = (p.hostname or "").lower()
+    path = re.sub(r"/{2,}", "/", p.path or "/")
+    clean = f"https://{host}{path}"
+
+    # Step 1a: /@username/post/CODE(/media)
+    m = _TH_POST_WITH_USER_RE.match(clean)
+    if m and is_valid_threads_username(m.group(1)):
+        user, code = m.group(1), m.group(2)
+        out.update({
+            "link_type": "post",
+            "username": user,
+            "post_code": code,
+            "object_id": code,
+            "label": "Threads • Bài viết",
+            "canonical_url": f"https://www.threads.com/@{user}/post/{code}",
+        })
+        return out
+
+    # Step 1b: /t/CODE or /post/CODE
+    m = _TH_POST_SHORT_RE.match(clean)
+    if m:
+        code = m.group(1)
+        out.update({
+            "link_type": "post",
+            "post_code": code,
+            "object_id": code,
+            "label": "Threads • Bài viết",
+            "canonical_url": f"https://www.threads.com/t/{code}",
+        })
+        return out
+
+    # Step 2: profile ONLY when path has no /post/ or /t/
+    path_low = path.lower()
+    if "/post/" in path_low or path_low.startswith("/t/"):
+        return out
+    m = _TH_PROFILE_RE.match(clean)
+    if m and is_valid_threads_username(m.group(1)):
+        user = m.group(1)
+        out.update({
+            "link_type": "profile",
+            "username": user,
+            "object_id": user,
+            "label": "Threads • Trang cá nhân",
+            "canonical_url": f"https://www.threads.com/@{user}",
+        })
+    return out
 
 
 def _ld_is_shortlink(url: str, platform: str) -> bool:
@@ -1163,16 +1275,11 @@ def extract_social_object_id(canonical_url: str, platform: str) -> str:
             return m_cu.group(1)[:80]
         return ""
 
-    # 3. Threads
+    # 3. Threads (post code first, then @username)
     if plat == "threads":
-        m_tp = re.search(r"/(?:post|t)/([A-Za-z0-9_-]{4,64})", path)
-        if m_tp:
-            return m_tp.group(1)
-        m_tu = re.search(r"/@([A-Za-z0-9_.-]+)", path)
-        if m_tu:
-            return m_tu.group(1)[:80]
-        if len(segments) == 1 and segments[0].lower() not in ("login", "search", "activity", "settings", "t", "post"):
-            return segments[0].lstrip("@")[:80]
+        th_parsed = parse_threads_url(raw)
+        if th_parsed.get("object_id"):
+            return str(th_parsed["object_id"])[:80]
         return ""
 
     # 4. Instagram
@@ -1302,23 +1409,127 @@ def extract_social_object_id(canonical_url: str, platform: str) -> str:
 _ld_extract_object_id = extract_social_object_id
 
 
+_LD_PROFILE_KIND_PATTERNS: tuple[str, ...] = (
+    r"follow(?:ers?|s)?",
+    r"sub(?:s|scribe|scribers?)?",
+    r"theo dõi",
+    r"theo doi",
+    r"đăng ký",
+    r"dang ky",
+    r"members?",
+    r"thành viên",
+    r"thanh vien",
+    r"like page",
+    r"thích trang",
+    r"thich trang",
+    r"fanpage",
+    r"page_like",
+    r"profile",
+)
+_LD_POST_KIND_PATTERNS: tuple[str, ...] = (
+    r"tim",
+    r"tym",
+    r"thả tim",
+    r"tha tim",
+    r"likes?",
+    r"views?",
+    r"xem",
+    r"lượt xem",
+    r"luot xem",
+    r"comments?",
+    r"cmt",
+    r"bình luận",
+    r"binh luan",
+    r"shares?",
+    r"chia sẻ",
+    r"chia se",
+    r"saves?",
+    r"lưu",
+    r"yêu thích",
+    r"yeu thich",
+    r"mắt",
+    r"livestream",
+    r"cảm xúc",
+    r"cam xuc",
+    r"reactions?",
+    r"retweets?",
+    r"reposts?",
+    r"bookmarks?",
+    r"votes?",
+    r"poll",
+    r"sản phẩm",
+    r"san pham",
+)
+_LD_PROFILE_KIND_RE = re.compile(r"(?<!\w)(?:" + "|".join(_LD_PROFILE_KIND_PATTERNS) + r")(?!\w)", re.IGNORECASE)
+_LD_POST_KIND_RE = re.compile(r"(?<!\w)(?:" + "|".join(_LD_POST_KIND_PATTERNS) + r")(?!\w)", re.IGNORECASE)
+
+_LD_EXPLICIT_PROFILE_TYPES = frozenset({"profile", "account", "user", "channel", "page", "follow", "follower", "followers", "sub", "member"})
+_LD_EXPLICIT_POST_TYPES = frozenset({
+    "post", "video", "post_or_video", "reel", "story", "live", "livestream", "content", "media",
+    "like", "view", "comment", "share", "save", "repost", "reaction",
+})
+_LD_GROUP_PROFILE_ACTIONS = frozenset({"follow", "sub", "subscribe", "member", "page_like"})
+_LD_GROUP_POST_ACTIONS = frozenset({"like", "view", "comment", "share", "save", "livestream", "reaction", "repost"})
+
+
+def _ld_kind_from_explicit(value: str) -> str:
+    v = safe_str(value, max_len=64).strip().lower()
+    if not v:
+        return ""
+    if v in _LD_EXPLICIT_PROFILE_TYPES:
+        return "profile"
+    if v in _LD_EXPLICIT_POST_TYPES:
+        return "post_or_video"
+    return ""
+
+
+def _ld_kind_from_keywords(text: str) -> str:
+    """Whole-word keyword detection (profile has priority when both groups appear)."""
+    blob = safe_str(text, max_len=600).strip()
+    if not blob:
+        return ""
+    if _LD_PROFILE_KIND_RE.search(blob):
+        return "profile"
+    if _LD_POST_KIND_RE.search(blob):
+        return "post_or_video"
+    return ""
+
+
+def _ld_kind_from_group(value: str) -> str:
+    """Map the UI service group / category (e.g. `follow`, `like`, `Follow Threads`) to a link kind."""
+    v = safe_str(value, max_len=160).strip().lower()
+    if not v or v == "all":
+        return ""
+    if v in _LD_GROUP_PROFILE_ACTIONS:
+        return "profile"
+    if v in _LD_GROUP_POST_ACTIONS:
+        return "post_or_video"
+    explicit = _ld_kind_from_explicit(v)
+    if explicit:
+        return explicit
+    return _ld_kind_from_keywords(v)
+
+
 def _ld_infer_expected_kind(
     selected_category: str = "",
     service_type_hint: str = "",
     service_name: str = "",
     service_id: str = "",
+    target_type: str = "",
+    selected_group: str = "",
 ) -> tuple[str, str]:
     """
-    Infer expected link kind ('profile' | 'post_or_video' | '') and optional catalog platform
-    from selected_category, service_type_hint, service_name, and catalog service_id.
+    Infer expected link kind ('profile' | 'post_or_video' | '') and optional catalog platform.
+    Strict priority:
+      1. Explicit package config field (`target_type` / `targetType` / `link_type` / `linkType` / `category_type` / `categoryType`).
+      2. The UI service group currently selected (`selected_group`, then `selected_category` / `service_type_hint`).
+      3. Catalog `action` field from server config.
+      4. LAST RESORT: whole-word keywords in package name/category (never substring guesses).
     """
-    parts = [
-        safe_str(selected_category, max_len=160),
-        safe_str(service_type_hint, max_len=160),
-        safe_str(service_name, max_len=240),
-    ]
     catalog_plat = ""
     catalog_action = ""
+    catalog_explicit = ""
+    catalog_text_parts: list[str] = []
 
     if service_id and config_manager is not None:
         try:
@@ -1331,86 +1542,39 @@ def _ld_infer_expected_kind(
                         continue
                     sid = str(item.get("service_id") or item.get("id") or item.get("service") or "").strip()
                     if sid == str(service_id).strip():
-                        parts.append(str(item.get("name") or ""))
-                        parts.append(str(item.get("category") or ""))
+                        catalog_text_parts.append(str(item.get("name") or ""))
+                        catalog_text_parts.append(str(item.get("category") or ""))
                         catalog_action = str(item.get("action") or "").strip().lower()
                         catalog_plat = _ld_normalize_platform(str(item.get("platform") or ""))
+                        for key in ("target_type", "targetType", "link_type", "linkType", "category_type", "categoryType"):
+                            if item.get(key):
+                                catalog_explicit = str(item.get(key))
+                                break
                         break
         except Exception:
             pass
 
-    blob = " ".join(p for p in parts if p).lower()
-    if catalog_action in ("follow", "sub", "subscribe", "member", "page_like"):
+    # 1. Explicit package configuration
+    for explicit_val in (target_type, catalog_explicit):
+        k = _ld_kind_from_explicit(explicit_val)
+        if k:
+            return k, catalog_plat
+
+    # 2. Selected UI group / category
+    for group_val in (selected_group, selected_category, service_type_hint):
+        k = _ld_kind_from_group(group_val)
+        if k:
+            return k, catalog_plat
+
+    # 3. Catalog action
+    if catalog_action in _LD_GROUP_PROFILE_ACTIONS:
         return "profile", catalog_plat
-    if catalog_action in ("like", "view", "comment", "share", "save", "livestream", "reaction"):
+    if catalog_action in _LD_GROUP_POST_ACTIONS:
         return "post_or_video", catalog_plat
 
-    if not blob:
-        return "", catalog_plat
-
-    profile_kw = (
-        "follow",
-        "theo dõi",
-        "theo doi",
-        "sub",
-        "subscribe",
-        "đăng ký",
-        "dang ky",
-        "member",
-        "thành viên",
-        "thanh vien",
-        "like page",
-        "thích trang",
-        "thich trang",
-        "fanpage",
-        "người theo dõi",
-        "nguoi theo doi",
-    )
-    post_kw = (
-        "tim",
-        "tym",
-        "thả tim",
-        "tha tim",
-        "like bài",
-        "like bai",
-        "like ảnh",
-        "like anh",
-        "like video",
-        "like post",
-        "view",
-        "lượt xem",
-        "luot xem",
-        "comment",
-        "cmt",
-        "bình luận",
-        "binh luan",
-        "share",
-        "chia sẻ",
-        "chia se",
-        "save",
-        "lưu",
-        "luu",
-        "yêu thích",
-        "yeu thich",
-        "mắt",
-        "livestream",
-        "cảm xúc",
-        "cam xuc",
-        "reaction",
-        "retweet",
-        "repost",
-        "bookmark",
-        "vote",
-        "poll",
-        "sản phẩm",
-        "san pham",
-        "like",
-    )
-    if any(kw in blob for kw in profile_kw):
-        return "profile", catalog_plat
-    if any(kw in blob for kw in post_kw):
-        return "post_or_video", catalog_plat
-    return "", catalog_plat
+    # 4. Last resort: package name keywords
+    k = _ld_kind_from_keywords(" ".join(p for p in [safe_str(service_name, max_len=240), *catalog_text_parts] if p))
+    return k, catalog_plat
 
 
 # ==============================================================================
@@ -3798,7 +3962,235 @@ def _ld_eval_threads_embed_html(body: str, username: str = "") -> tuple[str, dic
     return "INCONCLUSIVE", {}, ""
 
 
+_TH_PRIVATE_ONLY_MARKERS: tuple[str, ...] = (
+    '"is_private":true',
+    '"is_private": true',
+    "this profile is private",
+    "this account is private",
+    "trang cá nhân này ở chế độ riêng tư",
+    "tài khoản này ở chế độ riêng tư",
+    "hồ sơ này ở chế độ riêng tư",
+)
+_TH_MISSING_MARKERS: tuple[str, ...] = (
+    "sorry, this page isn't available",
+    "this content isn't available",
+    "post unavailable",
+    "trang này hiện không khả dụng",
+)
+
+
+def _ld_threads_count(raw: str) -> int | None:
+    if not raw:
+        return None
+    if callable(_ig_parse_count):
+        try:
+            return _ig_parse_count(raw)
+        except Exception:
+            return None
+    digits = re.sub(r"[^\d]", "", raw)
+    return int(digits) if digits else None
+
+
+def _ld_threads_extract_details(body: str, link_kind: str, username: str = "") -> dict:
+    """
+    Extract real Threads profile/post details from OG meta + embedded payload.
+    Never fabricates numbers: missing values stay `None`.
+    """
+    details: dict = {
+        "full_name": None,
+        "followers": None,
+        "like_count": None,
+        "is_private": None,
+        "profile_pic_url": None,
+        "username": username or None,
+        "missing": False,
+    }
+    if not body:
+        return details
+    head = body[:200000]
+    low = head.lower().replace("’", "'")
+    meta = _ld_extract_og_metadata(head[:65000])
+    title = (meta["og_title"] or meta["twitter_title"] or "").strip()
+    desc = (meta["og_description"] or meta["twitter_description"] or "").strip()
+    img = (meta["og_image"] or meta["twitter_image"] or "").strip()
+
+    if any(mk in low for mk in _TH_PRIVATE_ONLY_MARKERS):
+        details["is_private"] = True
+    elif re.search(r'"is_private"\s*:\s*false\b', low):
+        details["is_private"] = False
+    if any(mk in low for mk in _TH_MISSING_MARKERS):
+        details["missing"] = True
+
+    m_user = re.search(r"\(@([A-Za-z0-9._]{1,30})\)", title) or re.search(r"@([A-Za-z0-9._]{1,30})", title)
+    if m_user and not details["username"]:
+        details["username"] = m_user.group(1)
+
+    if title:
+        m_name = re.match(r"^(.+?)\s*\(@[A-Za-z0-9._]+\)", title)
+        if m_name and m_name.group(1).strip().lower() not in ("threads", "instagram"):
+            details["full_name"] = m_name.group(1).strip()
+
+    if img.startswith("https://") and not any(t in img.lower() for t in ("rsrc.php", "static.cdninstagram.com/rsrc", "favicon")):
+        details["profile_pic_url"] = img
+
+    count_pat = r"([0-9][0-9.,\s]*?(?:\s*(?:K|M|B|Tr|Triệu|Trieu|N|Nghìn|Nghin|Tỷ|Ty))?)"
+    if link_kind == "profile":
+        m_f = re.search(count_pat + r"\s*(?:Followers?|người theo dõi)\b", desc, flags=re.IGNORECASE)
+        if m_f:
+            details["followers"] = _ld_threads_count(m_f.group(1).strip())
+        if details["followers"] is None:
+            m_fj = re.search(r'"follower_count"\s*:\s*(\d+)', head)
+            if m_fj:
+                details["followers"] = int(m_fj.group(1))
+    else:
+        m_lj = re.search(r'"like_count"\s*:\s*(\d+)', head)
+        if m_lj:
+            details["like_count"] = int(m_lj.group(1))
+        else:
+            visible = _ld_strip_html_visible_text(_SCRIPT_STYLE_STRIP_RE.sub(" ", head))
+            m_lv = re.search(count_pat + r"\s*(?:likes?|lượt thích)\b", visible, flags=re.IGNORECASE)
+            if m_lv:
+                details["like_count"] = _ld_threads_count(m_lv.group(1).strip())
+    return details
+
+
+_SCRIPT_STYLE_STRIP_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
+
+
+def _ld_threads_rapidapi_profile(username: str, deadline: float) -> dict | None:
+    """
+    Optional Tier 1 RapidAPI adapter for Threads profiles. Active ONLY when the operator configures
+    `RAPIDAPI_KEY`, `RAPIDAPI_THREADS_HOST` (must end with `.rapidapi.com`) and `RAPIDAPI_THREADS_PATH`
+    (path template containing `{username}`). Never logs the key. Returns None when disabled/failed.
+    """
+    import os
+
+    key = (os.getenv("RAPIDAPI_KEY") or "").strip()
+    host = (os.getenv("RAPIDAPI_THREADS_HOST") or "").strip().lower()
+    path_tpl = (os.getenv("RAPIDAPI_THREADS_PATH") or "").strip()
+    if not key or not host or not path_tpl or "{username}" not in path_tpl:
+        return None
+    if "/" in host or "@" in host or not host.endswith(".rapidapi.com"):
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.5:
+        return None
+    path = path_tpl.replace("{username}", urllib.parse.quote(username, safe=""))
+    if not path.startswith("/"):
+        path = "/" + path
+    try:
+        resp = requests.get(
+            f"https://{host}{path}",
+            headers={"x-rapidapi-key": key, "x-rapidapi-host": host, "Accept": "application/json"},
+            timeout=min(4.5, remaining),
+            allow_redirects=False,
+        )
+    except Exception:
+        return None
+    if int(getattr(resp, "status_code", 0) or 0) != 200:
+        return None
+    try:
+        payload = resp.json()
+    except Exception:
+        return None
+
+    def _find_user(obj, depth=0):
+        if depth > 4 or not isinstance(obj, dict):
+            return None
+        if any(k in obj for k in ("follower_count", "followers_count", "is_private")):
+            return obj
+        for v in obj.values():
+            found = _find_user(v, depth + 1)
+            if found:
+                return found
+        return None
+
+    user = _find_user(payload)
+    if not user:
+        return None
+    followers = user.get("follower_count", user.get("followers_count"))
+    pic_info = user.get("hd_profile_pic_url_info")
+    pic = str((pic_info.get("url") if isinstance(pic_info, dict) else None) or user.get("profile_pic_url") or "").strip()
+    return {
+        "username": str(user.get("username") or username),
+        "full_name": str(user.get("full_name") or "").strip() or None,
+        "followers": int(followers) if isinstance(followers, (int, float)) and not isinstance(followers, bool) and followers >= 0 else None,
+        "is_private": user.get("is_private") if type(user.get("is_private")) is bool else None,
+        "profile_pic_url": pic if pic.startswith("https://") else None,
+    }
+
+
+def _ld_threads_apply_details(result: dict, details: dict, lookup_status: str, post_code: str | None) -> dict:
+    result.update({
+        "th_lookup_status": lookup_status,
+        "th_username": details.get("username"),
+        "th_full_name": details.get("full_name"),
+        "th_followers": details.get("followers"),
+        "th_like_count": details.get("like_count"),
+        "th_is_private": details.get("is_private"),
+        "th_profile_pic_url": details.get("profile_pic_url"),
+        "th_post_code": post_code,
+    })
+    return result
+
+
 def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
+    clean_url = _ld_clean_social_url(url, "threads")
+    th_meta = parse_threads_url(clean_url)
+    th_username = th_meta.get("username") or ""
+    th_post_code = th_meta.get("post_code")
+    if th_meta.get("link_type") in ("post", "profile"):
+        link_kind = th_meta["link_type"]
+    result = _ld_probe_threads_core(clean_url, link_kind, deadline, http_get=http_get, dns_resolver=dns_resolver)
+    if result.get("ssrf_blocked"):
+        return result
+
+    body = result.pop("_th_body", "") or ""
+    details = _ld_threads_extract_details(body, link_kind, th_username)
+    status = str(result.get("probe_status") or "UNVERIFIED")
+    if status == "PUBLIC":
+        if details["is_private"] is None and link_kind == "profile":
+            details["is_private"] = False
+        lookup = "found"
+    elif status == "PRIVATE_OR_LOCKED":
+        if result.get("_th_http_404") or (details["missing"] and details["is_private"] is not True):
+            lookup = "not_found"
+        else:
+            lookup = "found"
+            if details["is_private"] is None:
+                details["is_private"] = True
+    else:
+        lookup = "rate_limited"
+
+    # Tier 1 optional RapidAPI enrichment (profile only, production calls only)
+    if link_kind == "profile" and th_username and http_get is None and (lookup != "found" or details["followers"] is None):
+        rapid = _ld_threads_rapidapi_profile(th_username, deadline)
+        if rapid:
+            for k in ("full_name", "followers", "is_private", "profile_pic_url"):
+                if rapid.get(k) is not None:
+                    details[k] = rapid[k]
+            if lookup != "found":
+                lookup = "found"
+                if details["is_private"] is True:
+                    result["probe_status"] = "PRIVATE_OR_LOCKED"
+                    result["probe_warning"] = (
+                        "Tài khoản Threads đang Riêng tư — vui lòng mở Công khai trước khi đặt đơn "
+                        "(không hoàn tiền nếu để Riêng tư)."
+                    )
+                elif details["is_private"] is False:
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_warning"] = ""
+                result["probe_source"] = "threads_rapidapi"
+
+    if lookup == "rate_limited":
+        result["probe_warning"] = (
+            "Threads đang tạm giới hạn kiểm tra tự động — bạn vẫn có thể đặt đơn nếu chắc chắn đúng link Công khai"
+        )
+    result.pop("_th_http_404", None)
+    return _ld_threads_apply_details(result, details, lookup, th_post_code)
+
+
+def _ld_probe_threads_core(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
     clean_url = _ld_clean_social_url(url, "threads")
     result = {
         "probe_status": "UNVERIFIED",
@@ -3866,7 +4258,7 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
                 continue
             sc = int(r_item.get("status_code") or 0) if r_item.get("ok") else 0
             if sc in (404, 410) and private_hit is None:
-                private_hit = (src_name, "Bài viết hoặc trang cá nhân Threads này không tồn tại hoặc đã bị gỡ (Lỗi 404).")
+                private_hit = (src_name, "Bài viết hoặc trang cá nhân Threads này không tồn tại hoặc đã bị gỡ (Lỗi 404).", "", True)
                 continue
             if sc == 200:
                 v_t, prev_t, warn_t = (
@@ -3879,14 +4271,20 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
                     result["probe_source"] = src_name
                     result["probe_warning"] = ""
                     result["preview"] = _normalize_preview(prev_t)
+                    # Merge all successful bodies so like_count from /embed can be found
+                    result["_th_body"] = "\n".join(
+                        str(o.get("body") or "") for o in outputs.values() if isinstance(o, dict) and o.get("ok")
+                    )
                     return result
                 if v_t == "PRIVATE_OR_LOCKED" and private_hit is None:
-                    private_hit = (src_name, warn_t)
+                    private_hit = (src_name, warn_t, r_item.get("body") or "", False)
 
         if private_hit is not None:
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = private_hit[0]
             result["probe_warning"] = private_hit[1]
+            result["_th_body"] = private_hit[2]
+            result["_th_http_404"] = private_hit[3]
             return result
 
         # Fallback Discordbot/2.0 if budget remains
@@ -3949,9 +4347,10 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = src_name
             result["probe_warning"] = "Bài viết hoặc trang cá nhân Threads này không tồn tại hoặc đã bị gỡ (Lỗi 404)."
+            result["_th_http_404"] = True
             return result
 
-        if res.get("login_redirect") or sc in (403, 429) or sc >= 500:
+        if res.get("login_redirect") or sc in (401, 403, 429) or sc >= 500:
             result["degraded"] = True
             continue
 
@@ -3963,11 +4362,13 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
                 result["probe_warning"] = ""
                 result["preview"] = _normalize_preview(prev)
                 result["degraded"] = False
+                result["_th_body"] = res.get("body") or ""
                 return result
             if verdict == "PRIVATE_OR_LOCKED":
                 result["probe_status"] = "PRIVATE_OR_LOCKED"
                 result["probe_source"] = src_name
                 result["probe_warning"] = warn
+                result["_th_body"] = res.get("body") or ""
                 return result
 
     result["probe_status"] = "UNVERIFIED"
@@ -5342,6 +5743,9 @@ def _cache_get(cache_key: tuple[str, str, str]) -> dict | None:
 def _cache_set(cache_key: tuple[str, str, str], payload: dict) -> None:
     status = str(payload.get("status") or "UNVERIFIED").upper()
     ttl = float(_LINK_DOCTOR_CACHE_TTL_BY_STATUS.get(status, 10.0))
+    # 3-minute cache for successful Threads / Instagram account lookups
+    if status == "PUBLIC" and str(payload.get("detected_platform") or "") in ("threads", "instagram"):
+        ttl = 180.0
     snapshot = dict(payload)
     snapshot["preview"] = dict(payload.get("preview") or _empty_preview())
     snapshot["warnings"] = list(payload.get("warnings") or [])
@@ -5513,6 +5917,8 @@ def analyze_link(
         service_type_hint = safe_str(kwargs.get("service_type_hint") or "", max_len=160)
         service_name = safe_str(kwargs.get("service_name") or "", max_len=240)
         service_id = safe_str(kwargs.get("service_id") or "", max_len=64)
+        target_type = safe_str(kwargs.get("target_type") or "", max_len=64)
+        selected_group = safe_str(kwargs.get("selected_group") or "", max_len=64)
 
         sel_plat_norm = _ld_normalize_platform(selected_platform_raw or "")
         expected_kind, catalog_plat = _ld_infer_expected_kind(
@@ -5520,6 +5926,8 @@ def analyze_link(
             service_type_hint=service_type_hint,
             service_name=service_name,
             service_id=service_id,
+            target_type=target_type,
+            selected_group=selected_group,
         )
         effective_selected_platform = sel_plat_norm or catalog_plat
         is_follow_svc = bool(kwargs.get("is_follow_service")) or (expected_kind == "profile")
@@ -5967,6 +6375,28 @@ def analyze_link(
             })
 
         if final_status in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
+            if final_platform == "threads":
+                th_lookup = str(probe_res.get("th_lookup_status") or ("found" if p_status == "PUBLIC" else "rate_limited"))
+                th_parsed = parse_threads_url(final_canonical)
+                th_label = th_parsed.get("label") or "Threads"
+                payload.update({
+                    "lookup_status": th_lookup,
+                    "th_status": th_lookup,
+                    "link_label": th_label,
+                    "username": probe_res.get("th_username") or th_parsed.get("username"),
+                    "fullName": probe_res.get("th_full_name"),
+                    "full_name": probe_res.get("th_full_name"),
+                    "avatarUrl": probe_res.get("th_profile_pic_url"),
+                    "profile_pic_url": probe_res.get("th_profile_pic_url"),
+                    "isPrivate": probe_res.get("th_is_private"),
+                    "is_private": probe_res.get("th_is_private"),
+                    "followerCount": probe_res.get("th_followers"),
+                    "followers": probe_res.get("th_followers"),
+                    "likeCount": probe_res.get("th_like_count"),
+                    "like_count": probe_res.get("th_like_count"),
+                    "postCode": probe_res.get("th_post_code") or th_parsed.get("post_code"),
+                    "can_order": not (probe_res.get("th_is_private") is True and th_parsed.get("link_type") == "profile"),
+                })
             _cache_set(cache_key, payload)
         return payload
     except Exception:

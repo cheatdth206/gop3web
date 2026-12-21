@@ -5,7 +5,8 @@
 {% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}
 
 {% block head_extra %}
-<script src="https://unpkg.com/@tailwindcss/browser@4"></script>
+<!-- Tailwind đã build sẵn (admin_maple.css) — bỏ CDN @tailwindcss/browser runtime để giảm ~400KB JS + CPU mỗi lần mở trang -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_maple.css', v=asset_ver) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard_maple.css', v=asset_ver) }}">
 {% endblock %}
 
@@ -506,11 +507,9 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<!-- Nguồn JSX: static/js/admin/dashboard_maple_react.jsx — build lại: bash scripts/build_admin_dashboard.sh -->
 <script src="{{ url_for('static', filename='js/admin/dashboard_maple_data.js', v=asset_ver) }}"></script>
-<script type="text/babel" src="{{ url_for('static', filename='js/admin/dashboard_maple_react.jsx', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/dashboard_maple_react.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static', filename='js/admin/dashboard.js', v=asset_ver) }}"></script>

@@ -1363,10 +1363,30 @@ def admin_toggle_service():
 def admin_get_stats():
     db = models.SessionLocal()
     try:
-        all_orders = db.query(models.Order).all()
-        total_orders = len(all_orders)
+        # === TỐI ƯU TÀI NGUYÊN (Vercel Fluid CPU / RAM 512MB) ===
+        # Trước đây: db.query(models.Order).all() -> hydrate toàn bộ entity (40+ cột, kèm Text lớn)
+        # cho MỌI đơn, mỗi lần mở dashboard. Với vài chục nghìn đơn là timeout 15s / OOM.
+        # Bây giờ: đếm bằng GROUP BY ở DB + chỉ SELECT đúng các cột cần dùng (không nạp entity).
+        from sqlalchemy import func as sa_func
+
         service_keys = ("chungsuc", "hotlike", "locket", "mxh", "premium")
         status_keys = ("PENDING", "PAID", "PROCESSING", "COMPLETED", "FAILED")
+        svc_counts = {service: 0 for service in service_keys}
+        status_counts = {status: 0 for status in status_keys}
+        total_orders = 0
+        for svc_raw, st_raw, cnt_raw in (
+            db.query(models.Order.service_type, models.Order.status, sa_func.count())
+            .group_by(models.Order.service_type, models.Order.status)
+            .all()
+        ):
+            cnt = int(cnt_raw or 0)
+            total_orders += cnt
+            stype = str(svc_raw or "").strip().lower()
+            st = str(st_raw or "PENDING").strip().upper()
+            if stype in svc_counts:
+                svc_counts[stype] += cnt
+            if st in status_counts:
+                status_counts[st] += cnt
 
         gift_order_codes = {
             str(r[0] or "").strip().upper()
@@ -1379,25 +1399,39 @@ def admin_get_stats():
         total_revenue = 0
         today_revenue = 0
         gift_count = 0
-        svc_counts = {service: 0 for service in service_keys}
         rev_by_type = {service: 0 for service in service_keys}
         by_service = {service: 0 for service in service_keys}
-        status_counts = {status: 0 for status in status_keys}
         today = now_gmt7().date()
+        paid_rows = []
 
-        for o in all_orders:
+        # Chỉ các cột cần cho: đếm quà tặng, doanh thu, và tính lãi/traffic ở dưới.
+        order_rows = db.query(
+            models.Order.order_id,
+            models.Order.service_type,
+            models.Order.status,
+            models.Order.amount,
+            models.Order.created_at,
+            models.Order.paid_at,
+            models.Order.partner_status,
+            models.Order.target,
+            models.Order.username,
+            models.Order.uid,
+            models.Order.code,
+            models.Order.link,
+            models.Order.cost_amount,
+            models.Order.package_id,
+            models.Order.package_type,
+            models.Order.quantity,
+            models.Order.extra_data,
+        ).all()
+
+        for o in order_rows:
             oid_up = str(o.order_id or "").strip().upper()
             stype = str(o.service_type or "").strip().lower()
             st = str(o.status or "PENDING").strip().upper()
             amt = int(o.amount or 0)
-            is_gc_order = oid_up.startswith("GC") or (
-                bool(o.get_extra("is_giftcode")) if hasattr(o, "get_extra") else False
-            )
-
-            if stype in svc_counts:
-                svc_counts[stype] += 1
-            if st in status_counts:
-                status_counts[st] += 1
+            ex = models._parse_order_extra_safe(o)
+            is_gc_order = oid_up.startswith("GC") or bool(ex.get("is_giftcode"))
 
             is_g = (
                 oid_up in gift_order_codes
@@ -1406,25 +1440,29 @@ def admin_get_stats():
                     str(getattr(o, attr, "") or "").strip().upper() == "GIFT_PENDING"
                     for attr in ("target", "username", "uid", "code", "link")
                 )
-                or (bool(o.get_extra("is_gift")) if hasattr(o, "get_extra") else False)
+                or bool(ex.get("is_gift"))
             )
             if is_g:
                 gift_count += 1
 
-            if st in paid_statuses and not is_gc_order:
-                paid_orders_count += 1
-                total_revenue += amt
-                if stype in rev_by_type:
-                    rev_by_type[stype] += amt
-                    by_service[stype] += 1
-                if o.created_at:
-                    dt_vn = (
-                        o.created_at.replace(tzinfo=models.VN_TZ)
-                        if o.created_at.tzinfo is None
-                        else o.created_at.astimezone(models.VN_TZ)
-                    )
-                    if dt_vn.date() == today:
-                        today_revenue += amt
+            if st not in paid_statuses:
+                continue
+            paid_rows.append(o)
+            if is_gc_order:
+                continue
+            paid_orders_count += 1
+            total_revenue += amt
+            if stype in rev_by_type:
+                rev_by_type[stype] += amt
+                by_service[stype] += 1
+            if o.created_at:
+                dt_vn = (
+                    o.created_at.replace(tzinfo=models.VN_TZ)
+                    if o.created_at.tzinfo is None
+                    else o.created_at.astimezone(models.VN_TZ)
+                )
+                if dt_vn.date() == today:
+                    today_revenue += amt
 
         inbox_open_count = 0
         if hasattr(models, "SupportTicket"):
@@ -1449,11 +1487,11 @@ def admin_get_stats():
         }
 
         cfg = config_manager.load_config() or {}
-        profit_summary = models.get_profit_summary(db, orders=all_orders, cfg=cfg)
+        profit_summary = models.get_profit_summary(db, orders=paid_rows, cfg=cfg)
         traffic_month = str(request.args.get("traffic_month") or "").strip() or None
         traffic_summary = models.get_traffic_analytics_summary(
             db,
-            orders=all_orders,
+            orders=paid_rows,
             traffic_month=traffic_month,
         )
         an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
@@ -4802,7 +4840,26 @@ def admin_list_customers():
     _ensure_crm_table_ready()
     db = models.SessionLocal()
     try:
-        orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+        # Chỉ SELECT các cột CRM cần (không nạp entity 40+ cột): giảm mạnh RAM/CPU mỗi lần mở trang.
+        orders = db.query(
+            models.Order.order_id,
+            models.Order.service_type,
+            models.Order.status,
+            models.Order.amount,
+            models.Order.created_at,
+            models.Order.paid_at,
+            models.Order.zalo,
+            models.Order.uid,
+            models.Order.username,
+            models.Order.code,
+            models.Order.link,
+            models.Order.target,
+            models.Order.package_id,
+            models.Order.package_type,
+            models.Order.quantity,
+            models.Order.cost_amount,
+            models.Order.extra_data,
+        ).order_by(models.Order.created_at.desc()).all()
         vouchers = db.query(models.RefundVoucher).all()
         notes = db.query(models.CustomerNoteVip).all()
         tiers = models._load_vip_tiers()
@@ -4936,9 +4993,75 @@ def admin_list_customers():
         one_time_customers_count = max(0, total_customers - repeat_count)
         one_time_cash_total = max(0, all_cash_total - repeat_cash_total)
 
+        # === Phân trang + lọc phía server ===
+        # Trước đây endpoint trả TOÀN BỘ khách (đo thực tế: 20k đơn -> 19,4MB JSON/lần mở trang).
+        # Nay trả từng trang (mặc định 100), lọc/sắp xếp ở server để không mất chức năng.
+        try:
+            page = max(1, int(request.args.get("page") or 1))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            per_page = int(request.args.get("per_page") or 100)
+        except (TypeError, ValueError):
+            per_page = 100
+        per_page = max(20, min(500, per_page))
+
+        segment = str(request.args.get("segment") or "all").strip().lower()
+        sort_by = str(request.args.get("sort") or "cash_desc").strip().lower()
+        search_q = str(request.args.get("q") or "").strip().lower()
+
+        filtered = customers
+        if segment == "repeat":
+            filtered = [c for c in filtered if c["success_orders"] >= 2 or c["total_orders"] >= 2]
+        elif segment == "loyal":
+            filtered = [c for c in filtered if c["total_orders"] >= 3]
+        elif segment == "vip":
+            filtered = [c for c in filtered if c.get("is_vip") or c.get("is_vip_override")]
+        elif segment == "override":
+            filtered = [c for c in filtered if c.get("is_vip_override")]
+        elif segment == "failed":
+            filtered = [c for c in filtered if c["failed_orders"] > 0]
+
+        if search_q:
+            def _crm_haystack(cust: dict) -> str:
+                targets = cust.get("targets") if isinstance(cust.get("targets"), list) else []
+                target_str = " ".join(
+                    f"{t.get('value') or ''} {t.get('label') or ''}"
+                    for t in targets
+                    if isinstance(t, dict)
+                )
+                return " ".join(
+                    str(x or "") for x in (
+                        cust.get("zalo_phone"), cust.get("display_alias"), cust.get("admin_note"),
+                        cust.get("vip_tier_label"), target_str,
+                    )
+                ).lower()
+
+            filtered = [c for c in filtered if search_q in _crm_haystack(c)]
+
+        if sort_by == "recent_desc":
+            filtered.sort(key=lambda c: -c["last_order_at_ts"])
+        elif sort_by == "orders_desc":
+            filtered.sort(key=lambda c: (-c["total_orders"], -c["total_cash_paid"]))
+        else:
+            filtered.sort(key=lambda c: (-c["total_cash_paid"], -c["total_orders"], -c["last_order_at_ts"]))
+
+        filtered_total = len(filtered)
+        filtered_cash_total = sum(int(c.get("total_cash_paid") or 0) for c in filtered)
+        total_pages = max(1, int(math.ceil(filtered_total / float(per_page))))
+        page = min(page, total_pages)
+        start_idx = (page - 1) * per_page
+        page_customers = filtered[start_idx:start_idx + per_page]
+
         return jsonify({
             "ok": True,
             "success": True,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages,
+            "filtered_total": filtered_total,
+            "filtered_cash_total": filtered_cash_total,
+            "filtered_cash_total_formatted": format_currency_vnd(filtered_cash_total),
             "summary": {
                 "total_customers": total_customers,
                 "vip_customers_count": vip_count,
@@ -4953,7 +5076,7 @@ def admin_list_customers():
                 "one_time_cash_total_formatted": format_currency_vnd(one_time_cash_total),
             },
             "vip_tiers": tiers,
-            "customers": _json_safe(customers),
+            "customers": _json_safe(page_customers),
         }), 200
     except Exception as exc:
         _safe_rollback(db)

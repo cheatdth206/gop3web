@@ -12,6 +12,12 @@
   let gVipTiers = [];
   let gActiveSegment = "all";
   let gSearchTimer = null;
+  let gPage = 1;
+  let gPerPage = 100;
+  let gTotalPages = 1;
+  let gFilteredTotal = 0;
+  let gFilteredCashTotal = 0;
+  let gLoading = false;
 
   function setText(id, val) {
     const el = document.getElementById(id);
@@ -83,46 +89,13 @@
   }
 
   function getFilteredCustomers() {
-    const q = (document.getElementById("crmSearchInput")?.value || "").trim().toLowerCase();
-    const sortBy = document.getElementById("crmSortSelect")?.value || "cash_desc";
-
-    const list = gCustomers.filter((c) => {
-      if (gActiveSegment === "repeat" && !(Number(c.success_orders || 0) >= 2 || Number(c.total_orders || 0) >= 2)) return false;
-      if (gActiveSegment === "loyal" && Number(c.total_orders || 0) < 3) return false;
-      if (gActiveSegment === "vip" && !(c.is_vip || c.is_vip_override)) return false;
-      if (gActiveSegment === "override" && !c.is_vip_override) return false;
-      if (gActiveSegment === "failed" && Number(c.failed_orders || 0) <= 0) return false;
-      if (!q) return true;
-      const targetStr = Array.isArray(c.targets)
-        ? c.targets.map((t) => `${t.value || ""} ${t.label || ""}`).join(" ")
-        : "";
-      const hay = [
-        c.zalo_phone,
-        c.display_alias,
-        c.admin_note,
-        c.vip_tier_label,
-        targetStr,
-      ]
-        .map((x) => String(x || "").toLowerCase())
-        .join(" ");
-      return hay.includes(q);
-    });
-
-    list.sort((a, b) => {
-      if (sortBy === "recent_desc") {
-        return Number(b.last_order_at_ts || 0) - Number(a.last_order_at_ts || 0);
-      }
-      if (sortBy === "orders_desc") {
-        return Number(b.total_orders || 0) - Number(a.total_orders || 0);
-      }
-      return Number(b.total_cash_paid || 0) - Number(a.total_cash_paid || 0);
-    });
-
+    // Lọc/sắp xếp đã làm ở server (endpoint /api/admin/customers) để không phải tải cả nghìn khách về máy.
+    const q = (document.getElementById("crmSearchInput")?.value || "").trim();
     const clearBtn = document.getElementById("btnClearCrmFilter");
     if (clearBtn) {
       clearBtn.style.display = gActiveSegment !== "all" || Boolean(q) ? "inline-flex" : "none";
     }
-    return list;
+    return gCustomers;
   }
 
   function renderTable() {
@@ -130,10 +103,11 @@
     if (!tbody) return;
     const q = (document.getElementById("crmSearchInput")?.value || "").trim();
     const filtered = getFilteredCustomers();
-    const cashSum = filtered.reduce((acc, c) => acc + Number(c.total_cash_paid || 0), 0);
+    const cashSum = gFilteredCashTotal;
 
-    setText("crmFilteredCount", filtered.length.toLocaleString("vi-VN"));
+    setText("crmFilteredCount", Number(gFilteredTotal || 0).toLocaleString("vi-VN"));
     setText("crmFilteredCashSum", C.formatVND(cashSum));
+    renderPager();
     if (gActiveSegment === "all" && !q) {
       setText("crmFilteredCashLabel", "Tổng thực nạp toàn bộ khách định danh (gồm cả 1 đơn)");
     } else if (gActiveSegment === "repeat" && !q) {
@@ -211,9 +185,11 @@
       .join("");
   }
 
-  async function loadCustomers() {
+  async function loadCustomers(targetPage) {
     const tbody = document.getElementById("crmCustomersTableBody");
     const btn = document.getElementById("btnReloadCrm");
+    if (gLoading) return;
+    gLoading = true;
     if (tbody) C.renderSkeletonRows(tbody, 7, 5);
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
@@ -221,9 +197,20 @@
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
     }
     try {
-      const data = await C.adminFetch(`/api/admin/customers?t=${Date.now()}`);
+      const page = Math.max(1, Number(targetPage || gPage || 1));
+      const query = buildQuery(page, gPerPage);
+      const data = await C.adminFetch(`/api/admin/customers?${query}&t=${Date.now()}`);
       gCustomers = Array.isArray(data.customers) ? data.customers : [];
       gVipTiers = Array.isArray(data.vip_tiers) ? data.vip_tiers : [];
+      gPage = Number(data.page || page) || 1;
+      gPerPage = Number(data.per_page || gPerPage) || 100;
+      gTotalPages = Math.max(1, Number(data.total_pages || 1));
+      gFilteredTotal = Number(data.filtered_total || 0);
+      gFilteredCashTotal = Number(
+        data.filtered_cash_total !== undefined
+          ? data.filtered_cash_total
+          : gCustomers.reduce((acc, c) => acc + Number(c.total_cash_paid || 0), 0)
+      );
       gCustomersByPhone = new Map();
       gCustomers.forEach((c) => {
         if (c && c.zalo_phone) gCustomersByPhone.set(c.zalo_phone, c);
@@ -236,6 +223,7 @@
         C.renderEmptyRow(tbody, 7, err.message || "Không thể tải danh sách khách hàng CRM.");
       }
     } finally {
+      gLoading = false;
       if (btn && btn.isConnected) {
         btn.disabled = false;
         btn.innerHTML = origHtml;
@@ -523,8 +511,80 @@
     }
   }
 
+  function renderPager() {
+    const bar = document.getElementById("crmPagerBar");
+    if (!bar) return;
+    const pages = Math.max(1, Number(gTotalPages || 1));
+    const page = Math.min(Math.max(1, Number(gPage || 1)), pages);
+    gPage = page;
+    bar.hidden = pages <= 1 && Number(gFilteredTotal || 0) <= Number(gPerPage || 100);
+    setText("crmPageSummary", `Trang ${page}/${pages} · ${Number(gFilteredTotal || 0).toLocaleString("vi-VN")} khách`);
+    setText("crmPageLabel", `${page} / ${pages}`);
+    const prev = document.getElementById("btnCrmPrevPage");
+    const next = document.getElementById("btnCrmNextPage");
+    if (prev) prev.disabled = page <= 1;
+    if (next) next.disabled = page >= pages;
+  }
+
+  function downloadCsvBlob(rows, filename) {
+    const header = ["SĐT Zalo", "Biệt danh", "Hạng VIP", "Thực nạp (đ)", "Voucher đã dùng (đ)", "Tổng đơn", "Đơn thành công", "Đơn lỗi", "Mua gần nhất", "Ghi chú"];
+    const esc = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const lines = [header.map(esc).join(",")];
+    rows.forEach((c) => {
+      lines.push([
+        c.zalo_phone, c.display_alias, c.vip_tier_label, c.total_cash_paid, c.total_voucher_used,
+        c.total_orders, c.success_orders, c.failed_orders, c.last_order_at, c.admin_note,
+      ].map(esc).join(","));
+    });
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  }
+
+  async function exportAllCustomersCsv() {
+    const rows = [];
+    let page = 1;
+    let pages = 1;
+    try {
+      do {
+        const params = buildQuery(page, 500);
+        const data = await C.adminFetch(`/api/admin/customers?${params}`);
+        const list = Array.isArray(data.customers) ? data.customers : [];
+        list.forEach((c) => rows.push(c));
+        pages = Math.max(1, Number(data.total_pages || 1));
+        page += 1;
+      } while (page <= pages && page <= 200);
+      if (!rows.length) {
+        C.showToast("Không có khách hàng nào để xuất.", "info");
+        return;
+      }
+      downloadCsvBlob(rows, `khach_hang_crm_${Date.now()}.csv`);
+      C.showToast(`Đã xuất ${rows.length.toLocaleString("vi-VN")} khách hàng ra CSV!`, "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể xuất CSV.", "error");
+    }
+  }
+
+  function buildQuery(page, perPage) {
+    const q = (document.getElementById("crmSearchInput")?.value || "").trim();
+    const sortBy = document.getElementById("crmSortSelect")?.value || "cash_desc";
+    const params = new URLSearchParams();
+    params.set("page", String(page || 1));
+    params.set("per_page", String(perPage || 100));
+    params.set("segment", gActiveSegment || "all");
+    params.set("sort", sortBy);
+    if (q) params.set("q", q);
+    return params.toString();
+  }
+
   function init() {
-    document.getElementById("btnReloadCrm")?.addEventListener("click", loadCustomers);
+    document.getElementById("btnReloadCrm")?.addEventListener("click", () => loadCustomers(gPage));
 
     document.getElementById("crmSegmentPills")?.addEventListener("click", (e) => {
       const pill = e.target.closest("[data-crm-segment]");
@@ -533,13 +593,13 @@
       document.querySelectorAll("#crmSegmentPills .status-pill").forEach((el) => {
         el.classList.toggle("active", el === pill);
       });
-      renderTable();
+      loadCustomers(1);
     });
 
-    document.getElementById("crmSortSelect")?.addEventListener("change", renderTable);
+    document.getElementById("crmSortSelect")?.addEventListener("change", () => loadCustomers(1));
     document.getElementById("crmSearchInput")?.addEventListener("input", () => {
       clearTimeout(gSearchTimer);
-      gSearchTimer = setTimeout(renderTable, 160);
+      gSearchTimer = setTimeout(() => loadCustomers(1), 220);
     });
 
     document.getElementById("btnClearCrmFilter")?.addEventListener("click", () => {
@@ -549,8 +609,20 @@
       document.querySelectorAll("#crmSegmentPills .status-pill").forEach((el) => {
         el.classList.toggle("active", el.getAttribute("data-crm-segment") === "all");
       });
-      renderTable();
+      loadCustomers(1);
     });
+
+    document.getElementById("btnCrmPrevPage")?.addEventListener("click", () => {
+      if (gPage > 1) loadCustomers(gPage - 1);
+    });
+    document.getElementById("btnCrmNextPage")?.addEventListener("click", () => {
+      if (gPage < gTotalPages) loadCustomers(gPage + 1);
+    });
+    document.getElementById("btnExportCrmCsv")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      exportAllCustomersCsv();
+    }, true);
 
     document.getElementById("crmVipModeSelect")?.addEventListener("change", (e) => {
       const val = e.target.value;
@@ -591,7 +663,7 @@
       else if (act === "crm-gift") openGiftVoucherModal(phone);
     });
 
-    C.registerReloadHandler(loadCustomers);
+    C.registerReloadHandler(() => loadCustomers(gPage));
     loadCustomers();
   }
 

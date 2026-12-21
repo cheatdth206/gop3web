@@ -174,7 +174,19 @@ def api_admin_pricing_advisor():
     except (TypeError, ValueError):
         days = 7
     days = max(1, min(90, days))
-    advice = generate_pricing_advice(days=days)
+    # Cache RAM ngắn: dashboard admin gọi endpoint này mỗi lần mở/tải lại.
+    # Tính lại toàn bộ lịch sử đơn mỗi lần là lãng phí Fluid CPU trên Vercel.
+    cache_key = f"pricing_advisor:{days}"
+    advice = None
+    try:
+        from app import ram_cache_get, ram_cache_set
+
+        advice = ram_cache_get(cache_key)
+        if advice is None:
+            advice = generate_pricing_advice(days=days)
+            ram_cache_set(cache_key, advice, ttl=120.0)
+    except Exception:
+        advice = advice if advice is not None else generate_pricing_advice(days=days)
     return _no_store_json({
         "ok": True,
         "success": True,

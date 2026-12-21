@@ -22,6 +22,7 @@ def _reset_uid_cache_and_rates():
 def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_zero(monkeypatch):
     _reset_uid_cache_and_rates()
     monkeypatch.setattr("services.fulfillment.fulfill_cart_batch", lambda *a, **k: {"ok": True})
+    test_zalo = f"09{str(uuid.uuid4().int)[-8:]}"
 
     # Simulate production PostgreSQL config where chungsuc is OFF, hotlike is ON,
     # and hotlike_services has NO price_tiers (exact production bug that previously caused 400!)
@@ -67,7 +68,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
     r1 = client.post(
         "/api/cart/checkout",
         json={
-            "zalo": "0901234567",
+            "zalo": test_zalo,
             "items": [item_hl],
             "voucher": v_partial,
             "idempotency_key": uuid.uuid4().hex,
@@ -93,7 +94,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
     r2 = client.post(
         "/api/cart/checkout",
         json={
-            "zalo": "0901234567",
+            "zalo": test_zalo,
             "items": [item_hl, dict(item_hl, id="it2")],
             "voucher_code": v_zero,
             "idempotency_key": uuid.uuid4().hex,
@@ -112,7 +113,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
     r3 = client.post(
         "/api/cart/checkout",
         json={
-            "zalo": "0901234567",
+            "zalo": test_zalo,
             "items": [{"service_type": "chungsuc", "code": "ABCD1234", "package_id": "full_3_ruong"}],
             "idempotency_key": uuid.uuid4().hex,
         },

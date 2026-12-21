@@ -728,7 +728,7 @@ def system_health_status():
             )
 
         # Ensure default keys
-        for key in ["chungsuc", "locket", "mxh", "premium"]:
+        for key in ["chungsuc", "hotlike", "locket", "mxh", "premium"]:
             if key not in s_map:
                 s_map[key] = {
                     "active": True,
@@ -737,11 +737,45 @@ def system_health_status():
                     "reopen_at": None,
                 }
 
+        cfg = config_manager.load_config() or {}
+        thueapi_cfg = cfg.get("thueapibank") if isinstance(cfg.get("thueapibank"), dict) else {}
+        if thueapi_cfg.get("enabled", True) is False:
+            bank_gateway = "MAINTENANCE"
+        else:
+            from services import bank as bank_service
+            if getattr(bank_service, "_rate_limit_until", 0) > time.time():
+                bank_gateway = "DEGRADED"
+            else:
+                bank_gateway = "OPERATIONAL"
+
+        one_hour_ago = now_gmt7() - timedelta(hours=1)
+        recent_done = (
+            db.query(models.Order.created_at, models.Order.paid_at, models.Order.completed_at)
+            .filter(
+                models.Order.status.in_(["COMPLETED", "DONE"]),
+                models.Order.completed_at.isnot(None),
+                models.Order.completed_at >= one_hour_ago,
+            )
+            .limit(200)
+            .all()
+        )
+        durations = []
+        for c_at, p_at, done_at in recent_done:
+            start_dt = p_at or c_at
+            if not start_dt or not done_at:
+                continue
+            if start_dt.tzinfo is None:
+                start_dt = start_dt.replace(tzinfo=models.VN_TZ)
+            if done_at.tzinfo is None:
+                done_at = done_at.replace(tzinfo=models.VN_TZ)
+            durations.append(max(0.0, (done_at - start_dt).total_seconds()))
+        avg_processing_time = f"{round(sum(durations) / len(durations))}s" if durations else None
+
         return jsonify({
             "success": True,
             "services": s_map,
-            "bank_gateway": "OPERATIONAL",
-            "avg_processing_time": "2s",
+            "bank_gateway": bank_gateway,
+            "avg_processing_time": avg_processing_time,
         })
     except Exception as exc:
         _safe_rollback(db)

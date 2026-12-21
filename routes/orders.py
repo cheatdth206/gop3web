@@ -7197,7 +7197,7 @@ def build_system_status_payload(conn=None) -> dict:
             "service": svc_key,
             "service_key": svc_key,
             "name": display_name,
-            "enabled": True if svc_key == "autobank" else bool(services_enabled.get(svc_key, True)),
+            "enabled": (thueapi_cfg.get("enabled", True) is not False) if svc_key == "autobank" else bool(services_enabled.get(svc_key, True)),
             "state": state,
             "label": label,
             "avg_seconds_1h": avg_sec,

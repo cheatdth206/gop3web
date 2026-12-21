@@ -1330,12 +1330,17 @@
       }
 
       function normalizeState(item) {
-        if (!item) return { tone: "green", label: "Hoạt động", partial: false };
+        if (!item || typeof item !== "object" || Object.keys(item).length === 0) {
+          return { tone: "yellow", label: "Chưa xác định", partial: false };
+        }
         if (item.is_maintenance === true || item.enabled === false) {
           return { tone: "red", label: item.label || "Bảo trì", partial: false };
         }
-        const raw = String(item.status || item.state || item.health || "online").trim().toLowerCase();
+        const raw = String(item.status || item.state || item.health || "").trim().toLowerCase();
         const rawLbl = String(item.label || "").trim().toLowerCase();
+        if (!raw) {
+          return { tone: "yellow", label: item.label || "Chưa xác định", partial: false };
+        }
         if (["maintenance", "down", "offline", "error", "disabled", "baotri", "bảo trì"].includes(raw)) {
           return { tone: "red", label: item.label || "Bảo trì", partial: false };
         }
@@ -1450,11 +1455,11 @@
         });
 
         activeDefs.forEach((def) => {
-          const entry = findServiceEntry(payload, def) || {};
+          const entry = findServiceEntry(payload, def) || null;
           const st = normalizeState(entry);
           states.push(st);
 
-          const avgSec = entry.avg_seconds_1h ?? entry.avg_seconds ?? null;
+          const avgSec = entry ? (entry.avg_seconds_1h ?? entry.avg_seconds ?? null) : null;
           if (avgSec !== null && avgSec !== undefined && avgSec !== "") {
             const parsedAvg = Number(avgSec);
             if (Number.isFinite(parsedAvg) && parsedAvg >= 0) {
@@ -1463,10 +1468,12 @@
           }
 
           const hasAvgData = avgSec !== null && avgSec !== undefined && avgSec !== "" && Number.isFinite(Number(avgSec)) && Number(avgSec) >= 0;
-          const rawEntryNote = entry.note || entry.reason || entry.message || "";
+          const rawEntryNote = entry ? (entry.note || entry.reason || entry.message || "") : "";
           const noteText = rawEntryNote || (
             st.tone === "red"
               ? "Hệ thống đang tạm bảo trì hoặc gián đoạn."
+              : st.label === "Chưa xác định"
+                ? "Chưa nhận được dữ liệu trạng thái từ máy chủ."
               : !hasAvgData
                 ? (st.partial
                   ? "Một phần dịch vụ đang tạm bảo trì, các gói còn lại hoạt động bình thường."
@@ -1481,7 +1488,7 @@
             : `<span class="status-dot ${st.tone}" aria-hidden="true"></span>`;
 
           const showMaintBtn = st.tone === "red" || st.partial;
-          const svcDisplayName = entry.name || def.label;
+          const svcDisplayName = (entry && entry.name) || def.label;
 
           const card = document.createElement("article");
           card.className = "service-card";
@@ -1508,7 +1515,7 @@
             <p class="service-note"></p>
             ${showMaintBtn ? `<button type="button" class="dth-maint-alert-btn" data-service-key="" data-service-label="">🔔 Nhắn tôi qua Telegram khi mở lại</button>` : ""}
           `;
-          card.querySelector(".service-code").textContent = String(entry.code || def.code).toUpperCase();
+          card.querySelector(".service-code").textContent = String((entry && entry.code) || def.code).toUpperCase();
           card.querySelector(".service-name").textContent = svcDisplayName;
           card.querySelector(".status-label-text").textContent = st.label;
           card.querySelector(".metric-val").textContent = formatAvgSeconds(avgSec);

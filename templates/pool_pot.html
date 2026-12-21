@@ -2,10 +2,18 @@
 <html lang="vi">
 <head>
   {% set asset_ver = asset_ver|default('20261206_v1', true) %}
+  {% set page_title = (pot.title ~ ' — Quỹ Góp Chung ' ~ pot.pay_code) if pot else 'Tạo Quỹ Góp Chung VietQR (Group PoolPot)' %}
+  {% set page_description = 'Góp quỹ chung VietQR tự động: nhiều bạn bè cùng chuyển khoản theo mã GOP, tiến độ cập nhật tự động và tự kích hoạt đơn hàng ngay khi chạm 100%.' %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>{% if pot %}{{ pot.title }} — Quỹ Góp Chung {{ pot.pay_code }}{% else %}Tạo Quỹ Góp Chung VietQR (Group PoolPot){% endif %} • DTHub</title>
-  <meta name="description" content="Góp quỹ chung VietQR tự động: nhiều bạn bè cùng chuyển khoản theo mã GOP, tiến độ cập nhật tự động và tự kích hoạt đơn hàng ngay khi chạm 100%.">
+  <title>{{ page_title }} • DTHub</title>
+  <meta name="description" content="{{ page_description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{{ page_title }} • DTHub">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
+  <meta property="og:url" content="{{ canonical_url }}">
   <link rel="canonical" href="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <meta name="theme-color" content="#FFFFFF">

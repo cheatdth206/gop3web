@@ -35,6 +35,34 @@ def test_homepage_versions_static_ui_assets():
     assert status_theme.group(1) == app_mod.ASSET_VER
 
 
+def test_public_pages_have_complete_open_graph_metadata():
+    client = app.test_client()
+    required = {"og:type", "og:site_name", "og:title", "og:description", "og:image", "og:url"}
+    paths = (
+        "/status",
+        "/privacy",
+        "/terms",
+        "/refund-policy",
+        "/tao-bio-mien-phi",
+        "/tao-ten-ki-tu-dac-biet-lien-quan",
+        "/pk-do-hot-lien-quan",
+        "/hashtag-xu-huong",
+        "/tao-gop-quy",
+        "/tao-khung-avatar",
+        "/mod-aov",
+    )
+
+    for path in paths:
+        response = client.get(path)
+        assert response.status_code == 200, path
+        tags = dict(re.findall(
+            r'<meta\s+property="([^"]+)"\s+content="([^"]*)"',
+            response.get_data(as_text=True),
+        ))
+        assert required.issubset(tags), path
+        assert all(tags[key].strip() for key in required), path
+
+
 def test_hotlike_page_accepts_custom_quantity_from_2000():
     html = app.test_client().get("/").get_data(as_text=True)
 

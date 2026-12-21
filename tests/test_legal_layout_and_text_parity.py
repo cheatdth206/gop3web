@@ -48,9 +48,8 @@ def _extract_main_text(raw_html: str) -> str:
 def test_legal_routes_use_unified_cirralto_and_preserve_text():
     import app as app_mod
 
-    baseline_path = (
-        r"C:\Users\HUONG LY\.gemini\antigravity\brain\bb29acd5-6845-41bf-948d-95dea27aba73"
-        r"\scratch\legal_text_baseline.json"
+    baseline_path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "fixtures", "legal_text_baseline.json"
     )
     assert os.path.exists(baseline_path)
     with open(baseline_path, "r", encoding="utf-8") as f:

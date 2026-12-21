@@ -53,7 +53,10 @@ import services.partners as partners_svc  # noqa: E402
 import services.telegram_admin_bot as tg_admin  # noqa: E402
 import services.telegram_admin_broadcast_commands as bc_cmd  # noqa: E402
 import services.telegram_bot as tg_bot  # noqa: E402
-import services.telegram_bridge as tg_bridge  # noqa: E402
+try:  # Local-only polling fallback; gitignored, so a fresh clone has no such module.
+    import services.telegram_bridge as tg_bridge  # noqa: E402
+except ModuleNotFoundError:
+    tg_bridge = None
 import services.telegram_broadcast_service as bc_svc  # noqa: E402
 import services.telegram_customer_service as cust_svc  # noqa: E402
 import services.tg_shop_i18n as shop_i18n  # noqa: E402

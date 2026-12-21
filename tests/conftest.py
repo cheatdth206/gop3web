@@ -41,5 +41,42 @@ def _reset_rate_limit_trackers():
             pass
 
     _clear()
+    try:
+        import config_manager as _cm_mod
+        _cm_inst = getattr(_cm_mod, "config_manager", None)
+        if _cm_inst is not None:
+            _cm_inst._data = None
+            _cm_inst._last_load_time = 0
+            _cm_inst._last_disk_mtime = 0
+            _cm_inst._last_github_pull_time = 0
+    except Exception:
+        pass
     yield
     _clear()
+    try:
+        import config_manager as _cm_mod
+        _cm_inst = getattr(_cm_mod, "config_manager", None)
+        if _cm_inst is not None:
+            _cm_inst._data = None
+            _cm_inst._last_load_time = 0
+            _cm_inst._last_disk_mtime = 0
+            _cm_inst._last_github_pull_time = 0
+    except Exception:
+        pass
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _isolate_config_manager(tmp_path_factory):
+    """Keep the config_manager singleton away from the repo-root config.json.
+
+    `ConfigManager` freezes its `config_path` at import time, so tests that patch
+    `app.CONFIG_FILE` still persisted into the checkout, poisoning later tests
+    (e.g. Hotlike pricing) with whatever config.json happened to be on disk.
+    """
+    import config_manager as cm_mod
+
+    inst = getattr(cm_mod, "config_manager", None)
+    if inst is not None:
+        inst.config_path = str(tmp_path_factory.mktemp("cm_config") / "config.json")
+        inst._data = None
+    yield

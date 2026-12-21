@@ -434,6 +434,8 @@ python app.py
 
 ```powershell
 # Chạy Web bằng Gunicorn (Linux/macOS/VPS theo Procfile)
+# Gunicorn cố ý KHÔNG nằm trong requirements.txt (để Vercel function nhẹ) -> cài riêng 1 lần trên VPS:
+pip install gunicorn==22.0.0
 gunicorn app:app
 
 # Quét đối soát ngân hàng 1 lần / lặp lại mỗi 10s / xem JSON thô từ ThueAPIBank

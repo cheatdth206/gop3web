@@ -4534,6 +4534,7 @@ def migrate_legacy_json_to_db():
             legacy_orders = json.load(f)
 
         existing_orders = {r[0] for r in db.query(Order.order_id).all()}
+        used_tokens = {r[0] for r in db.query(Order.token).all() if r[0]}
         synced_count = 0
 
         for oid, o in legacy_orders.items():
@@ -4604,6 +4605,12 @@ def migrate_legacy_json_to_db():
                     synced_count += 1
                 continue
 
+            # `orders.token` is UNIQUE; a single duplicate in the legacy JSON aborted the whole batch.
+            legacy_token = str(o.get("token") or "").strip()
+            while not legacy_token or legacy_token in used_tokens:
+                legacy_token = secrets.token_hex(16)
+            used_tokens.add(legacy_token)
+
             db_order = Order(
                 order_id=oid_upper,
                 service_type=o.get("service_type") or ("chungsuc" if oid_upper.startswith("CS") else ("locket" if oid_upper.startswith("LK") else ("premium" if oid_upper.startswith("PR") else "mxh"))),
@@ -4625,7 +4632,7 @@ def migrate_legacy_json_to_db():
                 raw_code=o.get("raw_code"),
                 link=o.get("link"),
                 target=o.get("target"),
-                token=o.get("token") or secrets.token_hex(16),
+                token=legacy_token,
                 qr_url=o.get("qr_url"),
                 dns_link=o.get("dns_link"),
                 module_link=o.get("module_link"),
@@ -4650,7 +4657,21 @@ def migrate_legacy_json_to_db():
             
             if db_order.bank_trans_id:
                 record_processed_transaction(db_order.bank_trans_id, amount=amt, matched_order_id=oid_upper)
-            db.add(db_order)
+            # One row per SAVEPOINT: a concurrent worker (or a duplicate legacy row) must not
+            # roll back every already-migrated order in the batch.
+            try:
+                with db.begin_nested():
+                    db.add(db_order)
+                    db.flush()
+            except Exception as row_err:
+                emsg = str(row_err).lower()
+                if "locked" in emsg or "deadlock" in emsg or "could not serialize" in emsg:
+                    # Another worker is migrating right now: stop instead of waiting on every row.
+                    print("[migrate_legacy_json_to_db] DB busy (concurrent migration); skipping this run.")
+                    return
+                print(f"[migrate_legacy_json_to_db Skip] {oid_upper}: {row_err}")
+                existing_orders.add(oid_upper)
+                continue
             existing_orders.add(oid_upper)
             synced_count += 1
 

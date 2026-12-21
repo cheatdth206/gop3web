@@ -1331,7 +1331,7 @@ def _process_single_incoming_tx_item(
                         continue
 
                     matched_this_item = True
-                    now_ms = int(time.time() * 1000)
+                    now_ms = models.dt_to_unix_ms(now_gmt7())
                     is_batch_expired = False
                     for bo in batch_orders:
                         exp_dt = bo.expires_at or (bo.created_at + timedelta(minutes=15) if bo.created_at else None)
@@ -1618,7 +1618,7 @@ def _process_single_incoming_tx_item(
                     exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
                     is_order_expired = (
                         cur_order_status == "EXPIRED"
-                        or (cur_order_status == "PENDING" and exp_ms is not None and int(time.time() * 1000) > exp_ms)
+                        or (cur_order_status == "PENDING" and exp_ms is not None and models.dt_to_unix_ms(now_dt) > exp_ms)
                     )
 
                     if is_order_expired:

@@ -29,6 +29,13 @@ from routes import pay_for_me as pfm_mod
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_gift_entry_redirects_to_existing_giftcode_tab():
+    response = app_mod.app.test_client().get("/gift")
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/?tab=giftcode"
+
+
 @pytest.fixture
 def isolated_db(tmp_path, monkeypatch):
     """Run every test on a clean isolated SQLite DB with zero ResourceWarning."""

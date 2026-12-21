@@ -4449,6 +4449,12 @@ def index():
         core_tools_count=core_tools_count,
     )
 
+
+@app.route("/gift", methods=["GET"])
+def giftcode_entry():
+    return redirect(url_for("index", tab="giftcode"))
+
+
 def _is_safe_post_login_next(next_path: str) -> bool:
     p = str(next_path or "").strip()
     if not p or p.startswith("//") or "\\" in p or p == "/admin/login":

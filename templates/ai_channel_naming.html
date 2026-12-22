@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>AI Đặt Tên Kênh &amp; Viết Bio • DTHub</title>
+  <meta name="description" content="Gợi ý ngay 10 tên kênh ngắn gọn dễ gõ (≤ 20 ký tự), 5 bio thu hút có CTA (≤ 80 ký tự) và 3 ý tưởng avatar concept theo lĩnh vực của bạn.">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-nm-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main id="main-content" class="dth-nm-main" data-channel-naming-root="1">
+    {{ public_subnav(crumbs=[{'label': 'Công cụ', 'href': '/blog'}, {'label': 'AI Đặt tên kênh & Bio'}], back_href='/blog', back_label='Kho công cụ') }}
+
+    <section class="dth-nm-hero" aria-labelledby="nmHeroTitle">
+      <span class="dth-nm-kicker">10 Tên kênh ≤ 20 ký tự • 5 Bio ≤ 80 ký tự • 3 Avatar concept</span>
+      <h1 id="nmHeroTitle" class="dth-nm-title">AI Đặt Tên Kênh &amp; Viết Bio</h1>
+      <p class="dth-nm-subtitle">Chọn lĩnh vực, phong cách và tệp khán giả để nhận trọn bộ nhận diện kênh ngắn gọn, không dấu cách khó gõ, dễ nhớ và bấm copy từng dòng tức thì.</p>
+
+      <form id="channelNamingForm" class="dth-nm-form" novalidate>
+        <div class="dth-nm-field dth-nm-field--full">
+          <label for="nmNiche" class="dth-nm-label">Lĩnh vực / Chủ đề kênh</label>
+          <input
+            id="nmNiche"
+            name="niche"
+            type="text"
+            class="dth-nm-input"
+            minlength="2"
+            maxlength="160"
+            placeholder="VD: Review đồ ăn vặt Sài Gòn, Liên Quân Mobile, Skincare học sinh..."
+            required
+          >
+        </div>
+
+        <div class="dth-nm-field">
+          <label for="nmStyle" class="dth-nm-label">Phong cách đặt tên</label>
+          <select id="nmStyle" name="style" class="dth-nm-select">
+            {% for key, label in styles.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-nm-field">
+          <label for="nmKeyword" class="dth-nm-label">Từ khoá bắt buộc (tùy chọn)</label>
+          <input
+            id="nmKeyword"
+            name="required_keyword"
+            type="text"
+            class="dth-nm-input"
+            maxlength="16"
+            placeholder="VD: dth, mint, aov..."
+          >
+        </div>
+
+        <div class="dth-nm-field">
+          <label for="nmGender" class="dth-nm-label">Giới tính khán giả mục tiêu</label>
+          <select id="nmGender" name="audience_gender" class="dth-nm-select">
+            {% for key, label in genders.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-nm-field">
+          <label for="nmAge" class="dth-nm-label">Độ tuổi khán giả</label>
+          <select id="nmAge" name="audience_age" class="dth-nm-select">
+            {% for key, label in ages.items() %}
+            <option value="{{ key }}"{% if key == '18-24' %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-nm-submit-row">
+          <button type="submit" id="btnBuildNaming" class="dth-nm-submit-btn">Tạo 10 tên kênh + 5 bio + 3 avatar</button>
+          <button type="button" id="btnRegenerateNames" class="dth-nm-regen-btn" hidden>Tạo lại 10 cái khác</button>
+        </div>
+      </form>
+      <p id="nmErrorBox" class="dth-cap-error" role="alert" hidden></p>
+    </section>
+
+    <section id="nmResultsSection" class="dth-nm-results" aria-label="Kết quả gợi ý đặt tên kênh" hidden>
+      <div class="dth-nm-block">
+        <div class="dth-nm-block-head">
+          <h2 class="dth-nm-block-title">10 Tên kênh gợi ý (≤ 20 ký tự)</h2>
+          <span id="nmBatchMeta" class="dth-nm-meta"></span>
+        </div>
+        <ul id="nmNamesList" class="dth-nm-names-list"></ul>
+      </div>
+
+      <div class="dth-nm-block">
+        <h2 class="dth-nm-block-title">5 Bio thu hút có CTA (≤ 80 ký tự)</h2>
+        <ul id="nmBiosList" class="dth-nm-bios-list"></ul>
+      </div>
+
+      <div class="dth-nm-block">
+        <h2 class="dth-nm-block-title">3 Gợi ý Avatar Concept bằng chữ</h2>
+        <div id="nmAvatarsList" class="dth-nm-avatars-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="nmToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ai_channel_naming.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

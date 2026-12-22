@@ -100,6 +100,9 @@
       {% if is_feature_enabled is defined and is_feature_enabled('ai_video_script_15s') %}
       <a href="/kich-ban-video-15s" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-clapperboard" aria-hidden="true"></i><span>AI Kịch Bản Video 15s</span></a>
       {% endif %}
+      {% if is_feature_enabled is defined and is_feature_enabled('ai_channel_naming_tool') %}
+      <a href="/dat-ten-kenh-ai" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-at" aria-hidden="true"></i><span>AI Đặt Tên Kênh &amp; Bio</span></a>
+      {% endif %}
       <a href="/status" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Trạng thái hệ thống</span></a>
       <a href="/danh-gia" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-star" aria-hidden="true"></i><span>Đánh giá khách hàng</span></a>
       <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i><span>Zalo Hỗ Trợ</span></a>
@@ -374,6 +377,9 @@
             {% endif %}
             {% if is_feature_enabled is defined and is_feature_enabled('ai_video_script_15s') %}
             <a href="/kich-ban-video-15s">AI Kịch Bản Video 15s</a>
+            {% endif %}
+            {% if is_feature_enabled is defined and is_feature_enabled('ai_channel_naming_tool') %}
+            <a href="/dat-ten-kenh-ai">AI Đặt Tên Kênh &amp; Bio</a>
             {% endif %}
             <a href="/status">Trạng thái hệ thống</a>
           </div>

@@ -4,6 +4,10 @@ test_*.py
 *_test.py
 .pytest_cache/
 .pytest_tmp/
+.pytest-*/
+.audit/
+.backup/
+.impeccable/
 pytest.ini
 screenshots/
 test_screenshots/
@@ -97,6 +101,11 @@ marketing_fb_*.jpg
 marketing_fb_*.png
 *.zip
 *.mov
+*.mp4
+*.webm
+*.avi
+static/videos/
+static/media/
 
 # Always keep protected VIP assets bundled with the Python serverless function
 !private_assets/

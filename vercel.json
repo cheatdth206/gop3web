@@ -6,7 +6,7 @@
       "memory": 512,
       "maxDuration": 15,
       "includeFiles": "private_assets/**",
-      "excludeFiles": "{static/css,static/js,static/vendor,tests,.pytest_cache,.agent-hq,.graphify,docs,scripts,backups,*screenshots}/**"
+      "excludeFiles": "{static/css,static/js,static/vendor,static/fonts,static/icons,static/videos,static/images,static/media,tests,.audit,.backup,.pytest*,docs,scripts,*screenshots}/**"
     }
   },
   "headers": [
@@ -91,11 +91,24 @@
       ]
     },
     {
-      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json|manifest.webmanifest)",
+      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     },

@@ -41,7 +41,10 @@ def test_offline_page_and_service_worker_never_cache_guards():
     client = app_mod.app.test_client()
     off = client.get("/offline")
     assert off.status_code == 200
-    assert "ngoại tuyến" in off.get_data(as_text=True).lower()
+    off_html = off.get_data(as_text=True)
+    assert "ngoại tuyến" in off_html.lower()
+    assert '<body style="box-sizing:border-box;' in off_html
+    assert '<main style="box-sizing:border-box;' in off_html
 
     sw = (PROJECT_ROOT / "static" / "sw.js").read_text(encoding="utf-8")
     for must_bypass in ("'/admin'", "'/api/auth'", "'/api/auth/zalo'", "set-cookie", "API_TIMEOUT_MS = 3000", "IMAGE_MAX_ENTRIES", "IMAGE_MAX_AGE_MS", "'/offline'"):

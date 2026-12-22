@@ -17,14 +17,17 @@
 .dth-wizard-input,
 .dth-method-card,
 .dth-wizard-summary,
+.dth-wizard-summary-row,
 .dth-topup-result,
 .dth-status-badge,
 .dth-timeline,
 .dth-timeline-step,
 .dth-mobile-sticky-bar,
 .dth-sticky-btn,
+.dth-skeleton-group,
 .dth-skeleton-card,
-.dth-state-box {
+.dth-state-box,
+.dth-state-actions {
   box-sizing: border-box;
 }
 
@@ -88,6 +91,7 @@ html[data-theme="anime-paper"] .dth-ux-hero {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  max-width: 100%;
   min-height: 46px;
   padding: 0 22px;
   border-radius: var(--radius-md);
@@ -109,6 +113,9 @@ html[data-theme="anime-paper"] .dth-ux-hero {
 
 .dth-btn-primary:focus-visible,
 .dth-btn-ghost:focus-visible,
+.dth-btn-outline:focus-visible,
+.dth-group-link-card:focus-visible,
+.dth-wizard-input:focus-visible,
 .dth-amount-chip:focus-visible,
 .dth-method-card:focus-visible,
 .dth-sticky-btn:focus-visible {
@@ -152,6 +159,7 @@ html[data-theme="anime-paper"] .dth-ux-hero {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-md);
@@ -254,17 +262,23 @@ html[data-theme="anime-paper"] .dth-service-group {
 
 .dth-group-title {
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--font-heading);
   font-size: 1.26rem;
   line-height: 1.3;
   font-weight: 800;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 .dth-group-desc {
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.88rem;
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .dth-group-links {
@@ -432,7 +446,9 @@ html[data-theme="anime-paper"] .dth-service-group {
 
 .dth-wizard-summary {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  max-width: 100%;
   padding: 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
@@ -442,8 +458,10 @@ html[data-theme="anime-paper"] .dth-service-group {
 
 .dth-wizard-summary-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
+  min-width: 0;
   font-size: 0.9rem;
 }
 
@@ -454,6 +472,9 @@ html[data-theme="anime-paper"] .dth-service-group {
 .dth-wizard-summary-row strong {
   color: var(--color-text);
   text-align: right;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .dth-wizard-actions {

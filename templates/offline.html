@@ -9,8 +9,8 @@
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css') }}">
 </head>
-<body style="margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);">
-  <main style="max-width:460px;width:100%;padding:24px;border-radius:var(--radius-lg);border:1px solid var(--color-border);background:var(--color-surface);box-shadow:var(--shadow-md);">
+<body style="box-sizing:border-box;margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);">
+  <main style="box-sizing:border-box;max-width:460px;width:100%;padding:24px;border-radius:var(--radius-lg);border:1px solid var(--color-border);background:var(--color-surface);box-shadow:var(--shadow-md);">
     <h1 style="margin:0 0 8px;font-family:var(--font-heading);font-size:1.4rem;">Bạn đang ngoại tuyến</h1>
     <p style="margin:0 0 18px;color:var(--color-text-muted);line-height:1.55;">Kết nối mạng tạm thời bị gián đoạn. Kiểm tra lại Wi-Fi hoặc dữ liệu di động rồi bấm thử lại để tải nội dung mới nhất.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">

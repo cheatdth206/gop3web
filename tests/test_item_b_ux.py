@@ -145,3 +145,26 @@ def test_ux_upgrade_css_enforces_border_box_for_standalone_pages():
         ".dth-sticky-btn",
     ):
         assert required in selectors, f"{required} missing border-box rule in ux_upgrade.css"
+
+
+def test_ux_upgrade_css_wraps_long_order_summary_and_enforces_outline_focus_and_theme_tap_size():
+    ux_css = (PROJECT_ROOT / "static" / "css" / "ux_upgrade.css").read_text(encoding="utf-8")
+    assert ".dth-btn-outline:focus-visible" in ux_css
+
+    gt = re.search(r"\.dth-group-title\s*\{([^}]+)\}", ux_css)
+    assert gt is not None and "overflow-wrap: anywhere;" in gt.group(1)
+
+    ws = re.search(r"\.dth-wizard-summary\s*\{([^}]+)\}", ux_css)
+    assert ws is not None and "grid-template-columns: minmax(0, 1fr);" in ws.group(1)
+
+    wsr = re.search(r"\.dth-wizard-summary-row\s*\{([^}]+)\}", ux_css)
+    assert wsr is not None and "flex-wrap: wrap;" in wsr.group(1)
+
+    style_css = (PROJECT_ROOT / "static" / "css" / "style.css").read_text(encoding="utf-8")
+    toggle_blocks = re.findall(r"(?m)^\.site-header\s+\.header-actions\s+#btnThemeToggle\s*\{([^}]+)\}", style_css)
+    assert any("width: 44px;" in blk and "height: 44px;" in blk for blk in toggle_blocks)
+    assert all("width: 36px;" not in blk and "height: 36px;" not in blk for blk in toggle_blocks)
+
+    tokens_css = (PROJECT_ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+    assert ".dth-sakura-ornament + h1" in tokens_css
+    assert ".track-card.dth-sakura-card > .dth-sakura-ornament" in tokens_css

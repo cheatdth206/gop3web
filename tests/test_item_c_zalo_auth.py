@@ -353,3 +353,21 @@ def test_auth_css_enforces_border_box_preventing_card_overflow():
     zalo_block = re.search(r"\.dth-zalo-btn\s*\{([^}]+)\}", css)
     assert card_block is not None and "box-sizing: border-box;" in card_block.group(1)
     assert zalo_block is not None and "box-sizing: border-box;" in zalo_block.group(1)
+
+
+def test_auth_css_prevents_horizontal_overflow_for_long_emails_and_orders():
+    css = (PROJECT_ROOT / "static" / "css" / "auth.css").read_text(encoding="utf-8")
+    hdr_div = re.search(r"\.dth-auth-header\s*>\s*div\s*\{([^}]+)\}", css)
+    assert hdr_div is not None and "flex-wrap: wrap;" in hdr_div.group(1)
+
+    ident_div = re.search(r"\.dth-profile-ident\s*>\s*div\s*\{([^}]+)\}", css)
+    assert ident_div is not None and "min-width: 0;" in ident_div.group(1)
+
+    order_list = re.search(r"\.dth-order-list\s*\{([^}]+)\}", css)
+    assert order_list is not None and "grid-template-columns: minmax(0, 1fr);" in order_list.group(1)
+
+    title_blk = re.search(r"\.dth-auth-title\s*\{([^}]+)\}", css)
+    assert title_blk is not None and "overflow-wrap: anywhere;" in title_blk.group(1)
+
+    order_item = re.search(r"\.dth-order-item\s*\{([^}]+)\}", css)
+    assert order_item is not None and "overflow-wrap: anywhere;" in order_item.group(1)

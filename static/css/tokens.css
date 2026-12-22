@@ -853,16 +853,34 @@ html[data-theme="anime-paper"] .dth-btn-primary:hover {
 .dth-sakura-ornament {
   display: none;
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 44px;
-  height: 44px;
+  top: 6px;
+  right: 6px;
+  width: 34px;
+  height: 34px;
   color: var(--color-accent);
   pointer-events: none;
 }
 
 html[data-theme="anime-paper"] .dth-sakura-ornament {
   display: block;
+}
+
+/* Keep top-right sakura motif clear of adjacent headings, status badges, and action controls */
+html[data-theme="anime-paper"] .track-card.dth-sakura-card > .dth-sakura-ornament {
+  top: auto;
+  bottom: 8px;
+  right: 8px;
+}
+
+html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + h1,
+html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + h2 {
+  margin-right: 34px;
+}
+
+html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + .dth-group-header,
+html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + .dth-profile-row,
+html[data-theme="anime-paper"] #ssrOrderResultCard > .dth-sakura-ornament + div {
+  padding-right: 34px;
 }
 
 .dth-brush-divider {

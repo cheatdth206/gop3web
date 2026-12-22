@@ -71,16 +71,16 @@
       line-height: 1.65;
     }
     .sl-main {
-      max-width: 1180px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: var(--space-5) var(--space-4) var(--space-9);
+      padding: 16px 16px 88px;
     }
     .sl-main h1 {
-      font-size: clamp(1.5rem, 2.7vw, 2.125rem);
-      line-height: 1.2;
+      font-size: clamp(1.35rem, 2.5vw, 2rem);
+      line-height: 1.22;
       letter-spacing: -0.02em;
       color: var(--color-ink);
-      margin: 0;
+      margin: 0 0 6px;
     }
     .sl-main h2 {
       font-size: 1.25rem;
@@ -101,13 +101,15 @@
     .sl-t2-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-6);
-      margin-top: var(--space-6);
+      gap: 16px;
+      margin-top: 16px;
       align-items: start;
     }
-    @media (min-width: 1024px) {
+    @media (min-width: 1100px) {
       .sl-t2-grid {
-        grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: 24px;
+        margin-top: 24px;
       }
       .sl-t2-side {
         position: sticky;
@@ -138,8 +140,8 @@
       margin-top: var(--space-4);
     }
     .sl-maint-banner {
-      margin-top: var(--space-4);
-      padding: 14px 16px;
+      margin-top: 12px;
+      padding: 10px 14px;
       border-radius: var(--radius-md);
       background: var(--color-danger-soft);
       border: 1px solid var(--color-danger-border);
@@ -147,8 +149,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--space-3);
+      gap: 12px;
       flex-wrap: wrap;
+      font-size: 0.875rem;
     }
     .sl-maint-link {
       text-decoration: none;
@@ -157,8 +160,21 @@
       background: var(--color-surface);
       border: 1px solid var(--color-line);
       border-radius: var(--radius-lg);
-      padding: var(--space-6);
+      padding: 20px;
       box-shadow: var(--shadow-1);
+    }
+    .sl-main .seo-hero > p {
+      margin: 0;
+      color: var(--color-ink-2);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .sl-main .dth-calc-card.is-maintenance {
+      opacity: 0.72;
     }
     .sl-main .seo-badge {
       display: inline-flex;
@@ -406,12 +422,54 @@
       color: var(--color-ink-2);
     }
     @media (max-width: 768px) {
+      .sl-main {
+        padding: 12px 12px 140px;
+      }
       .sl-main .seo-hero {
-        padding: var(--space-5) var(--space-4);
+        padding: 14px 16px;
+      }
+      .sl-main .dth-calc-card {
+        padding: 14px 16px;
+        gap: 10px;
+      }
+      .sl-calc-sub {
+        display: none;
+      }
+      .sl-quick-form-grid {
+        gap: 8px;
+      }
+      .sl-qty-chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 2px;
+      }
+      .sl-quick-footer {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 10px;
+      }
+      .sl-quick-footer > div {
+        min-width: 0;
+      }
+      .sl-est-label {
+        font-size: 0.75rem;
+      }
+      .sl-est-value {
+        font-size: 1.15rem;
+      }
+      .sl-quick-footer .sl-btn-full {
+        width: auto;
+        flex: 0 0 auto;
+        padding: 0 16px;
+        min-height: 44px;
       }
       .seo-page .dth-calc-card input,
       .seo-page .dth-calc-card select {
         font-size: max(16px, 1rem);
+        min-height: 44px;
+        padding: 8px 12px;
       }
     }
   </style>
@@ -426,49 +484,15 @@
 <body class="seo-page has-dth-sticky-bar" data-page="service-landing" data-service-slug="{{ ld_slug }}">
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/status_chip.html' import render_status_chip %}
-  {% from 'partials/public_shell.html' import public_footer %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
 
-  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Dịch Vụ">
-    <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Trang chủ đặt đơn</span>
-      </a>
-      <div class="legal-brand">
-        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-        <span>{{ ld.category_label|default('Dịch vụ DTHub', true) }} • DTHub</span>
-      </div>
-      <div class="legal-topbar-actions">
-        <div id="headerCurrencySwitch" class="dth-currency-pill dth-pc-currency-wrap" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
-          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
-          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
-        </div>
-        <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ miễn phí">
-          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-          <span>Công cụ free</span>
-        </a>
-        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản">
-          <i class="fa-regular fa-user" aria-hidden="true"></i>
-          <span class="lookup-label-pc">Đăng nhập</span>
-        </a>
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {{ public_header(brand_name='DTHub', active_nav='services', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="container seo-page-main sl-main">
-    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
-      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-      <span aria-hidden="true">/</span>
-      <a href="{{ ld.cta_url|default('/', true) }}">{{ ld.category_label|default('Dịch vụ', true) }}</a>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page">{{ ld.h1_title }}</span>
-    </nav>
+    {{ public_subnav([{'label': ld.category_label|default('Dịch vụ', true), 'href': ld.cta_url|default('/#dthServicePicker', true)}, {'label': ld.h1_title}], back_href='/', back_label='Trang chủ') }}
 
-    <!-- Hero -->
+    <!-- Hero (1-line meta, H1, 1-sentence description) -->
     <section class="seo-hero" aria-label="Giới thiệu dịch vụ">
       <div class="sl-hero-badges">
         {{ render_status_chip('maintenance' if ld.is_maintenance else 'active', 'Đang bảo trì' if ld.is_maintenance else 'Hoạt động 24/7') }}
@@ -483,26 +507,16 @@
 
       {% if ld.is_maintenance %}
       <div class="is-maintenance-card sl-maint-banner">
-        <div>
-          <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Đang tạm bảo trì:</strong>
-          <span>{{ ld.maintenance_reason or 'Dịch vụ hiện đang tạm bảo trì nâng cấp chất lượng.' }}</span>
-        </div>
-        <a href="/status" id="heroPrimaryOrderCta" class="dth-maint-alert-btn sl-maint-link">
+        <span><strong>Đang bảo trì:</strong> {{ ld.maintenance_reason or 'Dịch vụ tạm dừng nâng cấp.' }}</span>
+        <a href="/status" id="heroPrimaryOrderCta" class="dth-maint-alert-btn sl-maint-link" style="width:auto;min-height:44px;">
           🔔 Nhắn tôi qua Telegram khi mở lại
         </a>
       </div>
-      {% else %}
-      <div class="sl-hero-actions">
-        <a href="{{ ld.cta_url|default('/', true) }}" id="heroPrimaryOrderCta" class="seo-tool-btn dth-cta-champagne">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-          <span>{{ ld.cta_label|default('Đặt Đơn Ngay 1 Chạm', true) }}</span>
+      {% elif ld.secondary_cta_url %}
+      <div class="sl-hero-actions" style="margin-top:10px;">
+        <a href="{{ ld.secondary_cta_url }}" class="dth-btn-outline" style="min-height:44px;">
+          <span>{{ ld.secondary_cta_label|default('Công cụ miễn phí liên quan', true) }}</span>
         </a>
-        {% if ld.secondary_cta_url %}
-        <a href="{{ ld.secondary_cta_url }}" class="seo-tool-btn is-secondary">
-          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-          <span>{{ ld.secondary_cta_label|default('Mở Công Cụ Miễn Phí', true) }}</span>
-        </a>
-        {% endif %}
       </div>
       {% endif %}
     </section>
@@ -618,7 +632,7 @@
           <form id="slQuickLauncherForm" class="sl-quick-form-grid" novalidate>
             <div>
               <label for="slPackageSelect" class="seo-tool-label">Chọn gói dịch vụ</label>
-              <select id="slPackageSelect" class="seo-tool-input form-input">
+              <select id="slPackageSelect" class="seo-tool-input form-input"{% if ld.is_maintenance %} disabled{% endif %}>
                 {% for row in pricing_rows %}
                 <option
                   value="{{ row.id }}"
@@ -634,19 +648,19 @@
               </select>
             </div>
             <div>
-              <label for="slTargetInput" class="seo-tool-label">Link / UID / Username cần chạy</label>
-              <input type="text" id="slTargetInput" class="seo-tool-input form-input" placeholder="Dán link hoặc UID công khai...">
+              <label for="slTargetInput" class="seo-tool-label">Link / UID / Username</label>
+              <input type="text" id="slTargetInput" class="seo-tool-input form-input" placeholder="Dán link hoặc UID công khai..."{% if ld.is_maintenance %} disabled{% endif %}>
             </div>
             <div>
               <label for="slQtyInput" class="seo-tool-label">Số lượng</label>
-              <input type="number" id="slQtyInput" class="seo-tool-input form-input sl-num" inputmode="numeric" value="{{ (pricing_rows[0].sample_qty if pricing_rows else 1000)|int }}" min="{{ (pricing_rows[0].min_qty if pricing_rows else 1)|int }}" max="{{ (pricing_rows[0].max_qty if pricing_rows else 1000000)|int }}">
+              <input type="number" id="slQtyInput" class="seo-tool-input form-input sl-num" inputmode="numeric" value="{{ (pricing_rows[0].sample_qty if pricing_rows else 1000)|int }}" min="{{ (pricing_rows[0].min_qty if pricing_rows else 1)|int }}" max="{{ (pricing_rows[0].max_qty if pricing_rows else 1000000)|int }}"{% if ld.is_maintenance %} disabled{% endif %}>
               <div id="slQtyChips" class="sl-qty-chips" role="group" aria-label="Số lượng gợi ý"></div>
             </div>
           </form>
 
           <div class="sl-quick-footer">
             <div>
-              <span class="sl-est-label">Tạm tính dự kiến (chưa trừ VIP / Voucher):</span>
+              <span class="sl-est-label">Tạm tính:</span>
               <strong id="slEstimatedTotal" class="sl-num sl-est-value" data-vnd="{{ (pricing_rows[0].sample_total if pricing_rows else ld.min_price|default(0, true))|int }}">
                 {{ pricing_rows[0].sample_total_formatted if pricing_rows else ld.min_price_formatted }}
               </strong>
@@ -657,8 +671,7 @@
             </a>
             {% else %}
             <a id="slQuickOrderBtn" href="{{ ld.cta_url|default('/', true) }}" class="dth-cta-champagne sl-btn-full">
-              <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-              <span>Đặt Đơn Ngay 1 Chạm</span>
+              <span>Đặt ngay</span>
             </a>
             {% endif %}
           </div>
@@ -687,7 +700,7 @@
       <h3 class="sl-sec-sub-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công Cụ Miễn Phí Liên Quan</h3>
       <nav class="blog-filter-bar" aria-label="Liên kết nhanh công cụ miễn phí">
         {% for ft in tools_nav[:6] %}
-        <a href="{{ ft.url|default('/blog', true) }}" class="blog-filter-pill">
+        <a href="{{ ft.url|default('/blog', true) }}" class="blog-service-chip">
           <i class="{{ ft.icon|default('fa-solid fa-bolt', true) }}" aria-hidden="true"></i>
           <span>{{ ft.short_label|default(ft.title, true) }}</span>
         </a>
@@ -699,14 +712,12 @@
 
   <!-- Mobile Sticky Bottom CTA above Mobile Nav Bar (hidden when Quick Order Card is visible) -->
   <div id="slStickyMobileCta" class="sl-sticky-mobile-cta" hidden>
-    <div style="min-width:0;">
-      <div style="font-size:0.75rem;color:var(--color-ink-2);">Giá từ</div>
-      <strong class="sl-num" data-vnd="{{ ld.min_price|default(0, true)|int }}">{{ ld.min_price_formatted|default(ld.price_range_label, true) }}</strong>
-    </div>
     {% if ld.is_maintenance %}
-    <a href="/status" class="dth-maint-alert-btn" style="min-height:44px;">🔔 Báo khi mở lại</a>
+    <a href="/status" class="dth-maint-alert-btn" style="width:100%;min-height:44px;justify-content:center;">🔔 Nhắn tôi qua Telegram khi mở lại</a>
     {% else %}
-    <a href="#slQuickOrderCard" class="dth-cta-champagne" style="min-height:44px;padding:0 16px;">Đặt ngay</a>
+    <a href="#slQuickOrderCard" class="dth-cta-champagne" style="width:100%;min-height:44px;justify-content:center;">
+      <span>Từ <strong class="sl-num" data-vnd="{{ ld.min_price|default(0, true)|int }}">{{ ld.min_price_formatted|default(ld.price_range_label, true) }}</strong> • Đặt ngay</span>
+    </a>
     {% endif %}
   </div>
 

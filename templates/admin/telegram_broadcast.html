@@ -316,7 +316,7 @@
   }
 
   .tgbc-bubble-photo[hidden] {
-    display: none !important;
+    display: none;
   }
 
   .tgbc-bubble-body {
@@ -397,7 +397,7 @@
   }
 
   .tgbc-progress-card[hidden] {
-    display: none !important;
+    display: none;
   }
 
   .tgbc-progress-track {
@@ -463,7 +463,7 @@
     .tgbc-tpl-btn,
     .tgbc-fmt-btn,
     .tgbc-progress-fill {
-      transition-duration: 0.01ms !important;
+      transition-duration: 0.01ms;
     }
   }
 </style>
@@ -473,7 +473,7 @@
 <section class="admin-panel active" id="panel-telegram-broadcast">
   <!-- Quick Config & 1-Click Webhook Sync Card -->
   <div class="admin-card tgbc-connect-card" id="tgBcQuickConnectCard">
-    <div class="card-header flex-between" style="flex-wrap: wrap; gap: 10px;">
+    <div class="card-header flex-between adm-wrap-gap-md">
       <div>
         <h3>
           <i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i>
@@ -582,7 +582,7 @@
 
   <!-- Active Batch Progress Card -->
   <div id="tgBcProgressCard" class="tgbc-progress-card" hidden>
-    <div class="card-header flex-between" style="margin-bottom: 0;">
+    <div class="card-header flex-between adm-mb-0">
       <div>
         <h3 id="tgBcProgressTitle"><i class="fa-solid fa-tower-broadcast text-cyan" aria-hidden="true"></i> Đang phát chiến dịch</h3>
         <p class="card-subtitle" id="tgBcProgressSubtitle">Tự động chia lô an toàn 25 khách / lượt để bảo vệ Bot khỏi giới hạn 429 Telegram.</p>
@@ -711,7 +711,7 @@
         <div class="tgbc-bubble">
           <img id="tgBcPreviewPhoto" class="tgbc-bubble-photo" alt="Xem trước ảnh banner" hidden referrerpolicy="no-referrer">
           <div id="tgBcPreviewBody" class="tgbc-bubble-body">Nhập nội dung bên trái để xem trước tin nhắn Telegram trực tiếp...</div>
-          <div class="tgbc-bubble-meta">12:00 <i class="fa-solid fa-check-double" aria-hidden="true" style="margin-left:4px;"></i></div>
+          <div class="tgbc-bubble-meta">12:00 <i class="fa-solid fa-check-double adm-ml-xs" aria-hidden="true"></i></div>
         </div>
 
         <div class="tgbc-inline-kb">

@@ -22,7 +22,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="DTHub">
@@ -49,20 +49,141 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <style>
+    body.seo-page[data-page="seo-article"] {
+      background: var(--color-bg);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+    }
+    .seo-art-main {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: var(--space-5) var(--space-4) var(--space-9);
+    }
+    .seo-art-meta {
+      margin-top: var(--space-3);
+    }
+    .seo-art-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+      margin-top: var(--space-5);
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .seo-art-grid {
+        grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+      }
+      .seo-art-side {
+        position: sticky;
+        top: 84px;
+      }
+    }
+    .seo-art-content {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+      min-width: 0;
+    }
+    .seo-art-side {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+      min-width: 0;
+    }
+    .seo-art-main .seo-hero,
+    .seo-art-main .seo-article-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-1);
+    }
+    .seo-art-main .seo-prose {
+      max-width: 720px;
+      width: 100%;
+    }
+    .seo-art-main .seo-badge {
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
+      color: var(--color-brand-ink);
+    }
+    .seo-art-main .seo-tool-btn.btn-primary-gradient {
+      background: var(--color-brand);
+      color: var(--color-ink-inv);
+      border: 1px solid var(--color-brand);
+      box-shadow: none;
+    }
+    .seo-art-main .seo-tool-btn.btn-primary-gradient:hover {
+      background: var(--color-brand-hover);
+      border-color: var(--color-brand-hover);
+    }
+    .seo-toc-card[hidden] {
+      display: none;
+    }
+    .seo-toc-title {
+      font-weight: 800;
+      font-size: 0.94rem;
+      margin-bottom: var(--space-2);
+      color: var(--color-ink);
+    }
+    .seo-toc-list {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 6px;
+      font-size: 0.875rem;
+    }
+    .seo-toc-list a {
+      color: var(--color-ink-2);
+      text-decoration: none;
+    }
+    .seo-toc-list a:hover {
+      color: var(--color-brand);
+      text-decoration: underline;
+    }
+    .seo-side-cta {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .seo-side-cta-title {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.35;
+      color: var(--color-ink);
+    }
+    .seo-side-cta-desc {
+      margin: 0;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      color: var(--color-ink-2);
+    }
+    .seo-side-cta-btn {
+      width: 100%;
+    }
+    .seo-related-sec {
+      margin-top: var(--space-7);
+    }
+    .seo-related-heading {
+      margin: 0 0 var(--space-4);
+    }
+    .seo-art-main a:focus-visible,
+    .seo-art-main summary:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
+    }
+  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="seo-page" data-page="seo-article">
   {% include 'partials/theme_decor.html' %}
-  <div class="neo-aurora-bg" aria-hidden="true"></div>
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Bài Viết SEO">
     <div class="legal-topbar-inner">
@@ -90,8 +211,8 @@
     </div>
   </header>
 
-  <main class="container seo-page-main">
-    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <main id="main-content" class="container seo-page-main seo-art-main">
+    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
       <a href="/blog">Cẩm nang &amp; Công cụ</a>
@@ -108,7 +229,7 @@
       </div>
       <h1>{{ page.h1_title }}</h1>
       <p>{{ page_desc }}</p>
-      <div class="legal-hero-meta" style="margin-top: 12px;">
+      <div class="legal-hero-meta seo-art-meta">
         {% if page.updated_at %}
         <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Cập nhật: {{ page.updated_at }}</span>
         {% endif %}
@@ -119,52 +240,68 @@
       </div>
     </header>
 
-    <!-- Auto Table of Contents (hydrated from H2 headings if >= 2 sections) -->
-    <nav id="seoArticleToc" class="seo-article-card" aria-label="Mục lục bài viết" hidden style="margin-bottom: 18px;">
-      <div style="font-weight: 800; font-size: 0.94rem; margin-bottom: 8px;">
-        <i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục nhanh
+    <div class="seo-art-grid">
+      <div class="seo-art-content">
+        <!-- Main SEO Content Body -->
+        <article id="seoArticleBody" class="seo-article-card seo-article-body seo-prose">
+          {{ page.content_html | safe }}
+        </article>
+
+        <!-- FAQ Accordion -->
+        {% if page.faqs %}
+        <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
+          <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+          {% for faq in page.faqs %}
+          <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+            <summary>
+              <span>{{ faq.q }}</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="seo-faq-answer">{{ faq.a }}</div>
+          </details>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        <!-- CTA Banner -->
+        <section class="seo-tool-cta-bar seo-cta-banner" aria-label="Hành động đặt dịch vụ ngay">
+          <div>
+            <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Trải nghiệm hệ thống nạp tự động 24/7 ngay hôm nay</h2>
+            <p>Thanh toán VietQR minh bạch • Tự động xử lý sau 10–30 giây • Hỗ trợ bảo hành rõ ràng qua Zalo &amp; Telegram.</p>
+          </div>
+          <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+            <span>{{ page.cta_label|default('Đặt Đơn Ngay', true) }}</span>
+          </a>
+        </section>
       </div>
-      <ol id="seoArticleTocList" style="margin: 0; padding-left: 20px; display: grid; gap: 6px;"></ol>
-    </nav>
 
-    <!-- Main SEO Content Body -->
-    <article id="seoArticleBody" class="seo-article-card seo-article-body seo-prose">
-      {{ page.content_html | safe }}
-    </article>
+      <aside class="seo-art-side" aria-label="Mục lục và đặt đơn nhanh">
+        <!-- Auto Table of Contents (hydrated from H2 headings if >= 2 sections) -->
+        <nav id="seoArticleToc" class="seo-article-card seo-toc-card" aria-label="Mục lục bài viết" hidden>
+          <div class="seo-toc-title">
+            <i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục nhanh
+          </div>
+          <ol id="seoArticleTocList" class="seo-toc-list"></ol>
+        </nav>
 
-    <!-- CTA Banner -->
-    <section class="seo-tool-cta-bar seo-cta-banner" aria-label="Hành động đặt dịch vụ ngay">
-      <div>
-        <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Trải nghiệm hệ thống nạp tự động 24/7 ngay hôm nay</h2>
-        <p>Thanh toán VietQR minh bạch • Tự động xử lý sau 10–30 giây • Hỗ trợ bảo hành rõ ràng qua Zalo &amp; Telegram.</p>
-      </div>
-      <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
-        <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
-        <span>{{ page.cta_label|default('Đặt Đơn Ngay', true) }}</span>
-      </a>
-    </section>
-
-    <!-- FAQ Accordion -->
-    {% if page.faqs %}
-    <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
-      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
-      {% for faq in page.faqs %}
-      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
-        <summary>
-          <span>{{ faq.q }}</span>
-          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-        </summary>
-        <div class="seo-faq-answer">{{ faq.a }}</div>
-      </details>
-      {% endfor %}
-    </section>
-    {% endif %}
+        <div class="seo-article-card seo-side-cta">
+          <span class="seo-badge"><i class="fa-solid fa-bolt" aria-hidden="true"></i> {{ cat_label }}</span>
+          <h3 class="seo-side-cta-title">{{ page.cta_label|default('Đặt Đơn Ngay', true) }}</h3>
+          <p class="seo-side-cta-desc">Thanh toán VietQR minh bạch • Tự động xử lý sau 10–30 giây • Hỗ trợ bảo hành rõ ràng qua Zalo &amp; Telegram.</p>
+          <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient seo-side-cta-btn">
+            <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+            <span>{{ page.cta_label|default('Đặt Đơn Ngay', true) }}</span>
+          </a>
+        </div>
+      </aside>
+    </div>
 
     <!-- Related Guides & Tools -->
     {% set rel_list = related_pages|default([], true) %}
     {% if rel_list %}
-    <section aria-label="Bài viết và công cụ liên quan" style="margin-top: 28px;">
-      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-compass" aria-hidden="true"></i> Bài Viết &amp; Công Cụ Liên Quan</h2>
+    <section class="seo-related-sec" aria-label="Bài viết và công cụ liên quan">
+      <h2 class="seo-related-heading"><i class="fa-solid fa-compass" aria-hidden="true"></i> Bài Viết &amp; Công Cụ Liên Quan</h2>
       <div class="seo-related-grid">
         {% for item in rel_list if item.slug != page_slug %}
         <a href="/{{ item.slug }}" class="seo-related-card">

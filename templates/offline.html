@@ -5,18 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đang ngoại tuyến • DTHub</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   {% include 'partials/theme_head.html' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css') }}">
 </head>
-<body style="box-sizing:border-box;margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);">
-  <main style="box-sizing:border-box;max-width:460px;width:100%;padding:24px;border-radius:var(--radius-lg);border:1px solid var(--color-border);background:var(--color-surface);box-shadow:var(--shadow-md);">
-    <h1 style="margin:0 0 8px;font-family:var(--font-heading);font-size:1.4rem;">Bạn đang ngoại tuyến</h1>
-    <p style="margin:0 0 18px;color:var(--color-text-muted);line-height:1.55;">Kết nối mạng tạm thời bị gián đoạn. Kiểm tra lại Wi-Fi hoặc dữ liệu di động rồi bấm thử lại để tải nội dung mới nhất.</p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <button type="button" class="dth-btn-primary" onclick="window.location.reload()">Thử kết nối lại</button>
-      <a href="/" class="dth-btn-outline">Về trang chủ</a>
-    </div>
+<body style="box-sizing:border-box;margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:var(--space-5);background:var(--color-bg);color:var(--color-ink);font-family:var(--font-body);">
+  <main style="box-sizing:border-box;max-width:460px;width:100%;" class="ct-card ct-card--elevated">
+    <section class="ct-empty" style="padding:var(--space-6) var(--space-3);">
+      <div class="ct-empty__icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2" y1="2" x2="22" y2="22"></line>
+          <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+          <path d="M5 12.859a10 10 0 0 1 5.17-2.69"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+      </div>
+      <h1 class="ct-h2" style="margin:0;">Bạn đang ngoại tuyến</h1>
+      <p class="ct-empty__desc">Kết nối mạng tạm thời bị gián đoạn. Kiểm tra lại Wi-Fi hoặc dữ liệu di động rồi bấm thử lại để tải nội dung mới nhất.</p>
+      <div class="ct-empty__actions">
+        <button type="button" class="ct-btn ct-btn--primary" onclick="window.location.reload()">Thử kết nối lại</button>
+        <a href="/" class="ct-btn ct-btn--secondary">Về trang chủ</a>
+      </div>
+    </section>
   </main>
 </body>
 </html>

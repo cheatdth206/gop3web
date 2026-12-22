@@ -50,7 +50,7 @@
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ _asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=_asset_ver) }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   <meta name="apple-mobile-web-app-title" content="DTHub">
 
   <!-- Open Graph -->
@@ -68,145 +68,10 @@
   <meta name="twitter:description" content="{{ _page_desc }}">
   <meta name="twitter:image" content="{{ _og_image }}">
 
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Theme & Design Tokens -->
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-  <!-- Anti-FOUC Theme Initialization (Synced with DTHub localStorage key: dth_theme) -->
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_privileges.css', v=_asset_ver) }}">
-  <style>
-    body {
-      font-size: 0.9375rem;
-      line-height: 1.65;
-    }
-    h1, .vip-hero-title {
-      font-size: clamp(1.85rem, 3.6vw, 2.75rem);
-      line-height: 1.15;
-    }
-    h2, .vip-section-title {
-      font-size: clamp(1.5rem, 2.8vw, 2.05rem);
-      line-height: 1.25;
-    }
-    h3 {
-      font-size: 1.125rem;
-      line-height: 1.35;
-    }
-    .vip-header-actions {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-    #headerCurrencySwitch.dth-currency-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      height: 36px;
-      padding: 2px;
-      border-radius: 999px;
-      background: var(--vip-surface-2);
-      border: 1px solid var(--vip-border-strong);
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1, "zero" 0;
-    }
-    #headerCurrencySwitch .dth-currency-opt {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 30px;
-      padding: 0 10px;
-      border: none;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--vip-ink-secondary);
-      font-size: 0.72rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
-    }
-    #headerCurrencySwitch .dth-currency-opt.is-active,
-    #headerCurrencySwitch .dth-currency-opt[aria-pressed="true"] {
-      background: var(--vip-btn-bg);
-      color: var(--vip-btn-ink);
-    }
-    /* Support Assistant Contract Tokens on standalone VIP page */
-    .dth-assistant-launcher {
-      position: fixed;
-      right: 16px;
-      bottom: 20px;
-      z-index: 9520;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0;
-      width: 46px;
-      min-width: 46px;
-      max-width: 46px;
-      height: 46px;
-      min-height: 46px;
-      padding: 0;
-      border-radius: 50%;
-      background: var(--vip-btn-bg);
-      color: var(--vip-btn-ink);
-      border: 1px solid var(--vip-gold-soft-border);
-      font-size: 0.86rem;
-      font-weight: 700;
-      box-shadow: var(--vip-shadow-card);
-      cursor: pointer;
-    }
-    .dth-assistant-launcher > span:not(.dth-asst-launcher-dot) {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-    .dth-assistant-launcher > .dth-asst-launcher-dot {
-      position: absolute;
-      top: 4px;
-      right: 4px;
-    }
-    .dth-assistant-panel {
-      position: fixed;
-      right: 16px;
-      bottom: 84px;
-      z-index: 9550;
-      width: min(380px, calc(100vw - 32px));
-      max-height: min(540px, calc(100dvh - 116px));
-      border-radius: 20px;
-      background: var(--vip-surface-2);
-      color: var(--vip-ink);
-      border: 1px solid var(--vip-border-strong);
-      box-shadow: var(--vip-shadow-card);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      --bg-surface: var(--vip-surface-2);
-      --bg-surface-2: var(--vip-surface-1);
-      --text-primary: var(--vip-ink);
-      --text-secondary: var(--vip-ink-secondary);
-      --text-muted: var(--vip-ink-secondary);
-      --border-subtle: var(--vip-border);
-      --border-strong: var(--vip-border-strong);
-      --primary-bg: var(--vip-btn-bg);
-      --on-primary: var(--vip-btn-ink);
-      --border-tint-gold: var(--vip-gold-soft-border);
-      --bg-tint-gold: var(--vip-gold-soft);
-      --text-tint-gold: var(--vip-gold-ink);
-    }
-    @media (max-width: 600px) {
-      .vip-brand-title {
-        display: none;
-      }
-    }
-  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=_asset_ver) }}" defer></script>
 
@@ -294,7 +159,7 @@
 </head>
 <body class="vip-body">
   {% include 'partials/theme_decor.html' %}
-  <a href="#vipMain" class="vip-skip-link">Chuyển đến nội dung chính</a>
+  <a href="#vipMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <!-- Minimalist Quiet Luxury Header -->
   <header class="vip-header">
@@ -336,6 +201,12 @@
 
   <main id="vipMain" class="vip-main">
     <div class="vip-container">
+      <nav class="ct-breadcrumb vip-breadcrumb" aria-label="Điều hướng phân cấp">
+        <ol class="ct-breadcrumb__list">
+          <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
+          <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Đặc quyền VIP</span></li>
+        </ol>
+      </nav>
       <!-- VIP Program Maintenance Banner (shown only if vip_enabled == false) -->
       <div id="vipDisabledNotice" class="vip-notice-banner" role="status" {% if _vip_enabled %}hidden{% endif %}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -451,7 +322,7 @@
                     aria-valuemax="100"
                     aria-valuenow="0"
                   >
-                    <div id="vipPassProgressFill" class="vip-progress-fill" style="width: 0%;"></div>
+                    <div id="vipPassProgressFill" class="vip-progress-fill"></div>
                   </div>
                 </div>
 
@@ -651,7 +522,6 @@
                 max="2000000"
                 step="10000"
                 value="{{ _default_sim_amount }}"
-                style="--slider-pct: 24.2424%;"
                 aria-label="Giá trị đơn hàng dự kiến từ 20.000đ đến 2.000.000đ"
               >
               <div class="vip-slider-scale" aria-hidden="true">

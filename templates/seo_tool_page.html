@@ -21,7 +21,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -48,17 +48,233 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   {% if tool_key == 'story_card' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">
   {% endif %}
+  <style>
+    body.seo-page[data-page="seo-tool"] {
+      background: var(--color-bg);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+    }
+    .seo-tool-main {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: var(--space-5) var(--space-4) var(--space-9);
+    }
+    .seo-tool-main .seo-hero,
+    .seo-tool-main .seo-live-tool-box,
+    .seo-tool-main .seo-article-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-1);
+    }
+    .seo-tool-main .seo-badge {
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
+      color: var(--color-brand-ink);
+    }
+    .seo-tool-main .seo-tool-btn.btn-primary-gradient {
+      background: var(--color-brand);
+      color: var(--color-ink-inv);
+      border: 1px solid var(--color-brand);
+      box-shadow: none;
+    }
+    .seo-tool-main .seo-tool-btn.btn-primary-gradient:hover {
+      background: var(--color-brand-hover);
+      border-color: var(--color-brand-hover);
+    }
+    .seo-tool-main .blog-filter-pill.is-active {
+      background: var(--color-brand);
+      border-color: var(--color-brand);
+      color: var(--color-ink-inv);
+    }
+    .seo-tool-main input:focus-visible,
+    .seo-tool-main select:focus-visible,
+    .seo-tool-main button:focus-visible,
+    .seo-tool-main a:focus-visible,
+    .seo-tool-main summary:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
+    }
+    .seo-mode-select {
+      max-width: 190px;
+    }
+    .seo-qr-grid {
+      margin-top: var(--space-3);
+    }
+    .seo-qr-image {
+      width: 280px;
+      height: 280px;
+      max-width: 100%;
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      padding: 10px;
+    }
+    .seo-qr-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: var(--space-3);
+    }
+    .seo-qr-notice {
+      font-size: 0.86rem;
+      color: var(--color-ink-2);
+      margin-top: var(--space-2);
+    }
+    .seo-t2-lower {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+      margin-top: var(--space-6);
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .seo-t2-lower {
+        grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+      }
+      .seo-t2-side {
+        position: sticky;
+        top: 84px;
+      }
+    }
+    .seo-t2-content {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+      min-width: 0;
+    }
+    .seo-t2-side {
+      min-width: 0;
+    }
+    .seo-t2-cta-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      padding: var(--space-5);
+      box-shadow: var(--shadow-1);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .seo-t2-cta-card h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      line-height: 1.35;
+    }
+    .seo-t2-cta-card p {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--color-ink-2);
+      line-height: 1.55;
+    }
+    .seo-t2-cta-card .seo-tool-btn {
+      width: 100%;
+    }
+    .seo-related-sec {
+      margin-top: var(--space-7);
+    }
+    .seo-related-heading {
+      margin: 0 0 var(--space-4);
+    }
+    /* Result Renderer Helpers (zero inline styles) */
+    .seo-res-row {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .seo-res-cover {
+      width: 110px;
+      height: 150px;
+      object-fit: cover;
+      border-radius: var(--radius-sm);
+      flex-shrink: 0;
+    }
+    .seo-res-thumb {
+      width: 96px;
+      height: 96px;
+      object-fit: cover;
+      border-radius: var(--radius-sm);
+      flex-shrink: 0;
+    }
+    .seo-res-col {
+      flex: 1 1 220px;
+      min-width: 0;
+    }
+    .seo-res-full {
+      width: 100%;
+    }
+    .seo-res-title {
+      font-weight: 800;
+      font-size: 1rem;
+      margin-bottom: 4px;
+    }
+    .seo-res-author {
+      font-size: 0.88rem;
+      color: var(--color-ink-2);
+      margin-bottom: 12px;
+    }
+    .seo-res-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .seo-res-meta {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+      font-size: 0.9rem;
+    }
+    .seo-res-badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .seo-res-code {
+      font-size: 1.02rem;
+    }
+    .seo-res-line {
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+    }
+    .seo-res-break {
+      font-size: 0.86rem;
+      word-break: break-all;
+      margin-bottom: 10px;
+    }
+    .seo-res-note {
+      margin-top: 6px;
+      font-size: 0.86rem;
+      color: var(--color-ink-2);
+    }
+    .seo-res-warns {
+      margin: 8px 0 0 18px;
+      font-size: 0.86rem;
+    }
+    .seo-res-cta {
+      margin-top: 12px;
+    }
+    @media (max-width: 768px) {
+      .seo-tool-main .seo-tool-input {
+        font-size: max(16px, 1rem);
+      }
+      .seo-mode-select {
+        max-width: none;
+        width: 100%;
+      }
+    }
+  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   {% if tool_key == 'story_card' %}
   <script src="{{ url_for('static', filename='js/share_card_themes.js', v=asset_ver) }}" defer></script>
@@ -69,7 +285,7 @@
 </head>
 <body class="seo-page" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   {% include 'partials/theme_decor.html' %}
-  <div class="neo-aurora-bg" aria-hidden="true"></div>
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Công Cụ SEO">
     <div class="legal-topbar-inner">
@@ -97,8 +313,8 @@
     </div>
   </header>
 
-  <main class="container seo-page-main">
-    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <main id="main-content" class="container seo-page-main seo-tool-main">
+    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
       <a href="/blog">Công cụ &amp; Cẩm nang</a>
@@ -156,7 +372,7 @@
         </label>
         <div class="seo-tool-input-row">
           <input type="text" id="seoHotlikeUid" class="seo-tool-input form-input" inputmode="numeric" placeholder="VD: 123456789012345" autocomplete="off" required>
-          <select id="seoHotlikeMode" class="seo-tool-input form-input" aria-label="Loại kiểm tra Liên Quân" style="max-width: 190px;">
+          <select id="seoHotlikeMode" class="seo-tool-input form-input seo-mode-select" aria-label="Loại kiểm tra Liên Quân">
             <option value="hot">Độ Hot (Trang cá nhân)</option>
             <option value="moment">Khoảnh Khắc (Like bài)</option>
           </select>
@@ -210,7 +426,7 @@
             <span>Tạo Mã QR</span>
           </button>
         </div>
-        <div class="seo-tool-grid" style="margin-top: 12px;">
+        <div class="seo-tool-grid seo-qr-grid">
           <label class="seo-color-field">
             <span>Màu mã QR (Chính):</span>
             <input type="color" id="seoQrFg" value="#0f172a" aria-label="Chọn màu chính của mã QR">
@@ -228,8 +444,8 @@
         </div>
       </form>
       <div id="seoQrResult" class="seo-tool-result seo-qr-stage" role="status" aria-live="polite">
-        <img id="seoQrImage" alt="Mã QR cá nhân đổi màu miễn phí" width="280" height="280" style="width:280px;height:280px;max-width:100%;border-radius:16px;background:var(--pal-fff, transparent);padding:10px;">
-        <div class="seo-qr-actions" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px;">
+        <img id="seoQrImage" class="seo-qr-image" alt="Mã QR cá nhân đổi màu miễn phí" width="280" height="280">
+        <div class="seo-qr-actions">
           <button type="button" id="btnSeoQrDownload" class="seo-tool-btn btn-primary-gradient">
             <i class="fa-solid fa-download" aria-hidden="true"></i>
             <span>Tải Ảnh QR (PNG)</span>
@@ -239,7 +455,7 @@
             <span>Sao chép Link Ảnh</span>
           </button>
         </div>
-        <div id="seoQrNotice" style="font-size:0.86rem;margin-top:8px;"></div>
+        <div id="seoQrNotice" class="seo-qr-notice"></div>
       </div>
 
       {% else %}
@@ -348,44 +564,50 @@
       {% endif %}
     </section>
 
-    <!-- Prominent Service CTA Banner -->
-    <section class="seo-tool-cta-bar seo-cta-banner" aria-label="Đặt dịch vụ tự động">
-      <div>
-        <h2><i class="fa-solid fa-rocket" aria-hidden="true"></i> Cần tăng tương tác nhanh &amp; tự động 24/7?</h2>
-        <p>Thanh toán VietQR kích hoạt tức thì trong 10–30 giây • Tuyệt đối không yêu cầu mật khẩu hay mã OTP.</p>
+    <div class="seo-t2-lower">
+      <div class="seo-t2-content">
+        <!-- SEO Detailed Guide Article -->
+        <article class="seo-article-card seo-article-body seo-prose">
+          {{ page.content_html | safe }}
+        </article>
+
+        <!-- FAQ Accordion -->
+        {% if page.faqs %}
+        <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
+          <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+          {% for faq in page.faqs %}
+          <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+            <summary>
+              <span>{{ faq.q }}</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="seo-faq-answer">{{ faq.a }}</div>
+          </details>
+          {% endfor %}
+        </section>
+        {% endif %}
       </div>
-      <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
-        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-        <span>{{ page.cta_label|default('Đặt Đơn Tự Động Ngay', true) }}</span>
-      </a>
-    </section>
 
-    <!-- SEO Detailed Guide Article -->
-    <article class="seo-article-card seo-article-body seo-prose">
-      {{ page.content_html | safe }}
-    </article>
-
-    <!-- FAQ Accordion -->
-    {% if page.faqs %}
-    <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
-      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
-      {% for faq in page.faqs %}
-      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
-        <summary>
-          <span>{{ faq.q }}</span>
-          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-        </summary>
-        <div class="seo-faq-answer">{{ faq.a }}</div>
-      </details>
-      {% endfor %}
-    </section>
-    {% endif %}
+      <!-- Sticky Service CTA Card -->
+      <aside class="seo-t2-side" aria-label="Đặt dịch vụ tự động">
+        <section class="seo-tool-cta-bar seo-cta-banner seo-t2-cta-card" aria-label="Đặt dịch vụ tự động">
+          <div>
+            <h2><i class="fa-solid fa-rocket" aria-hidden="true"></i> Cần tăng tương tác nhanh &amp; tự động 24/7?</h2>
+            <p>Thanh toán VietQR kích hoạt tức thì trong 10–30 giây • Tuyệt đối không yêu cầu mật khẩu hay mã OTP.</p>
+          </div>
+          <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            <span>{{ page.cta_label|default('Đặt Đơn Tự Động Ngay', true) }}</span>
+          </a>
+        </section>
+      </aside>
+    </div>
 
     <!-- Cross-link Related Tools & Guides -->
     {% set rel_list = related_pages|default(tool_nav_list, true) %}
     {% if rel_list %}
-    <section aria-label="Công cụ và bài viết liên quan" style="margin-top: 28px;">
-      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-compass" aria-hidden="true"></i> Công Cụ &amp; Cẩm Nang Liên Quan</h2>
+    <section class="seo-related-sec" aria-label="Công cụ và bài viết liên quan">
+      <h2 class="seo-related-heading"><i class="fa-solid fa-compass" aria-hidden="true"></i> Công Cụ &amp; Cẩm Nang Liên Quan</h2>
       <div class="seo-related-grid">
         {% for item in rel_list if item.slug != page_slug %}
         <a href="/{{ item.slug }}" class="seo-related-card">
@@ -493,12 +715,12 @@
             var mp3Url = safeUrl(data.music_url);
             var wmUrl = safeUrl(data.wm_video_url);
             resBox.innerHTML =
-              '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">' +
-              (cover ? '<img src="' + esc(cover) + '" alt="Ảnh bìa video TikTok" loading="lazy" style="width:110px;height:150px;object-fit:cover;border-radius:12px;flex-shrink:0;">' : '') +
-              '<div style="flex:1;min-width:220px;">' +
-              '<div style="font-weight:800;font-size:1rem;margin-bottom:4px;">' + esc(data.title || "Video TikTok HD") + '</div>' +
-              '<div style="font-size:0.88rem;color:var(--text-muted);margin-bottom:12px;"><i class="fa-solid fa-user"></i> @' + esc(data.author || "tiktoker") + '</div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              '<div class="seo-res-row">' +
+              (cover ? '<img src="' + esc(cover) + '" alt="Ảnh bìa video TikTok" loading="lazy" class="seo-res-cover">' : '') +
+              '<div class="seo-res-col">' +
+              '<div class="seo-res-title">' + esc(data.title || "Video TikTok HD") + '</div>' +
+              '<div class="seo-res-author"><i class="fa-solid fa-user"></i> @' + esc(data.author || "tiktoker") + '</div>' +
+              '<div class="seo-res-actions">' +
               (hdUrl ? '<a href="' + esc(hdUrl) + '" target="_blank" rel="noopener noreferrer" class="seo-tool-btn btn-primary-gradient"><i class="fa-solid fa-film"></i> Tải Video HD Không Logo</a>' : '') +
               (mp3Url ? '<a href="' + esc(mp3Url) + '" target="_blank" rel="noopener noreferrer" class="action-btn"><i class="fa-solid fa-music"></i> Tải Nhạc MP3</a>' : '') +
               (wmUrl ? '<a href="' + esc(wmUrl) + '" target="_blank" rel="noopener noreferrer" class="action-btn"><i class="fa-solid fa-video"></i> Link Dự Phòng</a>' : '') +
@@ -542,16 +764,16 @@
             var warns = Array.isArray(data.warnings) ? data.warnings : [];
             var hotText = data.current_hot !== null && data.current_hot !== undefined ? Number(data.current_hot).toLocaleString("vi-VN") : "Đang cập nhật";
             resHl.innerHTML =
-              '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div style="width:100%;">' +
-              '<div style="font-weight:800;font-size:1.02rem;">Nhân vật: ' + esc(data.player_name || "UID hợp lệ (" + uid + ")") + '</div>' +
-              '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:0.9rem;">' +
+              '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div class="seo-res-full">' +
+              '<div class="seo-res-title">Nhân vật: ' + esc(data.player_name || "UID hợp lệ (" + uid + ")") + '</div>' +
+              '<div class="seo-res-meta">' +
               '<span><strong>UID:</strong> <code>' + esc(data.uid || uid) + '</code></span>' +
               '<span><strong>Độ Hot hiện tại:</strong> ' + esc(hotText) + '</span>' +
               '<span><strong>Trạng thái:</strong> ' + (data.is_online ? 'Đang Online trong game' : 'Sẵn sàng nhận Hot') + '</span>' +
               '</div>' +
-              (data.note ? '<div style="margin-top:6px;font-size:0.86rem;">' + esc(data.note) + '</div>' : '') +
-              (warns.length ? '<ul style="margin:8px 0 0 18px;font-size:0.86rem;">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
-              '<div style="margin-top:12px;"><a href="/?tab=hotlike" class="seo-tool-btn btn-primary-gradient"><i class="fa-solid fa-fire"></i> Đặt Tăng Độ Hot Cho UID Này</a></div>' +
+              (data.note ? '<div class="seo-res-note">' + esc(data.note) + '</div>' : '') +
+              (warns.length ? '<ul class="seo-res-warns">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
+              '<div class="seo-res-cta"><a href="/?tab=hotlike" class="seo-tool-btn btn-primary-gradient"><i class="fa-solid fa-fire"></i> Đặt Tăng Độ Hot Cho UID Này</a></div>' +
               '</div></div>';
           } catch (_) {
             resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Không thể kết nối máy chủ kiểm tra UID lúc này.</div></div>';
@@ -590,14 +812,14 @@
             var kind = String(data.link_kind || data.type || "link");
             var canon = String(data.canonical_url || data.clean_url || raw);
             resEx.innerHTML =
-              '<div class="legal-callout is-safe"><i class="fa-solid fa-fingerprint"></i><div style="width:100%;">' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">' +
+              '<div class="legal-callout is-safe"><i class="fa-solid fa-fingerprint"></i><div class="seo-res-full">' +
+              '<div class="seo-res-badges">' +
               '<span class="seo-badge">' + esc(plat) + '</span>' +
               '<span class="seo-badge">' + esc(kind) + '</span>' +
               '</div>' +
-              '<div style="font-size:0.95rem;margin-bottom:6px;"><strong>Object ID / UID:</strong> <code id="extractedIdCode" style="font-size:1.05rem;">' + esc(objId || "(Xem link chuẩn bên dưới)") + '</code></div>' +
-              '<div style="font-size:0.86rem;word-break:break-all;margin-bottom:10px;"><strong>Link chuẩn hóa:</strong> ' + esc(canon) + '</div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              '<div class="seo-res-line"><strong>Object ID / UID:</strong> <code id="extractedIdCode" class="seo-res-code">' + esc(objId || "(Xem link chuẩn bên dưới)") + '</code></div>' +
+              '<div class="seo-res-break"><strong>Link chuẩn hóa:</strong> ' + esc(canon) + '</div>' +
+              '<div class="seo-res-actions">' +
               (objId ? '<button type="button" id="btnCopyExtractedId" class="seo-tool-btn btn-primary-gradient"><i class="fa-regular fa-copy"></i> Sao Chép ID</button>' : '') +
               '<button type="button" id="btnCopyCanonLink" class="action-btn"><i class="fa-solid fa-link"></i> Sao Chép Link Chuẩn</button>' +
               '<a href="/?tab=mxh" class="action-btn"><i class="fa-solid fa-rocket"></i> Sang Đặt Đơn MXH</a>' +
@@ -644,19 +866,19 @@
             var thumb = safeUrl(prev.thumbnail);
             var warns = Array.isArray(data.warnings) ? data.warnings : [];
             resDoc.innerHTML =
-              '<div class="legal-callout ' + tone + '"><i class="fa-solid fa-stethoscope"></i><div style="width:100%;">' +
-              '<div style="font-weight:800;font-size:1rem;margin-bottom:6px;">' + esc(labelMap[pubStatus] || pubStatus) + '</div>' +
-              '<div style="font-size:0.9rem;margin-bottom:8px;">' + esc(data.message || data.msg || "") + '</div>' +
-              '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;">' +
-              (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:10px;">' : '') +
-              '<div style="flex:1;min-width:200px;font-size:0.88rem;">' +
+              '<div class="legal-callout ' + tone + '"><i class="fa-solid fa-stethoscope"></i><div class="seo-res-full">' +
+              '<div class="seo-res-title">' + esc(labelMap[pubStatus] || pubStatus) + '</div>' +
+              '<div class="seo-res-line">' + esc(data.message || data.msg || "") + '</div>' +
+              '<div class="seo-res-row">' +
+              (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" loading="lazy" class="seo-res-thumb">' : '') +
+              '<div class="seo-res-col">' +
               '<div><strong>Nền tảng:</strong> ' + esc(String(data.detected_platform || data.platform || "unknown").toUpperCase()) + ' • <strong>Loại:</strong> ' + esc(data.link_kind || data.type || "unknown") + '</div>' +
               (data.object_id ? '<div><strong>Object ID:</strong> <code>' + esc(data.object_id) + '</code></div>' : '') +
               (prev.author ? '<div><strong>Tác giả:</strong> ' + esc(prev.author) + '</div>' : '') +
               (prev.title ? '<div><strong>Tiêu đề:</strong> ' + esc(prev.title) + '</div>' : '') +
-              (prev.description ? '<div style="color:var(--text-muted);margin-top:4px;">' + esc(String(prev.description).slice(0, 180)) + '</div>' : '') +
+              (prev.description ? '<div class="seo-res-note">' + esc(String(prev.description).slice(0, 180)) + '</div>' : '') +
               '</div></div>' +
-              (warns.length ? '<ul style="margin:8px 0 0 18px;font-size:0.86rem;">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
+              (warns.length ? '<ul class="seo-res-warns">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
               '</div></div>';
           } catch (_) {
             resDoc.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ Link Doctor. Vui lòng thử lại sau.</div></div>';

@@ -1,17 +1,29 @@
-{# Structured Empty / Not-Found / Error / Expired State Box (Item B9) #}
-{% macro ui_state_box(kind, title, hint, cta_label, cta_href='', secondary_label='', secondary_href='', heading_tag='h3') -%}
+{# Structured Empty / Not-Found / Error / Expired State Box (Clean Trust .ct-empty) #}
+{% macro ui_state_box(kind, title, hint, cta_label, cta_href='', secondary_label='', secondary_href='', heading_tag='h3', cta_action='retry') -%}
 {% set _htag = heading_tag if heading_tag in ('h2', 'h3', 'h4') else 'h3' %}
-<div class="dth-state-box dth-state-box--{{ kind|default('empty', true) }}" role="status" aria-live="polite">
-  <{{ _htag }} class="dth-state-title">{{ title }}</{{ _htag }}>
-  <p class="dth-state-hint">{{ hint }}</p>
-  <div class="dth-state-actions">
-    {% if cta_href %}
-    <a class="dth-btn-primary" href="{{ cta_href }}"{% if cta_href.startswith('/dang-nhap') %} data-zalo-only{% endif %}>{{ cta_label }}</a>
+{% set _kind = kind|default('empty', true) %}
+<div class="ct-empty dth-state-box dth-state-box--{{ _kind }}" role="status" aria-live="polite">
+  <div class="ct-empty__icon dth-state-icon dth-state-icon--{{ _kind }}" aria-hidden="true">
+    {% if _kind == 'expired' %}
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+    {% elif _kind == 'not_found' %}
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+    {% elif _kind == 'error' %}
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
     {% else %}
-    <button type="button" class="dth-btn-primary" onclick="window.location.reload()">{{ cta_label }}</button>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    {% endif %}
+  </div>
+  <{{ _htag }} class="dth-state-title">{{ title }}</{{ _htag }}>
+  <p class="ct-empty__desc dth-state-hint">{{ hint }}</p>
+  <div class="ct-empty__actions dth-state-actions">
+    {% if cta_href %}
+    <a class="ct-btn ct-btn--primary dth-btn-primary" href="{{ cta_href }}"{% if cta_href.startswith('/dang-nhap') %} data-zalo-only{% endif %}>{{ cta_label }}</a>
+    {% else %}
+    <button type="button" class="ct-btn ct-btn--primary dth-btn-primary" data-state-action="{{ cta_action|default('retry', true) }}">{{ cta_label }}</button>
     {% endif %}
     {% if secondary_label and secondary_href %}
-    <a class="dth-btn-ghost" href="{{ secondary_href }}"{% if secondary_href.startswith('/dang-nhap') %} data-zalo-only{% endif %}>{{ secondary_label }}</a>
+    <a class="ct-btn ct-btn--secondary dth-btn-ghost" href="{{ secondary_href }}"{% if secondary_href.startswith('/dang-nhap') %} data-zalo-only{% endif %}>{{ secondary_label }}</a>
     {% endif %}
   </div>
 </div>

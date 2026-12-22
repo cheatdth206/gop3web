@@ -1,98 +1,101 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Nunito+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;500;600&display=swap');
+/* ==========================================================================
+   DTHub Admin Dashboard — Clean Trust Operational Cards Layer
+   Migrated from legacy Maple Ridge (#ECE7E1) warm clay to Clean Trust tokens
+   ZERO hardcoded hex (outside line 3 legacy reference comment), ZERO --pal-*, ZERO rgba().
+   ========================================================================== */
 
-/* Maple Ridge House — Warm Clay Neumorphic Design System (base token --pal-ece7e1 / #ECE7E1, scoped to #panel-dashboard) */
 #panel-dashboard.maple-dashboard {
-  --maple-bg: var(--pal-ece7e1, transparent);
-  --maple-shadow-dark: var(--pal-d6cfc6, transparent);
-  --maple-shadow-light: var(--pal-fbf8f4, transparent);
-  --maple-dim-dark: var(--pal-dcd5cc, transparent);
-  --maple-dim-light: var(--pal-f4efe9, transparent);
-  --maple-ink-strong: var(--pal-4a4239, transparent);
-  --maple-ink-base: var(--pal-5a5048, transparent);
-  --maple-ink-mid: var(--pal-6b6258, transparent);
-  --maple-ink-muted: var(--pal-756a60, transparent);
-  --maple-ink-inactive: var(--pal-8a7f73, transparent);
-  --maple-amber: var(--pal-e8a552, transparent);
-  --maple-sage: var(--pal-7fb069, transparent);
-  --maple-slate: var(--pal-5b7db1, transparent);
-
-  background-color: var(--maple-bg);
-  color: var(--maple-ink-base);
-  font-family: 'Nunito Sans', -apple-system, 'Segoe UI', sans-serif;
-  border-radius: 24px;
-  padding: 28px 24px;
-}
-
-@media (min-width: 1024px) {
-  #panel-dashboard.maple-dashboard {
-    padding: 36px 40px;
-  }
+  background-color: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  border-radius: 0;
+  padding: 0;
 }
 
 .maple-font-display {
-  font-family: 'Poppins', 'Nunito Sans', sans-serif;
+  font-family: var(--font-heading);
 }
 
 .maple-font-body {
-  font-family: 'Nunito Sans', -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .maple-font-mono {
-  font-family: 'Roboto Mono', monospace;
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
 }
 
-/* Signature Neumorphic Elevation Primitives */
+/* Clean Trust Card & Surface Primitives (replaces warm clay neumorphism) */
 .maple-raised {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: 8px 8px 16px var(--pal-d6cfc6, transparent), -8px -8px 16px var(--pal-fbf8f4, transparent);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-1);
 }
 
 .maple-raised-sm {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: 5px 5px 11px var(--pal-d6cfc6, transparent), -5px -5px 11px var(--pal-fbf8f4, transparent);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-1);
 }
 
 .maple-recessed {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: inset 6px 6px 12px var(--pal-d6cfc6, transparent), inset -6px -6px 12px var(--pal-fbf8f4, transparent);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+  box-shadow: none;
 }
 
 .maple-recessed-sm {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: inset 4px 4px 8px var(--pal-d6cfc6, transparent), inset -4px -4px 8px var(--pal-fbf8f4, transparent);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+  box-shadow: none;
 }
 
 .maple-dim {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: 4px 4px 9px var(--pal-dcd5cc, transparent), -4px -4px 9px var(--pal-f4efe9, transparent);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+  box-shadow: none;
+  opacity: 0.92;
 }
 
 .maple-glow-amber {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: inset 4px 4px 9px var(--pal-cf9145, transparent), inset -3px -3px 8px var(--pal-ffc97e, transparent);
+  background-color: var(--color-brand-soft);
+  border: 1px solid var(--color-brand-border);
+  box-shadow: none;
 }
 
 .maple-glow-sage {
-  background-color: var(--pal-ece7e1, transparent);
-  box-shadow: inset 4px 4px 9px var(--pal-5f8a4d, transparent), inset -3px -3px 8px var(--pal-9fd187, transparent);
+  background-color: var(--color-success-soft);
+  border: 1px solid var(--color-success-border);
+  box-shadow: none;
 }
 
 .maple-press {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, color 180ms ease;
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 
 .maple-press:hover {
   transform: translateY(-1px);
+  border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-2);
 }
 
 .maple-press:active {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 
 .maple-press:focus-visible {
-  outline: 2px solid var(--pal-e8a552, transparent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+/* SVG arc dial track adapts to Light, Dark & Anime-Paper */
+#mapleDashboardReactRoot svg circle:first-child {
+  stroke: var(--color-line);
+}
+
+#mapleDashboardReactRoot svg .maple-dial-arc {
+  stroke: var(--color-brand);
 }
 
 /* Keep legacy DOM IDs alive for dashboard.js MutationObserver without visual clutter */
@@ -107,89 +110,122 @@
   opacity: 0;
 }
 
-/* Restyle lower operational cards cleanly into Warm Clay Neumorphism */
+/* Lower Operational Cards on /admin Dashboard — Clean Trust Unified */
 #panel-dashboard.maple-dashboard .admin-card {
-  background: var(--pal-ece7e1, transparent);
-  border: 1px solid rgba(214, 207, 198, 0.55);
-  border-radius: 20px;
-  box-shadow: 8px 8px 16px var(--pal-d6cfc6, transparent), -8px -8px 16px var(--pal-fbf8f4, transparent);
-  color: var(--pal-5a5048, transparent);
-  padding: 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+  color: var(--color-ink);
+  padding: 20px 22px;
 }
 
 #panel-dashboard.maple-dashboard .admin-card h3,
 #panel-dashboard.maple-dashboard .admin-card h4 {
-  font-family: 'Poppins', 'Nunito Sans', sans-serif;
-  color: var(--pal-4a4239, transparent);
+  font-family: var(--font-heading);
+  color: var(--color-ink);
 }
 
 #panel-dashboard.maple-dashboard .admin-card .card-subtitle,
 #panel-dashboard.maple-dashboard .admin-card .text-muted {
-  color: var(--pal-756a60, transparent);
+  color: var(--color-ink-2);
 }
 
 #panel-dashboard.maple-dashboard .traffic-mini-metric,
 #panel-dashboard.maple-dashboard .traffic-subpanel,
-#panel-dashboard.maple-dashboard .breakdown-box,
 #panel-dashboard.maple-dashboard .traffic-chart-wrap {
-  background: var(--pal-ece7e1, transparent);
-  border: none;
-  border-radius: 16px;
-  box-shadow: inset 4px 4px 8px var(--pal-d6cfc6, transparent), inset -4px -4px 8px var(--pal-fbf8f4, transparent);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: none;
 }
 
 #panel-dashboard.maple-dashboard .breakdown-box {
-  box-shadow: 5px 5px 11px var(--pal-d6cfc6, transparent), -5px -5px 11px var(--pal-fbf8f4, transparent);
-  transition: transform 200ms ease, box-shadow 200ms ease;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 #panel-dashboard.maple-dashboard .breakdown-box:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
+  border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-2);
 }
 
 #panel-dashboard.maple-dashboard .status-pill,
 #panel-dashboard.maple-dashboard .btn-admin-action,
 #panel-dashboard.maple-dashboard .btn-admin-secondary,
 #panel-dashboard.maple-dashboard .btn-live-sync {
-  background: var(--pal-ece7e1, transparent);
-  border: none;
-  border-radius: 16px;
-  color: var(--pal-6b6258, transparent);
-  box-shadow: 4px 4px 9px var(--pal-dcd5cc, transparent), -4px -4px 9px var(--pal-f4efe9, transparent);
-  transition: transform 180ms ease, box-shadow 180ms ease, color 180ms ease;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-2);
+  box-shadow: none;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+#panel-dashboard.maple-dashboard .status-pill {
+  border-radius: var(--radius-pill);
+  border-color: var(--color-line);
 }
 
 #panel-dashboard.maple-dashboard .status-pill.active,
 #panel-dashboard.maple-dashboard .btn-live-sync.is-active {
-  box-shadow: inset 4px 4px 8px var(--pal-d6cfc6, transparent), inset -4px -4px 8px var(--pal-fbf8f4, transparent);
-  color: var(--pal-b46d18, transparent);
-  font-weight: 700;
+  background: var(--color-brand-soft);
+  border-color: var(--color-brand-border);
+  box-shadow: none;
+  color: var(--color-brand-ink);
+  font-weight: 600;
 }
 
 #panel-dashboard.maple-dashboard .admin-input,
 #panel-dashboard.maple-dashboard .admin-select,
 #panel-dashboard.maple-dashboard .unmatched-search-input {
-  background: var(--pal-ece7e1, transparent);
-  border: 1px solid rgba(117, 106, 96, 0.18);
-  border-radius: 14px;
-  color: var(--pal-4a4239, transparent);
-  box-shadow: inset 4px 4px 8px var(--pal-d6cfc6, transparent), inset -4px -4px 8px var(--pal-fbf8f4, transparent);
+  background: var(--admin-input-bg);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  box-shadow: none;
 }
 
 #panel-dashboard.maple-dashboard .admin-table thead th {
-  color: var(--pal-756a60, transparent);
-  border-bottom-color: var(--pal-d6cfc6, transparent);
+  color: var(--color-ink-3);
+  border-bottom-color: var(--color-line);
 }
 
 #panel-dashboard.maple-dashboard .admin-table tbody td {
-  color: var(--pal-4a4239, transparent);
-  border-bottom-color: rgba(214, 207, 198, 0.55);
+  color: var(--color-ink);
+  border-bottom-color: var(--color-line);
+}
+
+@media (max-width: 767px) {
+  #panel-dashboard.maple-dashboard .admin-card {
+    padding: 16px;
+  }
+  #mapleDashboardReactRoot .auto-rows-\[176px\] {
+    grid-auto-rows: minmax(140px, auto);
+    gap: 12px;
+  }
+  #mapleDashboardReactRoot article.p-5 {
+    padding: 14px;
+  }
+  #mapleDashboardReactRoot .maple-font-mono.text-xl,
+  #mapleDashboardReactRoot .maple-font-mono.text-lg {
+    font-size: clamp(0.9375rem, 4vw, 1.25rem);
+    letter-spacing: -0.02em;
+  }
+  #mapleDashboardReactRoot .maple-font-mono.text-2xl {
+    font-size: clamp(1.125rem, 4.8vw, 1.45rem);
+    letter-spacing: -0.02em;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .maple-press,
   #panel-dashboard.maple-dashboard .breakdown-box,
   .maple-dial-arc {
-    transition: none !important;
+    transition: none;
   }
 }

@@ -108,7 +108,7 @@
 
   <!-- Sub-navigation Tabs -->
   <div class="admin-card section-gap-top">
-    <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
+    <div class="flex-between adm-wrap-gap-md">
       <div class="status-pills-row" id="svTabPills" role="tablist" aria-label="Phân khu Kho Số">
         <button type="button" class="status-pill active" data-sv-tab="products">📦 Kho &amp; Sản Phẩm</button>
         <button type="button" class="status-pill" data-sv-tab="categories">📂 Danh Mục (VI/EN/ZH)</button>
@@ -235,7 +235,7 @@
           <h3><i class="fa-solid fa-hourglass-half text-warning"></i> Hàng Đợi Đặt Trước (FIFO Pre-Orders)</h3>
           <p class="card-subtitle">Đơn đặt trước cũ nhất được tự động trả hàng trước khi nạp thêm kho.</p>
         </div>
-        <select id="svPreorderFilter" class="admin-select" style="max-width:200px;">
+        <select id="svPreorderFilter" class="admin-select adm-max-w-200">
           <option value="">Tất cả trạng thái</option>
           <option value="preorder_pending" selected>Đang chờ (FIFO)</option>
           <option value="fulfilled">Đã giao</option>
@@ -272,7 +272,7 @@
           <h3><i class="fa-solid fa-coins text-gold"></i> Phiếu Nạp Binance Pay (USDT)</h3>
           <p class="card-subtitle">Duyệt 1 chạm tự động quy đổi USDT × tỷ giá VNĐ, cộng ví và báo khách qua <code>@huonglyai_bot</code>.</p>
         </div>
-        <select id="svUsdtFilter" class="admin-select" style="max-width:200px;">
+        <select id="svUsdtFilter" class="admin-select adm-max-w-200">
           <option value="pending" selected>Chờ duyệt</option>
           <option value="">Tất cả</option>
           <option value="completed">Đã duyệt</option>
@@ -310,7 +310,7 @@
           <p class="card-subtitle">Cộng/trừ số dư có lý do, cấp hạng Đại lý (% chiết khấu API) hoặc khóa/mở khóa tài khoản.</p>
         </div>
         <div class="sv-actions-inline">
-          <input type="text" id="svUserSearch" class="admin-input" placeholder="Tìm Chat ID, username, Zalo..." style="max-width:240px;">
+          <input type="text" id="svUserSearch" class="admin-input adm-max-w-240" placeholder="Tìm Chat ID, username, Zalo...">
           <button type="button" class="btn-admin-action" id="btnSvSearchUsers"><i class="fa-solid fa-magnifying-glass"></i> Tìm</button>
         </div>
       </div>
@@ -393,9 +393,9 @@
               <label for="svCatSort">Thứ tự sắp xếp</label>
               <input type="number" id="svCatSort" class="admin-input" value="10" min="0">
             </div>
-            <div class="form-col" style="display:flex;align-items:center;gap:8px;padding-top:24px;">
+            <div class="form-col adm-flex-row adm-pt-form">
               <input type="checkbox" id="svCatActive" checked>
-              <label for="svCatActive" style="margin:0;">Đang mở bán</label>
+              <label for="svCatActive" class="adm-m-0">Đang mở bán</label>
             </div>
           </div>
         </div>
@@ -447,11 +447,11 @@
           </div>
           <div class="form-group">
             <label for="svProdWarranty">Mô tả bảo hành</label>
-            <textarea id="svProdWarranty" class="sv-textarea" style="min-height:76px;" placeholder="VD: Bảo hành 30 ngày 1 đổi 1..."></textarea>
+            <textarea id="svProdWarranty" class="sv-textarea" rows="3" placeholder="VD: Bảo hành 30 ngày 1 đổi 1..."></textarea>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div class="adm-flex-row">
             <input type="checkbox" id="svProdActive" checked>
-            <label for="svProdActive" style="margin:0;">Đang mở bán</label>
+            <label for="svProdActive" class="adm-m-0">Đang mở bán</label>
           </div>
         </div>
         <div class="modal-footer">
@@ -501,9 +501,9 @@
         <input type="hidden" id="svPtnChatId">
         <div class="modal-body">
           <p class="text-muted">User Chat ID: <code id="svPtnChatDisp"></code></p>
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+          <div class="adm-flex-row adm-mb-md">
             <input type="checkbox" id="svPtnEnabled">
-            <label for="svPtnEnabled" style="margin:0;">Kích hoạt trạng thái Đại Lý API (Partner)</label>
+            <label for="svPtnEnabled" class="adm-m-0">Kích hoạt trạng thái Đại Lý API (Partner)</label>
           </div>
           <div class="form-group">
             <label for="svPtnDiscount">% Chiết khấu giá sỉ (0–90%)</label>

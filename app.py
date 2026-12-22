@@ -736,6 +736,53 @@ def require_admin_authentication():
             }), 403
 
 
+def _wants_html_error_page() -> bool:
+    req_path = request.path or ""
+    if req_path.startswith("/api/") or req_path.startswith("/static/"):
+        return False
+    accept = request.headers.get("Accept", "")
+    if accept and "application/json" in accept and "text/html" not in accept and "*/*" not in accept:
+        return False
+    return True
+
+
+def _render_branded_error(template_name: str, status_code: int, fallback):
+    try:
+        return render_template(template_name), status_code
+    except Exception:
+        logger.exception("Failed rendering branded %s template", template_name)
+        return fallback
+
+
+@app.errorhandler(404)
+def handle_not_found_error(err):
+    if request.path.startswith("/api/"):
+        safe_desc = getattr(err, "description", None) or "Yêu cầu không hợp lệ."
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": safe_desc,
+            "msg": safe_desc,
+        }), 404
+    if _wants_html_error_page():
+        return _render_branded_error("404.html", 404, err)
+    return err
+
+
+@app.errorhandler(500)
+def handle_internal_server_error(err):
+    if request.path.startswith("/api/"):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Hệ thống đang bận, vui lòng thử lại sau.",
+            "msg": "Hệ thống đang bận, vui lòng thử lại sau.",
+        }), 500
+    if _wants_html_error_page():
+        return _render_branded_error("500.html", 500, err)
+    return err
+
+
 @app.errorhandler(Exception)
 def handle_api_unexpected_error(err):
     from werkzeug.exceptions import HTTPException
@@ -760,7 +807,14 @@ def handle_api_unexpected_error(err):
             "msg": err_msg,
         }), 500
     if isinstance(err, HTTPException):
+        if err.code == 404 and _wants_html_error_page():
+            return _render_branded_error("404.html", 404, err)
+        if err.code == 500 and _wants_html_error_page():
+            return _render_branded_error("500.html", 500, err)
         return err
+    if _wants_html_error_page() and not (app.testing or app.debug or app.config.get("PROPAGATE_EXCEPTIONS")):
+        logger.exception("Unhandled page error on %s: %s", request.path, err)
+        return _render_branded_error("500.html", 500, ("Internal Server Error", 500))
     raise err
 
 _PROTECTED_STATIC_VIP_PREFIXES = (

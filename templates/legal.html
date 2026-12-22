@@ -32,7 +32,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="DTHub">
@@ -43,10 +43,7 @@
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
 
@@ -58,6 +55,7 @@
 </head>
 <body class="legal-page" data-page="legal" data-active-doc="{{ doc_key }}">
   {% include 'partials/theme_decor.html' %}
+  <a href="#legalArticleMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <header class="legal-topbar" data-screen-label="Thanh Điều Hướng Trung Tâm Pháp Lý">
     <div class="legal-topbar-inner">
       <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
@@ -75,6 +73,19 @@
       </div>
     </div>
   </header>
+
+  <div class="legal-breadcrumb-wrap">
+    <nav class="ct-breadcrumb" aria-label="Điều hướng phân cấp">
+      <ol class="ct-breadcrumb__list">
+        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
+        <li class="ct-breadcrumb__item">
+          <span class="ct-breadcrumb__current" aria-current="page">
+            {%- if doc_key == 'terms' -%}Điều khoản Dịch vụ{%- elif doc_key == 'refund' -%}Bảo hành &amp; Hoàn tiền{%- else -%}Chính sách Bảo mật{%- endif -%}
+          </span>
+        </li>
+      </ol>
+    </nav>
+  </div>
 
   <nav class="legal-doc-tabs" aria-label="Chuyển đổi văn bản pháp lý">
     <a href="/privacy" class="legal-doc-tab {% if doc_key == 'privacy' %}is-active{% endif %}" {% if doc_key == 'privacy' %}aria-current="page"{% endif %}>
@@ -185,24 +196,24 @@
             </thead>
             <tbody>
               <tr>
-                <td><strong>Liên hệ &amp; Bảo hành</strong></td>
-                <td>Số điện thoại Zalo Việt Nam (10 số)</td>
-                <td>Tự động che khuyết dạng <code>0899***660</code> trên trang tra cứu công khai, ticker hoạt động và Bảng Xếp Hạng VIP.</td>
+                <td data-label="Nhóm dữ liệu"><strong>Liên hệ &amp; Bảo hành</strong></td>
+                <td data-label="Thông tin cụ thể">Số điện thoại Zalo Việt Nam (10 số)</td>
+                <td data-label="Cơ chế bảo vệ hiển thị">Tự động che khuyết dạng <code>0899***660</code> trên trang tra cứu công khai, ticker hoạt động và Bảng Xếp Hạng VIP.</td>
               </tr>
               <tr>
-                <td><strong>Định danh mục tiêu công khai</strong></td>
-                <td>UID game, mã sự kiện, <code>@username</code>, đường dẫn bài viết/video công khai, hoặc email nhận gói bản quyền (khi đặt Chợ Premium)</td>
-                <td>Chỉ sử dụng đúng cho đơn hàng bạn đặt và ẩn một phần trên trang tra cứu công khai.</td>
+                <td data-label="Nhóm dữ liệu"><strong>Định danh mục tiêu công khai</strong></td>
+                <td data-label="Thông tin cụ thể">UID game, mã sự kiện, <code>@username</code>, đường dẫn bài viết/video công khai, hoặc email nhận gói bản quyền (khi đặt Chợ Premium)</td>
+                <td data-label="Cơ chế bảo vệ hiển thị">Chỉ sử dụng đúng cho đơn hàng bạn đặt và ẩn một phần trên trang tra cứu công khai.</td>
               </tr>
               <tr>
-                <td><strong>Dữ liệu giao dịch</strong></td>
-                <td>Mã đơn hàng, mã đối soát VietQR, giá trị đơn, mã Voucher giảm giá/hoàn tiền, mã giới thiệu (Affiliate)</td>
-                <td>Ghi nhận phục vụ đối soát tự động, tích lũy chiết khấu VIP và bảo hành đơn hàng.</td>
+                <td data-label="Nhóm dữ liệu"><strong>Dữ liệu giao dịch</strong></td>
+                <td data-label="Thông tin cụ thể">Mã đơn hàng, mã đối soát VietQR, giá trị đơn, mã Voucher giảm giá/hoàn tiền, mã giới thiệu (Affiliate)</td>
+                <td data-label="Cơ chế bảo vệ hiển thị">Ghi nhận phục vụ đối soát tự động, tích lũy chiết khấu VIP và bảo hành đơn hàng.</td>
               </tr>
               <tr>
-                <td><strong>Dữ liệu kỹ thuật tối thiểu</strong></td>
-                <td>Địa chỉ IP truy cập (chống spam/DDoS/lạm dụng API), bộ nhớ cục bộ trình duyệt (<code>localStorage</code>) lưu giỏ hàng tạm, gợi ý điền nhanh, giao diện Sáng/Tối và trạng thái đồng ý chính sách</td>
-                <td><strong>Không sử dụng Cookie quảng cáo</strong> hay trình theo dõi hành vi chéo trang (cross-site tracking). Có thể xóa tức thì tại Mục 7.</td>
+                <td data-label="Nhóm dữ liệu"><strong>Dữ liệu kỹ thuật tối thiểu</strong></td>
+                <td data-label="Thông tin cụ thể">Địa chỉ IP truy cập (chống spam/DDoS/lạm dụng API), bộ nhớ cục bộ trình duyệt (<code>localStorage</code>) lưu giỏ hàng tạm, gợi ý điền nhanh, giao diện Sáng/Tối và trạng thái đồng ý chính sách</td>
+                <td data-label="Cơ chế bảo vệ hiển thị"><strong>Không sử dụng Cookie quảng cáo</strong> hay trình theo dõi hành vi chéo trang (cross-site tracking). Có thể xóa tức thì tại Mục 7.</td>
               </tr>
             </tbody>
           </table>
@@ -696,6 +707,20 @@
         sum.setAttribute('aria-expanded', det.open ? 'true' : 'false');
         det.addEventListener('toggle', function () {
           sum.setAttribute('aria-expanded', det.open ? 'true' : 'false');
+        });
+      });
+      var tocLinks = document.querySelectorAll('.legal-toc-link');
+      tocLinks.forEach(function (link) {
+        link.addEventListener('click', function () {
+          var href = link.getAttribute('href') || '';
+          if (href.charAt(0) === '#') {
+            var target = document.getElementById(href.slice(1));
+            if (target && target.tagName === 'DETAILS') {
+              target.open = true;
+            }
+          }
+          tocLinks.forEach(function (item) { item.classList.remove('is-active'); });
+          link.classList.add('is-active');
         });
       });
     })();

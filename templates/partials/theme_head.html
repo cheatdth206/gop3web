@@ -1,6 +1,6 @@
-{# Shared anti-FOUC 3-theme initializer & self-hosted heading serif font preload #}
+{# Shared anti-FOUC 3-theme initializer, primary Be Vietnam Pro font preload & Clean Trust core styles #}
 {% set _tv = asset_ver|default(asset_version|default(asset_v|default('20261222_v1', true), true), true) %}
-<link rel="preload" href="{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='fonts/be-vietnam-pro-400-vn.woff2') }}" as="font" type="font/woff2" crossorigin>
 <script>
   (function () {
     try {
@@ -27,7 +27,7 @@
       root.dataset.theme = t;
       root.classList.toggle("dark", isDark);
       root.style.colorScheme = isDark ? "dark" : "light";
-      var tc = t === "dark" ? "rgb(15, 17, 23)" : (t === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)");
+      var tc = t === "dark" ? "#0F1117" : (t === "anime-paper" ? "#F6F0E4" : "#F6F7FB");
       var m = document.querySelector('meta[name="theme-color"]');
       if (!m && document.head) {
         m = document.createElement("meta");
@@ -35,7 +35,17 @@
         document.head.appendChild(m);
       }
       if (m) m.setAttribute("content", tc);
+      if (t === "anime-paper" && document.head) {
+        var fl = document.createElement("link");
+        fl.rel = "preload";
+        fl.as = "font";
+        fl.type = "font/woff2";
+        fl.crossOrigin = "anonymous";
+        fl.href = "{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}";
+        document.head.appendChild(fl);
+      }
     } catch (e) {}
   })();
 </script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=_tv) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui_primitives.css', v=_tv) }}">

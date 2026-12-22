@@ -6,42 +6,13 @@
 
 {% block head_extra %}
 <style>
-  .dbh-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
-  .dbh-card { background:var(--admin-card); border:1px solid var(--admin-border); border-radius:var(--radius-card); padding:18px; color:var(--admin-text); min-width:0; }
-  .dbh-bar-track { height:14px; border-radius:999px; background:var(--admin-surface-elevated); border:1px solid var(--admin-border); overflow:hidden; margin:10px 0; }
-  .dbh-bar-fill { height:100%; background:linear-gradient(90deg, var(--status-completed), var(--admin-brand-bg)); transition:width 300ms ease; }
-  .dbh-table { width:100%; border-collapse:collapse; font-size:0.86rem; }
-  .dbh-table th, .dbh-table td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--admin-row-border); color:var(--admin-text); }
-  .dbh-table th { color:var(--admin-table-head-text); background:var(--admin-table-head-bg); font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.03em; }
-  .dbh-meta-note { font-size:0.78rem; color:var(--admin-muted); }
-  .dbh-card strong { color:var(--admin-text); }
-  #dbhCleanupResult { color:var(--admin-text); }
-  #btnRunSafeCleanup, .dbh-cleanup-btn {
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    flex-wrap:wrap;
-    gap:6px;
-    width:100%;
-    max-width:100%;
-    height:auto;
-    min-height:42px;
-    white-space:normal;
-    text-align:center;
-    padding:10px 16px;
-    line-height:1.4;
-    word-break:break-word;
-    box-sizing:border-box;
-    background:var(--admin-primary-btn-bg);
-    border:1px solid var(--admin-primary-btn-bg);
-    color:var(--admin-on-primary);
-  }
-  #btnRunSafeCleanup:hover:not(:disabled), .dbh-cleanup-btn:hover:not(:disabled) {
-    background:var(--admin-primary-btn-hover);
-    border-color:var(--admin-primary-btn-hover);
-    color:var(--admin-on-primary);
-  }
-  #btnRunSafeCleanup i, .dbh-cleanup-btn i { color:currentColor; flex-shrink:0; }
+  .dbh-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-bottom:18px; }
+  .dbh-card { background:var(--color-surface); border:1px solid var(--color-line); border-radius:var(--radius-lg); padding:20px; color:var(--color-ink); min-width:0; box-shadow:var(--shadow-1); }
+  .dbh-bar-track { height:12px; border-radius:var(--radius-pill); background:var(--color-bg-subtle); border:1px solid var(--color-line); overflow:hidden; margin:10px 0; }
+  .dbh-bar-fill { height:100%; background:var(--color-brand); border-radius:var(--radius-pill); transition:width var(--dur-slow) var(--ease); }
+  .dbh-meta-note { font-size:0.8125rem; color:var(--color-ink-2); margin:8px 0 0; }
+  .dbh-card strong { color:var(--color-ink); }
+  #dbhCleanupResult { color:var(--color-ink); }
   @media (max-width:860px) { .dbh-grid { grid-template-columns:1fr; } }
 </style>
 {% endblock %}
@@ -50,22 +21,22 @@
 <section class="admin-panel active" id="panel-db-health">
   <div class="dbh-grid">
     <div class="dbh-card">
-      <div class="text-muted" style="font-size:0.8rem;">Dung lượng hiện dùng / Trần Neon</div>
-      <strong id="dbhTotalMb" class="tabular-nums" style="font-size:1.55rem;display:block;margin-top:4px;">Đang đo...</strong>
+      <div class="text-muted adm-text-xs">Dung lượng hiện dùng / Trần Neon</div>
+      <strong id="dbhTotalMb" class="tabular-nums adm-dbh-metric">Đang đo...</strong>
       <div class="dbh-bar-track"><div id="dbhUsageBar" class="dbh-bar-fill" style="width:0%;"></div></div>
       <div id="dbhDialectMeta" class="dbh-meta-note"></div>
     </div>
 
     <div class="dbh-card">
-      <div class="text-muted" style="font-size:0.8rem;">Bản ghi nháp &amp; log cũ &gt; 90 ngày có thể dọn</div>
-      <strong id="dbhCleanableTotal" class="tabular-nums" style="font-size:1.55rem;display:block;margin-top:4px;color:var(--admin-gold);">0</strong>
-      <p class="dbh-meta-note" style="margin:8px 0 0;">Chỉ quét log truy cập, phiên nháp bot hết hạn, link nhờ TT hộ hết hạn &amp; log chống gian lận cũ.</p>
+      <div class="text-muted adm-text-xs">Bản ghi nháp &amp; log cũ &gt; 90 ngày có thể dọn</div>
+      <strong id="dbhCleanableTotal" class="tabular-nums adm-dbh-metric adm-dbh-metric-warn">0</strong>
+      <p class="dbh-meta-note">Chỉ quét log truy cập, phiên nháp bot hết hạn, link nhờ TT hộ hết hạn &amp; log chống gian lận cũ.</p>
     </div>
 
-    <div class="dbh-card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+    <div class="dbh-card adm-flex-col-between">
       <div>
         <strong>Bảo Toàn 100% Dữ Liệu Tài Chính</strong>
-        <p class="dbh-meta-note" style="margin:6px 0 0;">Tuyệt đối KHÔNG đụng vào Đơn hàng, Giao dịch ngân hàng, Voucher, GiftCode hay Khách hàng VIP.</p>
+        <p class="dbh-meta-note">Tuyệt đối KHÔNG đụng vào Đơn hàng, Giao dịch ngân hàng, Voucher, GiftCode hay Khách hàng VIP.</p>
       </div>
       <button type="button" id="btnRunSafeCleanup" class="btn-admin-primary dbh-cleanup-btn">
         <i class="fa-solid fa-broom" aria-hidden="true"></i> <span>Dọn Nháp &amp; Log Cũ &gt; 90 Ngày (An Toàn 100%)</span>
@@ -73,17 +44,17 @@
     </div>
   </div>
 
-  <div id="dbhCleanupResult" style="margin-bottom:16px;font-size:0.88rem;"></div>
+  <div id="dbhCleanupResult" class="adm-mb-lg adm-text-base"></div>
 
-  <div class="dbh-card" style="margin-bottom:18px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+  <div class="dbh-card adm-mb-xl">
+    <div class="adm-flex-between adm-mb-md">
       <strong><i class="fa-solid fa-table"></i> Kích Thước Từng Bảng Trong Database</strong>
       <button type="button" id="btnRefreshDbHealth" class="btn-admin-action btn-sm"><i class="fa-solid fa-rotate"></i> Đo lại</button>
     </div>
-    <div style="overflow-x:auto;">
+    <div class="dbh-table-wrap">
       <table class="dbh-table">
         <thead>
-          <tr><th>Tên bảng</th><th>Số bản ghi</th><th>Dung lượng (MB)</th></tr>
+          <tr><th>Tên bảng</th><th class="num">Số bản ghi</th><th class="num">Dung lượng (MB)</th></tr>
         </thead>
         <tbody id="dbhTablesBody">
           <tr><td colspan="3" class="text-muted">Đang tải thông số bảng...</td></tr>
@@ -94,7 +65,7 @@
 
   <div class="dbh-card">
     <strong><i class="fa-solid fa-shield-virus"></i> Nhật Ký Chống Gian Lận (Anti-Abuse Signal Logs)</strong>
-    <div style="overflow-x:auto;margin-top:10px;">
+    <div class="dbh-table-wrap adm-mt-md">
       <table class="dbh-table">
         <thead>
           <tr><th>Thời gian</th><th>Loại tín hiệu</th><th>IP / SĐT</th><th>Chi tiết</th><th>Chặn</th></tr>

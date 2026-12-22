@@ -1,380 +1,168 @@
-/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+/* Zero-specificity Clean Trust standalone fallbacks; overridden by tokens.css & admin_tokens.css */
 :where(:root) {
-  --pal-0f6a8b: rgb(15, 106, 139);
-  --pal-116b32: rgb(17, 107, 50);
-  --pal-141310: rgb(20, 19, 16);
-  --pal-151410: rgb(21, 20, 16);
-  --pal-181713: rgb(24, 23, 19);
-  --pal-1d1c18: rgb(29, 28, 24);
-  --pal-1d4ed8: rgb(29, 78, 216);
-  --pal-25231e: rgb(37, 35, 30);
-  --pal-2b2923: rgb(43, 41, 35);
-  --pal-2e2c27: rgb(46, 44, 39);
-  --pal-34d399: rgb(52, 211, 153);
-  --pal-3d3a35: rgb(61, 58, 53);
-  --pal-44413a: rgb(68, 65, 58);
-  --pal-5c5953: rgb(92, 89, 83);
-  --pal-5cc8e8: rgb(92, 200, 232);
-  --pal-605d57: rgb(96, 93, 87);
-  --pal-6b38b8: rgb(107, 56, 184);
-  --pal-7bb4f8: rgb(123, 180, 248);
-  --pal-8a5a00: rgb(138, 90, 0);
-  --pal-8e5505: rgb(142, 85, 5);
-  --pal-9c988f: rgb(156, 152, 143);
-  --pal-a39f96: rgb(163, 159, 150);
-  --pal-a52230: rgb(165, 34, 48);
-  --pal-b52332: rgb(181, 35, 50);
-  --pal-b81d5b: rgb(184, 29, 91);
-  --pal-b99cf9: rgb(185, 156, 249);
-  --pal-cbc9c2: rgb(203, 201, 194);
-  --pal-d4d1c9: rgb(212, 209, 201);
-  --pal-e4e3de: rgb(228, 227, 222);
-  --pal-e5ae00: rgb(229, 174, 0);
-  --pal-eceae4: rgb(236, 234, 228);
-  --pal-f472b6: rgb(244, 114, 182);
-  --pal-f5848d: rgb(245, 132, 141);
-  --pal-f5f4f1: rgb(245, 244, 241);
-  --pal-f799a1: rgb(247, 153, 161);
-  --pal-fac10a: rgb(250, 193, 10);
-  --pal-faf9f6: rgb(250, 249, 246);
-  --pal-fca5ab: rgb(252, 165, 171);
-  --pal-ffd23f: rgb(255, 210, 63);
-  --pal-ffffff: rgb(255, 255, 255);
+  --font-display: var(--font-heading, system-ui, sans-serif);
+  --font-sans: var(--font-body, system-ui, sans-serif);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --bg: var(--color-bg, transparent);
+  --panel: var(--color-bg-subtle, transparent);
+  --line: var(--color-line, currentColor);
+  --border: var(--color-line, currentColor);
+  --fg: var(--color-ink, currentColor);
+  --muted: var(--color-ink-2, currentColor);
+  --primary: var(--color-brand, currentColor);
+  --brand: var(--color-brand, currentColor);
+  --danger: var(--color-danger, currentColor);
+  --success: var(--color-success, currentColor);
+  --radius: var(--radius-md, 14px);
+
+  --admin-bg: var(--color-bg, transparent);
+  --admin-surface: var(--color-surface, transparent);
+  --admin-surface-elevated: var(--color-surface-hover, transparent);
+  --admin-surface-soft: var(--color-bg-subtle, transparent);
+  --admin-card: var(--color-surface, transparent);
+  --admin-elevated: var(--color-surface-hover, transparent);
+  --admin-border: var(--color-line, currentColor);
+  --admin-card-border: var(--color-line, currentColor);
+  --admin-border-strong: var(--color-line-strong, currentColor);
+  --admin-inner-highlight: 0 0 0 0 transparent;
+
+  --admin-topbar-bg: var(--color-surface, transparent);
+  --admin-table-head-bg: var(--color-surface, transparent);
+  --admin-table-head-text: var(--color-ink-3, currentColor);
+  --admin-backdrop-bg: var(--color-backdrop, transparent);
+
+  --admin-sidebar: var(--color-surface, transparent);
+  --admin-sidebar-border: var(--color-line, currentColor);
+  --admin-sidebar-brand-text: var(--color-ink, currentColor);
+  --admin-sidebar-text: var(--color-ink, currentColor);
+  --admin-sidebar-muted: var(--color-ink-2, currentColor);
+  --admin-sidebar-heading: var(--color-ink-3, currentColor);
+  --admin-sidebar-hover: var(--color-bg-subtle, transparent);
+  --admin-sidebar-hover-text: var(--color-ink, currentColor);
+  --admin-sidebar-active-bg: var(--color-brand-soft, transparent);
+  --admin-sidebar-active-border: var(--color-brand-border, transparent);
+  --admin-sidebar-active-text: var(--color-brand-ink, currentColor);
+  --admin-sidebar-active-bar: var(--color-brand, currentColor);
+  --admin-sidebar-badge-bg: var(--color-bg-subtle, transparent);
+  --admin-sidebar-badge-border: var(--color-line, currentColor);
+  --admin-sidebar-badge-text: var(--color-ink-2, currentColor);
+  --admin-sidebar-badge-active-bg: var(--color-brand, currentColor);
+  --admin-sidebar-badge-active-border: var(--color-brand, currentColor);
+  --admin-sidebar-badge-active-text: var(--color-ink-inv, currentColor);
+  --admin-sidebar-danger: var(--color-danger-ink, currentColor);
+  --admin-sidebar-danger-hover-bg: var(--color-danger-soft, transparent);
+  --admin-sidebar-danger-hover-text: var(--color-danger-ink, currentColor);
+
+  --admin-text: var(--color-ink, currentColor);
+  --admin-text-secondary: var(--color-ink-2, currentColor);
+  --admin-muted: var(--color-ink-2, currentColor);
+  --admin-dim: var(--color-ink-3, currentColor);
+
+  --admin-primary: var(--color-brand, currentColor);
+  --admin-primary-hover: var(--color-brand-hover, currentColor);
+  --admin-primary-btn-bg: var(--color-brand, currentColor);
+  --admin-primary-btn-hover: var(--color-brand-hover, currentColor);
+  --admin-primary-gradient: var(--color-brand, currentColor);
+  --admin-primary-shadow: var(--shadow-1, none);
+  --admin-primary-shadow-hover: var(--shadow-2, none);
+  --admin-on-primary: var(--color-ink-inv, currentColor);
+  --admin-focus-ring: var(--ring-focus, none);
+
+  --admin-brand-bg: var(--color-brand, currentColor);
+  --admin-brand-border: var(--color-brand-hover, currentColor);
+  --admin-brand-fg: var(--color-ink-inv, currentColor);
+  --admin-brand-shadow: var(--shadow-1, none);
+
+  --admin-hover-bg: var(--color-bg-subtle, transparent);
+  --admin-active-bg: var(--color-brand-soft, transparent);
+  --admin-active-border: var(--color-brand-border, currentColor);
+  --admin-active-text: var(--color-brand-ink, currentColor);
+
+  --admin-input-bg: var(--color-surface, transparent);
+  --admin-input-border: var(--color-line-strong, currentColor);
+  --admin-row-border: var(--color-line, currentColor);
+  --admin-row-hover: var(--color-bg-subtle, transparent);
+  --admin-row-selected-bg: var(--color-row-selected, transparent);
+
+  --admin-toggle-track: var(--color-toggle-track, transparent);
+  --admin-toggle-knob: var(--color-surface, transparent);
+  --admin-skeleton-base: var(--color-skeleton-base, transparent);
+  --admin-skeleton-shine: var(--color-skeleton-shine, transparent);
+
+  --admin-card-shadow: var(--shadow-1, none);
+  --admin-card-shadow-hover: var(--shadow-2, none);
+  --admin-shadow-sm: var(--shadow-1, none);
+  --admin-modal-shadow: var(--shadow-3, none);
+  --admin-drawer-shadow: var(--shadow-3, none);
+  --admin-toast-shadow: var(--shadow-3, none);
+
+  --admin-gold: var(--color-warn-ink, currentColor);
+  --admin-emerald: var(--color-success-ink, currentColor);
+  --admin-cyan: var(--color-cyan, currentColor);
+  --admin-blue: var(--color-brand, currentColor);
+  --admin-pink: var(--color-pink, currentColor);
+  --admin-purple: var(--color-purple, currentColor);
+  --admin-danger: var(--color-danger, currentColor);
+  --admin-danger-hover: var(--color-danger-hover, currentColor);
+  --admin-warning: var(--color-warn-ink, currentColor);
+
+  --status-completed: var(--color-success-ink, currentColor);
+  --status-completed-bg: var(--color-success-soft, transparent);
+  --status-completed-border: var(--color-success-border, currentColor);
+
+  --status-processing: var(--color-brand-ink, currentColor);
+  --status-processing-bg: var(--color-brand-soft, transparent);
+  --status-processing-border: var(--color-brand-border, currentColor);
+
+  --status-pending: var(--color-warn-ink, currentColor);
+  --status-pending-bg: var(--color-warn-soft, transparent);
+  --status-pending-border: var(--color-warn-border, currentColor);
+
+  --status-failed: var(--color-danger-ink, currentColor);
+  --status-failed-bg: var(--color-danger-soft, transparent);
+  --status-failed-border: var(--color-danger-border, currentColor);
+
+  --status-cyan: var(--color-cyan, currentColor);
+  --status-cyan-bg: var(--color-cyan-soft, transparent);
+  --status-cyan-border: var(--color-line-strong, currentColor);
+
+  --status-purple: var(--color-purple, currentColor);
+  --status-purple-bg: var(--color-purple-soft, transparent);
+  --status-purple-border: var(--color-line-strong, currentColor);
+
+  --status-refunded: var(--color-pink, currentColor);
+  --status-refunded-bg: var(--color-pink-soft, transparent);
+  --status-refunded-border: var(--color-line-strong, currentColor);
+
+  --status-neutral: var(--color-ink-2, currentColor);
+  --status-neutral-bg: var(--color-bg-subtle, transparent);
+  --status-neutral-border: var(--color-line, currentColor);
+
+  --status-paid: var(--color-brand-ink, currentColor);
+  --status-cancelled: var(--color-danger-ink, currentColor);
+
+  --scrollbar-track: var(--color-scrollbar-track, transparent);
+  --scrollbar-thumb: var(--color-scrollbar-thumb, currentColor);
+  --scrollbar-thumb-hover: var(--color-scrollbar-thumb-hover, currentColor);
+
+  --sidebar-width: 248px;
+  --sidebar-collapsed-width: 72px;
+  --topbar-height: 56px;
+  --radius-badge: 999px;
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
 }
 
 /* ==========================================================================
-   DTH PORTAL ADMIN — LOWSITE WARM STONE EDITORIAL STUDIO
-   1px Hairline Surfaces • Editorial Warm Stone & Warm Charcoal Dark Parity
+   DTHUB ADMIN — CLEAN TRUST ADMIN STYLESHEET
+   1px Hairline Surfaces • Semantic Light/Dark/Anime-Paper Parity
    WCAG AA/AAA Contrast • High-Density Tabular Financial Tables • 0 Blur
    ========================================================================== */
-
-/* --------------------------------------------------------------------------
-   1. CANVAS, DESIGN TOKENS & THEME VARIABLES
-   -------------------------------------------------------------------------- */
-:root,
-html[data-theme="light"],
-[data-theme="light"] {
-  color-scheme: light;
-
-  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-  /* Canonical Lowsite Warm Stone Editorial Aliases (Light Default) */
-  --bg: var(--pal-ffffff);
-  --panel: var(--pal-f5f4f1);
-  --line: var(--pal-e4e3de);
-  --border: var(--pal-e4e3de);
-  --fg: var(--pal-151410);
-  --muted: var(--pal-605d57);
-  --primary: var(--pal-151410);
-  --brand: var(--pal-fac10a);
-  --danger: var(--pal-b52332);
-  --success: var(--pal-116b32);
-  --radius: 12px;
-
-  /* Light Mode (Warm Stone Editorial): token(--pal-ffffff) Canvas + token(--pal-f5f4f1) Panels + token(--pal-e4e3de) Hairlines */
-  --admin-bg: var(--pal-ffffff);
-  --admin-surface: var(--pal-ffffff);
-  --admin-surface-elevated: var(--pal-f5f4f1);
-  --admin-surface-soft: var(--pal-f5f4f1);
-  --admin-card: var(--pal-ffffff);
-  --admin-elevated: var(--pal-f5f4f1);
-  --admin-border: var(--pal-e4e3de);
-  --admin-card-border: var(--pal-e4e3de);
-  --admin-border-strong: var(--pal-cbc9c2);
-  --admin-inner-highlight: 0 0 0 0 transparent;
-
-  --admin-topbar-bg: var(--pal-ffffff);
-  --admin-table-head-bg: var(--pal-f5f4f1);
-  --admin-table-head-text: var(--pal-605d57);
-  --admin-backdrop-bg: rgba(21, 20, 16, 0.45);
-
-  /* Editorial Warm Stone Light Sidebar */
-  --admin-sidebar: var(--pal-f5f4f1);
-  --admin-sidebar-border: var(--pal-e4e3de);
-  --admin-sidebar-brand-text: var(--pal-151410);
-  --admin-sidebar-text: var(--pal-151410);
-  --admin-sidebar-muted: var(--pal-605d57);
-  --admin-sidebar-heading: var(--pal-5c5953);
-  --admin-sidebar-hover: var(--pal-eceae4);
-  --admin-sidebar-hover-text: var(--pal-151410);
-  --admin-sidebar-active-bg: var(--pal-ffffff);
-  --admin-sidebar-active-border: var(--pal-cbc9c2);
-  --admin-sidebar-active-text: var(--pal-151410);
-  --admin-sidebar-active-bar: var(--pal-fac10a);
-  --admin-sidebar-badge-bg: var(--pal-ffffff);
-  --admin-sidebar-badge-border: var(--pal-e4e3de);
-  --admin-sidebar-badge-text: var(--pal-605d57);
-  --admin-sidebar-badge-active-bg: var(--pal-fac10a);
-  --admin-sidebar-badge-active-border: var(--pal-e5ae00);
-  --admin-sidebar-badge-active-text: var(--pal-151410);
-  --admin-sidebar-danger: var(--pal-b52332);
-  --admin-sidebar-danger-hover-bg: rgba(198, 47, 61, 0.08);
-  --admin-sidebar-danger-hover-text: var(--pal-a52230);
-
-  /* Typography Colors (WCAG AA/AAA on token(--pal-ffffff) & token(--pal-f5f4f1)) */
-  --admin-text: var(--pal-151410);
-  --admin-text-secondary: var(--pal-3d3a35);
-  --admin-muted: var(--pal-605d57);
-  --admin-dim: var(--pal-605d57);
-
-  /* Interactive & Brand Accents (Warm Ink Primary + token(--pal-fac10a) Brand Gold) */
-  --admin-primary: var(--pal-151410);
-  --admin-primary-hover: var(--pal-2b2923);
-  --admin-primary-btn-bg: var(--pal-151410);
-  --admin-primary-btn-hover: var(--pal-2b2923);
-  --admin-primary-gradient: var(--pal-151410);
-  --admin-primary-shadow: 0 1px 2px rgba(21, 20, 16, 0.08);
-  --admin-primary-shadow-hover: 0 2px 6px rgba(21, 20, 16, 0.16);
-  --admin-on-primary: var(--pal-ffffff);
-  --admin-focus-ring: 0 0 0 3px rgba(250, 193, 10, 0.36);
-
-  --admin-brand-bg: var(--pal-fac10a);
-  --admin-brand-border: var(--pal-e5ae00);
-  --admin-brand-fg: var(--pal-151410);
-  --admin-brand-shadow: 0 1px 2px rgba(21, 20, 16, 0.08);
-
-  --admin-hover-bg: var(--pal-f5f4f1);
-  --admin-active-bg: rgba(250, 193, 10, 0.18);
-  --admin-active-border: rgba(180, 132, 0, 0.42);
-  --admin-active-text: var(--pal-151410);
-
-  --admin-input-bg: var(--pal-f5f4f1);
-  --admin-input-border: var(--pal-e4e3de);
-  --admin-row-border: var(--pal-e4e3de);
-  --admin-row-hover: var(--pal-faf9f6);
-  --admin-row-selected-bg: rgba(250, 193, 10, 0.12);
-
-  --admin-toggle-track: var(--pal-cbc9c2);
-  --admin-toggle-knob: var(--pal-ffffff);
-  --admin-skeleton-base: var(--pal-e4e3de);
-  --admin-skeleton-shine: var(--pal-f5f4f1);
-
-  /* Ultra-Flat Editorial Elevation */
-  --admin-card-shadow: 0 1px 2px rgba(21, 20, 16, 0.03);
-  --admin-card-shadow-hover: 0 2px 6px rgba(21, 20, 16, 0.06);
-  --admin-shadow-sm: 0 1px 2px rgba(21, 20, 16, 0.03);
-  --admin-modal-shadow: 0 18px 44px -10px rgba(21, 20, 16, 0.20);
-  --admin-drawer-shadow: 6px 0 24px rgba(21, 20, 16, 0.12);
-  --admin-toast-shadow: 0 8px 24px rgba(21, 20, 16, 0.12);
-
-  /* Semantic Status & Financial Colors (WCAG AA >= 4.5:1 on Light) */
-  --admin-gold: var(--pal-8a5a00);
-  --admin-emerald: var(--pal-116b32);
-  --admin-cyan: var(--pal-0f6a8b);
-  --admin-blue: var(--pal-1d4ed8);
-  --admin-pink: var(--pal-b81d5b);
-  --admin-purple: var(--pal-6b38b8);
-  --admin-danger: var(--pal-b52332);
-  --admin-danger-hover: var(--pal-a52230);
-  --admin-warning: var(--pal-8e5505);
-
-  --status-completed: var(--pal-116b32);
-  --status-completed-bg: rgba(21, 128, 61, 0.10);
-  --status-completed-border: rgba(21, 128, 61, 0.26);
-
-  --status-processing: var(--pal-0f6a8b);
-  --status-processing-bg: rgba(15, 106, 139, 0.10);
-  --status-processing-border: rgba(15, 106, 139, 0.26);
-
-  --status-pending: var(--pal-8a5a00);
-  --status-pending-bg: rgba(250, 193, 10, 0.18);
-  --status-pending-border: rgba(180, 132, 0, 0.34);
-
-  --status-failed: var(--pal-b52332);
-  --status-failed-bg: rgba(198, 47, 61, 0.10);
-  --status-failed-border: rgba(198, 47, 61, 0.26);
-
-  --status-cyan: var(--pal-0f6a8b);
-  --status-cyan-bg: rgba(15, 106, 139, 0.10);
-  --status-cyan-border: rgba(15, 106, 139, 0.24);
-
-  --status-purple: var(--pal-6b38b8);
-  --status-purple-bg: rgba(107, 56, 184, 0.09);
-  --status-purple-border: rgba(107, 56, 184, 0.24);
-
-  --status-refunded: var(--pal-b81d5b);
-  --status-refunded-bg: rgba(184, 29, 91, 0.09);
-  --status-refunded-border: rgba(184, 29, 91, 0.24);
-
-  --status-neutral: var(--pal-605d57);
-  --status-neutral-bg: var(--pal-f5f4f1);
-  --status-neutral-border: var(--pal-e4e3de);
-
-  --status-paid: var(--pal-0f6a8b);
-  --status-cancelled: var(--pal-605d57);
-
-  /* 6px Custom Scrollbar (Warm Stone Light) */
-  --scrollbar-track: var(--pal-f5f4f1);
-  --scrollbar-thumb: var(--pal-cbc9c2);
-  --scrollbar-thumb-hover: var(--pal-9c988f);
-
-  /* Editorial Geometry & Layout Dimensions */
-  --sidebar-width: 256px;
-  --sidebar-collapsed-width: 72px;
-  --topbar-height: 60px;
-  --radius-badge: 6px;
-  --radius-control: 10px;
-  --radius-card: 12px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 12px;
-  --radius-xl: 12px;
-}
-
-html[data-theme="dark"],
-[data-theme="dark"],
-html.dark,
-.dark,
-body.dark-mode {
-  color-scheme: dark;
-
-  /* Canonical Lowsite Warm Charcoal Dark Aliases */
-  --bg: var(--pal-141310);
-  --panel: var(--pal-1d1c18);
-  --line: var(--pal-2e2c27);
-  --border: var(--pal-2e2c27);
-  --fg: var(--pal-f5f4f1);
-  --muted: var(--pal-a39f96);
-  --primary: var(--pal-f5f4f1);
-  --brand: var(--pal-fac10a);
-  --danger: var(--pal-f5848d);
-  --success: var(--pal-34d399);
-
-  /* Dark Mode (Warm Charcoal): token(--pal-141310) Canvas + token(--pal-1d1c18) Cards + token(--pal-25231e) Elevated */
-  --admin-bg: var(--pal-141310);
-  --admin-surface: var(--pal-1d1c18);
-  --admin-surface-elevated: var(--pal-25231e);
-  --admin-surface-soft: var(--pal-25231e);
-  --admin-card: var(--pal-1d1c18);
-  --admin-elevated: var(--pal-25231e);
-  --admin-border: var(--pal-2e2c27);
-  --admin-card-border: var(--pal-2e2c27);
-  --admin-border-strong: var(--pal-44413a);
-  --admin-inner-highlight: 0 0 0 0 transparent;
-
-  --admin-topbar-bg: var(--pal-141310);
-  --admin-table-head-bg: var(--pal-25231e);
-  --admin-table-head-text: var(--pal-a39f96);
-  --admin-backdrop-bg: rgba(10, 9, 7, 0.78);
-
-  --admin-sidebar: var(--pal-181713);
-  --admin-sidebar-border: var(--pal-2e2c27);
-  --admin-sidebar-brand-text: var(--pal-f5f4f1);
-  --admin-sidebar-text: var(--pal-f5f4f1);
-  --admin-sidebar-muted: var(--pal-a39f96);
-  --admin-sidebar-heading: var(--pal-a39f96);
-  --admin-sidebar-hover: var(--pal-25231e);
-  --admin-sidebar-hover-text: var(--pal-f5f4f1);
-  --admin-sidebar-active-bg: var(--pal-25231e);
-  --admin-sidebar-active-border: var(--pal-44413a);
-  --admin-sidebar-active-text: var(--pal-f5f4f1);
-  --admin-sidebar-active-bar: var(--pal-fac10a);
-  --admin-sidebar-badge-bg: var(--pal-25231e);
-  --admin-sidebar-badge-border: var(--pal-2e2c27);
-  --admin-sidebar-badge-text: var(--pal-d4d1c9);
-  --admin-sidebar-badge-active-bg: var(--pal-fac10a);
-  --admin-sidebar-badge-active-border: var(--pal-fac10a);
-  --admin-sidebar-badge-active-text: var(--pal-151410);
-  --admin-sidebar-danger: var(--pal-f5848d);
-  --admin-sidebar-danger-hover-bg: rgba(240, 113, 123, 0.14);
-  --admin-sidebar-danger-hover-text: var(--pal-fca5ab);
-
-  /* Typography Colors (WCAG AA >= 4.5:1 on token(--pal-141310), token(--pal-1d1c18) & token(--pal-25231e)) */
-  --admin-text: var(--pal-f5f4f1);
-  --admin-text-secondary: var(--pal-d4d1c9);
-  --admin-muted: var(--pal-a39f96);
-  --admin-dim: var(--pal-a39f96);
-
-  --admin-primary: var(--pal-fac10a);
-  --admin-primary-hover: var(--pal-ffd23f);
-  --admin-primary-btn-bg: var(--pal-f5f4f1);
-  --admin-primary-btn-hover: var(--pal-e4e3de);
-  --admin-primary-gradient: var(--pal-f5f4f1);
-  --admin-primary-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --admin-primary-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.48);
-  --admin-on-primary: var(--pal-151410);
-  --admin-focus-ring: 0 0 0 3px rgba(250, 193, 10, 0.34);
-
-  --admin-brand-bg: var(--pal-fac10a);
-  --admin-brand-border: var(--pal-fac10a);
-  --admin-brand-fg: var(--pal-151410);
-  --admin-brand-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-
-  --admin-hover-bg: var(--pal-25231e);
-  --admin-active-bg: rgba(250, 193, 10, 0.14);
-  --admin-active-border: rgba(250, 193, 10, 0.36);
-  --admin-active-text: var(--pal-fac10a);
-
-  --admin-input-bg: var(--pal-141310);
-  --admin-input-border: var(--pal-2e2c27);
-  --admin-row-border: var(--pal-2e2c27);
-  --admin-row-hover: var(--pal-25231e);
-  --admin-row-selected-bg: rgba(250, 193, 10, 0.10);
-
-  --admin-toggle-track: var(--pal-44413a);
-  --admin-toggle-knob: var(--pal-f5f4f1);
-  --admin-skeleton-base: var(--pal-25231e);
-  --admin-skeleton-shine: var(--pal-2e2c27);
-
-  --admin-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
-  --admin-card-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.42);
-  --admin-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
-  --admin-modal-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-  --admin-drawer-shadow: 8px 0 32px rgba(0, 0, 0, 0.6);
-  --admin-toast-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
-
-  --admin-gold: var(--pal-fac10a);
-  --admin-emerald: var(--pal-34d399);
-  --admin-cyan: var(--pal-5cc8e8);
-  --admin-blue: var(--pal-7bb4f8);
-  --admin-pink: var(--pal-f472b6);
-  --admin-purple: var(--pal-b99cf9);
-  --admin-danger: var(--pal-f5848d);
-  --admin-danger-hover: var(--pal-f799a1);
-  --admin-warning: var(--pal-fac10a);
-
-  --status-completed: var(--pal-34d399);
-  --status-completed-bg: rgba(52, 211, 153, 0.14);
-  --status-completed-border: rgba(52, 211, 153, 0.28);
-
-  --status-processing: var(--pal-5cc8e8);
-  --status-processing-bg: rgba(92, 200, 232, 0.13);
-  --status-processing-border: rgba(92, 200, 232, 0.28);
-
-  --status-pending: var(--pal-fac10a);
-  --status-pending-bg: rgba(250, 193, 10, 0.14);
-  --status-pending-border: rgba(250, 193, 10, 0.30);
-
-  --status-failed: var(--pal-f5848d);
-  --status-failed-bg: rgba(240, 113, 123, 0.14);
-  --status-failed-border: rgba(240, 113, 123, 0.28);
-
-  --status-cyan: var(--pal-5cc8e8);
-  --status-cyan-bg: rgba(92, 200, 232, 0.13);
-  --status-cyan-border: rgba(92, 200, 232, 0.28);
-
-  --status-purple: var(--pal-b99cf9);
-  --status-purple-bg: rgba(185, 156, 249, 0.13);
-  --status-purple-border: rgba(185, 156, 249, 0.28);
-
-  --status-refunded: var(--pal-f472b6);
-  --status-refunded-bg: rgba(244, 114, 182, 0.13);
-  --status-refunded-border: rgba(244, 114, 182, 0.28);
-
-  --status-neutral: var(--pal-a39f96);
-  --status-neutral-bg: var(--pal-25231e);
-  --status-neutral-border: var(--pal-2e2c27);
-
-  --status-paid: var(--pal-5cc8e8);
-  --status-cancelled: var(--pal-a39f96);
-
-  /* 6px Custom Scrollbar (Warm Charcoal Dark) */
-  --scrollbar-track: var(--pal-141310);
-  --scrollbar-thumb: var(--pal-2e2c27);
-  --scrollbar-thumb-hover: var(--pal-44413a);
-}
 
 /* --------------------------------------------------------------------------
    2. BASE RESET, TYPOGRAPHY, SCROLLBAR & UTILITIES
@@ -1789,25 +1577,25 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 5 Distinct Editorial Service Colors (Flat — Zero Neon Glow) */
+/* 5 Distinct Clean Trust Service Colors */
 .bd-fill-gold {
-  background: var(--pal-fac10a, transparent);
+  background: var(--color-brand, currentColor);
 }
 
 .bd-fill-warn {
-  background: var(--pal-d97706, transparent);
+  background: var(--color-warn, currentColor);
 }
 
 .bd-fill-pink {
-  background: var(--pal-b81d5b, transparent);
+  background: var(--color-pink, currentColor);
 }
 
 .bd-fill-cyan {
-  background: var(--pal-0f6a8b, transparent);
+  background: var(--color-cyan, currentColor);
 }
 
 .bd-fill-emerald {
-  background: var(--pal-15803d, transparent);
+  background: var(--color-success, currentColor);
 }
 
 .bd-submeta {
@@ -1983,16 +1771,16 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
 
 .btn-admin-danger,
 .btn-danger {
-  background: var(--pal-c62f3d, transparent);
-  border-color: var(--pal-c62f3d, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: var(--admin-on-primary);
 }
 
 .btn-admin-danger:hover:not(:disabled),
 .btn-danger:hover:not(:disabled) {
-  background: var(--pal-a52230, transparent);
-  border-color: var(--pal-a52230, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-danger-hover);
+  border-color: var(--admin-danger-hover);
+  color: var(--admin-on-primary);
 }
 
 button:disabled,
@@ -2009,7 +1797,7 @@ button:disabled,
   color: var(--admin-muted);
   box-shadow: none;
   cursor: not-allowed;
-  transform: none !important;
+  transform: none;
 }
 
 .btn-sm {
@@ -2062,9 +1850,9 @@ td > div.action-buttons-cell,
 }
 
 .btn-accept:hover:not(:disabled) {
-  background: var(--pal-15803d, transparent);
-  border-color: var(--pal-15803d, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--color-success, currentColor);
+  border-color: var(--color-success, currentColor);
+  color: var(--admin-on-primary);
 }
 
 .btn-complete {
@@ -2074,9 +1862,9 @@ td > div.action-buttons-cell,
 }
 
 .btn-complete:hover:not(:disabled) {
-  background: var(--pal-0f6a8b, transparent);
-  border-color: var(--pal-0f6a8b, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-cyan);
+  border-color: var(--admin-cyan);
+  color: var(--admin-on-primary);
 }
 
 .btn-push {
@@ -2098,9 +1886,9 @@ td > div.action-buttons-cell,
 }
 
 .btn-edit:hover:not(:disabled) {
-  background: var(--pal-fac10a, transparent);
-  border-color: var(--pal-e5ae00, transparent);
-  color: var(--pal-151410, transparent);
+  background: var(--color-warn, currentColor);
+  border-color: var(--color-warn, currentColor);
+  color: var(--admin-on-primary);
 }
 
 .btn-delete {
@@ -2110,9 +1898,9 @@ td > div.action-buttons-cell,
 }
 
 .btn-delete:hover:not(:disabled) {
-  background: var(--pal-c62f3d, transparent);
-  border-color: var(--pal-c62f3d, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: var(--admin-on-primary);
 }
 
 .btn-cancel {
@@ -2122,9 +1910,9 @@ td > div.action-buttons-cell,
 }
 
 .btn-cancel:hover:not(:disabled) {
-  background: var(--pal-d97706, transparent);
-  border-color: var(--pal-d97706, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--color-warn, currentColor);
+  border-color: var(--color-warn, currentColor);
+  color: var(--admin-on-primary);
 }
 
 .btn-refund {
@@ -2134,9 +1922,9 @@ td > div.action-buttons-cell,
 }
 
 .btn-refund:hover:not(:disabled) {
-  background: var(--pal-b81d5b, transparent);
-  border-color: var(--pal-b81d5b, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-pink);
+  border-color: var(--admin-pink);
+  color: var(--admin-on-primary);
 }
 
 /* Badges & Status Pills (Sharp 6px Studio Geometry) */
@@ -2354,7 +2142,7 @@ td > div.action-buttons-cell,
   height: 18px;
   border-radius: 50%;
   background-color: var(--admin-toggle-knob);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--admin-shadow-sm);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -2370,7 +2158,7 @@ td > div.action-buttons-cell,
 html.dark .switch-toggle input:checked + .slider::before,
 .dark .switch-toggle input:checked + .slider::before,
 body.dark-mode .switch-toggle input:checked + .slider::before {
-  background-color: var(--pal-151410, transparent);
+  background-color: var(--admin-on-primary);
 }
 
 /* --------------------------------------------------------------------------
@@ -2461,7 +2249,7 @@ textarea.admin-input {
 
 .admin-input.is-invalid {
   border-color: var(--admin-danger);
-  box-shadow: 0 0 0 3px rgba(198, 47, 61, 0.18);
+  box-shadow: var(--ring-danger, none);
 }
 
 .password-toggle-wrap,
@@ -2640,7 +2428,7 @@ textarea.admin-input {
 
 .col-checkbox {
   width: 38px;
-  text-align: center !important;
+  text-align: center;
 }
 
 .col-nowrap {
@@ -2781,7 +2569,7 @@ textarea.admin-input {
 }
 
 .voucher-mini-fill.is-partial {
-  background: var(--pal-fac10a, transparent);
+  background: var(--color-warn, currentColor);
 }
 
 .voucher-mini-fill.is-empty {
@@ -2943,7 +2731,7 @@ textarea.admin-input {
 }
 
 .topup-reactivate-notice[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .voucher-status-pill {
@@ -3207,7 +2995,7 @@ textarea.admin-input {
 .hl-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--pal-fac10a, transparent);
+  background: var(--admin-primary);
 }
 
 .mg-run-result {
@@ -3869,9 +3657,9 @@ textarea.admin-input {
   margin: 0;
   padding: 14px;
   border-radius: var(--radius-card);
-  background: var(--pal-141310, transparent);
-  color: var(--pal-f5f4f1, transparent);
-  border: 1px solid var(--pal-2e2c27, transparent);
+  background: var(--color-toast-bg, transparent);
+  color: var(--color-toast-ink, currentColor);
+  border: 1px solid var(--admin-border-strong);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
@@ -3903,7 +3691,7 @@ textarea.admin-input {
 }
 
 .bulk-order-bar[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .bulk-order-info {
@@ -4021,7 +3809,7 @@ textarea.admin-input {
 }
 
 .bulk-progress-wrap[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .bulk-progress-track {
@@ -4094,7 +3882,7 @@ textarea.admin-input {
 }
 
 .voucher-bulk-bar[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .voucher-bulk-info {
@@ -4121,7 +3909,7 @@ textarea.admin-input {
 }
 
 .voucher-bulk-warn-pill[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .voucher-bulk-actions {
@@ -4165,7 +3953,7 @@ textarea.admin-input {
 }
 
 .voucher-delete-warning-box[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .voucher-delete-warning-box > i {
@@ -4187,7 +3975,7 @@ textarea.admin-input {
 }
 
 .voucher-delete-codes-preview[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .voucher-more-chip {
@@ -4223,9 +4011,9 @@ textarea.admin-input {
   height: 35px;
   padding: 0 14px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--pal-c62f3d, transparent);
-  background: var(--pal-c62f3d, transparent);
-  color: var(--pal-ffffff, transparent);
+  border: 1px solid var(--admin-danger);
+  background: var(--admin-danger);
+  color: var(--admin-on-primary);
   font-family: var(--font-sans);
   font-size: 0.82rem;
   font-weight: 600;
@@ -4234,9 +4022,9 @@ textarea.admin-input {
 }
 
 .btn-admin-danger:hover:not(:disabled) {
-  background: var(--pal-a52230, transparent);
-  border-color: var(--pal-a52230, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-danger-hover);
+  border-color: var(--admin-danger-hover);
+  color: var(--admin-on-primary);
 }
 
 .btn-admin-danger:disabled {
@@ -4280,7 +4068,7 @@ textarea.admin-input {
 }
 
 .low-balance-watchdog-banner[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .watchdog-banner-left {
@@ -4419,7 +4207,7 @@ textarea.admin-input {
 }
 
 .bd-top-profit-badge[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .bd-fin-rows {
@@ -4712,20 +4500,6 @@ textarea.admin-input {
   justify-content: center;
   padding: 24px 16px;
   background-color: var(--admin-bg);
-  background-image:
-    linear-gradient(to right, var(--admin-border) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--admin-border) 1px, transparent 1px);
-  background-size: 48px 48px;
-  background-position: center center;
-}
-
-.admin-login-page::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 42%, transparent 0%, var(--admin-bg) 72%);
-  z-index: 0;
 }
 
 .login-topbar {
@@ -4945,9 +4719,11 @@ textarea.admin-input {
 }
 
 @media (max-width: 1024px) {
-  .admin-sidebar {
+  .admin-sidebar,
+  html.sidebar-collapsed-init .admin-sidebar,
+  .admin-layout.sidebar-collapsed .admin-sidebar {
     transform: translateX(-100%);
-    width: var(--sidebar-width) !important;
+    width: var(--sidebar-width);
     box-shadow: var(--admin-drawer-shadow);
   }
 
@@ -5191,12 +4967,12 @@ textarea.admin-input {
   }
 
   .admin-table tbody td.col-nowrap {
-    white-space: normal !important;
+    white-space: normal;
   }
 
   .admin-table tbody td.col-target {
-    min-width: 0 !important;
-    max-width: 100% !important;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .admin-table tbody td:last-child {
@@ -5247,7 +5023,7 @@ textarea.admin-input {
   }
 
   .admin-table tbody td .log-cell {
-    max-width: 100% !important;
+    max-width: 100%;
     min-width: 0;
     flex: 1 1 180px;
     justify-content: flex-end;
@@ -5331,7 +5107,7 @@ textarea.admin-input {
 
   .admin-table tbody td.col-checkbox {
     width: 100%;
-    text-align: right !important;
+    text-align: right;
   }
 
   .voucher-bulk-bar {
@@ -5540,7 +5316,7 @@ textarea.admin-input {
   cursor: pointer;
   border: 1px solid var(--status-completed-border);
   background: var(--status-completed-bg);
-  color: var(--admin-emerald, var(--pal-047857, transparent));
+  color: var(--status-completed);
   font-weight: 700;
   font-size: 0.72rem;
   padding: 2px 8px;
@@ -5549,7 +5325,8 @@ textarea.admin-input {
 }
 
 .btn-approve-cart-chip:hover:not(:disabled) {
-  background: rgba(16, 185, 129, 0.22);
+  background: var(--color-success, currentColor);
+  color: var(--admin-on-primary);
 }
 
 .btn-approve-cart-chip:disabled {
@@ -5563,9 +5340,9 @@ textarea.admin-input {
 [data-theme="dark"] .btn-approve-cart-chip,
 .dark .btn-approve-cart-chip,
 body.dark-mode .btn-approve-cart-chip {
-  background: rgba(16, 185, 129, 0.16);
-  color: var(--pal-34d399, transparent);
-  border-color: rgba(52, 211, 153, 0.36);
+  background: var(--status-completed-bg);
+  color: var(--status-completed);
+  border-color: var(--status-completed-border);
 }
 
 
@@ -5628,13 +5405,13 @@ body.dark-mode .btn-approve-cart-chip {
 
 .traffic-growth-badge.is-up {
   background: var(--status-completed-bg);
-  color: var(--admin-emerald, var(--pal-047857, transparent));
+  color: var(--status-completed);
   border-color: var(--status-completed-border);
 }
 
 .traffic-growth-badge.is-down {
   background: var(--status-failed-bg);
-  color: var(--status-failed, var(--pal-b91c1c, transparent));
+  color: var(--status-failed);
   border-color: var(--status-failed-border);
 }
 
@@ -5647,7 +5424,7 @@ body.dark-mode .btn-approve-cart-chip {
   font-size: 0.73rem;
   font-weight: 700;
   background: var(--status-completed-bg);
-  color: var(--admin-emerald, var(--pal-047857, transparent));
+  color: var(--status-completed);
   border: 1px solid var(--status-completed-border);
 }
 
@@ -5660,9 +5437,9 @@ body.dark-mode .btn-approve-cart-chip {
 }
 
 @keyframes trafficOnlinePulse {
-  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
-  70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% { box-shadow: 0 0 0 0 var(--status-completed-border); }
+  70% { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 .traffic-hero-value-row {
@@ -5725,7 +5502,7 @@ body.dark-mode .btn-approve-cart-chip {
   font-size: 0.72rem;
   font-weight: 700;
   background: var(--status-cyan-bg);
-  color: var(--admin-cyan, var(--pal-0369a1, transparent));
+  color: var(--admin-cyan);
   border: 1px solid var(--status-cyan-border);
   vertical-align: middle;
 }
@@ -5824,9 +5601,9 @@ body.dark-mode .btn-approve-cart-chip {
   display: inline-block;
 }
 
-.traffic-legend-dot.is-normal { background: var(--pal-605d57, transparent); }
-.traffic-legend-dot.is-peak { background: var(--pal-fac10a, transparent); }
-.traffic-legend-dot.is-today { background: var(--pal-15803d, transparent); }
+.traffic-legend-dot.is-normal { background: var(--admin-muted); }
+.traffic-legend-dot.is-peak { background: var(--color-warn, currentColor); }
+.traffic-legend-dot.is-today { background: var(--color-success, currentColor); }
 
 .traffic-chart-live-tooltip {
   font-size: 0.77rem;
@@ -5919,8 +5696,8 @@ body.dark-mode .btn-approve-cart-chip {
   max-width: 24px;
   min-height: 3px;
   border-radius: 4px 4px 1px 1px;
-  background: var(--pal-605d57, transparent);
-  opacity: 0.85;
+  background: var(--admin-primary);
+  opacity: 0.72;
   transition: height 0.24s ease, opacity 0.14s ease, transform 0.14s ease;
 }
 
@@ -5934,12 +5711,12 @@ body.dark-mode .btn-approve-cart-chip {
 }
 
 .traffic-bar-col.is-peak .traffic-bar-fill {
-  background: var(--pal-fac10a, transparent);
+  background: var(--color-warn, currentColor);
   opacity: 1;
 }
 
 .traffic-bar-col.is-today .traffic-bar-fill {
-  background: var(--pal-15803d, transparent);
+  background: var(--color-success, currentColor);
   opacity: 1;
 }
 
@@ -5964,12 +5741,12 @@ body.dark-mode .btn-approve-cart-chip {
 }
 
 .traffic-bar-col.is-today .traffic-bar-tick {
-  color: var(--admin-emerald, var(--pal-047857, transparent));
+  color: var(--status-completed);
   font-weight: 800;
 }
 
 .traffic-bar-col.is-peak .traffic-bar-tick {
-  color: var(--admin-gold, var(--pal-b45309, transparent));
+  color: var(--status-pending);
   font-weight: 800;
 }
 
@@ -6102,19 +5879,19 @@ body.dark-mode .btn-approve-cart-chip {
   transition: width 0.3s ease;
 }
 
-/* Fixed categorical source colors (OKLab/CVD validated in both Light & Dark) */
-.src-fill-facebook { background: var(--pal-2a78d6, transparent); }
-.src-fill-zalo { background: var(--pal-eb6834, transparent); }
-.src-fill-tiktok { background: var(--pal-1baf7a, transparent); }
-.src-fill-telegram { background: var(--pal-eda100, transparent); }
-.src-fill-search { background: var(--pal-e87ba4, transparent); }
-.src-fill-direct { background: var(--pal-6250d6, transparent); }
-.src-fill-tab { background: var(--pal-151410, transparent); }
+/* Categorical source colors (semantic Clean Trust tokens — Light, Dark & Anime-Paper) */
+.src-fill-facebook { background: var(--color-brand, currentColor); }
+.src-fill-zalo { background: var(--color-warn, currentColor); }
+.src-fill-tiktok { background: var(--color-success, currentColor); }
+.src-fill-telegram { background: var(--color-cyan, currentColor); }
+.src-fill-search { background: var(--color-pink, currentColor); }
+.src-fill-direct { background: var(--color-purple, currentColor); }
+.src-fill-tab { background: var(--admin-primary); }
 
 [data-theme="dark"] .src-fill-tab,
 html.dark .src-fill-tab,
 .dark .src-fill-tab,
-body.dark-mode .src-fill-tab { background: var(--pal-fac10a, transparent); }
+body.dark-mode .src-fill-tab { background: var(--admin-primary); }
 
 [data-theme="dark"] .traffic-online-pill,
 .dark .traffic-online-pill,
@@ -6122,13 +5899,13 @@ body.dark-mode .traffic-online-pill,
 [data-theme="dark"] .traffic-growth-badge.is-up,
 .dark .traffic-growth-badge.is-up,
 body.dark-mode .traffic-growth-badge.is-up {
-  color: var(--pal-34d399, transparent);
+  color: var(--status-completed);
 }
 
 [data-theme="dark"] .traffic-growth-badge.is-down,
 .dark .traffic-growth-badge.is-down,
 body.dark-mode .traffic-growth-badge.is-down {
-  color: var(--pal-f5848d, transparent);
+  color: var(--status-failed);
 }
 
 [data-theme="dark"] .traffic-month-pill,
@@ -6140,51 +5917,51 @@ body.dark-mode .traffic-mini-tab.active,
 [data-theme="dark"] .traffic-rank-pill,
 .dark .traffic-rank-pill,
 body.dark-mode .traffic-rank-pill {
-  color: var(--pal-fac10a, transparent);
+  color: var(--admin-active-text);
 }
 
 [data-theme="dark"] .traffic-bar-col.is-peak .traffic-bar-tick,
 .dark .traffic-bar-col.is-peak .traffic-bar-tick,
 body.dark-mode .traffic-bar-col.is-peak .traffic-bar-tick {
-  color: var(--pal-fac10a, transparent);
+  color: var(--status-pending);
 }
 
 [data-theme="dark"] .traffic-bar-col.is-today .traffic-bar-tick,
 .dark .traffic-bar-col.is-today .traffic-bar-tick,
 body.dark-mode .traffic-bar-col.is-today .traffic-bar-tick {
-  color: var(--pal-34d399, transparent);
+  color: var(--status-completed);
 }
 
 [data-theme="dark"] .traffic-bar-fill,
 .dark .traffic-bar-fill,
 body.dark-mode .traffic-bar-fill {
-  background: var(--pal-8a857c, transparent);
+  background: var(--admin-primary);
 }
 
 [data-theme="dark"] .traffic-bar-col.is-today .traffic-bar-fill,
 .dark .traffic-bar-col.is-today .traffic-bar-fill,
 body.dark-mode .traffic-bar-col.is-today .traffic-bar-fill {
-  background: var(--pal-34d399, transparent);
+  background: var(--color-success, currentColor);
 }
 
 [data-theme="dark"] .src-fill-facebook,
 .dark .src-fill-facebook,
-body.dark-mode .src-fill-facebook { background: var(--pal-3987e5, transparent); }
+body.dark-mode .src-fill-facebook { background: var(--color-brand, currentColor); }
 [data-theme="dark"] .src-fill-zalo,
 .dark .src-fill-zalo,
-body.dark-mode .src-fill-zalo { background: var(--pal-d95926, transparent); }
+body.dark-mode .src-fill-zalo { background: var(--color-warn, currentColor); }
 [data-theme="dark"] .src-fill-tiktok,
 .dark .src-fill-tiktok,
-body.dark-mode .src-fill-tiktok { background: var(--pal-199e70, transparent); }
+body.dark-mode .src-fill-tiktok { background: var(--color-success, currentColor); }
 [data-theme="dark"] .src-fill-telegram,
 .dark .src-fill-telegram,
-body.dark-mode .src-fill-telegram { background: var(--pal-c98500, transparent); }
+body.dark-mode .src-fill-telegram { background: var(--color-cyan, currentColor); }
 [data-theme="dark"] .src-fill-search,
 .dark .src-fill-search,
-body.dark-mode .src-fill-search { background: var(--pal-d55181, transparent); }
+body.dark-mode .src-fill-search { background: var(--color-pink, currentColor); }
 [data-theme="dark"] .src-fill-direct,
 .dark .src-fill-direct,
-body.dark-mode .src-fill-direct { background: var(--pal-9085e9, transparent); }
+body.dark-mode .src-fill-direct { background: var(--color-purple, currentColor); }
 
 @media (max-width: 1024px) {
   .traffic-metrics-4grid {
@@ -6291,7 +6068,7 @@ body.dark-mode .src-fill-direct { background: var(--pal-9085e9, transparent); }
 .gc-mini-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--pal-fac10a, transparent);
+  background: var(--admin-primary);
 }
 
 .gc-adjust-strip {
@@ -6721,7 +6498,7 @@ body.dark-mode .src-fill-direct { background: var(--pal-9085e9, transparent); }
 .seo-score-bar.seo-score-mid > div,
 .seo-score-bar-fill.seo-score-mid,
 .seo-score-bar-fill.is-mid {
-  background: var(--pal-d97706, transparent);
+  background: var(--color-warn, currentColor);
 }
 
 [data-theme="dark"] .seo-score-meter.seo-score-mid .seo-score-bar > span,
@@ -6742,7 +6519,7 @@ body.dark-mode .seo-score-bar-fill.seo-score-mid,
 [data-theme="dark"] .seo-score-bar-fill.is-mid,
 .dark .seo-score-bar-fill.is-mid,
 body.dark-mode .seo-score-bar-fill.is-mid {
-  background: var(--pal-fbbf24, transparent);
+  background: var(--color-warn, currentColor);
 }
 
 .seo-score-high,
@@ -6768,7 +6545,7 @@ body.dark-mode .seo-score-bar-fill.is-mid {
 .seo-score-bar.seo-score-high > div,
 .seo-score-bar-fill.seo-score-high,
 .seo-score-bar-fill.is-high {
-  background: var(--pal-15803d, transparent);
+  background: var(--color-success, currentColor);
 }
 
 [data-theme="dark"] .seo-score-meter.seo-score-high .seo-score-bar > span,
@@ -6789,7 +6566,7 @@ body.dark-mode .seo-score-bar-fill.seo-score-high,
 [data-theme="dark"] .seo-score-bar-fill.is-high,
 .dark .seo-score-bar-fill.is-high,
 body.dark-mode .seo-score-bar-fill.is-high {
-  background: var(--pal-34d399, transparent);
+  background: var(--color-success, currentColor);
 }
 
 .seo-score-checklist {
@@ -7151,12 +6928,12 @@ table.seo-url-table,
 }
 
 .unmatched-last-scan.is-error {
-  color: var(--pal-b91c1c, transparent);
+  color: var(--status-failed);
   font-weight: 600;
 }
 
 [data-theme="dark"] .unmatched-last-scan.is-error {
-  color: var(--pal-fca5a5, transparent);
+  color: var(--status-failed);
 }
 
 .unmatched-scan-banner {
@@ -7168,51 +6945,51 @@ table.seo-url-table,
   margin-bottom: 12px;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--admin-border, var(--pal-e2e8f0, transparent));
-  background: var(--admin-surface-elevated, var(--pal-f8fafc, transparent));
-  color: var(--admin-text, var(--pal-0f172a, transparent));
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-elevated);
+  color: var(--admin-text);
   font-size: 0.84rem;
   line-height: 1.45;
 }
 
 .unmatched-scan-banner[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .unmatched-scan-banner.is-error {
-  background: var(--status-failed-bg, var(--pal-fef2f2, transparent));
-  border-color: var(--status-failed-border, var(--pal-fecaca, transparent));
-  color: var(--pal-991b1b, transparent);
+  background: var(--status-failed-bg);
+  border-color: var(--status-failed-border);
+  color: var(--status-failed);
 }
 
 .unmatched-scan-banner.is-success {
-  background: var(--status-completed-bg, var(--pal-f0fdf4, transparent));
-  border-color: var(--status-completed-border, var(--pal-bbf7d0, transparent));
-  color: var(--pal-166534, transparent);
+  background: var(--status-completed-bg);
+  border-color: var(--status-completed-border);
+  color: var(--status-completed);
 }
 
 .unmatched-scan-banner.is-warning {
-  background: var(--status-pending-bg, var(--pal-fffbeb, transparent));
-  border-color: var(--status-pending-border, var(--pal-fde68a, transparent));
-  color: var(--pal-92400e, transparent);
+  background: var(--status-pending-bg);
+  border-color: var(--status-pending-border);
+  color: var(--status-pending);
 }
 
 [data-theme="dark"] .unmatched-scan-banner.is-error {
-  background: rgba(220, 38, 38, 0.16);
-  border-color: rgba(248, 113, 113, 0.4);
-  color: var(--pal-fecaca, transparent);
+  background: var(--status-failed-bg);
+  border-color: var(--status-failed-border);
+  color: var(--status-failed);
 }
 
 [data-theme="dark"] .unmatched-scan-banner.is-success {
-  background: rgba(22, 163, 74, 0.16);
-  border-color: rgba(74, 222, 128, 0.35);
-  color: var(--pal-bbf7d0, transparent);
+  background: var(--status-completed-bg);
+  border-color: var(--status-completed-border);
+  color: var(--status-completed);
 }
 
 [data-theme="dark"] .unmatched-scan-banner.is-warning {
-  background: rgba(217, 119, 6, 0.16);
-  border-color: rgba(251, 191, 36, 0.35);
-  color: var(--pal-fde68a, transparent);
+  background: var(--status-pending-bg);
+  border-color: var(--status-pending-border);
+  color: var(--status-pending);
 }
 
 .unmatched-scan-banner-main {
@@ -7237,13 +7014,13 @@ table.seo-url-table,
   flex-wrap: wrap;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--admin-border, var(--pal-e2e8f0, transparent));
+  border-top: 1px solid var(--admin-border);
   font-size: 0.82rem;
-  color: var(--admin-muted, var(--pal-64748b, transparent));
+  color: var(--admin-muted);
 }
 
 .unmatched-pagination-bar[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .unmatched-pagination-actions {
@@ -7256,7 +7033,7 @@ table.seo-url-table,
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
-  color: var(--admin-text, var(--pal-0f172a, transparent));
+  color: var(--admin-text);
 }
 
 /* Transfer Description 2-Line Clamp + Expand Toggle */
@@ -7442,8 +7219,8 @@ table.seo-url-table,
 }
 
 .candidate-chip.is-exact .candidate-chip-instant:hover {
-  background: var(--pal-15803d, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--color-success, currentColor);
+  color: var(--admin-on-primary);
 }
 
 /* Action Cluster & Row Status Badges */
@@ -7512,9 +7289,9 @@ table.seo-url-table,
 }
 
 .btn-unmatched-voucher:hover:not(:disabled) {
-  background: var(--pal-6d28d9, transparent);
-  border-color: var(--pal-6d28d9, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-purple);
+  border-color: var(--admin-purple);
+  color: var(--admin-on-primary);
 }
 
 .btn-unmatched-ignore {
@@ -7548,9 +7325,9 @@ table.seo-url-table,
 }
 
 .btn-unmatched-delete:hover:not(:disabled) {
-  background: var(--pal-c62f3d, transparent);
-  border-color: var(--pal-c62f3d, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: var(--admin-on-primary);
 }
 
 .unmatched-matched-badge {
@@ -7597,7 +7374,7 @@ table.seo-url-table,
 }
 
 #unmatchedActionModal[hidden] {
-  display: none !important;
+  display: none;
 }
 
 #unmatchedActionModal:has(> .unmatched-modal-backdrop) {
@@ -7854,7 +7631,7 @@ table.seo-url-table,
 }
 
 .bundle-picker-modal[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .bundle-picker-modal:has(> .bundle-picker-backdrop) {
@@ -7945,7 +7722,7 @@ table.seo-url-table,
 }
 
 .bundle-picker-platforms[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .bundle-picker-chip {
@@ -8201,9 +7978,9 @@ table.seo-url-table,
 
 .sidebar-tab .tab-count.has-unread,
 #badgeCountInbox.has-unread {
-  background: var(--pal-b52332, transparent);
-  border-color: var(--pal-961b28, transparent);
-  color: var(--pal-ffffff, transparent);
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: var(--admin-on-primary);
 }
 
 html[data-theme="dark"] .sidebar-tab .tab-count.has-unread,
@@ -8216,131 +7993,76 @@ html[data-theme="dark"] #badgeCountInbox.has-unread,
 html.dark #badgeCountInbox.has-unread,
 .dark #badgeCountInbox.has-unread,
 body.dark-mode #badgeCountInbox.has-unread {
-  background: var(--pal-f5848d, transparent);
-  border-color: var(--pal-f5848d, transparent);
-  color: var(--pal-151410, transparent);
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: var(--admin-on-primary);
 }
 
-/* Inbox Semantic Surface & Contrast Tokens (Light Default) */
+/* Inbox Semantic Surface & Contrast Tokens (Clean Trust Light, Dark & Anime-Paper via tokens.css) */
 :root,
 html[data-theme="light"],
-[data-theme="light"] {
-  --inbox-col-bg: var(--pal-ffffff, transparent);
-  --inbox-col-border: var(--pal-e4e3de, transparent);
-  --inbox-item-bg: var(--pal-ffffff, transparent);
-  --inbox-item-border: var(--pal-e4e3de, transparent);
-  --inbox-item-hover-bg: var(--pal-f7f6f2, transparent);
-  --inbox-item-hover-border: var(--pal-cbc9c2, transparent);
-  --inbox-item-active-bg: var(--pal-fef8e2, transparent);
-  --inbox-item-active-border: var(--pal-c99800, transparent);
-  --inbox-item-active-bar: var(--pal-fac10a, transparent);
-  --inbox-item-preview: var(--pal-3d3a35, transparent);
-  --inbox-item-meta: var(--pal-5c5852, transparent);
-  --inbox-needs-reply-bg: var(--pal-b52332, transparent);
-  --inbox-needs-reply-border: var(--pal-961b28, transparent);
-  --inbox-needs-reply-text: var(--pal-ffffff, transparent);
-  --inbox-bubble-customer-bg: var(--pal-f5f4f1, transparent);
-  --inbox-bubble-customer-border: var(--pal-d9d7d0, transparent);
-  --inbox-bubble-customer-text: var(--pal-151410, transparent);
-  --inbox-bubble-customer-meta: var(--pal-57534c, transparent);
-  --inbox-bubble-admin-bg: var(--pal-fef7dc, transparent);
-  --inbox-bubble-admin-border: var(--pal-e2be48, transparent);
-  --inbox-bubble-admin-text: var(--pal-151410, transparent);
-  --inbox-bubble-admin-sender: var(--pal-664b00, transparent);
-  --inbox-bubble-admin-time: var(--pal-524b3c, transparent);
-  --inbox-input-bg: var(--pal-ffffff, transparent);
-  --inbox-input-border: var(--pal-cbc9c2, transparent);
-  --inbox-input-text: var(--pal-151410, transparent);
-  --inbox-input-placeholder: var(--pal-605d57, transparent);
-  --inbox-input-focus-border: var(--pal-151410, transparent);
-  --inbox-chip-bg: var(--pal-f5f4f1, transparent);
-  --inbox-chip-border: var(--pal-dddcd5, transparent);
-  --inbox-chip-text: var(--pal-3d3a35, transparent);
-  --inbox-chip-hover-bg: var(--pal-eceae4, transparent);
-  --inbox-chip-active-bg: var(--pal-151410, transparent);
-  --inbox-chip-active-border: var(--pal-151410, transparent);
-  --inbox-chip-active-text: var(--pal-ffffff, transparent);
-  --inbox-msg-count-bg: var(--pal-f0efea, transparent);
-  --inbox-msg-count-border: var(--pal-dcdad3, transparent);
-  --inbox-msg-count-text: var(--pal-3d3a35, transparent);
-  --inbox-live-bg: var(--pal-eaf7ef, transparent);
-  --inbox-live-border: var(--pal-a7dfbc, transparent);
-  --inbox-live-text: var(--pal-116b32, transparent);
-  --inbox-live-dot: var(--pal-15803d, transparent);
-  --inbox-live-paused-bg: var(--pal-f5f4f1, transparent);
-  --inbox-live-paused-border: var(--pal-d9d7d0, transparent);
-  --inbox-live-paused-text: var(--pal-605d57, transparent);
-  --inbox-src-tg-bg: var(--pal-e6f4fa, transparent);
-  --inbox-src-tg-border: var(--pal-b3dcee, transparent);
-  --inbox-src-tg-text: var(--pal-0d5e82, transparent);
-  --inbox-src-web-bg: var(--pal-efece6, transparent);
-  --inbox-src-web-border: var(--pal-d9d5cc, transparent);
-  --inbox-src-web-text: var(--pal-4a4741, transparent);
-  --inbox-ctx-bg: var(--pal-f5f4f1, transparent);
-  --inbox-ctx-border: var(--pal-e4e3de, transparent);
-  --inbox-ctx-stat-bg: var(--pal-ffffff, transparent);
-}
-
-/* Inbox Semantic Surface & Contrast Tokens (Warm Charcoal Dark Mode) */
+[data-theme="light"],
 html[data-theme="dark"],
 [data-theme="dark"],
 html.dark,
 .dark,
-body.dark-mode {
-  --inbox-col-bg: var(--pal-1d1c18, transparent);
-  --inbox-col-border: var(--pal-2e2c27, transparent);
-  --inbox-item-bg: var(--pal-23211c, transparent);
-  --inbox-item-border: var(--pal-32302a, transparent);
-  --inbox-item-hover-bg: var(--pal-2b2923, transparent);
-  --inbox-item-hover-border: var(--pal-4a463e, transparent);
-  --inbox-item-active-bg: var(--pal-2d2818, transparent);
-  --inbox-item-active-border: var(--pal-b38a10, transparent);
-  --inbox-item-active-bar: var(--pal-fac10a, transparent);
-  --inbox-item-preview: var(--pal-d4d1c9, transparent);
-  --inbox-item-meta: var(--pal-a9a59c, transparent);
-  --inbox-needs-reply-bg: var(--pal-f5848d, transparent);
-  --inbox-needs-reply-border: var(--pal-f5848d, transparent);
-  --inbox-needs-reply-text: var(--pal-151410, transparent);
-  --inbox-bubble-customer-bg: var(--pal-25231e, transparent);
-  --inbox-bubble-customer-border: var(--pal-3a3730, transparent);
-  --inbox-bubble-customer-text: var(--pal-f5f4f1, transparent);
-  --inbox-bubble-customer-meta: var(--pal-b7b3aa, transparent);
-  --inbox-bubble-admin-bg: var(--pal-2a2517, transparent);
-  --inbox-bubble-admin-border: var(--pal-6b561b, transparent);
-  --inbox-bubble-admin-text: var(--pal-f8f5ec, transparent);
-  --inbox-bubble-admin-sender: var(--pal-fac10a, transparent);
-  --inbox-bubble-admin-time: var(--pal-c9c0aa, transparent);
-  --inbox-input-bg: var(--pal-141310, transparent);
-  --inbox-input-border: var(--pal-3e3b34, transparent);
-  --inbox-input-text: var(--pal-f5f4f1, transparent);
-  --inbox-input-placeholder: var(--pal-a39f96, transparent);
-  --inbox-input-focus-border: var(--pal-fac10a, transparent);
-  --inbox-chip-bg: var(--pal-25231e, transparent);
-  --inbox-chip-border: var(--pal-38352e, transparent);
-  --inbox-chip-text: var(--pal-d4d1c9, transparent);
-  --inbox-chip-hover-bg: var(--pal-2f2d26, transparent);
-  --inbox-chip-active-bg: var(--pal-fac10a, transparent);
-  --inbox-chip-active-border: var(--pal-fac10a, transparent);
-  --inbox-chip-active-text: var(--pal-151410, transparent);
-  --inbox-msg-count-bg: var(--pal-191814, transparent);
-  --inbox-msg-count-border: var(--pal-3a3730, transparent);
-  --inbox-msg-count-text: var(--pal-d4d1c9, transparent);
-  --inbox-live-bg: var(--pal-132b1e, transparent);
-  --inbox-live-border: var(--pal-245b3e, transparent);
-  --inbox-live-text: var(--pal-34d399, transparent);
-  --inbox-live-dot: var(--pal-34d399, transparent);
-  --inbox-live-paused-bg: var(--pal-25231e, transparent);
-  --inbox-live-paused-border: var(--pal-3a3730, transparent);
-  --inbox-live-paused-text: var(--pal-a39f96, transparent);
-  --inbox-src-tg-bg: var(--pal-142a33, transparent);
-  --inbox-src-tg-border: var(--pal-234d5e, transparent);
-  --inbox-src-tg-text: var(--pal-6fd0ee, transparent);
-  --inbox-src-web-bg: var(--pal-2a2822, transparent);
-  --inbox-src-web-border: var(--pal-3d3a33, transparent);
-  --inbox-src-web-text: var(--pal-d4d1c9, transparent);
-  --inbox-ctx-bg: var(--pal-25231e, transparent);
-  --inbox-ctx-border: var(--pal-34322c, transparent);
-  --inbox-ctx-stat-bg: var(--pal-1b1a16, transparent);
+body.dark-mode,
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
+  --inbox-col-bg: var(--admin-card);
+  --inbox-col-border: var(--admin-border);
+  --inbox-item-bg: var(--admin-surface);
+  --inbox-item-border: var(--admin-border);
+  --inbox-item-hover-bg: var(--admin-hover-bg);
+  --inbox-item-hover-border: var(--admin-border-strong);
+  --inbox-item-active-bg: var(--admin-active-bg);
+  --inbox-item-active-border: var(--admin-active-border);
+  --inbox-item-active-bar: var(--admin-primary);
+  --inbox-item-preview: var(--admin-text-secondary);
+  --inbox-item-meta: var(--admin-muted);
+  --inbox-needs-reply-bg: var(--admin-danger);
+  --inbox-needs-reply-border: var(--admin-danger);
+  --inbox-needs-reply-text: var(--admin-on-primary);
+  --inbox-bubble-customer-bg: var(--admin-surface-soft);
+  --inbox-bubble-customer-border: var(--admin-border);
+  --inbox-bubble-customer-text: var(--admin-text);
+  --inbox-bubble-customer-meta: var(--admin-muted);
+  --inbox-bubble-admin-bg: var(--admin-active-bg);
+  --inbox-bubble-admin-border: var(--admin-active-border);
+  --inbox-bubble-admin-text: var(--admin-text);
+  --inbox-bubble-admin-sender: var(--admin-active-text);
+  --inbox-bubble-admin-time: var(--admin-muted);
+  --inbox-input-bg: var(--admin-input-bg);
+  --inbox-input-border: var(--admin-input-border);
+  --inbox-input-text: var(--admin-text);
+  --inbox-input-placeholder: var(--admin-dim);
+  --inbox-input-focus-border: var(--admin-primary);
+  --inbox-chip-bg: var(--admin-surface-soft);
+  --inbox-chip-border: var(--admin-border);
+  --inbox-chip-text: var(--admin-text-secondary);
+  --inbox-chip-hover-bg: var(--admin-hover-bg);
+  --inbox-chip-active-bg: var(--admin-primary-btn-bg);
+  --inbox-chip-active-border: var(--admin-primary-btn-bg);
+  --inbox-chip-active-text: var(--admin-on-primary);
+  --inbox-msg-count-bg: var(--admin-surface-soft);
+  --inbox-msg-count-border: var(--admin-border);
+  --inbox-msg-count-text: var(--admin-text-secondary);
+  --inbox-live-bg: var(--status-completed-bg);
+  --inbox-live-border: var(--status-completed-border);
+  --inbox-live-text: var(--status-completed);
+  --inbox-live-dot: var(--color-success, currentColor);
+  --inbox-live-paused-bg: var(--status-neutral-bg);
+  --inbox-live-paused-border: var(--status-neutral-border);
+  --inbox-live-paused-text: var(--status-neutral);
+  --inbox-src-tg-bg: var(--status-cyan-bg);
+  --inbox-src-tg-border: var(--status-cyan-border);
+  --inbox-src-tg-text: var(--status-cyan);
+  --inbox-src-web-bg: var(--status-neutral-bg);
+  --inbox-src-web-border: var(--status-neutral-border);
+  --inbox-src-web-text: var(--status-neutral);
+  --inbox-ctx-bg: var(--admin-surface-soft);
+  --inbox-ctx-border: var(--admin-border);
+  --inbox-ctx-stat-bg: var(--admin-surface);
 }
 
 /* Workspace & Toolbar */
@@ -8417,8 +8139,8 @@ html[data-theme="dark"] .inbox-filters .admin-select option,
 html.dark .inbox-filters .admin-select option,
 .dark .inbox-filters .admin-select option,
 body.dark-mode .inbox-filters .admin-select option {
-  background-color: var(--pal-1d1c18, transparent);
-  color: var(--pal-f5f4f1, transparent);
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
 }
 
 .inbox-toolbar-actions {
@@ -9396,7 +9118,7 @@ body.dark-mode .inbox-filters .admin-select option {
 }
 
 .admin-row-menu-panel[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .admin-menu-item {

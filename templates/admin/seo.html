@@ -43,9 +43,9 @@
 
   <!-- Block 1: Search Verification (GSC / Bing) & IndexNow -->
   <div class="seo-admin-card section-gap-top">
-    <div class="card-header flex-between" style="margin-bottom: 14px;">
+    <div class="card-header flex-between adm-mb-md">
       <div>
-        <h3 style="margin:0;"><i class="fa-solid fa-magnifying-glass-chart text-cyan"></i> Xác Minh Công Cụ Tìm Kiếm &amp; IndexNow</h3>
+        <h3 class="adm-m-0"><i class="fa-solid fa-magnifying-glass-chart text-cyan"></i> Xác Minh Công Cụ Tìm Kiếm &amp; IndexNow</h3>
         <p class="card-subtitle">Lưu mã xác minh Google Search Console / Bing để tự động chèn thẻ <code>&lt;meta&gt;</code> trên mọi trang công khai, và gửi IndexNow đẩy bài mới lên công cụ tìm kiếm tức thì.</p>
       </div>
       <div class="filter-actions">
@@ -68,7 +68,7 @@
         </div>
       </div>
 
-      <div class="form-actions" style="margin-top: 12px;">
+      <div class="form-actions adm-mt-md">
         <button type="submit" id="btnSaveSeoSettings" class="btn-admin-action">
           <i class="fa-solid fa-floppy-disk text-emerald"></i>
           <span>Lưu Mã Xác Minh GSC / Bing</span>
@@ -76,13 +76,13 @@
       </div>
     </form>
 
-    <div id="seoIndexNowFeedback" style="margin-top: 10px; font-size: 0.84rem;" role="status" aria-live="polite"></div>
+    <div id="seoIndexNowFeedback" class="adm-mt-md adm-text-sm" role="status" aria-live="polite"></div>
 
     <div class="seo-quick-links" aria-label="Đường dẫn nhanh Sitemap, LLMs và IndexNow">
       <div>
-        <div class="flex-between" style="margin-bottom: 4px;">
-          <strong style="font-size:0.8rem;"><i class="fa-solid fa-sitemap text-cyan"></i> Sitemap XML</strong>
-          <div style="display:flex;gap:6px;">
+        <div class="flex-between adm-mb-xs">
+          <strong class="adm-text-xs"><i class="fa-solid fa-sitemap text-cyan"></i> Sitemap XML</strong>
+          <div class="adm-flex-row-sm">
             <button type="button" class="btn-admin-action btn-sm js-copy-seo-link" data-target="seoLinkSitemap" title="Sao chép link sitemap.xml">
               <i class="fa-regular fa-copy"></i> Copy
             </button>
@@ -93,9 +93,9 @@
       </div>
 
       <div>
-        <div class="flex-between" style="margin-bottom: 4px;">
-          <strong style="font-size:0.8rem;"><i class="fa-solid fa-robot text-emerald"></i> AI Search (llms.txt)</strong>
-          <div style="display:flex;gap:6px;">
+        <div class="flex-between adm-mb-xs">
+          <strong class="adm-text-xs"><i class="fa-solid fa-robot text-emerald"></i> AI Search (llms.txt)</strong>
+          <div class="adm-flex-row-sm">
             <button type="button" class="btn-admin-action btn-sm js-copy-seo-link" data-target="seoLinkLlms" title="Sao chép link llms.txt">
               <i class="fa-regular fa-copy"></i> Copy
             </button>
@@ -106,9 +106,9 @@
       </div>
 
       <div>
-        <div class="flex-between" style="margin-bottom: 4px;">
-          <strong style="font-size:0.8rem;"><i class="fa-solid fa-key text-gold"></i> IndexNow Key File</strong>
-          <div style="display:flex;gap:6px;">
+        <div class="flex-between adm-mb-xs">
+          <strong class="adm-text-xs"><i class="fa-solid fa-key text-gold"></i> IndexNow Key File</strong>
+          <div class="adm-flex-row-sm">
             <button type="button" class="btn-admin-action btn-sm js-copy-seo-link" data-target="seoLinkIndexNow" title="Sao chép link xác thực IndexNow">
               <i class="fa-regular fa-copy"></i> Copy
             </button>
@@ -124,9 +124,9 @@
   <div class="seo-admin-grid section-gap-top">
     <!-- Left Column: Editor Form -->
     <div class="seo-admin-card">
-      <div class="card-header flex-between" style="margin-bottom: 14px;">
+      <div class="card-header flex-between adm-mb-md">
         <div>
-          <h3 id="seoEditorHeading" style="margin:0;"><i class="fa-solid fa-pen-to-square text-emerald"></i> Trình Soạn Bài SEO Trực Quan</h3>
+          <h3 id="seoEditorHeading" class="adm-m-0"><i class="fa-solid fa-pen-to-square text-emerald"></i> Trình Soạn Bài SEO Trực Quan</h3>
           <p class="card-subtitle">Tự sinh đường dẫn không dấu từ H1, tự lọc XSS HTML an toàn ở máy chủ và tự ping IndexNow khi xuất bản.</p>
         </div>
         <button type="button" id="btnSeoResetEditor" class="btn-admin-secondary btn-sm" hidden>
@@ -138,11 +138,11 @@
         <input type="hidden" id="seoArticleId" value="">
 
         <div class="form-row">
-          <div class="form-col" style="flex: 2;">
+          <div class="form-col adm-flex-2">
             <label for="seoH1Title">Tiêu đề H1 bài viết <span class="text-danger">*</span></label>
             <input type="text" id="seoH1Title" class="admin-input" maxlength="250" placeholder="VD: Cách Tăng Tim TikTok Nhanh Không Tụt An Toàn 2026" required>
           </div>
-          <div class="form-col" style="flex: 1;">
+          <div class="form-col adm-flex-1">
             <label for="seoCategory">Danh mục <span class="text-danger">*</span></label>
             <select id="seoCategory" class="admin-select">
               <option value="mxh">Mạng Xã Hội (mxh)</option>
@@ -189,9 +189,9 @@
 
         <div class="form-row">
           <div class="form-col">
-            <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
+            <div class="flex-between adm-wrap-gap-sm">
               <label for="seoContentHtml">Nội dung bài viết (HTML an toàn)</label>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <div class="adm-flex-row-sm">
                 <small class="tabular-nums text-muted" id="seoWordCount">0 từ</small>
                 <button type="button" class="btn-admin-secondary btn-sm js-insert-snippet" data-snippet="h2">+ H2</button>
                 <button type="button" class="btn-admin-secondary btn-sm js-insert-snippet" data-snippet="ul">+ Danh sách</button>
@@ -226,14 +226,14 @@
           </div>
         </div>
 
-        <div class="form-row" style="align-items:center;">
-          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;">
+        <div class="form-row adm-align-center">
+          <label class="adm-check-label">
             <input type="checkbox" id="seoIsPublished" checked>
             <span>Xuất bản công khai lên Sitemap, /blog &amp; tự động ping IndexNow</span>
           </label>
         </div>
 
-        <div class="form-actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+        <div class="form-actions adm-mt-md">
           <button type="submit" id="btnSaveSeoArticle" class="btn-admin-primary">
             <i class="fa-solid fa-cloud-arrow-up"></i>
             <span id="btnSaveSeoLabel">Xuất Bản Bài SEO</span>
@@ -248,11 +248,11 @@
     <!-- Right Column: Live 0-100 SEO Score Meter & SERP Preview -->
     <aside class="seo-score-card" id="seoScoreCard" aria-label="Bộ chấm điểm chuẩn SEO trực tiếp">
       <div class="seo-score-meter is-low seo-score-low" id="seoScoreMeter">
-        <div style="display:flex;align-items:center;gap:14px;">
+        <div class="adm-flex-row-lg">
           <div class="seo-score-ring" id="seoScoreRing" aria-label="Điểm SEO hiện tại">0</div>
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--admin-muted);font-weight:700;">CHẤM ĐIỂM SEO TRỰC TIẾP</div>
-            <strong id="seoScoreLabel" style="font-size:1.02rem;display:block;margin-top:2px;">Cần tối ưu thêm</strong>
+          <div class="adm-flex-1">
+            <div class="adm-overline">CHẤM ĐIỂM SEO TRỰC TIẾP</div>
+            <strong id="seoScoreLabel" class="adm-hint-block adm-text-base">Cần tối ưu thêm</strong>
             <small id="seoScoreSub" class="text-muted">Đạt &ge; 80 điểm để tối ưu thứ hạng Google</small>
           </div>
         </div>
@@ -263,14 +263,14 @@
       </div>
 
       <!-- Google Search Snippet Preview -->
-      <div style="padding-top:12px;border-top:1px solid var(--admin-border);">
-        <div style="font-size:0.76rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--admin-muted);margin-bottom:8px;">
+      <div class="adm-divider-top">
+        <div class="adm-overline adm-mb-sm">
           <i class="fa-brands fa-google"></i> Xem trước hiển thị Google
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:var(--admin-surface-elevated);border:1px solid var(--admin-border);">
-          <div id="serpPreviewUrl" class="font-mono" style="font-size:0.74rem;color:var(--admin-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">https://dth206.vercel.app/...</div>
-          <div id="serpPreviewTitle" style="font-size:0.94rem;font-weight:700;color:var(--admin-blue);margin:3px 0;line-height:1.35;">Tiêu đề bài viết SEO của bạn sẽ hiển thị tại đây</div>
-          <div id="serpPreviewDesc" style="font-size:0.8rem;color:var(--admin-text-secondary);line-height:1.45;">Đoạn mô tả ngắn Meta Description (120–160 ký tự) giúp tăng tỷ lệ nhấp CTR từ kết quả tìm kiếm.</div>
+        <div class="adm-serp-box">
+          <div id="serpPreviewUrl" class="font-mono adm-serp-url">https://dth206.vercel.app/...</div>
+          <div id="serpPreviewTitle" class="adm-serp-title">Tiêu đề bài viết SEO của bạn sẽ hiển thị tại đây</div>
+          <div id="serpPreviewDesc" class="adm-serp-desc">Đoạn mô tả ngắn Meta Description (120–160 ký tự) giúp tăng tỷ lệ nhấp CTR từ kết quả tìm kiếm.</div>
         </div>
       </div>
     </aside>
@@ -278,9 +278,9 @@
 
   <!-- Block 3: All SEO URLs Management Table -->
   <div class="seo-admin-card section-gap-top">
-    <div class="card-header flex-between" style="margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+    <div class="card-header flex-between adm-mb-md adm-wrap-gap-md">
       <div>
-        <h3 style="margin:0;"><i class="fa-solid fa-table-list text-cyan"></i> Danh Sách Toàn Bộ URL SEO</h3>
+        <h3 class="adm-m-0"><i class="fa-solid fa-table-list text-cyan"></i> Danh Sách Toàn Bộ URL SEO</h3>
         <p class="card-subtitle">Quản lý tập trung 6 trang công cụ miễn phí, 15 bài tĩnh và tất cả bài viết động lưu trong cơ sở dữ liệu.</p>
       </div>
       <div class="filter-actions">
@@ -290,7 +290,7 @@
       </div>
     </div>
 
-    <div class="orders-filter-bar" style="margin-bottom: 12px;">
+    <div class="orders-filter-bar adm-mb-md">
       <div class="filter-group filter-search">
         <label for="seoUrlSearch" class="sr-only">Tìm URL hoặc tiêu đề SEO</label>
         <input type="text" id="seoUrlSearch" class="admin-input" placeholder="Tìm theo slug, tiêu đề, từ khóa chính...">
@@ -303,7 +303,7 @@
       </div>
     </div>
 
-    <div class="seo-url-table">
+    <div class="seo-url-table admin-table-responsive">
       <table id="seoUrlsTable">
         <thead>
           <tr>
@@ -317,7 +317,7 @@
         </thead>
         <tbody id="seoUrlsTableBody">
           <tr>
-            <td colspan="6" style="text-align:center;padding:24px;color:var(--admin-muted);">
+            <td colspan="6" class="adm-empty-cell">
               <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách URL SEO...
             </td>
           </tr>

@@ -1,0 +1,207 @@
+{# ==========================================================================
+   DTHub Reusable Clean Trust Public Shell (B3)
+   Macros:
+     - public_skip_link(target='#main-content', label='Bỏ qua tới nội dung')
+     - public_header(brand_name='DTHub', active_nav='home', show_login=True)
+     - public_footer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', show_pwa_controls=False)
+   Relies exclusively on tokens.css + ui_primitives.css + style.css.
+   ========================================================================== #}
+
+{% macro public_skip_link(target='#main-content', label='Bỏ qua tới nội dung') -%}
+<a href="{{ target }}" class="ct-skip-link">{{ label }}</a>
+{%- endmacro %}
+
+{% macro public_header(brand_name='DTHub', active_nav='home', show_login=True) -%}
+<header class="site-header ct-public-header" data-screen-label="Header Điều Hướng Chính">
+  <div class="container header-container">
+    <div class="header-left">
+      <div class="brand-wrapper">
+        <a href="/" class="brand-link" aria-label="{{ brand_name }} Trang chủ">
+          <div class="brand-icon dthub-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
+              <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
+              <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+              <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title dthub-brand-wordmark">
+              <span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+            </div>
+          </div>
+        </a>
+      </div>
+      <nav class="ct-header-nav" aria-label="Điều hướng chính">
+        <a href="/#nap" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
+        <a href="/blog" class="ct-header-nav-link{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
+        <a href="/tra-cuu" class="ct-header-nav-link{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %}>Tra cứu</a>
+        <a href="/dac-quyen-vip" class="ct-header-nav-link{% if active_nav == 'vip' %} is-active{% endif %}"{% if active_nav == 'vip' %} aria-current="page"{% endif %}>VIP</a>
+        <a href="/danh-gia" class="ct-header-nav-link{% if active_nav == 'reviews' %} is-active{% endif %}"{% if active_nav == 'reviews' %} aria-current="page"{% endif %}>Đánh giá</a>
+      </nav>
+    </div>
+
+    <div class="header-actions">
+      <a href="/tra-cuu" class="action-btn lookup-header-btn" aria-label="Tra cứu đơn hàng">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <span class="lookup-label-pc">Tra cứu đơn</span>
+        <span class="lookup-label-mobile">Tra cứu</span>
+      </a>
+
+      {% if show_login %}
+      <a href="/dang-nhap" id="btnHeaderLogin" data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản bằng Zalo">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        <span class="lookup-label-pc">Đăng nhập</span>
+      </a>
+      {% endif %}
+
+      <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
+        <i class="fa-solid fa-moon" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+</header>
+{%- endmacro %}
+
+{% macro public_footer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', show_pwa_controls=False) -%}
+{% set _shop = (cfg.shop_info if (cfg is defined and cfg and cfg.shop_info is defined and cfg.shop_info) else (cfg.get('shop_info', {}) if (cfg is mapping) else {})) %}
+{% set _zalo_url = _shop.get('support_zalo') or 'https://zalo.me/0899195660' %}
+{% set _zalo_phone = _shop.get('support_phone') or '0899195660' %}
+{% set _tg_url = _shop.get('support_telegram') or 'https://t.me/dth260106' %}
+{% set _bot_user = telegram_bot_username or 'huonglyai_bot' %}
+<footer class="site-footer" data-screen-label="Chân Trang Thông Tin Liên Hệ">
+  <div class="ct-footer-inner">
+    <div class="ct-footer-top">
+      <div class="ct-footer-brand-row">
+        <div class="ct-footer-brand-col">
+          <div class="footer-title dthub-brand-wordmark"><span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span></div>
+          <p class="footer-desc">Hệ thống dịch vụ nạp tự động 24/7 uy tín, tốc độ và bảo mật hàng đầu Việt Nam.</p>
+        </div>
+        {% if show_pwa_controls %}
+        <div class="dth-pwa-footer-bar">
+          <button type="button" id="btnPwaInstall" class="dth-btn-outline" hidden>Cài ứng dụng</button>
+          <button type="button" id="btnPwaEnablePush" class="dth-btn-outline">Bật thông báo</button>
+          <span id="pwaIosInstallHint" class="ct-caption" hidden></span>
+          <span id="pwaActionFeedback" class="ct-caption" role="status" aria-live="polite" hidden></span>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="ct-footer-grid" data-footer-accordion-group>
+        <details class="ct-footer-col" open>
+          <summary class="ct-footer-col-title">
+            <span>Dịch vụ</span>
+            <span class="ct-footer-col-chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </summary>
+          <div class="ct-footer-link-list site-legal-links">
+            <a href="/#nap">Nạp tiền tự động</a>
+            <a href="/dich-vu/tang-hot-lien-quan">Tăng Hot Liên Quân</a>
+            <a href="/dich-vu/locket-gold">Nâng Cấp Locket Gold</a>
+            <a href="/dich-vu/tang-follow-tiktok">Dịch vụ Mạng Xã Hội</a>
+            <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc Quyền VIP</a>
+            <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+          </div>
+        </details>
+
+        <details class="ct-footer-col" open>
+          <summary class="ct-footer-col-title">
+            <span>Công cụ</span>
+            <span class="ct-footer-col-chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </summary>
+          <div class="ct-footer-link-list">
+            <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ SEO</a>
+            <a href="/tao-bio-mien-phi" class="site-legal-link"><i class="fa-solid fa-id-card-clip" aria-hidden="true"></i> Tạo Bio Miễn Phí</a>
+            <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="site-legal-link"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Tên Kí Tự Liên Quân</a>
+            <a href="/pk-do-hot-lien-quan" class="site-legal-link"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> PK Độ Hot 1v1</a>
+            <a href="/cham-diem-kenh-tiktok" class="site-legal-link"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> Chấm Điểm TikTok</a>
+            <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Shadowban TikTok</a>
+            <a href="/tinh-thu-nhap-kenh" class="site-legal-link"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i> Tính Thu Nhập Kênh</a>
+          </div>
+        </details>
+
+        <details class="ct-footer-col" open>
+          <summary class="ct-footer-col-title">
+            <span>Hỗ trợ</span>
+            <span class="ct-footer-col-chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </summary>
+          <div class="ct-footer-link-list">
+            <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Zalo: {{ _zalo_phone }}</a>
+            <a href="{{ _tg_url }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram" aria-hidden="true"></i> Hỗ trợ trực tiếp chủ shop: @dth260106</a>
+            <a href="https://t.me/{{ _bot_user }}?start=web" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-robot" aria-hidden="true"></i> Bot đặt đơn &amp; thông báo tự động: @{{ _bot_user }}</a>
+            <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket: locket.cam/dth206</a>
+            <a href="/tra-cuu">Tra cứu đơn hàng</a>
+            <a href="/status">Trạng thái hệ thống</a>
+          </div>
+        </details>
+
+        <details class="ct-footer-col" open>
+          <summary class="ct-footer-col-title">
+            <span>Pháp lý</span>
+            <span class="ct-footer-col-chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </summary>
+          <div class="ct-footer-link-list">
+            <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
+            <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
+            <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <div class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    &copy; 2026 {{ brand_name }}. All rights reserved.
+  </div>
+</footer>
+<script>
+  (function () {
+    function syncFooterAccordions() {
+      var cols = document.querySelectorAll('[data-footer-accordion-group] > details.ct-footer-col');
+      if (!cols.length) return;
+      var isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+      cols.forEach(function (d) {
+        if (isMobile) {
+          if (!d.dataset.ctUserToggled) d.removeAttribute('open');
+        } else {
+          d.setAttribute('open', '');
+        }
+      });
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('[data-footer-accordion-group] > details.ct-footer-col > summary').forEach(function (s) {
+          s.addEventListener('click', function (ev) {
+            if (window.matchMedia && !window.matchMedia('(max-width: 767px)').matches) {
+              ev.preventDefault();
+              return;
+            }
+            if (s.parentElement) s.parentElement.dataset.ctUserToggled = '1';
+          });
+        });
+        syncFooterAccordions();
+      });
+    } else {
+      syncFooterAccordions();
+    }
+    window.addEventListener('resize', syncFooterAccordions, { passive: true });
+  })();
+</script>
+{%- endmacro %}

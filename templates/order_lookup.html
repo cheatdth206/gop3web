@@ -8,7 +8,7 @@
   <meta name="description" content="{{ page_desc }}">
   <link rel="canonical" href="{{ canonical_url }}">
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   {% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}
@@ -23,7 +24,7 @@
 
   <header class="dth-auth-header">
     <a href="/" class="dth-btn-outline">← Trang chủ</a>
-    <div style="display:flex;gap:8px;align-items:center;">
+    <div class="dth-auth-header-actions">
       {% if current_user %}
       <a href="/tai-khoan" class="dth-btn-outline">{{ current_user.display_name }}</a>
       {% else %}
@@ -33,7 +34,7 @@
     </div>
   </header>
 
-  <main class="dth-account-main">
+  <main id="main-content" class="dth-auth-main">
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="lookupHeading">
       {{ sakura_corner() }}
       <h1 id="lookupHeading" class="dth-auth-title">Tra cứu đơn hàng</h1>
@@ -54,8 +55,8 @@
           <input type="tel" id="lookupFullPhone" name="phone" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx hoặc +849xxxxxxxx" {% if not current_user %}required{% endif %}>
         </div>
 
-        <div class="dth-wizard-actions" style="justify-content:flex-start;">
-          <button type="submit" id="btnLookupSubmit" class="dth-btn-primary">Tra cứu ngay</button>
+        <div class="dth-wizard-actions dth-lookup-actions">
+          <button type="submit" id="btnLookupSubmit" class="dth-btn-primary dth-btn-full">Tra cứu ngay</button>
         </div>
       </form>
     </section>
@@ -66,17 +67,17 @@
       {% if ui_state == 'found' and order_data %}
       <article class="dth-auth-card dth-sakura-card" id="ssrOrderResultCard">
         {{ sakura_corner() }}
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-          <h2 class="dth-group-title" style="margin:0;">Đơn hàng #{{ order_data.order_id }}</h2>
+        <div class="dth-order-head">
+          <h2 class="dth-group-title dth-order-code-title num">Đơn hàng #{{ order_data.order_id }}</h2>
           {{ status_badge(order_data.status) }}
         </div>
         {{ status_timeline(order_data.status) }}
-        <div class="dth-wizard-summary" style="margin-top:12px;">
+        <div class="dth-wizard-summary dth-order-summary">
           <div class="dth-wizard-summary-row"><span>Dịch vụ / Sản phẩm</span><strong>{{ order_data.package_name }}</strong></div>
-          <div class="dth-wizard-summary-row"><span>Số tiền</span><strong>{{ order_data.amount_formatted }}</strong></div>
-          <div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong>{{ order_data.created_at }}</strong></div>
+          <div class="dth-wizard-summary-row"><span>Số tiền</span><strong class="num">{{ order_data.amount_formatted }}</strong></div>
+          <div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong class="num">{{ order_data.created_at }}</strong></div>
         </div>
-        <div class="dth-state-actions" style="margin-top:12px;">
+        <div class="dth-state-actions dth-order-actions--spaced">
           <button type="button" class="dth-btn-outline" onclick="window.location.reload()">Tải lại</button>
           {% if order_data.can_review %}
           <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
@@ -130,17 +131,17 @@
         var supTarget = /^https?:\/\//i.test(supportUrl) ? ' target="_blank" rel="noopener noreferrer"' : "";
         mount.innerHTML =
           '<article class="dth-auth-card">' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">' +
-              '<h2 class="dth-group-title" style="margin:0;">Đơn hàng #' + esc(o.order_id) + '</h2>' +
+            '<div class="dth-order-head">' +
+              '<h2 class="dth-group-title dth-order-code-title num">Đơn hàng #' + esc(o.order_id) + '</h2>' +
               badge +
             '</div>' +
             timeline +
-            '<div class="dth-wizard-summary" style="margin-top:12px;">' +
+            '<div class="dth-wizard-summary dth-order-summary">' +
               '<div class="dth-wizard-summary-row"><span>Dịch vụ / Sản phẩm</span><strong>' + esc(o.package_name) + '</strong></div>' +
-              '<div class="dth-wizard-summary-row"><span>Số tiền</span><strong>' + esc(o.amount_formatted) + '</strong></div>' +
-              '<div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong>' + esc(o.created_at) + '</strong></div>' +
+              '<div class="dth-wizard-summary-row"><span>Số tiền</span><strong class="num">' + esc(o.amount_formatted) + '</strong></div>' +
+              '<div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong class="num">' + esc(o.created_at) + '</strong></div>' +
             '</div>' +
-            '<div class="dth-state-actions" style="margin-top:12px;">' +
+            '<div class="dth-state-actions dth-order-actions--spaced">' +
               '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
               reviewCta +
               '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +

@@ -447,7 +447,7 @@
     .fw-dur-btn,
     .fw-preset-chip,
     .fw-copy-btn {
-      transition: none !important;
+      transition: none;
     }
   }
 </style>
@@ -542,7 +542,7 @@
           </div>
         </div>
 
-        <div class="form-actions" style="margin:0;">
+        <div class="form-actions adm-m-0">
           <button type="submit" id="btnAddFirewallRule" class="btn-admin-primary">
             <i class="fa-solid fa-shield-halved"></i> Thêm Chặn Ngay
           </button>
@@ -601,7 +601,7 @@
         </thead>
         <tbody id="firewallRulesTableBody">
           <tr>
-            <td colspan="7" class="fw-empty-cell" data-label="Trạng thái" style="text-align:center;padding:24px;color:var(--admin-muted);">
+            <td colspan="7" class="fw-empty-cell adm-empty-cell" data-label="Trạng thái">
               <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách quy tắc tường lửa...
             </td>
           </tr>

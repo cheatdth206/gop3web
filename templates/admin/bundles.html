@@ -474,7 +474,7 @@
           <label for="bundleSlug">Slug đường dẫn (a-z, 0-9, -) <span class="text-danger">*</span></label>
           <input type="text" id="bundleSlug" class="admin-input font-mono" maxlength="80" placeholder="Tu dong tao tu ten Combo, vd: combo-lien-quan-locket">
         </div>
-        <div class="form-col" style="max-width: 170px;">
+        <div class="form-col adm-max-w-170">
           <label for="bundleSortOrder">Thứ tự ưu tiên</label>
           <input type="number" id="bundleSortOrder" class="admin-input tabular-nums" value="0" min="-1000" max="100000">
         </div>
@@ -485,7 +485,7 @@
           <label for="bundleDescription">Mô tả ngắn hiển thị trang chủ</label>
           <textarea id="bundleDescription" class="admin-input" rows="2" maxlength="1000" placeholder="Mô tả quyền lợi nổi bật, tốc độ xử lý và mức tiết kiệm của gói Combo..."></textarea>
         </div>
-        <div class="form-col" style="max-width: 240px;">
+        <div class="form-col adm-max-w-240">
           <label>Trạng thái mở bán</label>
           <label class="bundle-toggle-wrap">
             <input type="checkbox" id="bundleIsActive" checked>
@@ -523,7 +523,7 @@
       <div class="bundle-pricing-panel">
         <div>
           <div class="bundle-recalc-row">
-            <label for="bundleOriginalPrice" class="bundle-field-label" style="margin-bottom:0;">
+            <label for="bundleOriginalPrice" class="bundle-field-label adm-mb-0">
               Tổng giá gốc (VNĐ)
             </label>
             <button type="button" class="btn-bundle-link" id="btnRecalcOriginalPrice">
@@ -613,7 +613,7 @@
             <i class="fa-solid fa-magnifying-glass text-cyan" aria-hidden="true"></i>
             <span id="bundlePickerCategoryTitle">Chọn gói từ danh mục</span>
           </h3>
-          <p class="card-subtitle" id="bundlePickerSubtitle" style="margin: 2px 0 0;">Tìm theo tên gói, nền tảng, danh mục hoặc mã #ID (không phân biệt dấu tiếng Việt).</p>
+          <p class="card-subtitle adm-mt-xs" id="bundlePickerSubtitle">Tìm theo tên gói, nền tảng, danh mục hoặc mã #ID (không phân biệt dấu tiếng Việt).</p>
         </div>
         <button type="button" class="modal-close-btn" id="btnCloseBundlePicker" data-picker-close="1" aria-label="Đóng hộp chọn dịch vụ">&times;</button>
       </div>
@@ -633,7 +633,7 @@
 
   <!-- Delete Bundle Confirmation Modal -->
   <div class="modal-backdrop" id="bundleDeleteModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="bundleDeleteModalTitle">
-    <div class="modal-card" style="max-width: 440px;">
+    <div class="modal-card adm-max-w-440">
       <div class="modal-header">
         <h3 id="bundleDeleteModalTitle">
           <i class="fa-solid fa-trash-can text-danger"></i> Xác Nhận Xóa Combo
@@ -641,7 +641,7 @@
         <button type="button" class="modal-close-btn" data-close-modal="bundleDeleteModal" aria-label="Đóng hộp thoại">&times;</button>
       </div>
       <div class="modal-body">
-        <p style="margin: 0; line-height: 1.55;">
+        <p class="adm-m-0">
           Bạn có chắc chắn muốn xóa gói Combo <strong id="bundleDeleteTargetName"></strong> không?
           Các đơn hàng đã tạo trước đó vẫn được giữ nguyên trong lịch sử.
         </p>

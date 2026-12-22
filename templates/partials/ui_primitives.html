@@ -1,0 +1,215 @@
+{# ==========================================================================
+   DTHub Clean Trust Jinja2 UI Primitives Macros (B2)
+   ZERO hardcoded hex — relies strictly on static/css/tokens.css & ui_primitives.css.
+   ========================================================================== #}
+
+{% macro ct_skip_link(target='#main-content', label='Bỏ qua đến nội dung chính') -%}
+<a href="{{ target }}" class="ct-skip-link">{{ label }}</a>
+{%- endmacro %}
+
+{% macro ct_button(label, variant='primary', size='md', href=None, type='button', id=None, classes='', block=False, disabled=False, loading=False, icon_html='') -%}
+{% set cls = ['ct-btn', 'ct-btn--' ~ variant, 'ct-btn--' ~ size] %}
+{% if block %}{% set _ = cls.append('ct-btn--block') %}{% endif %}
+{% if disabled %}{% set _ = cls.append('is-disabled') %}{% endif %}
+{% if loading %}{% set _ = cls.append('is-loading') %}{% endif %}
+{% if classes %}{% set _ = cls.append(classes) %}{% endif %}
+{% if href -%}
+<a href="{{ href }}"{% if id %} id="{{ id }}"{% endif %} class="{{ cls|join(' ') }}"{% if disabled %} aria-disabled="true" tabindex="-1"{% endif %}>{% if icon_html %}{{ icon_html|safe }}{% endif %}<span>{{ label }}</span></a>
+{%- else -%}
+<button type="{{ type }}"{% if id %} id="{{ id }}"{% endif %} class="{{ cls|join(' ') }}"{% if disabled %} disabled{% endif %}{% if loading %} aria-busy="true"{% endif %}>{% if icon_html %}{{ icon_html|safe }}{% endif %}<span>{{ label }}</span></button>
+{%- endif %}
+{%- endmacro %}
+
+{% macro ct_field(name, label, value='', type='text', id=None, placeholder='', hint='', error='', required=False, autocomplete='', inputmode='', disabled=False, options=None, rows=4, classes='') -%}
+{% set fid = id or ('field_' ~ name) %}
+{% set err_id = fid ~ '_err' %}
+{% set hint_id = fid ~ '_hint' %}
+<div class="ct-field{% if classes %} {{ classes }}{% endif %}">
+  <label class="ct-field__label" for="{{ fid }}">
+    <span>{{ label }}</span>
+    {% if required %}<span class="ct-field__required" aria-hidden="true">*</span>{% endif %}
+  </label>
+  {% if type == 'textarea' -%}
+  <textarea
+    id="{{ fid }}"
+    name="{{ name }}"
+    rows="{{ rows }}"
+    class="ct-textarea{% if error %} is-error{% endif %}"
+    {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+    {% if required %}required{% endif %}
+    {% if disabled %}disabled{% endif %}
+    {% if error %}aria-invalid="true" aria-describedby="{{ err_id }}"{% elif hint %}aria-describedby="{{ hint_id }}"{% endif %}
+  >{{ value }}</textarea>
+  {%- elif type == 'select' -%}
+  <select
+    id="{{ fid }}"
+    name="{{ name }}"
+    class="ct-select{% if error %} is-error{% endif %}"
+    {% if required %}required{% endif %}
+    {% if disabled %}disabled{% endif %}
+    {% if error %}aria-invalid="true" aria-describedby="{{ err_id }}"{% elif hint %}aria-describedby="{{ hint_id }}"{% endif %}
+  >
+    {% for opt in (options or []) %}
+      {% set opt_val = opt.value if opt is mapping else opt[0] %}
+      {% set opt_lbl = opt.label if opt is mapping else opt[1] %}
+      <option value="{{ opt_val }}"{% if (opt_val|string) == (value|string) %} selected{% endif %}>{{ opt_lbl }}</option>
+    {% endfor %}
+  </select>
+  {%- else -%}
+  <input
+    type="{{ type }}"
+    id="{{ fid }}"
+    name="{{ name }}"
+    value="{{ value }}"
+    class="ct-input{% if error %} is-error{% endif %}"
+    {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+    {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+    {% if inputmode %}inputmode="{{ inputmode }}"{% endif %}
+    {% if required %}required{% endif %}
+    {% if disabled %}disabled{% endif %}
+    {% if error %}aria-invalid="true" aria-describedby="{{ err_id }}"{% elif hint %}aria-describedby="{{ hint_id }}"{% endif %}
+  >
+  {%- endif %}
+  {% if error -%}
+  <p class="ct-field__error" id="{{ err_id }}" role="alert">{{ error }}</p>
+  {%- elif hint -%}
+  <p class="ct-field__hint" id="{{ hint_id }}">{{ hint }}</p>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{% macro ct_card(title=None, subtitle=None, interactive=False, compact=False, subtle=False, href=None, id=None, classes='') -%}
+{% set cls = ['ct-card'] %}
+{% if interactive or href %}{% set _ = cls.append('is-interactive') %}{% endif %}
+{% if compact %}{% set _ = cls.append('ct-card--compact') %}{% endif %}
+{% if subtle %}{% set _ = cls.append('ct-card--subtle') %}{% endif %}
+{% if classes %}{% set _ = cls.append(classes) %}{% endif %}
+{% set tag = 'a' if href else 'div' %}
+<{{ tag }}{% if href %} href="{{ href }}"{% endif %}{% if id %} id="{{ id }}"{% endif %} class="{{ cls|join(' ') }}">
+  {% if title or subtitle %}
+  <div class="ct-card__header">
+    <div>
+      {% if title %}<h3 class="ct-card__title">{{ title }}</h3>{% endif %}
+      {% if subtitle %}<p class="ct-card__subtitle">{{ subtitle }}</p>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% if caller is defined %}{{ caller() }}{% endif %}
+</{{ tag }}>
+{%- endmacro %}
+
+{% macro ct_service_card(title, desc='', href='#', price='', price_label='', icon_html='', cta_label='Mở ngay', badge='', badge_tone='brand', classes='') -%}
+<a href="{{ href }}" class="ct-service-card{% if classes %} {{ classes }}{% endif %}">
+  <div class="ct-service-card__top">
+    {% if icon_html %}<span class="ct-service-card__icon" aria-hidden="true">{{ icon_html|safe }}</span>{% endif %}
+    {% if badge %}{{ ct_badge(badge, tone=badge_tone) }}{% endif %}
+  </div>
+  <h3 class="ct-service-card__title">{{ title }}</h3>
+  {% if desc %}<p class="ct-service-card__desc">{{ desc }}</p>{% endif %}
+  <div class="ct-service-card__footer">
+    <div>
+      {% if price_label %}<span class="ct-service-card__price-label">{{ price_label }}</span>{% endif %}
+      {% if price %}<span class="ct-service-card__price num">{{ price }}</span>{% endif %}
+    </div>
+    <span class="ct-service-card__arrow" aria-hidden="true">{{ cta_label }} &rarr;</span>
+  </div>
+</a>
+{%- endmacro %}
+
+{% macro ct_stat_card(label, value, delta='', delta_tone='flat', hint='', classes='') -%}
+<div class="ct-stat-card{% if classes %} {{ classes }}{% endif %}">
+  <span class="ct-stat-card__label">{{ label }}</span>
+  <div class="ct-stat-card__row">
+    <span class="ct-stat-card__value num">{{ value }}</span>
+    {% if delta -%}
+    <span class="ct-stat-card__delta num{% if delta_tone == 'up' %} is-up{% elif delta_tone == 'down' %} is-down{% endif %}">{{ delta }}</span>
+    {%- endif %}
+  </div>
+  {% if hint %}<span class="ct-stat-card__hint">{{ hint }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro ct_badge(label, tone='neutral', dot=False, classes='') -%}
+{% set t = (tone or 'neutral')|lower %}
+{% set norm = {
+  'pending': 'pending',
+  'warn': 'warn',
+  'warning': 'warn',
+  'processing': 'processing',
+  'paid': 'processing',
+  'brand': 'brand',
+  'info': 'info',
+  'completed': 'completed',
+  'success': 'success',
+  'cancelled': 'cancelled',
+  'failed': 'danger',
+  'danger': 'danger'
+}.get(t, 'neutral') %}
+<span class="ct-badge ct-badge--{{ norm }}{% if classes %} {{ classes }}{% endif %}">{% if dot %}<span class="ct-badge__dot" aria-hidden="true"></span>{% endif %}{{ label }}</span>
+{%- endmacro %}
+
+{% macro ct_breadcrumb(items, classes='') -%}
+<nav class="ct-breadcrumb{% if classes %} {{ classes }}{% endif %}" aria-label="Điều hướng phân cấp">
+  <ol class="ct-breadcrumb__list">
+    {% for item in (items or []) %}
+    <li class="ct-breadcrumb__item">
+      {% if loop.last or not item.href -%}
+      <span class="ct-breadcrumb__current" aria-current="page">{{ item.label }}</span>
+      {%- else -%}
+      <a class="ct-breadcrumb__link" href="{{ item.href }}">{{ item.label }}</a>
+      {%- endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</nav>
+{%- endmacro %}
+
+{% macro ct_empty_state(title, desc='', icon_html='', primary_label='', primary_href='', secondary_label='', secondary_href='', classes='') -%}
+<div class="ct-empty{% if classes %} {{ classes }}{% endif %}">
+  {% if icon_html %}<div class="ct-empty__icon" aria-hidden="true">{{ icon_html|safe }}</div>{% endif %}
+  <h2 class="ct-empty__title">{{ title }}</h2>
+  {% if desc %}<p class="ct-empty__desc">{{ desc }}</p>{% endif %}
+  {% if primary_label or secondary_label or caller is defined %}
+  <div class="ct-empty__actions">
+    {% if primary_label %}{{ ct_button(primary_label, variant='primary', href=(primary_href or None)) }}{% endif %}
+    {% if secondary_label %}{{ ct_button(secondary_label, variant='secondary', href=(secondary_href or None)) }}{% endif %}
+    {% if caller is defined %}{{ caller() }}{% endif %}
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro ct_alert(message, title='', tone='info', role=None, classes='') -%}
+{% set t = (tone or 'info')|lower %}
+{% set r = role or ('alert' if t in ('danger', 'warn') else 'status') %}
+<div class="ct-alert ct-alert--{{ t }}{% if classes %} {{ classes }}{% endif %}" role="{{ r }}">
+  <div class="ct-alert__body">
+    {% if title %}<div class="ct-alert__title">{{ title }}</div>{% endif %}
+    <div>{{ message }}</div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro ct_steps(steps, current=1, classes='') -%}
+<ol class="ct-steps{% if classes %} {{ classes }}{% endif %}" aria-label="Tiến trình các bước">
+  {% for st in (steps or []) %}
+    {% set idx = loop.index %}
+    {% set lbl = st.label if st is mapping else st %}
+    {% set state = 'is-done' if idx < current else ('is-current' if idx == current else '') %}
+    <li class="ct-steps__item {{ state }}"{% if idx == current %} aria-current="step"{% endif %}>
+      <span class="ct-steps__dot num" aria-hidden="true">{% if idx < current %}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>{% else %}{{ idx }}{% endif %}</span>
+      <span class="ct-steps__label">{{ lbl }}</span>
+    </li>
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro ct_copy_field(value, label='', copy_label='Sao chép', id=None, classes='') -%}
+<div class="ct-copy-field{% if classes %} {{ classes }}{% endif %}"{% if id %} id="{{ id }}"{% endif %}>
+  <div class="ct-copy-field__meta">
+    {% if label %}<span class="ct-copy-field__label">{{ label }}</span>{% endif %}
+    <span class="ct-copy-field__value">{{ value }}</span>
+  </div>
+  <button type="button" class="ct-copy-field__btn" data-copy-value="{{ value }}" aria-label="{{ copy_label }} {{ label or value }}">{{ copy_label }}</button>
+</div>
+{%- endmacro %}

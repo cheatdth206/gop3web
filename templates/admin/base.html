@@ -4,26 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}Quản Trị Hệ Thống{% endblock %} - DTHub Admin</title>
-  <meta name="theme-color" content="rgb(250, 249, 246)">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  {% include 'partials/theme_head.html' %}
   <script>
     (function () {
       try {
-        var _s = localStorage.getItem('dth:theme');
-        var _tg = window.Telegram && window.Telegram.WebApp;
-        var _def = (_tg && (_tg.colorScheme === 'dark' || _tg.colorScheme === 'light'))
-          ? _tg.colorScheme
-          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-        var t = (_s === 'light' || _s === 'dark' || _s === 'anime-paper') ? _s : _def;
-        var root = document.documentElement;
-        root.dataset.theme = t;
-        root.classList.toggle('dark', t === 'dark');
-        root.style.colorScheme = t === 'dark' ? 'dark' : 'light';
         if (localStorage.getItem('dth_admin_sidebar_collapsed') === '1') {
-          root.classList.add('sidebar-collapsed-init');
+          document.documentElement.classList.add('sidebar-collapsed-init');
         }
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? 'rgb(17, 22, 19)' : (t === 'anime-paper' ? 'rgb(246, 240, 228)' : 'rgb(207, 232, 214)'));
       } catch (e) {}
       try {
         var urlObj = new URL(window.location.href);
@@ -50,64 +38,39 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"></noscript>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
-  <style>
-    html, html[data-theme="light"] {
-      color-scheme: light;
-      background-color: var(--pal-cfe8d6, transparent);
-      color: var(--pal-121210, transparent);
-    }
-    html[data-theme="dark"], html.dark, .dark, body.dark-mode {
-      color-scheme: dark;
-      background-color: var(--pal-111613, transparent);
-      color: var(--pal-f2f7f3, transparent);
-    }
-    html[data-theme="anime-paper"] {
-      color-scheme: light;
-      background-color: var(--color-bg);
-      color: var(--color-text);
-    }
-    body {
-      background-color: inherit;
-      color: inherit;
-    }
-    a, a:visited { color: inherit; text-decoration: none; }
-    .dthub-brand-mark {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      padding: 0;
-    }
-    .dthub-brand-mark svg { display: block; width: 100%; height: 100%; }
-    .dthub-brand-mark .dthub-svg-bg { fill: var(--pal-2e8c42, transparent); }
-    .dthub-brand-mark .dthub-svg-mark { fill: var(--pal-ffffff, transparent); }
-    .dthub-brand-mark .dthub-svg-dot { fill: var(--pal-e8a030, transparent); }
-    html[data-theme="dark"] .dthub-brand-mark .dthub-svg-bg,
-    html.dark .dthub-brand-mark .dthub-svg-bg,
-    .dark .dthub-brand-mark .dthub-svg-bg,
-    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: var(--pal-2e8c42, transparent); }
-    html[data-theme="dark"] .dthub-brand-mark .dthub-svg-mark,
-    html.dark .dthub-brand-mark .dthub-svg-mark,
-    .dark .dthub-brand-mark .dthub-svg-mark,
-    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: var(--pal-ffffff, transparent); }
-    html[data-theme="dark"] .dthub-brand-mark .dthub-svg-dot,
-    html.dark .dthub-brand-mark .dthub-svg-dot,
-    .dark .dthub-brand-mark .dthub-svg-dot,
-    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: var(--pal-e8a030, transparent); }
-    .dthub-wordmark { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
-    .dthub-brand-dot { color: var(--admin-emerald); }
-  </style>
   {% block head_extra %}{% endblock %}
 </head>
 <body>
+  <a href="#adminMainContent" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% set current_page = active_page | default('dashboard') %}
+  {% set _admin_crumbs = {
+    'dashboard': 'Tổng Quan',
+    'chungsuc': 'Chung Sức LQ',
+    'hotlike': 'Tăng Hot',
+    'locket': 'Locket Gold',
+    'mxh': 'Mạng Xã Hội',
+    'premium': 'Chợ Premium',
+    'stock_vault': 'Kho Tài Khoản',
+    'gifts': 'Đơn Quà Tặng',
+    'giftcodes': 'Mã Quà Tặng',
+    'customers': 'Khách Hàng VIP',
+    'vouchers': 'Mã Hoàn Tiền',
+    'bundles': 'Combo Ưu Đãi',
+    'firewall': 'Tường Lửa Spam',
+    'telegram_broadcast': 'Thông Báo Telegram',
+    'inbox': 'Hộp Thư Hỗ Trợ',
+    'reviews': 'Đánh Giá Có Ảnh',
+    'db_health': 'Sức Khỏe DB',
+    'seo': 'SEO & Tăng Trưởng',
+    'settings': 'Cài Đặt Hệ Thống'
+  } %}
   <div class="admin-layout" id="adminLayout" data-admin-page="{{ current_page }}">
     <!-- Sidebar -->
     <aside class="admin-sidebar" id="adminSidebar" aria-label="Menu quản trị">
@@ -270,9 +233,16 @@
             <i class="fa-solid fa-bars"></i>
           </button>
           <div class="topbar-title">
-            <h2 id="adminPageTitle">
-              <span class="topbar-status-dot hide-mobile" title="Hệ thống đang hoạt động"></span>{% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}
-            </h2>
+            <div class="topbar-title-stack">
+              <nav class="admin-topbar-breadcrumb" aria-label="Điều hướng phân cấp">
+                <a href="/admin">Admin</a>
+                <span class="admin-topbar-breadcrumb-sep" aria-hidden="true">/</span>
+                <span aria-current="page">{{ _admin_crumbs.get(current_page, 'Quản Trị') }}</span>
+              </nav>
+              <h2 id="adminPageTitle">
+                <span class="topbar-status-dot hide-mobile" title="Hệ thống đang hoạt động"></span>{% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}
+              </h2>
+            </div>
             <a href="/admin" id="topbarPendingBadge" class="topbar-pending-pill" title="Số đơn đang chờ thanh toán">
               <i class="fa-regular fa-clock"></i>
               <span>Chờ TT: <strong id="topbarPendingCount" class="tabular-nums">0</strong></span>
@@ -358,7 +328,7 @@
         })();
       </script>
 
-      <main class="admin-content-area">
+      <main class="admin-content-area" id="adminMainContent" tabindex="-1">
         {% block content %}{% endblock %}
       </main>
     </div>
@@ -438,7 +408,7 @@
     <div class="bulk-order-info">
       <i class="fa-solid fa-check-double text-blue"></i>
       Đã chọn <strong id="bulkSelectedCount" class="tabular-nums">0</strong> đơn
-      <small class="text-muted hide-mobile" style="margin-left: 6px;">(Giữ Shift để chọn nhanh nhiều dòng)</small>
+      <small class="text-muted hide-mobile adm-ml-sm">(Giữ Shift để chọn nhanh nhiều dòng)</small>
     </div>
     <div id="bulkProgressWrap" class="bulk-progress-wrap" hidden>
       <div class="bulk-progress-bar"><div id="bulkProgressFill" class="bulk-progress-fill"></div></div>
@@ -459,14 +429,58 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
   <script>
     (function () {
-      function syncAdminThemeColor(theme) {
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', theme === 'dark' ? 'rgb(17, 22, 19)' : (theme === 'anime-paper' ? 'rgb(246, 240, 228)' : 'rgb(207, 232, 214)'));
+      function hydrateTableLabels(table) {
+        if (!table) return;
+        var ths = table.querySelectorAll('thead th');
+        if (!ths.length) return;
+        var labels = [];
+        for (var i = 0; i < ths.length; i++) {
+          labels.push((ths[i].getAttribute('data-label') || ths[i].textContent || '').replace(/\s+/g, ' ').trim());
+        }
+        var rows = table.querySelectorAll('tbody tr');
+        for (var r = 0; r < rows.length; r++) {
+          var tds = rows[r].children;
+          for (var c = 0; c < tds.length; c++) {
+            var td = tds[c];
+            if (td.tagName === 'TD' && !td.hasAttribute('colspan') && !td.getAttribute('data-label') && labels[c]) {
+              td.setAttribute('data-label', labels[c]);
+            }
+          }
+        }
       }
-      syncAdminThemeColor(document.documentElement.getAttribute('data-theme'));
-      window.addEventListener('dth:themechange', function (e) {
-        syncAdminThemeColor(e && e.detail ? e.detail.theme : document.documentElement.getAttribute('data-theme'));
-      });
+      function updateScrollShadow(wrap) {
+        if (!wrap) return;
+        var scrollable = wrap.scrollWidth > wrap.clientWidth + 2;
+        wrap.classList.toggle('is-scrollable-x', scrollable);
+        wrap.classList.toggle('is-scrolled-end', !scrollable || (wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 2));
+      }
+      function initAdminResponsiveTables() {
+        var tables = document.querySelectorAll('.admin-table, .dbh-table, #seoUrlsTable');
+        for (var i = 0; i < tables.length; i++) {
+          (function (tbl) {
+            hydrateTableLabels(tbl);
+            var tbody = tbl.querySelector('tbody');
+            if (tbody && typeof MutationObserver !== 'undefined') {
+              new MutationObserver(function () { hydrateTableLabels(tbl); }).observe(tbody, { childList: true });
+            }
+          })(tables[i]);
+        }
+        var wraps = document.querySelectorAll('.admin-table-responsive, .table-responsive, .seo-url-table, .admin-affiliate-table-wrap, .dbh-table-wrap');
+        for (var j = 0; j < wraps.length; j++) {
+          (function (w) {
+            updateScrollShadow(w);
+            w.addEventListener('scroll', function () { updateScrollShadow(w); }, { passive: true });
+          })(wraps[j]);
+        }
+        window.addEventListener('resize', function () {
+          for (var k = 0; k < wraps.length; k++) updateScrollShadow(wraps[k]);
+        }, { passive: true });
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAdminResponsiveTables, { once: true });
+      } else {
+        initAdminResponsiveTables();
+      }
     })();
   </script>
   <script src="{{ url_for('static', filename='js/admin_core.js', v=asset_ver) }}"></script>

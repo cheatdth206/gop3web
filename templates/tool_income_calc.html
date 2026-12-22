@@ -31,7 +31,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -62,16 +62,63 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
   <style>
+    body.seo-page[data-page="tool-income-calc"] {
+      background: var(--color-bg);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+    }
+    .inc-main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: var(--space-5) var(--space-4) var(--space-9);
+    }
+    .inc-main .seo-hero,
+    .inc-main .dth-calc-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-1);
+    }
+    .inc-main .seo-badge {
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
+      color: var(--color-brand-ink);
+    }
+    .inc-main .seo-tool-btn.btn-primary-gradient {
+      background: var(--color-brand);
+      color: var(--color-ink-inv);
+      border: 1px solid var(--color-brand);
+      box-shadow: none;
+    }
+    .inc-main .seo-tool-btn.btn-primary-gradient:hover {
+      background: var(--color-brand-hover);
+      border-color: var(--color-brand-hover);
+    }
+    .inc-main .seo-tool-btn.is-secondary {
+      background: var(--color-surface);
+      color: var(--color-ink);
+      border: 1px solid var(--color-line-strong);
+      box-shadow: none;
+    }
+    .inc-main .seo-tool-btn.is-secondary:hover {
+      background: var(--color-bg-subtle);
+      border-color: var(--color-brand-border);
+      color: var(--color-brand-ink);
+    }
+    .inc-main input:focus-visible,
+    .inc-main select:focus-visible,
+    .inc-main button:focus-visible,
+    .inc-main a:focus-visible,
+    .inc-main summary:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
+    }
     .inc-num {
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
@@ -79,8 +126,17 @@
     .inc-layout {
       display: grid;
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      gap: 18px;
+      gap: var(--space-5);
       align-items: start;
+    }
+    @media (min-width: 1024px) {
+      #incResultSection {
+        position: sticky;
+        top: 84px;
+      }
+    }
+    .inc-field-label-mb {
+      margin-bottom: var(--space-2);
     }
     .inc-plat-tabs {
       display: grid;
@@ -94,10 +150,10 @@
       gap: 8px;
       min-height: 46px;
       padding: 8px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface-2);
-      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--color-line);
+      background: var(--color-bg-subtle);
+      color: var(--color-ink);
       font-family: inherit;
       font-size: 0.92rem;
       font-weight: 700;
@@ -105,14 +161,17 @@
       transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
     }
     .inc-plat-btn.is-active {
-      background: var(--primary-bg);
-      border-color: var(--primary-bg);
-      color: var(--on-primary);
+      background: var(--color-brand);
+      border-color: var(--color-brand);
+      color: var(--color-ink-inv);
     }
     .inc-inputs-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      gap: var(--space-3);
+    }
+    .inc-span-full {
+      grid-column: 1 / -1;
     }
     .inc-presets-row {
       display: flex;
@@ -120,56 +179,127 @@
       align-items: center;
       gap: 8px;
     }
+    .inc-preset-label {
+      font-size: 0.78rem;
+      color: var(--color-ink-2);
+      font-weight: 600;
+    }
     .inc-preset-chip {
       min-height: 36px;
       padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface-2);
-      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--color-line-strong);
+      background: var(--color-bg-subtle);
+      color: var(--color-ink);
       font-size: 0.78rem;
       font-weight: 700;
       cursor: pointer;
     }
     .inc-preset-chip:hover {
-      border-color: var(--border-tint-gold, var(--border-strong));
+      border-color: var(--color-brand-border);
+      background: var(--color-brand-soft);
+      color: var(--color-brand-ink);
+    }
+    .inc-btn-full {
+      width: 100%;
     }
     .inc-summary-hero {
-      padding: 20px;
-      border-radius: 16px;
-      background: var(--bg-tint-gold);
-      border: 1px solid var(--border-tint-gold);
+      padding: var(--space-5);
+      border-radius: var(--radius-md);
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+    .inc-row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .inc-summary-kicker {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-brand-ink);
     }
     .inc-total-amount {
       font-family: var(--font-mono);
       font-size: clamp(1.4rem, 2.8vw, 1.95rem);
       font-weight: 800;
-      color: var(--text-primary);
+      color: var(--color-ink);
       line-height: 1.2;
     }
+    .inc-summary-meta {
+      font-size: 0.84rem;
+      color: var(--color-ink-2);
+    }
     .inc-breakdown-card {
-      padding: 16px;
-      border-radius: 14px;
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
+      padding: var(--space-4);
+      border-radius: var(--radius-md);
+      background: var(--color-bg-subtle);
+      border: 1px solid var(--color-line);
       display: flex;
       flex-direction: column;
       gap: 6px;
+    }
+    .inc-breakdown-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--color-ink);
+    }
+    .inc-breakdown-sub {
+      font-size: 0.84rem;
+      color: var(--color-ink);
+    }
+    .inc-breakdown-note {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--color-ink-2);
+    }
+    .inc-eng-line {
+      font-size: 0.88rem;
+      color: var(--color-ink);
     }
     .inc-eng-badge {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       font-size: 0.76rem;
       font-weight: 700;
-      background: var(--bg-tint-emerald);
-      border: 1px solid var(--border-tint-emerald);
-      color: var(--text-tint-emerald);
+      background: var(--color-success-soft);
+      border: 1px solid var(--color-success-border);
+      color: var(--color-success-ink);
+    }
+    .inc-cta-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .inc-cta-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .inc-cta-mini {
+      font-size: 0.82rem;
+      padding: 8px 10px;
+    }
+    .inc-faq-sec {
+      margin-top: var(--space-7);
+    }
+    .inc-tools-sec {
+      margin-top: var(--space-6);
+    }
+    .inc-tools-heading {
+      margin: 0 0 10px;
+      font-size: 1.1rem;
     }
     @media (max-width: 920px) {
       .inc-layout {
@@ -182,21 +312,19 @@
       }
     }
     @media (max-width: 768px) {
-      .dth-calc-card input,
-      .dth-calc-card select {
-        font-size: max(16px, 1rem) !important;
+      .inc-main .dth-calc-card input,
+      .inc-main .dth-calc-card select {
+        font-size: max(16px, 1rem);
       }
     }
     html.is-embedded,
-    html.is-embedded body,
-    html.is-embedded body.seo-page {
-      overflow: hidden !important;
-      height: auto !important;
-      min-height: 0 !important;
-      background: transparent !important;
-      background-image: none !important;
+    html.is-embedded body.seo-page[data-page="tool-income-calc"] {
+      overflow: hidden;
+      height: auto;
+      min-height: 0;
+      background: transparent;
+      background-image: none;
     }
-    html.is-embedded .neo-aurora-bg,
     html.is-embedded .seo-topbar,
     html.is-embedded .seo-breadcrumb,
     html.is-embedded .site-legal-footer,
@@ -204,12 +332,15 @@
     html.is-embedded #dthAssistantPanel,
     html.is-embedded .dth-assistant-launcher,
     html.is-embedded .dth-assistant-panel {
-      display: none !important;
+      display: none;
     }
-    html.is-embedded .seo-page-main {
+    html.is-embedded .inc-main {
       max-width: 100%;
       padding-top: 8px;
       padding-bottom: 16px;
+    }
+    html.is-embedded #incResultSection {
+      position: static;
     }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
@@ -219,7 +350,7 @@
 </head>
 <body class="seo-page" data-page="tool-income-calc">
   {% include 'partials/theme_decor.html' %}
-  <div class="neo-aurora-bg" aria-hidden="true"></div>
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Tính Thu Nhập Kênh">
     <div class="legal-topbar-inner">
@@ -247,8 +378,8 @@
     </div>
   </header>
 
-  <main class="container seo-page-main">
-    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <main id="main-content" class="container seo-page-main inc-main">
+    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
       <a href="/blog">Công cụ miễn phí</a>
@@ -269,7 +400,7 @@
       <!-- Left: Inputs Card -->
       <form id="incCalcForm" class="dth-calc-card" novalidate>
         <div>
-          <span class="seo-tool-label" style="margin-bottom:8px;">Chọn nền tảng kênh:</span>
+          <span class="seo-tool-label inc-field-label-mb">Chọn nền tảng kênh:</span>
           <div class="inc-plat-tabs" role="tablist" aria-label="Chọn TikTok hoặc YouTube">
             <button type="button" id="incPlatTiktok" class="inc-plat-btn is-active" data-platform="tiktok" role="tab" aria-selected="true">
               <i class="fa-brands fa-tiktok" aria-hidden="true"></i> TikTok
@@ -282,7 +413,7 @@
         </div>
 
         <div class="inc-presets-row" role="group" aria-label="Chọn nhanh quy mô kênh mẫu">
-          <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">Mẫu nhanh:</span>
+          <span class="inc-preset-label">Mẫu nhanh:</span>
           <button type="button" class="inc-preset-chip inc-num" data-inc-preset="5k">5K Follow</button>
           <button type="button" class="inc-preset-chip inc-num" data-inc-preset="20k">20K Follow</button>
           <button type="button" class="inc-preset-chip inc-num" data-inc-preset="100k">100K Follow</button>
@@ -329,13 +460,13 @@
             <label for="incAvgCommentsInput" class="seo-tool-label">Comment TB</label>
             <input type="number" id="incAvgCommentsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="60">
           </div>
-          <div style="grid-column: 1 / -1;">
+          <div class="inc-span-full">
             <label for="incAvgSharesInput" class="seo-tool-label">Chia sẻ (Share) TB / video</label>
             <input type="number" id="incAvgSharesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="40">
           </div>
         </div>
 
-        <button type="submit" id="btnCalcIncome" class="seo-tool-btn btn-primary-gradient" style="width:100%;">
+        <button type="submit" id="btnCalcIncome" class="seo-tool-btn btn-primary-gradient inc-btn-full">
           <i class="fa-solid fa-calculator" aria-hidden="true"></i>
           <span>Tính Thu Nhập Kênh Ngay</span>
         </button>
@@ -345,57 +476,57 @@
       <!-- Right: Live Results Card -->
       <section id="incResultSection" class="dth-calc-card" aria-label="Bảng ước tính thu nhập kênh">
         <div class="inc-summary-hero">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-tint-gold);">
+          <div class="inc-row-between">
+            <span class="inc-summary-kicker">
               Tổng thu nhập ước tính / tháng
             </span>
             <span id="incEngBadge" class="inc-eng-badge inc-num">ER: 6.4% • Khỏe</span>
           </div>
           <div id="incTotalMonthlyRange" class="inc-total-amount inc-num">0đ – 0đ</div>
-          <div class="inc-num" style="font-size:0.84rem;color:var(--text-secondary);">
+          <div class="inc-num inc-summary-meta">
             Trung bình: <strong id="incTotalMonthlyAvg">0đ</strong>/tháng • Ước tính năm: <strong id="incTotalYearlyAvg">0đ</strong>
           </div>
         </div>
 
         <div class="inc-breakdown-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="inc-row-between">
             <strong><i class="fa-solid fa-ad" aria-hidden="true"></i> 1. Doanh thu RPM (Quỹ Creator / AdSense)</strong>
             <span id="incRpmRate" class="seo-badge inc-num">0đ / 1K view</span>
           </div>
-          <div id="incRpmMonthlyRange" class="inc-num" style="font-size:1.15rem;font-weight:800;">0đ – 0đ / tháng</div>
-          <p id="incRpmNote" style="margin:0;font-size:0.84rem;color:var(--text-secondary);"></p>
+          <div id="incRpmMonthlyRange" class="inc-num inc-breakdown-val">0đ – 0đ / tháng</div>
+          <p id="incRpmNote" class="inc-breakdown-note"></p>
         </div>
 
         <div class="inc-breakdown-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="inc-row-between">
             <strong><i class="fa-solid fa-handshake" aria-hidden="true"></i> 2. Doanh thu Booking PR Nhãn Hàng</strong>
             <span id="incBookingDeals" class="seo-badge inc-num">0 job / tháng</span>
           </div>
-          <div id="incBookingMonthlyRange" class="inc-num" style="font-size:1.15rem;font-weight:800;">0đ – 0đ / tháng</div>
-          <div class="inc-num" style="font-size:0.84rem;color:var(--text-primary);">
+          <div id="incBookingMonthlyRange" class="inc-num inc-breakdown-val">0đ – 0đ / tháng</div>
+          <div class="inc-num inc-breakdown-sub">
             Đơn giá gợi ý mỗi bài PR: <strong id="incBookingPerPost">0đ</strong>
           </div>
-          <p id="incBookingNote" style="margin:0;font-size:0.84rem;color:var(--text-secondary);"></p>
+          <p id="incBookingNote" class="inc-breakdown-note"></p>
         </div>
 
         <div class="inc-breakdown-card">
           <strong><i class="fa-solid fa-bolt" aria-hidden="true"></i> 3. Chỉ số Engagement &amp; Gợi ý tối ưu</strong>
-          <div class="inc-num" style="font-size:0.88rem;color:var(--text-primary);">
+          <div class="inc-num inc-eng-line">
             Engagement Rate: <strong id="incEngagementRate">0%</strong> • Tỷ lệ Tim/View: <strong id="incLikeRate">0%</strong>
           </div>
-          <p id="incOptimizationTips" style="margin:0;font-size:0.84rem;color:var(--text-secondary);"></p>
+          <p id="incOptimizationTips" class="inc-breakdown-note"></p>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-          <a id="incCtaFollow" href="/?tab=mxh&platform=tiktok&action=follow" class="seo-tool-btn btn-primary-gradient" style="width:100%;">
+        <div class="inc-cta-stack">
+          <a id="incCtaFollow" href="/?tab=mxh&platform=tiktok&action=follow" class="seo-tool-btn btn-primary-gradient inc-btn-full">
             <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
             <span id="incCtaFollowLabel">Tăng Follow TikTok Mở Shop 1K / Kiếm Tiền 10K</span>
           </a>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <a id="incCtaView" href="/?tab=mxh&platform=tiktok&action=view" class="seo-tool-btn is-secondary" style="font-size:0.82rem;padding:8px 10px;">
+          <div class="inc-cta-pair">
+            <a id="incCtaView" href="/?tab=mxh&platform=tiktok&action=view" class="seo-tool-btn is-secondary inc-cta-mini">
               <span id="incCtaViewLabel">Đẩy View Tăng RPM</span>
             </a>
-            <a href="/kiem-tra-shadowban-tiktok" class="seo-tool-btn is-secondary" style="font-size:0.82rem;padding:8px 10px;">
+            <a href="/kiem-tra-shadowban-tiktok" class="seo-tool-btn is-secondary inc-cta-mini">
               <span>Check Shadowban</span>
             </a>
           </div>
@@ -405,7 +536,7 @@
 
     <!-- FAQ -->
     {% if faqs_list %}
-    <section class="seo-faq-list" style="margin-top:28px;" aria-label="Câu hỏi thường gặp về RPM và Booking">
+    <section class="seo-faq-list inc-faq-sec" aria-label="Câu hỏi thường gặp về RPM và Booking">
       <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
       {% for faq in faqs_list %}
       <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
@@ -420,8 +551,8 @@
     {% endif %}
 
     {% if tools_nav %}
-    <section style="margin-top:26px;" aria-label="Bộ công cụ miễn phí khác">
-      <h2 style="margin-bottom:10px;font-size:1.1rem;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Công Cụ Miễn Phí Khác Từ DTHub</h2>
+    <section class="inc-tools-sec" aria-label="Bộ công cụ miễn phí khác">
+      <h2 class="inc-tools-heading"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Công Cụ Miễn Phí Khác Từ DTHub</h2>
       <nav class="blog-filter-bar" aria-label="Liên kết bộ công cụ miễn phí">
         {% for ft in tools_nav %}
         <a href="{{ ft.url|default('/blog', true) }}" class="blog-filter-pill {% if ft.url == '/tinh-thu-nhap-kenh' %}is-active{% endif %}">
@@ -750,7 +881,7 @@
         root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

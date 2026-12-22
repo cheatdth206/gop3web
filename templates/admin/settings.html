@@ -58,16 +58,15 @@
       </div>
 
       {% set _bas = bank_api_status if (bank_api_status is defined and bank_api_status is mapping) else {} %}
-      <div class="card-header section-gap-top flex-between" style="flex-wrap: wrap; gap: 10px;">
+      <div class="card-header section-gap-top flex-between adm-wrap-gap-md">
         <div>
           <h3><i class="fa-solid fa-key text-gold" aria-hidden="true"></i> Cổng Tự Động Thuê API Bank (ZaloPay)</h3>
           <p class="card-subtitle">Kết nối đối soát giao dịch ngân hàng tự động. Khóa được che bảo mật và giữ nguyên khi để trống.</p>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div class="adm-flex-row">
           <span
             id="bankApiStatusBadge"
-            class="badge {{ 'badge-success' if _bas.get('configured') else 'badge-warning' }}"
-            style="{{ 'background: var(--status-completed-bg); color: var(--status-completed); border: 1px solid var(--status-completed-border);' if _bas.get('configured') else 'background: var(--status-pending-bg); color: var(--status-pending); border: 1px solid var(--status-pending-border);' }}"
+            class="badge {{ 'badge-success adm-status-badge-ok' if _bas.get('configured') else 'badge-warning adm-status-badge-warn' }}"
           >
             {% if _bas.get('configured') %}
               {% if _bas.get('source') == 'settings' %}
@@ -84,16 +83,16 @@
 
       <div
         id="bankApiStatusMetaBox"
-        style="background: var(--admin-surface-soft); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 10px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; color: var(--admin-text-secondary);"
+        class="adm-meta-box"
       >
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div class="adm-flex-row">
           <span><i class="fa-solid fa-shield-halved text-cyan" aria-hidden="true"></i> Khóa hiện tại:</span>
-          <code id="bankApiMaskedPreview" class="font-mono" style="color: var(--admin-text);">{{ _bas.get('masked_key') or 'Chưa thiết lập' }}</code>
-          <span id="bankApiSourceHint" style="color: var(--admin-muted);">
+          <code id="bankApiMaskedPreview" class="font-mono">{{ _bas.get('masked_key') or 'Chưa thiết lập' }}</code>
+          <span id="bankApiSourceHint" class="text-muted">
             {% if _bas.get('source') %}({{ _bas.get('source') }}){% endif %}
           </span>
         </div>
-        <div id="bankApiLastScanText" style="color: var(--admin-muted);">
+        <div id="bankApiLastScanText" class="text-muted">
           <i class="fa-regular fa-clock" aria-hidden="true"></i>
           Lần quét gần nhất: <strong id="bankApiLastScanVal">{{ _bas.get('last_scan_at') or 'Chưa quét trong phiên này' }}</strong>
         </div>
@@ -112,7 +111,7 @@
             >
             <button type="button" class="btn-toggle-pw" data-target="thueapiToken" aria-label="Hiện/Ẩn API Key"><i class="fa-regular fa-eye"></i></button>
           </div>
-          <small class="text-muted" style="display:block; margin-top:6px; line-height:1.45;">
+          <small class="text-muted adm-hint-block">
             Dán trực tiếp khóa mới tại đây hoặc đặt biến môi trường <code>BANK_API_KEY</code> / <code>THUEBANK_API_KEY</code>. Để trống ô này khi bấm Lưu sẽ giữ nguyên khóa đã lưu.
           </small>
         </div>
@@ -122,7 +121,7 @@
         </div>
       </div>
 
-      <div class="form-actions" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <div class="form-actions">
         <button type="submit" id="btnSavePaymentConfig" class="btn-admin-primary">
           <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Ngân Hàng
         </button>
@@ -130,7 +129,7 @@
           <i class="fa-solid fa-plug-circle-check"></i> Test Kết Nối Bank (Chỉ Đọc)
         </button>
       </div>
-      <div id="bankTestConnResult" style="margin-top: 10px; font-size: 0.84rem; display: none;" aria-live="polite"></div>
+      <div id="bankTestConnResult" class="adm-mt-md adm-text-sm" style="display: none;" aria-live="polite"></div>
     </form>
   </div>
 
@@ -162,7 +161,7 @@
           <input type="number" id="dashTangTimMinBalance" class="admin-input font-mono" min="0" step="5000" value="50000">
         </div>
         <div class="form-col form-col-end">
-          <label class="checkbox-inline" style="margin-bottom: 8px;">
+          <label class="checkbox-inline adm-mb-sm">
             <input type="checkbox" id="toggleLowBalanceAlerts" checked> Bật cảnh báo cạn vốn Telegram tự động
           </label>
           <div class="inline-action-row">
@@ -408,7 +407,7 @@
       <div id="vipTiersEditor" class="packages-editor-list"></div>
 
       <div class="leaderboard-excluded-box">
-        <div class="form-group" style="margin-bottom: 0;">
+        <div class="form-group adm-mb-0">
           <label for="leaderboardExcludedPhones">
             <i class="fa-solid fa-user-shield text-warning"></i> Danh sách SĐT loại trừ khỏi Bảng Xếp Hạng Top Đại Gia
           </label>
@@ -483,7 +482,7 @@
       <span class="admin-badge badge-yellow"><i class="fa-solid fa-coins"></i> Tổng hoa hồng đã trả: <strong id="affSumCommission">0đ</strong></span>
     </div>
 
-    <div class="admin-affiliate-table-wrap">
+    <div class="admin-table-responsive admin-affiliate-table-wrap">
       <table class="admin-table" id="adminAffiliateLeaderboardTable">
         <thead>
           <tr>
@@ -508,7 +507,7 @@
   <!-- 5C. Cấu Hình Telegram Digital Shop (Tỷ Giá USDT, Binance Pay ID & Referral %) -->
   <span id="sec-tg-shop" class="settings-section-anchor" aria-hidden="true"></span>
   <div class="admin-card section-gap-top" id="adminTgShopSettingsCard">
-    <div class="card-header flex-between" style="flex-wrap: wrap; gap: 10px;">
+    <div class="card-header flex-between adm-wrap-gap-md">
       <div>
         <h3><i class="fa-solid fa-coins text-gold"></i> Cài Đặt Telegram Shop, Tỷ Giá USDT &amp; Hoa Hồng Giới Thiệu</h3>
         <p class="card-subtitle">Cấu hình tỷ giá quy đổi USDT/VNĐ, Binance Pay ID nhận nạp tiền quốc tế và tỷ lệ hoa hồng giới thiệu bạn bè cho bot <code>@{{ telegram_bot_username or 'huonglyai_bot' }}</code> &amp; Kho Tài Khoản.</p>
@@ -523,7 +522,7 @@
         <div class="form-col">
           <label for="tgShopExchangeRateUsdt">Tỷ giá USDT sang VNĐ (<code>exchange_rate_usdt</code>):</label>
           <input type="number" id="tgShopExchangeRateUsdt" class="admin-input font-mono" min="1000" max="1000000" step="100" value="25500" required>
-          <small class="text-muted" style="display:block; margin-top:4px;">Mặc định 25.500 VNĐ/USDT. Áp dụng hiển thị song song VNĐ/USDT và duyệt nạp Binance Pay.</small>
+          <small class="text-muted adm-hint-block">Mặc định 25.500 VNĐ/USDT. Áp dụng hiển thị song song VNĐ/USDT và duyệt nạp Binance Pay.</small>
         </div>
         <div class="form-col">
           <label for="tgShopBinancePayId">Binance Pay ID (<code>binance_pay_id</code>):</label>
@@ -533,12 +532,12 @@
               <i class="fa-regular fa-copy"></i>
             </button>
           </div>
-          <small class="text-muted" style="display:block; margin-top:4px;">Tự động dùng biến môi trường <code>BINANCE_PAY_ID</code> nếu để trống.</small>
+          <small class="text-muted adm-hint-block">Tự động dùng biến môi trường <code>BINANCE_PAY_ID</code> nếu để trống.</small>
         </div>
         <div class="form-col">
           <label for="tgShopReferralPercent">% Hoa hồng giới thiệu Bot (<code>referral_percent</code>):</label>
           <input type="number" id="tgShopReferralPercent" class="admin-input font-mono" min="0" max="50" step="0.5" value="5" required>
-          <small class="text-muted" style="display:block; margin-top:4px;">Từ 0% đến 50% (fallback biến môi trường <code>REFERRAL_PERCENT</code>). Cộng vào ví người giới thiệu khi đơn hoàn tất.</small>
+          <small class="text-muted adm-hint-block">Từ 0% đến 50% (fallback biến môi trường <code>REFERRAL_PERCENT</code>). Cộng vào ví người giới thiệu khi đơn hoàn tất.</small>
         </div>
       </div>
 
@@ -646,18 +645,18 @@
           </button>
         </div>
 
-        <div class="section-gap-top" style="padding-top: 14px; border-top: 1px solid var(--admin-card-border); display: flex; flex-direction: column; gap: 10px;">
-          <div id="tgWebhookStatusBox" style="background: var(--admin-surface); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="font-size: 0.84rem; font-weight: 600; color: var(--admin-text);">Trạng thái Bot Điều Hành 2 Chiều:</span>
+        <div class="section-gap-top adm-divider-top adm-flex-col">
+          <div id="tgWebhookStatusBox" class="adm-info-tile-col">
+            <div class="adm-flex-between">
+              <div class="adm-flex-row">
+                <span class="adm-text-sm font-semibold">Trạng thái Bot Điều Hành 2 Chiều:</span>
                 <span id="tgWebhookStatusBadge" class="badge">Đang kiểm tra...</span>
               </div>
               <button type="button" id="btnCheckTgWebhookStatus" class="btn-admin-action btn-sm" title="Kiểm tra lại trạng thái Webhook">
                 <i class="fa-solid fa-rotate"></i>
               </button>
             </div>
-            <div id="tgWebhookUrlText" class="font-mono" style="font-size: 0.78rem; color: var(--admin-muted); line-height: 1.5; word-break: break-word;">
+            <div id="tgWebhookUrlText" class="font-mono text-muted adm-text-xs">
               Đang tải thông tin Webhook...
             </div>
           </div>
@@ -676,7 +675,7 @@
               <span class="tg-command-pill"><code>/giadichvu</code> Bảng giá nhanh</span>
             </div>
           </div>
-          <div class="form-actions" style="margin-top: 2px;">
+          <div class="form-actions">
             <button type="button" id="btnSetupTgWebhook" class="btn-admin-primary">
               <i class="fa-solid fa-bolt"></i> ⚡ Đồng Bộ Webhook Ngay
             </button>
@@ -711,12 +710,12 @@
   <!-- 8B. Bot Đặt Đơn Khách Hàng Telegram (Customer Order Bot — Độc lập Admin Bot) -->
   {% set _cb = customer_bot_status if (customer_bot_status is defined and customer_bot_status is mapping) else {} %}
   <div class="admin-card section-gap-top" id="sec-customer-telegram-bot">
-    <div class="card-header flex-between" style="flex-wrap: wrap; gap: 10px;">
+    <div class="card-header flex-between adm-wrap-gap-md">
       <div>
         <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Bot Khách Hàng Telegram (@{{ telegram_bot_username or 'huonglyai_bot' }})</h3>
         <p class="card-subtitle">Tách biệt hoàn toàn với Admin Bot: cho phép khách bấm <code>/start</code> nhận thông báo đơn, tra cứu UID Liên Quân, dán link TikTok đặt đơn &amp; nhận Broadcast từ <code>@{{ telegram_bot_username or 'huonglyai_bot' }}</code>.</p>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="adm-flex-row">
         <a href="/admin/telegram-broadcast" class="btn-admin-primary btn-sm">
           <i class="fa-solid fa-bolt" aria-hidden="true"></i> Nối Webhook 1 Chạm &amp; Broadcast
         </a>
@@ -729,10 +728,10 @@
     <div class="admin-form">
       <div class="form-row">
         <div class="form-col">
-          <div style="background: var(--admin-surface); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div class="adm-info-tile">
             <div>
-              <strong class="font-mono" style="font-size: 0.84rem;">CUSTOMER_TELEGRAM_BOT_TOKEN</strong>
-              <div class="text-muted" style="font-size: 0.78rem;">Token bot riêng phục vụ khách đặt đơn (không dùng chung Admin Bot)</div>
+              <strong class="font-mono adm-text-sm">CUSTOMER_TELEGRAM_BOT_TOKEN</strong>
+              <div class="text-muted adm-text-xs">Token bot riêng phục vụ khách đặt đơn (không dùng chung Admin Bot)</div>
             </div>
             <span id="customerBotTokenBadge" class="badge-status {% if _cb.get('has_token') %}badge-green{% else %}badge-red{% endif %}">
               {% if _cb.get('has_token') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
@@ -740,10 +739,10 @@
           </div>
         </div>
         <div class="form-col">
-          <div style="background: var(--admin-surface); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div class="adm-info-tile">
             <div>
-              <strong class="font-mono" style="font-size: 0.84rem;">CUSTOMER_TELEGRAM_WEBHOOK_SECRET</strong>
-              <div class="text-muted" style="font-size: 0.78rem;">Khóa bí mật header <code>X-Telegram-Bot-Api-Secret-Token</code> chống giả mạo</div>
+              <strong class="font-mono adm-text-sm">CUSTOMER_TELEGRAM_WEBHOOK_SECRET</strong>
+              <div class="text-muted adm-text-xs">Khóa bí mật header <code>X-Telegram-Bot-Api-Secret-Token</code> chống giả mạo</div>
             </div>
             <span id="customerBotSecretBadge" class="badge-status {% if _cb.get('has_webhook_secret') %}badge-green{% else %}badge-red{% endif %}">
               {% if _cb.get('has_webhook_secret') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
@@ -763,13 +762,13 @@
       </div>
 
       <div class="admin-subcard">
-        <h4 style="margin-bottom: 8px;"><i class="fa-solid fa-terminal text-cyan" aria-hidden="true"></i> Hướng Dẫn Kích Hoạt Trên Vercel &amp; Lệnh <code>setWebhook</code></h4>
-        <ol class="text-muted" style="margin: 0 0 10px 18px; padding: 0; font-size: 0.83rem; line-height: 1.65;">
+        <h4 class="adm-mb-sm"><i class="fa-solid fa-terminal text-cyan" aria-hidden="true"></i> Hướng Dẫn Kích Hoạt Trên Vercel &amp; Lệnh <code>setWebhook</code></h4>
+        <ol class="text-muted adm-ol-guide">
           <li>Vào <strong>Vercel Project &rarr; Settings &rarr; Environment Variables</strong> và khai báo 2 biến: <code>CUSTOMER_TELEGRAM_BOT_TOKEN</code> (tạo từ @BotFather) và <code>CUSTOMER_TELEGRAM_WEBHOOK_SECRET</code> (chuỗi ngẫu nhiên 32+ ký tự), sau đó Redeploy.</li>
           <li>Chạy lệnh <code>setWebhook</code> dưới đây (thay đúng 2 giá trị của bạn — hệ thống tuyệt đối không hiển thị token bí mật trên giao diện):</li>
         </ol>
-        <div class="inline-action-row" style="align-items: flex-start;">
-          <input type="text" id="customerBotSetWebhookCmd" class="admin-input font-mono" style="font-size: 0.78rem;" value='curl -X POST "https://api.telegram.org/bot&lt;CUSTOMER_TELEGRAM_BOT_TOKEN&gt;/setWebhook" -H "Content-Type: application/json" -d "{\"url\":\"https://dth206.vercel.app/api/telegram/customer-webhook\",\"secret_token\":\"&lt;CUSTOMER_TELEGRAM_WEBHOOK_SECRET&gt;\"}"' readonly>
+        <div class="inline-action-row adm-align-start">
+          <input type="text" id="customerBotSetWebhookCmd" class="admin-input font-mono adm-text-xs" value='curl -X POST "https://api.telegram.org/bot&lt;CUSTOMER_TELEGRAM_BOT_TOKEN&gt;/setWebhook" -H "Content-Type: application/json" -d "{\"url\":\"https://dth206.vercel.app/api/telegram/customer-webhook\",\"secret_token\":\"&lt;CUSTOMER_TELEGRAM_WEBHOOK_SECRET&gt;\"}"' readonly>
           <button type="button" class="btn-admin-action btn-sm" id="btnCopyCustomerBotCurl" title="Sao chép lệnh setWebhook">
             <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy lệnh
           </button>

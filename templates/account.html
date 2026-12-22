@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Tài khoản của tôi • DTHub</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
   {% from 'partials/order_status_timeline.html' import status_badge %}
@@ -21,13 +22,13 @@
 
   <header class="dth-auth-header">
     <a href="/" class="dth-btn-outline">← Trang chủ</a>
-    <div style="display:flex;gap:8px;align-items:center;">
+    <div class="dth-auth-header-actions">
       <a href="/tra-cuu" class="dth-btn-outline">Tra cứu đơn</a>
       <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
     </div>
   </header>
 
-  <main class="dth-account-main">
+  <main id="main-content" class="dth-account-main">
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="accountHeading">
       {{ sakura_corner() }}
       <div class="dth-profile-row">
@@ -38,8 +39,8 @@
           <div class="dth-profile-avatar" aria-hidden="true">{{ (user.display_name or 'U')[:1]|upper }}</div>
           {% endif %}
           <div>
-            <h1 id="accountHeading" class="dth-auth-title" style="margin-bottom:2px;">{{ user.display_name }}</h1>
-            <p class="dth-auth-sub" style="margin:0;">Đăng nhập qua: <strong>{{ user.session_provider|upper }}</strong></p>
+            <h1 id="accountHeading" class="dth-auth-title dth-profile-title">{{ user.display_name }}</h1>
+            <p class="dth-auth-sub dth-profile-meta">Đăng nhập qua: <strong>{{ user.session_provider|upper }}</strong></p>
           </div>
         </div>
         <button type="button" id="btnLogout" class="dth-btn-outline">Đăng xuất</button>
@@ -47,29 +48,29 @@
     </section>
 
     <section class="dth-auth-card" aria-labelledby="phoneHeading">
-      <h2 id="phoneHeading" class="dth-group-title" style="margin-bottom:6px;">Số điện thoại liên kết đơn cũ</h2>
-      <p class="dth-auth-sub" style="margin-bottom:12px;">Tự khai báo SĐT đặt hàng cũ để xem nhanh lịch sử (chỉ hiển thị, không tự đổi chủ sở hữu và không dùng OTP SMS).</p>
-      <form id="accountPhoneForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
-        <div class="dth-wizard-field" style="flex:1 1 220px;margin:0;">
+      <h2 id="phoneHeading" class="dth-group-title dth-section-title">Số điện thoại liên kết đơn cũ</h2>
+      <p class="dth-auth-sub dth-section-sub">Tự khai báo SĐT đặt hàng cũ để xem nhanh lịch sử (chỉ hiển thị, không tự đổi chủ sở hữu và không dùng OTP SMS).</p>
+      <form id="accountPhoneForm" class="dth-phone-form">
+        <div class="dth-wizard-field dth-phone-field">
           <label for="accountPhoneInput">Số điện thoại (tùy chọn)</label>
           <input type="tel" id="accountPhoneInput" class="dth-wizard-input" value="{{ user.phone or '' }}" placeholder="VD: 09xxxxxxxx" inputmode="tel">
         </div>
         <button type="submit" id="btnSavePhone" class="dth-btn-primary">Lưu SĐT</button>
       </form>
-      <p id="phoneFeedback" role="status" aria-live="polite" style="margin:8px 0 0;font-size:0.88rem;" hidden></p>
+      <p id="phoneFeedback" class="dth-phone-feedback" role="status" aria-live="polite" hidden></p>
     </section>
 
     <section class="dth-auth-card" aria-labelledby="ownedOrdersHeading">
-      <h2 id="ownedOrdersHeading" class="dth-group-title" style="margin-bottom:10px;">Đơn hàng thuộc tài khoản</h2>
+      <h2 id="ownedOrdersHeading" class="dth-group-title dth-section-title">Đơn hàng thuộc tài khoản</h2>
       {% if owned_orders %}
       <div class="dth-order-list">
         {% for o in owned_orders %}
         <div class="dth-order-item">
           <div>
-            <strong>#{{ o.order_id }}</strong> • {{ o.package_name }}<br>
-            <small style="color:var(--color-text-muted);">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
+            <strong class="num">#{{ o.order_id }}</strong> • {{ o.package_name }}
+            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="dth-order-actions">
             {{ status_badge(o.status) }}
             <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Xem đơn</a>
           </div>
@@ -83,16 +84,16 @@
 
     {% if phone_matched_orders %}
     <section class="dth-auth-card" aria-labelledby="legacyOrdersHeading">
-      <h2 id="legacyOrdersHeading" class="dth-group-title" style="margin-bottom:6px;">Đơn cũ khớp SĐT khai báo (chỉ xem)</h2>
-      <p class="dth-auth-sub" style="margin-bottom:10px;">Hiển thị đối chiếu theo SĐT bạn tự khai báo; quyền sở hữu đơn không tự động thay đổi.</p>
+      <h2 id="legacyOrdersHeading" class="dth-group-title dth-section-title">Đơn cũ khớp SĐT khai báo (chỉ xem)</h2>
+      <p class="dth-auth-sub dth-section-sub">Hiển thị đối chiếu theo SĐT bạn tự khai báo; quyền sở hữu đơn không tự động thay đổi.</p>
       <div class="dth-order-list">
         {% for o in phone_matched_orders %}
         <div class="dth-order-item">
           <div>
-            <strong>#{{ o.order_id }}</strong> • {{ o.package_name }}<br>
-            <small style="color:var(--color-text-muted);">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
+            <strong class="num">#{{ o.order_id }}</strong> • {{ o.package_name }}
+            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="dth-order-actions">
             {{ status_badge(o.status) }}
             <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Chi tiết</a>
           </div>

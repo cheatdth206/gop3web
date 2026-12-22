@@ -26,7 +26,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -57,90 +57,326 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
   <style>
-    body {
+    body.seo-page[data-page="service-landing"] {
+      background: var(--color-bg);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
       font-size: 0.9375rem;
       line-height: 1.65;
     }
-    h1 {
-      font-size: clamp(1.44rem, 2.7vw, 2.12rem);
-      line-height: 1.2;
+    .sl-main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: var(--space-5) var(--space-4) var(--space-9);
     }
-    h2 {
+    .sl-main h1 {
+      font-size: clamp(1.5rem, 2.7vw, 2.125rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--color-ink);
+      margin: 0;
+    }
+    .sl-main h2 {
       font-size: 1.25rem;
       line-height: 1.3;
+      color: var(--color-ink);
+      margin: 0;
     }
-    h3 {
-      font-size: 1.0625rem;
+    .sl-main h3 {
+      font-size: 1.025rem;
       line-height: 1.35;
+      color: var(--color-ink);
+      margin: 0;
     }
     .sl-num {
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
     }
+    .sl-t2-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+      margin-top: var(--space-6);
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .sl-t2-grid {
+        grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+      }
+      .sl-t2-side {
+        position: sticky;
+        top: 84px;
+      }
+    }
+    .sl-t2-main {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-7);
+      min-width: 0;
+    }
+    .sl-t2-side {
+      min-width: 0;
+    }
+    .sl-hero-badges {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: var(--space-2);
+    }
+    .sl-hero-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+      margin-top: var(--space-4);
+    }
+    .sl-maint-banner {
+      margin-top: var(--space-4);
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--color-danger-soft);
+      border: 1px solid var(--color-danger-border);
+      color: var(--color-danger-ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+    }
+    .sl-maint-link {
+      text-decoration: none;
+    }
+    .sl-main .seo-hero {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      padding: var(--space-6);
+      box-shadow: var(--shadow-1);
+    }
+    .sl-main .seo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
+      color: var(--color-brand-ink);
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .sl-main .seo-tool-btn.btn-primary-gradient {
+      background: var(--color-brand);
+      color: var(--color-ink-inv);
+      border: 1px solid var(--color-brand);
+      box-shadow: none;
+    }
+    .sl-main .seo-tool-btn.btn-primary-gradient:hover {
+      background: var(--color-brand-hover);
+      border-color: var(--color-brand-hover);
+    }
+    .sl-main .seo-tool-btn.is-secondary {
+      background: var(--color-surface);
+      color: var(--color-ink);
+      border: 1px solid var(--color-line-strong);
+      box-shadow: none;
+    }
+    .sl-main .seo-tool-btn.is-secondary:hover {
+      background: var(--color-bg-subtle);
+      border-color: var(--color-brand-border);
+      color: var(--color-brand-ink);
+    }
+    .sl-main .seo-tool-btn:focus-visible,
+    .sl-main .form-input:focus-visible,
+    .sl-main .blog-filter-pill:focus-visible,
+    .sl-main .seo-related-card:focus-visible,
+    .sl-main .seo-faq-item summary:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
+    }
     .sl-highlights-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
       gap: 10px;
-      margin-top: 18px;
+      margin-top: var(--space-5);
     }
     .sl-highlight-pill {
       display: flex;
       align-items: flex-start;
       gap: 9px;
       padding: 11px 14px;
-      border-radius: 12px;
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: var(--color-bg-subtle);
+      border: 1px solid var(--color-line);
       font-size: 0.86rem;
       line-height: 1.45;
-      color: var(--text-primary);
+      color: var(--color-ink);
+    }
+    .sl-highlight-icon {
+      color: var(--color-success);
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+    .sl-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+      margin-bottom: var(--space-4);
+    }
+    .sl-sec-note {
+      font-size: 0.84rem;
+      color: var(--color-ink-2);
+    }
+    .sl-sec-title {
+      margin-bottom: var(--space-4);
+    }
+    .sl-sec-sub-title {
+      margin-bottom: var(--space-3);
+      font-size: 1rem;
+    }
+    .sl-section-spaced {
+      margin-top: var(--space-7);
+    }
+    .sl-section-tools {
+      margin-top: var(--space-6);
     }
     .sl-price-card {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 12px;
-      padding: 20px;
-      border-radius: 16px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      box-shadow: var(--shadow-bento);
-      transition: border-color 0.16s ease, transform 0.16s ease;
+      gap: var(--space-3);
+      padding: var(--space-5);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      box-shadow: var(--shadow-1);
+      transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
     }
     .sl-price-card:hover {
-      border-color: var(--border-tint-gold, var(--border-strong));
-      transform: translateY(-2px);
+      border-color: var(--color-brand-border);
+      box-shadow: var(--shadow-2);
     }
     .sl-price-card.is-featured {
-      border-color: var(--border-tint-gold, var(--brand));
+      border-color: var(--color-brand);
+    }
+    .sl-price-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: var(--space-2);
+    }
+    .sl-price-warranty {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--color-ink-2);
+    }
+    .sl-price-title {
+      margin: 0 0 var(--space-2);
+      font-size: 1.02rem;
+      line-height: 1.35;
     }
     .sl-price-amount {
       font-family: var(--font-mono);
-      font-size: 1.55rem;
+      font-size: 1.5rem;
       font-weight: 800;
-      color: var(--text-primary);
+      color: var(--color-ink);
       line-height: 1.2;
+    }
+    .sl-price-unit {
+      font-size: 0.82rem;
+      color: var(--color-ink-2);
+      margin-top: 4px;
+    }
+    .sl-price-note {
+      margin: 10px 0 0;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: var(--color-ink-2);
+    }
+    .sl-price-foot {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--color-line);
+    }
+    .sl-price-bounds {
+      font-size: 0.78rem;
+      color: var(--color-ink-2);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sl-btn-full {
+      width: 100%;
+    }
+    .sl-main .dth-calc-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      padding: var(--space-5);
+      box-shadow: var(--shadow-2);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .sl-calc-title {
+      margin: 0 0 4px;
+      font-size: 1.08rem;
+    }
+    .sl-calc-sub {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--color-ink-2);
+    }
+    .sl-quick-form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-3);
+      align-items: end;
+    }
+    .sl-quick-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-3);
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--color-line);
+    }
+    .sl-est-label {
+      font-size: 0.82rem;
+      color: var(--color-ink-2);
+      display: block;
+    }
+    .sl-est-value {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--color-brand);
+      display: block;
+      margin-top: 2px;
     }
     .sl-steps-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
+      gap: var(--space-3);
     }
     .sl-step-card {
-      padding: 18px;
-      border-radius: 16px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+      padding: var(--space-5);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      box-shadow: var(--shadow-1);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -151,38 +387,31 @@
       justify-content: center;
       width: 34px;
       height: 34px;
-      border-radius: 10px;
-      background: var(--bg-tint-gold);
-      border: 1px solid var(--border-tint-gold);
-      color: var(--text-tint-gold);
+      border-radius: var(--radius-sm);
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
+      color: var(--color-brand-ink);
       font-family: var(--font-mono);
       font-size: 0.84rem;
       font-weight: 800;
     }
-    .sl-quick-form-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      align-items: end;
+    .sl-step-title {
+      margin: 0;
+      font-size: 1rem;
     }
-    .sl-quick-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-      padding-top: 12px;
-      border-top: 1px solid var(--border-subtle);
-    }
-    @media (max-width: 820px) {
-      .sl-quick-form-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
+    .sl-step-desc {
+      margin: 0;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: var(--color-ink-2);
     }
     @media (max-width: 768px) {
-      .dth-calc-card input,
-      .dth-calc-card select {
-        font-size: max(16px, 1rem) !important;
+      .sl-main .seo-hero {
+        padding: var(--space-5) var(--space-4);
+      }
+      .seo-page .dth-calc-card input,
+      .seo-page .dth-calc-card select {
+        font-size: max(16px, 1rem);
       }
     }
   </style>
@@ -193,7 +422,7 @@
 </head>
 <body class="seo-page" data-page="service-landing" data-service-slug="{{ ld_slug }}">
   {% include 'partials/theme_decor.html' %}
-  <div class="neo-aurora-bg" aria-hidden="true"></div>
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Dịch Vụ">
     <div class="legal-topbar-inner">
@@ -225,8 +454,8 @@
     </div>
   </header>
 
-  <main class="container seo-page-main">
-    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <main id="main-content" class="container seo-page-main sl-main">
+    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
       <a href="{{ ld.cta_url|default('/', true) }}">{{ ld.category_label|default('Dịch vụ', true) }}</a>
@@ -236,7 +465,7 @@
 
     <!-- Hero -->
     <section class="seo-hero" aria-label="Giới thiệu dịch vụ">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+      <div class="sl-hero-badges">
         <div class="seo-badge">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
           <span>{{ ld.badge|default('TỰ ĐỘNG 24/7 • 0 MẬT KHẨU', true) }}</span>
@@ -251,18 +480,18 @@
       <p>{{ ld.excerpt|default(p_desc, true) }}</p>
 
       {% if ld.is_maintenance %}
-      <div class="is-maintenance-card" style="margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--bg-tint-rose);border:1px dashed var(--border-tint-rose);color:var(--text-tint-rose);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div class="is-maintenance-card sl-maint-banner">
         <div>
           <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Đang tạm bảo trì:</strong>
           <span>{{ ld.maintenance_reason or 'Dịch vụ hiện đang tạm bảo trì nâng cấp chất lượng.' }}</span>
         </div>
-        <a href="/status" class="dth-maint-alert-btn" style="text-decoration:none;">
+        <a href="/status" class="dth-maint-alert-btn sl-maint-link">
           🔔 Xem /status &amp; nhận tin mở lại
         </a>
       </div>
       {% endif %}
 
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;">
+      <div class="sl-hero-actions">
         <a href="{{ ld.cta_url|default('/', true) }}" id="heroPrimaryOrderCta" class="seo-tool-btn btn-primary-gradient">
           <i class="fa-solid fa-bolt" aria-hidden="true"></i>
           <span>{{ ld.cta_label|default('Đặt Đơn Ngay 1 Chạm', true) }}</span>
@@ -279,7 +508,7 @@
       <div class="sl-highlights-grid">
         {% for hl in highlights_list %}
         <div class="sl-highlight-pill">
-          <i class="fa-solid fa-circle-check" aria-hidden="true" style="color:var(--success);margin-top:3px;"></i>
+          <i class="fa-solid fa-circle-check sl-highlight-icon" aria-hidden="true"></i>
           <span>{{ hl }}</span>
         </div>
         {% endfor %}
@@ -287,138 +516,142 @@
       {% endif %}
     </section>
 
-    <!-- Real Pricing Table -->
-    {% if pricing_rows %}
-    <section aria-label="Bảng giá dịch vụ minh bạch" style="margin-top:26px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-        <h2 style="margin:0;"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Bảng Giá Thực Tế ({{ ld.pricing_unit_label|default('Cập nhật đồng bộ', true) }})</h2>
-        <span class="sl-num" style="font-size:0.84rem;color:var(--text-muted);">Hỗ trợ quy đổi VNĐ / USD trực tiếp trên đầu trang</span>
-      </div>
-
-      <div class="dth-seo-pricing-grid">
-        {% for row in pricing_rows %}
-        <article class="sl-price-card {% if loop.first or 'Khuyên' in (row.badge|default('', true)) %}is-featured{% endif %}">
-          <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-              <span class="seo-badge">{{ row.badge|default('Tự động 24/7', true) }}</span>
-              <span class="sl-num" style="font-size:0.78rem;font-weight:700;color:var(--text-muted);">{{ row.warranty|default('', true) }}</span>
-            </div>
-            <h3 style="margin:0 0 8px;font-size:1.02rem;line-height:1.35;">{{ row.name }}</h3>
-            <div class="sl-price-amount sl-num" data-vnd="{{ row.sample_total|default(0, true)|int }}">
-              {{ row.sample_total_formatted|default('0đ', true) }}
-            </div>
-            <div class="sl-num" style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">
-              {% if row.sample_qty|default(1, true)|int > 1 %}
-              Gói mẫu {{ "{:,}".format(row.sample_qty|int).replace(",", ".") }} •
-              {% endif %}
-              <span>{{ row.unit_price_text }}</span>
-            </div>
-            {% if row.note %}
-            <p style="margin:10px 0 0;font-size:0.85rem;line-height:1.5;color:var(--text-secondary);">{{ row.note }}</p>
-            {% endif %}
+    <div class="sl-t2-grid">
+      <div class="sl-t2-main">
+        <!-- Real Pricing Table -->
+        {% if pricing_rows %}
+        <section aria-label="Bảng giá dịch vụ minh bạch">
+          <div class="sl-sec-head">
+            <h2><i class="fa-solid fa-receipt" aria-hidden="true"></i> Bảng Giá Thực Tế ({{ ld.pricing_unit_label|default('Cập nhật đồng bộ', true) }})</h2>
+            <span class="sl-num sl-sec-note">Hỗ trợ quy đổi VNĐ / USD trực tiếp trên đầu trang</span>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border-subtle);">
-            <div class="sl-num" style="font-size:0.78rem;color:var(--text-muted);display:flex;justify-content:space-between;">
-              <span>Tối thiểu: <strong>{{ "{:,}".format(row.min_qty|default(1, true)|int).replace(",", ".") }}</strong></span>
-              <span>Tối đa: <strong>{{ "{:,}".format(row.max_qty|default(1, true)|int).replace(",", ".") }}</strong></span>
+          <div class="dth-seo-pricing-grid">
+            {% for row in pricing_rows %}
+            <article class="sl-price-card {% if loop.first or 'Khuyên' in (row.badge|default('', true)) %}is-featured{% endif %}">
+              <div>
+                <div class="sl-price-card-top">
+                  <span class="seo-badge">{{ row.badge|default('Tự động 24/7', true) }}</span>
+                  <span class="sl-num sl-price-warranty">{{ row.warranty|default('', true) }}</span>
+                </div>
+                <h3 class="sl-price-title">{{ row.name }}</h3>
+                <div class="sl-price-amount sl-num" data-vnd="{{ row.sample_total|default(0, true)|int }}">
+                  {{ row.sample_total_formatted|default('0đ', true) }}
+                </div>
+                <div class="sl-num sl-price-unit">
+                  {% if row.sample_qty|default(1, true)|int > 1 %}
+                  Gói mẫu {{ "{:,}".format(row.sample_qty|int).replace(",", ".") }} •
+                  {% endif %}
+                  <span>{{ row.unit_price_text }}</span>
+                </div>
+                {% if row.note %}
+                <p class="sl-price-note">{{ row.note }}</p>
+                {% endif %}
+              </div>
+
+              <div class="sl-price-foot">
+                <div class="sl-num sl-price-bounds">
+                  <span>Tối thiểu: <strong>{{ "{:,}".format(row.min_qty|default(1, true)|int).replace(",", ".") }}</strong></span>
+                  <span>Tối đa: <strong>{{ "{:,}".format(row.max_qty|default(1, true)|int).replace(",", ".") }}</strong></span>
+                </div>
+                <a href="{{ row.cta_url|default(ld.cta_url, true) }}" class="seo-tool-btn btn-primary-gradient sl-btn-full">
+                  <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+                  <span>Đặt gói này ngay</span>
+                </a>
+              </div>
+            </article>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}
+
+        <!-- Steps Guide -->
+        {% if steps_list %}
+        <section aria-label="Hướng dẫn đặt đơn từng bước">
+          <h2 class="sl-sec-title"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Quy Trình 4 Bước Tự Động</h2>
+          <div class="sl-steps-grid">
+            {% for st in steps_list %}
+            <article class="sl-step-card">
+              <span class="sl-step-num sl-num">{{ "%02d"|format(st.step|default(loop.index, true)|int) }}</span>
+              <h3 class="sl-step-title">{{ st.title }}</h3>
+              <p class="sl-step-desc">{{ st.detail }}</p>
+            </article>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}
+
+        <!-- FAQ Accordion -->
+        {% if faqs_list %}
+        <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
+          <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+          {% for faq in faqs_list %}
+          <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+            <summary>
+              <span>{{ faq.q }}</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="seo-faq-answer">{{ faq.a }}</div>
+          </details>
+          {% endfor %}
+        </section>
+        {% endif %}
+      </div>
+
+      <!-- Sticky Right Rail (4/12 on >=1024px): Quick Order Launcher -->
+      <aside class="sl-t2-side" aria-label="Ước tính chi phí và đặt đơn 1 chạm">
+        <section class="dth-calc-card" aria-label="Ước tính chi phí và đặt đơn 1 chạm">
+          <div>
+            <h2 class="sl-calc-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Tính Giá Nhanh &amp; Chuyển Thẳng Tới Form Đặt Đơn</h2>
+            <p class="sl-calc-sub">Chọn gói, điền link/UID và số lượng để mở sẵn form thanh toán VietQR chỉ với 1 chạm.</p>
+          </div>
+
+          <form id="slQuickLauncherForm" class="sl-quick-form-grid" novalidate>
+            <div>
+              <label for="slPackageSelect" class="seo-tool-label">Chọn gói dịch vụ</label>
+              <select id="slPackageSelect" class="seo-tool-input form-input">
+                {% for row in pricing_rows %}
+                <option
+                  value="{{ row.id }}"
+                  data-unit="{{ row.unit_price|default(0, true) }}"
+                  data-sample-total="{{ row.sample_total|default(0, true) }}"
+                  data-min="{{ row.min_qty|default(1, true) }}"
+                  data-max="{{ row.max_qty|default(1, true) }}"
+                  data-cta="{{ row.cta_url|default(ld.cta_url, true) }}"
+                >
+                  {{ row.name }} ({{ row.unit_price_text }})
+                </option>
+                {% endfor %}
+              </select>
             </div>
-            <a href="{{ row.cta_url|default(ld.cta_url, true) }}" class="seo-tool-btn btn-primary-gradient" style="width:100%;">
-              <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
-              <span>Đặt gói này ngay</span>
+            <div>
+              <label for="slTargetInput" class="seo-tool-label">Link / UID / Username cần chạy</label>
+              <input type="text" id="slTargetInput" class="seo-tool-input form-input" placeholder="Dán link hoặc UID công khai...">
+            </div>
+            <div>
+              <label for="slQtyInput" class="seo-tool-label">Số lượng</label>
+              <input type="number" id="slQtyInput" class="seo-tool-input form-input sl-num" inputmode="numeric" value="{{ (pricing_rows[0].sample_qty if pricing_rows else 1000)|int }}" min="{{ (pricing_rows[0].min_qty if pricing_rows else 1)|int }}" max="{{ (pricing_rows[0].max_qty if pricing_rows else 1000000)|int }}">
+            </div>
+          </form>
+
+          <div class="sl-quick-footer">
+            <div>
+              <span class="sl-est-label">Tạm tính dự kiến (chưa trừ VIP / Voucher):</span>
+              <strong id="slEstimatedTotal" class="sl-num sl-est-value" data-vnd="{{ (pricing_rows[0].sample_total if pricing_rows else ld.min_price|default(0, true))|int }}">
+                {{ pricing_rows[0].sample_total_formatted if pricing_rows else ld.min_price_formatted }}
+              </strong>
+            </div>
+            <a id="slQuickOrderBtn" href="{{ ld.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient sl-btn-full">
+              <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+              <span>Đặt Đơn Ngay 1 Chạm</span>
             </a>
           </div>
-        </article>
-        {% endfor %}
-      </div>
-    </section>
-    {% endif %}
-
-    <!-- Quick Order Launcher -->
-    <section class="dth-calc-card" style="margin-top:26px;" aria-label="Ước tính chi phí và đặt đơn 1 chạm">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div>
-          <h2 style="margin:0 0 4px;font-size:1.14rem;"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Tính Giá Nhanh &amp; Chuyển Thẳng Tới Form Đặt Đơn</h2>
-          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">Chọn gói, điền link/UID và số lượng để mở sẵn form thanh toán VietQR chỉ với 1 chạm.</p>
-        </div>
-      </div>
-
-      <form id="slQuickLauncherForm" class="sl-quick-form-grid" novalidate>
-        <div>
-          <label for="slPackageSelect" class="seo-tool-label">Chọn gói dịch vụ</label>
-          <select id="slPackageSelect" class="seo-tool-input form-input">
-            {% for row in pricing_rows %}
-            <option
-              value="{{ row.id }}"
-              data-unit="{{ row.unit_price|default(0, true) }}"
-              data-sample-total="{{ row.sample_total|default(0, true) }}"
-              data-min="{{ row.min_qty|default(1, true) }}"
-              data-max="{{ row.max_qty|default(1, true) }}"
-              data-cta="{{ row.cta_url|default(ld.cta_url, true) }}"
-            >
-              {{ row.name }} ({{ row.unit_price_text }})
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-        <div>
-          <label for="slTargetInput" class="seo-tool-label">Link / UID / Username cần chạy</label>
-          <input type="text" id="slTargetInput" class="seo-tool-input form-input" placeholder="Dán link hoặc UID công khai...">
-        </div>
-        <div>
-          <label for="slQtyInput" class="seo-tool-label">Số lượng</label>
-          <input type="number" id="slQtyInput" class="seo-tool-input form-input sl-num" inputmode="numeric" value="{{ (pricing_rows[0].sample_qty if pricing_rows else 1000)|int }}" min="{{ (pricing_rows[0].min_qty if pricing_rows else 1)|int }}" max="{{ (pricing_rows[0].max_qty if pricing_rows else 1000000)|int }}">
-        </div>
-      </form>
-
-      <div class="sl-quick-footer">
-        <div>
-          <span style="font-size:0.82rem;color:var(--text-muted);display:block;">Tạm tính dự kiến (chưa trừ VIP / Voucher):</span>
-          <strong id="slEstimatedTotal" class="sl-num" style="font-size:1.45rem;font-weight:800;" data-vnd="{{ (pricing_rows[0].sample_total if pricing_rows else ld.min_price|default(0, true))|int }}">
-            {{ pricing_rows[0].sample_total_formatted if pricing_rows else ld.min_price_formatted }}
-          </strong>
-        </div>
-        <a id="slQuickOrderBtn" href="{{ ld.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-          <span>Đặt Đơn Ngay 1 Chạm</span>
-        </a>
-      </div>
-    </section>
-
-    <!-- Steps Guide -->
-    {% if steps_list %}
-    <section style="margin-top:28px;" aria-label="Hướng dẫn đặt đơn từng bước">
-      <h2 style="margin-bottom:14px;"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Quy Trình 4 Bước Tự Động</h2>
-      <div class="sl-steps-grid">
-        {% for st in steps_list %}
-        <article class="sl-step-card">
-          <span class="sl-step-num sl-num">{{ "%02d"|format(st.step|default(loop.index, true)|int) }}</span>
-          <h3 style="margin:0;font-size:1rem;">{{ st.title }}</h3>
-          <p style="margin:0;font-size:0.86rem;line-height:1.55;color:var(--text-secondary);">{{ st.detail }}</p>
-        </article>
-        {% endfor %}
-      </div>
-    </section>
-    {% endif %}
-
-    <!-- FAQ Accordion -->
-    {% if faqs_list %}
-    <section class="seo-faq-list" style="margin-top:28px;" aria-label="Câu hỏi thường gặp">
-      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
-      {% for faq in faqs_list %}
-      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
-        <summary>
-          <span>{{ faq.q }}</span>
-          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-        </summary>
-        <div class="seo-faq-answer">{{ faq.a }}</div>
-      </details>
-      {% endfor %}
-    </section>
-    {% endif %}
+        </section>
+      </aside>
+    </div>
 
     <!-- CTA Banner -->
-    <section class="seo-tool-cta-bar seo-cta-banner" style="margin-top:28px;" aria-label="Đặt dịch vụ ngay">
+    <section class="seo-tool-cta-bar seo-cta-banner sl-section-spaced" aria-label="Đặt dịch vụ ngay">
       <div>
         <h2><i class="fa-solid fa-crown" aria-hidden="true"></i> Tích Lũy SĐT Zalo Nhận Giảm Giá VIP Trọn Đời</h2>
         <p>Đánh giá đơn hoàn tất nhận thêm Voucher hoàn tiền 3%–5% • Tự động đối soát VietQR 24/7.</p>
@@ -431,8 +664,8 @@
 
     <!-- Related Services & Free Tools -->
     {% if rel_landings %}
-    <section style="margin-top:28px;" aria-label="Dịch vụ liên quan tại DTHub">
-      <h2 style="margin-bottom:14px;"><i class="fa-solid fa-compass" aria-hidden="true"></i> Dịch Vụ Nổi Bật Khác</h2>
+    <section class="sl-section-spaced" aria-label="Dịch vụ liên quan tại DTHub">
+      <h2 class="sl-sec-title"><i class="fa-solid fa-compass" aria-hidden="true"></i> Dịch Vụ Nổi Bật Khác</h2>
       <div class="seo-related-grid">
         {% for rel in rel_landings %}
         <a href="{{ rel.url|default('/dich-vu/' ~ rel.slug, true) }}" class="seo-related-card">
@@ -446,8 +679,8 @@
     {% endif %}
 
     {% if tools_nav %}
-    <section style="margin-top:24px;" aria-label="Công cụ miễn phí liên quan">
-      <h3 style="margin-bottom:10px;font-size:1rem;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công Cụ Miễn Phí Hỗ Trợ Creator</h3>
+    <section class="sl-section-tools" aria-label="Công cụ miễn phí liên quan">
+      <h3 class="sl-sec-sub-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công Cụ Miễn Phí Hỗ Trợ Creator</h3>
       <nav class="blog-filter-bar" aria-label="Liên kết nhanh công cụ miễn phí">
         {% for ft in tools_nav[:8] %}
         <a href="{{ ft.url|default('/blog', true) }}" class="blog-filter-pill">

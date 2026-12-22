@@ -1,152 +1,116 @@
-/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+/* Zero-specificity standalone declarations; overridden by tokens.css */
 :where(:root) {
-  --color-surface: rgb(255, 255, 255);
-  --pal-0f1117: rgb(15, 17, 23);
-  --pal-111111: rgb(17, 17, 17);
-  --pal-126b33: rgb(18, 107, 51);
-  --pal-161b22: rgb(22, 27, 34);
-  --pal-1c2128: rgb(28, 33, 40);
-  --pal-242b35: rgb(36, 43, 53);
-  --pal-262522: rgb(38, 37, 34);
-  --pal-2b323d: rgb(43, 50, 61);
-  --pal-3b4453: rgb(59, 68, 83);
-  --pal-3d3a34: rgb(61, 58, 52);
-  --pal-4ade80: rgb(74, 222, 128);
-  --pal-5c5850: rgb(92, 88, 80);
-  --pal-9ba3b0: rgb(155, 163, 176);
-  --pal-b08b42: rgb(176, 139, 66);
-  --pal-c5a059: rgb(197, 160, 89);
-  --pal-c62f3d: rgb(198, 47, 61);
-  --pal-cdc7ba: rgb(205, 199, 186);
-  --pal-d0d7de: rgb(208, 215, 222);
-  --pal-d8b979: rgb(216, 185, 121);
-  --pal-e2dfd7: rgb(226, 223, 215);
-  --pal-e5c98e: rgb(229, 201, 142);
-  --pal-e5e1d8: rgb(229, 225, 216);
-  --pal-ece9e1: rgb(236, 233, 225);
-  --pal-f3f1ec: rgb(243, 241, 236);
-  --pal-f4f2ec: rgb(244, 242, 236);
-  --pal-faf9f6: rgb(250, 249, 246);
-  --pal-fca5a5: rgb(252, 165, 165);
-  --pal-ffffff: rgb(255, 255, 255);
+  --font-heading: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-body: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-bg: Canvas;
+  --color-bg-subtle: Canvas;
+  --color-surface: Canvas;
+  --color-surface-hover: Canvas;
+  --color-backdrop: CanvasText;
+  --color-line: GrayText;
+  --color-line-strong: GrayText;
+  --color-ink: CanvasText;
+  --color-ink-2: CanvasText;
+  --color-ink-3: GrayText;
+  --color-ink-inv: Canvas;
+  --color-brand: Highlight;
+  --color-brand-hover: Highlight;
+  --color-brand-soft: Canvas;
+  --color-brand-border: Highlight;
+  --color-brand-ink: Highlight;
+  --color-success-soft: Canvas;
+  --color-success-border: GrayText;
+  --color-success-ink: CanvasText;
+  --color-warn-soft: Canvas;
+  --color-warn-border: GrayText;
+  --color-warn-ink: CanvasText;
+  --color-danger-soft: Canvas;
+  --color-danger-border: GrayText;
+  --color-danger-ink: CanvasText;
+  --color-purple-soft: Canvas;
+  --color-purple: CanvasText;
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+  --ring-focus: none;
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
 }
 
 /* ==========================================================================
-   PHASE 17A — STOREFRONT CONVERSION KIT (Lowsite Warm Stone Editorial)
+   PHASE 17A — STOREFRONT CONVERSION KIT (Clean Trust Reskin)
    • Smart Clipboard Bar (.dth-clipboard-*)
    • Top 5 Trending Packages (.dth-trending-*)
    • Dynamic Combo Bundles & Order Modal (.dth-bundles-*, #dthBundleOrderModal)
    • 12-Topic Seeding Scripts Picker (.dth-seeding-*)
    • GPU Safe: 0 backdrop-filter, 0 background-attachment: fixed
-   • Self-contained --sb-* tokens (0 undefined var()), WCAG AA >= 4.5:1 Light & Dark
+   • ZERO hardcoded hex, ZERO --pal-*, ZERO raw rgba(), 0 undefined var()
    ========================================================================== */
 
 :root,
 html[data-theme="light"],
-[data-theme="light"] {
-  --sb-font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --sb-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --sb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  --sb-surface: var(--pal-ffffff, transparent);
-  --sb-surface-2: var(--pal-f3f1ec, transparent);
-  --sb-surface-hover: var(--pal-ece9e1, transparent);
-  --sb-input-bg: var(--pal-f3f1ec, transparent);
-  --sb-backdrop: rgba(15, 17, 23, 0.56);
-
-  --sb-border: var(--pal-e5e1d8, transparent);
-  --sb-border-strong: var(--pal-cdc7ba, transparent);
-  --sb-shadow-card: 0 1px 2px rgba(17, 17, 17, 0.04);
-  --sb-shadow-hover: 0 4px 12px -4px rgba(17, 17, 17, 0.10);
-  --sb-shadow-modal: 0 20px 48px -12px rgba(17, 17, 17, 0.24);
-
-  --sb-text: var(--pal-111111, transparent);
-  --sb-text-secondary: var(--pal-3d3a34, transparent);
-  --sb-text-muted: var(--pal-5c5850, transparent);
-
-  --sb-primary: var(--pal-111111, transparent);
-  --sb-primary-hover: var(--pal-262522, transparent);
-  --sb-on-primary: var(--pal-faf9f6, transparent);
-  --sb-brand: var(--pal-c5a059, transparent);
-  --sb-brand-hover: var(--pal-b08b42, transparent);
-  --sb-on-brand: var(--pal-111111, transparent);
-  --sb-focus-ring: 0 0 0 3px rgba(17, 17, 17, 0.18);
-
-  --sb-blue-bg: var(--pal-f3f1ec, transparent);
-  --sb-blue-border: var(--pal-cdc7ba, transparent);
-  --sb-blue-text: var(--pal-111111, transparent);
-
-  --sb-emerald-bg: rgba(21, 128, 61, 0.10);
-  --sb-emerald-border: rgba(21, 128, 61, 0.28);
-  --sb-emerald-text: var(--pal-126b33, transparent);
-
-  --sb-gold-bg: var(--pal-c5a059, transparent);
-  --sb-gold-border: var(--pal-b08b42, transparent);
-  --sb-gold-text: var(--pal-111111, transparent);
-
-  --sb-rose-bg: rgba(198, 47, 61, 0.10);
-  --sb-rose-border: rgba(198, 47, 61, 0.28);
-  --sb-rose-text: var(--pal-c62f3d, transparent);
-
-  --sb-violet-bg: var(--pal-ece9e1, transparent);
-  --sb-violet-border: var(--pal-cdc7ba, transparent);
-  --sb-violet-text: var(--pal-3d3a34, transparent);
-
-  --sb-radius-sm: 8px;
-  --sb-radius-md: 12px;
-  --sb-radius-lg: 12px;
-  --sb-radius-xl: 12px;
-  --sb-radius-pill: 999px;
-}
-
+[data-theme="light"],
 html[data-theme="dark"],
 [data-theme="dark"],
-html.dark,
-.dark,
-body.dark-mode {
-  --sb-surface: var(--pal-161b22, transparent);
-  --sb-surface-2: var(--pal-1c2128, transparent);
-  --sb-surface-hover: var(--pal-242b35, transparent);
-  --sb-input-bg: var(--pal-0f1117, transparent);
-  --sb-backdrop: rgba(15, 17, 23, 0.80);
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
+  --sb-font-display: var(--font-heading);
+  --sb-font-sans: var(--font-body);
+  --sb-font-mono: var(--font-mono);
 
-  --sb-border: var(--pal-2b323d, transparent);
-  --sb-border-strong: var(--pal-3b4453, transparent);
-  --sb-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36);
-  --sb-shadow-hover: 0 6px 16px -6px rgba(0, 0, 0, 0.52);
-  --sb-shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.78);
+  --sb-surface: var(--color-surface);
+  --sb-surface-2: var(--color-bg-subtle);
+  --sb-surface-hover: var(--color-surface-hover);
+  --sb-input-bg: var(--color-surface);
+  --sb-backdrop: var(--color-backdrop);
 
-  --sb-text: var(--pal-f4f2ec, transparent);
-  --sb-text-secondary: var(--pal-d0d7de, transparent);
-  --sb-text-muted: var(--pal-9ba3b0, transparent);
+  --sb-border: var(--color-line);
+  --sb-border-strong: var(--color-line-strong);
+  --sb-shadow-card: var(--shadow-1);
+  --sb-shadow-hover: var(--shadow-2);
+  --sb-shadow-modal: var(--shadow-3);
 
-  --sb-primary: var(--pal-f4f2ec, transparent);
-  --sb-primary-hover: var(--pal-e2dfd7, transparent);
-  --sb-on-primary: var(--pal-0f1117, transparent);
-  --sb-brand: var(--pal-d8b979, transparent);
-  --sb-brand-hover: var(--pal-e5c98e, transparent);
-  --sb-on-brand: var(--pal-0f1117, transparent);
-  --sb-focus-ring: 0 0 0 3px rgba(216, 185, 121, 0.34);
+  --sb-text: var(--color-ink);
+  --sb-text-secondary: var(--color-ink-2);
+  --sb-text-muted: var(--color-ink-3);
 
-  --sb-blue-bg: var(--pal-1c2128, transparent);
-  --sb-blue-border: var(--pal-3b4453, transparent);
-  --sb-blue-text: var(--pal-f4f2ec, transparent);
+  --sb-primary: var(--color-brand);
+  --sb-primary-hover: var(--color-brand-hover);
+  --sb-on-primary: var(--color-ink-inv);
+  --sb-brand: var(--color-brand);
+  --sb-brand-hover: var(--color-brand-hover);
+  --sb-on-brand: var(--color-ink-inv);
+  --sb-focus-ring: var(--ring-focus);
 
-  --sb-emerald-bg: rgba(34, 197, 94, 0.14);
-  --sb-emerald-border: rgba(74, 222, 128, 0.32);
-  --sb-emerald-text: var(--pal-4ade80, transparent);
+  --sb-blue-bg: var(--color-brand-soft);
+  --sb-blue-border: var(--color-brand-border);
+  --sb-blue-text: var(--color-brand-ink);
 
-  --sb-gold-bg: var(--pal-d8b979, transparent);
-  --sb-gold-border: var(--pal-c5a059, transparent);
-  --sb-gold-text: var(--pal-0f1117, transparent);
+  --sb-emerald-bg: var(--color-success-soft);
+  --sb-emerald-border: var(--color-success-border);
+  --sb-emerald-text: var(--color-success-ink);
 
-  --sb-rose-bg: rgba(239, 68, 68, 0.16);
-  --sb-rose-border: rgba(248, 113, 113, 0.34);
-  --sb-rose-text: var(--pal-fca5a5, transparent);
+  --sb-gold-bg: var(--color-warn-soft);
+  --sb-gold-border: var(--color-warn-border);
+  --sb-gold-text: var(--color-warn-ink);
 
-  --sb-violet-bg: var(--pal-1c2128, transparent);
-  --sb-violet-border: var(--pal-3b4453, transparent);
-  --sb-violet-text: var(--pal-d0d7de, transparent);
+  --sb-rose-bg: var(--color-danger-soft);
+  --sb-rose-border: var(--color-danger-border);
+  --sb-rose-text: var(--color-danger-ink);
+
+  --sb-violet-bg: var(--color-purple-soft);
+  --sb-violet-border: var(--color-line-strong);
+  --sb-violet-text: var(--color-purple);
+
+  --sb-radius-sm: var(--radius-xs);
+  --sb-radius-md: var(--radius-sm);
+  --sb-radius-lg: var(--radius-md);
+  --sb-radius-xl: var(--radius-lg);
+  --sb-radius-pill: var(--radius-pill);
 }
 
 /* Shared box hygiene & vertical rhythm for conversion widgets */

@@ -1,4 +1,4 @@
-{# Shared Order Status Badge + Responsive Timeline (Item B3) #}
+{# Shared Order Status Badge + Responsive Timeline (Clean Trust B4) #}
 {# Canonical 5 statuses: pending -> paid -> processing -> completed / cancelled #}
 
 {% macro normalize_status(raw_status) -%}
@@ -13,6 +13,13 @@
 
 {% macro status_badge(raw_status) -%}
   {%- set key = normalize_status(raw_status)|trim -%}
+  {%- set ct_tone = {
+    'pending': 'pending',
+    'paid': 'processing',
+    'processing': 'processing',
+    'completed': 'completed',
+    'cancelled': 'cancelled'
+  }.get(key, 'pending') -%}
   {%- set labels = {
     'pending': 'Chờ thanh toán',
     'paid': 'Đã thanh toán',
@@ -20,7 +27,7 @@
     'completed': 'Hoàn tất',
     'cancelled': 'Đã hủy'
   } -%}
-  <span class="dth-status-badge dth-status-badge--{{ key }}" data-status="{{ key }}">{{ labels.get(key, 'Chờ thanh toán') }}</span>
+  <span class="ct-badge ct-badge--{{ ct_tone }} dth-status-badge dth-status-badge--{{ key }}" data-status="{{ key }}"><span class="ct-badge__dot" aria-hidden="true"></span>{{ labels.get(key, 'Chờ thanh toán') }}</span>
 {%- endmacro %}
 
 {% macro status_timeline(raw_status) -%}
@@ -32,14 +39,14 @@
     ('processing', 'Đang xử lý'),
     ('cancelled', 'Đã hủy') if key == 'cancelled' else ('completed', 'Hoàn tất')
   ] -%}
-  <ol class="dth-timeline" aria-label="Tiến trình trạng thái đơn hàng">
+  <ol class="dth-timeline ct-steps" aria-label="Tiến trình trạng thái đơn hàng">
     {%- for st_key, st_label in steps %}
       {%- set is_cur = (loop.index0 == step_idx) -%}
       {%- set is_done = (key != 'cancelled' and loop.index0 < step_idx) -%}
       {%- set is_cancel = (key == 'cancelled' and loop.index0 == 3) -%}
-      <li class="dth-timeline-step{% if is_cancel %} is-cancelled is-current{% elif is_done %} is-done{% elif is_cur %} is-current{% endif %}" data-step="{{ st_key }}"{% if is_cur %} aria-current="step"{% endif %}>
-        <span class="dth-timeline-dot" aria-hidden="true"></span>
-        <span>{{ st_label }}</span>
+      <li class="dth-timeline-step ct-steps__item{% if is_cancel %} is-cancelled is-current{% elif is_done %} is-done{% elif is_cur %} is-current{% endif %}" data-step="{{ st_key }}"{% if is_cur %} aria-current="step"{% endif %}>
+        <span class="dth-timeline-dot ct-steps__dot num" aria-hidden="true">{% if is_done %}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>{% elif is_cancel %}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>{% else %}{{ loop.index }}{% endif %}</span>
+        <span class="ct-steps__label">{{ st_label }}</span>
       </li>
     {%- endfor %}
   </ol>

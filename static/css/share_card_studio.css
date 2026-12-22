@@ -1,9 +1,9 @@
 /* ==========================================================================
-   DTHub — Share Card Studio Stylesheet (2-Column Editorial Studio Layout)
+   DTHub — Share Card Studio Stylesheet (Clean Trust Reskin)
    • Desktop: Left Clean Control Panel + Right Sticky Preview (top: 88px)
    • Mobile : Compact Controls + Simultaneous Live Preview, 0px Horizontal Overflow
    • GPU-Safe 120fps: Zero backdrop-filter, zero background-attachment: fixed
-   • Contrast: Verified WCAG 2.2 AA+ across Light & Dark Themes
+   • ZERO hardcoded hex, ZERO --pal-*, ZERO raw rgba().
    ========================================================================== */
 
 .share-card-studio-root,
@@ -16,19 +16,17 @@
 .share-card-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
-  gap: 28px;
+  gap: var(--space-6);
   align-items: start;
   width: 100%;
   min-width: 0;
 }
 
-/* ==========================================================================
-   LEFT COLUMN — CONTROLS PANEL
-   ========================================================================== */
+/* LEFT COLUMN — CONTROLS PANEL */
 .share-card-controls {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -43,37 +41,38 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 1.08rem;
-  font-weight: 800;
+  font-family: var(--font-heading);
+  font-size: 1.0625rem;
+  font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.3;
-  color: var(--text-primary, var(--color-text, currentColor));
+  color: var(--color-ink);
 }
 
 .sc-studio-title-ico {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-xs);
   flex-shrink: 0;
-  background: var(--bg-tint-gold, rgba(250, 193, 10, 0.16));
-  color: var(--text-tint-gold, var(--pal-8a5a00, transparent));
-  border: 1px solid var(--border-tint-gold, var(--pal-e0ac06, transparent));
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  border: 1px solid var(--color-brand-border);
 }
 
 .sc-studio-desc {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   line-height: 1.5;
-  color: var(--text-muted, var(--color-text-muted, currentColor));
+  color: var(--color-ink-2);
 }
 
 .sc-control-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -81,7 +80,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 
@@ -91,9 +90,9 @@
   align-items: center;
   gap: 7px;
   margin: 0;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--text-secondary, var(--pal-3c3a35, transparent));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-ink-2);
   line-height: 1.35;
 }
 
@@ -108,12 +107,12 @@
   display: inline-flex;
   align-items: center;
   padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--text-primary, var(--color-text, currentColor));
-  background: var(--bg-surface-2, var(--color-surface-2, transparent));
-  border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -125,11 +124,11 @@
 .share-card-ratio-switch {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  padding: 5px;
-  border-radius: 14px;
-  background: var(--bg-surface-2, var(--color-surface-2, transparent));
-  border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
 }
 
 .share-card-mode-btn,
@@ -140,62 +139,40 @@
   gap: 7px;
   min-height: 44px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-secondary, var(--pal-3c3a35, transparent));
+  color: var(--color-ink-2);
   font-family: inherit;
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   line-height: 1.25;
   text-align: center;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 
 .share-card-mode-btn:hover,
 .share-card-ratio-btn:hover {
-  color: var(--text-primary, var(--color-text, currentColor));
-  background: rgba(148, 163, 184, 0.10);
+  color: var(--color-ink);
+  background: var(--color-surface-hover);
 }
 
 .share-card-mode-btn.active,
 .share-card-mode-btn[aria-selected="true"],
 .share-card-ratio-btn.active,
 .share-card-ratio-btn[aria-pressed="true"] {
-  background: var(--bg-surface-solid, var(--color-surface, transparent));
-  color: var(--text-primary, var(--color-text, currentColor));
-  border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
-  box-shadow: 0 2px 8px -2px rgba(21, 20, 16, 0.10);
-}
-
-[data-theme="dark"] .share-card-mode-btn.active,
-[data-theme="dark"] .share-card-mode-btn[aria-selected="true"],
-[data-theme="dark"] .share-card-ratio-btn.active,
-[data-theme="dark"] .share-card-ratio-btn[aria-pressed="true"],
-html.dark .share-card-mode-btn.active,
-html.dark .share-card-mode-btn[aria-selected="true"],
-html.dark .share-card-ratio-btn.active,
-html.dark .share-card-ratio-btn[aria-pressed="true"],
-.dark .share-card-mode-btn.active,
-.dark .share-card-mode-btn[aria-selected="true"],
-.dark .share-card-ratio-btn.active,
-.dark .share-card-ratio-btn[aria-pressed="true"],
-.dark-mode .share-card-mode-btn.active,
-.dark-mode .share-card-mode-btn[aria-selected="true"],
-.dark-mode .share-card-ratio-btn.active,
-.dark-mode .share-card-ratio-btn[aria-pressed="true"] {
-  background: var(--bg-surface-solid, var(--pal-1d1c18, transparent));
-  color: var(--pal-f5f4f1, transparent);
-  border-color: var(--border-strong, var(--pal-44413a, transparent));
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  background: var(--color-surface);
+  color: var(--color-brand-ink);
+  border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-1);
 }
 
 /* Lookup Form */
 .sc-lookup-row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
   align-items: stretch;
   min-width: 0;
@@ -205,7 +182,7 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   flex: 1 1 200px;
   min-width: 0;
   min-height: 44px;
-  font-size: 0.94rem;
+  font-size: 0.9375rem;
 }
 
 .sc-lookup-btn {
@@ -215,21 +192,22 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   gap: 7px;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: var(--radius-md, 12px);
-  border: 1px solid transparent;
-  background: var(--primary-bg, var(--pal-151410, transparent));
-  color: var(--on-primary, var(--pal-ffffff, transparent));
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
   font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-  transition: opacity 0.16s ease, transform 0.14s ease, background-color 0.16s ease;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 
 .sc-lookup-btn:hover:not(:disabled) {
-  background: var(--primary-hover, var(--pal-2b2923, transparent));
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
   transform: translateY(-1px);
 }
 
@@ -241,23 +219,23 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
 
 .sc-status-hint {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
-  color: var(--text-muted, var(--color-text-muted, currentColor));
+  color: var(--color-ink-2);
 }
 
 .sc-status-hint[data-state="verified"] {
-  color: var(--text-tint-emerald, var(--pal-126b33, transparent));
+  color: var(--color-success-ink);
   font-weight: 600;
 }
 
 .sc-status-hint[data-state="warning"] {
-  color: var(--text-tint-gold, var(--pal-8a5a00, transparent));
+  color: var(--color-warn-ink);
   font-weight: 600;
 }
 
 .sc-status-hint[data-state="error"] {
-  color: var(--text-tint-danger, var(--pal-c62f3d, transparent));
+  color: var(--color-danger-ink);
   font-weight: 600;
 }
 
@@ -265,7 +243,7 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   display: inline-block;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   border: 2px solid currentColor;
   border-right-color: transparent;
   animation: scSpin 0.7s linear infinite;
@@ -277,9 +255,7 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   }
 }
 
-/* ==========================================================================
-   4-GROUP FILTER BAR + 14-THEME SWATCH GRID
-   ========================================================================== */
+/* 4-GROUP FILTER BAR + 14-THEME SWATCH GRID */
 .sc-group-bar {
   display: flex;
   align-items: center;
@@ -303,29 +279,30 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   gap: 6px;
   min-height: 36px;
   padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
-  background: var(--bg-surface-2, var(--color-surface-2, transparent));
-  color: var(--text-secondary, var(--pal-3c3a35, transparent));
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
   font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: 0.8125rem;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .sc-group-pill:hover {
-  color: var(--text-primary, var(--color-text, currentColor));
-  border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
+  color: var(--color-ink);
+  border-color: var(--color-line-strong);
+  background: var(--color-bg-subtle);
 }
 
 .sc-group-pill.active,
 .sc-group-pill[aria-pressed="true"] {
-  background: var(--primary-bg, var(--pal-151410, transparent));
-  color: var(--on-primary, var(--pal-ffffff, transparent));
-  border-color: var(--primary-bg, var(--pal-151410, transparent));
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  border-color: var(--color-brand);
 }
 
 .sc-group-count {
@@ -335,31 +312,25 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.7rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 0;
-  background: rgba(128, 128, 128, 0.16);
-  color: inherit;
+  font-feature-settings: "tnum" 1;
+  background: var(--color-bg-subtle);
+  color: var(--color-ink-2);
 }
 
 .sc-group-pill.active .sc-group-count {
-  background: rgba(255, 255, 255, 0.20);
-}
-
-[data-theme="dark"] .sc-group-pill.active .sc-group-count,
-html.dark .sc-group-pill.active .sc-group-count,
-.dark .sc-group-pill.active .sc-group-count,
-.dark-mode .sc-group-pill.active .sc-group-count {
-  background: rgba(21, 20, 16, 0.18);
+  background: var(--color-brand-hover);
+  color: var(--color-ink-inv);
 }
 
 .share-card-skin-grid,
 .sc-theme-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -371,65 +342,38 @@ html.dark .sc-group-pill.active .sc-group-count,
   min-height: 48px;
   min-width: 0;
   padding: 8px 11px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border-subtle, var(--pal-e4e3de, transparent));
-  background: var(--bg-surface-2, var(--color-surface-2, transparent));
-  color: var(--text-primary, var(--color-text, currentColor));
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 
 .share-card-skin-btn.sc-theme-item:hover {
   transform: translateY(-1px);
-  border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
-  background: var(--bg-surface, var(--color-surface, transparent));
-}
-
-[data-theme="dark"] .share-card-skin-btn.sc-theme-item:hover,
-html.dark .share-card-skin-btn.sc-theme-item:hover,
-.dark .share-card-skin-btn.sc-theme-item:hover,
-.dark-mode .share-card-skin-btn.sc-theme-item:hover {
-  background: var(--bg-surface, var(--pal-1d1c18, transparent));
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-hover);
 }
 
 .share-card-skin-btn.sc-theme-item.active,
 .share-card-skin-btn.sc-theme-item[aria-pressed="true"] {
-  border-color: var(--primary-bg, var(--pal-151410, transparent));
-  background: var(--bg-surface, var(--color-surface, transparent));
-  box-shadow: 0 0 0 1px var(--primary-bg, var(--pal-151410, transparent)), 0 4px 12px -4px rgba(21, 20, 16, 0.14);
-}
-
-[data-theme="dark"] .share-card-skin-btn.sc-theme-item.active,
-[data-theme="dark"] .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
-html.dark .share-card-skin-btn.sc-theme-item.active,
-html.dark .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
-.dark .share-card-skin-btn.sc-theme-item.active,
-.dark .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
-.dark-mode .share-card-skin-btn.sc-theme-item.active,
-.dark-mode .share-card-skin-btn.sc-theme-item[aria-pressed="true"] {
-  border-color: var(--brand, var(--pal-fac10a, transparent));
-  background: var(--bg-surface, var(--pal-1d1c18, transparent));
-  box-shadow: 0 0 0 1px var(--brand, var(--pal-fac10a, transparent)), 0 4px 14px -4px rgba(0, 0, 0, 0.50);
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  box-shadow: var(--shadow-1);
 }
 
 .sc-theme-item .sc-swatch {
   display: inline-block;
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
-  border: 1.5px solid rgba(17, 17, 17, 0.16);
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 2px 5px rgba(0, 0, 0, 0.14);
-}
-
-[data-theme="dark"] .sc-theme-item .sc-swatch,
-html.dark .sc-theme-item .sc-swatch,
-.dark .sc-theme-item .sc-swatch,
-.dark-mode .sc-theme-item .sc-swatch {
-  border-color: rgba(255, 255, 255, 0.24);
+  border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-1);
 }
 
 .sc-theme-meta {
@@ -441,20 +385,20 @@ html.dark .sc-theme-item .sc-swatch,
 }
 
 .sc-theme-name {
-  font-size: 0.81rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.2;
-  color: var(--text-primary, var(--color-text, currentColor));
+  color: var(--color-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sc-theme-tone {
-  font-size: 0.69rem;
-  font-weight: 600;
+  font-size: 0.7rem;
+  font-weight: 500;
   line-height: 1.2;
-  color: var(--text-muted, var(--color-text-muted, currentColor));
+  color: var(--color-ink-3);
 }
 
 .sc-theme-check {
@@ -463,13 +407,13 @@ html.dark .sc-theme-item .sc-swatch,
   justify-content: center;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
   opacity: 0;
   transform: scale(0.8);
-  background: var(--primary-bg, var(--pal-151410, transparent));
-  color: var(--on-primary, var(--pal-ffffff, transparent));
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 
 .sc-theme-item.active .sc-theme-check {
@@ -477,24 +421,14 @@ html.dark .sc-theme-item .sc-swatch,
   transform: scale(1);
 }
 
-[data-theme="dark"] .sc-theme-item.active .sc-theme-check,
-html.dark .sc-theme-item.active .sc-theme-check,
-.dark .sc-theme-item.active .sc-theme-check,
-.dark-mode .sc-theme-item.active .sc-theme-check {
-  background: var(--brand, var(--pal-fac10a, transparent));
-  color: var(--on-brand, var(--pal-151410, transparent));
-}
-
-/* ==========================================================================
-   RIGHT COLUMN — STICKY GALLERY PREVIEW STAGE (NO NESTED CRAMPING FRAMES)
-   ========================================================================== */
+/* RIGHT COLUMN — STICKY GALLERY PREVIEW STAGE */
 .share-card-preview-col {
   position: sticky;
-  top: 88px;
+  top: 84px;
   align-self: start;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   min-width: 0;
   width: 100%;
 }
@@ -521,14 +455,12 @@ html.dark .sc-theme-item.active .sc-theme-check,
   max-width: 100%;
   height: auto;
   margin: 0 auto;
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   object-fit: contain;
   background: transparent;
-  box-shadow:
-    0 24px 52px -14px rgba(15, 23, 42, 0.26),
-    0 4px 14px -4px rgba(15, 23, 42, 0.12),
-    0 0 0 1px rgba(17, 17, 17, 0.08);
-  transition: box-shadow 0.2s ease;
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-3);
+  transition: box-shadow var(--dur) var(--ease);
 }
 
 #shareCardCanvas[data-aspect-ratio="9:16"],
@@ -543,22 +475,12 @@ html.dark .sc-theme-item.active .sc-theme-check,
   max-height: min(64dvh, 460px);
 }
 
-[data-theme="dark"] #shareCardCanvas,
-html.dark #shareCardCanvas,
-.dark #shareCardCanvas,
-.dark-mode #shareCardCanvas {
-  box-shadow:
-    0 28px 60px -14px rgba(0, 0, 0, 0.78),
-    0 6px 18px -4px rgba(0, 0, 0, 0.48),
-    0 0 0 1px rgba(255, 255, 255, 0.10);
-}
-
 .sc-preview-meta {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 0;
-  color: var(--text-muted, var(--color-text-muted, currentColor));
+  font-feature-settings: "tnum" 1;
+  color: var(--color-ink-3);
   text-align: center;
   letter-spacing: 0.01em;
 }
@@ -577,53 +499,54 @@ html.dark #shareCardCanvas,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 46px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 800;
+  font-size: 0.875rem;
+  font-weight: 600;
   line-height: 1.25;
   text-align: center;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.14s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 #btnShareCardDownload {
-  border: 1px solid transparent;
-  background: var(--primary-bg, var(--pal-151410, transparent));
-  color: var(--on-primary, var(--pal-ffffff, transparent));
+  border: 1px solid var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  box-shadow: var(--shadow-1);
 }
 
 #btnShareCardDownload:hover:not(:disabled) {
-  background: var(--primary-hover, var(--pal-2b2923, transparent));
-  transform: translateY(-1px);
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
 }
 
 #btnShareCardNative {
-  border: 1px solid var(--border-strong, var(--pal-cbc9c2, transparent));
-  background: var(--bg-surface, var(--color-surface, transparent));
-  color: var(--text-primary, var(--color-text, currentColor));
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
 }
 
 #btnShareCardNative:hover:not(:disabled) {
-  background: var(--bg-surface-2, var(--color-surface-2, transparent));
-  transform: translateY(-1px);
+  background: var(--color-bg-subtle);
 }
 
 #btnShareCardBoost {
   grid-column: 1 / -1;
-  border: 1px solid var(--pal-e0ac06, transparent);
-  background: var(--brand, var(--pal-fac10a, transparent));
-  color: var(--on-brand, var(--color-text, currentColor));
-  font-size: 0.9rem;
+  border: 1px solid var(--color-brand-border);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  font-size: 0.9375rem;
 }
 
 #btnShareCardBoost:hover:not(:disabled) {
-  background: var(--brand-hover, var(--pal-e5af08, transparent));
-  transform: translateY(-1px);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  border-color: var(--color-brand);
 }
 
 #btnShareCardDownload:active:not(:disabled),
@@ -649,29 +572,29 @@ html.dark #shareCardCanvas,
 #btnShareCardDownload:focus-visible,
 #btnShareCardNative:focus-visible,
 #btnShareCardBoost:focus-visible {
-  outline: 2.5px solid var(--brand, var(--pal-fac10a, transparent));
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--ring-focus);
 }
 
-/* Standalone Toast (used on SEO page without app.js) */
+/* Standalone Toast */
 .sc-floating-toast {
   position: fixed;
   left: 50%;
   bottom: max(20px, env(safe-area-inset-bottom));
   transform: translate(-50%, 16px);
-  z-index: 9999;
+  z-index: var(--z-toast);
   max-width: min(92vw, 440px);
   padding: 11px 16px;
-  border-radius: 12px;
-  font-size: 0.85rem;
-  font-weight: 700;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
   line-height: 1.4;
-  background: var(--pal-151410, transparent);
-  color: var(--pal-ffffff, transparent);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  background: var(--color-toast-bg);
+  color: var(--color-toast-ink);
+  box-shadow: var(--shadow-3);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 .sc-floating-toast.is-visible {
@@ -680,20 +603,20 @@ html.dark #shareCardCanvas,
 }
 
 .sc-floating-toast[data-tone="error"] {
-  background: var(--pal-b91c1c, transparent);
+  background: var(--color-danger);
+  color: var(--color-ink-inv);
 }
 
 .sc-floating-toast[data-tone="success"] {
-  background: var(--pal-15803d, transparent);
+  background: var(--color-success);
+  color: var(--color-ink-inv);
 }
 
-/* ==========================================================================
-   RESPONSIVE BREAKPOINTS (DESKTOP -> TABLET -> MOBILE 375/390px)
-   ========================================================================== */
+/* RESPONSIVE BREAKPOINTS */
 @media (max-width: 960px) {
   .share-card-workspace {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: var(--space-4);
   }
 
   .share-card-preview-col {
@@ -714,17 +637,16 @@ html.dark #shareCardCanvas,
 
 @media (max-width: 640px) {
   .share-card-controls {
-    gap: 14px;
+    gap: var(--space-3);
   }
 
-  /* Compact 2-row horizontal swipeable theme strip so full theme names stay readable beside live card */
   .share-card-skin-grid,
   .sc-theme-grid {
     grid-template-columns: none;
     grid-auto-flow: column;
     grid-template-rows: repeat(2, auto);
     grid-auto-columns: minmax(194px, max-content);
-    gap: 8px;
+    gap: var(--space-2);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
@@ -736,7 +658,7 @@ html.dark #shareCardCanvas,
     scroll-snap-align: start;
     min-height: 46px;
     padding: 7px 10px;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .sc-theme-item .sc-swatch {
@@ -745,32 +667,29 @@ html.dark #shareCardCanvas,
   }
 
   .sc-theme-name {
-    font-size: 0.78rem;
+    font-size: 0.8125rem;
   }
 
   #shareCardCanvas[data-aspect-ratio="9:16"],
   #shareCardCanvas[width="1080"][height="1920"] {
     max-height: min(54dvh, 450px);
-    border-radius: 20px;
+    border-radius: var(--radius-lg);
   }
 
   #shareCardCanvas[data-aspect-ratio="1:1"],
   #shareCardCanvas[width="1080"][height="1080"] {
     max-height: min(48dvh, 330px);
-    border-radius: 20px;
+    border-radius: var(--radius-lg);
   }
 
   .share-card-actions {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   #btnShareCardDownload,
   #btnShareCardNative,
-  #btnShareCardBoost {
-    width: 100%;
-  }
-
+  #btnShareCardBoost,
   .sc-lookup-btn {
     width: 100%;
   }
@@ -792,6 +711,6 @@ html.dark #shareCardCanvas,
   #btnShareCardNative,
   #btnShareCardBoost,
   .sc-floating-toast {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0.01ms;
   }
 }

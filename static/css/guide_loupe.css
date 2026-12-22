@@ -1,80 +1,63 @@
 /* ==========================================================================
-   DTHub — ?tab=guide Loupe Editorial Post-Detail Style
+   DTHub — ?tab=guide Clean Trust Editorial Post-Detail Style
    Scoped strictly to #panel-guide.loupe-guide so other tabs are untouched.
+   ZERO hardcoded hex, ZERO --pal-*, ZERO raw rgba(), ZERO gradients.
    ========================================================================== */
 
 #panel-guide.loupe-guide {
-  --loupe-bg: var(--bg-canvas, var(--pal-fbfcfe, transparent));
-  --loupe-surface: var(--bg-surface, var(--pal-ffffff, transparent));
-  --loupe-field: var(--bg-surface-2, var(--pal-ecf0f6, transparent));
-  --loupe-field-hover: var(--pal-e4e8ed, transparent);
-  --loupe-ink: var(--text-primary, var(--pal-0b1016, transparent));
-  --loupe-ink-2: var(--text-secondary, var(--pal-273445, transparent));
-  --loupe-muted: var(--text-muted, var(--pal-586576, transparent));
-  --loupe-faint: var(--pal-8490a2, transparent);
-  --loupe-line: var(--border-subtle, var(--pal-e0e3e9, transparent));
-  --loupe-line-2: var(--border-strong, var(--pal-d1d6dc, transparent));
-  --loupe-accent: var(--pal-cf5a2b, transparent);
-  --loupe-accent-hover: var(--pal-b84c22, transparent);
-  --loupe-dark: var(--pal-111720, transparent);
-  --loupe-dark-hover: var(--pal-1d2836, transparent);
-  --loupe-shadow-card: 0 1px 2px rgba(11, 16, 22, 0.04), 0 18px 40px -30px rgba(11, 16, 22, 0.4);
-  --loupe-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --loupe-bg: var(--color-bg);
+  --loupe-surface: var(--color-surface);
+  --loupe-field: var(--color-bg-subtle);
+  --loupe-field-hover: var(--color-surface-hover);
+  --loupe-ink: var(--color-ink);
+  --loupe-ink-2: var(--color-ink-2);
+  --loupe-muted: var(--color-ink-3);
+  --loupe-faint: var(--color-ink-3);
+  --loupe-line: var(--color-line);
+  --loupe-line-2: var(--color-line-strong);
+  --loupe-accent: var(--color-brand);
+  --loupe-accent-hover: var(--color-brand-hover);
+  --loupe-dark: var(--color-brand);
+  --loupe-dark-hover: var(--color-brand-hover);
+  --loupe-shadow-card: var(--shadow-1);
+  --loupe-ease: var(--ease);
 
   max-width: 1060px;
   margin: 0 auto;
-  padding: 20px 40px 56px;
+  padding: var(--space-5) var(--space-6) var(--space-9);
   color: var(--loupe-ink);
 }
 
-html[data-theme="dark"] #panel-guide.loupe-guide,
-body.dark-mode #panel-guide.loupe-guide {
-  --loupe-bg: var(--pal-0f141c, transparent);
-  --loupe-surface: var(--pal-161e29, transparent);
-  --loupe-field: var(--pal-1e2836, transparent);
-  --loupe-field-hover: var(--pal-273445, transparent);
-  --loupe-ink: var(--pal-f1f5f9, transparent);
-  --loupe-ink-2: var(--pal-cbd5e1, transparent);
-  --loupe-muted: var(--pal-94a3b8, transparent);
-  --loupe-faint: var(--pal-64748b, transparent);
-  --loupe-line: var(--pal-283548, transparent);
-  --loupe-line-2: var(--pal-36475f, transparent);
-  --loupe-accent: var(--pal-e07a52, transparent);
-  --loupe-accent-hover: var(--pal-cf5a2b, transparent);
-  --loupe-dark: var(--pal-f1f5f9, transparent);
-  --loupe-dark-hover: var(--pal-e2e8f0, transparent);
-  --loupe-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 18px 40px -24px rgba(0, 0, 0, 0.65);
-}
-
 #panel-guide.loupe-guide :focus-visible {
-  outline: 2px solid var(--loupe-accent);
-  outline-offset: 3px;
+  outline: none;
+  box-shadow: var(--ring-focus);
 }
 
 /* 1. Top Back Pill & Header */
 #panel-guide.loupe-guide .loupe-top-row {
   max-width: 980px;
-  margin: 0 auto 24px;
+  margin: 0 auto var(--space-6);
 }
 
 #panel-guide.loupe-guide .loupe-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 20px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: var(--loupe-field);
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--loupe-line);
+  background: var(--loupe-surface);
   color: var(--loupe-ink);
-  font-size: 15px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s var(--loupe-ease), transform 0.2s var(--loupe-ease);
+  transition: background-color var(--dur-fast) var(--loupe-ease), border-color var(--dur-fast) var(--loupe-ease), transform var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .loupe-back-btn:hover {
-  background: var(--loupe-field-hover);
+  background: var(--loupe-field);
+  border-color: var(--loupe-line-2);
   transform: translateY(-1px);
 }
 
@@ -82,13 +65,13 @@ body.dark-mode #panel-guide.loupe-guide {
   transform: translateX(-2px);
 }
 
-/* 2. 2-Column Loupe Grid */
+/* 2. 2-Column Editorial Grid */
 #panel-guide.loupe-guide .loupe-grid {
   max-width: 980px;
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1.83fr) minmax(0, 1fr);
-  gap: 64px;
+  gap: var(--space-9);
   align-items: start;
 }
 
@@ -97,50 +80,53 @@ body.dark-mode #panel-guide.loupe-guide {
 }
 
 #panel-guide.loupe-guide .loupe-eyebrow {
-  font-size: 17px;
-  font-weight: 500;
-  color: var(--loupe-muted);
-  margin: 0 0 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-brand-ink);
+  margin: 0 0 var(--space-2);
 }
 
 #panel-guide.loupe-guide .loupe-title {
-  font-size: 41px;
-  font-weight: 800;
-  letter-spacing: -0.032em;
-  line-height: 1.1;
+  font-family: var(--font-heading);
+  font-size: clamp(1.625rem, 3vw, 2.125rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   color: var(--loupe-ink);
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
 }
 
 #panel-guide.loupe-guide .loupe-lead {
-  font-size: 17.5px;
-  line-height: 1.62;
+  font-size: 0.9375rem;
+  line-height: 1.65;
   color: var(--loupe-ink-2);
   max-width: 66ch;
-  margin: 0 0 22px;
+  margin: 0 0 var(--space-5);
 }
 
 #panel-guide.loupe-guide .loupe-share-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 28px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
 }
 
 #panel-guide.loupe-guide .loupe-share-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 50px;
-  padding: 0 20px;
-  border-radius: 999px;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--loupe-line);
   background: var(--loupe-surface);
   color: var(--loupe-ink);
-  font-size: 15px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.2s var(--loupe-ease), transform 0.2s var(--loupe-ease), background-color 0.2s var(--loupe-ease);
+  transition: border-color var(--dur-fast) var(--loupe-ease), transform var(--dur-fast) var(--loupe-ease), background-color var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .loupe-share-pill:hover {
@@ -157,19 +143,19 @@ body.dark-mode #panel-guide.loupe-guide {
 #panel-guide.loupe-guide .guide-search-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 18px;
-  border-radius: 999px;
-  background: var(--loupe-field);
-  border: 1px solid transparent;
-  margin-bottom: 14px;
-  transition: background-color 0.2s var(--loupe-ease), border-color 0.2s var(--loupe-ease);
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--loupe-surface);
+  border: 1px solid var(--loupe-line-2);
+  margin-bottom: var(--space-3);
+  transition: background-color var(--dur-fast) var(--loupe-ease), border-color var(--dur-fast) var(--loupe-ease), box-shadow var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .guide-search-wrap:focus-within {
-  background: var(--loupe-surface);
-  border-color: var(--loupe-line-2);
+  border-color: var(--color-brand);
+  box-shadow: var(--ring-focus);
 }
 
 #panel-guide.loupe-guide .guide-search-wrap input {
@@ -178,7 +164,7 @@ body.dark-mode #panel-guide.loupe-guide {
   border: none;
   background: transparent;
   color: var(--loupe-ink);
-  font-size: 15.5px;
+  font-size: 0.9375rem;
 }
 
 #panel-guide.loupe-guide .guide-search-wrap input:focus {
@@ -189,9 +175,9 @@ body.dark-mode #panel-guide.loupe-guide {
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
-  gap: 8px;
-  padding: 4px 0 18px;
-  margin-bottom: 24px;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-4);
+  margin-bottom: var(--space-6);
   border-bottom: 1px solid var(--loupe-line);
   scrollbar-width: none;
 }
@@ -206,37 +192,32 @@ body.dark-mode #panel-guide.loupe-guide {
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--loupe-line);
   background: var(--loupe-surface);
   color: var(--loupe-ink-2);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s var(--loupe-ease), color 0.2s var(--loupe-ease), transform 0.2s var(--loupe-ease);
+  transition: background-color var(--dur-fast) var(--loupe-ease), color var(--dur-fast) var(--loupe-ease), border-color var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .guide-topic-pill:hover {
   background: var(--loupe-field);
-  transform: translateY(-1px);
+  color: var(--loupe-ink);
 }
 
 #panel-guide.loupe-guide .guide-topic-pill.active {
-  background: var(--loupe-dark);
-  border-color: var(--loupe-dark);
-  color: var(--pal-ffffff, transparent);
-}
-
-html[data-theme="dark"] #panel-guide.loupe-guide .guide-topic-pill.active,
-body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
-  color: var(--pal-0b1016, transparent);
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-ink-inv);
 }
 
 /* Editorial Prose Sections (Left Column) */
 #panel-guide.loupe-guide .guide-grid {
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: var(--space-7);
 }
 
 #panel-guide.loupe-guide .guide-card {
@@ -245,7 +226,7 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
   border-bottom: 1px solid var(--loupe-line);
   border-radius: 0;
   box-shadow: none;
-  padding: 0 0 36px;
+  padding: 0 0 var(--space-7);
   max-width: 66ch;
 }
 
@@ -256,16 +237,16 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
 #panel-guide.loupe-guide .guide-card-head {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 #panel-guide.loupe-guide .guide-card-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--loupe-field);
-  color: var(--loupe-accent);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -274,19 +255,20 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
 
 #panel-guide.loupe-guide .guide-card-badge {
   display: inline-block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 0.6875rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.08em;
   color: var(--loupe-muted);
   margin-bottom: 4px;
 }
 
 #panel-guide.loupe-guide .guide-card-head h3 {
-  font-size: 23px;
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
   color: var(--loupe-ink);
   margin: 0;
 }
@@ -294,30 +276,31 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
 #panel-guide.loupe-guide .guide-steps {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   padding: 0;
-  margin: 0 0 18px;
+  margin: 0 0 var(--space-4);
   list-style: none;
 }
 
 #panel-guide.loupe-guide .guide-step {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  font-size: 17.5px;
-  line-height: 1.62;
+  gap: var(--space-3);
+  font-size: 0.9375rem;
+  line-height: 1.65;
   color: var(--loupe-ink-2);
 }
 
 #panel-guide.loupe-guide .guide-step-num {
   width: 26px;
   height: 26px;
-  margin-top: 3px;
-  border-radius: 999px;
-  background: var(--loupe-field);
-  color: var(--loupe-ink);
-  font-size: 13px;
+  margin-top: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  font-size: 0.75rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -325,53 +308,50 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
 }
 
 #panel-guide.loupe-guide .guide-callout {
-  border-radius: 16px;
-  padding: 16px 18px;
-  font-size: 16px;
-  line-height: 1.58;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  font-size: 0.9375rem;
+  line-height: 1.6;
   color: var(--loupe-ink-2);
   background: var(--loupe-field);
   border: 1px solid var(--loupe-line);
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 
 #panel-guide.loupe-guide .guide-jump-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 44px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 1px solid var(--loupe-line);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--loupe-line-2);
   background: var(--loupe-surface);
   color: var(--loupe-ink);
-  font-size: 15px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s var(--loupe-ease), transform 0.2s var(--loupe-ease);
+  transition: background-color var(--dur-fast) var(--loupe-ease), border-color var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .guide-jump-btn:hover {
   background: var(--loupe-field);
-  transform: translateY(-1px);
-}
-
-#panel-guide.loupe-guide .guide-jump-btn:active {
-  transform: translateY(0);
+  border-color: var(--color-brand);
+  color: var(--color-brand-ink);
 }
 
 /* FAQ & Support Bar in Left Column */
 #panel-guide.loupe-guide .guide-faq-section {
-  margin-top: 48px;
-  padding-top: 36px;
+  margin-top: var(--space-8);
+  padding-top: var(--space-7);
   border-top: 1px solid var(--loupe-line);
   max-width: 66ch;
 }
 
 #panel-guide.loupe-guide .guide-support-bar {
-  margin-top: 40px;
-  padding: 24px;
-  border-radius: 22px;
+  margin-top: var(--space-7);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
   background: var(--loupe-surface);
   border: 1px solid var(--loupe-line);
   box-shadow: var(--loupe-shadow-card);
@@ -380,117 +360,112 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
 /* 3. Sticky Right Sidebar Card */
 #panel-guide.loupe-guide .loupe-aside {
   position: sticky;
-  top: 28px;
+  top: 84px;
 }
 
 #panel-guide.loupe-guide .loupe-aside-card {
   background: var(--loupe-surface);
   border: 1px solid var(--loupe-line);
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--loupe-shadow-card);
-  padding: 34px 30px;
+  padding: var(--space-6);
 }
 
 #panel-guide.loupe-guide .loupe-logo-box {
-  width: 82px;
-  height: 82px;
-  border-radius: 26px;
-  background: linear-gradient(145deg, var(--loupe-accent), var(--pal-e0813c, transparent));
-  color: var(--pal-ffffff, transparent);
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  border: 1px solid var(--color-brand-border);
+  color: var(--color-brand-ink);
   display: grid;
   place-items: center;
-  margin-bottom: 18px;
-  box-shadow: 0 10px 24px -10px rgba(207, 90, 43, 0.55);
+  margin-bottom: var(--space-4);
+  box-shadow: var(--shadow-1);
 }
 
 #panel-guide.loupe-guide .loupe-aside-name {
-  font-size: 22px;
-  font-weight: 800;
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
   color: var(--loupe-ink);
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
 }
 
 #panel-guide.loupe-guide .loupe-primary-cta {
   width: 100%;
-  height: 52px;
-  border-radius: 999px;
-  border: none;
-  background: var(--loupe-dark);
-  color: var(--pal-ffffff, transparent);
-  font-size: 16px;
-  font-weight: 700;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  font-size: 0.9375rem;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   cursor: pointer;
-  transition: background-color 0.2s var(--loupe-ease), transform 0.2s var(--loupe-ease);
-}
-
-html[data-theme="dark"] #panel-guide.loupe-guide .loupe-primary-cta,
-body.dark-mode #panel-guide.loupe-guide .loupe-primary-cta {
-  color: var(--pal-0b1016, transparent);
+  box-shadow: var(--shadow-1);
+  transition: background-color var(--dur-fast) var(--loupe-ease), box-shadow var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .loupe-primary-cta:hover {
-  background: var(--loupe-dark-hover);
-  transform: translateY(-1px);
-}
-
-#panel-guide.loupe-guide .loupe-primary-cta:active {
-  transform: translateY(0);
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
+  box-shadow: var(--shadow-2);
 }
 
 #panel-guide.loupe-guide .loupe-dl {
-  margin: 24px 0 0;
-  padding: 20px 0 0;
+  margin: var(--space-5) 0 0;
+  padding: var(--space-5) 0 0;
   border-top: 1px solid var(--loupe-line);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 #panel-guide.loupe-guide .loupe-dl-item dt {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 0.6875rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.08em;
   color: var(--loupe-muted);
   margin: 0 0 4px;
 }
 
 #panel-guide.loupe-guide .loupe-dl-item dd {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 600;
   color: var(--loupe-ink);
   margin: 0;
 }
 
 #panel-guide.loupe-guide .loupe-see-more {
-  margin-top: 22px;
-  padding: 0 6px;
+  margin-top: var(--space-5);
+  padding: 0 var(--space-1);
 }
 
 #panel-guide.loupe-guide .loupe-see-more-title {
-  font-size: 13px;
+  font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.08em;
   color: var(--loupe-muted);
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2);
 }
 
 #panel-guide.loupe-guide .loupe-see-more-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 #panel-guide.loupe-guide .loupe-see-more-link {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 16px;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--loupe-ink-2);
   background: transparent;
@@ -498,7 +473,7 @@ body.dark-mode #panel-guide.loupe-guide .loupe-primary-cta {
   padding: 6px 0;
   text-align: left;
   cursor: pointer;
-  transition: color 0.18s var(--loupe-ease), transform 0.18s var(--loupe-ease);
+  transition: color var(--dur-fast) var(--loupe-ease), transform var(--dur-fast) var(--loupe-ease);
 }
 
 #panel-guide.loupe-guide .loupe-see-more-link:hover {
@@ -509,38 +484,34 @@ body.dark-mode #panel-guide.loupe-guide .loupe-primary-cta {
 /* 4. Responsive Breakpoints */
 @media (max-width: 1180px) {
   #panel-guide.loupe-guide {
-    padding: 20px 32px 48px;
+    padding: var(--space-5) var(--space-5) var(--space-8);
   }
 }
 
 @media (max-width: 980px) {
   #panel-guide.loupe-guide .loupe-grid {
     grid-template-columns: 1fr;
-    max-width: 660px;
-    gap: 36px;
+    max-width: 680px;
+    gap: var(--space-7);
   }
+
   #panel-guide.loupe-guide .loupe-aside {
     position: static;
-  }
-  #panel-guide.loupe-guide .loupe-title {
-    font-size: 34px;
   }
 }
 
 @media (max-width: 560px) {
   #panel-guide.loupe-guide {
-    padding: 16px 20px 40px;
+    padding: var(--space-4) var(--space-4) var(--space-7);
   }
-  #panel-guide.loupe-guide .loupe-title {
-    font-size: 29px;
-  }
+
   #panel-guide.loupe-guide .loupe-aside-card {
-    padding: 24px 20px;
+    padding: var(--space-5);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #panel-guide.loupe-guide * {
-    transition: none !important;
+    transition: none;
   }
 }

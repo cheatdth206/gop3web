@@ -23,7 +23,7 @@
         </button>
       </div>
     </div>
-    <div id="adminReviewsMount" style="padding: 16px;" aria-live="polite"></div>
+    <div id="adminReviewsMount" class="adm-p-md" aria-live="polite"></div>
   </div>
 </section>
 {% endblock %}
@@ -127,15 +127,15 @@
           var badgeText = isApproved ? "Đang hiển thị" : "Đã ẩn";
 
           card.innerHTML =
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+            '<div class="adm-flex-between">' +
               '<div><strong>' + esc(rv.reviewer_label || "Khách DTHub") + '</strong> • <span>Đơn ' + esc(rv.order_id_masked || "") + '</span> • <span>' + "★".repeat(Math.max(1, Math.min(5, rv.rating || 5))) + '</span></div>' +
               '<span class="dth-status-badge ' + badgeCls + '">' + badgeText + '</span>' +
             '</div>' +
-            (rv.comment ? '<p style="margin:0;">' + esc(rv.comment) + '</p>' : '<p style="margin:0;color:var(--color-text-muted);">(Không có nội dung nhận xét)</p>') +
+            (rv.comment ? '<p class="adm-m-0">' + esc(rv.comment) + '</p>' : '<p class="adm-m-0 text-muted">(Không có nội dung nhận xét)</p>') +
             photoHtml +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-              '<small style="color:var(--color-text-muted);">' + esc(rv.created_at || "") + '</small>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<div class="adm-flex-between">' +
+              '<small class="text-muted">' + esc(rv.created_at || "") + '</small>' +
+              '<div class="adm-flex-row">' +
                 '<button type="button" class="dth-btn-outline js-mod-btn" data-id="' + esc(rv.id) + '" data-action="approve"' + (isApproved ? " disabled" : "") + '>Duyệt hiển thị</button>' +
                 '<button type="button" class="dth-btn-outline js-mod-btn" data-id="' + esc(rv.id) + '" data-action="hide"' + (!isApproved ? " disabled" : "") + '>Ẩn đánh giá</button>' +
               '</div>' +

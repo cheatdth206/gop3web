@@ -1,15 +1,16 @@
 /* ==========================================================================
-   DTHub Authentication & Account Pages (Item C4 & C7)
-   100% Design Token Driven — zero hardcoded hex colors
+   DTHub Authentication, Account & Order Lookup Pages (Clean Trust B4)
+   100% Design Token Driven — zero hardcoded hex, zero --pal-*, zero rgba()
    ========================================================================== */
 
 .dth-auth-page {
   margin: 0;
   min-height: 100dvh;
   background: var(--color-bg);
-  color: var(--color-text);
+  color: var(--color-ink);
   font-family: var(--font-body);
   box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 .dth-auth-page *,
@@ -18,58 +19,81 @@
   box-sizing: border-box;
 }
 
+/* Top Navigation Bar */
 .dth-auth-header {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-3);
   max-width: 960px;
+  min-height: 60px;
   margin: 0 auto;
-  padding: 14px 16px;
+  padding: var(--space-3) var(--space-4);
 }
 
 .dth-auth-header > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   flex-wrap: wrap;
   max-width: 100%;
+  min-width: 0;
+}
+
+.dth-auth-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
   min-width: 0;
 }
 
 .dth-auth-header .dth-btn-outline {
   max-width: 100%;
   min-width: 0;
-  padding: 8px 14px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  font-size: 0.875rem;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
+/* T3 Pure Form Layout (max-w 560px centered surface card) */
 .dth-auth-main {
   box-sizing: border-box;
-  max-width: 520px;
-  margin: 18px auto 48px;
-  padding: 0 16px;
+  max-width: 560px;
+  width: 100%;
+  margin: var(--space-4) auto var(--space-9);
+  padding: 0 var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
 }
 
+/* Stacked Cards Layout for Account / Detail Flows */
 .dth-account-main {
   box-sizing: border-box;
   max-width: 820px;
-  margin: 18px auto 56px;
-  padding: 0 16px;
+  width: 100%;
+  margin: var(--space-4) auto var(--space-10);
+  padding: 0 var(--space-4);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--space-5);
 }
 
+/* Clean Trust Surface Card */
 .dth-auth-card {
   position: relative;
   min-width: 0;
   box-sizing: border-box;
-  padding: 24px 20px;
+  padding: var(--space-6);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-1);
   overflow-wrap: anywhere;
 }
 
@@ -78,60 +102,94 @@ html[data-theme="anime-paper"] .dth-auth-card {
 }
 
 .dth-auth-title {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   font-family: var(--font-heading);
-  font-size: clamp(1.75rem, 4.4vw, 2.2rem);
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-  font-weight: 800;
-  color: var(--color-text);
+  font-size: clamp(1.5rem, 3.6vw, 1.875rem);
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  color: var(--color-ink);
   overflow-wrap: anywhere;
 }
 
 .dth-auth-sub {
-  margin: 0 0 18px;
-  font-size: 0.92rem;
+  margin: 0 0 var(--space-5);
+  font-size: 0.9375rem;
   line-height: 1.55;
-  color: var(--color-text-muted);
+  color: var(--color-ink-2);
   overflow-wrap: anywhere;
 }
 
-/* Official Zalo brand button (single primary CTA in login block, tap >= 48px) */
+.dth-auth-sub a {
+  color: var(--color-brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dth-auth-sub a:hover {
+  color: var(--color-brand-hover);
+}
+
+.dth-auth-note {
+  margin: var(--space-2) 0 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-ink-3);
+}
+
+.dth-auth-feedback {
+  margin-top: var(--space-3);
+}
+
+/* Official Zalo Primary CTA (Clean Trust Brand Token, >= 48px tap target) */
 .dth-zalo-btn {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-3);
   width: 100%;
   max-width: 100%;
   min-height: 48px;
-  padding: 10px 18px;
+  padding: 0 var(--space-5);
   border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  background: var(--pal-0068ff);
-  color: var(--pal-ffffff);
-  font-size: 0.98rem;
-  font-weight: 700;
+  border: 1px solid var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  font-family: var(--font-body);
+  font-size: 0.96875rem;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+  box-shadow: var(--shadow-1);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 .dth-zalo-btn:hover {
-  filter: brightness(0.95);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
+  box-shadow: var(--shadow-2);
+}
+
+.dth-zalo-btn:active {
+  background: var(--color-brand-press);
+  border-color: var(--color-brand-press);
+  transform: translateY(1px);
 }
 
 .dth-zalo-btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--ring-focus), var(--shadow-2);
 }
 
 .dth-zalo-btn[aria-busy="true"],
 .dth-zalo-btn:disabled {
-  opacity: 0.72;
+  opacity: 0.68;
   pointer-events: none;
   transform: none;
 }
@@ -139,7 +197,7 @@ html[data-theme="anime-paper"] .dth-auth-card {
 .dth-zalo-spinner {
   width: 16px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 2px solid currentColor;
   border-right-color: transparent;
   display: inline-block;
@@ -147,34 +205,40 @@ html[data-theme="anime-paper"] .dth-auth-card {
 }
 
 @keyframes dth-spin-fast {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
+/* Soft Semantic Alert Banners */
 .dth-auth-alert {
   box-sizing: border-box;
-  margin: 0 0 14px;
-  padding: 12px 14px;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-danger);
-  background: var(--color-surface-2);
-  color: var(--color-text);
-  font-size: 0.9rem;
+  border: 1px solid var(--color-danger-border);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-ink);
+  font-size: 0.875rem;
+  line-height: 1.5;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   overflow-wrap: anywhere;
 }
 
 .dth-auth-alert--ok {
-  border-color: var(--color-success);
+  border-color: var(--color-success-border);
+  background: var(--color-success-soft);
+  color: var(--color-success-ink);
 }
 
 .dth-auth-divider {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 20px 0 16px;
-  color: var(--color-text-muted);
-  font-size: 0.82rem;
+  gap: var(--space-3);
+  margin: var(--space-5) 0 var(--space-4);
+  color: var(--color-ink-3);
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -183,32 +247,157 @@ html[data-theme="anime-paper"] .dth-auth-card {
   content: "";
   flex: 1;
   height: 1px;
-  background: var(--color-border);
+  background: var(--color-line);
 }
 
 .dth-dev-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--color-warning);
-  color: var(--color-warning);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-warn-border);
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
+/* Clean Trust Form Controls inside T3 Auth/Lookup/Account Pages */
+.dth-auth-page .dth-wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.dth-auth-page .dth-wizard-field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.dth-auth-page .dth-wizard-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+
+.dth-auth-page .dth-wizard-input::placeholder {
+  color: var(--color-ink-3);
+}
+
+.dth-auth-page .dth-wizard-input:hover:not(:disabled) {
+  border-color: var(--color-ink-3);
+}
+
+.dth-auth-page .dth-wizard-input:focus,
+.dth-auth-page .dth-wizard-input:focus-visible {
+  outline: none;
+  border-color: var(--color-brand);
+  box-shadow: var(--ring-focus);
+}
+
+.dth-auth-page .dth-wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.dth-auth-page .dth-lookup-actions .dth-btn-primary {
+  width: 100%;
+  min-height: 46px;
+}
+
+.dth-auth-page .dth-btn-primary {
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+}
+
+.dth-auth-page .dth-btn-primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
+  box-shadow: var(--shadow-2);
+  transform: none;
+}
+
+.dth-auth-page .dth-btn-primary:focus-visible,
+.dth-auth-page .dth-btn-outline:focus-visible,
+.dth-auth-page .dth-btn-ghost:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.dth-auth-page .dth-btn-outline {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+}
+
+.dth-auth-page .dth-btn-outline:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  border-color: var(--color-ink-3);
+}
+
+.dth-auth-page .dth-btn-ghost {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dth-auth-page .dth-btn-ghost:hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+  color: var(--color-ink);
+  border-color: var(--color-line-strong);
+}
+
+.dth-btn-full {
+  width: 100%;
+}
+
+/* Profile & Section Typography */
 .dth-profile-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 
 .dth-profile-ident {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   flex: 1 1 220px;
   min-width: 0;
   max-width: 100%;
@@ -222,22 +411,67 @@ html[data-theme="anime-paper"] .dth-auth-card {
 .dth-profile-avatar {
   width: 56px;
   height: 56px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   object-fit: cover;
-  border: 2px solid var(--color-border);
-  background: var(--color-surface-2);
+  border: 1px solid var(--color-brand-border);
+  background: var(--color-brand-soft);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
-  color: var(--color-text);
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: var(--color-brand-ink);
   flex-shrink: 0;
 }
 
+.dth-profile-title {
+  margin: 0 0 2px;
+}
+
+.dth-profile-meta {
+  margin: 0;
+}
+
+.dth-section-title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+
+.dth-section-sub {
+  margin: 0 0 var(--space-4);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-ink-2);
+}
+
+/* Account Phone Inline Form */
+.dth-phone-form {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.dth-phone-field {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+}
+
+.dth-phone-feedback {
+  margin: var(--space-2) 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Order List & Result Cards */
 .dth-order-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .dth-order-item {
@@ -245,15 +479,21 @@ html[data-theme="anime-paper"] .dth-auth-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
   flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
-  padding: 12px 14px;
+  padding: var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
   overflow-wrap: anywhere;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.dth-order-item:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-line-strong);
 }
 
 .dth-order-item > div {
@@ -261,8 +501,285 @@ html[data-theme="anime-paper"] .dth-auth-card {
   max-width: 100%;
 }
 
+.dth-order-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--color-ink-2);
+}
+
+.dth-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.dth-order-code-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.dth-order-summary {
+  margin-top: var(--space-4);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.dth-order-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dth-order-actions--spaced {
+  margin-top: var(--space-4);
+}
+
+/* Clean Trust Soft Status Pills + Steps + Empty State Alignment on T3 Auth/Lookup/Account */
+.dth-auth-page .dth-status-badge,
+.ct-badge.dth-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-line);
+  background: var(--color-bg-subtle);
+  color: var(--color-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.dth-auth-page .dth-status-badge--pending,
+.ct-badge.dth-status-badge--pending {
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
+  border-color: var(--color-warn-border);
+}
+
+.dth-auth-page .dth-status-badge--paid,
+.dth-auth-page .dth-status-badge--processing,
+.ct-badge.dth-status-badge--paid,
+.ct-badge.dth-status-badge--processing {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  border-color: var(--color-brand-border);
+}
+
+.dth-auth-page .dth-status-badge--completed,
+.ct-badge.dth-status-badge--completed {
+  background: var(--color-success-soft);
+  color: var(--color-success-ink);
+  border-color: var(--color-success-border);
+}
+
+.dth-auth-page .dth-status-badge--cancelled,
+.ct-badge.dth-status-badge--cancelled {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-ink);
+  border-color: var(--color-danger-border);
+}
+
+/* Steps Timeline Alignment */
+.dth-auth-page .dth-timeline {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dth-auth-page .dth-timeline-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-bg-subtle);
+  color: var(--color-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.dth-auth-page .dth-timeline-step.ct-steps__item::after {
+  display: none;
+}
+
+.dth-auth-page .dth-timeline-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dth-auth-page .dth-timeline-step.is-done {
+  background: var(--color-success-soft);
+  border-color: var(--color-success-border);
+  color: var(--color-success-ink);
+}
+
+.dth-auth-page .dth-timeline-step.is-done .dth-timeline-dot {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: var(--color-ink-inv);
+}
+
+.dth-auth-page .dth-timeline-step.is-current {
+  background: var(--color-brand-soft);
+  border-color: var(--color-brand-border);
+  color: var(--color-brand-ink);
+  box-shadow: none;
+}
+
+.dth-auth-page .dth-timeline-step.is-current .dth-timeline-dot {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-ink-inv);
+}
+
+.dth-auth-page .dth-timeline-step.is-cancelled {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-ink);
+}
+
+.dth-auth-page .dth-timeline-step.is-cancelled .dth-timeline-dot {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-ink-inv);
+}
+
+/* Clean Trust .ct-empty State Box */
+.dth-auth-page .dth-state-box,
+.ct-empty.dth-state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding: var(--space-7) var(--space-5);
+  margin: 0;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.dth-auth-page .dth-state-box--error,
+.dth-auth-page .dth-state-box--not_found {
+  border-color: var(--color-danger-border);
+}
+
+.dth-auth-page .dth-state-box--expired {
+  border-color: var(--color-warn-border);
+}
+
+.dth-state-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-1);
+}
+
+.dth-state-icon--expired {
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
+}
+
+.dth-state-icon--error,
+.dth-state-icon--not_found {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-ink);
+}
+
+.dth-auth-page .dth-state-title,
+.ct-empty.dth-state-box .dth-state-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+
+.dth-auth-page .dth-state-hint,
+.ct-empty.dth-state-box .dth-state-hint {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-ink-2);
+}
+
+.dth-auth-page .dth-state-actions,
+.ct-empty.dth-state-box .dth-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .dth-auth-page .dth-timeline {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .dth-auth-page .dth-timeline-step {
+    flex-direction: column;
+    text-align: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-2);
+  }
+}
+
+@media (max-width: 767px) {
+  .dth-auth-card {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .dth-auth-page .dth-wizard-input {
+    font-size: 16px;
+  }
+
+  .dth-phone-form .dth-btn-primary {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dth-zalo-spinner {
-    animation: none !important;
+    animation: none;
   }
 }

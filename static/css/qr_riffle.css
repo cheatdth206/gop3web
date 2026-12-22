@@ -1,43 +1,33 @@
 /* ==========================================================================
-   DTHub — VietQR Payment & Personal QR Tool (Riffle Style)
+   DTHub — VietQR Payment & Personal QR Tool (Clean Trust Reskin)
    Scoped strictly to #paymentModal.riffle-qr-modal and #toolPaneQr.riffle-qr-tool
+   ZERO hardcoded hex, ZERO --pal-*, ZERO raw rgba().
    ========================================================================== */
 
 #paymentModal.riffle-qr-modal,
 #toolPaneQr.riffle-qr-tool {
-  --rif-ink: var(--text-primary, var(--pal-0c1213, transparent));
-  --rif-ink-2: var(--text-secondary, var(--pal-364346, transparent));
-  --rif-ink-3: var(--text-muted, var(--pal-5c6c70, transparent));
-  --rif-line: var(--border-subtle, var(--pal-e0e9eb, transparent));
-  --rif-surface: var(--bg-surface, var(--pal-fbfeff, transparent));
-  --rif-page: var(--bg-surface-2, var(--pal-f0f8fa, transparent));
-  --rif-accent: var(--pal-b1344b, transparent);
-  --rif-ease: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-html[data-theme="dark"] #paymentModal.riffle-qr-modal,
-body.dark-mode #paymentModal.riffle-qr-modal,
-html[data-theme="dark"] #toolPaneQr.riffle-qr-tool,
-body.dark-mode #toolPaneQr.riffle-qr-tool {
-  --rif-ink: var(--pal-f1f5f9, transparent);
-  --rif-ink-2: var(--pal-cbd5e1, transparent);
-  --rif-ink-3: var(--pal-94a3b8, transparent);
-  --rif-line: var(--pal-2b3544, transparent);
-  --rif-surface: var(--pal-161e29, transparent);
-  --rif-page: var(--pal-0f141c, transparent);
+  --rif-ink: var(--color-ink);
+  --rif-ink-2: var(--color-ink-2);
+  --rif-ink-3: var(--color-ink-3);
+  --rif-line: var(--color-line);
+  --rif-surface: var(--color-surface);
+  --rif-page: var(--color-bg-subtle);
+  --rif-accent: var(--color-brand);
+  --rif-ease: var(--ease);
 }
 
 #paymentModal.riffle-qr-modal :focus-visible,
 #toolPaneQr.riffle-qr-tool :focus-visible {
-  outline: 2px solid var(--rif-accent);
-  outline-offset: 3px;
+  outline: none;
+  box-shadow: var(--ring-focus);
 }
 
 #paymentModal.riffle-qr-modal .modal-title {
   text-align: center;
-  font-size: clamp(24px, 3.2vw, 34px);
-  font-weight: 800;
-  letter-spacing: -0.035em;
+  font-family: var(--font-heading);
+  font-size: clamp(1.25rem, 2.4vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--rif-ink);
 }
 
@@ -47,12 +37,12 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
   width: 250px;
   max-width: 100%;
   margin: 0 auto;
-  background: var(--color-surface, transparent) !important;
-  border: 1px solid rgba(12, 18, 19, 0.08);
-  border-radius: 16px;
-  padding: 18px;
-  box-shadow: 0 26px 54px -28px rgba(13, 23, 25, 0.38), 0 1px 2px rgba(13, 23, 25, 0.05);
-  transition: transform 0.28s var(--rif-ease), box-shadow 0.28s var(--rif-ease);
+  background: var(--color-ink-inv);
+  border: 1px solid var(--rif-line);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-2);
+  transition: transform var(--dur) var(--rif-ease), box-shadow var(--dur) var(--rif-ease);
 }
 
 @media (hover: hover) {
@@ -62,28 +52,28 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
   }
 }
 
-/* QR Scan Safety: crisp pixels, white background, zero filter/opacity/clipping */
+/* QR Scan Safety: crisp pixels, white quiet zone, zero filter/opacity/clipping */
 #paymentModal.riffle-qr-modal #qrImage,
 #toolPaneQr.riffle-qr-tool #toolQrImg {
   display: block;
   width: 100%;
   min-width: 200px;
   height: auto;
-  background: var(--color-surface, transparent) !important;
+  background: var(--color-ink-inv);
   padding: 10px;
-  border-radius: 0 !important;
-  filter: none !important;
-  opacity: 1 !important;
+  border-radius: 0;
+  filter: none;
+  opacity: 1;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
 #paymentModal.riffle-qr-modal .riffle-steps {
-  margin: 16px auto 0;
+  margin: var(--space-4) auto 0;
   padding: 0;
   list-style: none;
-  font-size: 15.5px;
-  line-height: 1.6;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--rif-ink-2);
   counter-reset: rifstep;
   max-width: 34ch;
@@ -92,30 +82,30 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
 
 #paymentModal.riffle-qr-modal .riffle-steps li {
   display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 #paymentModal.riffle-qr-modal .riffle-steps li::before {
   counter-increment: rifstep;
   content: counter(rifstep) ".";
-  color: var(--rif-ink-3);
+  color: var(--color-brand-ink);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
 /* Expired QR state */
 #paymentModal.riffle-qr-modal .qr-code-box.is-expired #qrImage {
-  opacity: 0.25 !important;
-  filter: grayscale(1) !important;
+  opacity: 0.25;
+  filter: grayscale(1);
 }
 
 /* Bank Details List Card */
 #paymentModal.riffle-qr-modal .bank-details-box {
   background: var(--rif-surface);
   border: 1px solid var(--rif-line);
-  border-radius: 16px;
-  padding: 16px;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
 }
 
 #paymentModal.riffle-qr-modal .bank-field {
@@ -133,11 +123,13 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
   #paymentModal.riffle-qr-modal .modal-body {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-3);
   }
+
   #paymentModal.riffle-qr-modal .qr-timer {
     order: -2;
   }
+
   #paymentModal.riffle-qr-modal .banking-app-picker {
     order: -1;
   }
@@ -146,6 +138,6 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
 @media (prefers-reduced-motion: reduce) {
   #paymentModal.riffle-qr-modal *,
   #toolPaneQr.riffle-qr-tool * {
-    transition: none !important;
+    transition: none;
   }
 }

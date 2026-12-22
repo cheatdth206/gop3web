@@ -1,6 +1,7 @@
 /* ==========================================================================
-   DTHub — #panel-hotlike (Tăng Hot Liên Quân) Scoped Layout & UX
+   DTHub — #panel-hotlike (Tăng Hot Liên Quân) Scoped Layout & Clean Trust UX
    Scoped strictly to #panel-hotlike so other tabs are unaffected.
+   ZERO hardcoded hex, ZERO --pal-*, ZERO raw rgba().
    ========================================================================== */
 
 #panel-hotlike {
@@ -9,7 +10,7 @@
 
 #panel-hotlike .hero-hotlike {
   max-width: var(--hl-max-w);
-  margin: 0 auto 20px;
+  margin: 0 auto var(--space-5);
 }
 
 #panel-hotlike .hotlike-layout {
@@ -18,14 +19,14 @@
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: var(--space-5);
   align-items: start;
 }
 
 @media (min-width: 1024px) {
   #panel-hotlike .hotlike-layout:not(.is-service-maintenance):not(.is-status-unknown) {
     grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
-    gap: 24px;
+    gap: var(--space-6);
   }
 }
 
@@ -34,19 +35,19 @@
 #panel-hotlike .hotlike-layout.is-status-unknown {
   grid-template-columns: minmax(0, 760px);
   justify-content: center;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 #panel-hotlike .hotlike-state-card {
   width: 100%;
-  padding: 20px 22px;
-  border-radius: 16px;
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border-tint-gold);
-  box-shadow: var(--shadow-bento);
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-warn-border);
+  box-shadow: var(--shadow-1);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 #panel-hotlike .hotlike-state-card[hidden] {
@@ -56,80 +57,84 @@
 #panel-hotlike .hotlike-state-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 #panel-hotlike .hotlike-state-icon {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  background: var(--bg-tint-warning);
-  color: var(--text-tint-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 
 #panel-hotlike .hotlike-state-card.is-neutral .hotlike-state-icon {
-  background: var(--bg-surface-2);
-  color: var(--text-secondary);
+  background: var(--color-bg-subtle);
+  color: var(--color-ink-2);
 }
 
 #panel-hotlike .hotlike-state-title {
   margin: 0;
-  font-size: 1.1rem;
+  font-family: var(--font-heading);
+  font-size: 1.0625rem;
   font-weight: 700;
-  color: var(--text-primary);
+  color: var(--color-ink);
 }
 
 #panel-hotlike .hotlike-state-msg {
   margin: 0;
-  font-size: 0.94rem;
-  line-height: 1.5;
-  color: var(--text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--color-ink-2);
 }
 
 #panel-hotlike .hotlike-state-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 #panel-hotlike .hotlike-state-actions .dth-maint-alert-btn {
   min-height: 44px;
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 
 #panel-hotlike .hotlike-alt-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-  font-size: 0.86rem;
-  color: var(--text-muted);
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+  font-size: 0.875rem;
+  color: var(--color-ink-2);
 }
 
 #panel-hotlike .hotlike-alt-pill {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 40px;
   padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--bg-surface-2);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink);
   font-weight: 600;
   text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 
 #panel-hotlike .hotlike-alt-pill:hover {
-  border-color: var(--border-strong);
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
 }
 
 /* Hide form & summary cleanly when in full maintenance */
@@ -151,7 +156,7 @@
 #panel-hotlike .hotlike-service-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 #panel-hotlike .hotlike-service-option {
@@ -165,9 +170,9 @@
 }
 
 #panel-hotlike .hotlike-service-price-tag {
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   font-weight: 700;
-  color: var(--text-tint-gold);
+  color: var(--color-brand-ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -188,7 +193,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 #panel-hotlike #btnBuyHotlike,
@@ -197,29 +202,34 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 #panel-hotlike #btnBuyHotlike {
   flex: 1 1 220px;
-  background: var(--primary-bg);
-  color: var(--on-primary);
-  border: 1px solid var(--primary-bg);
+  background: var(--color-brand);
+  color: var(--color-ink-inv);
+  border: 1px solid var(--color-brand);
+}
+
+#panel-hotlike #btnBuyHotlike:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
 }
 
 #panel-hotlike #btnBuyHotlike:disabled {
-  background: var(--bg-surface-2);
-  color: var(--text-muted) !important;
-  border-color: var(--border-subtle);
-  opacity: 0.82;
+  background: var(--color-bg-subtle);
+  color: var(--color-ink-3);
+  border-color: var(--color-line);
+  opacity: 0.78;
   cursor: not-allowed;
 }
 
 #panel-hotlike .hotlike-missing-hint {
-  margin: 8px 0 4px;
-  font-size: 0.85rem;
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: 0.875rem;
   font-weight: 600;
-  color: var(--text-tint-warning);
+  color: var(--color-warn-ink);
 }
 
 #panel-hotlike .hotlike-missing-hint[hidden] {
@@ -235,6 +245,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   #panel-hotlike * {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0.01ms;
   }
 }

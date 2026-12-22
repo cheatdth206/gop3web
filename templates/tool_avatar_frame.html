@@ -20,69 +20,98 @@
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
-    :root, html[data-theme="light"], [data-theme="light"] { color-scheme:light; --af-bg:var(--pal-faf9f6, transparent); --af-surface:var(--pal-ffffff, transparent); --af-surface2:var(--pal-f4f2ec, transparent); --af-ink:var(--pal-0b0b0b, transparent); --af-sub:var(--pal-52525b, transparent); --af-gold:var(--pal-7d5a18, transparent); --af-gold-soft:rgba(197,160,89,0.14); --af-border:rgba(11,11,11,0.12); --af-border-strong:rgba(11,11,11,0.24); }
-    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { color-scheme:dark; --af-bg:var(--pal-141310, transparent); --af-surface:var(--pal-1d1c18, transparent); --af-surface2:var(--pal-25231e, transparent); --af-ink:var(--pal-f5f4f1, transparent); --af-sub:var(--pal-a39f96, transparent); --af-gold:var(--pal-fac10a, transparent); --af-gold-soft:rgba(250,193,10,0.14); --af-border:rgba(255,255,255,0.12); --af-border-strong:rgba(255,255,255,0.24); }
+    :root {
+      --af-bg: var(--color-bg);
+      --af-surface: var(--color-surface);
+      --af-surface2: var(--color-bg-subtle);
+      --af-ink: var(--color-ink);
+      --af-sub: var(--color-ink-2);
+      --af-brand: var(--color-brand);
+      --af-brand-hover: var(--color-brand-hover);
+      --af-brand-inv: var(--color-ink-inv);
+      --af-brand-soft: var(--color-brand-soft);
+      --af-brand-border: var(--color-brand-border);
+      --af-brand-ink: var(--color-brand-ink);
+      --af-border: var(--color-line);
+      --af-border-strong: var(--color-line-strong);
+    }
     .af-top-right { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; }
-    .af-theme-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:10px; border:1px solid var(--af-border); background:var(--af-surface); color:var(--af-ink); cursor:pointer; flex-shrink:0; }
-    .af-theme-btn:focus-visible { outline:2px solid var(--af-gold); outline-offset:2px; }
-    body.af-body { background:var(--af-bg); color:var(--af-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
+    .af-top-meta { font-size:0.82rem; color:var(--af-sub); }
+    .af-theme-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:var(--radius-sm); border:1px solid var(--af-border); background:var(--af-surface); color:var(--af-ink); cursor:pointer; flex-shrink:0; }
+    body.af-body { background:var(--af-bg); color:var(--af-ink); margin:0; font-family:var(--font-sans); }
     .af-wrap { max-width:1120px; margin:0 auto; padding:24px 16px 64px; }
-    .af-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
-    .af-back { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--af-ink); font-weight:700; padding:8px 14px; border-radius:10px; border:1px solid var(--af-border); background:var(--af-surface); }
-    .af-grid { display:grid; grid-template-columns:1fr 440px; gap:24px; align-items:start; }
-    .af-panel { background:var(--af-surface); border:1px solid var(--af-border); border-radius:20px; padding:22px; }
-    .af-panel h1 { margin:0 0 6px; font-size:1.55rem; letter-spacing:-0.02em; }
-    .af-sub { margin:0 0 18px; font-size:0.9rem; color:var(--af-sub); line-height:1.5; }
+    .af-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+    .af-breadcrumb-wrap { margin-bottom:16px; }
+    .af-back { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--af-ink); font-weight:700; padding:8px 14px; border-radius:var(--radius-sm); border:1px solid var(--af-border); background:var(--af-surface); box-shadow:var(--shadow-1); }
+    .af-back:hover { border-color:var(--af-brand-border); background:var(--af-brand-soft); color:var(--af-brand-ink); }
+    .af-grid { display:grid; grid-template-columns:minmax(0,1fr) 440px; gap:24px; align-items:start; }
+    .af-panel { background:var(--af-surface); border:1px solid var(--af-border); border-radius:var(--radius-lg); padding:22px; box-shadow:var(--shadow-1); }
+    .af-panel h1 { margin:0 0 6px; font-size:clamp(1.4rem,2.6vw,1.75rem); letter-spacing:-0.02em; color:var(--af-ink); }
+    .af-sub { margin:0 0 18px; font-size:0.9rem; color:var(--af-sub); line-height:1.55; }
     .af-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:18px; }
-    .af-frame-btn { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--af-border); background:var(--af-surface2); color:var(--af-ink); text-align:left; cursor:pointer; }
-    .af-frame-btn.active { border-color:var(--af-gold); background:var(--af-gold-soft); }
-    .af-swatch { width:34px; height:34px; border-radius:50%; flex-shrink:0; border:2px solid rgba(255,255,255,0.5); }
-    .af-meta strong { display:block; font-size:0.84rem; }
+    .af-frame-btn { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--radius-sm); border:1.5px solid var(--af-border); background:var(--af-surface2); color:var(--af-ink); text-align:left; font-family:inherit; cursor:pointer; transition:border-color 0.15s ease, background-color 0.15s ease; }
+    .af-frame-btn:hover { border-color:var(--af-border-strong); }
+    .af-frame-btn.active { border-color:var(--af-brand); background:var(--af-brand-soft); }
+    .af-swatch { width:34px; height:34px; border-radius:50%; flex-shrink:0; border:2px solid var(--af-surface); box-shadow:var(--shadow-1); }
+    .af-meta strong { display:block; font-size:0.84rem; color:var(--af-ink); }
     .af-meta small { display:block; font-size:0.74rem; color:var(--af-sub); }
     .af-control { margin-bottom:14px; }
     .af-control label { display:block; font-size:0.82rem; font-weight:700; margin-bottom:6px; color:var(--af-ink); }
-    .af-control input[type="file"] { display:block; width:100%; padding:10px 12px; border-radius:12px; border:1.5px dashed var(--af-border-strong); background:var(--af-surface2); color:var(--af-ink); font-family:inherit; font-size:0.86rem; cursor:pointer; transition:border-color 0.15s ease, background-color 0.15s ease; }
-    .af-control input[type="file"]:hover { border-color:var(--af-gold); }
-    .af-control input[type="file"]::file-selector-button { margin-right:12px; padding:7px 14px; border-radius:8px; border:1px solid var(--af-ink); background:var(--af-ink); color:var(--af-surface); font-family:inherit; font-size:0.8rem; font-weight:700; cursor:pointer; }
-    .af-control input[type="range"] { -webkit-appearance:none; appearance:none; width:100%; height:8px; border-radius:999px; border:1px solid var(--af-border-strong); background:var(--af-surface2); accent-color:var(--af-gold); cursor:pointer; }
-    .af-control input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:20px; height:20px; border-radius:50%; background:var(--af-ink); border:2px solid var(--af-surface); box-shadow:0 1px 4px rgba(0,0,0,0.28); cursor:pointer; }
-    .af-control input[type="range"]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--af-ink); border:2px solid var(--af-surface); box-shadow:0 1px 4px rgba(0,0,0,0.28); cursor:pointer; }
+    .af-control .af-check-label { display:inline-flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:0; }
+    .af-control input[type="file"] { display:block; width:100%; padding:10px 12px; border-radius:var(--radius-sm); border:1.5px dashed var(--af-border-strong); background:var(--af-surface2); color:var(--af-ink); font-family:inherit; font-size:0.86rem; cursor:pointer; transition:border-color 0.15s ease, background-color 0.15s ease; }
+    .af-control input[type="file"]:hover { border-color:var(--af-brand); }
+    .af-control input[type="file"]::file-selector-button { margin-right:12px; padding:7px 14px; border-radius:var(--radius-xs); border:1px solid var(--af-brand); background:var(--af-brand); color:var(--af-brand-inv); font-family:inherit; font-size:0.8rem; font-weight:700; cursor:pointer; }
+    .af-control input[type="range"] { -webkit-appearance:none; appearance:none; width:100%; height:8px; border-radius:var(--radius-pill); border:1px solid var(--af-border-strong); background:var(--af-surface2); accent-color:var(--af-brand); cursor:pointer; }
+    .af-control input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:20px; height:20px; border-radius:50%; background:var(--af-brand); border:2px solid var(--af-surface); box-shadow:var(--shadow-2); cursor:pointer; }
+    .af-control input[type="range"]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--af-brand); border:2px solid var(--af-surface); box-shadow:var(--shadow-2); cursor:pointer; }
     .af-control input[type="checkbox"] { -webkit-appearance:none; appearance:none; width:20px; height:20px; margin:0; border-radius:6px; border:1.5px solid var(--af-border-strong); background:var(--af-surface2); display:inline-grid; place-content:center; flex-shrink:0; cursor:pointer; transition:background-color 0.14s ease, border-color 0.14s ease; }
-    .af-control input[type="checkbox"]::before { content:""; width:10px; height:10px; transform:scale(0); transition:transform 0.12s ease; clip-path:polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); background:var(--af-surface); }
-    .af-control input[type="checkbox"]:checked { background:var(--af-ink); border-color:var(--af-ink); }
+    .af-control input[type="checkbox"]::before { content:""; width:10px; height:10px; transform:scale(0); transition:transform 0.12s ease; clip-path:polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); background:var(--af-brand-inv); }
+    .af-control input[type="checkbox"]:checked { background:var(--af-brand); border-color:var(--af-brand); }
     .af-control input[type="checkbox"]:checked::before { transform:scale(1); }
-    .af-control input:focus-visible, .af-frame-btn:focus-visible, .af-btn-dl:focus-visible, .af-btn-rst:focus-visible, .af-back:focus-visible { outline:2px solid var(--af-gold); outline-offset:2px; }
-    .af-preview-box { position:sticky; top:24px; background:var(--af-surface); border:1px solid var(--af-border); border-radius:20px; padding:18px; text-align:center; }
-    #avatarFrameCanvas { width:100%; max-width:400px; aspect-ratio:1/1; border-radius:16px; cursor:grab; touch-action:none; display:block; margin:0 auto; }
+    .af-theme-btn:focus-visible, .af-control input:focus-visible, .af-frame-btn:focus-visible, .af-btn-dl:focus-visible, .af-btn-rst:focus-visible, .af-back:focus-visible { outline:none; box-shadow:var(--ring-focus); }
+    .af-preview-box { position:sticky; top:24px; background:var(--af-surface); border:1px solid var(--af-border); border-radius:var(--radius-lg); padding:18px; text-align:center; box-shadow:var(--shadow-2); }
+    #avatarFrameCanvas { width:100%; max-width:400px; aspect-ratio:1/1; border-radius:var(--radius-md); cursor:grab; touch-action:none; display:block; margin:0 auto; }
     #avatarFrameCanvas:active { cursor:grabbing; }
+    .af-drag-hint { margin:10px 0 0; font-size:0.78rem; color:var(--af-sub); }
     .af-actions { display:flex; gap:10px; margin-top:14px; }
-    .af-btn-dl { flex:1; min-height:46px; border:1px solid var(--af-ink); border-radius:12px; background:var(--af-ink); color:var(--af-surface); font-weight:800; font-size:0.92rem; cursor:pointer; }
-    .af-btn-rst { min-height:46px; padding:0 16px; border:1px solid var(--af-border); border-radius:12px; background:var(--af-surface2); color:var(--af-ink); font-weight:700; cursor:pointer; }
+    .af-btn-dl { flex:1; min-height:46px; border:1px solid var(--af-brand); border-radius:var(--radius-sm); background:var(--af-brand); color:var(--af-brand-inv); font-family:inherit; font-weight:800; font-size:0.92rem; cursor:pointer; }
+    .af-btn-dl:hover { background:var(--af-brand-hover); border-color:var(--af-brand-hover); }
+    .af-btn-rst { min-height:46px; padding:0 16px; border:1px solid var(--af-border-strong); border-radius:var(--radius-sm); background:var(--af-surface); color:var(--af-ink); font-family:inherit; font-weight:700; cursor:pointer; }
+    .af-btn-rst:hover { background:var(--af-surface2); border-color:var(--af-brand-border); color:var(--af-brand-ink); }
     @media (max-width:920px) { .af-grid { grid-template-columns:1fr; } .af-preview-box { position:static; } }
     @media (max-width:520px) { .af-picker { grid-template-columns:1fr; } }
-    html.is-embedded, html.is-embedded body.af-body { overflow:hidden !important; height:auto !important; min-height:0 !important; background:transparent !important; background-image:none !important; }
-    html.is-embedded .af-top { display:none !important; }
+    html.is-embedded, html.is-embedded body.af-body { overflow:hidden; height:auto; min-height:0; background:transparent; background-image:none; }
+    html.is-embedded .af-top, html.is-embedded .af-breadcrumb-wrap { display:none; }
     html.is-embedded .af-wrap { max-width:100%; padding:4px 2px 16px; }
-    html.is-embedded .af-preview-box { position:static !important; top:auto !important; }
+    html.is-embedded .af-preview-box { position:static; top:auto; }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="af-body">
   {% include 'partials/theme_decor.html' %}
-  <main class="af-wrap">
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  <main id="main-content" class="af-wrap">
     <div class="af-top">
       <a href="/" class="af-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
       <div class="af-top-right">
-        <span style="font-size:0.82rem;color:var(--af-sub);">Xuất PNG HD 1080×1080 • 100% xử lý tại máy, bảo mật ảnh tuyệt đối</span>
+        <span class="af-top-meta">Xuất PNG HD 1080×1080 • 100% xử lý tại máy, bảo mật ảnh tuyệt đối</span>
         <button type="button" class="af-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
       </div>
     </div>
+
+    <nav class="ct-breadcrumb af-breadcrumb-wrap" aria-label="Điều hướng phân cấp">
+      <ol class="ct-breadcrumb__list">
+        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
+        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
+        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Tạo Khung Avatar VIP</span></li>
+      </ol>
+    </nav>
 
     <div class="af-grid">
       <section class="af-panel">
@@ -105,7 +134,7 @@
         </div>
 
         <div class="af-control">
-          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+          <label class="af-check-label">
             <input type="checkbox" id="avatarShowBadge" checked> Hiển thị huy hiệu danh hiệu ở chân khung
           </label>
         </div>
@@ -113,7 +142,7 @@
 
       <aside class="af-preview-box">
         <canvas id="avatarFrameCanvas" width="1080" height="1080" aria-label="Khung xem trước avatar 1080x1080"></canvas>
-        <p style="margin:10px 0 0;font-size:0.78rem;color:var(--af-sub);">Kéo trực tiếp trên ảnh để căn vị trí khuôn mặt</p>
+        <p class="af-drag-hint">Kéo trực tiếp trên ảnh để căn vị trí khuôn mặt</p>
         <div class="af-actions">
           <button type="button" id="btnAvatarResetPos" class="af-btn-rst"><i class="fa-solid fa-arrows-to-dot" aria-hidden="true"></i> Căn giữa</button>
           <button type="button" id="btnAvatarDownloadPng" class="af-btn-dl"><i class="fa-solid fa-download" aria-hidden="true"></i> Tải PNG HD 1080×1080</button>
@@ -142,7 +171,7 @@
         root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

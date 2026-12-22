@@ -16,7 +16,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -35,78 +35,48 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <style>
-    /* Scoped Warm Stone Editorial styles for TikTok Channel Health Auditor — flat GPU-safe surfaces, 0px overflow 390px-1440px */
-    :root,
-    html[data-theme="light"],
-    [data-theme="light"] {
-      color-scheme: light;
-      --tta-surface: var(--pal-ffffff, transparent);
-      --tta-surface-2: var(--pal-f5f4f1, transparent);
-      --tta-input-bg: var(--pal-ffffff, transparent);
-      --tta-border: var(--pal-e4e3de, transparent);
-      --tta-border-hover: var(--pal-cbc9c2, transparent);
-      --tta-border-strong: var(--pal-cbc9c2, transparent);
-      --tta-fg: var(--pal-151410, transparent);
-      --tta-secondary: var(--pal-3a3833, transparent);
-      --tta-muted: var(--pal-605d57, transparent);
-      --tta-primary-bg: var(--pal-151410, transparent);
-      --tta-primary-hover: var(--pal-2b2923, transparent);
-      --tta-primary-text: var(--pal-ffffff, transparent);
-      --tta-brand: var(--pal-fac10a, transparent);
-      --tta-brand-ink: var(--pal-151410, transparent);
-      --tta-brand-bg: var(--pal-fef9e2, transparent);
-      --tta-brand-border: var(--pal-eed46b, transparent);
-      --tta-brand-text: var(--pal-7a5800, transparent);
-      --tta-success-bg: var(--pal-ecfdf3, transparent);
-      --tta-success-border: var(--pal-bbf7d0, transparent);
-      --tta-success-text: var(--pal-126b33, transparent);
-      --tta-danger-bg: var(--pal-fef2f2, transparent);
-      --tta-danger-border: var(--pal-fecaca, transparent);
-      --tta-danger-text: var(--pal-c62f3d, transparent);
-      --tta-shadow: 0 1px 2px rgba(21, 20, 16, 0.04);
-      --tta-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --tta-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* Clean Trust Light styles for TikTok Channel Health Auditor — flat GPU-safe surfaces, 0px overflow 375px-1440px */
+    :root {
+      --tta-surface: var(--color-surface);
+      --tta-surface-2: var(--color-bg-subtle);
+      --tta-input-bg: var(--color-surface);
+      --tta-border: var(--color-line);
+      --tta-border-hover: var(--color-line-strong);
+      --tta-border-strong: var(--color-line-strong);
+      --tta-fg: var(--color-ink);
+      --tta-secondary: var(--color-ink-2);
+      --tta-muted: var(--color-ink-3);
+      --tta-primary-bg: var(--color-brand);
+      --tta-primary-hover: var(--color-brand-hover);
+      --tta-primary-text: var(--color-ink-inv);
+      --tta-brand: var(--color-brand);
+      --tta-brand-ink: var(--color-ink-inv);
+      --tta-brand-bg: var(--color-brand-soft);
+      --tta-brand-border: var(--color-brand-border);
+      --tta-brand-text: var(--color-brand-ink);
+      --tta-warn-bg: var(--color-warn-soft);
+      --tta-warn-border: var(--color-warn-border);
+      --tta-warn-text: var(--color-warn-ink);
+      --tta-success-bg: var(--color-success-soft);
+      --tta-success-border: var(--color-success-border);
+      --tta-success-text: var(--color-success-ink);
+      --tta-danger-bg: var(--color-danger-soft);
+      --tta-danger-border: var(--color-danger-border);
+      --tta-danger-text: var(--color-danger-ink);
+      --tta-shadow: var(--shadow-1);
+      --tta-font-sans: var(--font-sans);
+      --tta-font-mono: var(--font-mono);
     }
 
-    html[data-theme="dark"],
-    [data-theme="dark"],
-    html.dark,
-    .dark,
-    body.dark-mode {
-      color-scheme: dark;
-      --tta-surface: var(--pal-1d1c18, transparent);
-      --tta-surface-2: var(--pal-25231e, transparent);
-      --tta-input-bg: var(--pal-141310, transparent);
-      --tta-border: var(--pal-2e2c27, transparent);
-      --tta-border-hover: var(--pal-44413a, transparent);
-      --tta-border-strong: var(--pal-44413a, transparent);
-      --tta-fg: var(--pal-f5f4f1, transparent);
-      --tta-secondary: var(--pal-d4d1c8, transparent);
-      --tta-muted: var(--pal-a39f96, transparent);
-      --tta-primary-bg: var(--pal-fac10a, transparent);
-      --tta-primary-hover: var(--pal-e5af08, transparent);
-      --tta-primary-text: var(--pal-151410, transparent);
-      --tta-brand: var(--pal-fac10a, transparent);
-      --tta-brand-ink: var(--pal-151410, transparent);
-      --tta-brand-bg: rgba(250, 193, 10, 0.14);
-      --tta-brand-border: rgba(250, 193, 10, 0.34);
-      --tta-brand-text: var(--pal-fac10a, transparent);
-      --tta-success-bg: rgba(34, 197, 94, 0.14);
-      --tta-success-border: rgba(34, 197, 94, 0.30);
-      --tta-success-text: var(--pal-86efac, transparent);
-      --tta-danger-bg: rgba(239, 68, 68, 0.14);
-      --tta-danger-border: rgba(239, 68, 68, 0.30);
-      --tta-danger-text: var(--pal-fca5a5, transparent);
-      --tta-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    body.seo-page[data-page="tiktok-channel-audit"] {
+      background: var(--color-bg);
+      color: var(--tta-fg);
+      font-family: var(--tta-font-sans);
     }
 
     .tta-main {
@@ -120,11 +90,15 @@
     .tta-card {
       background: var(--tta-surface);
       border: 1px solid var(--tta-border);
-      border-radius: 12px;
+      border-radius: var(--radius-md);
       box-shadow: var(--tta-shadow);
       padding: 22px;
       margin-bottom: 18px;
       min-width: 0;
+    }
+
+    .tta-diag-grid .tta-card {
+      margin-bottom: 0;
     }
 
     .tta-hero {
@@ -137,10 +111,10 @@
       align-items: center;
       gap: 8px;
       padding: 5px 13px;
-      border-radius: 999px;
-      background: var(--tta-brand);
-      border: 1px solid rgba(21, 20, 16, 0.12);
-      color: var(--tta-brand-ink);
+      border-radius: var(--radius-pill);
+      background: var(--tta-brand-bg);
+      border: 1px solid var(--tta-brand-border);
+      color: var(--tta-brand-text);
       font-size: 0.74rem;
       font-weight: 700;
       letter-spacing: 0.03em;
@@ -196,7 +170,7 @@
       width: 100%;
       min-height: 46px;
       padding: 10px 14px 10px 40px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--tta-border-hover);
       background: var(--tta-input-bg);
       color: var(--tta-fg);
@@ -205,10 +179,20 @@
       box-sizing: border-box;
     }
 
+    .tta-input:focus-visible,
+    .tta-submit-btn:focus-visible,
+    .tta-cta-primary:focus-visible,
+    .tta-cta-secondary:focus-visible,
+    .tta-mini-boost:focus-visible,
+    .tta-quick-btn:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
+    }
+
     .tta-input:focus {
-      outline: 2px solid var(--tta-brand);
-      outline-offset: 1px;
-      border-color: var(--tta-fg);
+      outline: none;
+      border-color: var(--tta-brand);
+      box-shadow: var(--ring-focus);
     }
 
     .tta-submit-btn {
@@ -219,7 +203,7 @@
       min-height: 46px;
       padding: 0 22px;
       border: 1px solid var(--tta-primary-bg);
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       background: var(--tta-primary-bg);
       color: var(--tta-primary-text);
       font-family: var(--tta-font-sans);
@@ -254,7 +238,7 @@
     .tta-status-box {
       margin-top: 16px;
       padding: 13px 16px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       font-size: 0.9rem;
       line-height: 1.45;
       text-align: left;
@@ -283,7 +267,7 @@
       align-items: center;
       text-align: center;
       padding: 18px 14px;
-      border-radius: 12px;
+      border-radius: var(--radius-md);
       background: var(--tta-surface-2);
       border: 1px solid var(--tta-border);
     }
@@ -349,7 +333,7 @@
       align-items: center;
       gap: 6px;
       padding: 5px 13px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       font-size: 0.82rem;
       font-weight: 700;
       border: 1px solid transparent;
@@ -362,15 +346,15 @@
     }
 
     .tta-grade-good {
-      background: var(--tta-surface);
-      border-color: var(--tta-border-hover);
-      color: var(--tta-fg);
-    }
-
-    .tta-grade-average {
       background: var(--tta-brand-bg);
       border-color: var(--tta-brand-border);
       color: var(--tta-brand-text);
+    }
+
+    .tta-grade-average {
+      background: var(--tta-warn-bg);
+      border-color: var(--tta-warn-border);
+      color: var(--tta-warn-text);
     }
 
     .tta-grade-critical {
@@ -429,7 +413,7 @@
       gap: 6px;
       font-family: var(--tta-font-mono);
       font-size: 0.84rem;
-      color: var(--tta-secondary);
+      color: var(--tta-brand);
       text-decoration: underline;
     }
 
@@ -442,6 +426,11 @@
       color: var(--tta-secondary);
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
+    }
+
+    .tta-mode-note {
+      margin-top: 8px;
+      font-weight: 600;
     }
 
     .tta-pillars {
@@ -473,7 +462,7 @@
 
     .tta-bar-track {
       height: 8px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       background: var(--tta-surface-2);
       border: 1px solid var(--tta-border);
       overflow: hidden;
@@ -481,7 +470,7 @@
 
     .tta-bar-fill {
       height: 100%;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       background: var(--tta-primary-bg);
       width: 0%;
       transition: width 0.5s ease;
@@ -498,7 +487,7 @@
     .tta-kpi-card {
       background: var(--tta-surface);
       border: 1px solid var(--tta-border);
-      border-radius: 12px;
+      border-radius: var(--radius-md);
       box-shadow: var(--tta-shadow);
       padding: 16px;
       min-width: 0;
@@ -542,12 +531,12 @@
     }
 
     .tta-kpi-card.is-warn {
-      border-color: var(--tta-brand-border);
-      background: var(--tta-brand-bg);
+      border-color: var(--tta-warn-border);
+      background: var(--tta-warn-bg);
     }
 
     .tta-kpi-card.is-warn .tta-kpi-val {
-      color: var(--tta-brand-text);
+      color: var(--tta-warn-text);
     }
 
     .tta-kpi-card.is-good {
@@ -586,7 +575,7 @@
     }
 
     .tta-bottleneck-item {
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--tta-border);
       background: var(--tta-surface-2);
       padding: 13px 14px;
@@ -598,8 +587,8 @@
     }
 
     .tta-bottleneck-item.sev-medium {
-      border-color: var(--tta-brand-border);
-      background: var(--tta-brand-bg);
+      border-color: var(--tta-warn-border);
+      background: var(--tta-warn-bg);
     }
 
     .tta-bn-top {
@@ -619,7 +608,7 @@
 
     .tta-sev-badge {
       padding: 2px 9px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
@@ -639,7 +628,7 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      border: 1px solid var(--tta-border-hover);
+      border: 1px solid var(--tta-brand-border);
       background: var(--tta-surface);
     }
 
@@ -659,7 +648,7 @@
 
     .tta-rx-box {
       padding: 12px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       background: var(--tta-surface-2);
       border: 1px solid var(--tta-border);
     }
@@ -693,7 +682,7 @@
       gap: 8px;
       min-height: 44px;
       padding: 10px 16px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       font-weight: 700;
       font-size: 0.9rem;
       text-decoration: none;
@@ -713,16 +702,18 @@
     }
 
     .tta-cta-secondary {
-      background: var(--tta-surface-2);
+      background: var(--tta-surface);
       border: 1px solid var(--tta-border-hover);
       color: var(--tta-fg);
     }
 
     .tta-cta-secondary:hover {
-      border-color: var(--tta-fg);
+      background: var(--tta-surface-2);
+      border-color: var(--tta-brand-border);
+      color: var(--tta-brand-text);
     }
 
-    /* Recent Videos Table (Responsive stacked cards at <= 720px with data-label) */
+    /* Recent Videos Table (Responsive stacked cards at <768px with data-label) */
     .tta-table-wrap {
       width: 100%;
       overflow-x: auto;
@@ -736,7 +727,7 @@
 
     .tta-table th {
       text-align: left;
-      padding: 10px 10px;
+      padding: 10px;
       font-size: 0.76rem;
       font-weight: 700;
       text-transform: uppercase;
@@ -763,6 +754,7 @@
     }
 
     .tta-vid-title:hover {
+      color: var(--tta-brand);
       text-decoration: underline;
     }
 
@@ -771,7 +763,7 @@
       align-items: center;
       gap: 4px;
       padding: 3px 9px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       font-family: var(--tta-font-mono);
       font-size: 0.78rem;
       font-weight: 700;
@@ -788,9 +780,9 @@
     }
 
     .tta-rate-warn {
-      background: var(--tta-brand-bg);
-      border-color: var(--tta-brand-border);
-      color: var(--tta-brand-text);
+      background: var(--tta-warn-bg);
+      border-color: var(--tta-warn-border);
+      color: var(--tta-warn-text);
     }
 
     .tta-rate-critical {
@@ -804,20 +796,26 @@
       align-items: center;
       gap: 5px;
       padding: 6px 11px;
-      border-radius: 8px;
-      background: var(--tta-brand);
-      border: 1px solid rgba(21, 20, 16, 0.14);
-      color: var(--tta-brand-ink);
+      border-radius: var(--radius-xs);
+      background: var(--tta-primary-bg);
+      border: 1px solid var(--tta-primary-bg);
+      color: var(--tta-primary-text);
       font-size: 0.78rem;
       font-weight: 700;
       text-decoration: none;
       white-space: nowrap;
     }
 
+    .tta-mini-boost:hover {
+      background: var(--tta-primary-hover);
+      border-color: var(--tta-primary-hover);
+    }
+
     .tta-quick-try {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      justify-content: center;
       gap: 8px;
       margin-top: 12px;
     }
@@ -834,7 +832,7 @@
       gap: 5px;
       padding: 6px 12px;
       min-height: 32px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       border: 1px solid var(--tta-border-strong);
       background: var(--tta-surface-2);
       color: var(--tta-fg);
@@ -842,19 +840,13 @@
       font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
-      transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+      transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
     }
 
     .tta-quick-btn:hover {
       border-color: var(--tta-brand-border);
       background: var(--tta-brand-bg);
       color: var(--tta-brand-text);
-      transform: translateY(-1px);
-    }
-
-    .tta-quick-btn:focus-visible {
-      outline: 2px solid var(--tta-brand);
-      outline-offset: 2px;
     }
 
     .tta-faq-list {
@@ -865,7 +857,7 @@
 
     .tta-faq-item {
       padding: 15px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       background: var(--tta-surface-2);
       border: 1px solid var(--tta-border);
     }
@@ -894,13 +886,15 @@
       }
     }
 
-    @media (max-width: 720px) {
+    @media (max-width: 767px) {
       .tta-main {
         padding: 14px 12px 44px;
       }
       .tta-card {
         padding: 16px;
-        border-radius: 12px;
+      }
+      .tta-input {
+        font-size: max(16px, 1rem);
       }
       .tta-input-row {
         flex-direction: column;
@@ -908,12 +902,8 @@
       .tta-submit-btn {
         width: 100%;
       }
-      .tta-pillars {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .tta-kpi-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
+      .tta-pillars,
+      .tta-kpi-grid,
       .tta-rx-metrics {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -933,7 +923,7 @@
       }
       .tta-table tr {
         border: 1px solid var(--tta-border);
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         background: var(--tta-surface-2);
         padding: 10px 12px;
         margin-bottom: 10px;
@@ -976,24 +966,23 @@
       .tta-gauge-progress,
       .tta-bar-fill,
       .tta-submit-btn {
-        transition: none !important;
+        transition: none;
       }
     }
 
     html.is-embedded,
-    html.is-embedded body,
-    html.is-embedded body.seo-page {
-      overflow: hidden !important;
-      height: auto !important;
-      min-height: 0 !important;
-      background: transparent !important;
-      background-image: none !important;
+    html.is-embedded body.seo-page[data-page="tiktok-channel-audit"] {
+      overflow: hidden;
+      height: auto;
+      min-height: 0;
+      background: transparent;
+      background-image: none;
     }
 
     html.is-embedded .legal-topbar,
     html.is-embedded .seo-topbar,
     html.is-embedded .seo-breadcrumb {
-      display: none !important;
+      display: none;
     }
 
     html.is-embedded .tta-main {
@@ -1010,6 +999,7 @@
 </head>
 <body class="seo-page" data-page="tiktok-channel-audit">
   {% include 'partials/theme_decor.html' %}
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <header class="legal-topbar seo-topbar">
     <div class="legal-topbar-inner">
       <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
@@ -1032,8 +1022,8 @@
     </div>
   </header>
 
-  <main class="tta-main">
-    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <main id="main-content" class="tta-main">
+    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
       <a href="/blog">Công cụ miễn phí</a>
@@ -1123,7 +1113,7 @@
                   <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
                 </a>
                 <div class="tta-profile-stats" id="ttProfileStats"></div>
-                <p id="ttAuditModeNote" class="tta-bn-detail" style="margin-top:8px;font-weight:600;" hidden></p>
+                <p id="ttAuditModeNote" class="tta-bn-detail tta-mode-note" hidden></p>
               </div>
             </div>
 
@@ -1137,7 +1127,7 @@
 
       <!-- Diagnostics & Recommended Boost -->
       <div class="tta-diag-grid">
-        <div class="tta-card" style="margin-bottom:0;">
+        <div class="tta-card">
           <h2 class="tta-section-title">
             <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
             <span>Chẩn Đoán Điểm Nghẽn Kênh</span>
@@ -1145,7 +1135,7 @@
           <div class="tta-bottleneck-list" id="ttBottlenecksList"></div>
         </div>
 
-        <div class="tta-card tta-rx-card" style="margin-bottom:0;">
+        <div class="tta-card tta-rx-card">
           <div>
             <h2 class="tta-section-title">
               <i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i>
@@ -1240,7 +1230,7 @@
         root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

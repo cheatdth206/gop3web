@@ -22,47 +22,79 @@
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
-    :root, html[data-theme="light"], [data-theme="light"] { color-scheme:light; --pp-bg:var(--pal-faf9f6, transparent); --pp-surface:var(--pal-ffffff, transparent); --pp-surface-2:var(--pal-f4f2ec, transparent); --pp-ink:var(--pal-0b0b0b, transparent); --pp-muted:var(--pal-52525b, transparent); --pp-gold:var(--pal-7d5a18, transparent); --pp-gold-soft:rgba(197,160,89,0.14); --pp-gold-border:rgba(197,160,89,0.38); --pp-green:var(--pal-0d645d, transparent); --pp-danger:var(--pal-c62f3d, transparent); --pp-border:rgba(11,11,11,0.12); }
-    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { color-scheme:dark; --pp-bg:var(--pal-141310, transparent); --pp-surface:var(--pal-1d1c18, transparent); --pp-surface-2:var(--pal-25231e, transparent); --pp-ink:var(--pal-f5f4f1, transparent); --pp-muted:var(--pal-a39f96, transparent); --pp-gold:var(--pal-fac10a, transparent); --pp-gold-soft:rgba(250,193,10,0.14); --pp-gold-border:rgba(250,193,10,0.34); --pp-green:var(--pal-34d399, transparent); --pp-danger:var(--pal-fca5a5, transparent); --pp-border:rgba(255,255,255,0.12); }
-    .pp-top-right { display:inline-flex; align-items:center; gap:8px; }
-    .pp-theme-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:10px; border:1px solid var(--pp-border); background:var(--pp-surface); color:var(--pp-ink); cursor:pointer; flex-shrink:0; }
-    .pp-theme-btn:focus-visible { outline:2px solid var(--pp-gold); outline-offset:2px; }
-    body.pp-body { background:var(--pp-bg); color:var(--pp-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
-    .pp-wrap { max-width:920px; margin:0 auto; padding:24px 16px 64px; }
-    .pp-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
-    .pp-back { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--pp-ink); font-weight:700; padding:8px 14px; border-radius:10px; border:1px solid var(--pp-border); background:var(--pp-surface); }
-    .pp-card { background:var(--pp-surface); border:1px solid var(--pp-border); border-radius:20px; padding:24px; margin-bottom:18px; }
-    .pp-card h1 { margin:8px 0 8px; font-size:clamp(1.35rem,2.8vw,1.9rem); }
-    .pp-eyebrow { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:var(--pp-gold-soft); color:var(--pp-gold); font-size:0.76rem; font-weight:800; }
-    .pp-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:16px; }
-    .pp-field { display:flex; flex-direction:column; gap:6px; }
-    .pp-field.full { grid-column:1 / -1; }
-    .pp-field label { font-size:0.82rem; font-weight:700; color:var(--pp-muted); }
-    .pp-field input, .pp-field select { width:100%; padding:11px 13px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-family:inherit; font-size:0.94rem; outline:none; transition:border-color 0.15s ease, box-shadow 0.15s ease; }
-    .pp-field input:focus-visible, .pp-field select:focus-visible { border-color:var(--pp-gold); box-shadow:0 0 0 3px var(--pp-gold-soft); }
-    .pp-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:0 18px; border-radius:12px; border:1px solid var(--pp-ink); background:var(--pp-ink); color:var(--pp-surface); font-weight:800; font-size:0.92rem; cursor:pointer; }
-    .pp-btn-ghost { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:0 15px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-weight:700; cursor:pointer; text-decoration:none; }
-    .pp-btn:focus-visible, .pp-btn-ghost:focus-visible, .pp-back:focus-visible { outline:2px solid var(--pp-gold); outline-offset:2px; }
-    .pp-progress-track { height:14px; border-radius:999px; background:var(--pp-surface-2); border:1px solid var(--pp-border); overflow:hidden; margin:12px 0; }
-    .pp-progress-fill { height:100%; background:linear-gradient(90deg, var(--pal-c5a059, transparent), var(--pal-e6cb92, transparent)); transition:width 300ms ease; }
-    .pp-contrib-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:12px; background:var(--pp-surface-2); border:1px solid var(--pp-border); margin-bottom:8px; }
-    @media (max-width:680px) { .pp-form-grid { grid-template-columns:1fr; } }
-    html.is-embedded, html.is-embedded body.pp-body { overflow:hidden !important; height:auto !important; min-height:0 !important; background:transparent !important; background-image:none !important; }
-    html.is-embedded .pp-top { display:none !important; }
-    html.is-embedded .pp-wrap { max-width:100%; padding:4px 2px 16px; }
-    html.is-embedded .pp-card:last-child { margin-bottom:0; }
+    :root {
+      --pp-bg: var(--color-bg);
+      --pp-surface: var(--color-surface);
+      --pp-surface-2: var(--color-bg-subtle);
+      --pp-ink: var(--color-ink);
+      --pp-muted: var(--color-ink-2);
+      --pp-gold: var(--color-brand);
+      --pp-gold-soft: var(--color-brand-soft);
+      --pp-gold-border: var(--color-brand-border);
+      --pp-green: var(--color-success-ink);
+      --pp-danger: var(--color-danger-ink);
+      --pp-border: var(--color-line);
+      --pp-border-strong: var(--color-line-strong);
+    }
+    body.pp-body { background: var(--pp-bg); color: var(--pp-ink); margin: 0; font-family: var(--font-body); overflow-x: hidden; }
+    .pp-wrap { max-width: 820px; margin: 0 auto; padding: var(--space-5) var(--space-4) var(--space-10); }
+    .pp-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-5); flex-wrap: wrap; }
+    .pp-top-right { display: inline-flex; align-items: center; gap: var(--space-2); }
+    .pp-theme-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--pp-border-strong); background: var(--pp-surface); color: var(--pp-ink); cursor: pointer; flex-shrink: 0; box-shadow: var(--shadow-1); }
+    .pp-back { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; text-decoration: none; color: var(--pp-ink); font-weight: 600; font-size: 0.875rem; padding: 0 var(--space-4); border-radius: var(--radius-sm); border: 1px solid var(--pp-border-strong); background: var(--pp-surface); box-shadow: var(--shadow-1); }
+    .pp-card { background: var(--pp-surface); border: 1px solid var(--pp-border); border-radius: var(--radius-lg); padding: var(--space-6); margin-bottom: var(--space-5); box-shadow: var(--shadow-1); }
+    .pp-card--center { text-align: center; }
+    .pp-card h1 { margin: var(--space-2) 0 var(--space-2); font-family: var(--font-heading); font-size: clamp(1.375rem, 2.8vw, 1.875rem); font-weight: 700; letter-spacing: -0.02em; color: var(--pp-ink); }
+    .pp-sub { margin: 0 0 var(--space-3); color: var(--pp-muted); font-size: 0.9375rem; line-height: 1.55; }
+    .pp-eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--pp-gold-soft); border: 1px solid var(--pp-gold-border); color: var(--color-brand-ink); font-size: 0.75rem; font-weight: 700; }
+    .pp-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+    .pp-field { display: flex; flex-direction: column; gap: 6px; }
+    .pp-field.full { grid-column: 1 / -1; }
+    .pp-field--grow { flex: 1 1 200px; min-width: 0; }
+    .pp-field label { font-size: 0.875rem; font-weight: 600; color: var(--pp-ink); }
+    .pp-field input, .pp-field select { width: 100%; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--pp-border-strong); background: var(--pp-surface); color: var(--pp-ink); font-family: inherit; font-size: 0.9375rem; outline: none; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+    .pp-field input:focus, .pp-field select:focus { border-color: var(--color-brand); box-shadow: var(--ring-focus); }
+    .pp-feedback { font-size: 0.875rem; margin: var(--space-3) 0; }
+    .pp-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 46px; padding: 0 var(--space-5); border-radius: var(--radius-sm); border: 1px solid var(--color-brand); background: var(--color-brand); color: var(--color-ink-inv); font-family: inherit; font-weight: 600; font-size: 0.9375rem; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-1); transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+    .pp-btn:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); box-shadow: var(--shadow-2); }
+    .pp-btn--block { width: 100%; }
+    .pp-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-sm); border: 1px solid var(--pp-border-strong); background: var(--pp-surface); color: var(--pp-ink); font-family: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; text-decoration: none; box-shadow: var(--shadow-1); }
+    .pp-btn-ghost:hover, .pp-back:hover, .pp-theme-btn:hover { background: var(--color-surface-hover); border-color: var(--color-ink-3); }
+    .pp-btn:focus-visible, .pp-btn-ghost:focus-visible, .pp-back:focus-visible, .pp-theme-btn:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+    .pp-detail-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+    .pp-progress-meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); }
+    .pp-amount-now { font-size: 1.25rem; color: var(--color-brand-ink); }
+    .pp-pct { font-size: 1.125rem; color: var(--pp-ink); }
+    .pp-progress-track { height: 12px; border-radius: var(--radius-pill); background: var(--pp-surface-2); border: 1px solid var(--pp-border); overflow: hidden; margin: var(--space-3) 0; }
+    .pp-progress-fill { height: 100%; background: var(--color-brand); border-radius: var(--radius-pill); transition: width var(--dur-slow) var(--ease); }
+    .pp-completed-banner { padding: var(--space-4); border-radius: var(--radius-md); background: var(--color-success-soft); border: 1px solid var(--color-success-border); color: var(--color-success-ink); font-weight: 600; font-size: 0.9375rem; }
+    .pp-contrib-form { margin-top: var(--space-4); }
+    .pp-contrib-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+    .pp-qr-mount { margin-top: var(--space-4); }
+    .pp-section-title { margin: 0 0 var(--space-3); font-size: 1.0625rem; font-weight: 700; color: var(--pp-ink); }
+    .pp-contrib-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--pp-surface-2); border: 1px solid var(--pp-border); margin-bottom: var(--space-2); }
+    .pp-contrib-time { font-size: 0.78125rem; color: var(--color-ink-3); }
+    .pp-contrib-amt { color: var(--color-success-ink); font-weight: 700; }
+    .pp-empty-note { margin: 0; color: var(--pp-muted); font-size: 0.875rem; }
+    @media (max-width: 767px) { .pp-field input, .pp-field select { font-size: 16px; } }
+    @media (max-width: 680px) { .pp-card { padding: var(--space-5) var(--space-4); } .pp-form-grid { grid-template-columns: 1fr; } .pp-contrib-row .pp-btn { width: 100%; } }
+    html.is-embedded, html.is-embedded body.pp-body { overflow: hidden; height: auto; min-height: 0; background: transparent; background-image: none; }
+    html.is-embedded .pp-top { display: none; }
+    html.is-embedded .pp-wrap { max-width: 100%; padding: 4px 2px 16px; }
+    html.is-embedded .pp-card:last-child { margin-bottom: 0; }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="pp-body">
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
-  <main class="pp-wrap">
+  <main id="main-content" class="pp-wrap">
     <div class="pp-top">
       <a href="/" class="pp-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
       <div class="pp-top-right">
@@ -77,7 +109,7 @@
     <section class="pp-card">
       <span class="pp-eyebrow"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> GROUP POOLPOT • GÓP QUỸ VIETQR TỰ ĐỘNG</span>
       <h1>Tạo Quỹ Góp Chung Cùng Bạn Bè</h1>
-      <p style="margin:0;color:var(--pp-muted);line-height:1.55;">Tạo 1 mã <strong>GOP</strong> riêng — chia sẻ link cho đồng đội/bạn bè cùng góp từ <strong>5.000đ</strong>. Ngay khi tổng tiền chạm 100% mục tiêu, hệ thống tự động tạo đơn hàng thật và đẩy chạy tức thì.</p>
+      <p class="pp-sub">Tạo 1 mã <strong>GOP</strong> riêng — chia sẻ link cho đồng đội/bạn bè cùng góp từ <strong>5.000đ</strong>. Ngay khi tổng tiền chạm 100% mục tiêu, hệ thống tự động tạo đơn hàng thật và đẩy chạy tức thì.</p>
 
       <form id="poolCreateForm">
         <div class="pp-form-grid">
@@ -111,69 +143,69 @@
             <input id="poolCreatorPhone" type="tel" maxlength="15" placeholder="VD: 0912345678" required>
           </div>
         </div>
-        <p id="poolCreateFeedback" style="font-size:0.86rem;margin:12px 0;"></p>
-        <button type="submit" id="btnPoolCreateSubmit" class="pp-btn"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Khởi Tạo Quỹ Góp &amp; Lấy Link Chia Sẻ</button>
+        <p id="poolCreateFeedback" class="pp-feedback"></p>
+        <button type="submit" id="btnPoolCreateSubmit" class="pp-btn pp-btn--block"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Khởi Tạo Quỹ Góp &amp; Lấy Link Chia Sẻ</button>
       </form>
     </section>
 
     {% elif mode == 'not_found' %}
-    <section class="pp-card" style="text-align:center;">
+    <section class="pp-card pp-card--center">
       <h1>Không tìm thấy quỹ góp này</h1>
-      <p style="color:var(--pp-muted);">Liên kết có thể đã sai hoặc chưa được khởi tạo.</p>
-      <a href="/tao-gop-quy" class="pp-btn" style="text-decoration:none;">Tạo Quỹ Góp Mới</a>
+      <p class="pp-sub">Liên kết có thể đã sai hoặc chưa được khởi tạo.</p>
+      <a href="/tao-gop-quy" class="pp-btn">Tạo Quỹ Góp Mới</a>
     </section>
 
     {% else %}
     <section class="pp-card" id="poolDetailRoot" data-pool-token="{{ pot.token }}" data-pool-status="{{ pot.status }}">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <span class="pp-eyebrow"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> MÃ GÓP QUỸ: {{ pot.pay_code }}</span>
+      <div class="pp-detail-head">
+        <span class="pp-eyebrow num"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> MÃ GÓP QUỸ: {{ pot.pay_code }}</span>
         <button type="button" id="btnCopyPoolShareUrl" class="pp-btn-ghost"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Sao chép link mời bạn góp</button>
       </div>
       <h1>{{ pot.title }}</h1>
-      <p style="margin:0 0 12px;color:var(--pp-muted);font-size:0.9rem;">
-        Gói mục tiêu: <strong>{{ pot.package_name }}</strong> • Trưởng nhóm: <code>{{ pot.creator_phone }}</code>
+      <p class="pp-sub">
+        Gói mục tiêu: <strong>{{ pot.package_name }}</strong> • Trưởng nhóm: <code class="num">{{ pot.creator_phone }}</code>
       </p>
 
-      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">
-        <span>Đã góp: <strong id="poolCurrentFormatted" style="font-size:1.25rem;color:var(--pp-gold);">{{ pot.current_amount_formatted }}</strong> / {{ pot.goal_amount_formatted }}</span>
-        <strong id="poolProgressPct" style="font-size:1.15rem;">{{ pot.progress_pct }}%</strong>
+      <div class="pp-progress-meta num">
+        <span>Đã góp: <strong id="poolCurrentFormatted" class="pp-amount-now num">{{ pot.current_amount_formatted }}</strong> / {{ pot.goal_amount_formatted }}</span>
+        <strong id="poolProgressPct" class="pp-pct num">{{ pot.progress_pct }}%</strong>
       </div>
       <div class="pp-progress-track">
         <div class="pp-progress-fill" id="poolProgressFill" style="width:{{ pot.progress_pct }}%;"></div>
       </div>
 
       {% if pot.status == 'COMPLETED' %}
-      <div style="padding:14px 16px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.38);color:var(--pp-green);font-weight:700;">
-        <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Quỹ đã đạt 100% mục tiêu! Hệ thống đã tự động kích hoạt đơn hàng thật <code>#{{ pot.triggered_order_code }}</code>.
+      <div class="pp-completed-banner">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Quỹ đã đạt 100% mục tiêu! Hệ thống đã tự động kích hoạt đơn hàng thật <code class="num">#{{ pot.triggered_order_code }}</code>.
       </div>
       {% else %}
-      <form id="poolContributeQrForm" style="margin-top:16px;">
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-          <div class="pp-field" style="flex:1;min-width:200px;">
+      <form id="poolContributeQrForm" class="pp-contrib-form">
+        <div class="pp-contrib-row">
+          <div class="pp-field pp-field--grow">
             <label for="poolContribAmount">Số tiền bạn muốn góp (VNĐ, tối thiểu 5.000đ)</label>
             <input id="poolContribAmount" type="number" min="5000" step="1000" value="{{ [pot.remaining_amount, 10000]|max }}" required>
           </div>
           <button type="submit" class="pp-btn"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> Tạo VietQR Góp Quỹ</button>
         </div>
       </form>
-      <div id="poolQrResultBox" style="margin-top:14px;"></div>
+      <div id="poolQrResultBox" class="pp-qr-mount"></div>
       {% endif %}
     </section>
 
     <section class="pp-card">
-      <h2 style="margin:0 0 12px;font-size:1.08rem;"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Bảng Vàng Thành Viên Đã Góp ({{ contributions|length }})</h2>
+      <h2 class="pp-section-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Bảng Vàng Thành Viên Đã Góp (<span class="num">{{ contributions|length }}</span>)</h2>
       {% if contributions %}
         {% for c in contributions %}
         <div class="pp-contrib-item">
           <div>
             <strong>{{ c.contributor_name }}</strong>
-            <div style="font-size:0.78rem;color:var(--pp-muted);">{{ c.created_at }}</div>
+            <div class="pp-contrib-time num">{{ c.created_at }}</div>
           </div>
-          <strong style="color:var(--pp-gold);font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">+{{ c.amount_formatted }}</strong>
+          <strong class="pp-contrib-amt num">+{{ c.amount_formatted }}</strong>
         </div>
         {% endfor %}
       {% else %}
-        <p style="margin:0;color:var(--pp-muted);font-size:0.88rem;">Chưa có giao dịch góp quỹ nào. Bấm "Tạo VietQR Góp Quỹ" phía trên để mở hàng!</p>
+        <p class="pp-empty-note">Chưa có giao dịch góp quỹ nào. Bấm "Tạo VietQR Góp Quỹ" phía trên để mở hàng!</p>
       {% endif %}
     </section>
     {% endif %}
@@ -199,7 +231,7 @@
         root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

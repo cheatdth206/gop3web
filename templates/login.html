@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đăng nhập tài khoản • DTHub</title>
   <meta name="description" content="Đăng nhập nhanh bằng Zalo OAuth v4 an toàn, không cần mật khẩu hay mã OTP SMS tại DTHub.">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
 
@@ -22,7 +23,7 @@
     <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
   </header>
 
-  <main class="dth-auth-main">
+  <main id="main-content" class="dth-auth-main">
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="loginHeading">
       {{ sakura_corner() }}
       <h1 id="loginHeading" class="dth-auth-title">Đăng nhập DTHub</h1>
@@ -51,13 +52,13 @@
           aria-label="Đăng nhập bằng Zalo"
         >
           <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-            <rect width="48" height="48" rx="12" fill="#FFFFFF"/>
-            <text x="24" y="30" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="16" fill="#0068FF">Zalo</text>
+            <rect width="48" height="48" rx="12" fill="var(--color-ink-inv)"/>
+            <text x="24" y="30" text-anchor="middle" font-family="Be Vietnam Pro, Inter, Arial, sans-serif" font-weight="800" font-size="16" fill="var(--color-brand)">Zalo</text>
           </svg>
           <span id="zaloBtnLabel">Đăng nhập bằng Zalo</span>
         </a>
         {% if not zalo_configured %}
-        <p style="margin:8px 0 0;font-size:0.82rem;color:var(--color-text-muted);">Lưu ý môi trường: biến cấu hình Zalo OAuth chưa được kích hoạt trên máy chủ hiện tại.</p>
+        <p class="dth-auth-note">Lưu ý môi trường: biến cấu hình Zalo OAuth chưa được kích hoạt trên máy chủ hiện tại.</p>
         {% endif %}
       </div>
 
@@ -73,8 +74,8 @@
           <label for="magicEmailInput">Email nhận liên kết đăng nhập (1 lần, hiệu lực 15 phút)</label>
           <input type="email" id="magicEmailInput" class="dth-wizard-input" autocomplete="email" placeholder="ban@example.com" required>
         </div>
-        <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-outline" style="width:100%;">Gửi liên kết đăng nhập</button>
-        <div id="magicLinkFeedback" role="status" aria-live="polite" style="margin-top:10px;" hidden></div>
+        <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-outline dth-btn-full">Gửi liên kết đăng nhập</button>
+        <div id="magicLinkFeedback" class="dth-auth-feedback" role="status" aria-live="polite" hidden></div>
       </form>
     </section>
   </main>

@@ -1,15 +1,16 @@
 /* ==========================================================================
-   DTHub — Mobile-First Public UX Layer (360px -> min-width 768px)
-   Covers: horizontal overflow, >=44px tap targets, >=16px inputs, dvh/svh,
-   non-overlapping bottom stack, and mobile bottom-sheet modals.
+   DTHub — Mobile-First Public UX Layer (Clean Trust, 360px -> >=768px)
+   Covers: 0 horizontal overflow, >=44px tap targets, >=16px inputs, dvh/svh,
+   non-stacking single bottom bar (Fixes B0 Issue #2), and mobile bottom-sheets.
+   ZERO hardcoded hex, ZERO --pal-*, ZERO raw rgba().
    ========================================================================== */
 
 :root {
-  --mob-gap: 8px;
+  --mob-gap: var(--space-2);
   --mob-tap: 44px;
-  --mob-radius-sheet: 24px;
+  --mob-radius-sheet: var(--radius-xl);
   --mob-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --mob-nav-h: 64px;
+  --mob-nav-h: 56px;
 }
 
 /* 1. Zero Horizontal Overflow & Safe Viewport Height */
@@ -28,7 +29,7 @@ body:not(.admin-page):not(.admin-login-page) textarea {
   font-size: max(16px, 1rem);
 }
 
-/* 3. Minimum 44x44px Tap Targets & >=8px Spacing */
+/* 3. Minimum 44x44px Tap Targets & Clean Spacing */
 body:not(.admin-page):not(.admin-login-page) button,
 body:not(.admin-page):not(.admin-login-page) [role="button"],
 body:not(.admin-page):not(.admin-login-page) a.btn-action,
@@ -63,21 +64,21 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
 .in-app-banner .in-app-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
 .in-app-banner .btn-copy-url {
   min-height: 44px;
-  padding: 0 16px;
-  border-radius: 999px;
-  font-weight: 700;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
 }
 
 .in-app-banner .in-app-close-btn {
   width: 44px;
   height: 44px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid currentColor;
   background: transparent;
   color: inherit;
@@ -93,13 +94,13 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   min-width: 48px;
 }
 
-/* Stage 2: Collapsible Secondary Options & Maintenance Compression */
+/* Stage 2: Collapsible Secondary Options */
 .dth-adv-collapse {
-  margin: 12px 0;
-  border: 1px solid var(--border-subtle, var(--pal-e0e3e9, transparent));
-  border-radius: 16px;
-  background: var(--bg-surface-2, var(--color-surface-2, transparent));
-  padding: 2px 12px;
+  margin: var(--space-3) 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  padding: 2px var(--space-3);
 }
 
 .dth-adv-summary {
@@ -109,9 +110,9 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   justify-content: space-between;
   gap: 10px;
   min-height: 46px;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text-primary, var(--color-text, currentColor));
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink);
   cursor: pointer;
 }
 
@@ -127,8 +128,6 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   padding-bottom: 10px;
 }
 
-/* Hotlike maintenance layout handled by hotlike_ux.css */
-
 #mobileStickyCheckoutBar .dth-mobile-sticky-info {
   cursor: pointer;
 }
@@ -140,13 +139,15 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 8px;
+    gap: var(--space-2);
     padding-bottom: 4px;
   }
+
   #mxhPlatformFilter::-webkit-scrollbar,
   #mxhActionFilter::-webkit-scrollbar {
     display: none;
   }
+
   #mxhPlatformFilter .platform-pill,
   #mxhActionFilter .action-pill {
     flex-shrink: 0;
@@ -154,59 +155,49 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
   }
 }
 
-/* 4. Mobile-First (< 768px): Bottom Nav, Sticky Thumb Bar, Chat FAB & Bottom Sheet Modals */
+/* 4. Mobile-First (< 768px): Single Non-Stacking Bottom Bar + Clean FAB + Bottom Sheets */
 @media (max-width: 767px) {
-  body.has-bottom-nav {
-    padding-bottom: calc(var(--mob-nav-h) + 72px + var(--mob-safe-bottom));
+  /* Suppress stacked checkout bar unless user is actively inside a service order panel */
+  body.has-dth-sticky-bar:not(.is-order-checkout-context) #mobileStickyCheckoutBar.dth-mobile-sticky-checkout {
+    display: none;
   }
 
-  body.has-bottom-nav .mobile-bottom-nav {
-    height: calc(var(--mob-nav-h) + var(--mob-safe-bottom));
-    padding-bottom: var(--mob-safe-bottom);
-    z-index: 9500;
-  }
-
-  /* Keep Chat FAB above mobile bottom nav & sticky checkout bar so they never overlap */
-  body.has-bottom-nav #dthAssistantLauncher.dth-assistant-launcher {
-    bottom: calc(var(--mob-nav-h) + 14px + var(--mob-safe-bottom)) !important;
-    z-index: 9520;
-  }
-
-  body.has-bottom-nav:has(#mobileStickyCheckoutBar:not([hidden])) #dthAssistantLauncher.dth-assistant-launcher {
-    bottom: calc(var(--mob-nav-h) + 74px + var(--mob-safe-bottom)) !important;
-  }
-
-  /* Sticky thumb-zone checkout bar sits cleanly above mobile bottom nav */
-  #mobileStickyCheckoutBar.dth-mobile-sticky-checkout,
-  .dth-sticky-checkout-bar,
-  .sticky-checkout-bar {
+  /* When in active order-panel context, checkout bar replaces bottom edge (never stacked atop bottom nav) */
+  body.has-dth-sticky-bar.is-order-checkout-context #mobileStickyCheckoutBar.dth-mobile-sticky-checkout:not([hidden]) {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: calc(var(--mob-nav-h) + var(--mob-safe-bottom));
-    z-index: 9490;
-    padding: 10px 14px;
+    bottom: 0;
+    z-index: var(--z-header);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 10px var(--space-4) calc(10px + var(--mob-safe-bottom));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-line);
+    box-shadow: var(--shadow-2);
   }
 
   /* Bottom Sheet Modals on Mobile */
   .modal-backdrop,
   .receipt-modal-backdrop,
   .gift-video-backdrop {
-    align-items: flex-end !important;
-    justify-content: center !important;
-    padding: 0 !important;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
   }
 
   .modal-backdrop .modal-card,
   .receipt-modal-backdrop .receipt-modal-card,
   .gift-video-backdrop .gift-video-modal {
-    width: 100% !important;
-    max-width: 100% !important;
-    max-height: 90dvh !important;
-    margin: 0 !important;
-    border-radius: var(--mob-radius-sheet) var(--mob-radius-sheet) 0 0 !important;
-    overflow-y: auto !important;
-    padding-bottom: max(20px, var(--mob-safe-bottom)) !important;
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    margin: 0;
+    border-radius: var(--mob-radius-sheet) var(--mob-radius-sheet) 0 0;
+    overflow-y: auto;
+    padding-bottom: max(20px, var(--mob-safe-bottom));
     -webkit-overflow-scrolling: touch;
   }
 
@@ -217,19 +208,19 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
     display: block;
     width: 40px;
     height: 4px;
-    border-radius: 999px;
-    background: rgba(128, 128, 128, 0.38);
+    border-radius: var(--radius-pill);
+    background: var(--color-line-strong);
     margin: 6px auto 12px;
   }
 
-  /* Stage 3: Sticky bottom CTA inside paymentModal / cartModal bottom sheets */
+  /* Sticky bottom CTA inside paymentModal / cartModal bottom sheets */
   .modal-backdrop .modal-card .modal-footer {
     position: sticky;
     bottom: 0;
     z-index: 5;
-    background: var(--bg-surface, var(--card-bg, var(--color-surface, transparent)));
-    border-top: 1px solid var(--border-subtle, var(--pal-e0e3e9, transparent));
-    padding: 12px 16px max(14px, var(--mob-safe-bottom)) !important;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-line);
+    padding: 12px 16px max(14px, var(--mob-safe-bottom));
   }
 
   #paymentModal .btn-paid-confirm,
@@ -242,19 +233,19 @@ body:not(.admin-page):not(.admin-login-page) .dth-drawer-close-btn {
     min-height: 44px;
     min-width: 72px;
     padding: 0 14px;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   #paymentModal .qr-timer {
-    font-size: 0.96rem;
-    font-weight: 800;
+    font-size: 0.9375rem;
+    font-weight: 700;
     padding: 8px 12px;
-    border-radius: 12px;
+    border-radius: var(--radius-sm);
   }
 
   #paymentModal .banking-apps-grid {
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) !important;
-    gap: 8px !important;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: var(--space-2);
   }
 
   #paymentModal .btn-bank-app {

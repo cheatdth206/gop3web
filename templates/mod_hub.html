@@ -22,27 +22,17 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   {% include 'partials/theme_head.html' %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mod_hub.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
-  <style>
-    body.mh-body { font-size: 0.9375rem; line-height: 1.6; }
-    .mh-h1 { font-size: 2rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.025em; }
-    .mh-h2 { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
-    .mh-h3 { font-size: 1.0625rem; font-weight: 700; line-height: 1.4; }
-    .mh-lead { font-size: 0.9375rem; line-height: 1.6; }
-    @media (max-width: 640px) { .mh-h1 { font-size: 1.625rem; } }
-  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
 </head>
 <body class="mh-body">
   {% include 'partials/theme_decor.html' %}
+  <a href="#mhMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <header class="mh-topbar">
     <div class="mh-topbar-left">
       <button type="button" class="mh-drawer-trigger" id="mhMobileMenuBtn" aria-label="Mở menu điều hướng">
@@ -116,6 +106,13 @@
     </aside>
 
     <main class="mh-main" id="mhMain">
+      <nav class="ct-breadcrumb mh-breadcrumb-row" aria-label="Điều hướng phân cấp">
+        <ol class="ct-breadcrumb__list">
+          <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
+          <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
+          <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Kho Mod Liên Quân (.zip / .3105)</span></li>
+        </ol>
+      </nav>
       <!-- 1. TRANG CHU (#/catalog) -->
       <section class="mh-route-view is-active" id="view-catalog" data-route-view="catalog" data-screen-label="Trang Chủ Bộ Công Cụ Mod AOV">
         <div class="mh-card">
@@ -189,9 +186,9 @@
             </div>
           </div>
 
-          <div class="mh-pills-scroll" id="mhCategoryPills" role="tablist" aria-label="Danh mục Kho Mod" style="margin-top:14px;"></div>
+          <div class="mh-pills-scroll mh-mt-14" id="mhCategoryPills" role="tablist" aria-label="Danh mục Kho Mod"></div>
 
-          <div class="mh-filter-bar" style="margin-top:12px;">
+          <div class="mh-filter-bar mh-mt-12">
             <input type="search" class="mh-input" id="mhModSearchInput" placeholder="Tìm theo tên tướng, skin hoặc tên gói mod..." autocomplete="off">
             <select class="mh-select" id="mhCamLevelSelect" aria-label="Chọn mức cam">
               <option value="">Chọn mức cam (Tất cả)</option>
@@ -239,16 +236,16 @@
                 </button>
               </div>
 
-              <label class="mh-dropzone" id="mhMergeDropzone" for="mhMergeFileInput" style="margin-top:14px;">
+              <label class="mh-dropzone mh-mt-14" id="mhMergeDropzone" for="mhMergeFileInput">
                 <input type="file" id="mhMergeFileInput" accept=".zip" multiple hidden>
                 <i class="fa-solid fa-file-zipper" aria-hidden="true"></i>
                 <strong>Kéo thả hoặc chọn nhiều gói .zip vào đây</strong>
                 <small>Thứ tự từ trên xuống dưới quyết định mức ưu tiên khi trùng key JSON nguyên thủy.</small>
               </label>
 
-              <div class="mh-pkg-list" id="mhMergeQueueList" style="margin-top:14px;"></div>
+              <div class="mh-pkg-list mh-mt-14" id="mhMergeQueueList"></div>
 
-              <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+              <div class="mh-mt-14 mh-row-actions">
                 <button type="button" class="mh-btn mh-btn-primary" id="mhBtnStartMerge" disabled>
                   <i class="fa-solid fa-code-merge" aria-hidden="true"></i>
                   <span>Gộp thành 1 gói .zip chuẩn</span>
@@ -259,8 +256,8 @@
                 </button>
               </div>
 
-              <div class="mh-progress-wrap" id="mhMergeProgressWrap" hidden style="margin-top:14px;">
-                <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;">
+              <div class="mh-progress-wrap mh-mt-14" id="mhMergeProgressWrap" hidden>
+                <div class="mh-progress-head">
                   <span id="mhMergeProgressLabel">Đang chuẩn bị...</span>
                   <span class="mh-mono" id="mhMergeProgressPct">0%</span>
                 </div>
@@ -269,7 +266,7 @@
                 </div>
               </div>
 
-              <div class="mh-stats-grid" id="mhMergeStatsGrid" hidden style="margin-top:14px;">
+              <div class="mh-stats-grid mh-mt-14" id="mhMergeStatsGrid" hidden>
                 <div class="mh-stat-cell">
                   <span>Số gói đã gộp</span>
                   <strong class="mh-mono" id="mhStatMergedCount">0</strong>
@@ -303,8 +300,8 @@
 
             <div class="mh-card">
               <h2 class="mh-h3"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Sau khi gộp</h2>
-              <p class="mh-lead" style="margin-bottom:12px;">Chuyển trực tiếp gói trong bộ nhớ sang tab Thư mục để kiểm tra từng tệp bên trong.</p>
-              <div style="display:flex;flex-direction:column;gap:8px;">
+              <p class="mh-lead mh-mb-12">Chuyển trực tiếp gói trong bộ nhớ sang tab Thư mục để kiểm tra từng tệp bên trong.</p>
+              <div class="mh-stack-sm">
                 <button type="button" class="mh-btn mh-btn-primary" id="mhBtnInspectMerged" disabled>
                   <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                   <span>Xem gói kết quả</span>
@@ -325,7 +322,7 @@
           <h2 class="mh-h1">Bộ Chuyển Đổi &amp; Chuẩn Hoá (.zip ⇄ .3105)</h2>
           <p class="mh-lead">Chọn chế độ xử lý: chuẩn hoá đường dẫn .zip, giải nén gói .3105 bằng dò magic bytes / AES-GCM hoặc đóng gói sang định dạng .3105.</p>
 
-          <div class="mh-mode-tabs" role="tablist" aria-label="Chế độ chuyển đổi" style="margin-top:14px;">
+          <div class="mh-mode-tabs mh-mt-14" role="tablist" aria-label="Chế độ chuyển đổi">
             <button type="button" class="mh-mode-tab is-active" data-patch-mode="normalize-zip" role="tab" aria-selected="true">
               <strong>1. Chuẩn hoá .zip</strong>
               <small>.zip → .zip chuẩn Resources/</small>
@@ -340,14 +337,14 @@
             </button>
           </div>
 
-          <div id="mhPatchPackAdvisory" class="mh-advisory-yellow" hidden style="margin-top:14px;">
-            <i class="fa-solid fa-circle-info" aria-hidden="true" style="margin-top:2px;"></i>
+          <div id="mhPatchPackAdvisory" class="mh-advisory-yellow mh-mt-14" hidden>
+            <i class="fa-solid fa-circle-info mh-icon-top" aria-hidden="true"></i>
             <div>
               <strong>Chuẩn thật iOS 3105 (3105PATCH\0 v9):</strong> Hệ thống đã hỗ trợ đóng gói chuẩn <code class="mh-mono">3105PATCH\0 + bplist00 + AES-256-GCM</code> (tự gắn <code class="mh-mono">Documents/Resources/...</code> &amp; <code class="mh-mono">replacementDigests</code> SHA-256 tương thích app 3105 iOS). Bạn cũng luôn có nút <strong>"Xuất gói .zip chuẩn cho app 3105"</strong> an toàn để dùng trực tiếp trên app.
             </div>
           </div>
 
-          <div id="mhPatchNativeMetaBox" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;" hidden>
+          <div id="mhPatchNativeMetaBox" class="mh-mt-14 mh-stack-sm" hidden>
             <div class="mh-form-grid">
               <div class="mh-field">
                 <label for="mhPatchPkgNameInput">Tên gói Patch (tuỳ chọn)</label>
@@ -364,14 +361,14 @@
             </div>
           </div>
 
-          <div id="mhPatchCryptoOptions" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;" hidden>
+          <div id="mhPatchCryptoOptions" class="mh-mt-14 mh-stack-sm" hidden>
             <div class="mh-field" id="mhPatchPassphraseWrap">
               <label for="mhPatchPassphraseInput">Mật khẩu gói .3105 (tuỳ chọn — bỏ trống nếu là gói công khai)</label>
               <input type="password" class="mh-input" id="mhPatchPassphraseInput" placeholder="Nhập mật khẩu nếu muốn khoá/mở khoá gói .3105..." autocomplete="off">
             </div>
-            <label class="mh-switch-row" id="mhPatchWebAesWrap" hidden style="border-color:rgba(198,47,61,0.45);background:var(--mh-danger-soft);">
+            <label class="mh-switch-row mh-switch-danger" id="mhPatchWebAesWrap" hidden>
               <input type="checkbox" id="mhPatchWebAesToggle">
-              <span><strong>Đóng gói .3105 khóa Web riêng</strong> — <span style="color:var(--mh-danger);">KHÔNG tương thích app 3105 iOS — chỉ dùng để tự giải nén lại trên Web</span> (mặc định xuất <code>.web3105.zip</code>)</span>
+              <span><strong>Đóng gói .3105 khóa Web riêng</strong> — <span class="mh-danger-text">KHÔNG tương thích app 3105 iOS — chỉ dùng để tự giải nén lại trên Web</span> (mặc định xuất <code>.web3105.zip</code>)</span>
             </label>
             <label class="mh-switch-row" id="mhPatchWebExtConfirmWrap" hidden>
               <input type="checkbox" id="mhPatchWebExtConfirm">
@@ -379,17 +376,17 @@
             </label>
           </div>
 
-          <label class="mh-dropzone" id="mhPatchDropzone" for="mhPatchFileInput" style="margin-top:14px;">
+          <label class="mh-dropzone mh-mt-14" id="mhPatchDropzone" for="mhPatchFileInput">
             <input type="file" id="mhPatchFileInput" accept=".zip,.3105" hidden>
             <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
             <strong id="mhPatchDropTitle">Chọn tệp .zip cần chuẩn hoá đường dẫn Resources/</strong>
             <small id="mhPatchDropSub">Tự động loại bỏ thư mục gốc dư thừa, __MACOSX và chuẩn hoá đường dẫn con.</small>
           </label>
 
-          <div id="mhPatchAnalyzerBox" class="mh-card" hidden style="margin-top:14px;background:var(--mh-surface-2);">
-            <div class="mh-section-head" style="margin-bottom:8px;">
+          <div id="mhPatchAnalyzerBox" class="mh-card mh-analyzer-card" hidden>
+            <div class="mh-section-head mh-mb-8">
               <div>
-                <h2 class="mh-h3" style="margin:0;"><i class="fa-solid fa-microscope text-gold" aria-hidden="true"></i> Soi Header .3105 (Chỉ đọc — không upload)</h2>
+                <h2 class="mh-h3 mh-m-0"><i class="fa-solid fa-microscope text-gold" aria-hidden="true"></i> Soi Header .3105 (Chỉ đọc — không upload)</h2>
                 <div class="mh-mod-sub mh-mono" id="mhAnalyzerSummary"></div>
               </div>
               <button type="button" class="mh-btn mh-btn-sm" id="mhBtnCopyHeaderInfo">
@@ -397,22 +394,22 @@
                 <span>Sao chép thông tin header (64 byte đầu)</span>
               </button>
             </div>
-            <div id="mhAnalyzerDetails" style="font-size:0.84rem;line-height:1.55;margin-bottom:10px;color:var(--mh-ink);"></div>
-            <pre class="mh-code-pre" id="mhAnalyzerHexDump" style="max-height:160px;font-size:0.76rem;"></pre>
+            <div id="mhAnalyzerDetails" class="mh-analyzer-details"></div>
+            <pre class="mh-code-pre mh-code-pre-compact" id="mhAnalyzerHexDump"></pre>
           </div>
 
-          <div id="mhPatchErrorBox" class="mh-advisory-yellow" hidden style="margin-top:14px;border-color:var(--mh-danger);color:var(--mh-danger);background:var(--mh-danger-soft);">
-            <i class="fa-solid fa-circle-exclamation" aria-hidden="true" style="margin-top:2px;"></i>
+          <div id="mhPatchErrorBox" class="mh-advisory-yellow mh-error-box" hidden>
+            <i class="fa-solid fa-circle-exclamation mh-icon-top" aria-hidden="true"></i>
             <div id="mhPatchErrorText"></div>
           </div>
 
-          <div id="mhPatchResultBox" hidden style="margin-top:16px;display:flex;flex-direction:column;gap:12px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div id="mhPatchResultBox" class="mh-mt-16 mh-stack-md" hidden>
+            <div class="mh-row-between">
               <div>
                 <strong id="mhPatchResultName" class="mh-mono">output.zip</strong>
                 <div class="mh-mod-sub" id="mhPatchResultSummary"></div>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <div class="mh-row-actions">
                 <button type="button" class="mh-btn mh-btn-primary" id="mhBtnPatchDownloadZipSafe" hidden>
                   <i class="fa-solid fa-file-zipper" aria-hidden="true"></i>
                   <span>Xuất gói .zip chuẩn cho app 3105</span>
@@ -459,19 +456,19 @@
             </label>
           </div>
 
-          <label class="mh-dropzone" id="mhFilesDropzone" for="mhFilesPickerInput" style="margin-top:14px;">
+          <label class="mh-dropzone mh-mt-14" id="mhFilesDropzone" for="mhFilesPickerInput">
             <i class="fa-solid fa-sitemap" aria-hidden="true"></i>
             <strong>Kéo thả gói .zip hoặc .3105 vào đây để soi cấu trúc</strong>
             <small>Hoặc bấm nút "Xem gói" từ Kho Mod, Gộp File hay Chuyển Đổi để mở ngay lập tức.</small>
           </label>
 
-          <div id="mhFilesLoadedWrap" hidden style="margin-top:14px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div id="mhFilesLoadedWrap" class="mh-mt-14" hidden>
+            <div class="mh-row-between mh-mb-12">
               <div>
                 <strong id="mhFilesPkgName" class="mh-mono">package.zip</strong>
                 <div class="mh-mod-sub" id="mhFilesPkgMeta">0 tệp</div>
               </div>
-              <input type="search" class="mh-input" id="mhFilesSearchInput" placeholder="Lọc theo tên tệp hoặc đường dẫn..." style="max-width:320px;">
+              <input type="search" class="mh-input mh-search-narrow" id="mhFilesSearchInput" placeholder="Lọc theo tên tệp hoặc đường dẫn...">
             </div>
 
             <div class="mh-explorer-grid">
@@ -510,10 +507,10 @@
         <div class="mh-card">
           <h2 class="mh-h2">Dung lượng IndexedDB đang sử dụng</h2>
           <p class="mh-lead" id="mhSettingsStorageText">Đang tính toán...</p>
-          <div class="mh-progress-track" style="margin:12px 0 14px;">
-            <div class="mh-progress-fill" id="mhSettingsStorageBar" style="width:2%;"></div>
+          <div class="mh-progress-track mh-storage-track">
+            <div class="mh-progress-fill mh-storage-bar-init" id="mhSettingsStorageBar"></div>
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <div class="mh-row-actions">
             <button type="button" class="mh-btn" id="mhBtnClearTempRam">
               <i class="fa-solid fa-broom" aria-hidden="true"></i>
               <span>Xoá dữ liệu tạm trong RAM (Hàng đợi &amp; Preview)</span>
@@ -527,7 +524,7 @@
 
         <div class="mh-card">
           <h2 class="mh-h2">Hướng dẫn cài đặt thành ứng dụng PWA (Dùng Offline mượt mà)</h2>
-          <div class="mh-pwa-grid" style="margin-top:12px;">
+          <div class="mh-pwa-grid mh-mt-12">
             <div class="mh-pwa-card">
               <h3 class="mh-h3"><i class="fa-brands fa-chrome" aria-hidden="true"></i> Chrome / Edge Desktop</h3>
               <p class="mh-lead">Nhấn biểu tượng <strong>Cài đặt ứng dụng (Install)</strong> ở góc phải thanh địa chỉ URL, sau đó chọn <strong>Cài đặt</strong> để mở như app riêng.</p>
@@ -564,7 +561,7 @@
         <h2 class="mh-h2" id="mhUpFileModalTitle">Đăng / Cập nhật gói vào Kho Mod</h2>
         <button type="button" class="mh-btn mh-btn-sm" id="mhBtnCloseUpFile">Đóng</button>
       </div>
-      <form id="mhUpFileForm" style="display:flex;flex-direction:column;gap:12px;">
+      <form id="mhUpFileForm" class="mh-stack-md">
         <input type="hidden" id="mhFormModId" value="">
         <div class="mh-field">
           <label for="mhFormModName">Tên gói Mod *</label>
@@ -610,7 +607,7 @@
           <label for="mhFormModFile">Tệp gói Mod (.zip / .3105 / .ipa) <span id="mhFormFileRequiredMark">*</span></label>
           <input type="file" class="mh-input" id="mhFormModFile" accept=".zip,.3105,.ipa">
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <div class="mh-row-actions-end">
           <button type="button" class="mh-btn" id="mhBtnCancelUpFile">Huỷ</button>
           <button type="submit" class="mh-btn mh-btn-primary">Lưu vào Kho Mod</button>
         </div>
@@ -647,7 +644,7 @@
         root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

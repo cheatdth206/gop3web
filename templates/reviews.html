@@ -26,7 +26,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -50,194 +50,16 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=optional" rel="stylesheet" media="print" data-dth-async-css>
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-
-
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}"></noscript>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}"></noscript>
-  <script>
-    (function () {
-      var activate = function () {
-        document.querySelectorAll("link[data-dth-async-css]").forEach(function (l) { l.media = "all"; });
-      };
-      var schedule = function () {
-        if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
-        else setTimeout(activate, 0);
-      };
-      if (document.readyState === "complete") schedule();
-      else window.addEventListener("load", schedule, { once: true });
-    })();
-  </script>
-  <style>
-    /* Critical above-the-fold layout styles (100% token-driven, zero hex, zero CLS while style.css loads async) */
-    *, *::before, *::after { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--color-bg);
-      color: var(--color-text);
-      font-family: var(--font-body);
-      font-size: 0.9375rem;
-      line-height: 1.65;
-    }
-    a { color: inherit; }
-    .neo-aurora-bg { display: none; }
-    .container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 20px; }
-    .legal-topbar { position: sticky; top: 0; z-index: 950; width: 100%; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
-    .legal-topbar-inner { max-width: 1180px; width: 100%; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-    .legal-back-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 15px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.86rem; font-weight: 700; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
-    .legal-brand { display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: 1 1 auto; min-width: 0; font-family: var(--font-heading); font-size: 0.98rem; font-weight: 800; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .legal-topbar-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.84rem; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
-    .dth-currency-pill { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); }
-    .dth-currency-opt { border: 0; background: transparent; color: var(--color-text-muted); font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
-    .dth-currency-opt.is-active { background: var(--color-primary); color: var(--color-primary-contrast); }
-    .seo-page-main { display: flex; flex-direction: column; gap: 20px; padding-top: 16px; padding-bottom: 48px; }
-    .seo-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--color-text-muted); }
-    .seo-breadcrumb a { color: var(--color-text-muted); text-decoration: none; }
-    .seo-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.75rem; font-weight: 700; }
-    .seo-tool-btn.btn-primary-gradient { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-contrast); border: 1px solid transparent; font-weight: 700; font-size: 0.9rem; text-decoration: none; cursor: pointer; }
-    .reviews-summary-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.95fr); gap: 24px; align-items: center; padding: 28px 30px; border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-md); min-width: 0; }
-    .reviews-score-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; color: var(--color-text-muted); }
-    .reviews-dist-bars { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border-radius: var(--radius-lg); background: var(--color-surface-2); border: 1px solid var(--color-border); }
-    .reviews-dist-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 42px; align-items: center; gap: 10px; font-size: 0.84rem; font-weight: 700; }
-    .reviews-dist-track { width: 100%; height: 10px; border-radius: 999px; background: var(--color-border); overflow: hidden; }
-    .reviews-dist-fill { height: 100%; background: var(--color-primary); border-radius: 999px; }
-    .reviews-dist-count { text-align: right; color: var(--color-text-muted); }
-    .review-stars { display: inline-flex; align-items: center; gap: 4px; color: var(--color-accent); }
-    @media (max-width: 820px) {
-      .legal-brand { display: none; }
-      .reviews-summary-hero { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 20px 18px; }
-      .seo-page-main { padding: 12px 12px 34px; gap: 16px; }
-    }
-    h1 {
-      font-size: 1.875rem;
-      line-height: 1.2;
-    }
-    @media (max-width: 640px) {
-      h1 {
-        font-size: 1.5625rem;
-      }
-    }
-    h2 {
-      font-size: 1.25rem;
-      line-height: 1.3;
-    }
-    h3 {
-      font-size: 1.0625rem;
-      line-height: 1.35;
-    }
-    .rev-lux-num {
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1, "zero" 0;
-    }
-    .reviews-community-summary {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      margin-top: 18px;
-      padding: 16px;
-      border-radius: 16px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      box-shadow: var(--shadow-bento);
-    }
-    .reviews-community-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
-      min-width: 0;
-    }
-    .reviews-community-count {
-      font-family: var(--font-mono);
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1, "zero" 0;
-    }
-    .review-badges-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-    }
-    .review-reward-promo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--bg-tint-gold);
-      border: 1px solid var(--border-tint-gold);
-      color: var(--text-primary);
-      font-size: 0.88rem;
-      font-weight: 600;
-      margin-bottom: 14px;
-    }
-    .review-reward-voucher-card {
-      margin-top: 12px;
-      padding: 18px 20px;
-      border-radius: 16px;
-      background: var(--bg-tint-gold);
-      border: 1.5px solid var(--border-tint-gold);
-      color: var(--text-primary);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .review-reward-voucher-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .review-reward-code-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      background: var(--bg-surface);
-      border: 1px dashed var(--border-tint-gold);
-      font-family: var(--font-mono);
-      font-size: 1.08rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      letter-spacing: 0.04em;
-    }
-    @media (max-width: 820px) {
-      .reviews-community-summary {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-    @media (max-width: 768px) {
-      #revOrderId,
-      #revZaloLast4,
-      #revComment {
-        font-size: max(16px, 1rem) !important;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" onload="this.media='all'">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/review_photos.css', v=asset_ver) }}">
 </head>
 <body class="reviews-page seo-page has-dth-sticky-bar" data-page="reviews">
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -268,7 +90,7 @@
     </div>
   </header>
 
-  <main class="container seo-page-main">
+  <main id="main-content" class="container seo-page-main">
     <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
@@ -284,8 +106,8 @@
           <span>100% ĐÁNH GIÁ XÁC MINH TỪ ĐƠN HÀNG THẬT</span>
         </div>
         <h1>Đánh Giá Từ Khách Hàng DTHub</h1>
-        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0;">
-          <strong id="reviewsAvgValue" class="rev-lux-num" style="font-size:2.6rem;line-height:1;font-weight:900;">
+        <div class="reviews-score-row">
+          <strong id="reviewsAvgValue" class="rev-lux-num reviews-score-val num">
             {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}
           </strong>
           <div class="review-stars" role="img" aria-label="Số sao trung bình">
@@ -295,13 +117,13 @@
             {% endfor %}
           </div>
         </div>
-        <p class="rev-lux-num" style="margin:0 0 12px;">
+        <p class="rev-lux-num reviews-score-meta num">
           <strong id="reviewsTotalCount">{{ rev_count }}</strong> đánh giá đã xác minh
           {% if completed_cnt %}
           • <strong>{{ '{:,}'.format(completed_cnt|int).replace(',', '.') }}</strong> đơn hàng đã hoàn thành
           {% endif %}
         </p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <div class="reviews-hero-actions">
           <a href="/" class="seo-tool-btn btn-primary-gradient">
             <i class="fa-solid fa-bolt" aria-hidden="true"></i>
             <span>Đặt Đơn Tự Động Ngay</span>
@@ -318,11 +140,11 @@
         {% set cnt = dist.get(star, dist.get(star|string, 0))|int %}
         {% set pct = ((cnt * 100) / rev_count)|round(0)|int if rev_count > 0 else 0 %}
         <div class="reviews-dist-row reviews-bar-row">
-          <span class="reviews-dist-label rev-lux-num">{{ star }} <i class="fa-solid fa-star" aria-hidden="true"></i></span>
+          <span class="reviews-dist-label rev-lux-num num">{{ star }} <i class="fa-solid fa-star" aria-hidden="true"></i></span>
           <div class="reviews-dist-track">
             <div class="reviews-dist-fill" style="width: {{ pct }}%;"></div>
           </div>
-          <span class="reviews-dist-count rev-lux-num">{{ cnt }}</span>
+          <span class="reviews-dist-count rev-lux-num num">{{ cnt }}</span>
         </div>
         {% endfor %}
       </div>
@@ -335,43 +157,43 @@
           <span class="dth-community-badge" title="{{ (cb_defs.get('pioneer', {})).get('description', 'Khách hàng hoặc người đánh giá đời đầu tại DTHub.') }}">
             🏅 Người tiên phong
           </span>
-          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Khách hàng &amp; người đánh giá đời đầu</div>
+          <div class="reviews-community-sub">Khách hàng &amp; người đánh giá đời đầu</div>
         </div>
-        <strong class="reviews-community-count" id="badgeCountPioneer">{{ cb_summary.get('pioneer_count', 0)|int }}</strong>
+        <strong class="reviews-community-count num" id="badgeCountPioneer">{{ cb_summary.get('pioneer_count', 0)|int }}</strong>
       </div>
       <div class="reviews-community-item">
         <div>
           <span class="dth-community-badge is-expert" title="{{ (cb_defs.get('reviewer_expert', {})).get('description', 'Có từ 2 đánh giá xác thực hoặc nhận xét chi tiết từ 60 ký tự.') }}">
             ✍️ Chuyên gia đánh giá
           </span>
-          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Nhận xét chi tiết / đánh giá nhiều lần</div>
+          <div class="reviews-community-sub">Nhận xét chi tiết / đánh giá nhiều lần</div>
         </div>
-        <strong class="reviews-community-count" id="badgeCountExpert">{{ cb_summary.get('reviewer_expert_count', 0)|int }}</strong>
+        <strong class="reviews-community-count num" id="badgeCountExpert">{{ cb_summary.get('reviewer_expert_count', 0)|int }}</strong>
       </div>
       <div class="reviews-community-item">
         <div>
           <span class="dth-community-badge is-ambassador" title="{{ (cb_defs.get('referral_ambassador', {})).get('description', 'Thành viên đã giới thiệu bạn bè hoặc sở hữu mã thưởng Affiliate.') }}">
             🤝 Đại sứ giới thiệu
           </span>
-          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Đối tác giới thiệu bạn bè DTHub</div>
+          <div class="reviews-community-sub">Đối tác giới thiệu bạn bè DTHub</div>
         </div>
-        <strong class="reviews-community-count" id="badgeCountAmbassador">{{ cb_summary.get('referral_ambassador_count', 0)|int }}</strong>
+        <strong class="reviews-community-count num" id="badgeCountAmbassador">{{ cb_summary.get('referral_ambassador_count', 0)|int }}</strong>
       </div>
     </section>
 
     <!-- Submit Verified Review Form -->
     {{ brush_divider() }}
-    <section class="review-submit-card review-form-card dth-sakura-card" aria-label="Gửi đánh giá mới đã xác minh" style="margin-top: 22px;">
+    <section class="review-submit-card review-form-card dth-sakura-card" aria-label="Gửi đánh giá mới đã xác minh">
       {{ sakura_corner() }}
-      <h2 style="margin-top:0;"><i class="fa-solid fa-award" aria-hidden="true"></i> Gửi Đánh Giá Cho Đơn Hàng Đã Mua</h2>
-      <div class="review-reward-promo rev-lux-num">
-        <i class="fa-solid fa-gift" aria-hidden="true" style="color:var(--vip-gold-dark);font-size:1.1rem;"></i>
+      <h2 class="review-section-heading"><i class="fa-solid fa-award" aria-hidden="true"></i> Gửi Đánh Giá Cho Đơn Hàng Đã Mua</h2>
+      <div class="review-reward-promo rev-lux-num num">
+        <i class="fa-solid fa-gift" aria-hidden="true"></i>
         <span>
           Đơn hàng <strong>HOÀN TẤT</strong> gửi đánh giá xác thực được tặng ngay <strong>Voucher Hoàn Tiền 3%–5%</strong>
           (<span data-vnd="2000">2.000đ</span> – <span data-vnd="10000">10.000đ</span>) áp dụng ngay cho đơn kế tiếp!
         </span>
       </div>
-      <p style="color:var(--text-muted);margin-bottom:14px;">Chỉ khách hàng có đơn hàng đã thanh toán mới có thể gửi đánh giá. Số điện thoại Zalo của bạn sẽ được che khuyết tự động khi hiển thị công khai.</p>
+      <p class="review-form-note">Chỉ khách hàng có đơn hàng đã thanh toán mới có thể gửi đánh giá. Số điện thoại Zalo của bạn sẽ được che khuyết tự động khi hiển thị công khai.</p>
 
       <form id="reviewSubmitForm" data-prefill-order="{{ prefill_val }}" data-inline-review-handler="1" novalidate>
         <div class="seo-tool-grid">
@@ -385,11 +207,11 @@
           </div>
         </div>
 
-        <div style="margin-top: 12px;">
+        <div class="review-field-block">
           <span class="seo-tool-label">Mức độ hài lòng của bạn:</span>
-          <div id="revStarPicker" class="review-stars" role="radiogroup" aria-label="Chọn số sao từ 1 đến 5" style="display:inline-flex;gap:6px;margin-top:6px;">
+          <div id="revStarPicker" class="review-stars review-star-picker" role="radiogroup" aria-label="Chọn số sao từ 1 đến 5">
             {% for s in [1, 2, 3, 4, 5] %}
-            <button type="button" class="action-btn js-star-btn {% if s <= 5 %}is-selected{% endif %}" data-star="{{ s }}" role="radio" aria-checked="{{ 'true' if s == 5 else 'false' }}" aria-label="{{ s }} sao" style="min-width:44px;min-height:44px;justify-content:center;">
+            <button type="button" class="action-btn js-star-btn {% if s <= 5 %}is-selected{% endif %}" data-star="{{ s }}" role="radio" aria-checked="{{ 'true' if s == 5 else 'false' }}" aria-label="{{ s }} sao">
               <i class="fa-solid fa-star" aria-hidden="true"></i>
             </button>
             {% endfor %}
@@ -397,10 +219,10 @@
           <input type="hidden" id="revRatingValue" value="5">
         </div>
 
-        <div style="margin-top: 12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="review-field-block">
+          <div class="review-comment-head">
             <label for="revComment" class="seo-tool-label">Nhận xét thực tế (tùy chọn, tối đa 1.000 ký tự)</label>
-            <small id="revCharCount" class="rev-lux-num" style="color:var(--text-muted);">0 / 1000</small>
+            <small id="revCharCount" class="rev-lux-num review-char-count num">0 / 1000</small>
           </div>
           <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="1000" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTHub (không bắt buộc)..."></textarea>
         </div>
@@ -408,22 +230,22 @@
         <div class="dth-photo-uploader" aria-label="Đính kèm ảnh đánh giá">
           <div class="dth-photo-uploader-head">
             <div>
-              <label for="revPhotoInput" class="seo-tool-label" style="margin:0;">Ảnh đánh giá thực tế (tối đa 5 ảnh, JPG/PNG/WebP ≤ 5MB)</label>
-              <small style="display:block;color:var(--color-text-muted);">Ảnh được tự động nén gọn trước khi tải trực tiếp, xóa dữ liệu EXIF bảo mật.</small>
+              <label for="revPhotoInput" class="seo-tool-label">Ảnh đánh giá thực tế (tối đa 5 ảnh, JPG/PNG/WebP ≤ 5MB)</label>
+              <small class="dth-photo-hint">Ảnh được tự động nén gọn trước khi tải trực tiếp, xóa dữ liệu EXIF bảo mật.</small>
             </div>
-            <input type="file" id="revPhotoInput" accept="image/jpeg,image/png,image/webp" multiple style="max-width:240px;">
+            <input type="file" id="revPhotoInput" class="dth-photo-file-input" accept="image/jpeg,image/png,image/webp" multiple>
           </div>
           <p id="revPhotoStatus" class="dth-wizard-error" role="alert" hidden></p>
           <div id="revPhotoPreviewGrid" class="dth-photo-preview-grid" aria-live="polite"></div>
         </div>
 
-        <div style="margin-top: 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div class="review-submit-row">
           <button type="submit" id="btnSubmitReview" class="seo-tool-btn btn-primary-gradient">
             <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
             <span>Gửi Đánh Giá Xác Minh</span>
           </button>
         </div>
-        <div id="reviewSubmitFeedback" class="seo-tool-result" role="status" aria-live="polite" hidden style="margin-top:12px;">
+        <div id="reviewSubmitFeedback" class="seo-tool-result review-submit-feedback" role="status" aria-live="polite" hidden>
           <div id="reviewSubmitFeedbackStatus"></div>
           <div id="reviewRewardVoucherContainer" hidden></div>
         </div>
@@ -431,24 +253,24 @@
     </section>
 
     <!-- Verified Photo Reviews Showcase (Lazy-Load Grid + Lightbox + 4 UI States) -->
-    <section aria-label="Đánh giá kèm hình ảnh thực tế" style="margin-top: 24px;">
-      <h2 style="margin-bottom: 12px;">Đánh giá kèm hình ảnh thực tế</h2>
+    <section class="review-section-block" aria-label="Đánh giá kèm hình ảnh thực tế">
+      <h2 class="review-section-heading">Đánh giá kèm hình ảnh thực tế</h2>
       <div id="dthPhotoReviewsMount" class="reviews-grid" aria-live="polite"></div>
     </section>
 
     <!-- Verified Reviews List -->
-    <section aria-label="Danh sách đánh giá đã xác minh" style="margin-top: 26px;">
-      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-comments" aria-hidden="true"></i> Phản Hồi Gần Đây Từ Khách Hàng</h2>
+    <section class="review-section-block" aria-label="Danh sách đánh giá đã xác minh">
+      <h2 class="review-section-heading"><i class="fa-solid fa-comments" aria-hidden="true"></i> Phản Hồi Gần Đây Từ Khách Hàng</h2>
       <div class="reviews-grid" id="reviewsGrid">
         {% if rev_list %}
           {% for rv in rev_list %}
           {% set rv_badges = rv.badges if (rv.badges is defined and rv.badges) else (cb_by_rev.get(rv.id) or cb_by_rev.get(rv.id|string) or cb_by_masked.get(rv.zalo_masked) or []) %}
           <article class="review-verified-card">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+            <div class="review-card-head">
               <div>
                 <strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> {{ rv.zalo_masked|default('Khách DTH', true) }}</strong>
                 {% if rv.order_id_masked %}
-                <span class="seo-badge rev-lux-num" style="margin-left:6px;">Đơn {{ rv.order_id_masked }}</span>
+                <span class="seo-badge rev-lux-num review-order-badge num">Đơn {{ rv.order_id_masked }}</span>
                 {% endif %}
               </div>
               <div class="review-stars" role="img" aria-label="{{ rv.rating|default(5, true) }} trên 5 sao">
@@ -459,7 +281,7 @@
               </div>
             </div>
             {% if rv.service_label or rv.service_type %}
-            <div style="margin-top:6px;">
+            <div class="review-service-row">
               <span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> {{ rv.service_label|default(rv.service_type, true) }}</span>
             </div>
             {% endif %}
@@ -473,31 +295,31 @@
               {% endfor %}
             </div>
             {% endif %}
-            <p style="margin:10px 0 8px;">{{ rv.comment|default('Dịch vụ nhanh chóng, tự động và uy tín.', true) }}</p>
-            <div class="rev-lux-num" style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <p class="review-comment-text">{{ rv.comment|default('Dịch vụ nhanh chóng, tự động và uy tín.', true) }}</p>
+            <div class="rev-lux-num review-card-meta num">
               <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>
               {% if rv.created_at %}<span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ rv.created_at }}</span>{% endif %}
             </div>
           </article>
           {% endfor %}
         {% else %}
-          <div id="reviewsEmptyCard" class="dth-empty-state" style="grid-column: 1 / -1;">
-            <i class="fa-regular fa-star" aria-hidden="true" style="font-size:1.8rem;margin-bottom:4px;"></i>
-            <h3 style="margin:0;">Chưa có đánh giá công khai nào</h3>
-            <p style="margin:0;color:var(--text-muted);">Bạn đã từng đặt đơn thành công tại DTHub? Hãy dùng biểu mẫu phía trên để trở thành người đầu tiên để lại đánh giá xác minh!</p>
+          <div id="reviewsEmptyCard" class="dth-empty-state">
+            <i class="fa-regular fa-star review-empty-icon" aria-hidden="true"></i>
+            <h3 class="review-empty-title">Chưa có đánh giá công khai nào</h3>
+            <p class="review-empty-desc">Bạn đã từng đặt đơn thành công tại DTHub? Hãy dùng biểu mẫu phía trên để trở thành người đầu tiên để lại đánh giá xác minh!</p>
           </div>
         {% endif %}
       </div>
     </section>
 
-    <section class="seo-section" style="margin-top:26px;" aria-label="Đánh giá xác thực VietQR">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+    <section class="seo-section review-section-block" aria-label="Đánh giá xác thực VietQR">
+      <div class="review-vietqr-head">
         <div>
-          <h2 style="margin:0 0 4px;font-size:1.18rem;">
-            <i class="fa-solid fa-certificate" aria-hidden="true" style="color:var(--vip-gold-dark);"></i>
+          <h2 class="review-vietqr-title">
+            <i class="fa-solid fa-certificate" aria-hidden="true"></i>
             Đánh Giá Xác Thực Thanh Toán VietQR
           </h2>
-          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
+          <p class="review-vietqr-sub">
             Chỉ hiển thị phản hồi từ đơn hàng trạng thái <strong>COMPLETED</strong> đã đối soát mã đơn &amp; 4 số cuối Zalo.
           </p>
         </div>
@@ -560,17 +382,17 @@
           '<div class="review-reward-voucher-card" id="reviewRewardVoucherCard">' +
             '<div class="review-reward-voucher-head">' +
               '<div>' +
-                '<strong style="font-size:1rem;"><i class="fa-solid fa-gift" aria-hidden="true"></i> Chúc mừng! Bạn nhận được Voucher hoàn tiền ' + esc(pct) + '%</strong>' +
-                '<div class="rev-lux-num" style="font-size:0.86rem;color:var(--text-secondary);margin-top:4px;">' +
+                '<strong class="review-reward-voucher-title"><i class="fa-solid fa-gift" aria-hidden="true"></i> Chúc mừng! Bạn nhận được Voucher hoàn tiền ' + esc(pct) + '%</strong>' +
+                '<div class="rev-lux-num review-reward-voucher-sub num">' +
                   'Trị giá: <strong data-vnd="' + esc(amt) + '">' + esc(formatVnd(amt)) + '</strong>' +
                   (rvVoucher.already_issued ? ' • (Mã thưởng đã cấp cho đơn này)' : ' • Áp dụng ngay cho đơn hàng tiếp theo trên DTHub!') +
                 '</div>' +
               '</div>' +
-              '<a href="/?voucher=' + encodeURIComponent(code) + '" class="seo-tool-btn btn-primary-gradient" style="min-height:40px;padding:8px 14px;font-size:0.84rem;">Dùng ngay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>' +
+              '<a href="/?voucher=' + encodeURIComponent(code) + '" class="seo-tool-btn btn-primary-gradient">Dùng ngay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>' +
             '</div>' +
-            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
-              '<span class="review-reward-code-pill rev-lux-num" id="rewardVoucherCodeText">' + esc(code) + '</span>' +
-              '<button type="button" class="action-btn js-copy-reward-voucher" data-copy-code="' + esc(code) + '" style="min-height:44px;">' +
+            '<div class="review-reward-copy-row">' +
+              '<span class="review-reward-code-pill rev-lux-num num" id="rewardVoucherCodeText">' + esc(code) + '</span>' +
+              '<button type="button" class="action-btn js-copy-reward-voucher" data-copy-code="' + esc(code) + '">' +
                 '<i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>' +
               '</button>' +
             '</div>' +
@@ -795,15 +617,15 @@
             var card = document.createElement("article");
             card.className = "review-verified-card";
             card.innerHTML =
-              '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+              '<div class="review-card-head">' +
                 '<div><strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> ' + esc(rv.zalo_masked || "Khách DTH") + '</strong>' +
-                (rv.order_id_masked ? ' <span class="seo-badge rev-lux-num" style="margin-left:6px;">Đơn ' + esc(rv.order_id_masked) + '</span>' : '') + '</div>' +
+                (rv.order_id_masked ? ' <span class="seo-badge rev-lux-num review-order-badge num">Đơn ' + esc(rv.order_id_masked) + '</span>' : '') + '</div>' +
                 '<div class="review-stars">' + starsHtml + '</div>' +
               '</div>' +
-              (rv.service_label || rv.service_type ? '<div style="margin-top:6px;"><span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> ' + esc(rv.service_label || rv.service_type) + '</span></div>' : '') +
+              (rv.service_label || rv.service_type ? '<div class="review-service-row"><span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> ' + esc(rv.service_label || rv.service_type) + '</span></div>' : '') +
               badgesHtml +
-              '<p style="margin:10px 0 8px;">' + esc(rv.comment || "Dịch vụ nhanh chóng, tự động và uy tín.") + '</p>' +
-              '<div class="rev-lux-num" style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+              '<p class="review-comment-text">' + esc(rv.comment || "Dịch vụ nhanh chóng, tự động và uy tín.") + '</p>' +
+              '<div class="rev-lux-num review-card-meta num">' +
                 '<span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>' +
                 '<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(rv.created_at || "Vừa xong") + '</span>' +
               '</div>';

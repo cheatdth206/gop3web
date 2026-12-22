@@ -43,7 +43,7 @@
 
   <!-- Main GiftCode Management Table Card -->
   <div class="admin-card section-gap-top">
-    <div class="card-header flex-between" style="flex-wrap:wrap;gap:12px;">
+    <div class="card-header flex-between adm-wrap-gap-lg">
       <div>
         <h3><i class="fa-solid fa-gifts text-pink"></i> Danh Sách GiftCode Sự Kiện &amp; Phát Quà Hàng Loạt</h3>
         <p class="card-subtitle">Cài nhiều dịch vụ tặng trong cùng 1 mã, khóa chặt 1 IP / 1 mục tiêu, cộng/trừ số lượt khách dùng tức thì và quản lý từng người đã nhận.</p>
@@ -86,7 +86,7 @@
       <table class="admin-table" id="giftCodesTable">
         <thead>
           <tr>
-            <th style="width:36px;"><input type="checkbox" id="gcSelectAllCb" aria-label="Chọn tất cả GiftCode"></th>
+            <th class="col-checkbox adm-w-check"><input type="checkbox" id="gcSelectAllCb" aria-label="Chọn tất cả GiftCode"></th>
             <th class="col-nowrap">Mã GiftCode &amp; Link</th>
             <th>Dịch Vụ Được Tặng</th>
             <th class="col-nowrap">Tiến Độ &amp; Cộng/Trừ Lượt</th>
@@ -127,8 +127,8 @@
           <div class="form-row" id="gcSingleCodeRow">
             <div class="form-col">
               <label for="gcCodeInput">Mã GiftCode (để trống = tự tạo ngẫu nhiên)</label>
-              <div style="display:flex;gap:6px;">
-                <input type="text" id="gcCodeInput" class="admin-input font-mono" maxlength="40" placeholder="VD: DTH206VIP" style="text-transform:uppercase;">
+              <div class="adm-flex-row-sm">
+                <input type="text" id="gcCodeInput" class="admin-input font-mono adm-uppercase adm-flex-1" maxlength="40" placeholder="VD: DTH206VIP">
                 <button type="button" class="btn-admin-action btn-sm" id="btnGenRandomGcCode" title="Sinh mã ngẫu nhiên"><i class="fa-solid fa-dice"></i></button>
               </div>
             </div>
@@ -212,7 +212,7 @@
 
           <!-- Batch Created Codes Quick Export -->
           <div id="gcBatchCreatedBox" class="gc-batch-output" hidden>
-            <div class="flex-between" style="margin-bottom:6px;">
+            <div class="flex-between adm-mb-sm">
               <strong class="text-emerald"><i class="fa-solid fa-circle-check"></i> Danh sách mã vừa sinh:</strong>
               <button type="button" class="btn-admin-primary btn-sm" id="btnCopyBatchCodes">
                 <i class="fa-regular fa-copy"></i> Copy Toàn Bộ Mã
@@ -253,7 +253,7 @@
             </div>
           </div>
 
-          <div class="form-group" style="margin-top:14px;">
+          <div class="form-group adm-mt-lg">
             <label for="gcAdjustDeltaInput">Nhập số lượt muốn Cộng (+) hoặc Trừ (-)</label>
             <input type="number" id="gcAdjustDeltaInput" class="admin-input font-mono" value="10" placeholder="VD: 20 hoặc -5">
             <div class="voucher-preset-strip">
@@ -265,7 +265,7 @@
             </div>
           </div>
         </div>
-        <div class="modal-footer" style="justify-content:space-between;">
+        <div class="modal-footer adm-justify-between">
           <button type="button" class="btn-admin-danger btn-sm" id="btnCloseGcRemainingNow">
             <i class="fa-solid fa-ban"></i> Chốt Hết Lượt (Về 0)
           </button>
@@ -288,7 +288,7 @@
         <button type="button" class="modal-close-btn" data-close-modal="modalGiftCodeRedemptions" aria-label="Đóng">&times;</button>
       </div>
       <div class="modal-body" id="gcRedemptionsModalBody">
-        <div class="text-center text-muted" style="padding:20px;">Đang tải dữ liệu...</div>
+        <div class="text-center text-muted adm-p-lg">Đang tải dữ liệu...</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-admin-secondary" data-close-modal="modalGiftCodeRedemptions">Đóng</button>

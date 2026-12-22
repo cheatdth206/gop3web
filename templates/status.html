@@ -27,7 +27,7 @@
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,9 +36,6 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
   <script type="application/ld+json">
@@ -51,112 +48,54 @@
   }
   </script>
   <style>
-    :root,
-    html[data-theme="light"],
-    [data-theme="light"] {
-      color-scheme: light;
-      --bg-canvas: var(--color-bg, transparent);
-      --bg-surface: var(--color-surface, transparent);
-      --bg-surface-2: var(--color-surface-2, transparent);
-      --text-primary: var(--color-text, currentColor);
-      --text-secondary: var(--color-text-secondary, currentColor);
-      --text-muted: var(--color-text-muted, currentColor);
-      --border-subtle: rgba(17, 17, 17, 0.09);
-      --border-strong: rgba(17, 17, 17, 0.18);
-      --brand: var(--color-accent, currentColor);
-      --brand-ink: var(--pal-111111, transparent);
-      --primary-bg: var(--color-primary, transparent);
-      --on-primary: var(--color-primary-contrast, currentColor);
+    :root {
+      --bg-canvas: var(--color-bg);
+      --bg-surface: var(--color-surface);
+      --bg-surface-2: var(--color-bg-subtle);
+      --text-primary: var(--color-ink);
+      --text-secondary: var(--color-ink-2);
+      --text-muted: var(--color-ink-3);
+      --border-subtle: var(--color-line);
+      --border-strong: var(--color-line-strong);
+      --brand: var(--color-brand);
+      --brand-ink: var(--color-ink-inv);
+      --primary-bg: var(--color-brand);
+      --on-primary: var(--color-ink-inv);
 
-      --bg-tint-blue: var(--pal-f3f1ec, transparent);
-      --border-tint-blue: rgba(17, 17, 17, 0.10);
-      --text-tint-blue: var(--pal-111111, transparent);
+      --bg-tint-blue: var(--color-brand-soft);
+      --border-tint-blue: var(--color-brand-border);
+      --text-tint-blue: var(--color-brand-ink);
 
-      --bg-tint-gold: var(--pal-f7efe0, transparent);
-      --border-tint-gold: rgba(197, 160, 89, 0.42);
-      --text-tint-gold: var(--color-tint-gold-text, currentColor);
+      --bg-tint-gold: var(--color-warn-soft);
+      --border-tint-gold: var(--color-warn-border);
+      --text-tint-gold: var(--color-warn-ink);
 
-      --bg-tint-emerald: var(--pal-ecfdf5, transparent);
-      --border-tint-emerald: var(--pal-a7f3d0, transparent);
-      --text-tint-emerald: var(--color-tint-emerald-text, currentColor);
+      --bg-tint-emerald: var(--color-success-soft);
+      --border-tint-emerald: var(--color-success-border);
+      --text-tint-emerald: var(--color-success-ink);
 
-      --bg-tint-rose: var(--pal-fef2f2, transparent);
-      --border-tint-rose: var(--pal-fecaca, transparent);
-      --text-tint-rose: var(--color-tint-danger-text, currentColor);
-      --danger: var(--color-danger, currentColor);
+      --bg-tint-rose: var(--color-danger-soft);
+      --border-tint-rose: var(--color-danger-border);
+      --text-tint-rose: var(--color-danger-ink);
+      --danger: var(--color-danger);
 
-      --bg-tint-violet: var(--pal-f3f1ec, transparent);
-      --border-tint-violet: rgba(17, 17, 17, 0.14);
-      --text-tint-violet: var(--pal-3a3833, transparent);
+      --bg-tint-violet: var(--color-info-soft);
+      --border-tint-violet: var(--color-brand-border);
+      --text-tint-violet: var(--color-info-ink);
 
-      --dot-green: var(--pal-126b33, transparent);
-      --dot-yellow: var(--pal-b45309, transparent);
-      --dot-red: var(--pal-c62f3d, transparent);
+      --dot-green: var(--color-success);
+      --dot-yellow: var(--color-warn);
+      --dot-red: var(--color-danger);
 
-      --btn-primary-bg: var(--pal-111111, transparent);
-      --btn-primary-hover: var(--pal-262522, transparent);
-      --btn-primary-text: var(--pal-faf9f6, transparent);
+      --btn-primary-bg: var(--color-brand);
+      --btn-primary-hover: var(--color-brand-hover);
+      --btn-primary-text: var(--color-ink-inv);
 
-      --shadow-bento: 0 1px 2px rgba(17, 17, 17, 0.04);
-      --shadow-bento-hover: 0 6px 18px rgba(17, 17, 17, 0.07);
-      --shadow-modal: 0 20px 50px rgba(17, 17, 17, 0.22);
+      --shadow-bento: var(--shadow-1);
+      --shadow-bento-hover: var(--shadow-2);
+      --shadow-modal: var(--shadow-3);
 
-      --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-
-    html[data-theme="dark"],
-    [data-theme="dark"],
-    html.dark,
-    .dark,
-    body.dark-mode {
-      color-scheme: dark;
-      --bg-canvas: var(--pal-0f1117, transparent);
-      --bg-surface: var(--pal-161b22, transparent);
-      --bg-surface-2: var(--pal-1c2128, transparent);
-      --text-primary: var(--pal-f4f2ec, transparent);
-      --text-secondary: var(--pal-d4d1c8, transparent);
-      --text-muted: var(--pal-9ba3b0, transparent);
-      --border-subtle: rgba(244, 242, 236, 0.10);
-      --border-strong: rgba(244, 242, 236, 0.20);
-      --brand: var(--pal-d8b979, transparent);
-      --brand-ink: var(--pal-0f1117, transparent);
-      --primary-bg: var(--pal-d8b979, transparent);
-      --on-primary: var(--pal-0f1117, transparent);
-
-      --bg-tint-blue: var(--pal-1c2128, transparent);
-      --border-tint-blue: rgba(244, 242, 236, 0.14);
-      --text-tint-blue: var(--pal-f4f2ec, transparent);
-
-      --bg-tint-gold: rgba(216, 185, 121, 0.14);
-      --border-tint-gold: rgba(216, 185, 121, 0.36);
-      --text-tint-gold: var(--pal-e6cb92, transparent);
-
-      --bg-tint-emerald: rgba(34, 197, 94, 0.14);
-      --border-tint-emerald: rgba(34, 197, 94, 0.32);
-      --text-tint-emerald: var(--pal-86efac, transparent);
-
-      --bg-tint-rose: rgba(239, 68, 68, 0.14);
-      --border-tint-rose: rgba(248, 113, 113, 0.34);
-      --text-tint-rose: var(--pal-fca5a5, transparent);
-      --danger: var(--pal-f87171, transparent);
-
-      --bg-tint-violet: var(--pal-1c2128, transparent);
-      --border-tint-violet: rgba(244, 242, 236, 0.16);
-      --text-tint-violet: var(--pal-e4e3de, transparent);
-
-      --dot-green: var(--pal-22c55e, transparent);
-      --dot-yellow: var(--pal-fbbf24, transparent);
-      --dot-red: var(--pal-f87171, transparent);
-
-      --btn-primary-bg: var(--pal-d8b979, transparent);
-      --btn-primary-hover: var(--pal-e5c98e, transparent);
-      --btn-primary-text: var(--pal-0f1117, transparent);
-
-      --shadow-bento: 0 1px 3px rgba(0, 0, 0, 0.32);
-      --shadow-bento-hover: 0 8px 20px rgba(0, 0, 0, 0.42);
-      --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.56);
+      --font-display: var(--font-sans);
     }
 
     *, *::before, *::after {
@@ -175,8 +114,9 @@
       text-decoration: none;
     }
 
-    [hidden] {
-      display: none !important;
+    .maint-modal-backdrop[hidden],
+    .maint-feedback[hidden] {
+      display: none;
     }
 
     body {
@@ -186,7 +126,7 @@
       background-color: var(--bg-canvas);
       color: var(--text-primary);
       min-height: 100dvh;
-      line-height: 1.55;
+      line-height: 1.6;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
@@ -195,6 +135,12 @@
       max-width: 1120px;
       margin: 0 auto;
       padding: 20px 16px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .status-main {
       display: flex;
       flex-direction: column;
       gap: 20px;
@@ -208,7 +154,7 @@
       gap: 12px;
       flex-wrap: wrap;
       padding: 10px 14px;
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
       box-shadow: var(--shadow-bento);
@@ -229,27 +175,33 @@
       gap: 8px;
       min-height: 40px;
       padding: 8px 14px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border-subtle);
-      background: var(--bg-surface-2);
+      background: var(--bg-surface);
       color: var(--text-primary);
       font-family: inherit;
       font-size: 0.875rem;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
-      transition: border-color 0.16s ease, background-color 0.16s ease;
+      transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
     }
 
     .nav-btn:hover {
       border-color: var(--border-strong);
+      background: var(--bg-surface-2);
     }
 
     .nav-btn:focus-visible,
     .btn-refresh:focus-visible,
-    .dth-maint-alert-btn:focus-visible {
-      outline: 2px solid var(--brand);
-      outline-offset: 2px;
+    .dth-maint-alert-btn:focus-visible,
+    .maint-modal-close:focus-visible,
+    .maint-bot-link:focus-visible,
+    .maint-field input:focus-visible,
+    .site-legal-link:focus-visible,
+    a.telemetry-chip:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
     }
 
     .brand-tag {
@@ -257,10 +209,10 @@
       align-items: center;
       gap: 7px;
       padding: 5px 10px;
-      border-radius: 8px;
-      background: var(--bg-tint-gold);
-      border: 1px solid var(--border-tint-gold);
-      color: var(--text-tint-gold);
+      border-radius: var(--radius-sm);
+      background: var(--bg-tint-blue);
+      border: 1px solid var(--border-tint-blue);
+      color: var(--text-tint-blue);
       font-family: var(--font-mono);
       font-size: 0.74rem;
       font-weight: 700;
@@ -271,7 +223,7 @@
       width: auto;
       min-height: 40px;
       padding: 8px 14px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       white-space: nowrap;
     }
 
@@ -281,7 +233,7 @@
       overflow: hidden;
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 16px;
+      border-radius: var(--radius-lg);
       padding: 24px;
       box-shadow: var(--shadow-bento);
       display: grid;
@@ -291,11 +243,11 @@
     }
 
     .hero-card[data-overall="yellow"] {
-      border-color: rgba(245, 158, 11, 0.45);
+      border-color: var(--border-tint-gold);
     }
 
     .hero-card[data-overall="red"] {
-      border-color: rgba(239, 68, 68, 0.45);
+      border-color: var(--border-tint-rose);
     }
 
     .hero-left {
@@ -311,7 +263,7 @@
       gap: 8px;
       align-self: flex-start;
       padding: 5px 12px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       font-size: 0.76rem;
       font-weight: 700;
       letter-spacing: 0.03em;
@@ -370,16 +322,17 @@
       align-items: center;
       gap: 7px;
       padding: 6px 11px;
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       background: var(--bg-surface-2);
       border: 1px solid var(--border-subtle);
       font-size: 0.82rem;
       color: var(--text-muted);
-      transition: border-color 0.16s ease;
+      transition: border-color 0.16s ease, color 0.16s ease;
     }
 
     a.telemetry-chip:hover {
-      border-color: var(--border-tint-gold);
+      border-color: var(--border-tint-blue);
+      color: var(--text-tint-blue);
     }
 
     .telemetry-val {
@@ -404,7 +357,7 @@
       gap: 9px;
       min-height: 44px;
       padding: 10px 20px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid transparent;
       background: var(--btn-primary-bg);
       color: var(--btn-primary-text);
@@ -423,6 +376,10 @@
     .btn-refresh:disabled {
       opacity: 0.6;
       cursor: not-allowed;
+    }
+
+    .btn-refresh--full {
+      width: 100%;
     }
 
     .refresh-hint {
@@ -471,7 +428,7 @@
       border: 1px solid var(--border-tint-rose);
       color: var(--text-tint-rose);
       padding: 13px 16px;
-      border-radius: 12px;
+      border-radius: var(--radius-md);
       font-size: 0.9rem;
       font-weight: 700;
     }
@@ -508,7 +465,7 @@
       height: 100%;
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 16px;
+      border-radius: var(--radius-lg);
       padding: 20px;
       box-shadow: var(--shadow-bento);
       display: flex;
@@ -575,7 +532,7 @@
     .service-icon {
       width: 42px;
       height: 42px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       background: var(--svc-bg, var(--bg-tint-blue));
       border: 1px solid var(--svc-border, var(--border-tint-blue));
       color: var(--svc-text, var(--text-tint-blue));
@@ -619,7 +576,7 @@
       align-items: center;
       gap: 7px;
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       font-size: 0.76rem;
       font-weight: 700;
       white-space: nowrap;
@@ -659,7 +616,7 @@
     .metric-row {
       background: var(--bg-surface-2);
       border: 1px solid var(--border-subtle);
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       padding: 11px 13px;
       display: flex;
       align-items: center;
@@ -696,7 +653,7 @@
       width: 100%;
       min-height: 44px;
       padding: 8px 14px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       background: var(--bg-tint-rose);
       border: 1px solid var(--border-tint-rose);
       color: var(--text-tint-rose);
@@ -716,7 +673,7 @@
       position: fixed;
       inset: 0;
       z-index: 10010;
-      background: rgba(15, 17, 23, 0.72);
+      background: var(--color-backdrop);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -727,8 +684,8 @@
       width: 100%;
       max-width: 440px;
       background: var(--bg-surface);
-      border: 1px solid var(--border-tint-gold);
-      border-radius: 18px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
       padding: 22px;
       box-shadow: var(--shadow-modal);
       color: var(--text-primary);
@@ -750,10 +707,22 @@
       color: var(--text-primary);
     }
 
+    .maint-modal-desc {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .maint-alert-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
     .maint-modal-close {
       min-width: 40px;
       min-height: 40px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border-subtle);
       background: var(--bg-surface-2);
       color: var(--text-primary);
@@ -778,9 +747,9 @@
       width: 100%;
       min-height: 46px;
       padding: 10px 14px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border-strong);
-      background: var(--bg-surface-2);
+      background: var(--bg-surface);
       color: var(--text-primary);
       font-family: inherit;
       font-size: max(16px, 1rem);
@@ -788,7 +757,7 @@
 
     .maint-feedback {
       padding: 11px 13px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       font-size: 0.84rem;
       line-height: 1.5;
       border: 1px solid var(--border-subtle);
@@ -813,12 +782,12 @@
       justify-content: center;
       gap: 8px;
       min-height: 42px;
-      margin-top: 8px;
+      margin-top: 4px;
       padding: 8px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border-tint-gold);
-      background: var(--bg-tint-gold);
-      color: var(--text-tint-gold);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-tint-blue);
+      background: var(--bg-tint-blue);
+      color: var(--text-tint-blue);
       font-size: 0.84rem;
       font-weight: 700;
       text-decoration: none;
@@ -838,10 +807,10 @@
       min-width: 48px;
       min-height: 48px;
       padding: 0 16px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       background: var(--primary-bg);
       color: var(--on-primary);
-      border: 1px solid var(--border-tint-gold);
+      border: 1px solid var(--border-tint-blue);
       font-size: 0.86rem;
       font-weight: 700;
       box-shadow: var(--shadow-modal);
@@ -856,7 +825,7 @@
       z-index: 9550;
       width: min(380px, calc(100vw - 32px));
       max-height: min(540px, calc(100dvh - 116px));
-      border-radius: 20px;
+      border-radius: var(--radius-lg);
       background: var(--bg-surface);
       color: var(--text-primary);
       border: 1px solid var(--border-strong);
@@ -923,7 +892,7 @@
 
     .skeleton-line.w-40 { width: 42%; }
     .skeleton-line.w-70 { width: 72%; }
-    .skeleton-line.h-44 { height: 42px; border-radius: 10px; }
+    .skeleton-line.h-44 { height: 42px; border-radius: var(--radius-sm); }
 
     @keyframes shimmer {
       0%, 100% { opacity: 0.55; }
@@ -934,7 +903,7 @@
     .legend-bar {
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       padding: 14px 18px;
       box-shadow: var(--shadow-bento);
       display: flex;
@@ -1006,8 +975,16 @@
       }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-dot::after,
+      .skeleton-line,
+      .spin {
+        animation: none;
+      }
+    }
+
     .site-legal-footer {
-      margin-top: 18px;
+      margin-top: 12px;
       padding: 16px 14px;
       border-top: 1px solid var(--border-subtle);
       text-align: center;
@@ -1034,11 +1011,9 @@
       border-radius: 6px;
       transition: color 0.16s ease, background-color 0.16s ease;
     }
-    .site-legal-link:hover,
-    .site-legal-link:focus-visible {
-      color: var(--text-primary);
+    .site-legal-link:hover {
+      color: var(--text-tint-blue);
       background: var(--bg-surface-2);
-      outline: none;
     }
     .site-legal-sep {
       color: var(--text-muted);
@@ -1054,6 +1029,7 @@
 </head>
 <body>
   {% include 'partials/theme_decor.html' %}
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <div class="page-shell" data-screen-label="system-status-screen">
     <header class="topbar" data-screen-label="status-topbar">
       <div class="topbar-left">
@@ -1076,6 +1052,14 @@
       </div>
     </header>
 
+    <nav class="ct-breadcrumb" aria-label="Điều hướng phân cấp">
+      <ol class="ct-breadcrumb__list">
+        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
+        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Trạng thái hệ thống</span></li>
+      </ol>
+    </nav>
+
+    <main id="main-content" class="status-main">
     <section class="hero-card" id="heroStatusCard" data-overall="green" data-screen-label="status-hero">
       <div class="hero-left">
         <div class="hero-status-pill" id="overallStatusPill">
@@ -1131,6 +1115,7 @@
       </div>
       <span class="legend-source">ENDPOINT: /api/system/status</span>
     </footer>
+    </main>
 
     <nav class="site-legal-footer" aria-label="Liên kết pháp lý và chính sách">
       <div class="site-legal-footer-inner">
@@ -1157,10 +1142,10 @@
         <h2 id="maintModalTitle" class="maint-modal-title">🔔 Nhắn tôi qua Telegram khi mở lại</h2>
         <button type="button" id="maintModalCloseBtn" class="maint-modal-close" aria-label="Đóng hộp thoại">✕</button>
       </div>
-      <p id="maintModalDesc" style="font-size:0.86rem;color:var(--text-secondary);margin:0;">
+      <p id="maintModalDesc" class="maint-modal-desc">
         Nhập SĐT Zalo đã từng liên kết Bot hoặc @username Telegram để nhận tin nhắn tự động ngay khi dịch vụ hoạt động lại.
       </p>
-      <form id="maintAlertForm" style="display:flex;flex-direction:column;gap:12px;" novalidate>
+      <form id="maintAlertForm" class="maint-alert-form" novalidate>
         <input type="hidden" id="maintAlertServiceKey" value="">
         <div class="maint-field">
           <label for="maintAlertZaloInput">SĐT Zalo đặt đơn (hoặc để trống nếu điền @Telegram)</label>
@@ -1170,7 +1155,7 @@
           <label for="maintAlertTelegramInput">@Username Telegram (tùy chọn)</label>
           <input type="text" id="maintAlertTelegramInput" maxlength="64" placeholder="VD: @username_cua_ban">
         </div>
-        <button type="submit" id="btnSubmitMaintAlert" class="btn-refresh" style="width:100%;">
+        <button type="submit" id="btnSubmitMaintAlert" class="btn-refresh btn-refresh--full">
           Đăng ký nhận thông báo mở lại
         </button>
       </form>
@@ -1264,7 +1249,7 @@
         document.documentElement.style.colorScheme = theme === "dark" ? "dark" : "light";
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute("content", theme === "dark" ? "rgb(15, 17, 23)" : (theme === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
+          meta.setAttribute("content", theme === "dark" ? "rgb(15, 17, 23)" : (theme === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
         }
         const label = document.getElementById("statusThemeLabel");
         if (label) {

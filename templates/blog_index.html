@@ -64,7 +64,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <meta name="theme-color" content="rgb(246, 247, 251)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -98,42 +98,141 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
   <style>
-    body {
+    body.blog-page {
+      background: var(--color-bg);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
       font-size: 0.9375rem;
       line-height: 1.65;
     }
-    h1 {
-      font-size: 1.875rem;
+    .blog-page h1 {
+      font-size: clamp(1.5rem, 2.8vw, 2.125rem);
       line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--color-ink);
+      margin: 0;
     }
-    @media (max-width: 640px) {
-      h1 {
-        font-size: 1.5625rem;
-      }
-    }
-    h2 {
+    .blog-page h2 {
       font-size: 1.25rem;
       line-height: 1.3;
+      color: var(--color-ink);
+      margin: 0;
     }
-    h3 {
-      font-size: 1.0625rem;
-      line-height: 1.35;
+    .blog-page h3 {
+      font-size: 1.025rem;
+      line-height: 1.38;
+      color: var(--color-ink);
+      margin: 0;
     }
     .blog-lux-num {
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
     }
-    .blog-tool-meta-row {
+    .blog-page .seo-page-main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: var(--space-5) var(--space-4) var(--space-9);
+    }
+    .blog-page .seo-breadcrumb {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: var(--color-ink-2);
+      margin-bottom: var(--space-4);
+    }
+    .blog-page .seo-breadcrumb a {
+      color: var(--color-ink-2);
+      text-decoration: none;
+    }
+    .blog-page .seo-breadcrumb a:hover {
+      color: var(--color-brand);
+      text-decoration: underline;
+    }
+    .blog-page .seo-breadcrumb [aria-current="page"] {
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+    .blog-page .blog-hero {
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-lg);
+      padding: var(--space-6);
+      box-shadow: var(--shadow-1);
+      margin-bottom: var(--space-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .blog-page .blog-hero > p {
+      margin: 0;
+      color: var(--color-ink-2);
+      max-width: 70ch;
+    }
+    .blog-search-wrap {
+      max-width: 580px;
+      width: 100%;
+      margin-top: var(--space-1);
+    }
+    .blog-search-wrap .form-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--color-line-strong);
+      background: var(--color-surface);
+      color: var(--color-ink);
+      font-family: inherit;
+      font-size: 0.9375rem;
+      transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+    }
+    .blog-search-wrap .form-input:focus-visible {
+      outline: none;
+      border-color: var(--color-brand);
+      box-shadow: var(--ring-focus);
+    }
+    .blog-sec {
+      margin-top: var(--space-7);
+    }
+    .blog-sec--first {
+      margin-top: 0;
+    }
+    .blog-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+      margin-bottom: var(--space-4);
+    }
+    .blog-sec-head--tight {
+      margin-bottom: var(--space-3);
+    }
+    .blog-sec-title-sm {
+      font-size: 1.125rem;
+    }
+    .blog-page .seo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--color-brand-soft);
+      border: 1px solid var(--color-brand-border);
+      color: var(--color-brand-ink);
+      font-size: 0.74rem;
+      font-weight: 700;
+      width: fit-content;
+    }
+    .blog-tool-meta-row,
+    .blog-card-meta-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -141,38 +240,175 @@
       flex-wrap: wrap;
     }
     .blog-tool-badge-sub {
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--color-bg-subtle);
+      border: 1px solid var(--color-line);
+      color: var(--color-ink-2);
       white-space: nowrap;
+      text-decoration: none;
+    }
+    a.blog-tool-badge-sub:hover {
+      border-color: var(--color-brand-border);
+      color: var(--color-brand-ink);
+      background: var(--color-brand-soft);
+    }
+    .blog-card-date {
+      color: var(--color-ink-3);
+      font-size: 0.76rem;
+    }
+    .blog-page .blog-cards-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+    @media (min-width: 640px) {
+      .blog-page .blog-cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 1024px) {
+      .blog-page .blog-cards-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .blog-page .blog-card {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      height: 100%;
+      padding: var(--space-5);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      box-shadow: var(--shadow-1);
+      text-decoration: none;
+      color: var(--color-ink);
+      transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+    }
+    .blog-page .blog-card:hover {
+      border-color: var(--color-brand-border);
+      box-shadow: var(--shadow-2);
+    }
+    .blog-page .blog-card:focus-visible,
+    .blog-service-mini:focus-visible,
+    .blog-page .blog-filter-pill:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-focus);
+    }
+    .blog-page .blog-card p {
+      margin: 0;
+      font-size: 0.875rem;
+      line-height: 1.55;
+      color: var(--color-ink-2);
+      flex: 1 1 auto;
+    }
+    .blog-page .blog-card-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: var(--space-2);
+      border-top: 1px solid var(--color-line);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--color-brand);
+    }
+    .blog-page .blog-filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .blog-page .blog-filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--color-line);
+      background: var(--color-surface);
+      color: var(--color-ink-2);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+    }
+    .blog-page .blog-filter-pill:hover {
+      border-color: var(--color-line-strong);
+      color: var(--color-ink);
+    }
+    .blog-page .blog-filter-pill.is-active {
+      background: var(--color-brand);
+      border-color: var(--color-brand);
+      color: var(--color-ink-inv);
     }
     .blog-services-strip {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin: 24px 0 8px;
+      gap: var(--space-3);
+      margin-top: var(--space-3);
     }
     .blog-service-mini {
       display: flex;
       flex-direction: column;
       gap: 6px;
       padding: 14px 16px;
-      border-radius: 14px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-line);
+      box-shadow: var(--shadow-1);
       text-decoration: none;
-      color: var(--text-primary);
-      transition: border-color 0.16s ease, transform 0.16s ease;
+      color: var(--color-ink);
+      transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
     }
     .blog-service-mini:hover {
-      border-color: var(--border-tint-gold, var(--border-strong));
-      transform: translateY(-1px);
+      border-color: var(--color-brand-border);
+      box-shadow: var(--shadow-2);
+    }
+    .blog-service-mini-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--color-ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .blog-service-mini-desc {
+      font-size: 0.8125rem;
+      color: var(--color-ink-2);
+    }
+    .blog-empty-state {
+      margin-top: var(--space-4);
+      padding: var(--space-7) var(--space-5);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px dashed var(--color-line-strong);
+      text-align: center;
+      color: var(--color-ink-2);
+    }
+    .blog-empty-state[hidden],
+    .blog-page .blog-card[hidden],
+    #blogToolsSection[hidden] {
+      display: none;
+    }
+    .blog-empty-icon {
+      font-size: 1.5rem;
+      margin-bottom: var(--space-2);
+      color: var(--color-ink-3);
+    }
+    .blog-empty-text {
+      margin: 0;
+      font-size: 0.9375rem;
     }
     @media (max-width: 768px) {
+      .blog-page .blog-hero {
+        padding: var(--space-5) var(--space-4);
+      }
       #blogSearchInput {
         font-size: max(16px, 1rem);
       }
@@ -183,7 +419,7 @@
 </head>
 <body class="blog-page seo-page" data-page="blog" data-active-category="{{ active_cat }}">
   {% include 'partials/theme_decor.html' %}
-  <div class="neo-aurora-bg" aria-hidden="true"></div>
+  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Thư Viện Cẩm Nang & Công Cụ">
     <div class="legal-topbar-inner">
@@ -211,8 +447,8 @@
     </div>
   </header>
 
-  <main class="container seo-page-main">
-    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <main id="main-content" class="container seo-page-main">
+    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
       <span aria-current="page">Cẩm nang &amp; <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span></span>
@@ -226,16 +462,16 @@
       <h1>Cẩm Nang Dịch Vụ &amp; <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span></h1>
       <p>Sử dụng ngay <strong class="blog-lux-num">{{ tools_total }}</strong> tiện ích miễn phí không quảng cáo cho TikTok, Liên Quân, Locket &amp; Creator cùng cẩm nang đặt dịch vụ tự động 24/7 tại DTHub.</p>
 
-      <div class="seo-tool-input-row" style="max-width: 580px; margin-top: 14px;">
+      <div class="seo-tool-input-row blog-search-wrap">
         <input type="search" id="blogSearchInput" class="seo-tool-input form-input" placeholder="Tìm nhanh công cụ hoặc bài viết (VD: Shadowban, Thu nhập, TikTok, UID, Locket)..." aria-label="Tìm kiếm công cụ và bài viết">
       </div>
     </section>
 
     <!-- Section 1: Dynamic Catalog Free Tools -->
     {% if tools_list %}
-    <section id="blogToolsSection" aria-label="Danh sách {{ tools_total }} Công Cụ Miễn Phí">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-        <h2 style="margin:0;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span> Dùng Ngay</h2>
+    <section id="blogToolsSection" class="blog-sec blog-sec--first" aria-label="Danh sách {{ tools_total }} Công Cụ Miễn Phí">
+      <div class="blog-sec-head">
+        <h2><i class="fa-solid fa-toolbox" aria-hidden="true"></i> <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span> Dùng Ngay</h2>
         <span class="blog-tool-badge-sub blog-lux-num">Đồng bộ trực tiếp • 0 mật khẩu</span>
       </div>
       <div class="blog-grid blog-cards-grid" id="blogToolsGrid">
@@ -284,39 +520,39 @@
     {% endif %}
 
     <!-- Section 1.5: Core Service Landing Quick Links (Synced with services_enabled) -->
-    <section aria-label="Bảng giá và trang dịch vụ chính thức" style="margin-top: 28px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-        <h2 style="margin:0;font-size:1.15rem;"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Bảng Giá &amp; Trang Dịch Vụ Chính Thức</h2>
-        <a href="/dac-quyen-vip" class="blog-tool-badge-sub" style="text-decoration:none;"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
+    <section class="blog-sec" aria-label="Bảng giá và trang dịch vụ chính thức">
+      <div class="blog-sec-head blog-sec-head--tight">
+        <h2 class="blog-sec-title-sm"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Bảng Giá &amp; Trang Dịch Vụ Chính Thức</h2>
+        <a href="/dac-quyen-vip" class="blog-tool-badge-sub"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
       </div>
       <div class="blog-services-strip">
         <a href="/dich-vu/tang-view-tiktok" class="blog-service-mini">
-          <strong style="font-size:0.94rem;"><i class="fa-brands fa-tiktok" aria-hidden="true"></i> Tăng View TikTok 24/7</strong>
-          <span style="font-size:0.8rem;color:var(--text-muted);">Thoát mốc 200 view, lên đề xuất nhanh</span>
+          <strong class="blog-service-mini-title"><i class="fa-brands fa-tiktok" aria-hidden="true"></i> Tăng View TikTok 24/7</strong>
+          <span class="blog-service-mini-desc">Thoát mốc 200 view, lên đề xuất nhanh</span>
         </a>
         <a href="/dich-vu/tang-follow-tiktok" class="blog-service-mini">
-          <strong style="font-size:0.94rem;"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tăng Follow TikTok 1K/10K</strong>
-          <span style="font-size:0.8rem;color:var(--text-muted);">Đạt chuẩn mở TikTok Shop &amp; LIVE</span>
+          <strong class="blog-service-mini-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tăng Follow TikTok 1K/10K</strong>
+          <span class="blog-service-mini-desc">Đạt chuẩn mở TikTok Shop &amp; LIVE</span>
         </a>
         <a href="/dich-vu/locket-gold" class="blog-service-mini">
-          <strong style="font-size:0.94rem;"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket Gold iOS Vĩnh Viễn</strong>
-          <span style="font-size:0.8rem;color:var(--text-muted);">0 mật khẩu iCloud, giữ ảnh cũ 100%</span>
+          <strong class="blog-service-mini-title"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket Gold iOS Vĩnh Viễn</strong>
+          <span class="blog-service-mini-desc">0 mật khẩu iCloud, giữ ảnh cũ 100%</span>
         </a>
         <a href="/dich-vu/tang-hot-lien-quan" class="blog-service-mini">
-          <strong style="font-size:0.94rem;"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Tăng Độ Hot Liên Quân</strong>
-          <span style="font-size:0.8rem;color:var(--text-muted);">Check tên UID thật trước khi đặt</span>
+          <strong class="blog-service-mini-title"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Tăng Độ Hot Liên Quân</strong>
+          <span class="blog-service-mini-desc">Check tên UID thật trước khi đặt</span>
         </a>
         <a href="/dich-vu/tang-like-facebook" class="blog-service-mini">
-          <strong style="font-size:0.94rem;"><i class="fa-brands fa-facebook" aria-hidden="true"></i> Tăng Like &amp; Reels Facebook</strong>
-          <span style="font-size:0.8rem;color:var(--text-muted);">Tự giải mã link rút gọn /share/p/</span>
+          <strong class="blog-service-mini-title"><i class="fa-brands fa-facebook" aria-hidden="true"></i> Tăng Like &amp; Reels Facebook</strong>
+          <span class="blog-service-mini-desc">Tự giải mã link rút gọn /share/p/</span>
         </a>
       </div>
     </section>
 
     <!-- Section 2: Filter Bar + Guides & Articles -->
-    <section style="margin-top: 32px;" aria-label="Danh sách bài viết hướng dẫn và cẩm nang">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-        <h2 style="margin:0;"><i class="fa-solid fa-newspaper" aria-hidden="true"></i> Cẩm Nang &amp; Hướng Dẫn Chi Tiết</h2>
+    <section class="blog-sec" aria-label="Danh sách bài viết hướng dẫn và cẩm nang">
+      <div class="blog-sec-head">
+        <h2><i class="fa-solid fa-newspaper" aria-hidden="true"></i> Cẩm Nang &amp; Hướng Dẫn Chi Tiết</h2>
         <div class="blog-filter-bar" id="blogFilterBar" role="tablist" aria-label="Lọc bài viết theo danh mục">
           <button type="button" class="blog-filter-pill {% if active_cat in ['', 'all'] %}is-active{% endif %}" data-filter="all" role="tab" aria-selected="{{ 'true' if active_cat in ['', 'all'] else 'false' }}">
             <i class="fa-solid fa-border-all" aria-hidden="true"></i> Tất cả
@@ -352,9 +588,9 @@
         {% set hide_premium = (svc_enabled.get('premium', true) is sameas false) and (item_svc == 'premium' or 'premium' in item_slug) %}
         {% if not hide_chungsuc and not hide_premium %}
         <a href="/{{ item.slug }}" class="blog-card" data-category="{{ ckey }}" data-search="{{ (item.h1_title ~ ' ' ~ item.meta_description|default('', true) ~ ' ' ~ item.primary_keyword|default('', true))|lower }}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="blog-card-meta-row">
             <span class="seo-badge">{{ cat_map.get(ckey, 'Cẩm nang') }}</span>
-            {% if item.updated_at %}<small class="blog-lux-num" style="color:var(--text-muted);">{{ item.updated_at }}</small>{% endif %}
+            {% if item.updated_at %}<small class="blog-lux-num blog-card-date">{{ item.updated_at }}</small>{% endif %}
           </div>
           <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
           <p>{{ item.excerpt|default(item.meta_description, true) }}</p>
@@ -364,9 +600,9 @@
         {% endfor %}
       </div>
 
-      <div id="blogEmptyState" class="dth-empty-state" hidden style="margin-top:16px;">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" style="font-size:1.5rem;margin-bottom:4px;"></i>
-        <p style="margin:0;">Không tìm thấy bài viết hoặc công cụ nào khớp từ khóa lọc hiện tại.</p>
+      <div id="blogEmptyState" class="dth-empty-state blog-empty-state" hidden>
+        <i class="fa-solid fa-magnifying-glass blog-empty-icon" aria-hidden="true"></i>
+        <p class="blog-empty-text">Không tìm thấy bài viết hoặc công cụ nào khớp từ khóa lọc hiện tại.</p>
       </div>
     </section>
   </main>

@@ -4,93 +4,30 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Đăng nhập quản trị - DTHub Admin</title>
-  <meta name="theme-color" content="rgb(250, 249, 246)">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   {% include 'partials/theme_head.html' %}
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
-  <style>
-    html, html[data-theme="light"] {
-      color-scheme: light;
-      background-color: var(--pal-cfe8d6, transparent);
-      color: var(--pal-121210, transparent);
-    }
-    html[data-theme="dark"], html.dark, .dark, body.dark-mode {
-      color-scheme: dark;
-      background-color: var(--pal-111613, transparent);
-      color: var(--pal-f2f7f3, transparent);
-    }
-    body {
-      background-color: inherit;
-      color: inherit;
-    }
-    a, a:visited { color: inherit; text-decoration: none; }
-    .tg-autologin-banner {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 9px;
-      padding: 9px 12px;
-      margin-bottom: 14px;
-      border-radius: var(--radius-control);
-      font-size: 0.84rem;
-      font-weight: 600;
-      background: var(--admin-active-bg);
-      border: 2px solid var(--admin-active-border);
-      color: var(--admin-active-text);
-    }
-    .tg-autologin-banner[hidden] { display: none !important; }
-    .dthub-brand-mark {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      padding: 0;
-    }
-    .dthub-brand-mark svg { display: block; width: 100%; height: 100%; }
-    .dthub-brand-mark .dthub-svg-bg { fill: var(--pal-2e8c42, transparent); }
-    .dthub-brand-mark .dthub-svg-mark { fill: var(--pal-ffffff, transparent); }
-    .dthub-brand-mark .dthub-svg-dot { fill: var(--pal-e8a030, transparent); }
-    html[data-theme="dark"] .dthub-brand-mark .dthub-svg-bg,
-    html.dark .dthub-brand-mark .dthub-svg-bg,
-    .dark .dthub-brand-mark .dthub-svg-bg,
-    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: var(--pal-2e8c42, transparent); }
-    html[data-theme="dark"] .dthub-brand-mark .dthub-svg-mark,
-    html.dark .dthub-brand-mark .dthub-svg-mark,
-    .dark .dthub-brand-mark .dthub-svg-mark,
-    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: var(--pal-ffffff, transparent); }
-    html[data-theme="dark"] .dthub-brand-mark .dthub-svg-dot,
-    html.dark .dthub-brand-mark .dthub-svg-dot,
-    .dark .dthub-brand-mark .dthub-svg-dot,
-    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: var(--pal-e8a030, transparent); }
-    .dthub-brand-dot { color: var(--admin-emerald); }
-    .login-topbar a.btn-topbar-action {
-      width: auto;
-      min-width: 0;
-      padding: 0 12px;
-      gap: 6px;
-      white-space: nowrap;
-    }
-  </style>
 </head>
 <body class="admin-login-page">
+  <a href="#loginCard" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <header class="login-topbar">
     <a href="/" class="btn-topbar-action">
       <i class="fa-solid fa-arrow-left"></i>
       <span>Trang khách hàng</span>
     </a>
-    <button type="button" class="btn-topbar-action" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối">
+    <button type="button" class="btn-topbar-action btn-theme-toggle" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối">
       <i class="fa-solid fa-moon"></i>
     </button>
   </header>
 
-  <main class="login-card" id="loginCard">
+  <main class="login-card" id="loginCard" tabindex="-1">
     <div class="login-brand-badge dthub-brand-mark" aria-hidden="true">
       <svg viewBox="0 0 32 32" width="46" height="46" focusable="false" aria-hidden="true">
         <rect class="dthub-svg-bg" width="32" height="32" rx="8" />
@@ -141,18 +78,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
-  <script>
-    (function () {
-      function syncAdminThemeColor(theme) {
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', theme === 'dark' ? 'rgb(17, 22, 19)' : (theme === 'anime-paper' ? 'rgb(246, 240, 228)' : 'rgb(207, 232, 214)'));
-      }
-      syncAdminThemeColor(document.documentElement.getAttribute('data-theme'));
-      window.addEventListener('dth:themechange', function (e) {
-        syncAdminThemeColor(e && e.detail ? e.detail.theme : document.documentElement.getAttribute('data-theme'));
-      });
-    })();
-  </script>
   <script>
     (function () {
       const ADMIN_TOKEN_KEY = "dth_admin_token";

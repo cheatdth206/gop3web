@@ -1,7 +1,49 @@
-{# Mobile Sticky Bottom Bar (< 768px only, never rendered on /admin) — Item B6 #}
+{# Clean Trust Mobile Bottom Tab Bar (< 768px only, never rendered on /admin) — B3 + B6 #}
 {% if not request.path.startswith('/admin') %}
-<nav id="dthMobileStickyBar" class="dth-mobile-sticky-bar" aria-label="Thao tác nhanh trên di động">
-  <a href="/#nap" class="dth-sticky-btn dth-sticky-btn--primary" aria-label="Chuyển tới khu vực Nạp tiền">Nạp tiền</a>
-  <a href="/tra-cuu" class="dth-sticky-btn dth-sticky-btn--secondary" aria-label="Mở trang Tra cứu đơn hàng">Tra cứu</a>
+{% set _p = request.path or '/' %}
+{% set _is_home = (_p == '/') %}
+{% set _is_services = _p.startswith('/dich-vu') %}
+{% set _is_tools = (_p.startswith('/blog') or _p.startswith('/mod-aov') or _p.startswith('/tao-') or _p.startswith('/cham-diem') or _p.startswith('/kiem-tra') or _p.startswith('/tinh-thu') or _p.startswith('/pk-') or _p.startswith('/hashtag')) %}
+{% set _is_orders = (_p.startswith('/tra-cuu') or _p.startswith('/track')) %}
+{% set _is_me = (_p.startswith('/tai-khoan') or _p.startswith('/dang-nhap') or _p.startswith('/dac-quyen-vip')) %}
+<nav id="dthMobileStickyBar" class="dth-mobile-sticky-bar" aria-label="Điều hướng chính trên di động">
+  <a href="/" class="dth-sticky-btn{% if _is_home %} is-active{% endif %}"{% if _is_home %} aria-current="page"{% endif %} aria-label="Trang chủ">
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 10.5L12 3l9 7.5"></path>
+      <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"></path>
+    </svg>
+    <span class="dth-sticky-label">Trang chủ</span>
+  </a>
+  <a href="/#nap" class="dth-sticky-btn dth-sticky-btn--primary{% if _is_services %} is-active{% endif %}"{% if _is_services %} aria-current="page"{% endif %} aria-label="Chuyển tới khu vực Nạp tiền và Dịch vụ">
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+      <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+      <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+      <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+    </svg>
+    <span class="dth-sticky-label">Dịch vụ</span>
+  </a>
+  <a href="/blog" class="dth-sticky-btn{% if _is_tools %} is-active{% endif %}"{% if _is_tools %} aria-current="page"{% endif %} aria-label="Mở kho Công cụ miễn phí">
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+    </svg>
+    <span class="dth-sticky-label">Công cụ</span>
+  </a>
+  <a href="/tra-cuu" class="dth-sticky-btn dth-sticky-btn--secondary{% if _is_orders %} is-active{% endif %}"{% if _is_orders %} aria-current="page"{% endif %} aria-label="Mở trang Tra cứu đơn hàng">
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+      <path d="M8 7h8"></path>
+      <path d="M8 11h8"></path>
+      <path d="M8 15h5"></path>
+    </svg>
+    <span class="dth-sticky-label">Đơn hàng</span>
+  </a>
+  <a href="/tai-khoan" class="dth-sticky-btn{% if _is_me %} is-active{% endif %}"{% if _is_me %} aria-current="page"{% endif %} aria-label="Tài khoản của tôi">
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+      <circle cx="12" cy="7" r="4"></circle>
+    </svg>
+    <span class="dth-sticky-label">Tôi</span>
+  </a>
 </nav>
 {% endif %}

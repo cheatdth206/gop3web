@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% if not_found %}Không Tìm Thấy Link Thanh Toán Hộ{% else %}Nhờ Thanh Toán Hộ • {{ pay_data.amount_formatted }}{% endif %} • DTHub</title>
   <meta name="description" content="Quét mã VietQR thanh toán hộ an toàn, tự động kích hoạt đơn hàng sau 5 giây trên hệ thống DTHub.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{% if not_found %}Không Tìm Thấy Link Thanh Toán Hộ{% else %}Nhờ Thanh Toán Hộ • {{ pay_data.amount_formatted }}{% endif %} • DTHub">
+  <meta property="og:description" content="Quét mã VietQR thanh toán hộ an toàn, tự động kích hoạt đơn hàng sau 5 giây trên hệ thống DTHub.">
+  <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">

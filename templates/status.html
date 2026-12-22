@@ -10,6 +10,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Trạng Thái Hệ Thống • DTHub</title>
   <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTHub và nhận thông báo Telegram ngay khi mở lại bảo trì.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="Trạng Thái Hệ Thống • DTHub">
+  <meta property="og:description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTHub và nhận thông báo Telegram ngay khi mở lại bảo trì.">
+  <meta property="og:image" content="{{ (canonical_origin or 'https://dth206.vercel.app') }}/static/favicon.png">
+  <meta property="og:url" content="{{ (canonical_origin or 'https://dth206.vercel.app') }}/status">
   {% set status_base_url = (canonical_origin|default('https://dth206.vercel.app', true)).rstrip('/') %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">

@@ -349,6 +349,9 @@
     &copy; 2026 {{ brand_name }}. All rights reserved.
   </div>
 </footer>
+{% if is_feature_enabled is defined and is_feature_enabled('pwa_complete') %}
+{% include 'partials/pwa_install_button.html' %}
+{% endif %}
 <script>
   (function () {
     function syncFooterAccordions() {

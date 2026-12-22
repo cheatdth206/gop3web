@@ -12,7 +12,7 @@
 
   function isIosSafari() {
     const ua = window.navigator.userAgent || "";
-    const isIos = /iPad|iPhone|iPod/i.test(ua);
+    const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
     return isIos && isSafari;
   }

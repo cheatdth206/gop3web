@@ -1668,3 +1668,142 @@ body.dth-auth-page .dth-subnav {
 body.dth-auth-page .dth-account-main .dth-subnav {
   max-width: 760px;
 }
+
+/* Complete PWA InstallAppButton banner (mobile-first 375px, gated by FEATURE_PWA_COMPLETE) */
+.dth-install-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-overlay, 80);
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 14px;
+  background: var(--color-surface, #FFFFFF);
+  color: var(--color-ink, #14121F);
+  border: 2px solid var(--color-line-strong, #27253A);
+  border-radius: var(--r-inner, 16px);
+  box-shadow: var(--sh-card, 0 6px 0 -1px rgba(39, 37, 58, 0.14));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.dth-install-banner[hidden],
+body.is-order-checkout-context .dth-install-banner {
+  display: none !important;
+}
+
+.dth-install-banner__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dth-install-banner__icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--color-brand-soft, #ECE9FF);
+  border: 1px solid var(--color-brand-border, #CFC8F8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dth-install-banner__content {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dth-install-banner__title {
+  margin: 0 0 2px;
+  font-family: var(--font-heading, var(--font-body));
+  font-size: 0.9375rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--color-ink, #14121F);
+}
+
+.dth-install-banner__desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-ink-2, #3C3856);
+}
+
+.dth-install-banner__ios-guide {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-brand-soft, #ECE9FF);
+  border: 1px solid var(--color-brand-border, #CFC8F8);
+  color: var(--color-brand-ink, #5246C4);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.dth-install-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dth-install-banner__btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-family: var(--font-body, inherit);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition: transform var(--dur-fast, 90ms) var(--ease, ease), background-color var(--dur, 140ms) var(--ease, ease);
+}
+
+.dth-install-banner__btn--primary {
+  background: var(--color-brand, #6459DB);
+  color: #FFFFFF;
+  border: 2px solid var(--color-line-strong, #27253A);
+  box-shadow: var(--sh-btn, 0 3px 0 0 #27253A);
+}
+
+.dth-install-banner__btn--primary:active {
+  transform: translateY(2px);
+  background: var(--color-brand-press, #5246C4);
+}
+
+.dth-install-banner__btn--ghost {
+  background: var(--color-surface-hover, #F4F2FB);
+  color: var(--color-ink-2, #3C3856);
+  border: 1.5px solid var(--color-line, #E5E2F2);
+}
+
+.dth-install-banner__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus, 0 0 0 2px #FFFFFF, 0 0 0 5px #5246C4);
+}
+
+@media (min-width: 768px) {
+  .dth-install-banner {
+    left: auto;
+    right: 20px;
+    bottom: 20px;
+    width: 368px;
+    max-width: calc(100vw - 40px);
+    margin: 0;
+  }
+}

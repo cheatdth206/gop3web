@@ -1,0 +1,49 @@
+"""Feature flags configuration for DTHub.
+
+All new features default to False and are controlled via environment variables
+in `.env.local` (local) or Vercel Project Settings (production).
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Mapping
+
+DEFAULT_FEATURES: dict[str, bool] = {
+    "pwa_complete": False,
+}
+
+FEATURE_ENV_MAP: dict[str, str] = {
+    "pwa_complete": "FEATURE_PWA_COMPLETE",
+}
+
+PWA_INSTALL_DISMISS_DAYS: int = 7
+
+_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def _parse_bool_env(raw: str | None, default: bool = False) -> bool:
+    if raw is None:
+        return default
+    cleaned = str(raw).strip().lower()
+    if not cleaned:
+        return default
+    return cleaned in _TRUTHY_VALUES
+
+
+def get_features(environ: Mapping[str, str] | None = None) -> dict[str, bool]:
+    """Return resolved feature flags dictionary without touching session state."""
+    env = os.environ if environ is None else environ
+    resolved: dict[str, bool] = {}
+    for flag_name, default_val in DEFAULT_FEATURES.items():
+        env_key = FEATURE_ENV_MAP.get(flag_name)
+        raw = env.get(env_key) if env_key else None
+        resolved[flag_name] = _parse_bool_env(raw, default=default_val)
+    return resolved
+
+
+def is_feature_enabled(flag_name: str, environ: Mapping[str, str] | None = None) -> bool:
+    """Return True if the specified feature flag is enabled."""
+    if flag_name not in DEFAULT_FEATURES:
+        return False
+    return get_features(environ=environ).get(flag_name, False)

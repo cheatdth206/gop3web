@@ -1,0 +1,50 @@
+{# Reusable PWA Install App Button / Banner (<InstallAppButton />)
+   Gated behind app_features.pwa_complete (default: False in config/features.py).
+   Rendered initially hidden on SSR to guarantee zero layout shift & zero hydration mismatch. #}
+{% set _pwa_v = asset_ver|default(asset_version|default(app_asset_ver|default('20261222_v2', true), true), true) %}
+<aside
+  id="dthInstallAppBanner"
+  class="dth-install-banner"
+  data-pwa-install-widget="1"
+  data-dismiss-days="7"
+  role="region"
+  aria-label="Cài đặt ứng dụng DTHub"
+  hidden
+>
+  <div class="dth-install-banner__row">
+    <div class="dth-install-banner__icon" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 32 32" focusable="false">
+        <rect width="32" height="32" rx="8" fill="#6459DB"></rect>
+        <path fill="#FFFFFF" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z"></path>
+        <circle cx="24.9" cy="22.1" r="2.4" fill="#FF3D9A"></circle>
+      </svg>
+    </div>
+    <div class="dth-install-banner__content">
+      <p class="dth-install-banner__title">Cài ứng dụng DTHub</p>
+      <p id="dthInstallAppDesc" class="dth-install-banner__desc">Mở nhanh từ màn hình chính, trải nghiệm mượt hơn trên di động.</p>
+      <div id="dthInstallIosGuide" class="dth-install-banner__ios-guide" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+          <polyline points="16 6 12 2 8 6"></polyline>
+          <line x1="12" y1="2" x2="12" y2="15"></line>
+        </svg>
+        <span>Chia sẻ &rarr; Thêm vào MH chính</span>
+      </div>
+    </div>
+  </div>
+  <div class="dth-install-banner__actions">
+    <button
+      type="button"
+      id="dthInstallAppTrigger"
+      class="dth-install-banner__btn dth-install-banner__btn--primary"
+      data-pwa-install-trigger="1"
+    >Cài ngay</button>
+    <button
+      type="button"
+      id="dthInstallAppDismiss"
+      class="dth-install-banner__btn dth-install-banner__btn--ghost"
+      data-pwa-install-dismiss="1"
+    >Để sau</button>
+  </div>
+</aside>
+<script src="{{ url_for('static', filename='js/pwa_install.js', v=_pwa_v) }}" defer></script>

@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "DTHub — Dịch Vụ Số Tự Động 24/7",
+  "name": "DTHub",
   "short_name": "DTHub",
   "description": "Nạp tiền VietQR tự động, tra cứu đơn theo thời gian thực và dịch vụ số uy tín 24/7 tại DTHub.",
   "lang": "vi",
@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FBFAFF",
-  "theme_color": "#FBFAFF",
+  "background_color": "#FFFFFF",
+  "theme_color": "#6459DB",
   "icons": [
     {
       "src": "/static/favicon.svg",

@@ -1,0 +1,582 @@
+﻿{
+  "results": {
+    "F1": {
+      "pass": true,
+      "detail": {
+        "bannerH": 44,
+        "openDiag": {
+          "opened": true,
+          "modalZ": "10020",
+          "mainZ": "auto",
+          "topElOnBtn": "INSIDE_MODAL"
+        },
+        "closeBtnErr": null,
+        "closedAfterBtn": true,
+        "closedAfterEsc": true,
+        "dismissed": {
+          "hidden": true,
+          "ts": "1797954446329"
+        },
+        "afterReload": {
+          "bannerHidden": true,
+          "modalHidden": true
+        }
+      }
+    },
+    "F2": {
+      "pass": true,
+      "detail": {
+        "f2Locket": {
+          "panelLocketH": 1055,
+          "docHWithLocket": 3988,
+          "visPanels": [
+            "panel-locket"
+          ],
+          "selLocket": "true",
+          "selHotlike": "false",
+          "locketSmallInputs": [],
+          "locketSmallTargets": 0
+        },
+        "f2Mxh": {
+          "panelMxhH": 2261,
+          "visPanels": [
+            "panel-mxh"
+          ],
+          "selMxh": "true",
+          "selLocket": "false",
+          "hasTabPremium": false,
+          "hasPremMaint": true
+        }
+      }
+    },
+    "F3": {
+      "pass": true,
+      "detail": {
+        "top": {
+          "panelVis": true,
+          "drawerClosed": true,
+          "overflowX": 0
+        },
+        "vip": {
+          "panelVis": true,
+          "drawerClosed": true,
+          "overflowX": 0
+        },
+        "giftcode": {
+          "panelVis": true,
+          "drawerClosed": true,
+          "overflowX": 0
+        },
+        "tools": {
+          "panelVis": true,
+          "drawerClosed": true,
+          "overflowX": 0
+        },
+        "guide": {
+          "panelVis": true,
+          "drawerClosed": true,
+          "overflowX": 0
+        }
+      }
+    },
+    "F4": {
+      "pass": true,
+      "detail": {
+        "napH": 316,
+        "orderOk": true,
+        "afterChipVal": "50000",
+        "chipPressed": "true",
+        "chipClearedOnManual": true,
+        "paneAfterNext1": "2",
+        "paneAfterBack2": "1",
+        "paneAfterNext2": "3",
+        "summaryAmt": "75.000đ",
+        "confirmBtnExists": true
+      }
+    },
+    "F5": {
+      "pass": true,
+      "detail": {
+        "pkgCount": 0,
+        "totalBefore": "30.000đ",
+        "totalAfter": "30.000đ",
+        "targetTxt": "Chưa kiểm tra tài khoản",
+        "formExists": true,
+        "paymentModalExists": true,
+        "submitBtnWired": true
+      }
+    },
+    "F6": {
+      "pass": true,
+      "detail": {
+        "platCount": 8,
+        "actCount": 6,
+        "srvCount": 2,
+        "total": "—"
+      }
+    },
+    "F7": {
+      "pass": true,
+      "detail": {
+        "mode": "maintenance_db",
+        "maintNoticePresent": true,
+        "pickerMaintenanceCard": true
+      }
+    },
+    "F8": {
+      "pass": true,
+      "detail": {
+        "badgePresent": true,
+        "cartModalFound": true,
+        "opened": true
+      }
+    },
+    "F9": {
+      "pass": true,
+      "detail": {
+        "hasInput": true,
+        "hasForm": true,
+        "hasRecent": true,
+        "resText": "Không tìm thấy đơn hàng nào khớp với \"TTQA00000\". Hãy kiểm tra lại mã đơn hoặc s"
+      }
+    },
+    "F10": {
+      "pass": true,
+      "detail": {
+        "btnText": "Kiểm Tra Mã Quà",
+        "inputVal": "QATEST000",
+        "alertText": "Không tìm thấy mã GiftCode \"QATEST000\".",
+        "alertVis": true
+      }
+    },
+    "F11": {
+      "pass": false,
+      "detail": {
+        "subTabCount": 0,
+        "switched": [],
+        "themeCount": 14,
+        "activeTheme": "Holographic Pearl",
+        "pngBtnWired": true
+      }
+    },
+    "F12": {
+      "pass": true,
+      "detail": {
+        "panelVis": true,
+        "hasInput": true,
+        "hasAction": true,
+        "textLen": 2397
+      }
+    },
+    "F13": {
+      "pass": true,
+      "detail": {
+        "hasShell": true,
+        "allActive": true,
+        "monthActive": true,
+        "overflowX": 0
+      }
+    },
+    "F14": {
+      "pass": true,
+      "detail": {
+        "visPanelsAfterNap": [
+          "panel-hotlike"
+        ],
+        "napTop": 245,
+        "smtOk": true
+      }
+    },
+    "F15": {
+      "pass": true,
+      "detail": {
+        "tileCount": 6,
+        "locketCurrent": true,
+        "mxhCurrent": true,
+        "locketCleared": true
+      }
+    },
+    "F16": {
+      "pass": true,
+      "detail": {
+        "header": {
+          "h": 56,
+          "lookupVis": false,
+          "themeVis": false,
+          "notifVis": false,
+          "loginVis": true,
+          "cartVis": true,
+          "menuVis": true
+        },
+        "drawerOpened": true,
+        "drawerClosedEsc": true,
+        "proxyNotif": true
+      }
+    },
+    "F17": {
+      "pass": true,
+      "detail": {
+        "sheetVis": true,
+        "hasBodyCls": true,
+        "toastHidden": true,
+        "sheetClosed": true,
+        "clsRemoved": true
+      }
+    },
+    "F18": {
+      "pass": false,
+      "detail": {
+        "stickyBarCheck": {
+          "count": 5,
+          "allGe44": true,
+          "footerBottomAtEnd": 748,
+          "stickyTop": 756,
+          "footerCovered": false
+        },
+        "footerStyle": {
+          "h": 462,
+          "bg": "rgb(29, 26, 74)",
+          "textColor": "rgb(216, 213, 248)",
+          "linkColor": "rgb(216, 213, 248)",
+          "openDetailsCount": 1
+        },
+        "fTextCR": 12.33,
+        "fLinkCR": 12.33
+      }
+    },
+    "F19": {
+      "pass": true,
+      "detail": {
+        "bottomPx": 64,
+        "barH": 56,
+        "z": "70",
+        "maxH": "44px"
+      }
+    },
+    "F22": {
+      "pass": true,
+      "detail": {
+        "defaultSmallInputs": [],
+        "locketSmallInputs": []
+      }
+    },
+    "F23": {
+      "pass": true,
+      "detail": {
+        "missingIds": [
+          "tab-premium",
+          "panel-premium",
+          "drawer-tab-premium"
+        ],
+        "dupIds": [],
+        "hasLbShellClass": true,
+        "emptyDeadBlocks": [],
+        "strictSmallTargetsCount": 0,
+        "strictSmallTargets": []
+      }
+    },
+    "F24": {
+      "pass": true,
+      "detail": {
+        "themeVal": "light",
+        "seenVal": "qa_v1",
+        "bgDarkAttr": "rgb(255, 255, 255)",
+        "burstSpawned": true,
+        "burstCleaned": true,
+        "bgLum": 1.65
+      }
+    },
+    "F20": {
+      "pass": true,
+      "detail": {
+        "mobOv": 0,
+        "deskOv": 0,
+        "breakUi375": {
+          "overflowX": 0
+        },
+        "routesOk": true,
+        "routeChecks": {
+          "/status": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(255, 255, 255)"
+          },
+          "/tra-cuu": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(255, 255, 255)"
+          },
+          "/dang-nhap": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(251, 250, 255)"
+          },
+          "/admin/login": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(251, 250, 255)"
+          }
+        }
+      }
+    },
+    "F21": {
+      "pass": false,
+      "detail": {
+        "mobErrs": [
+          "console: Failed to load resource: the server responded with a status of 404 (NOT FOUND)"
+        ],
+        "deskErrs": []
+      }
+    }
+  },
+  "metrics": {
+    "m375": {
+      "docH": 4378,
+      "overflowX": 0,
+      "hotlikeGapDiag": {
+        "phH": 1400,
+        "phPadB": "8px",
+        "children": [
+          {
+            "cls": "hero-section hero-hotlike",
+            "top": 0,
+            "bottom": 86,
+            "h": 86,
+            "padB": "8px",
+            "marB": "20px"
+          },
+          {
+            "cls": "hotlike-layout",
+            "top": 106,
+            "bottom": 1376,
+            "h": 1270,
+            "padB": "0px",
+            "marB": "16px"
+          }
+        ]
+      },
+      "missingIds": [
+        "tab-premium",
+        "panel-premium",
+        "drawer-tab-premium"
+      ],
+      "dupIds": [],
+      "hasLbShellClass": true,
+      "banner": {
+        "exists": true,
+        "vis": true,
+        "h": 44
+      },
+      "modalVisibleOnLoad": false,
+      "visiblePanels": [
+        "panel-hotlike"
+      ],
+      "header": {
+        "h": 56,
+        "lookupVis": false,
+        "themeVis": false,
+        "notifVis": false,
+        "loginVis": true,
+        "cartVis": true,
+        "menuVis": true
+      },
+      "heights": {
+        "header": 56,
+        "hero": 457,
+        "heroAside": 44,
+        "trust": 63,
+        "picker": 347,
+        "nap": 316,
+        "tabnav": 50,
+        "utility": 46,
+        "panelHotlike": 1400,
+        "groups": 265,
+        "steps": 243,
+        "tools": 264,
+        "footer": 462,
+        "stickyBar": 56
+      },
+      "tabs": [
+        {
+          "id": "tab-hotlike",
+          "h": 48,
+          "y": 1401,
+          "selected": "true"
+        },
+        {
+          "id": "tab-locket",
+          "h": 48,
+          "y": 1401,
+          "selected": "false"
+        },
+        {
+          "id": "tab-mxh",
+          "h": 48,
+          "y": 1401,
+          "selected": "false"
+        },
+        {
+          "id": "tab-chungsuc",
+          "h": 48,
+          "y": 1401,
+          "selected": "false"
+        },
+        {
+          "id": "tab-nap",
+          "h": 48,
+          "y": 1401,
+          "selected": "false"
+        }
+      ],
+      "smallFontInputs": [],
+      "strictSmallTargetsCount": 0,
+      "strictSmallTargets": [],
+      "emptyDeadBlocks": [],
+      "stickyBarCheck": {
+        "count": 5,
+        "allGe44": true,
+        "footerBottomAtEnd": 748,
+        "stickyTop": 756,
+        "footerCovered": false
+      },
+      "footerStyle": {
+        "h": 462,
+        "bg": "rgb(29, 26, 74)",
+        "textColor": "rgb(216, 213, 248)",
+        "linkColor": "rgb(216, 213, 248)",
+        "openDetailsCount": 1
+      },
+      "scrollMargins": [
+        {
+          "id": "dthServicePicker",
+          "smt": "120px"
+        },
+        {
+          "id": "nap",
+          "smt": "120px"
+        },
+        {
+          "id": "khac",
+          "smt": "120px"
+        },
+        {
+          "id": "panel-locket",
+          "smt": "120px"
+        },
+        {
+          "id": "panel-hotlike",
+          "smt": "120px"
+        }
+      ]
+    },
+    "m375Locket": {
+      "panelLocketH": 1055,
+      "docHWithLocket": 3988,
+      "visPanels": [
+        "panel-locket"
+      ],
+      "selLocket": "true",
+      "selHotlike": "false",
+      "locketSmallInputs": [],
+      "locketSmallTargets": 0
+    },
+    "d1440": {
+      "docH": 3237,
+      "overflowX": 0,
+      "hotlikeGapDiag": {
+        "phH": 979,
+        "phPadB": "8px",
+        "children": [
+          {
+            "cls": "hero-section hero-hotlike",
+            "top": 0,
+            "bottom": 86,
+            "h": 86,
+            "padB": "8px",
+            "marB": "20px"
+          },
+          {
+            "cls": "hotlike-layout",
+            "top": 106,
+            "bottom": 955,
+            "h": 849,
+            "padB": "0px",
+            "marB": "16px"
+          }
+        ]
+      },
+      "headerH": 64,
+      "themeBtnVis": false,
+      "stickyBarVis": false,
+      "bannerH": 44,
+      "heroH": 368,
+      "bulletsClipped": false,
+      "trustH": 64,
+      "pickerH": 268,
+      "napH": 268,
+      "tabnavH": 58,
+      "tabs": [
+        {
+          "id": "tab-hotlike",
+          "h": 56
+        },
+        {
+          "id": "tab-locket",
+          "h": 56
+        },
+        {
+          "id": "tab-mxh",
+          "h": 56
+        },
+        {
+          "id": "tab-chungsuc",
+          "h": 56
+        },
+        {
+          "id": "tab-nap",
+          "h": 56
+        }
+      ],
+      "utilityH": 46,
+      "panelHotlikeH": 979,
+      "groupsH": 153,
+      "stepsH": 145,
+      "toolsH": 149,
+      "footerH": 284,
+      "footerOpenCols": 4,
+      "panelLocketH": 759,
+      "docHWithLocket": 3017
+    },
+    "breakUi375": {
+      "overflowX": 0
+    },
+    "routeChecks": {
+      "/status": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(255, 255, 255)"
+      },
+      "/tra-cuu": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(255, 255, 255)"
+      },
+      "/dang-nhap": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(251, 250, 255)"
+      },
+      "/admin/login": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(251, 250, 255)"
+      }
+    }
+  },
+  "consoleErrors": {
+    "mobile375": [
+      "console: Failed to load resource: the server responded with a status of 404 (NOT FOUND)"
+    ],
+    "desktop1440": []
+  }
+}

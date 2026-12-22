@@ -5,31 +5,285 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đang ngoại tuyến • DTHub</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#FBFAFF">
-  {% include 'partials/theme_head.html' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <meta name="theme-color" content="#6459DB">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="DTHub">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #FBFAFF;
+      --surface: #FFFFFF;
+      --surface-2: #F4F2FB;
+      --ink: #27253A;
+      --text: #14121F;
+      --text-body: #3C3856;
+      --text-muted: #6B6787;
+      --violet: #6459DB;
+      --violet-press: #5246C4;
+      --violet-soft: #ECE9FF;
+      --line-soft: #E5E2F2;
+      --success: #157F3C;
+      --success-bg: #E9F8EF;
+      --success-line: #B7E6C7;
+      --sh-card: 0 6px 0 -1px rgba(39, 37, 58, 0.10);
+      --sh-btn: 0 3px 0 0 #27253A;
+      --font-body: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #191640;
+      --surface: #221E4A;
+      --surface-2: #2B265C;
+      --ink: rgba(237, 234, 255, 0.28);
+      --text: #EDEAFF;
+      --text-body: #D6D1F7;
+      --text-muted: #ABA4D8;
+      --violet: #8D83FF;
+      --violet-press: #7569F5;
+      --violet-soft: rgba(141, 131, 255, 0.20);
+      --line-soft: rgba(255, 255, 255, 0.14);
+      --success: #4ADE80;
+      --success-bg: rgba(21, 127, 60, 0.26);
+      --success-line: rgba(74, 222, 128, 0.34);
+      --sh-card: 0 6px 0 -1px rgba(8, 6, 22, 0.44);
+      --sh-btn: 0 3px 0 0 rgba(8, 6, 22, 0.65);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+      background: var(--paper);
+      color: var(--text);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .offline-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      border-radius: 24px;
+      box-shadow: var(--sh-card);
+      padding: 26px 20px;
+      text-align: left;
+    }
+
+    .offline-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      font-size: 0.9375rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .offline-heading-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 10px;
+    }
+
+    .offline-heading-icon {
+      flex: 0 0 auto;
+      color: var(--violet);
+    }
+
+    .offline-title {
+      margin: 0;
+      font-size: 1.375rem;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .offline-desc {
+      margin: 0 0 16px;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+      color: var(--text-body);
+    }
+
+    .offline-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 20px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border: 1px solid var(--line-soft);
+    }
+
+    .offline-status.is-online {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: var(--success-line);
+    }
+
+    .offline-actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 420px) {
+      .offline-card {
+        padding: 32px 28px;
+      }
+
+      .offline-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .offline-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      width: 100%;
+      padding: 0 16px;
+      border-radius: 14px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 90ms ease, background-color 140ms ease;
+    }
+
+    .offline-btn--primary {
+      background: var(--violet);
+      color: #FFFFFF;
+      border: 2px solid var(--ink);
+      box-shadow: var(--sh-btn);
+    }
+
+    .offline-btn--primary:active {
+      transform: translateY(2px);
+      background: var(--violet-press);
+    }
+
+    .offline-btn--secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1.5px solid var(--line-soft);
+    }
+
+    .offline-btn:focus-visible {
+      outline: 3px solid var(--violet);
+      outline-offset: 2px;
+    }
+
+    .offline-tips {
+      margin: 20px 0 0;
+      padding: 14px 16px 0;
+      border-top: 1px solid var(--line-soft);
+      font-size: 0.8125rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+      text-align: left;
+    }
+
+    .offline-tips ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+
+    .offline-tips li + li {
+      margin-top: 4px;
+    }
+  </style>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("dth:theme");
+        if (saved === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch (_) {}
+    })();
+  </script>
 </head>
-<body style="box-sizing:border-box;margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:var(--space-5);background:var(--color-bg);color:var(--color-ink);font-family:var(--font-body);">
-  <main style="box-sizing:border-box;max-width:460px;width:100%;" class="ct-card ct-card--elevated">
-    <section class="ct-empty" style="padding:var(--space-6) var(--space-3);">
-      <div class="ct-empty__icon" aria-hidden="true">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="2" y1="2" x2="22" y2="22"></line>
-          <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
-          <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
-          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
-          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
-          <path d="M5 12.859a10 10 0 0 1 5.17-2.69"></path>
-          <line x1="12" y1="20" x2="12.01" y2="20"></line>
-        </svg>
-      </div>
-      <h1 class="ct-h2" style="margin:0;">Bạn đang ngoại tuyến</h1>
-      <p class="ct-empty__desc">Kết nối mạng tạm thời bị gián đoạn. Kiểm tra lại Wi-Fi hoặc dữ liệu di động rồi bấm thử lại để tải nội dung mới nhất.</p>
-      <div class="ct-empty__actions">
-        <button type="button" class="ct-btn ct-btn--primary" onclick="window.location.reload()">Thử kết nối lại</button>
-        <a href="/" class="ct-btn ct-btn--secondary">Về trang chủ</a>
-      </div>
-    </section>
+<body style="box-sizing:border-box;">
+  <main style="box-sizing:border-box;" class="offline-card" role="main">
+    <div class="offline-brand" aria-label="DTHub">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect width="32" height="32" rx="8" fill="#6459DB"></rect>
+        <path fill="#FFFFFF" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z"></path>
+        <circle cx="24.9" cy="22.1" r="2.4" fill="#FF3D9A"></circle>
+      </svg>
+      <span>DTHub</span>
+    </div>
+
+    <div class="offline-heading-row">
+      <svg class="offline-heading-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="2" y1="2" x2="22" y2="22"></line>
+        <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+        <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+        <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+        <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+        <path d="M5 12.859a10 10 0 0 1 5.17-2.69"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+      <h1 class="offline-title">Bạn đang ngoại tuyến</h1>
+    </div>
+    <p class="offline-desc">Kết nối mạng tạm thời bị gián đoạn. Kiểm tra lại Wi-Fi hoặc 4G/5G rồi bấm thử lại để tải nội dung mới nhất từ DTHub.</p>
+
+    <div id="offlineNetStatus" class="offline-status" role="status" aria-live="polite">
+      Không có kết nối Internet
+    </div>
+
+    <div class="offline-actions">
+      <button type="button" class="offline-btn offline-btn--primary" onclick="window.location.reload()">Thử kết nối lại</button>
+      <a href="/" class="offline-btn offline-btn--secondary">Về trang chủ</a>
+    </div>
+
+    <div class="offline-tips">
+      <strong>Mẹo khắc phục nhanh:</strong>
+      <ul>
+        <li>Bật tắt chế độ máy bay hoặc chuyển đổi giữa Wi-Fi và dữ liệu di động.</li>
+        <li>Các trang tĩnh bạn đã xem trước đó vẫn có thể truy cập khi mạng chập chờn.</li>
+      </ul>
+    </div>
   </main>
+
+  <script>
+    (function () {
+      var badge = document.getElementById("offlineNetStatus");
+      function syncStatus() {
+        if (!badge) return;
+        if (navigator.onLine) {
+          badge.classList.add("is-online");
+          badge.textContent = "Đã có kết nối mạng trở lại — bấm Thử kết nối lại";
+        } else {
+          badge.classList.remove("is-online");
+          badge.textContent = "Không có kết nối Internet";
+        }
+      }
+      window.addEventListener("online", syncStatus);
+      window.addEventListener("offline", syncStatus);
+      syncStatus();
+    })();
+  </script>
 </body>
 </html>

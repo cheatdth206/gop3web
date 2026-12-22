@@ -1,29 +1,33 @@
-/* DTHub PWA Service Worker (Item G2, G3, G5)
- * - Precaches app shell + /offline fallback
- * - Bounded cache-first for images (maxEntries=60, maxAgeSeconds=7d)
- * - Network-first with 3s timeout for public read-only APIs
- * - Strictly NEVER caches /admin, /api/auth/*, /dang-nhap, /tai-khoan, /tra-cuu,
+/* DTHub PWA Service Worker (Complete PWA Runtime Caching + Web Push)
+ * - Precaches /offline fallback + core PWA icons
+ * - Network-first with 3s timeout for allowlisted public read-only APIs
+ * - Stale-while-revalidate for static/public HTML pages (with /offline fallback) & static CSS/JS
+ * - Cache-first for images (maxEntries=60, maxAge=7d) and fonts (maxEntries=30, maxAge=30d)
+ * - Strictly NEVER caches /admin, /api/auth/*, /dang-nhap, /tai-khoan, /tra-cuu, /pay, /gift,
  *   or ANY response containing Set-Cookie / Cache-Control: no-store|private
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v2';
-const IMAGE_CACHE = 'dthub-img-v2';
-const API_CACHE = 'dthub-api-v2';
-const VALID_CACHES = new Set([SHELL_CACHE, IMAGE_CACHE, API_CACHE]);
+const SHELL_CACHE = 'dthub-shell-v3';
+const PAGES_CACHE = 'dthub-pages-v3';
+const IMAGE_CACHE = 'dthub-img-v3';
+const FONT_CACHE = 'dthub-fonts-v3';
+const API_CACHE = 'dthub-api-v3';
+const VALID_CACHES = new Set([SHELL_CACHE, PAGES_CACHE, IMAGE_CACHE, FONT_CACHE, API_CACHE]);
 
 const IMAGE_MAX_ENTRIES = 60;
 const IMAGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const FONT_MAX_ENTRIES = 30;
+const FONT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const PAGES_MAX_ENTRIES = 40;
 const API_TIMEOUT_MS = 3000;
 
 const PRECACHE_URLS = [
   '/offline',
-  '/static/css/tokens.css',
-  '/static/css/ux_upgrade.css',
-  '/static/js/theme.js',
-  '/static/js/ux_upgrade.js',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
+  '/static/icons/icon-maskable-512.png',
+  '/static/apple-touch-icon.png',
 ];
 
 const NEVER_CACHE_PREFIXES = [
@@ -37,9 +41,11 @@ const NEVER_CACHE_PREFIXES = [
   '/api/account',
   '/api/tra-cuu',
   '/api/push',
+  '/api/v1',
   '/dang-nhap',
   '/tai-khoan',
   '/tra-cuu',
+  '/track',
   '/pay',
   '/gift',
   '/gop-quy',
@@ -53,12 +59,52 @@ const PUBLIC_CACHEABLE_APIS = [
   '/api/public/trust-stats',
   '/api/public/config',
   '/api/public/services',
+  '/api/public/home-feed',
+  '/api/public/trending-packages',
+  '/api/public/bundles',
+  '/api/public/vip-tiers',
+  '/api/public/exchange-rate',
+  '/api/public/verified-reviews',
+  '/api/public/feature-flags',
+  '/api/public/assistant/faq',
+  '/api/packages',
+  '/api/mxh/services',
+  '/api/premium/services',
+  '/api/chungsuc/packages',
+  '/api/tools/trending-hashtags',
   '/api/reviews/v2',
 ];
 
+const STATIC_CACHEABLE_PAGES = new Set([
+  '/',
+  '/blog',
+  '/danh-gia',
+  '/uy-tin',
+  '/dac-quyen-vip',
+  '/moc-vip',
+  '/status',
+  '/privacy',
+  '/terms',
+  '/refund-policy',
+  '/tao-bio-mien-phi',
+  '/tao-ten-ki-tu-dac-biet-lien-quan',
+  '/pk-do-hot-lien-quan',
+  '/cham-diem-kenh-tiktok',
+  '/hashtag-xu-huong',
+  '/tao-khung-avatar',
+  '/tao-gop-quy',
+  '/kiem-tra-shadowban-tiktok',
+  '/tinh-thu-nhap-kenh',
+  '/mod-aov',
+]);
+
+const STATIC_CACHEABLE_PAGE_PREFIXES = ['/dich-vu/'];
+const BYPASS_QUERY_KEYS = ['fresh', 'nocache', 't', 'phone', 'zalo', 'uid_a', 'uid_b', 'edit'];
+
 const DYNAMIC_EXT_RE = /\.(?:mobileconfig|sgmodule)$/i;
 const IMAGE_EXT_RE = /\.(?:png|jpg|jpeg|webp|avif|gif|svg|ico)$/i;
-const STATIC_ASSET_RE = /\.(?:css|js|woff2?|ttf|otf)$/i;
+const FONT_EXT_RE = /\.(?:woff2?|ttf|otf|eot)$/i;
+const STATIC_ASSET_RE = /\.(?:css|js)$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -82,6 +128,13 @@ self.addEventListener('message', (event) => {
   }
 });
 
+function hasBypassQuery(url) {
+  for (let i = 0; i < BYPASS_QUERY_KEYS.length; i += 1) {
+    if (url.searchParams.has(BYPASS_QUERY_KEYS[i])) return true;
+  }
+  return false;
+}
+
 function shouldBypassRequest(pathname) {
   const lower = (pathname || '').toLowerCase();
   if (!lower || lower === '/static/sw.js' || lower === '/sw.js') return true;
@@ -92,16 +145,24 @@ function shouldBypassRequest(pathname) {
   return false;
 }
 
+function isStaticCacheablePage(pathname) {
+  if (STATIC_CACHEABLE_PAGES.has(pathname)) return true;
+  for (let i = 0; i < STATIC_CACHEABLE_PAGE_PREFIXES.length; i += 1) {
+    if (pathname.startsWith(STATIC_CACHEABLE_PAGE_PREFIXES[i])) return true;
+  }
+  return false;
+}
+
 function isResponseCacheable(response) {
   if (!response || !response.ok || response.type !== 'basic' || response.redirected) return false;
-  // G3: Strictly never cache any response with Set-Cookie or private/no-store
+  // Strictly never cache any response with Set-Cookie or private/no-store
   if (response.headers && response.headers.has('set-cookie')) return false;
   const cc = (response.headers && response.headers.get('cache-control') || '').toLowerCase();
   if (cc.includes('no-store') || cc.includes('private')) return false;
   return true;
 }
 
-async function trimImageCache(cache) {
+async function trimBoundedCache(cache, maxEntries, maxAgeMs) {
   const keys = await cache.keys();
   const now = Date.now();
   const kept = [];
@@ -109,26 +170,26 @@ async function trimImageCache(cache) {
     const req = keys[i];
     const resp = await cache.match(req);
     const cachedAt = resp ? Number(resp.headers.get('x-dth-cached-at') || 0) : 0;
-    if (cachedAt && now - cachedAt > IMAGE_MAX_AGE_MS) {
+    if (maxAgeMs > 0 && cachedAt && now - cachedAt > maxAgeMs) {
       await cache.delete(req);
     } else {
       kept.push(req);
     }
   }
-  if (kept.length > IMAGE_MAX_ENTRIES) {
-    const excess = kept.length - IMAGE_MAX_ENTRIES;
+  if (kept.length > maxEntries) {
+    const excess = kept.length - maxEntries;
     for (let j = 0; j < excess; j += 1) {
       await cache.delete(kept[j]);
     }
   }
 }
 
-async function imageCacheFirst(request) {
-  const cache = await caches.open(IMAGE_CACHE);
+async function boundedCacheFirst(request, cacheName, maxEntries, maxAgeMs) {
+  const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) {
     const cachedAt = Number(cached.headers.get('x-dth-cached-at') || 0);
-    if (!cachedAt || Date.now() - cachedAt <= IMAGE_MAX_AGE_MS) {
+    if (!cachedAt || Date.now() - cachedAt <= maxAgeMs) {
       return cached;
     }
     await cache.delete(request);
@@ -139,9 +200,26 @@ async function imageCacheFirst(request) {
     headers.set('x-dth-cached-at', String(Date.now()));
     const body = await response.clone().arrayBuffer();
     await cache.put(request, new Response(body, { status: response.status, statusText: response.statusText, headers })).catch(() => {});
-    trimImageCache(cache).catch(() => {});
+    trimBoundedCache(cache, maxEntries, maxAgeMs).catch(() => {});
   }
   return response;
+}
+
+function imageCacheFirst(request) {
+  return boundedCacheFirst(request, IMAGE_CACHE, IMAGE_MAX_ENTRIES, IMAGE_MAX_AGE_MS);
+}
+
+function fontCacheFirst(request) {
+  return boundedCacheFirst(request, FONT_CACHE, FONT_MAX_ENTRIES, FONT_MAX_AGE_MS);
+}
+
+async function offlineFallbackResponse() {
+  const cache = await caches.open(SHELL_CACHE);
+  const offline = await cache.match('/offline');
+  return offline || new Response('Bạn đang ngoại tuyến.', {
+    status: 503,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
 }
 
 async function apiNetworkFirstWithTimeout(request) {
@@ -163,6 +241,27 @@ async function apiNetworkFirstWithTimeout(request) {
       status: 503,
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
     });
+  }
+}
+
+async function pageStaleWhileRevalidate(event, request) {
+  const cache = await caches.open(PAGES_CACHE);
+  const cached = await cache.match(request);
+  const netPromise = fetch(request).then(async (response) => {
+    if (isResponseCacheable(response)) {
+      await cache.put(request, response.clone()).catch(() => {});
+      trimBoundedCache(cache, PAGES_MAX_ENTRIES, 0).catch(() => {});
+    }
+    return response;
+  });
+  if (cached) {
+    event.waitUntil(netPromise.catch(() => {}));
+    return cached;
+  }
+  try {
+    return await netPromise;
+  } catch {
+    return offlineFallbackResponse();
   }
 }
 
@@ -197,39 +296,62 @@ self.addEventListener('fetch', (event) => {
 
   const pathname = url.pathname || '';
 
-  // Explicitly allowlisted read-only public APIs -> network-first 3s timeout (still enforces Set-Cookie / private guard)
-  if (PUBLIC_CACHEABLE_APIS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
+  // Dedicated /offline route -> always resolvable from precache even when offline
+  if (pathname === '/offline') {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        const cached = await cache.match('/offline');
+        if (cached) {
+          event.waitUntil(
+            fetch(req)
+              .then((resp) => (isResponseCacheable(resp) ? cache.put('/offline', resp.clone()) : undefined))
+              .catch(() => {})
+          );
+          return cached;
+        }
+        return fetch(req).catch(() => offlineFallbackResponse());
+      })
+    );
+    return;
+  }
+
+  // Allowlisted read-only public APIs -> Network-First (3s timeout, enforces Set-Cookie / private guard)
+  if (!hasBypassQuery(url) && PUBLIC_CACHEABLE_APIS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
     event.respondWith(apiNetworkFirstWithTimeout(req));
     return;
   }
 
   if (shouldBypassRequest(pathname)) return;
 
-  // Navigation requests -> network-first with /offline fallback
+  // Navigation requests -> Stale-While-Revalidate for static/public pages, Network-First + /offline fallback otherwise
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req).catch(async () => {
-        const cache = await caches.open(SHELL_CACHE);
-        const offline = await cache.match('/offline');
-        return offline || new Response('Bạn đang ngoại tuyến.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-      })
-    );
+    if (!hasBypassQuery(url) && isStaticCacheablePage(pathname)) {
+      event.respondWith(pageStaleWhileRevalidate(event, req));
+    } else {
+      event.respondWith(fetch(req).catch(() => offlineFallbackResponse()));
+    }
     return;
   }
 
-  // Images -> bounded cache-first (maxEntries=60, maxAgeSeconds=7d)
+  // Fonts -> Cache-First (maxEntries=30, maxAge=30d)
+  if (pathname.startsWith('/static/') && FONT_EXT_RE.test(pathname)) {
+    event.respondWith(fontCacheFirst(req));
+    return;
+  }
+
+  // Images -> Cache-First (maxEntries=60, maxAge=7d)
   if (pathname.startsWith('/static/') && IMAGE_EXT_RE.test(pathname)) {
     event.respondWith(imageCacheFirst(req));
     return;
   }
 
-  // Static CSS / JS / fonts -> stale-while-revalidate
+  // Static CSS / JS -> Stale-While-Revalidate
   if (pathname.startsWith('/static/') && STATIC_ASSET_RE.test(pathname)) {
     event.respondWith(shellStaleWhileRevalidate(event, req));
   }
 });
 
-// G5 + G6: Web Push display & click handler
+// Web Push display & click handler
 self.addEventListener('push', (event) => {
   let payload = { title: 'Thông báo từ DTHub', body: 'Bạn có cập nhật mới.', url: '/' };
   try {

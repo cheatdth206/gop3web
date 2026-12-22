@@ -1,6 +1,15 @@
 (() => {
   "use strict";
 
+  // Capture early beforeinstallprompt on all public subpages before lazy/deferred PWA widgets init
+  if (!window.__dthBipBound) {
+    window.__dthBipBound = true;
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      window.__dthDeferredInstallPrompt = event;
+    });
+  }
+
   const TOPUP_MIN = 10000;
   const TOPUP_MAX = 50000000;
 

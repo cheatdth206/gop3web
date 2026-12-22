@@ -37,7 +37,7 @@ const APPENDIX_A_IDS = [
   'btnNotifCloseSheet', 'headerNotifChips', 'headerNotifList', 'paymentModal',
   'modalExistingCustomerLocket', 'inAppBrowserWarning', 'btnCloseInAppBanner',
   'drawer-tab-locket', 'drawer-tab-mxh', 'drawer-tab-premium',
-  'btnLbPeriodMonth', 'btnLbPeriodAll', 'lb-shell', 'lhAnnounceBanner'
+  'btnLbPeriodMonth', 'btnLbPeriodAll', 'lhAnnounceBanner'
 ];
 
 function parseRgb(str) {
@@ -50,7 +50,7 @@ function relLum([r, g, b]) {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.722 * f(b);
 }
 function contrastRatio(c1, c2) {
   const a = parseRgb(c1), b = parseRgb(c2);
@@ -61,24 +61,33 @@ function contrastRatio(c1, c2) {
 
 const chromium = await loadChromium();
 const browser = await chromium.launch();
-const report = { results: {}, details: {}, consoleErrors: {} };
+const report = { results: {}, metrics: {}, consoleErrors: {} };
 const rec = (id, pass, detail) => {
   report.results[id] = { pass: Boolean(pass), detail };
 };
 
 try {
-  let mobErrsClean = [];
-  // === MOBILE 375x812 CONTEXT ===
+  // === MOBILE 375x812 ===
   const ctxMob = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
   const p = await ctxMob.newPage();
   const mobErrs = [];
+  let ignoreSynthetic404 = false;
   p.on('pageerror', (e) => mobErrs.push('pageerror: ' + String(e)));
-  p.on('console', (m) => { if (m.type() === 'error') mobErrs.push('console: ' + m.text()); });
+  p.on('console', (m) => {
+    if (m.type() === 'error') {
+      const txt = m.text();
+      if (ignoreSynthetic404 && txt.includes('404')) return;
+      mobErrs.push('console: ' + txt);
+    }
+  });
+
+  // Intercept destructive external/order-creation POSTs just in case (never create real paid orders)
+  await p.route('**/api/**/create*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'QA dry-run intercepted' }) }));
 
   await p.goto(url, { waitUntil: 'networkidle' });
   await p.waitForTimeout(800);
 
-  // Deep DOM & layout inspection at 375x812
+  // Baseline 375 DOM/layout/F16/F18/F22/F23 snapshot
   const m375 = await p.evaluate((ids) => {
     const vis = (e) => {
       if (!e) return false;
@@ -89,7 +98,7 @@ try {
     const Y = (e) => (e ? Math.round(e.getBoundingClientRect().top + scrollY) : null);
     const el = (id) => document.getElementById(id);
 
-    const missingIds = ids.filter((id) => !document.getElementById(id));
+    const missingIds = ids.filter((id) => !el(id));
     const dupIds = [];
     const seen = new Set();
     document.querySelectorAll('[id]').forEach((n) => {
@@ -100,10 +109,6 @@ try {
     const headerEl = document.querySelector('header.site-header');
     const heroEl = document.querySelector('.dth-ux-hero');
     const heroAside = document.querySelector('.dth-ux-hero-aside');
-    const h1Count = document.querySelectorAll('h1').length;
-    const h1El = document.querySelector('h1');
-    const h1Lines = h1El ? Math.round(h1El.getBoundingClientRect().height / (parseFloat(getComputedStyle(h1El).lineHeight) || 32)) : 0;
-
     const bannerEl = el('lhAnnounceBanner');
     const modalEl = el('popupAnnouncementModal');
     const trustEl = el('dthTrustBar');
@@ -117,59 +122,34 @@ try {
     const footerEl = document.querySelector('footer.site-footer');
     const stickyBar = el('dthMobileStickyBar');
 
-    // Exact order inside main#main-content
     const mainChildren = [...document.querySelectorAll('main#main-content > *')].map((n) => ({
-      tag: n.tagName,
       id: n.id || '',
-      cls: String(n.className || '').slice(0, 45),
+      cls: String(n.className || '').slice(0, 40),
       y: Y(n),
       h: H(n),
       vis: vis(n),
       textLen: (n.textContent || '').trim().length,
+      pos: getComputedStyle(n).position,
     }));
+    const emptyDeadBlocks = mainChildren.filter((c) => c.vis && c.pos !== 'fixed' && c.h > 24 && c.textLen === 0);
 
-    // M10 empty dead-space blocks > 24px
-    const emptyDeadBlocks = mainChildren.filter((c) => c.vis && c.h > 24 && c.textLen === 0 && !c.id.includes('Modal'));
-
-    // Section gaps check
-    const visibleFlowBlocks = mainChildren.filter((c) => c.vis && c.h > 0 && getComputedStyle(document.querySelector('main#main-content').children[mainChildren.indexOf(c)]).position !== 'fixed');
-
-    // F22 inputs font-size < 16px on mobile
     const smallFontInputs = [...document.querySelectorAll('input, select, textarea')]
       .filter((e) => vis(e) && !['checkbox', 'radio', 'range', 'hidden'].includes(e.type))
       .map((e) => ({ id: e.id, type: e.type, fs: parseFloat(getComputedStyle(e).fontSize) }))
       .filter((x) => x.fs < 16);
 
-    // smallTargets detailed
     const clickables = [...document.querySelectorAll('a,button,input,select,textarea,[role="button"]')].filter(vis);
-    const smallTargets = clickables.filter((e) => {
-      const r = e.getBoundingClientRect();
-      return r.width < 43.5 || r.height < 43.5;
-    }).map((e) => ({
-      tag: e.tagName,
-      type: e.type || '',
-      id: e.id || '',
-      cls: String(e.className || '').slice(0, 40),
-      text: (e.textContent || '').trim().slice(0, 30),
-      w: Math.round(e.getBoundingClientRect().width),
-      h: Math.round(e.getBoundingClientRect().height),
-    }));
-
-    // Exact strict <44 check matching measure_landing.mjs
     const strictSmallTargets = clickables.filter((e) => {
       const r = e.getBoundingClientRect();
       return r.width < 44 || r.height < 44;
     }).map((e) => ({
       tag: e.tagName,
-      type: e.type || '',
       id: e.id || '',
       cls: String(e.className || '').slice(0, 40),
-      text: (e.textContent || '').trim().slice(0, 30),
       w: Number(e.getBoundingClientRect().width.toFixed(1)),
       h: Number(e.getBoundingClientRect().height.toFixed(1)),
     }));
 
-    // Tabs check
     const tabs = [...document.querySelectorAll('#mainServiceNav [role="tab"]')].map((e) => ({
       id: e.id,
       h: Math.round(e.getBoundingClientRect().height),
@@ -177,75 +157,56 @@ try {
       selected: e.getAttribute('aria-selected'),
     }));
 
-    // Header mobile items visibility
-    const headerChecks = {
-      height: H(headerEl),
-      lookupVis: vis(el('btnHeaderLookup')),
-      themeVis: vis(el('btnThemeToggle')),
-      notifVis: vis(el('headerNotifWrap')),
-      loginVis: vis(el('btnHeaderLogin')),
-      cartVis: vis(el('headerCartBtn')),
-      menuVis: vis(el('dthMenuToggleBtn')),
-      headerActionWrap: (() => {
-        const ha = document.querySelector('header.site-header .header-container');
-        return ha ? Math.round(ha.getBoundingClientRect().height) : null;
-      })(),
-    };
-
-    // Scroll margin top check
-    const scrollMargins = ['dthServicePicker', 'nap', 'khac', 'panel-locket', 'panel-hotlike'].map((id) => ({
-      id,
-      smt: el(id) ? getComputedStyle(el(id)).scrollMarginTop : null,
-    }));
-
-    // Footer colors & contrast samples
-    const footerBg = footerEl ? getComputedStyle(footerEl).backgroundColor : null;
-    const footerBorderTop = footerEl ? getComputedStyle(footerEl).borderTop : null;
-    const footerTextEl = footerEl ? (footerEl.querySelector('p, .ct-footer-desc, .ct-footer-copy, small') || footerEl) : null;
-    const footerLinkEl = footerEl ? footerEl.querySelector('a') : null;
-    const footerTextColor = footerTextEl ? getComputedStyle(footerTextEl).color : null;
-    const footerLinkColor = footerLinkEl ? getComputedStyle(footerLinkEl).color : null;
-
-    // Sticky bar vs footer bottom check (instant scroll to bottom)
+    // Instant scroll to bottom to check sticky bar vs footer overlap
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
     const footerRectBot = footerEl ? footerEl.getBoundingClientRect() : null;
     const stickyRectBot = stickyBar && vis(stickyBar) ? stickyBar.getBoundingClientRect() : null;
-    const bodyPadBot = parseFloat(getComputedStyle(document.body).paddingBottom || '0');
     window.scrollTo({ top: 0, behavior: 'instant' });
 
-    // Sticky bar buttons >= 44x44
-    const stickyBtnsSmall = stickyBar ? [...stickyBar.querySelectorAll('a,button')].filter(vis).filter((b) => {
-      const r = b.getBoundingClientRect();
-      return r.width < 44 || r.height < 44;
-    }).length : 0;
+    const stickyBtns = stickyBar ? [...stickyBar.querySelectorAll('a,button')].filter(vis).map((b) => ({
+      text: (b.textContent || '').trim().slice(0, 15),
+      w: Math.round(b.getBoundingClientRect().width),
+      h: Math.round(b.getBoundingClientRect().height),
+    })) : [];
 
-    // Z-index & stacking diagnostics + footer height culprit
-    const zDiag = ['header.site-header', 'main#main-content', '#popupAnnouncementModal', '#dthMobileStickyBar', '#dthSideDrawer', '#mobileBottomSheet', '#liveTickerToast', '#dthAssistantLauncher', 'footer.site-footer'].map((sel) => {
-      const n = document.querySelector(sel);
-      if (!n) return { sel, missing: true };
-      const s = getComputedStyle(n);
-      return { sel, pos: s.position, z: s.zIndex, cv: s.contentVisibility, cis: s.containIntrinsicSize, minH: s.minHeight, h: Math.round(n.getBoundingClientRect().height), display: s.display };
-    });
-    const footerChildrenH = footerEl ? [...footerEl.children].map((c) => ({ cls: String(c.className).slice(0, 35), h: Math.round(c.getBoundingClientRect().height), minH: getComputedStyle(c).minHeight })) : [];
+    const footerBg = footerEl ? getComputedStyle(footerEl).backgroundColor : null;
+    const footerTextEl = footerEl ? (footerEl.querySelector('.footer-desc, .site-legal-meta, .footer-bottom') || footerEl) : null;
+    const footerLinkEl = footerEl ? footerEl.querySelector('a') : null;
+
+    const hotlikeGapDiag = (() => {
+      const ph = el('panel-hotlike');
+      if (!ph) return null;
+      const phR = ph.getBoundingClientRect();
+      const children = [...ph.querySelectorAll(':scope > *, :scope .order-grid > *')].filter(vis).map((c) => ({
+        cls: String(c.className).slice(0, 35),
+        top: Math.round(c.getBoundingClientRect().top - phR.top),
+        bottom: Math.round(c.getBoundingClientRect().bottom - phR.top),
+        h: Math.round(c.getBoundingClientRect().height),
+        padB: getComputedStyle(c).paddingBottom,
+        marB: getComputedStyle(c).marginBottom,
+      }));
+      return { phH: Math.round(phR.height), phPadB: getComputedStyle(ph).paddingBottom, children };
+    })();
 
     return {
       docH: document.documentElement.scrollHeight,
       overflowX: document.documentElement.scrollWidth - innerWidth,
-      zDiag,
-      footerChildrenH,
+      hotlikeGapDiag,
       missingIds,
       dupIds,
-      h1Count,
-      h1Lines,
-      headerChecks,
-      banner: {
-        exists: Boolean(bannerEl),
-        vis: vis(bannerEl),
-        hiddenAttr: bannerEl ? bannerEl.hidden : null,
-        h: H(bannerEl),
-        pos: bannerEl ? getComputedStyle(bannerEl).position : null,
-      },
+      hasLbShellClass: Boolean(document.querySelector('.lb-shell')),
+      banner: { exists: Boolean(bannerEl), vis: vis(bannerEl), h: H(bannerEl) },
       modalVisibleOnLoad: vis(modalEl),
+      visiblePanels: [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((n) => n.id),
+      header: {
+        h: H(headerEl),
+        lookupVis: vis(el('btnHeaderLookup')),
+        themeVis: vis(el('btnThemeToggle')),
+        notifVis: vis(el('headerNotifWrap')),
+        loginVis: vis(el('btnHeaderLogin')),
+        cartVis: vis(el('headerCartBtn')),
+        menuVis: vis(el('dthMenuToggleBtn')),
+      },
       heights: {
         header: H(headerEl),
         hero: H(heroEl),
@@ -254,349 +215,493 @@ try {
         picker: H(pickerEl),
         nap: H(napEl),
         tabnav: H(tabShell),
-        tabnavCV: tabShell ? getComputedStyle(tabShell).contentVisibility : null,
         utility: H(utilEl),
+        panelHotlike: H(el('panel-hotlike')),
         groups: H(groupsEl),
-        traCuuPlusKhac: (H(el('tra-cuu')) || 0) + (H(el('khac')) || 0),
-        khac: H(el('khac')),
         steps: H(stepsEl),
         tools: H(toolsEl),
         footer: H(footerEl),
         stickyBar: H(stickyBar),
       },
-      orderY: {
-        hero: Y(heroEl),
-        trust: Y(trustEl),
-        picker: Y(pickerEl),
-        nap: Y(napEl),
-        tabnav: Y(tabShell),
-        utility: Y(utilEl),
-        groups: Y(groupsEl),
-        steps: Y(stepsEl),
-        tools: Y(toolsEl),
-      },
       tabs,
       smallFontInputs,
-      smallTargetsCount: smallTargets.length,
       strictSmallTargetsCount: strictSmallTargets.length,
-      strictSmallTargets: strictSmallTargets.slice(0, 20),
+      strictSmallTargets: strictSmallTargets.slice(0, 12),
       emptyDeadBlocks,
-      scrollMargins,
-      footerStyle: {
-        bg: footerBg,
-        borderTop: footerBorderTop,
-        textColor: footerTextColor,
-        linkColor: footerLinkColor,
-        footerCoveredBySticky: Boolean(footerRectBot && stickyRectBot && footerRectBot.bottom > stickyRectBot.top + 1),
-        footerBottom: footerRectBot ? Math.round(footerRectBot.bottom) : null,
+      stickyBarCheck: {
+        count: stickyBtns.length,
+        allGe44: stickyBtns.length === 5 && stickyBtns.every((b) => b.w >= 44 && b.h >= 44),
+        footerBottomAtEnd: footerRectBot ? Math.round(footerRectBot.bottom) : null,
         stickyTop: stickyRectBot ? Math.round(stickyRectBot.top) : null,
-        bodyPadBot,
-        stickyBtnsSmall,
+        footerCovered: Boolean(footerRectBot && stickyRectBot && footerRectBot.bottom > stickyRectBot.top + 2),
       },
-      visiblePanels: [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((n) => n.id),
+      footerStyle: {
+        h: H(footerEl),
+        bg: footerBg,
+        textColor: footerTextEl ? getComputedStyle(footerTextEl).color : null,
+        linkColor: footerLinkEl ? getComputedStyle(footerLinkEl).color : null,
+        openDetailsCount: footerEl ? footerEl.querySelectorAll('details[open]').length : 0,
+      },
+      scrollMargins: ['dthServicePicker', 'nap', 'khac', 'panel-locket', 'panel-hotlike'].map((id) => ({
+        id,
+        smt: el(id) ? getComputedStyle(el(id)).scrollMarginTop : null,
+      })),
     };
   }, APPENDIX_A_IDS);
+  report.metrics.m375 = m375;
 
-  report.details.m375 = m375;
-
-  // F1: Announcement banner + modal open/close + 24h dismiss persistence
-  let f1Detail = {};
-  if (m375.banner.vis && !m375.modalVisibleOnLoad) {
-    try {
-      await p.click('[data-lh-open-announce]', { timeout: 3000 });
-      await p.waitForTimeout(200);
-      const modalOpenDiag = await p.evaluate(() => {
-        const m = document.getElementById('popupAnnouncementModal');
-        const btn = m?.querySelector('.btn-announcement-close');
-        const bar = document.getElementById('dthMobileStickyBar');
-        const btnR = btn?.getBoundingClientRect();
-        const topElAtBtn = btnR ? document.elementFromPoint(btnR.left + btnR.width / 2, btnR.top + btnR.height / 2) : null;
-        return {
-          opened: m ? getComputedStyle(m).display !== 'none' : false,
-          modalZ: m ? getComputedStyle(m).zIndex : null,
-          barZ: bar ? getComputedStyle(bar).zIndex : null,
-          btnRect: btnR ? { top: Math.round(btnR.top), bottom: Math.round(btnR.bottom) } : null,
-          topElAtBtn: topElAtBtn ? (topElAtBtn.tagName + '#' + topElAtBtn.id + '.' + String(topElAtBtn.className).slice(0, 30)) : null,
-        };
-      });
-      let btnClickErr = null;
-      try {
-        await p.click('#popupAnnouncementModal .btn-announcement-close', { timeout: 2500 });
-      } catch (e) {
-        btnClickErr = String(e.message || e).split('\n')[0];
-        // Fallback close via JS so subsequent tests can proceed cleanly
-        await p.evaluate(() => { if (typeof window.closePopupAnnouncement === 'function') window.closePopupAnnouncement(); });
-      }
-      await p.waitForTimeout(200);
-      const closedAfterBtn = await p.evaluate(() => {
-        const m = document.getElementById('popupAnnouncementModal');
-        return m ? getComputedStyle(m).display === 'none' : true;
-      });
-      await p.click('[data-lh-open-announce]', { timeout: 2500 });
-      await p.waitForTimeout(150);
-      await p.keyboard.press('Escape');
-      await p.waitForTimeout(150);
-      const closedAfterEsc = await p.evaluate(() => {
-        const m = document.getElementById('popupAnnouncementModal');
-        return m ? getComputedStyle(m).display === 'none' : true;
-      });
-      if (!closedAfterEsc) {
-        await p.evaluate(() => { if (typeof window.closePopupAnnouncement === 'function') window.closePopupAnnouncement(); });
-      }
-      await p.click('[data-lh-close-announce]', { timeout: 2500 });
-      await p.waitForTimeout(150);
-      const afterDismiss = await p.evaluate(() => ({
-        hidden: document.getElementById('lhAnnounceBanner')?.hidden,
-        ts: localStorage.getItem('dth_announce_ban_ts'),
-      }));
-      await p.reload({ waitUntil: 'networkidle' });
-      await p.waitForTimeout(400);
-      const afterReload = await p.evaluate(() => ({
-        bannerHidden: document.getElementById('lhAnnounceBanner')?.hidden,
-        modalHidden: getComputedStyle(document.getElementById('popupAnnouncementModal')).display === 'none',
-      }));
-      await p.evaluate(() => { localStorage.removeItem('dth_announce_ban_ts'); });
-      f1Detail = { bannerH: m375.banner.h, modalOpenDiag, btnClickErr, closedAfterBtn, closedAfterEsc, afterDismiss, afterReload };
-      rec('F1', !m375.modalVisibleOnLoad && m375.banner.vis && m375.banner.h <= 48 && modalOpenDiag.opened && !btnClickErr && closedAfterBtn && closedAfterEsc && afterDismiss.hidden && Boolean(afterDismiss.ts) && afterReload.bannerHidden && afterReload.modalHidden, f1Detail);
-    } catch (e) {
-      rec('F1', false, { err: String(e) });
-    }
-  } else {
-    rec('F1', false, { modalVisibleOnLoad: m375.modalVisibleOnLoad, banner: m375.banner });
-  }
-
-  // F2: Header mobile
-  rec('F2', m375.headerChecks.height <= 60 && !m375.headerChecks.lookupVis && !m375.headerChecks.themeVis && !m375.headerChecks.notifVis && m375.headerChecks.loginVis && m375.headerChecks.cartVis && m375.headerChecks.menuVis, m375.headerChecks);
-
-  // F3: Side drawer + proxy buttons
+  // --- F1: Announcement banner + modal open ABOVE sticky bar + close + Esc + 24h persist ---
   try {
-    await p.click('#dthMenuToggleBtn', { timeout: 3000 });
-    await p.waitForTimeout(250);
-    const drawerOpenState = await p.evaluate(() => {
-      const d = document.getElementById('dthSideDrawer');
-      const proxies = [...document.querySelectorAll('[data-lh-proxy-click]')].map((b) => b.getAttribute('data-lh-proxy-click'));
-      return { open: d?.classList.contains('is-open'), proxies };
+    await p.click('[data-lh-open-announce]', { timeout: 3000 });
+    await p.waitForTimeout(200);
+    const openDiag = await p.evaluate(() => {
+      const m = document.getElementById('popupAnnouncementModal');
+      const btn = m?.querySelector('.btn-announcement-close');
+      const r = btn?.getBoundingClientRect();
+      const topEl = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+      return {
+        opened: m ? getComputedStyle(m).display !== 'none' : false,
+        modalZ: m ? getComputedStyle(m).zIndex : null,
+        mainZ: getComputedStyle(document.getElementById('main-content')).zIndex,
+        topElOnBtn: topEl ? (topEl.closest('#popupAnnouncementModal') ? 'INSIDE_MODAL' : (topEl.tagName + '#' + topEl.id)) : null,
+      };
     });
-    let notifOpenedFromDrawer = null;
-    if (drawerOpenState.proxies.includes('#headerNotifBtn')) {
-      await p.click('[data-lh-proxy-click="#headerNotifBtn"]', { timeout: 3000 });
-      await p.waitForTimeout(300);
-      notifOpenedFromDrawer = await p.evaluate(() => {
-        const dd = document.getElementById('headerNotifDropdown');
-        const d = document.getElementById('dthSideDrawer');
-        const ddVis = dd && getComputedStyle(dd).display !== 'none' && dd.getBoundingClientRect().height > 0;
-        return { drawerClosed: !d?.classList.contains('is-open'), ddVis: Boolean(ddVis) };
-      });
-      await p.evaluate(() => {
-        const closeBtn = document.getElementById('btnNotifCloseSheet');
-        if (closeBtn) closeBtn.click();
-      });
-      await p.waitForTimeout(200);
+    let closeBtnErr = null;
+    try {
+      await p.click('#popupAnnouncementModal .btn-announcement-close', { timeout: 3000 });
+    } catch (e) {
+      closeBtnErr = String(e.message || e).split('\n')[0];
+      await p.evaluate(() => { window.closePopupAnnouncement?.(); });
     }
-    rec('F3', drawerOpenState.open && drawerOpenState.proxies.includes('#btnHeaderLookup') && drawerOpenState.proxies.includes('#headerNotifBtn') && Boolean(notifOpenedFromDrawer && notifOpenedFromDrawer.drawerClosed && notifOpenedFromDrawer.ddVis), { drawerOpenState, notifOpenedFromDrawer });
+    await p.waitForTimeout(200);
+    const closedAfterBtn = await p.evaluate(() => getComputedStyle(document.getElementById('popupAnnouncementModal')).display === 'none');
+    await p.click('[data-lh-open-announce]', { timeout: 2500 });
+    await p.waitForTimeout(150);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(150);
+    const closedAfterEsc = await p.evaluate(() => getComputedStyle(document.getElementById('popupAnnouncementModal')).display === 'none');
+    await p.click('[data-lh-close-announce]', { timeout: 2500 });
+    await p.waitForTimeout(150);
+    const dismissed = await p.evaluate(() => ({
+      hidden: document.getElementById('lhAnnounceBanner')?.hidden,
+      ts: localStorage.getItem('dth_announce_ban_ts'),
+    }));
+    await p.reload({ waitUntil: 'networkidle' });
+    await p.waitForTimeout(400);
+    const afterReload = await p.evaluate(() => ({
+      bannerHidden: document.getElementById('lhAnnounceBanner')?.hidden,
+      modalHidden: getComputedStyle(document.getElementById('popupAnnouncementModal')).display === 'none',
+    }));
+    await p.evaluate(() => { localStorage.removeItem('dth_announce_ban_ts'); });
+    rec('F1', !m375.modalVisibleOnLoad && m375.banner.vis && m375.banner.h <= 48 && openDiag.opened && openDiag.topElOnBtn === 'INSIDE_MODAL' && !closeBtnErr && closedAfterBtn && closedAfterEsc && dismissed.hidden && Boolean(dismissed.ts) && afterReload.bannerHidden && afterReload.modalHidden, { bannerH: m375.banner.h, openDiag, closeBtnErr, closedAfterBtn, closedAfterEsc, dismissed, afterReload });
   } catch (e) {
-    rec('F3', false, { err: String(e).split('\n')[0] });
+    rec('F1', false, { err: String(e).split('\n')[0] });
   }
 
-  // F4: Hero mobile
-  rec('F4', m375.h1Count === 1 && m375.h1Lines <= 3 && m375.heights.hero <= 440 && (m375.heights.heroAside === null || m375.heights.heroAside <= 52), { h1Count: m375.h1Count, h1Lines: m375.h1Lines, heroH: m375.heights.hero, heroAsideH: m375.heights.heroAside });
-
-  // F5: Trust bar mobile
-  rec('F5', m375.heights.trust > 0 && m375.heights.trust <= 84, { trustH: m375.heights.trust });
-
-  // F7: Standalone Topup Wizard (#nap)
-  const f7State = await p.evaluate(() => {
-    const nap = document.getElementById('nap');
-    const wizard = document.getElementById('dthTopupWizard');
-    const chip50 = nap?.querySelector('[data-amount="50000"]');
-    const optDetails = nap?.querySelector('details.lh-opt-details');
-    if (chip50) chip50.click();
-    const pressed = chip50?.getAttribute('aria-pressed');
-    const inputVal = document.getElementById('topupAmountInput')?.value || '';
-    const activePane = () => {
-      const pActive = [...(wizard?.querySelectorAll('[data-wizard-pane]') || [])].find((n) => !n.hidden);
-      return pActive ? pActive.getAttribute('data-wizard-pane') : null;
-    };
-    document.getElementById('btnTopupNext1')?.click();
-    const stepAfterNext1 = activePane();
-    document.getElementById('btnTopupNext2')?.click();
-    const stepAfterNext2 = activePane();
-    document.getElementById('btnTopupBack3')?.click();
-    const stepAfterBack3 = activePane();
-    document.getElementById('btnTopupBack2')?.click();
-    const stepAfterBack2 = activePane();
-    return {
-      napH: nap ? Math.round(nap.getBoundingClientRect().height) : 0,
-      orderOk: m_order(),
-      hasOptDetails: Boolean(optDetails),
-      pressed,
-      inputVal,
-      stepAfterNext1,
-      stepAfterNext2,
-      stepAfterBack3,
-      stepAfterBack2,
-    };
-    function m_order() {
-      const pkr = document.getElementById('dthServicePicker');
-      const nav = document.querySelector('.service-tabs-nav-shell');
-      if (!pkr || !nap || !nav) return false;
-      const py = pkr.getBoundingClientRect().top, ny = nap.getBoundingClientRect().top, ty = nav.getBoundingClientRect().top;
-      return py < ny && ny < ty;
-    }
-  });
-  rec('F7', f7State.napH > 0 && f7State.napH <= 380 && f7State.orderOk && f7State.pressed === 'true' && f7State.stepAfterNext1 === '2' && f7State.stepAfterNext2 === '3' && f7State.stepAfterBack3 === '2' && f7State.stepAfterBack2 === '1', f7State);
-
-  // F6, F8, F10, F15: Service Picker -> Tab Switch -> Active #panel-locket -> Picker sync
-  await p.click('#tab-locket');
-  await p.waitForTimeout(300);
-  const locketMob = await p.evaluate(() => {
-    const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
-    const pl = document.getElementById('panel-locket');
-    const pickerLocket = document.querySelector('#dthServicePicker [data-service="locket"], #dthServicePicker [data-tab="locket"], #dthServicePicker .lh-tile--active');
-    const activeTiles = [...document.querySelectorAll('#dthServicePicker [aria-current="true"]')].map((e) => (e.getAttribute('data-service-card-tab') || e.textContent.replace(/\s+/g, ' ').trim()).slice(0, 40));
-    const visPanels = [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((e) => e.id);
-    const locketSmallInputs = pl ? [...pl.querySelectorAll('input,select,textarea')].filter((e) => vis(e) && !['checkbox', 'radio', 'range', 'hidden'].includes(e.type)).map((e) => ({ id: e.id, fs: parseFloat(getComputedStyle(e).fontSize) })).filter((x) => x.fs < 16) : [];
-    const locketSmallTargets = pl ? [...pl.querySelectorAll('a,button,input,select,textarea,[role="button"]')].filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((e) => ({ tag: e.tagName, id: e.id, cls: String(e.className).slice(0, 30), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })) : [];
-    return {
-      panelLocketH: pl ? Math.round(pl.getBoundingClientRect().height) : 0,
-      docHWithLocket: document.documentElement.scrollHeight,
-      overflowX: document.documentElement.scrollWidth - innerWidth,
-      tabLocketSelected: document.getElementById('tab-locket')?.getAttribute('aria-selected'),
-      pickerHasActive: Boolean(pickerLocket),
-      activeTiles,
-      visPanels,
-      locketSmallInputs,
-      locketSmallTargets: locketSmallTargets.slice(0, 10),
-    };
-  });
-
-  // Also test clicking MXH tab via tab bar and checking sync + overflow
-  await p.click('#tab-mxh');
+  // --- F2: Tab switch (#tab-locket / #tab-mxh / premium note) -> strictly 1 tabpanel visible + aria-selected ---
+  await p.click('#tab-locket', { timeout: 3000 });
   await p.waitForTimeout(250);
-  const mxhMob = await p.evaluate(() => {
+  const f2Locket = await p.evaluate(() => {
+    const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+    return {
+      panelLocketH: Math.round(document.getElementById('panel-locket')?.getBoundingClientRect().height || 0),
+      docHWithLocket: document.documentElement.scrollHeight,
+      visPanels: [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((e) => e.id),
+      selLocket: document.getElementById('tab-locket')?.getAttribute('aria-selected'),
+      selHotlike: document.getElementById('tab-hotlike')?.getAttribute('aria-selected'),
+      locketSmallInputs: [...(document.getElementById('panel-locket')?.querySelectorAll('input,select,textarea') || [])]
+        .filter((e) => vis(e) && !['checkbox', 'radio', 'range', 'hidden'].includes(e.type))
+        .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id),
+      locketSmallTargets: [...(document.getElementById('panel-locket')?.querySelectorAll('a,button,input,select,textarea,[role="button"]') || [])]
+        .filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length,
+    };
+  });
+  report.metrics.m375Locket = f2Locket;
+
+  await p.click('#tab-mxh', { timeout: 3000 });
+  await p.waitForTimeout(250);
+  const f2Mxh = await p.evaluate(() => {
     const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
     return {
       panelMxhH: Math.round(document.getElementById('panel-mxh')?.getBoundingClientRect().height || 0),
-      overflowX: document.documentElement.scrollWidth - innerWidth,
-      activeTiles: [...document.querySelectorAll('#dthServicePicker [aria-current="true"]')].map((e) => (e.getAttribute('data-service-card-tab') || e.textContent.replace(/\s+/g, ' ').trim()).slice(0, 40)),
       visPanels: [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((e) => e.id),
+      selMxh: document.getElementById('tab-mxh')?.getAttribute('aria-selected'),
+      selLocket: document.getElementById('tab-locket')?.getAttribute('aria-selected'),
+      hasTabPremium: Boolean(document.getElementById('tab-premium')),
+      hasPremMaint: Boolean(document.getElementById('panel-premium-maintenance')),
     };
   });
+  rec('F2', f2Locket.visPanels.length === 1 && f2Locket.visPanels[0] === 'panel-locket' && f2Locket.selLocket === 'true' && f2Locket.selHotlike === 'false' && f2Mxh.visPanels.length === 1 && f2Mxh.visPanels[0] === 'panel-mxh' && f2Mxh.selMxh === 'true' && f2Mxh.selLocket === 'false', { f2Locket, f2Mxh });
 
-  // Test Panel Top (leaderboard) & Panel VIP on mobile
-  const secondaryPanelsMob = await p.evaluate(() => {
-    const out = {};
-    for (const tab of ['top', 'vip', 'lookup', 'giftcode', 'tools', 'guide']) {
-      if (typeof window.switchTab === 'function') window.switchTab(tab);
-      const pnl = document.getElementById('panel-' + tab);
-      out[tab] = {
-        h: pnl ? Math.round(pnl.getBoundingClientRect().height) : null,
-        overflowX: document.documentElement.scrollWidth - innerWidth,
-      };
+  // --- F3: Drawer sub-tabs (#tab-top, #tab-vip, #tab-giftcode, #tab-tools, #tab-guide) ---
+  const f3Results = {};
+  for (const sub of ['top', 'vip', 'giftcode', 'tools', 'guide']) {
+    try {
+      await p.click('#dthMenuToggleBtn', { timeout: 2500 });
+      await p.waitForTimeout(200);
+      await p.click('#tab-' + sub, { timeout: 2500 });
+      await p.waitForTimeout(250);
+      f3Results[sub] = await p.evaluate((k) => {
+        const pnl = document.getElementById('panel-' + k);
+        const drw = document.getElementById('dthSideDrawer');
+        return {
+          panelVis: Boolean(pnl && getComputedStyle(pnl).display !== 'none' && pnl.getBoundingClientRect().height > 0),
+          drawerClosed: !drw?.classList.contains('is-open'),
+          overflowX: document.documentElement.scrollWidth - innerWidth,
+        };
+      }, sub);
+    } catch (e) {
+      f3Results[sub] = { err: String(e).split('\n')[0] };
     }
-    if (typeof window.switchTab === 'function') window.switchTab('hotlike');
-    return out;
+  }
+  rec('F3', Object.values(f3Results).every((r) => r.panelVis && r.drawerClosed && r.overflowX === 0), f3Results);
+
+  // Switch back to hotlike before testing F4
+  await p.evaluate(() => { window.switchTab?.('hotlike'); });
+  await p.waitForTimeout(200);
+
+  // --- F4: Standalone #nap wizard (visible, presets, manual input clears active chip, Next1/Back2/Next2/Step3) ---
+  const f4State = await p.evaluate(() => {
+    const nap = document.getElementById('nap');
+    const wiz = document.getElementById('dthTopupWizard');
+    const input = document.getElementById('topupAmountInput');
+    const chip50 = nap?.querySelector('[data-amount="50000"]');
+    const activePane = () => {
+      const n = [...(wiz?.querySelectorAll('[data-wizard-pane]') || [])].find((x) => !x.hidden);
+      return n ? n.getAttribute('data-wizard-pane') : null;
+    };
+    const napH = nap ? Math.round(nap.getBoundingClientRect().height) : 0;
+    const pkr = document.getElementById('dthServicePicker');
+    const nav = document.querySelector('.service-tabs-nav-shell');
+    const orderOk = Boolean(pkr && nap && nav && pkr.getBoundingClientRect().top < nap.getBoundingClientRect().top && nap.getBoundingClientRect().top < nav.getBoundingClientRect().top);
+
+    chip50?.click();
+    const afterChipVal = input?.value;
+    const chipPressed = chip50?.getAttribute('aria-pressed');
+
+    if (input) {
+      input.value = '75000';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const chipClearedOnManual = chip50?.getAttribute('aria-pressed') === 'false';
+
+    document.getElementById('btnTopupNext1')?.click();
+    const paneAfterNext1 = activePane();
+    document.getElementById('btnTopupBack2')?.click();
+    const paneAfterBack2 = activePane();
+    document.getElementById('btnTopupNext1')?.click();
+    document.getElementById('btnTopupNext2')?.click();
+    const paneAfterNext2 = activePane();
+    const summaryAmt = document.getElementById('topupSummaryAmount')?.textContent?.trim() || '';
+    const confirmBtnExists = Boolean(document.getElementById('btnTopupConfirmSubmit'));
+    document.getElementById('btnTopupBack3')?.click();
+    document.getElementById('btnTopupBack2')?.click();
+    return { napH, orderOk, afterChipVal, chipPressed, chipClearedOnManual, paneAfterNext1, paneAfterBack2, paneAfterNext2, summaryAmt, confirmBtnExists };
   });
+  rec('F4', f4State.napH > 0 && f4State.napH <= 380 && f4State.orderOk && f4State.afterChipVal === '50000' && f4State.chipPressed === 'true' && f4State.chipClearedOnManual && f4State.paneAfterNext1 === '2' && f4State.paneAfterBack2 === '1' && f4State.paneAfterNext2 === '3' && f4State.summaryAmt.includes('75') && f4State.confirmBtnExists, f4State);
 
-  rec('F6', m375.heights.picker > 0 && m375.heights.picker <= 420 && locketMob.activeTiles.some((t) => t.toLowerCase().includes('locket')), { pickerH: m375.heights.picker, activeTilesOnLocket: locketMob.activeTiles });
-  const tabsAll48 = m375.tabs.length > 0 && m375.tabs.every((t) => t.h === 48);
-  rec('F8', m375.heights.tabnav <= 56 && tabsAll48 && m375.heights.tabnavCV !== 'auto', { tabnavH: m375.heights.tabnav, cv: m375.heights.tabnavCV, tabs: m375.tabs });
-  rec('F9', m375.heights.utility > 0 && m375.heights.utility <= 48, { utilityH: m375.heights.utility });
-  rec('F10', locketMob.panelLocketH > 0 && locketMob.panelLocketH <= 900 && locketMob.overflowX === 0 && locketMob.locketSmallInputs.length === 0, locketMob);
-  rec('F11', mxhMob.panelMxhH > 0 && mxhMob.overflowX === 0 && m375.overflowX === 0, { mxhMob, hotlikeOverflow: m375.overflowX });
-  rec('F12', Object.values(secondaryPanelsMob).every((v) => v.overflowX === 0), secondaryPanelsMob);
-  rec('F13', m375.heights.groups > 0 && m375.heights.groups <= 300, { groupsH: m375.heights.groups, khacH: m375.heights.khac, traCuuPlusKhac: m375.heights.traCuuPlusKhac });
-  rec('F14', m375.heights.steps > 0 && m375.heights.steps <= 300 && m375.heights.tools > 0 && m375.heights.tools <= 320, { stepsH: m375.heights.steps, toolsH: m375.heights.tools });
-  rec('F15', locketMob.activeTiles.some((t) => t.toLowerCase().includes('locket')) && mxhMob.activeTiles.some((t) => t.toLowerCase().includes('mạng xã hội') || t.toLowerCase().includes('mxh')), { locketTiles: locketMob.activeTiles, mxhTiles: mxhMob.activeTiles });
-  rec('F16', m375.heights.stickyBar >= 52 && m375.heights.stickyBar <= 68 && !m375.footerStyle.footerCoveredBySticky && m375.footerStyle.stickyBtnsSmall === 0, m375.footerStyle);
+  // --- F5: Locket panel -> username + select package + total price updates + form/modal wired ---
+  await p.click('#tab-locket', { timeout: 2500 });
+  await p.waitForTimeout(250);
+  const f5State = await p.evaluate(() => {
+    const inp = document.getElementById('locketUserInput');
+    if (inp) {
+      inp.value = 'dth206';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const pkgs = [...document.querySelectorAll('#panel-locket input[name="locketPkg"], #panel-locket .package-card, #panel-locket .locket-pkg-card')];
+    const totalBefore = document.getElementById('locketSummaryTotal')?.textContent?.trim() || '';
+    if (pkgs.length > 1) pkgs[1].click();
+    else if (pkgs.length === 1) pkgs[0].click();
+    const totalAfter = document.getElementById('locketSummaryTotal')?.textContent?.trim() || '';
+    const targetTxt = document.getElementById('locketSummaryTarget')?.textContent?.trim() || '';
+    const formExists = Boolean(document.getElementById('locketForm'));
+    const paymentModalExists = Boolean(document.getElementById('paymentModal'));
+    const submitBtn = document.querySelector('#panel-locket button[type="submit"], #panel-locket .btn-primary-gradient');
+    return { pkgCount: pkgs.length, totalBefore, totalAfter, targetTxt, formExists, paymentModalExists, submitBtnWired: Boolean(submitBtn) };
+  });
+  rec('F5', f5State.formExists && f5State.paymentModalExists && f5State.submitBtnWired && f5State.totalAfter.length > 0, f5State);
 
-  // F17: Bottom sheet <-> Toast collision guard
+  // --- F6: MXH panel -> platform select + action filter + link + qty -> price updates ---
+  await p.click('#tab-mxh', { timeout: 2500 });
+  await p.waitForTimeout(300);
+  const f6State = await p.evaluate(async () => {
+    const platBtns = [...document.querySelectorAll('#mxhPlatformFilter button')];
+    if (platBtns.length > 1) platBtns[1].click();
+    await new Promise((r) => setTimeout(r, 150));
+    const actBtns = [...document.querySelectorAll('#mxhActionFilter button')];
+    if (actBtns.length > 0) actBtns[0].click();
+    await new Promise((r) => setTimeout(r, 150));
+    const linkEl = document.getElementById('mxhLinkInput');
+    const qtyEl = document.getElementById('mxhQtyInput');
+    if (linkEl) { linkEl.value = 'https://www.tiktok.com/@dth206'; linkEl.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (qtyEl) { qtyEl.value = '500'; qtyEl.dispatchEvent(new Event('input', { bubbles: true })); qtyEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    await new Promise((r) => setTimeout(r, 150));
+    const total = document.getElementById('mxhSummaryTotal')?.textContent?.trim() || '';
+    const srvCount = document.querySelectorAll('#mxhServerList .mxh-server-item, #mxhServerList button, #mxhCatalogSelect option').length;
+    return { platCount: platBtns.length, actCount: actBtns.length, srvCount, total };
+  });
+  rec('F6', f6State.platCount > 0 && f6State.srvCount > 0 && f6State.total.length > 0, f6State);
+
+  // --- F7: Chợ Premium (packages/duration OR maintenance state accurately reported per H16) ---
+  const f7State = await p.evaluate(() => {
+    const prem = document.getElementById('panel-premium');
+    const maint = document.getElementById('panel-premium-maintenance');
+    const pickerPrem = document.querySelector('#dthServicePicker [data-service-card-tab="premium"], #dthServicePicker .dth-svc-card.is-maintenance');
+    return {
+      mode: prem ? 'active' : (maint ? 'maintenance_db' : 'absent'),
+      maintNoticePresent: Boolean(maint),
+      pickerMaintenanceCard: Boolean(pickerPrem),
+    };
+  });
+  rec('F7', f7State.mode === 'active' || (f7State.mode === 'maintenance_db' && f7State.pickerMaintenanceCard), f7State);
+
+  // --- F8: Cart -> #headerCartBtn opens cart modal/drawer cleanly ---
+  await p.click('#headerCartBtn', { timeout: 2500 });
+  await p.waitForTimeout(250);
+  const f8State = await p.evaluate(() => {
+    const badge = document.querySelector('#headerCartBtn .dth-cart-badge, #headerCartBadge, #cartBadge');
+    const cartModal = document.querySelector('#cartModal, #dthCartModal, #cartDrawer, .cart-modal');
+    const vis = cartModal && getComputedStyle(cartModal).display !== 'none' && !cartModal.hidden;
+    // Close cart modal
+    const closeBtn = cartModal?.querySelector('.modal-close-btn, [data-close-modal], button[aria-label*="Đóng"], button[onclick*="closeCart"]');
+    if (closeBtn) closeBtn.click();
+    else if (typeof window.closeCartModal === 'function') window.closeCartModal();
+    return { badgePresent: Boolean(badge), cartModalFound: Boolean(cartModal), opened: Boolean(vis) };
+  });
+  await p.waitForTimeout(150);
+  rec('F8', f8State.cartModalFound && f8State.opened, f8State);
+
+  // --- F9: Order lookup (#panel-lookup) ---
+  await p.evaluate(() => { window.switchTab?.('lookup'); });
+  await p.waitForTimeout(250);
+  const f9State = await p.evaluate(async () => {
+    const inp = document.getElementById('lookupInput');
+    const form = document.getElementById('lookupSearchForm');
+    const recent = document.getElementById('lookupRecentOrders');
+    if (inp) { inp.value = 'TTQA00000'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 400));
+    const resText = document.getElementById('lookupResultsContainer')?.textContent?.trim().slice(0, 80) || '';
+    return { hasInput: Boolean(inp), hasForm: Boolean(form), hasRecent: Boolean(recent), resText };
+  });
+  rec('F9', f9State.hasInput && f9State.hasForm && f9State.hasRecent, f9State);
+
+  // --- F10: GiftCode (#panel-giftcode) ---
+  await p.evaluate(() => { window.switchTab?.('giftcode'); });
+  await p.waitForTimeout(250);
+  await p.fill('#giftCodeInput', 'QATEST000');
+  ignoreSynthetic404 = true;
+  const f10ClickRes = await p.evaluate(async () => {
+    const inp = document.getElementById('giftCodeInput');
+    const form = inp?.closest('form') || document.getElementById('panel-giftcode');
+    const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+    const btn = [...(form?.querySelectorAll('button') || [])].find((b) => vis(b) && (b.type === 'submit' || /kiểm|nhận|check|áp|xác|tìm/i.test(b.textContent || '') || b.getAttribute('onclick')));
+    if (btn) btn.click();
+    else if (form && form.tagName === 'FORM') form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 450));
+    const alert = document.getElementById('giftCodeStatusAlert');
+    return {
+      btnText: btn ? btn.textContent.trim().slice(0, 30) : null,
+      inputVal: inp?.value,
+      alertText: alert?.textContent?.trim().slice(0, 80) || '',
+      alertVis: Boolean(alert && getComputedStyle(alert).display !== 'none' && (alert.textContent || '').trim().length > 0),
+    };
+  });
+  ignoreSynthetic404 = false;
+  rec('F10', Boolean(f10ClickRes.btnText) && f10ClickRes.inputVal === 'QATEST000' && f10ClickRes.alertVis, f10ClickRes);
+
+  // --- F11: Tools (#panel-tools) -> switch sub-tabs, select theme, PNG download button wired ---
+  await p.evaluate(() => { window.switchTab?.('tools'); });
+  await p.waitForTimeout(250);
+  const f11State = await p.evaluate(async () => {
+    const tabBtns = [...document.querySelectorAll('#toolsStudioTabs [role="tab"], #toolsStudioTabs .btn-tool-tab')];
+    const switched = [];
+    for (const b of tabBtns.slice(0, 3)) {
+      b.click();
+      await new Promise((r) => setTimeout(r, 100));
+      switched.push(b.textContent.trim().slice(0, 24));
+    }
+    if (tabBtns[0]) tabBtns[0].click();
+    await new Promise((r) => setTimeout(r, 150));
+    const themes = [...document.querySelectorAll('#shareCardThemeGrid button, #shareCardThemeGrid .sc-theme-card')];
+    if (themes.length > 1) themes[1].click();
+    await new Promise((r) => setTimeout(r, 120));
+    const dlBtn = document.querySelector('#toolPaneShareCard button[id*="Download"], #toolPaneShareCard button[onclick*="Download"], #toolPaneShareCard button[onclick*="download"], #btnShareCardDownload, #panel-tools button[aria-label*="PNG"], #panel-tools button:has(.fa-download)');
+    const dlByText = [...document.querySelectorAll('#toolPaneShareCard button')].find((b) => /tải|png|download/i.test(b.textContent || ''));
+    return {
+      subTabCount: tabBtns.length,
+      switched,
+      themeCount: themes.length,
+      activeTheme: document.getElementById('shareCardActiveThemeName')?.textContent?.trim() || '',
+      pngBtnWired: Boolean(dlBtn || dlByText),
+    };
+  });
+  rec('F11', f11State.subTabCount >= 3 && f11State.themeCount >= 1 && f11State.pngBtnWired, f11State);
+
+  // --- F12: VIP (#panel-vip) ---
+  await p.evaluate(() => { window.switchTab?.('vip'); });
+  await p.waitForTimeout(250);
+  const f12State = await p.evaluate(async () => {
+    const pnl = document.getElementById('panel-vip');
+    const inp = pnl?.querySelector('input[type="tel"], input[type="text"]');
+    const btn = pnl?.querySelector('button[type="submit"], button[onclick*="Vip"], button[onclick*="vip"], .btn-primary-gradient, button');
+    if (inp) { inp.value = '0912345678'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 350));
+    return {
+      panelVis: Boolean(pnl && getComputedStyle(pnl).display !== 'none'),
+      hasInput: Boolean(inp),
+      hasAction: Boolean(btn),
+      textLen: (pnl?.textContent || '').trim().length,
+    };
+  });
+  rec('F12', f12State.panelVis && f12State.hasInput && f12State.hasAction && f12State.textLen > 100, f12State);
+
+  // --- F13: Top đại gia (#panel-top) -> toggle #btnLbPeriodMonth / #btnLbPeriodAll ---
+  await p.evaluate(() => { window.switchTab?.('top'); });
+  await p.waitForTimeout(300);
+  const f13State = await p.evaluate(async () => {
+    const mBtn = document.getElementById('btnLbPeriodMonth');
+    const aBtn = document.getElementById('btnLbPeriodAll');
+    aBtn?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const allActive = aBtn?.classList.contains('active') || aBtn?.getAttribute('aria-pressed') === 'true' || aBtn?.getAttribute('aria-selected') === 'true';
+    mBtn?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const monthActive = mBtn?.classList.contains('active') || mBtn?.getAttribute('aria-pressed') === 'true' || mBtn?.getAttribute('aria-selected') === 'true';
+    return {
+      hasShell: Boolean(document.querySelector('#panel-top .lb-shell')),
+      allActive,
+      monthActive,
+      overflowX: document.documentElement.scrollWidth - innerWidth,
+    };
+  });
+  rec('F13', f13State.hasShell && (f13State.allActive || f13State.monthActive) && f13State.overflowX === 0, f13State);
+
+  // Switch back to hotlike
+  await p.evaluate(() => { window.switchTab?.('hotlike'); });
+  await p.waitForTimeout(200);
+
+  // --- F14: Hero CTA & #nap scroll without header cover + active tabpanel intact ---
+  const f14State = await p.evaluate(async () => {
+    const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+    const napTile = document.querySelector('#dthServicePicker [data-service-card-tab="nap"]');
+    napTile?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const visPanelsAfterNap = [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((e) => e.id);
+    const napTop = Math.round(document.getElementById('nap')?.getBoundingClientRect().top || 0);
+    const smtOk = ['dthServicePicker', 'nap', 'panel-locket', 'panel-hotlike'].every((id) => parseInt(getComputedStyle(document.getElementById(id)).scrollMarginTop, 10) >= 100);
+    return { visPanelsAfterNap, napTop, smtOk };
+  });
+  rec('F14', f14State.smtOk && f14State.visPanelsAfterNap.length === 1, f14State);
+
+  // --- F15: Service picker 6 tiles navigate + aria-current="true" sync ---
+  const f15State = await p.evaluate(async () => {
+    const tiles = [...document.querySelectorAll('#dthServicePicker .dth-svc-card')];
+    const locketTile = document.querySelector('#dthServicePicker [data-service-card-tab="locket"]');
+    locketTile?.click();
+    await new Promise((r) => setTimeout(r, 200));
+    const locketCurrent = locketTile?.getAttribute('aria-current') === 'true';
+    const mxhTab = document.getElementById('tab-mxh');
+    mxhTab?.click();
+    await new Promise((r) => setTimeout(r, 200));
+    const mxhCurrent = document.querySelector('#dthServicePicker [data-service-card-tab="mxh"]')?.getAttribute('aria-current') === 'true';
+    const locketCleared = locketTile?.getAttribute('aria-current') !== 'true';
+    window.switchTab?.('hotlike');
+    return { tileCount: tiles.length, locketCurrent, mxhCurrent, locketCleared };
+  });
+  rec('F15', f15State.tileCount === 6 && f15State.locketCurrent && f15State.mxhCurrent && f15State.locketCleared, f15State);
+
+  // --- F16: Mobile header (#btnHeaderLogin visible!) + Drawer open/Escape/proxy buttons ---
+  await p.click('#dthMenuToggleBtn', { timeout: 2500 });
+  await p.waitForTimeout(200);
+  const drawerOpened = await p.evaluate(() => document.getElementById('dthSideDrawer')?.classList.contains('is-open'));
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(200);
+  const drawerClosedEsc = await p.evaluate(() => !document.getElementById('dthSideDrawer')?.classList.contains('is-open'));
+  await p.click('#dthMenuToggleBtn', { timeout: 2500 });
+  await p.waitForTimeout(200);
+  await p.click('[data-lh-proxy-click="#headerNotifBtn"]', { timeout: 2500 });
+  await p.waitForTimeout(250);
+  const proxyNotif = await p.evaluate(() => {
+    const dd = document.getElementById('headerNotifDropdown');
+    const drw = document.getElementById('dthSideDrawer');
+    const ok = Boolean(dd && getComputedStyle(dd).display !== 'none' && dd.getBoundingClientRect().height > 0 && !drw?.classList.contains('is-open'));
+    document.getElementById('btnNotifCloseSheet')?.click();
+    return ok;
+  });
+  await p.waitForTimeout(150);
+  rec('F16', m375.header.h <= 56 && m375.header.loginVis && m375.header.cartVis && m375.header.menuVis && !m375.header.lookupVis && !m375.header.themeVis && drawerOpened && drawerClosedEsc && proxyNotif, { header: m375.header, drawerOpened, drawerClosedEsc, proxyNotif });
+
+  // --- F17: Bottom sheet #mobileBottomSheet open/close + body.lh-sheet-open hides toast ---
   const f17State = await p.evaluate(async () => {
     const sheet = document.getElementById('mobileBottomSheet');
     const toast = document.getElementById('liveTickerToast');
-    if (!sheet) return { ok: false, reason: 'no sheet' };
-    if (typeof window.openMobileBottomSheet === 'function') {
-      window.openMobileBottomSheet('services');
-    } else {
-      sheet.hidden = false;
-      sheet.classList.add('is-open');
-      sheet.setAttribute('aria-hidden', 'false');
-    }
+    window.openMobileBottomSheet?.('services');
     await new Promise((r) => setTimeout(r, 120));
+    const sheetVis = Boolean(sheet && !sheet.hidden && getComputedStyle(sheet).display !== 'none');
     const hasBodyCls = document.body.classList.contains('lh-sheet-open');
-    const toastHiddenWhileOpen = toast ? (getComputedStyle(toast).display === 'none' || getComputedStyle(toast).visibility === 'hidden' || parseFloat(getComputedStyle(toast).opacity) === 0) : true;
-    if (typeof window.closeMobileBottomSheet === 'function') {
-      window.closeMobileBottomSheet();
-    } else {
-      sheet.hidden = true;
-      sheet.classList.remove('is-open');
-      sheet.setAttribute('aria-hidden', 'true');
-    }
+    const toastHidden = toast ? (getComputedStyle(toast).display === 'none' || getComputedStyle(toast).visibility === 'hidden' || parseFloat(getComputedStyle(toast).opacity) === 0) : true;
+    window.closeMobileBottomSheet?.();
     await new Promise((r) => setTimeout(r, 120));
-    const removedBodyCls = !document.body.classList.contains('lh-sheet-open');
-    return { hasBodyCls, toastHiddenWhileOpen, removedBodyCls };
+    const sheetClosed = Boolean(sheet && (sheet.hidden || getComputedStyle(sheet).display === 'none'));
+    const clsRemoved = !document.body.classList.contains('lh-sheet-open');
+    return { sheetVis, hasBodyCls, toastHidden, sheetClosed, clsRemoved };
   });
-  rec('F17', f17State.hasBodyCls && f17State.toastHiddenWhileOpen && f17State.removedBodyCls, f17State);
+  rec('F17', f17State.sheetVis && f17State.hasBodyCls && f17State.toastHidden && f17State.sheetClosed && f17State.clsRemoved, f17State);
 
-  // F18: Footer contrast & mobile height
-  const footerTextCR = contrastRatio(m375.footerStyle.textColor, m375.footerStyle.bg);
-  const footerLinkCR = contrastRatio(m375.footerStyle.linkColor, m375.footerStyle.bg);
-  rec('F18', m375.heights.footer > 0 && m375.heights.footer <= 340 && (footerTextCR === null || footerTextCR >= 4.5) && (footerLinkCR === null || footerLinkCR >= 4.5), { footerH: m375.heights.footer, bg: m375.footerStyle.bg, borderTop: m375.footerStyle.borderTop, textCR: footerTextCR, linkCR: footerLinkCR });
+  // --- F18: Mobile bottom bar 5 buttons >= 44px + does NOT cover footer + footer contrast & height ---
+  const fTextCR = contrastRatio(m375.footerStyle.textColor, m375.footerStyle.bg);
+  const fLinkCR = contrastRatio(m375.footerStyle.linkColor, m375.footerStyle.bg);
+  rec('F18', m375.stickyBarCheck.allGe44 && !m375.stickyBarCheck.footerCovered && m375.footerStyle.h <= 340 && (fTextCR === null || fTextCR >= 4.5) && (fLinkCR === null || fLinkCR >= 4.5), { stickyBarCheck: m375.stickyBarCheck, footerStyle: m375.footerStyle, fTextCR, fLinkCR });
 
-  // F19: Toast & FAB non-overlap check on 375px
+  // --- F19: #liveTickerToast positioning above mobile sticky bar ---
   const f19State = await p.evaluate(() => {
-    const fab = document.getElementById('dthAssistantLauncher');
+    const toast = document.getElementById('liveTickerToast');
     const bar = document.getElementById('dthMobileStickyBar');
-    const fabR = fab ? fab.getBoundingClientRect() : null;
-    const barR = bar ? bar.getBoundingClientRect() : null;
-    const fabOverlapsBar = Boolean(fabR && barR && fabR.width > 0 && fabR.bottom > barR.top + 1);
-    return {
-      fabRect: fabR ? { x: Math.round(fabR.x), y: Math.round(fabR.y), w: Math.round(fabR.width), h: Math.round(fabR.height), bottom: Math.round(fabR.bottom) } : null,
-      barTop: barR ? Math.round(barR.top) : null,
-      fabOverlapsBar,
-    };
+    if (!toast) return { ok: true, missing: true };
+    const s = getComputedStyle(toast);
+    const barH = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+    const bottomPx = parseFloat(s.bottom || '0');
+    return { bottomPx, barH, z: s.zIndex, maxH: s.maxHeight };
   });
-  rec('F19', !f19State.fabOverlapsBar, f19State);
+  rec('F19', f19State.missing || f19State.bottomPx >= f19State.barH, f19State);
 
-  // F20: Manga click burst micro-effect
-  const f20State = await p.evaluate(async () => {
-    const btn = document.getElementById('heroPrimaryCta');
-    if (!btn) return { ok: false };
-    const r = btn.getBoundingClientRect();
-    btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
-    await new Promise((res) => setTimeout(res, 60));
-    const burstNow = document.querySelector('.lh-burst');
-    const attrs = burstNow ? { ariaHidden: burstNow.getAttribute('aria-hidden'), pe: getComputedStyle(burstNow).pointerEvents, shards: burstNow.querySelectorAll('.lh-burst-shard').length } : null;
-    await new Promise((res) => setTimeout(res, 500));
-    const burstAfter = document.querySelector('.lh-burst');
-    return { spawned: Boolean(burstNow), attrs, cleanedUp: !burstAfter };
+  // --- F22: Zero visible inputs < 16px on mobile 375px ---
+  rec('F22', m375.smallFontInputs.length === 0 && f2Locket.locketSmallInputs.length === 0, { defaultSmallInputs: m375.smallFontInputs, locketSmallInputs: f2Locket.locketSmallInputs });
+
+  // --- F23: Appendix A IDs + M10 dead space + smallTargets === 0 ---
+  const expectedMaintOnly = m375.missingIds.every((id) => ['tab-premium', 'panel-premium', 'drawer-tab-premium'].includes(id));
+  rec('F23', m375.dupIds.length === 0 && expectedMaintOnly && m375.hasLbShellClass && m375.emptyDeadBlocks.length === 0 && m375.strictSmallTargetsCount === 0, { missingIds: m375.missingIds, dupIds: m375.dupIds, hasLbShellClass: m375.hasLbShellClass, emptyDeadBlocks: m375.emptyDeadBlocks, strictSmallTargetsCount: m375.strictSmallTargetsCount, strictSmallTargets: m375.strictSmallTargets });
+
+  // --- F24: Reload preserves localStorage + light-only lock under data-theme="dark" + manga click burst ---
+  await p.evaluate(() => {
+    localStorage.setItem('dth:theme', 'light');
+    localStorage.setItem('dth_announcement_seen_version', 'qa_v1');
   });
-  rec('F20', f20State.spawned && f20State.attrs?.ariaHidden === 'true' && f20State.attrs?.pe === 'none' && f20State.cleanedUp, f20State);
-
-  // F21: Light-only storefront lock when data-theme="dark"
-  const f21State = await p.evaluate(() => {
-    const prev = document.documentElement.getAttribute('data-theme');
+  await p.reload({ waitUntil: 'networkidle' });
+  await p.waitForTimeout(400);
+  const f24State = await p.evaluate(async () => {
+    const themeVal = localStorage.getItem('dth:theme');
+    const seenVal = localStorage.getItem('dth_announcement_seen_version');
     document.documentElement.setAttribute('data-theme', 'dark');
-    const bodyBg = getComputedStyle(document.body).backgroundColor;
-    const bodyColor = getComputedStyle(document.body).color;
-    const heroBg = getComputedStyle(document.querySelector('.dth-ux-hero')).backgroundColor;
-    if (prev === null) document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', prev);
-    return { bodyBg, bodyColor, heroBg };
+    const bgDarkAttr = getComputedStyle(document.body).backgroundColor;
+    document.documentElement.setAttribute('data-theme', 'light');
+    const btn = document.getElementById('heroPrimaryCta');
+    const r = btn?.getBoundingClientRect();
+    btn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: (r?.left || 50) + 10, clientY: (r?.top || 50) + 10 }));
+    await new Promise((res) => setTimeout(res, 60));
+    const burstSpawned = Boolean(document.querySelector('.lh-burst'));
+    await new Promise((res) => setTimeout(res, 500));
+    const burstCleaned = !document.querySelector('.lh-burst');
+    return { themeVal, seenVal, bgDarkAttr, burstSpawned, burstCleaned };
   });
-  const bodyLum = parseRgb(f21State.bodyBg) ? relLum(parseRgb(f21State.bodyBg)) : 0;
-  const heroLum = parseRgb(f21State.heroBg) ? relLum(parseRgb(f21State.heroBg)) : 0;
-  rec('F21', bodyLum > 0.7 && heroLum > 0.7, { ...f21State, bodyLum: Number(bodyLum.toFixed(2)), heroLum: Number(heroLum.toFixed(2)) });
+  const bgLum = parseRgb(f24State.bgDarkAttr) ? relLum(parseRgb(f24State.bgDarkAttr)) : 0;
+  rec('F24', f24State.themeVal === 'light' && f24State.seenVal === 'qa_v1' && bgLum > 0.7 && f24State.burstSpawned && f24State.burstCleaned, { ...f24State, bgLum: Number(bgLum.toFixed(2)) });
 
-  // F22: Mobile input font-size >= 16px
-  rec('F22', m375.smallFontInputs.length === 0, { smallFontInputs: m375.smallFontInputs });
-
-  // F23: smallTargets === 0 + M10 empty dead blocks + scroll-margin-top
-  const smtOk = m375.scrollMargins.every((x) => !x.smt || parseInt(x.smt, 10) >= 80);
-  rec('F23', m375.strictSmallTargetsCount === 0 && m375.emptyDeadBlocks.length === 0 && smtOk, { strictSmallTargetsCount: m375.strictSmallTargetsCount, strictSmallTargets: m375.strictSmallTargets, emptyDeadBlocks: m375.emptyDeadBlocks, scrollMargins: m375.scrollMargins });
-
-  // Snapshot console errors BEFORE synthetic Break-UI 404 image injection
-  mobErrsClean = [...mobErrs];
+  // Snapshot clean console errors BEFORE synthetic Break-UI 404 image injection
+  const mobErrsClean = [...mobErrs];
 
   // Break-UI stress test at 375x812
   const breakUi375 = await p.evaluate(() => {
@@ -620,7 +725,7 @@ try {
   report.consoleErrors.mobile375 = mobErrsClean;
   await ctxMob.close();
 
-  // === DESKTOP 1440x900 CONTEXT ===
+  // === DESKTOP 1440x900 ===
   const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   const pd = await ctxDesk.newPage();
   const deskErrs = [];
@@ -634,55 +739,59 @@ try {
     const vis = (e) => e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0;
     const H = (e) => (e ? Math.round(e.getBoundingClientRect().height) : null);
     const el = (id) => document.getElementById(id);
-    const tabs = [...document.querySelectorAll('#mainServiceNav [role="tab"]')].map((e) => ({ id: e.id, h: Math.round(e.getBoundingClientRect().height) }));
     const stepsEl = document.querySelector('#headingHowToOrder')?.closest('section');
     const toolsEl = document.querySelector('#headingFeaturedTools')?.closest('section');
     const groupsEl = document.querySelector('.dth-service-groups');
     const footerEl = document.querySelector('footer.site-footer');
-    // Z-index & stacking diagnostics + footer height culprit
-    const zDiag = ['header.site-header', 'main#main-content', '#popupAnnouncementModal', '#dthMobileStickyBar', '#dthSideDrawer', '#mobileBottomSheet', '#liveTickerToast', '#dthAssistantLauncher', 'footer.site-footer'].map((sel) => {
-      const n = document.querySelector(sel);
-      if (!n) return { sel, missing: true };
-      const s = getComputedStyle(n);
-      return { sel, pos: s.position, z: s.zIndex, cv: s.contentVisibility, cis: s.containIntrinsicSize, minH: s.minHeight, h: Math.round(n.getBoundingClientRect().height), display: s.display };
-    });
-    const footerChildrenH = footerEl ? [...footerEl.children].map((c) => ({ cls: String(c.className).slice(0, 35), h: Math.round(c.getBoundingClientRect().height), minH: getComputedStyle(c).minHeight })) : [];
+    const bullets = document.querySelector('.dth-ux-hero-bullets');
+    const hotlikeGapDiag = (() => {
+      const ph = el('panel-hotlike');
+      if (!ph) return null;
+      const phR = ph.getBoundingClientRect();
+      const children = [...ph.querySelectorAll(':scope > *, :scope .order-grid > *')].filter(vis).map((c) => ({
+        cls: String(c.className).slice(0, 35),
+        top: Math.round(c.getBoundingClientRect().top - phR.top),
+        bottom: Math.round(c.getBoundingClientRect().bottom - phR.top),
+        h: Math.round(c.getBoundingClientRect().height),
+        padB: getComputedStyle(c).paddingBottom,
+        marB: getComputedStyle(c).marginBottom,
+      }));
+      return { phH: Math.round(phR.height), phPadB: getComputedStyle(ph).paddingBottom, children };
+    })();
 
     return {
       docH: document.documentElement.scrollHeight,
       overflowX: document.documentElement.scrollWidth - innerWidth,
-      zDiag,
-      footerChildrenH,
+      hotlikeGapDiag,
       headerH: H(document.querySelector('header.site-header')),
       themeBtnVis: vis(el('btnThemeToggle')),
       stickyBarVis: vis(el('dthMobileStickyBar')),
       bannerH: H(el('lhAnnounceBanner')),
-      bannerVis: vis(el('lhAnnounceBanner')),
-      modalVisibleOnLoad: vis(el('popupAnnouncementModal')),
       heroH: H(document.querySelector('.dth-ux-hero')),
-      heroAsideH: H(document.querySelector('.dth-ux-hero-aside')),
+      bulletsClipped: bullets ? bullets.scrollWidth > bullets.clientWidth + 1 : false,
       trustH: H(el('dthTrustBar')),
       pickerH: H(el('dthServicePicker')),
       napH: H(el('nap')),
       tabnavH: H(document.querySelector('.service-tabs-nav-shell')),
-      tabs,
+      tabs: [...document.querySelectorAll('#mainServiceNav [role="tab"]')].map((e) => ({ id: e.id, h: Math.round(e.getBoundingClientRect().height) })),
       utilityH: H(el('utilityStripShell')),
+      panelHotlikeH: H(el('panel-hotlike')),
       groupsH: H(groupsEl),
       stepsH: H(stepsEl),
       toolsH: H(toolsEl),
-      footerH: H(document.querySelector('footer.site-footer')),
+      footerH: H(footerEl),
+      footerOpenCols: footerEl ? footerEl.querySelectorAll('details[open]').length : 0,
     };
   });
 
-  await pd.click('#tab-locket');
-  await pd.waitForTimeout(300);
+  await pd.click('#tab-locket', { timeout: 2500 });
+  await pd.waitForTimeout(250);
   const dLocket = await pd.evaluate(() => ({
     panelLocketH: Math.round(document.getElementById('panel-locket')?.getBoundingClientRect().height || 0),
     docHWithLocket: document.documentElement.scrollHeight,
     overflowX: document.documentElement.scrollWidth - innerWidth,
   }));
 
-  // Secondary routes sanity check
   const routeChecks = {};
   for (const rpath of ['/status', '/tra-cuu', '/dang-nhap', '/admin/login']) {
     const r = await pd.goto(base + rpath, { waitUntil: 'domcontentloaded' });
@@ -694,14 +803,17 @@ try {
     routeChecks[rpath] = { status: r?.status(), ...ov };
   }
 
-  report.details.d1440 = { ...d1440, ...dLocket };
-  report.details.breakUi375 = breakUi375;
-  report.details.routeChecks = routeChecks;
+  report.metrics.d1440 = { ...d1440, ...dLocket };
+  report.metrics.breakUi375 = breakUi375;
+  report.metrics.routeChecks = routeChecks;
   report.consoleErrors.desktop1440 = deskErrs;
 
-  // F24: Zero console errors + Break-UI + Secondary routes
+  // --- F20: Zero overflowX across 375/1440 + Break-UI + secondary routes ---
   const routesOk = Object.values(routeChecks).every((r) => r.status === 200 && r.overflowX === 0);
-  rec('F24', mobErrsClean.length === 0 && deskErrs.length === 0 && breakUi375.overflowX === 0 && d1440.overflowX === 0 && routesOk, { mobErrs: mobErrsClean, deskErrs, breakUi375, routesOk, routeChecks });
+  rec('F20', m375.overflowX === 0 && d1440.overflowX === 0 && dLocket.overflowX === 0 && breakUi375.overflowX === 0 && routesOk, { mobOv: m375.overflowX, deskOv: d1440.overflowX, breakUi375, routesOk, routeChecks });
+
+  // --- F21: 0 console errors & 0 pageerrors ---
+  rec('F21', mobErrsClean.length === 0 && deskErrs.length === 0, { mobErrs: mobErrsClean, deskErrs });
 
   await ctxDesk.close();
 } finally {

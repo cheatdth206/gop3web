@@ -1,0 +1,714 @@
+﻿==== 375x812 ====
+{
+ "docH": 4378,
+ "overflowX": 0,
+ "header": 56,
+ "hero": 457,
+ "trust": 63,
+ "picker": 347,
+ "nap": 316,
+ "tabnav": 50,
+ "utility": 46,
+ "panelLocket": 0,
+ "traCuu": 374,
+ "footer": 462,
+ "blocks": [
+  {
+   "t": "dth-ux-hero dth-sakura-card he",
+   "y": 114,
+   "h": 457
+  },
+  {
+   "t": "dthTrustBar",
+   "y": 599,
+   "h": 63
+  },
+  {
+   "t": "dthServicePicker",
+   "y": 690,
+   "h": 347
+  },
+  {
+   "t": "nap",
+   "y": 1065,
+   "h": 316
+  },
+  {
+   "t": "service-tabs-nav-shell",
+   "y": 1401,
+   "h": 50
+  },
+  {
+   "t": "utilityStripShell",
+   "y": 1461,
+   "h": 46
+  },
+  {
+   "t": "dthBundlesShowcaseMount",
+   "y": 1519,
+   "h": 0
+  },
+  {
+   "t": "pasteAutoSwitchBar",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-hotlike",
+   "y": 1519,
+   "h": 1400
+  },
+  {
+   "t": "panel-chungsuc",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-locket",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-mxh",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-premium-maintenance",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-top",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-vip",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-lookup",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-giftcode",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-tools",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-guide",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "dth-service-groups",
+   "y": 2948,
+   "h": 265
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 3241,
+   "h": 243
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 3512,
+   "h": 264
+  },
+  {
+   "t": "popupAnnouncementModal",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "",
+   "y": 0,
+   "h": 0
+  }
+ ],
+ "tabs": [
+  {
+   "id": "tab-hotlike",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-locket",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-mxh",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-chungsuc",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-nap",
+   "h": 48,
+   "y": 1401
+  }
+ ],
+ "firstScreenTargets": 19,
+ "smallTargets": 0,
+ "smallTargetSamples": [],
+ "modalVisibleOnLoad": false,
+ "visiblePanels": [
+  "panel-hotlike"
+ ],
+ "horizontalOverflowEls": [
+  "BUTTON.service-tab-btn tab-locket ",
+  "SPAN.",
+  "BUTTON.service-tab-btn tab-mxh ",
+  "I.fa-solid fa-chart-line",
+  "SPAN.",
+  "BUTTON.service-tab-btn tab-chungsuc ",
+  "I.fa-solid fa-people-group",
+  "SPAN."
+ ]
+}
+console errors: 0 []
+==== 390x844 ====
+{
+ "docH": 4363,
+ "overflowX": 0,
+ "header": 56,
+ "hero": 457,
+ "trust": 63,
+ "picker": 347,
+ "nap": 316,
+ "tabnav": 50,
+ "utility": 46,
+ "panelLocket": 0,
+ "traCuu": 374,
+ "footer": 462,
+ "blocks": [
+  {
+   "t": "dth-ux-hero dth-sakura-card he",
+   "y": 114,
+   "h": 457
+  },
+  {
+   "t": "dthTrustBar",
+   "y": 599,
+   "h": 63
+  },
+  {
+   "t": "dthServicePicker",
+   "y": 690,
+   "h": 347
+  },
+  {
+   "t": "nap",
+   "y": 1065,
+   "h": 316
+  },
+  {
+   "t": "service-tabs-nav-shell",
+   "y": 1401,
+   "h": 50
+  },
+  {
+   "t": "utilityStripShell",
+   "y": 1461,
+   "h": 46
+  },
+  {
+   "t": "dthBundlesShowcaseMount",
+   "y": 1519,
+   "h": 0
+  },
+  {
+   "t": "pasteAutoSwitchBar",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-hotlike",
+   "y": 1519,
+   "h": 1386
+  },
+  {
+   "t": "panel-chungsuc",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-locket",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-mxh",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-premium-maintenance",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-top",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-vip",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-lookup",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-giftcode",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-tools",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-guide",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "dth-service-groups",
+   "y": 2933,
+   "h": 265
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 3226,
+   "h": 243
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 3497,
+   "h": 264
+  },
+  {
+   "t": "popupAnnouncementModal",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "",
+   "y": 0,
+   "h": 0
+  }
+ ],
+ "tabs": [
+  {
+   "id": "tab-hotlike",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-locket",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-mxh",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-chungsuc",
+   "h": 48,
+   "y": 1401
+  },
+  {
+   "id": "tab-nap",
+   "h": 48,
+   "y": 1401
+  }
+ ],
+ "firstScreenTargets": 19,
+ "smallTargets": 0,
+ "smallTargetSamples": [],
+ "modalVisibleOnLoad": false,
+ "visiblePanels": [
+  "panel-hotlike"
+ ],
+ "horizontalOverflowEls": [
+  "BUTTON.service-tab-btn tab-mxh ",
+  "I.fa-solid fa-chart-line",
+  "SPAN.",
+  "BUTTON.service-tab-btn tab-chungsuc ",
+  "I.fa-solid fa-people-group",
+  "SPAN.",
+  "BUTTON.service-tab-btn tab-nap ",
+  "I.fa-solid fa-wallet"
+ ]
+}
+console errors: 0 []
+==== 768x1024 ====
+{
+ "docH": 4093,
+ "overflowX": 0,
+ "header": 56,
+ "hero": 393,
+ "trust": 63,
+ "picker": 347,
+ "nap": 316,
+ "tabnav": 50,
+ "utility": 46,
+ "panelLocket": 0,
+ "traCuu": 340,
+ "footer": 415,
+ "blocks": [
+  {
+   "t": "dth-ux-hero dth-sakura-card he",
+   "y": 114,
+   "h": 393
+  },
+  {
+   "t": "dthTrustBar",
+   "y": 535,
+   "h": 63
+  },
+  {
+   "t": "dthServicePicker",
+   "y": 626,
+   "h": 347
+  },
+  {
+   "t": "nap",
+   "y": 1001,
+   "h": 316
+  },
+  {
+   "t": "service-tabs-nav-shell",
+   "y": 1337,
+   "h": 50
+  },
+  {
+   "t": "utilityStripShell",
+   "y": 1397,
+   "h": 46
+  },
+  {
+   "t": "dthBundlesShowcaseMount",
+   "y": 1455,
+   "h": 0
+  },
+  {
+   "t": "pasteAutoSwitchBar",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-hotlike",
+   "y": 1455,
+   "h": 1306
+  },
+  {
+   "t": "panel-chungsuc",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-locket",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-mxh",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-premium-maintenance",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-top",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-vip",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-lookup",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-giftcode",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-tools",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-guide",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "dth-service-groups",
+   "y": 2789,
+   "h": 248
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 3064,
+   "h": 138
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 3230,
+   "h": 232
+  },
+  {
+   "t": "popupAnnouncementModal",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "",
+   "y": 0,
+   "h": 0
+  }
+ ],
+ "tabs": [
+  {
+   "id": "tab-hotlike",
+   "h": 48,
+   "y": 1337
+  },
+  {
+   "id": "tab-locket",
+   "h": 48,
+   "y": 1337
+  },
+  {
+   "id": "tab-mxh",
+   "h": 48,
+   "y": 1337
+  },
+  {
+   "id": "tab-chungsuc",
+   "h": 48,
+   "y": 1337
+  },
+  {
+   "id": "tab-nap",
+   "h": 48,
+   "y": 1337
+  }
+ ],
+ "firstScreenTargets": 19,
+ "smallTargets": 0,
+ "smallTargetSamples": [],
+ "modalVisibleOnLoad": false,
+ "visiblePanels": [
+  "panel-hotlike"
+ ],
+ "horizontalOverflowEls": [
+  "BUTTON.service-tab-btn tab-nap ",
+  "I.fa-solid fa-wallet",
+  "SPAN."
+ ]
+}
+console errors: 0 []
+==== 1440x900 ====
+{
+ "docH": 3237,
+ "overflowX": 0,
+ "header": 64,
+ "hero": 368,
+ "trust": 64,
+ "picker": 268,
+ "nap": 268,
+ "tabnav": 58,
+ "utility": 46,
+ "panelLocket": 0,
+ "traCuu": 245,
+ "footer": 284,
+ "blocks": [
+  {
+   "t": "dth-ux-hero dth-sakura-card he",
+   "y": 128,
+   "h": 368
+  },
+  {
+   "t": "dthTrustBar",
+   "y": 528,
+   "h": 64
+  },
+  {
+   "t": "dthServicePicker",
+   "y": 624,
+   "h": 268
+  },
+  {
+   "t": "nap",
+   "y": 924,
+   "h": 268
+  },
+  {
+   "t": "service-tabs-nav-shell",
+   "y": 1211,
+   "h": 58
+  },
+  {
+   "t": "utilityStripShell",
+   "y": 1279,
+   "h": 46
+  },
+  {
+   "t": "dthBundlesShowcaseMount",
+   "y": 1337,
+   "h": 0
+  },
+  {
+   "t": "pasteAutoSwitchBar",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-hotlike",
+   "y": 1337,
+   "h": 979
+  },
+  {
+   "t": "panel-chungsuc",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-locket",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-mxh",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-premium-maintenance",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-top",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-vip",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-lookup",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-giftcode",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-tools",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "panel-guide",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "dth-service-groups",
+   "y": 2349,
+   "h": 153
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 2534,
+   "h": 145
+  },
+  {
+   "t": "dth-sec-block",
+   "y": 2711,
+   "h": 149
+  },
+  {
+   "t": "popupAnnouncementModal",
+   "y": 0,
+   "h": 0
+  },
+  {
+   "t": "",
+   "y": 0,
+   "h": 0
+  }
+ ],
+ "tabs": [
+  {
+   "id": "tab-hotlike",
+   "h": 56,
+   "y": 1211
+  },
+  {
+   "id": "tab-locket",
+   "h": 56,
+   "y": 1211
+  },
+  {
+   "id": "tab-mxh",
+   "h": 56,
+   "y": 1211
+  },
+  {
+   "id": "tab-chungsuc",
+   "h": 56,
+   "y": 1211
+  },
+  {
+   "id": "tab-nap",
+   "h": 56,
+   "y": 1211
+  }
+ ],
+ "firstScreenTargets": 24,
+ "smallTargets": 0,
+ "smallTargetSamples": [],
+ "modalVisibleOnLoad": false,
+ "visiblePanels": [
+  "panel-hotlike"
+ ],
+ "horizontalOverflowEls": []
+}
+console errors: 0 []

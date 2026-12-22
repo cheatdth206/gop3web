@@ -4588,6 +4588,13 @@ def save_seo_verification_settings(google_site_verification="", bing_site_verifi
     return dict(effective_payload)
 
 
+from config.features import get_features as _get_app_features_global, is_feature_enabled as _is_feature_enabled_global
+
+app.jinja_env.globals["is_feature_enabled"] = _is_feature_enabled_global
+app.jinja_env.globals["get_app_features"] = _get_app_features_global
+app.jinja_env.globals["app_asset_ver"] = ASSET_VER
+
+
 @app.context_processor
 def inject_asset_version():
     """Inject deploy-scoped asset version & SEO verification tags without touching flask.session."""
@@ -4614,6 +4621,11 @@ def inject_asset_version():
         trust_min_orders = max(1, int(os.environ.get("TRUST_STATS_MIN_ORDERS", "100") or 100))
     except Exception:
         trust_min_orders = 100
+    try:
+        from config.features import get_features as _get_app_features
+        app_features = _get_app_features()
+    except Exception:
+        app_features = {"pwa_complete": False}
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
@@ -4625,6 +4637,7 @@ def inject_asset_version():
         "free_tools_count": free_tools_count,
         "studio_tools_count": studio_tools_count,
         "trust_min_orders": trust_min_orders,
+        "app_features": app_features,
     }
 
 

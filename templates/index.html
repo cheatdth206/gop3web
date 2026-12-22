@@ -47,7 +47,7 @@
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=asset_ver) }}">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="rgb(250, 249, 246)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -3983,6 +3983,12 @@
           <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
           <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
         </div>
+        <div class="dth-pwa-footer-bar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;">
+          <button type="button" id="btnPwaInstall" class="dth-btn-outline" hidden>Cài ứng dụng</button>
+          <button type="button" id="btnPwaEnablePush" class="dth-btn-outline">Bật thông báo</button>
+          <span id="pwaIosInstallHint" style="font-size:0.84rem;color:var(--color-text-muted);" hidden></span>
+          <span id="pwaActionFeedback" role="status" aria-live="polite" style="font-size:0.84rem;color:var(--color-text-muted);" hidden></span>
+        </div>
         <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
       </div>
     </div>
@@ -5069,6 +5075,7 @@
   </script>
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

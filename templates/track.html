@@ -14,7 +14,7 @@
   <meta property="og:title" content="{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}">
   <meta property="og:description" content="Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc số Zalo, xem trạng thái tự động và tạo ticket hỗ trợ nhanh 24/7.">
   <meta property="og:image" content="{{ (canonical_origin or 'https://dth206.vercel.app') }}/static/favicon.png">
-  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <meta name="theme-color" content="rgb(250, 249, 246)">
   <meta name="apple-mobile-web-app-capable" content="yes">

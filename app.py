@@ -592,6 +592,7 @@ _register_blueprint_if_available("routes.auth", "auth_bp")
 _register_blueprint_if_available("routes.order_lookup", "order_lookup_bp")
 _register_blueprint_if_available("routes.reviews_media", "reviews_media_bp")
 _register_blueprint_if_available("routes.tma_auth", "tma_auth_bp")
+_register_blueprint_if_available("routes.pwa_push", "pwa_push_bp")
 
 from routes.seo import seo_bp
 

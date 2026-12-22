@@ -91,7 +91,7 @@
       ]
     },
     {
-      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
+      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json|manifest.webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -435,7 +435,7 @@
       "destination": "/static/$1"
     },
     {
-      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
+      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json|manifest.webmanifest)",
       "destination": "/static/$1"
     },
     {
@@ -447,7 +447,7 @@
       "destination": "/static/zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html"
     },
     {
-      "source": "/((?!static/|favicon\\.ico|favicon\\.png|favicon\\.svg|apple-touch-icon\\.png|manifest\\.json|robots\\.txt|zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap\\.html).*)",
+      "source": "/((?!static/|favicon\\.ico|favicon\\.png|favicon\\.svg|apple-touch-icon\\.png|manifest\\.json|manifest\\.webmanifest|robots\\.txt|zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap\\.html).*)",
       "destination": "/api/index.py"
     }
   ],

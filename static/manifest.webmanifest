@@ -1,0 +1,77 @@
+{
+  "id": "/",
+  "name": "DTHub — Dịch Vụ Số Tự Động 24/7",
+  "short_name": "DTHub",
+  "description": "Nạp tiền VietQR tự động, tra cứu đơn theo thời gian thực và dịch vụ số uy tín 24/7 tại DTHub.",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF9F6",
+  "theme_color": "#FAF9F6",
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/static/icons/screenshot-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Giao diện di động DTHub"
+    },
+    {
+      "src": "/static/icons/screenshot-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Giao diện máy tính DTHub"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nạp tiền nhanh",
+      "short_name": "Nạp tiền",
+      "description": "Mở khu vực nạp tiền 3 bước",
+      "url": "/#nap",
+      "icons": [
+        {
+          "src": "/static/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Tra cứu đơn hàng",
+      "short_name": "Tra cứu",
+      "description": "Kiểm tra trạng thái đơn hàng theo thời gian thực",
+      "url": "/tra-cuu",
+      "icons": [
+        {
+          "src": "/static/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

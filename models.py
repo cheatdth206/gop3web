@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_22_tma_replay_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_22_pwa_push_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2194,6 +2194,7 @@ class AuthSession(Base):
     user_agent = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+
     revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
@@ -2206,6 +2207,7 @@ class AuthOAuthPkce(Base):
     next_path = Column(String(255), default="/tai-khoan", nullable=False)
     created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+
     consumed_at = Column(DateTime(timezone=True), nullable=True)
 
 
@@ -2227,6 +2229,7 @@ class AuthMagicLink(Base):
     next_path = Column(String(255), default="/tai-khoan", nullable=False)
     created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+
     consumed_at = Column(DateTime(timezone=True), nullable=True)
 
 
@@ -2279,6 +2282,20 @@ class AuthTelegramReplay(Base):
     telegram_id = Column(String(64), index=True, nullable=False)
     used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+
+
+class PushSubscription(Base):
+    """Web Push subscriptions with unique endpoint index and dead-endpoint cleanup (Item G5)."""
+    __tablename__ = "push_subscriptions"
+
+    endpoint_hash = Column(String(64), primary_key=True)
+    endpoint = Column(Text, unique=True, nullable=False)
+    p256dh = Column(String(255), nullable=False)
+    auth_key = Column(String(255), nullable=False)
+    user_id = Column(String(64), index=True, nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    last_used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
 
 
 def seed_default_digital_stock_categories(session=None, *, db=None) -> int:

@@ -345,6 +345,8 @@
       <p id="trackPushFeedback" class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>
     </div>
     {% endif %}
+    {% from 'partials/share_button.html' import share_button %}
+    {{ share_button(title='Đơn hàng #' ~ order.order_id ~ ' • DTHub', text='Theo dõi tiến độ đơn hàng #' ~ order.order_id ~ ' tại DTHub', url=(canonical_origin or 'https://dth206.vercel.app') ~ '/track?order=' ~ order.order_id, compact=True) }}
 
     {% if order.is_gift %}
       {% if order.gift_url %}
@@ -1254,6 +1256,9 @@
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
   {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
   <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
+  {% endif %}
+  {% if is_feature_enabled is defined and is_feature_enabled('web_share_api') %}
+  <script src="{{ url_for('static', filename='js/web_share.js', v=asset_ver) }}" defer></script>
   {% endif %}
 </body>
 </html>

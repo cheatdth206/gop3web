@@ -4598,10 +4598,18 @@ def save_seo_verification_settings(google_site_verification="", bing_site_verifi
 
 from config.features import get_features as _get_app_features_global, is_feature_enabled as _is_feature_enabled_global
 from services.og_image import build_og_image_url as _build_og_image_url_global
+from services.share_utils import (
+    build_telegram_share_url as _build_telegram_share_url_global,
+    build_zalo_share_url as _build_zalo_share_url_global,
+    sanitize_share_url as _sanitize_share_url_global,
+)
 
 app.jinja_env.globals["is_feature_enabled"] = _is_feature_enabled_global
 app.jinja_env.globals["get_app_features"] = _get_app_features_global
 app.jinja_env.globals["build_og_image_url"] = _build_og_image_url_global
+app.jinja_env.globals["sanitize_share_url"] = _sanitize_share_url_global
+app.jinja_env.globals["build_telegram_share_url"] = _build_telegram_share_url_global
+app.jinja_env.globals["build_zalo_share_url"] = _build_zalo_share_url_global
 app.jinja_env.globals["app_asset_ver"] = ASSET_VER
 
 

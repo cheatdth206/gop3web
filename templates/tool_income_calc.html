@@ -372,6 +372,8 @@
       </div>
       <h1>Tính Thu Nhập Kênh TikTok &amp; YouTube Chuẩn Thị Trường Việt Nam</h1>
       <p>Ước tính nhanh doanh thu hàng tháng từ quỹ <strong>Creator / AdSense (RPM)</strong>, báo giá <strong>Booking PR</strong> theo ngách nội dung và đo tỷ lệ tương tác <strong>Engagement Rate (%)</strong> theo VNĐ hoặc USD.</p>
+      {% from 'partials/share_button.html' import share_button %}
+      {{ share_button(title=p_title, text=p_desc, url=canon_url) }}
     </section>
 
     <section id="seoLiveToolBox" class="inc-layout" aria-label="Công cụ tính thu nhập kênh">

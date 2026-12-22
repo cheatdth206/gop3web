@@ -2067,3 +2067,80 @@ body.is-order-checkout-context .dth-install-banner {
     align-items: center;
   }
 }
+
+/* Feature 86: Shared Web Share API bar + Telegram/Zalo quick share + Toast */
+.dth-share-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dth-share-bar--compact {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line, #E5E2F2);
+}
+
+.dth-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-family: var(--font-body, inherit);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1.5px solid var(--color-line, #E5E2F2);
+  background: var(--color-surface, #FFFFFF);
+  color: var(--color-ink, #14121F);
+  box-sizing: border-box;
+  transition: transform var(--dur-fast, 90ms) var(--ease, ease), background-color var(--dur, 140ms) var(--ease, ease);
+}
+
+.dth-share-btn:active {
+  transform: scale(0.97);
+}
+
+.dth-share-btn--native {
+  background: var(--color-brand-soft, #ECE9FF);
+  color: var(--color-brand-ink, #5246C4);
+  border-color: var(--color-brand-border, #CFC8F8);
+}
+
+.dth-share-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus, 0 0 0 2px #FFFFFF, 0 0 0 5px #5246C4);
+}
+
+.dth-share-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-toast, 100);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--color-ink, #14121F);
+  color: var(--color-ink-inv, #FFFFFF);
+  font-size: 0.875rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(20, 18, 31, 0.25);
+  white-space: nowrap;
+}
+
+.dth-share-toast[hidden] {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  .dth-share-toast {
+    bottom: 24px;
+  }
+}

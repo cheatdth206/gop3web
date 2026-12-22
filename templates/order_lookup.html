@@ -117,6 +117,8 @@
         {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
         <p class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>
         {% endif %}
+        {% from 'partials/share_button.html' import share_button %}
+        {{ share_button(title='Đơn hàng #' ~ order_data.order_id ~ ' • DTHub', text='Tra cứu tiến độ đơn hàng #' ~ order_data.order_id ~ ' tại DTHub', url=canonical_url, compact=True) }}
       </article>
       {% elif ui_state == 'expired' %}
       {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập qua Email', '/dang-nhap?next=/tra-cuu', heading_tag='h2') }}
@@ -153,6 +155,7 @@
       var isLoggedIn = {{ 'true' if current_user else 'false' }};
       var webPushOrderCompleted = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_push_order_completed')) else 'false' }};
       var bankDeeplinksEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks')) else 'false' }};
+      var webShareEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_share_api')) else 'false' }};
       var supportUrl = {{ support_url|default('/track', true) | tojson }};
       var expireTimer = null;
 
@@ -191,6 +194,15 @@
         var pushFb = webPushOrderCompleted
           ? '<p class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>'
           : "";
+        var shareBarHtml = "";
+        if (webShareEnabled && window.DTHShare && typeof window.DTHShare.renderHtml === "function") {
+          shareBarHtml = window.DTHShare.renderHtml({
+            title: "Đơn hàng #" + o.order_id + " • DTHub",
+            text: "Tra cứu tiến độ đơn hàng #" + o.order_id + " tại DTHub",
+            url: window.location.origin + "/tra-cuu?order=" + encodeURIComponent(o.order_id),
+            compact: true
+          });
+        }
         mount.innerHTML =
           '<article class="dth-auth-card">' +
             '<div class="dth-order-head">' +
@@ -211,6 +223,7 @@
               '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
             '</div>' +
             pushFb +
+            shareBarHtml +
           '</article>';
         if (window.DTHPwa && typeof window.DTHPwa.syncOrderPushButtons === "function") {
           window.DTHPwa.syncOrderPushButtons();

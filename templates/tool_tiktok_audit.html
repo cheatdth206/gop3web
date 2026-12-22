@@ -1025,6 +1025,8 @@
         Nhập <strong>@username</strong>, link kênh hoặc dán trực tiếp <strong>link video TikTok</strong> (<code>vt.tiktok.com/...</code>) để chấm điểm tức thì theo 5 trụ cột:
         Tim/View, Bình luận, Chia sẻ, Tần suất đăng và Độ ổn định View — bắt đúng điểm nghẽn bóp tương tác.
       </p>
+      {% from 'partials/share_button.html' import share_button %}
+      {{ share_button(title=page_title, text=page_description, url=canon_url) }}
 
       <form id="ttAuditForm" class="tta-search-form" novalidate>
         <div class="tta-input-row">

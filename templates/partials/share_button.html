@@ -1,0 +1,48 @@
+{# Shared <ShareButton> component (Feature 86, gated behind FEATURE_WEB_SHARE_API).
+   Props: title, text, url, label='Chia sẻ', compact=False.
+   Sanitizes URL server-side AND client-side before sharing (never leaks secret tokens). #}
+{% macro share_button(title='', text='', url='', label='Chia sẻ', compact=False) -%}
+{% if is_feature_enabled is defined and is_feature_enabled('web_share_api') %}
+{% set _clean_url = sanitize_share_url(url) if (sanitize_share_url is defined and url) else '' %}
+{% set _share_title = (title or 'DTHub — Dịch Vụ Số Tự Động 24/7')|string|trim %}
+{% set _share_text = (text or _share_title)|string|trim %}
+{% set _tg_href = build_telegram_share_url(_clean_url, _share_text) if (_clean_url and build_telegram_share_url is defined) else 'https://t.me/share/url' %}
+{% set _zalo_href = build_zalo_share_url(_clean_url, _share_text) if (_clean_url and build_zalo_share_url is defined) else 'https://zalo.me/share' %}
+<div
+  class="dth-share-bar{% if compact %} dth-share-bar--compact{% endif %}"
+  data-dth-share-widget="1"
+  data-share-title="{{ _share_title }}"
+  data-share-text="{{ _share_text }}"
+  data-share-url="{{ _clean_url }}"
+  role="group"
+  aria-label="Chia sẻ liên kết"
+>
+  <button type="button" class="dth-share-btn dth-share-btn--native" data-dth-share-native="1">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="18" cy="5" r="3"></circle>
+      <circle cx="6" cy="12" r="3"></circle>
+      <circle cx="18" cy="19" r="3"></circle>
+      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+    </svg>
+    <span>{{ label }}</span>
+  </button>
+  <a
+    href="{{ _tg_href }}"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="dth-share-btn dth-share-btn--tg"
+    data-dth-share-tg="1"
+    aria-label="Chia sẻ qua Telegram"
+  >Telegram</a>
+  <a
+    href="{{ _zalo_href }}"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="dth-share-btn dth-share-btn--zalo"
+    data-dth-share-zalo="1"
+    aria-label="Chia sẻ qua Zalo"
+  >Zalo</a>
+</div>
+{% endif %}
+{%- endmacro %}

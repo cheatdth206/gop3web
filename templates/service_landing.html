@@ -510,6 +510,8 @@
 
       <h1>{{ ld.h1_title }}</h1>
       <p>{{ ld.excerpt|default(p_desc, true) }}</p>
+      {% from 'partials/share_button.html' import share_button %}
+      {{ share_button(title=ld.h1_title|default(p_title, true), text=ld.excerpt|default(p_desc, true), url=canon_url) }}
 
       {% if ld.is_maintenance %}
       <div class="is-maintenance-card sl-maint-banner">

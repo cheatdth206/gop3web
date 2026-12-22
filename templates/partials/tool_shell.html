@@ -1,5 +1,6 @@
 {# Shared tool shell header, mobile sticky preview bar, related tools & related service promo (Phase 3) #}
 {% from 'partials/public_shell.html' import public_subnav %}
+{% from 'partials/share_button.html' import share_button %}
 
 {% macro tool_shell_header(title, subtitle, breadcrumb_label=None) -%}
 {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': breadcrumb_label or title}], back_href='/blog', back_label='Công cụ') }}
@@ -7,6 +8,7 @@
   <div>
     <h1 style="margin:0 0 6px;font-size:clamp(1.35rem,2.5vw,1.85rem);line-height:1.25;">{{ title }}</h1>
     <p style="max-width:68ch;">{{ subtitle }}</p>
+    {{ share_button(title=title, text=subtitle, url='') }}
   </div>
 </header>
 {%- endmacro %}

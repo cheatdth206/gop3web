@@ -352,6 +352,9 @@
 {% if is_feature_enabled is defined and is_feature_enabled('pwa_complete') %}
 {% include 'partials/pwa_install_button.html' %}
 {% endif %}
+{% if is_feature_enabled is defined and is_feature_enabled('web_share_api') %}
+<script src="{{ url_for('static', filename='js/web_share.js', v=app_asset_ver|default('20261222_v2', true)) }}" defer></script>
+{% endif %}
 <script>
   (function () {
     function syncFooterAccordions() {

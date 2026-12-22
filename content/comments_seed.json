@@ -1,0 +1,94 @@
+{
+  "version": "2026-12-22-v1",
+  "description": "Mẫu comment tiếng Việt thật theo nhóm ngành dùng cho công cụ Gợi ý comment theo xu hướng (Feature 79).",
+  "categories": [
+    {
+      "id": "ban_hang",
+      "label": "Bán hàng & Review sản phẩm",
+      "comments": [
+        "Xin giá mẫu này với shop ơi nhìn form đẹp quá",
+        "Shop ơi áo này chất vải mát không ạ cho mình xin giá",
+        "Mình nhận hàng rồi giao hàng nhanh đóng gói siêu kỹ luôn",
+        "Chất vải mát lắm nha mặc đi học đi chơi đều hợp",
+        "Xin giá em màu kem size M với ạ có ship COD không",
+        "Đặt lần 2 rồi shop tư vấn nhiệt tình giao hàng nhanh cực",
+        "Form đẹp tôn dáng ghê mà không biết cao 1m6 mặc size nào",
+        "Có được kiểm tra hàng trước khi thanh toán không shop ơi",
+        "Nhìn màu ngoài có giống trong video không ạ xin giá luôn",
+        "Mua hôm săn sale rẻ bất ngờ mà chất vải mát thật sự",
+        "Shop ơi còn màu đen không ạ mình muốn đặt thêm cái nữa",
+        "Giao hàng nhanh thật đặt hôm qua nay đã cầm trên tay rồi",
+        "Mặc lên form đẹp xỉu bạn mình hỏi link mua quá trời",
+        "Cho mình xin giá combo 2 chiếc với có freeship không shop",
+        "Hàng đẹp hơn mong đợi nha mọi người nên săn sale kẻo hết",
+        "Shop ơi ra thêm mẫu màu pastel đi ạ nhìn mê chữ ê kéo dài"
+      ]
+    },
+    {
+      "id": "am_thuc",
+      "label": "Ẩm thực & Review quán ăn",
+      "comments": [
+        "Cho mình xin địa chỉ quán với nhìn nước chấm ngon quá trời",
+        "Quán này mở tới mấy giờ vậy bạn cuối tuần rủ bạn qua ăn",
+        "Nước chấm ngon đỉnh luôn mình ăn ở đây ba lần vẫn ghiền",
+        "Giá sinh viên mà topping đầy ú ụ luôn nha mọi người ơi",
+        "Nửa đêm lướt trúng clip này đói bụng ngang luôn trời ơi",
+        "Xin địa chỉ quán ở quận mấy vậy ạ có chỗ gửi xe không",
+        "Nhìn topping đầy đặn hấp dẫn ghê giá một phần bao nhiêu vậy",
+        "Quán này có bán trên app giao đồ ăn không bạn ơi",
+        "Đồ ăn nóng hổi nước chấm ngon thật sự đi nhóm đông càng lời",
+        "Lưu lại địa chỉ quán liền cuối tuần triển cùng hội bạn thân",
+        "Thấy review nhiều quá mà chưa kịp đi thử ai đi rồi cho xin cảm nhận",
+        "Giá sinh viên hợp ví ghê ăn no căng bụng chưa tới năm mươi nghìn",
+        "Anh chủ quán dễ thương đồ ra nhanh không phải đợi lâu đâu",
+        "Món này ăn kèm rau sống chấm nước chấm ngon hết sẩy luôn",
+        "Review thêm mấy quán ăn đêm ngon bổ rẻ nữa đi bạn ơi",
+        "Hóng phần 2 tổng hợp quán ngon quanh khu đại học nha"
+      ]
+    },
+    {
+      "id": "game_lq",
+      "label": "Game & Liên Quân Mobile",
+      "comments": [
+        "Pha highlight đỉnh thật sự căn chuẩn từng giây luôn bạn ơi",
+        "Cho mình xin bảng ngọc với lên đồ tướng này leo rank mượt quá",
+        "Skin đẹp hiệu ứng mượt thật sự đánh cảm giác bay tay hẳn",
+        "Ai rảnh tối nay lập team kéo rank Cao Thủ chung không",
+        "Combo mượt quá trời mình tập hoài mà chưa làm nhanh được vậy",
+        "Làm phần 2 hướng dẫn cách di chuyển đầu game đi anh ơi",
+        "Mùa này tướng này còn mạnh để leo rank đơn không mọi người",
+        "Đỉnh quá đi pha xử lý đó gánh cả đội luôn rồi còn gì",
+        "Cho xin bảng ngọc chuẩn mùa mới với mình đánh hay thiếu sát thương",
+        "Hiệu ứng chiêu cuối của skin đẹp mê ly luôn nhìn cuốn quá",
+        "Kéo rank vui vẻ không quạu tối nay thiếu một slot trợ thủ nè",
+        "Xem clip này xong vào game thử combo mượt hơn hẳn hồi trước",
+        "Cảm giác bật tốc biến đúng lúc đó đúng kiểu đỉnh cao kỹ năng",
+        "Kênh làm thêm hướng dẫn khắc chế tướng xạ thủ đi bạn ơi",
+        "Lưu lại video này tối vào phòng tập luyện theo từng bước luôn",
+        "Ai chơi hệ đi rừng cho mình xin mẹo ăn mục tiêu lớn với"
+      ]
+    },
+    {
+      "id": "creator_mxh",
+      "label": "Creator & Mẹo làm nội dung",
+      "comments": [
+        "Clip hữu ích quá mình lưu lại áp dụng cho kênh mới liền",
+        "Cho mình hỏi bạn dùng app gì chỉnh màu đẹp và trong vậy ạ",
+        "Nhạc nền trong video tên gì vậy bạn nghe cuốn cực kỳ luôn",
+        "Cách dựng clip gọn gàng dễ hiểu xem một lần là làm theo được",
+        "Hóng phần 2 chia sẻ cách giữ chân người xem ba giây đầu nha",
+        "Nội dung thực tế không lan man cảm ơn bạn chia sẻ rất có tâm",
+        "Mình thử áp dụng mẹo này hôm qua thấy lượt xem tăng rõ luôn",
+        "Cho hỏi quay bằng điện thoại thường có chỉnh màu được như vậy không",
+        "Đúng thứ mình đang tìm cả tuần nay cảm ơn kênh nhiều nha",
+        "Bạn hướng dẫn thêm cách viết mở bài thu hút cho người mới đi",
+        "Giọng đọc dễ nghe phụ đề rõ nét xem từ đầu tới cuối không chán",
+        "Lưu lại ngay kẻo trôi kiến thức quay dựng quá giá trị luôn",
+        "Ai mới xây kênh cũng nên xem hết clip này để đỡ mất thời gian",
+        "Phần chuyển cảnh mượt ghê bạn có thể làm clip hướng dẫn chi tiết không",
+        "Chia sẻ rất dễ áp dụng mong kênh ra thêm nhiều mẹo hay mỗi tuần",
+        "Nhờ mẹo ánh sáng này mà góc quay ở phòng trọ nhìn sáng hẳn lên"
+      ]
+    }
+  ]
+}

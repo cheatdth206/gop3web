@@ -29,6 +29,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "ai_telegram_complaint_router": False,
     "ai_admin_daily_digest": False,
     "ai_content_moderation": False,
+    "ai_trending_comment_suggester": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -51,6 +52,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "ai_telegram_complaint_router": "FEATURE_AI_TELEGRAM_COMPLAINT_ROUTER",
     "ai_admin_daily_digest": "FEATURE_AI_ADMIN_DAILY_DIGEST",
     "ai_content_moderation": "FEATURE_AI_CONTENT_MODERATION",
+    "ai_trending_comment_suggester": "FEATURE_AI_TRENDING_COMMENT_SUGGESTER",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

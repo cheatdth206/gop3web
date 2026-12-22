@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>AI Gợi Ý Comment Theo Xu Hướng • DTHub</title>
+  <meta name="description" content="Phân tích n-gram và chủ đề từ comment thật (dán tay, file CSV hoặc dữ liệu mẫu), gợi ý 10 comment tự nhiên ≤ 15 từ, không trùng câu gốc và đã qua kiểm duyệt.">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-cs-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main id="main-content" class="dth-cs-main" data-comment-suggester-root="1">
+    {{ public_subnav(crumbs=[{'label': 'Công cụ', 'href': '/blog'}, {'label': 'Gợi ý comment theo xu hướng'}], back_href='/blog', back_label='Kho công cụ') }}
+
+    <section class="dth-cs-hero" aria-labelledby="csHeroTitle">
+      <span class="dth-cs-kicker">Phân tích N-gram + Chủ đề • 10 Comment mới ≤ 15 từ • Đã qua kiểm duyệt</span>
+      <h1 id="csHeroTitle" class="dth-cs-title">AI Gợi Ý Comment Theo Xu Hướng</h1>
+      <p class="dth-cs-subtitle">Dán comment thật, nhập file CSV hoặc nạp bộ mẫu sẵn có. Hệ thống tách cụm từ lặp, phân cụm chủ đề rồi gợi ý 10 bình luận ngắn tự nhiên, không spam và không trùng câu gốc.</p>
+
+      <form id="commentSuggesterForm" class="dth-cs-form" novalidate>
+        <div class="dth-cs-source-bar">
+          <div class="dth-cs-seed-controls">
+            <label for="csSeedCategory" class="dth-cs-label">Dữ liệu mẫu nhanh</label>
+            <div class="dth-cs-inline-row">
+              <select id="csSeedCategory" name="seed_category" class="dth-cs-select">
+                <option value="all">Tất cả ngành mẫu</option>
+                {% for cat in seed_categories %}
+                <option value="{{ cat.id }}">{{ cat.label }} ({{ cat.count }} mẫu)</option>
+                {% endfor %}
+              </select>
+              <button type="button" id="btnLoadSeed" class="dth-cs-secondary-btn">Nạp mẫu có sẵn</button>
+            </div>
+          </div>
+
+          <div class="dth-cs-csv-controls">
+            <label for="csCsvInput" class="dth-cs-label">Hoặc nhập file CSV (.csv)</label>
+            <div class="dth-cs-inline-row">
+              <input id="csCsvInput" type="file" accept=".csv,text/csv" class="dth-cs-file-input" aria-label="Chọn file CSV chứa bình luận">
+              <span id="csCsvBadge" class="dth-cs-file-badge" hidden></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dth-cs-field dth-cs-field--full">
+          <div class="dth-cs-label-row">
+            <label for="csCommentsText" class="dth-cs-label">Danh sách comment thật (mỗi dòng 1 bình luận)</label>
+            <span id="csLineCount" class="dth-cs-counter">0 dòng</span>
+          </div>
+          <textarea
+            id="csCommentsText"
+            name="comments_text"
+            class="dth-cs-textarea"
+            rows="6"
+            placeholder="Dán bình luận thật từ video/bài viết vào đây (mỗi dòng 1 comment) hoặc bấm &quot;Nạp mẫu có sẵn&quot;..."
+          ></textarea>
+        </div>
+
+        <div class="dth-cs-field dth-cs-field--full">
+          <span class="dth-cs-label" id="csToneGroupLabel">Chọn giọng comment</span>
+          <div class="dth-cs-tone-grid" role="radiogroup" aria-labelledby="csToneGroupLabel">
+            {% for key, label in tones.items() %}
+            <label class="dth-cs-tone-pill">
+              <input type="radio" name="tone" value="{{ key }}"{% if key == 'engage' %} checked{% endif %}>
+              <span>{{ label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="dth-cs-field">
+          <label for="csPlatform" class="dth-cs-label">Nền tảng đăng</label>
+          <select id="csPlatform" name="platform" class="dth-cs-select">
+            {% for key, label in platforms.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cs-submit-row">
+          <button type="submit" id="btnBuildComments" class="dth-cs-submit-btn">Phân tích &amp; gợi ý 10 comment</button>
+          <button type="button" id="btnRegenerateComments" class="dth-cs-secondary-btn" hidden>Đổi bộ 10 câu khác</button>
+        </div>
+      </form>
+
+      <p id="csErrorBox" class="dth-cap-error" role="alert" hidden></p>
+    </section>
+
+    <section id="csResultsSection" class="dth-cs-results" aria-label="Kết quả phân tích và gợi ý comment" hidden>
+      <div class="dth-cs-analysis-grid">
+        <article class="dth-cs-card">
+          <div class="dth-cs-card-head">
+            <h2 class="dth-cs-card-title">Top cụm từ xu hướng (N-gram)</h2>
+            <span id="csSourceMeta" class="dth-cs-meta"></span>
+          </div>
+          <div id="csNgramList" class="dth-cs-chip-list"></div>
+        </article>
+
+        <article class="dth-cs-card">
+          <div class="dth-cs-card-head">
+            <h2 class="dth-cs-card-title">Phân cụm theo chủ đề</h2>
+          </div>
+          <ul id="csClusterList" class="dth-cs-cluster-list"></ul>
+        </article>
+      </div>
+
+      <article class="dth-cs-card dth-cs-suggestions-card">
+        <div class="dth-cs-card-head dth-cs-card-head--wrap">
+          <div>
+            <h2 class="dth-cs-card-title">10 Comment gợi ý mới (≤ 15 từ)</h2>
+            <p id="csSafetyBadge" class="dth-cs-safety-note">Đã lọc kiểm duyệt moderateText • Khác câu gốc (similarity ≤ 0.8)</p>
+          </div>
+          <div class="dth-cs-export-actions">
+            <button type="button" id="btnCopyAllComments" class="dth-cs-secondary-btn">Sao chép cả 10 câu</button>
+            <button type="button" id="btnExportCsv" class="dth-cs-primary-outline-btn">Xuất file CSV</button>
+          </div>
+        </div>
+        <ol id="csSuggestionsList" class="dth-cs-suggestions-list"></ol>
+      </article>
+    </section>
+  </main>
+
+  <div id="csToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ai_comment_suggester.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

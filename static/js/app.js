@@ -5852,12 +5852,22 @@ async function performLookup() {
       });
       renderLookupResults(data.orders);
     } else {
+      const hlTabBtn = document.getElementById("tab-hotlike");
+      const hlPanel = document.getElementById("panel-hotlike");
+      const hlAvailable = Boolean(
+        hlTabBtn &&
+        !hlTabBtn.hidden &&
+        !(hlPanel && hlPanel.querySelector(".hotlike-layout.is-service-maintenance"))
+      );
+      const primaryCtaHtml = hlAvailable
+        ? '<button type="button" class="btn-secondary-glass" data-switch-tab="hotlike"><i class="fa-solid fa-fire"></i> Tạo đơn Tăng Hot</button>'
+        : '<button type="button" class="btn-secondary-glass" data-switch-tab="locket"><i class="fa-solid fa-crown"></i> Kích Hoạt Locket Gold</button>';
       container.innerHTML = `
         <div class="empty-state dth-empty-state">
           <i class="fa-solid fa-magnifying-glass-minus text-pink"></i>
           <p>Không tìm thấy đơn hàng nào khớp với "<strong></strong>". Hãy kiểm tra lại mã đơn hoặc số Zalo nhé!</p>
           <div class="dth-empty-actions" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
-            <button type="button" class="btn-secondary-glass" data-switch-tab="hotlike"><i class="fa-solid fa-fire"></i> Tạo đơn Tăng Hot</button>
+            ${primaryCtaHtml}
             <button type="button" class="btn-secondary-glass" data-switch-tab="mxh"><i class="fa-solid fa-bolt"></i> Tăng Tương Tác MXH</button>
           </div>
         </div>

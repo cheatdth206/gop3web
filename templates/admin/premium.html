@@ -6,16 +6,15 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-premium" data-screen-label="admin-premium">
+  <!-- Chuẩn 3 tab ngang: Đơn hàng | Bảng giá & Margin | API / Kho Bàn Giao -->
+  <nav class="adm-page-tabs" data-adm-tabs="premium" aria-label="Khu vực làm việc">
+    <button type="button" class="adm-page-tab" data-adm-tab="orders"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Đơn hàng</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="pricing"><i class="fa-solid fa-tags" aria-hidden="true"></i> Bảng giá &amp; Margin</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="api"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> API / Kho Bàn Giao</button>
+  </nav>
+
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
-    <div class="workspace-subnav-links">
-      <a href="#sec-pr-orders" class="workspace-jump-pill">
-        <i class="fa-solid fa-crown text-gold"></i> Đơn Hàng Premium
-      </a>
-      <a href="#sec-pr-catalog" class="workspace-jump-pill">
-        <i class="fa-solid fa-layer-group text-cyan"></i> Quản Lý Chợ &amp; Bảng Giá
-      </a>
-    </div>
     <div class="inline-action-row">
       <span class="admin-badge badge-blue" id="prCatalogSummaryPill">
         <i class="fa-solid fa-boxes-stacked text-gold"></i> Đang tải danh mục...
@@ -24,7 +23,7 @@
   </div>
 
   <!-- Premium Orders Card -->
-  <div class="admin-card" id="sec-pr-orders">
+  <div class="admin-card" id="sec-pr-orders" data-adm-tab-panel="orders">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-crown text-gold"></i> Danh Sách Đơn Hàng Chợ Premium</h3>
@@ -88,16 +87,16 @@
     </div>
 
     <div class="admin-table-responsive table-responsive">
-      <table class="admin-table" id="ordersPremiumTable">
+      <table class="admin-table" data-compact-cols id="ordersPremiumTable">
         <thead>
           <tr>
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
             <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
-            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
+            <th class="col-nowrap" data-label="Thời Gian" data-col-secondary>Thời Gian</th>
             <th data-label="Dịch Vụ">Dịch Vụ</th>
-            <th data-label="Gói Mua">Gói Mua</th>
+            <th data-label="Gói Mua" data-col-secondary>Gói Mua</th>
             <th class="col-target" data-label="Tài Khoản / Email">Tài Khoản / Email</th>
-            <th class="col-nowrap" data-label="Zalo">Zalo</th>
+            <th class="col-nowrap" data-label="Zalo" data-col-secondary>Zalo</th>
             <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
             <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
             <th class="col-nowrap" data-label="Thao Tác">Thao Tác</th>
@@ -113,7 +112,7 @@
   </div>
 
   <!-- Premium Catalog & Market Config Card -->
-  <div class="admin-card section-gap-top" id="sec-pr-catalog">
+  <div class="admin-card" id="sec-pr-catalog" data-adm-tab-panel="pricing">
     <div class="market-toggle-card flex-between">
       <div>
         <div class="inline-action-row">
@@ -153,6 +152,15 @@
         <p>Đang tải danh sách dịch vụ...</p>
       </div>
     </div>
+  </div>
+
+  <!-- Tab API / Kho Bàn Giao -->
+  <div class="admin-card adm-moved-card" id="sec-pr-delivery" data-adm-tab-panel="api">
+    <div>
+      <h3><i class="fa-solid fa-boxes-stacked text-emerald" aria-hidden="true"></i> Kho Tài Khoản &amp; Bàn Giao Tự Động</h3>
+      <p class="card-subtitle">Chợ Premium không dùng API Web Mẹ: tài khoản/key được bàn giao thủ công bằng nút <strong>Bàn Giao</strong> trong tab Đơn hàng, hoặc tự động xuất kho từ <strong>Kho Tài Khoản 24/7</strong>.</p>
+    </div>
+    <a href="/admin/stock-vault" class="btn-admin-primary"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Mở Kho Tài Khoản</a>
   </div>
 </section>
 

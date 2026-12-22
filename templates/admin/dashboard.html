@@ -28,8 +28,43 @@
     </div>
   </div>
 
+  <!-- 2 tab: Cần xử lý ngay (vận hành mỗi giờ) · Phân tích & Tối ưu -->
+  <nav class="adm-page-tabs" data-adm-tabs="dashboard" aria-label="Chế độ xem Tổng Quan">
+    <button type="button" class="adm-page-tab" data-adm-tab="now"><i class="fa-solid fa-bolt text-warning" aria-hidden="true"></i> Cần xử lý ngay</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="analysis"><i class="fa-solid fa-chart-line text-cyan" aria-hidden="true"></i> Phân tích &amp; Tối ưu</button>
+  </nav>
+
   <!-- Maple Ridge House (React + Tailwind CSS) Operational Shell -->
-  <div id="mapleDashboardReactRoot"></div>
+  <div id="mapleDashboardReactRoot" data-adm-tab-panel="now"></div>
+
+  <!-- Đơn đang chờ — tất cả dịch vụ (đích đến của nút "Đơn Chờ" trên Bottom Nav) -->
+  <div class="admin-card section-gap-top" id="dashPendingQueue" data-adm-tab-panel="now">
+    <div class="card-header flex-between adm-wrap-gap-md">
+      <div>
+        <h3><i class="fa-regular fa-clock text-warning" aria-hidden="true"></i> Đơn Đang Chờ — Tất Cả Dịch Vụ</h3>
+        <p class="card-subtitle">Chạm vào đơn để mở ngay khung chi tiết bên phải (Duyệt · Đẩy Web Mẹ · Hủy · Hoàn tiền) mà không cần vào từng trang dịch vụ.</p>
+      </div>
+      <div class="inline-action-row">
+        <label class="adm-visually-hidden" for="dashPendingService">Lọc theo dịch vụ</label>
+        <select id="dashPendingService" class="admin-select" data-pending-service>
+          <option value="all">Tất cả dịch vụ</option>
+          <option value="chungsuc">Chung Sức LQ</option>
+          <option value="hotlike">Tăng Hot</option>
+          <option value="locket">Locket Gold</option>
+          <option value="mxh">Mạng Xã Hội</option>
+          <option value="premium">Chợ Premium</option>
+        </select>
+        <button type="button" class="btn-admin-action" data-pending-reload title="Tải lại danh sách đơn chờ"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Tải lại</button>
+      </div>
+    </div>
+    <div class="adm-pending-filters" role="group" aria-label="Lọc theo trạng thái đơn">
+      <button type="button" class="adm-pending-chip is-active" data-pending-status="PAID" aria-pressed="true">Đã TT · chờ xử lý <span class="adm-tab-count">…</span></button>
+      <button type="button" class="adm-pending-chip" data-pending-status="PROCESSING" aria-pressed="false">Đang xử lý <span class="adm-tab-count">•</span></button>
+      <button type="button" class="adm-pending-chip" data-pending-status="PENDING" aria-pressed="false">Chờ thanh toán <span class="adm-tab-count">•</span></button>
+      <button type="button" class="adm-pending-chip" data-pending-status="FAILED" aria-pressed="false">Lỗi cần xem <span class="adm-tab-count">•</span></button>
+    </div>
+    <div class="adm-pending-list" data-pending-list aria-live="polite"></div>
+  </div>
 
   <!-- Legacy IDs preserved off-screen so dashboard.js updates React via MutationObserver -->
   <div class="maple-sync-mirror" aria-hidden="true">
@@ -215,7 +250,7 @@
   </div>
 
   <!-- 30-Day / Monthly Web Traffic Analytics Card (Linear/Vercel Style, Pure CSS Flexbox) -->
-  <div class="admin-card section-gap-top traffic-analytics-card" id="dashTrafficCard">
+  <div class="admin-card section-gap-top traffic-analytics-card" id="dashTrafficCard" data-adm-tab-panel="analysis">
     <div class="card-header traffic-card-header">
       <div>
         <h3>
@@ -309,7 +344,7 @@
   </div>
 
   <!-- 5 Service Profitability Matrix -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" data-adm-tab-panel="analysis">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-chart-bar text-cyan"></i> Ma Trận Tỷ Suất Sinh Lời Theo Mảng Dịch Vụ</h3>
@@ -411,10 +446,10 @@
   </div>
 
   <!-- Smart Pricing Advisor (Phase 17A) -->
-  <div id="dashPricingAdvisorMount" class="section-gap-top"></div>
+  <div id="dashPricingAdvisorMount" class="section-gap-top" data-adm-tab-panel="analysis"></div>
 
   <!-- Unmatched Transactions Queue -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="dashUnmatchedCard" data-adm-tab-panel="now">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-warning">

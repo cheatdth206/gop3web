@@ -6,19 +6,15 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-hotlike" data-screen-label="admin-hotlike">
+  <!-- Chuẩn 3 tab ngang: Đơn hàng | Bảng giá & Margin | API / Web Mẹ -->
+  <nav class="adm-page-tabs" data-adm-tabs="hotlike" aria-label="Khu vực làm việc">
+    <button type="button" class="adm-page-tab" data-adm-tab="orders"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Đơn hàng</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="pricing"><i class="fa-solid fa-tags" aria-hidden="true"></i> Bảng giá &amp; Margin</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="api"><i class="fa-solid fa-server" aria-hidden="true"></i> API / Web Mẹ</button>
+  </nav>
+
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
-    <div class="workspace-subnav-links">
-      <a href="#sec-hl-orders" class="workspace-jump-pill">
-        <i class="fa-solid fa-fire text-gold"></i> Đơn Hàng Tăng Hot
-      </a>
-      <a href="#sec-hl-config" class="workspace-jump-pill">
-        <i class="fa-solid fa-tags text-cyan"></i> Tài Khoản &amp; Bảng Giá
-      </a>
-      <a href="#marginGuardCard" class="workspace-jump-pill">
-        <i class="fa-solid fa-shield-halved text-emerald"></i> Chống Lỗ Ngược
-      </a>
-    </div>
     <div class="inline-action-row">
       <button type="button" class="btn-admin-action btn-sm" id="btnQuickCheckHlXu" title="Kiểm tra nhanh số dư Xu AutoNhanh">
         <i class="fa-solid fa-bolt text-gold"></i> Check Xu
@@ -30,7 +26,7 @@
   </div>
 
   <!-- FollowHot Status Card -->
-  <div class="admin-card">
+  <div class="admin-card" data-adm-tab-panel="api">
     <div class="card-header flex-between header-compact">
       <h3><i class="fa-solid fa-signal text-cyan"></i> Trạng Thái Hệ Thống FOLLOWHOT (Web Mẹ)</h3>
       <span class="admin-badge badge-blue">
@@ -43,7 +39,7 @@
   </div>
 
   <!-- Hotlike Orders Card -->
-  <div class="admin-card section-gap-top" id="sec-hl-orders">
+  <div class="admin-card" id="sec-hl-orders" data-adm-tab-panel="orders">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-fire text-gold"></i> Quản Lý Đơn Hàng Tăng Hot</h3>
@@ -107,18 +103,18 @@
     </div>
 
     <div class="admin-table-responsive table-responsive">
-      <table class="admin-table" id="hlOrdersTable">
+      <table class="admin-table" data-compact-cols id="hlOrdersTable">
         <thead>
           <tr>
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
             <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
             <th data-label="Loại Hot">Loại Dịch Vụ</th>
             <th class="col-target" data-label="Link / UID">UID Mục Tiêu</th>
-            <th data-label="Số Lượng">Số Lượng</th>
-            <th class="col-nowrap" data-label="Số Zalo">Số Zalo</th>
+            <th data-label="Số Lượng" data-col-secondary>Số Lượng</th>
+            <th class="col-nowrap" data-label="Số Zalo" data-col-secondary>Số Zalo</th>
             <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
             <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
-            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
+            <th class="col-nowrap" data-label="Thời Gian" data-col-secondary>Thời Gian</th>
             <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
@@ -134,7 +130,7 @@
   </div>
 
   <!-- Hotlike Config Form -->
-  <div class="admin-card section-gap-top" id="sec-hl-config">
+  <div class="admin-card section-gap-top" id="sec-hl-config" data-adm-tab-panel="pricing api">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-fire text-gold"></i> Cấu Hình Dịch Vụ Tăng Hot</h3>
@@ -146,7 +142,7 @@
     </div>
 
     <form id="hotlikeConfigForm" class="admin-form" onsubmit="return false;">
-      <div class="form-row">
+      <div class="form-row" data-adm-tab-panel="api">
         <div class="form-col">
           <label for="hotlikeAnUsername">Tài khoản AutoNhanh:</label>
           <input type="text" id="hotlikeAnUsername" class="admin-input" value="dth206" autocomplete="username" placeholder="Nhập tài khoản AutoNhanh">
@@ -169,7 +165,7 @@
         </div>
       </div>
 
-      <div class="form-row">
+      <div class="form-row" data-adm-tab-panel="pricing">
         <div class="form-col hotlike-tier-box">
           <div class="flex-between">
             <h4><i class="fa-solid fa-fire text-warning"></i> Hot lửa (FollowHot)</h4>
@@ -229,7 +225,7 @@
         </div>
       </div>
 
-      <div class="form-row">
+      <div class="form-row" data-adm-tab-panel="api">
         <div class="form-col">
           <label for="hotLikeBalanceThreshold">Ngưỡng cảnh báo số dư Telegram (Xu)</label>
           <input type="number" id="hotLikeBalanceThreshold" class="admin-input" min="0" step="1" required>
@@ -245,49 +241,13 @@
     </form>
   </div>
 
-  <!-- Margin Guard Card -->
-  <div class="admin-card section-gap-top" id="marginGuardCard">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Chống Lỗ Ngược (Margin Guard)</h3>
+  <!-- Margin Guard: gom về một nơi duy nhất (Cài Đặt Cốt Lõi → tab Ví Web Mẹ & Margin) -->
+  <div class="admin-card section-gap-top adm-moved-card" data-adm-tab-panel="pricing">
+    <div>
+      <h3><i class="fa-solid fa-shield-halved text-cyan" aria-hidden="true"></i> Chống Lỗ Ngược (Margin Guard)</h3>
+      <p class="card-subtitle">Cấu hình % lãi tối thiểu &amp; tự nâng giá/khóa gói chỉ đặt ở <strong>một nơi duy nhất</strong> để không lệch giữa các trang.</p>
     </div>
-    <p class="card-subtitle">Tự động bảo vệ biên lợi nhuận khi giá Web Mẹ biến động vượt ngưỡng an toàn.</p>
-
-    <form id="marginGuardForm" class="admin-form" onsubmit="return false;">
-      <div class="form-group">
-        <label class="checkbox-inline">
-          <input type="checkbox" id="mgEnabled"> Bật tự động chống lỗ
-        </label>
-      </div>
-
-      <div class="form-row">
-        <div class="form-col">
-          <label for="mgMinMarginPct">% lãi tối thiểu</label>
-          <input type="number" id="mgMinMarginPct" class="admin-input" min="0" max="500" step="0.1" value="20" required>
-        </div>
-        <div class="form-col">
-          <label for="mgActionMode">Hành động khi chạm ngưỡng lỗ</label>
-          <select id="mgActionMode" class="admin-input">
-            <option value="auto_raise">Tự nâng giá bán</option>
-            <option value="auto_pause">Tự khóa gói</option>
-          </select>
-        </div>
-        <div class="form-col">
-          <label for="mgRoundStep">Bước làm tròn VND</label>
-          <input type="number" id="mgRoundStep" class="admin-input" min="100" step="1" value="500" required>
-        </div>
-      </div>
-
-      <div class="form-actions">
-        <button type="button" id="btnSaveMarginGuard" class="btn-admin-primary">
-          <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược
-        </button>
-        <button type="button" id="btnRunMarginGuard" class="btn-admin-action">
-          <i class="fa-solid fa-bolt"></i> Kiểm tra &amp; Áp dụng ngay
-        </button>
-      </div>
-    </form>
-
-    <div id="mgRunResult" class="mg-run-result" aria-live="polite"></div>
+    <a href="/admin/settings#marginGuardCard" class="btn-admin-action"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Mở Margin Guard</a>
   </div>
 </section>
 {% endblock %}

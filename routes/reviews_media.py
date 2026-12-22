@@ -99,7 +99,7 @@ def _verify_review_eligibility(
         if hmac.compare_digest(provided_phone.encode("utf-8"), stored_phone.encode("utf-8")):
             return order, None
 
-    return None, "Vui lòng đăng nhập Zalo hoặc xác thực mã đơn + số điện thoại đặt hàng trước khi đánh giá."
+    return None, "Vui lòng đăng nhập tài khoản hoặc xác thực mã đơn + số điện thoại đặt hàng trước khi đánh giá."
 
 
 @reviews_media_bp.route("/api/reviews/v2", methods=["GET"])

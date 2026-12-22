@@ -29,7 +29,7 @@
       {% if current_user %}
       <a href="/tai-khoan" class="dth-btn-outline">{{ current_user.display_name }}</a>
       {% else %}
-      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" class="dth-btn-outline" data-zalo-only>Đăng nhập Zalo</a>
+      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" class="dth-btn-outline" data-zalo-only>Đăng nhập</a>
       {% endif %}
       <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
     </div>
@@ -228,7 +228,7 @@
                     : "Kiểm tra lại mã đơn và số điện thoại đầy đủ, hoặc liên hệ hỗ trợ để được kiểm tra.",
                   ctaLabel: "Nhập lại mã đơn",
                   ctaHref: "/tra-cuu",
-                  secondaryLabel: inTma ? "Liên hệ hỗ trợ" : "Đăng nhập Zalo",
+                  secondaryLabel: inTma ? "Liên hệ hỗ trợ" : "Đăng nhập tài khoản",
                   secondaryHref: inTma ? supportUrl : "/dang-nhap?next=/tra-cuu"
                 });
               }

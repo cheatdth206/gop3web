@@ -6,26 +6,15 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-locket" data-screen-label="admin-locket">
-  <!-- Quick Section Subnav -->
-  <div class="workspace-subnav">
-    <div class="workspace-subnav-links">
-      <a href="#sec-lk-orders" class="workspace-jump-pill">
-        <i class="fa-solid fa-heart text-pink"></i> Đơn Hàng Locket
-      </a>
-      <a href="#sec-lk-pricing" class="workspace-jump-pill">
-        <i class="fa-solid fa-tags text-gold"></i> Bảng Giá Gói
-      </a>
-      <a href="#sec-lk-module" class="workspace-jump-pill">
-        <i class="fa-solid fa-shield-halved text-cyan"></i> Shadowrocket Module
-      </a>
-      <a href="#sec-lk-token" class="workspace-jump-pill">
-        <i class="fa-solid fa-key text-emerald"></i> Token Tra Cứu UID
-      </a>
-    </div>
-  </div>
+  <!-- Chuẩn 3 tab ngang: Đơn hàng | Bảng giá & Margin | API / Web Mẹ -->
+  <nav class="adm-page-tabs" data-adm-tabs="locket" aria-label="Khu vực làm việc">
+    <button type="button" class="adm-page-tab" data-adm-tab="orders"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Đơn hàng</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="pricing"><i class="fa-solid fa-tags" aria-hidden="true"></i> Bảng giá &amp; Margin</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="api"><i class="fa-solid fa-server" aria-hidden="true"></i> API / Web Mẹ</button>
+  </nav>
 
   <!-- Locket Orders Card -->
-  <div class="admin-card" id="sec-lk-orders">
+  <div class="admin-card" id="sec-lk-orders" data-adm-tab-panel="orders">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-pink"><i class="fa-solid fa-heart"></i> Quản Lý Đơn Nâng Cấp Locket Gold iOS</h3>
@@ -89,18 +78,18 @@
     </div>
 
     <div class="admin-table-responsive table-responsive">
-      <table class="admin-table" id="lkOrdersTable">
+      <table class="admin-table" data-compact-cols id="lkOrdersTable">
         <thead>
           <tr>
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
             <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
             <th class="col-target" data-label="Tài Khoản Locket">Tài Khoản Locket</th>
             <th data-label="Gói Kích Hoạt">Gói Kích Hoạt</th>
-            <th data-label="UID Locket">UID / Log Kích Hoạt</th>
-            <th class="col-nowrap" data-label="Số Zalo">Số Zalo</th>
+            <th data-label="UID Locket" data-col-secondary>UID / Log Kích Hoạt</th>
+            <th class="col-nowrap" data-label="Số Zalo" data-col-secondary>Số Zalo</th>
             <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
             <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
-            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
+            <th class="col-nowrap" data-label="Thời Gian" data-col-secondary>Thời Gian</th>
             <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
@@ -116,7 +105,7 @@
   </div>
 
   <!-- Locket Pricing -->
-  <div class="admin-card section-gap-top" id="sec-lk-pricing">
+  <div class="admin-card" id="sec-lk-pricing" data-adm-tab-panel="pricing">
     <div class="card-header">
       <h3><i class="fa-solid fa-tags text-gold"></i> Bảng Giá Gói Nâng Cấp Locket Gold</h3>
     </div>
@@ -142,7 +131,7 @@
   </div>
 
   <!-- Shadowrocket Module URL Card -->
-  <div class="admin-card section-gap-top" id="sec-lk-module">
+  <div class="admin-card" id="sec-lk-module" data-adm-tab-panel="api">
     <div class="card-header flex-between">
       <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Cấu Hình Module Shadowrocket Locket Gold</h3>
       <a href="https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule" target="_blank" rel="noopener" class="admin-badge badge-blue">
@@ -167,7 +156,7 @@
   </div>
 
   <!-- Advanced Technical Config (Collapsible) -->
-  <details class="admin-collapsible section-gap-top" id="sec-lk-token">
+  <details class="admin-collapsible section-gap-top" id="sec-lk-token" data-adm-tab-panel="api">
     <summary class="admin-collapsible-summary">
       <span><i class="fa-solid fa-sliders text-cyan"></i> Cấu Hình Nâng Cao — Tra Cứu Avatar / UID Locket</span>
       <i class="fa-solid fa-chevron-down admin-collapsible-chevron" aria-hidden="true"></i>

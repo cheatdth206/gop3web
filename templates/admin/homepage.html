@@ -1,0 +1,221 @@
+{% extends "admin/base.html" %}
+{% set active_page = "homepage" %}
+
+{% block title %}Bố Cục Trang Chủ & Popup{% endblock %}
+{% block page_title %}Bố Cục Trang Chủ &amp; Popup{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-homepage" data-screen-label="admin-homepage">
+  <div class="workspace-subnav">
+    <div class="workspace-subnav-links">
+      <a href="#sec-services" class="workspace-jump-pill"><i class="fa-solid fa-power-off text-blue" aria-hidden="true"></i> Bật / tắt dịch vụ</a>
+      <a href="#sec-popup" class="workspace-jump-pill"><i class="fa-solid fa-bullhorn text-warning" aria-hidden="true"></i> Popup thông báo</a>
+    </div>
+    <div class="inline-action-row">
+      <a href="/" target="_blank" rel="noopener" class="btn-admin-action btn-sm"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Xem trang chủ khách</a>
+    </div>
+  </div>
+
+  <!-- 4. Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ -->
+  <div class="admin-card" id="sec-services">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
+        <p class="card-subtitle">Gạt công tắc để bật/tắt tức thì từng mảng dịch vụ trên trang chủ khách hàng.</p>
+      </div>
+      <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle">
+        <i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái Dịch Vụ
+      </button>
+    </div>
+
+    <div class="services-toggle-grid">
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-revenue"><i class="fa-solid fa-gamepad"></i></div>
+          <div>
+            <strong>Chung Sức Liên Quân</strong>
+            <small class="text-muted">Mở rương SS &amp; SSS AutoNhanh</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Chung Sức Liên Quân">
+          <input type="checkbox" id="toggleServiceChungSuc" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-today"><i class="fa-solid fa-fire"></i></div>
+          <div>
+            <strong>Tăng Hot Liên Quân</strong>
+            <small class="text-muted">FollowHot Lửa &amp; Khoảnh Khắc</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Tăng Hot Liên Quân">
+          <input type="checkbox" id="toggleServiceHotlike" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-pending"><i class="fa-solid fa-heart"></i></div>
+          <div>
+            <strong>Nâng Cấp Locket Gold</strong>
+            <small class="text-muted">Kích hoạt Gold &amp; DNS VIP</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Nâng Cấp Locket Gold">
+          <input type="checkbox" id="toggleServiceLocket" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-orders"><i class="fa-solid fa-rocket"></i></div>
+          <div>
+            <strong>Dịch Vụ Mạng Xã Hội</strong>
+            <small class="text-muted">TangTim API TikTok, FB, IG, YT</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Dịch Vụ Mạng Xã Hội">
+          <input type="checkbox" id="toggleServiceMxh" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-today"><i class="fa-solid fa-crown"></i></div>
+          <div>
+            <strong>Chợ Ứng Dụng Premium</strong>
+            <small class="text-muted">Tài khoản VIP, ChatGPT, Netflix...</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Chợ Ứng Dụng Premium">
+          <input type="checkbox" id="toggleServicePremium" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-revenue"><i class="fa-solid fa-trophy"></i></div>
+          <div>
+            <strong>Bảng Xếp Hạng Top Đại Gia</strong>
+            <small class="text-muted">Tab vinh danh Top chi tiêu &amp; hạng VIP</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Bảng Xếp Hạng Top Đại Gia">
+          <input type="checkbox" id="toggleServiceTop" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. Popup Thông Báo Toàn Website -->
+  <span id="sec-popup" class="settings-section-anchor" aria-hidden="true"></span>
+  <div class="admin-card section-gap-top" id="admin-popup-panel">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-gold"><i class="fa-solid fa-bullhorn text-warning"></i> Cài Đặt Popup Thông Báo Toàn Website</h3>
+        <p class="card-subtitle">Hiển thị modal thông báo khi khách ghé thăm web. Đồng bộ 2 chiều Web Admin &amp; Telegram Bot.</p>
+      </div>
+      <div class="inline-action-row">
+        <strong>Bật Popup:</strong>
+        <label class="switch-toggle" aria-label="Bật hoặc tắt popup thông báo">
+          <input type="checkbox" id="togglePopupAnnouncement" checked>
+          <span class="slider round"></span>
+        </label>
+        <input type="checkbox" id="popup-active" class="sr-only" checked aria-hidden="true" tabindex="-1">
+        <span id="popupStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
+      </div>
+    </div>
+
+    <div class="popup-settings-grid">
+      <div class="admin-subcard">
+        <h4><i class="fa-solid fa-sliders"></i> Soạn Thảo Cấu Hình</h4>
+        <form id="popupAnnouncementForm" class="admin-form" onsubmit="return false;">
+          <div class="form-group">
+            <label for="popupTitleInput"><i class="fa-solid fa-heading text-gold"></i> Tiêu Đề Popup:</label>
+            <input type="text" id="popupTitleInput" class="admin-input" placeholder="THÔNG BÁO TỪ HỆ THỐNG">
+            <input type="hidden" id="popup-title" value="">
+          </div>
+
+          <div class="form-group">
+            <div class="flex-between">
+              <label for="popupContentInput"><i class="fa-solid fa-pen-nib text-cyan"></i> Nội Dung Popup:</label>
+              <small class="text-muted" id="popupCharCount">0 ký tự</small>
+            </div>
+            <textarea id="popupContentInput" class="admin-input" rows="6" placeholder="Nhập nội dung thông báo gửi đến khách hàng..."></textarea>
+            <textarea id="popup-content" class="hidden" aria-hidden="true"></textarea>
+            <div class="flex-between text-muted meta-row-compact">
+              <span><i class="fa-regular fa-clock"></i> Cập nhật: <strong id="popupLastUpdated">Chưa cập nhật</strong></span>
+              <span><i class="fa-brands fa-telegram text-blue"></i> Lệnh bot: <code>/popup &lt;nội dung&gt;</code></span>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn-admin-primary" id="btnSavePopupAnnouncement">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình
+            </button>
+            <button type="button" class="btn-admin-action" id="btnPreviewPopupAnnouncement">
+              <i class="fa-solid fa-eye text-cyan"></i> Xem Thử
+            </button>
+            <button type="button" class="btn-admin-action btn-delete" id="btnClearPopupAnnouncement">
+              <i class="fa-solid fa-trash-can"></i> Xóa Sạch &amp; Tắt
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="admin-subcard">
+        <div class="flex-between">
+          <h4 class="text-gold"><i class="fa-solid fa-desktop"></i> Khung Xem Trước Trực Quan</h4>
+          <span class="badge badge-yellow">LIVE PREVIEW</span>
+        </div>
+
+        <div class="announcement-preview-box">
+          <div class="announcement-icon-badge"><i class="fa-solid fa-bullhorn"></i></div>
+          <div class="announcement-pill-tag">THÔNG BÁO TỪ HỆ THỐNG</div>
+          <h3 class="announcement-title" id="panelLivePreviewTitle">THÔNG BÁO TỪ HỆ THỐNG</h3>
+          <div class="announcement-content-box" id="panelLivePreviewContent">
+            Chào mừng bạn đến với DTHub! Hệ thống dịch vụ tự động 24/7 — chúc bạn một ngày tốt lành.
+          </div>
+          <div class="announcement-footer">
+            <button type="button" class="btn-admin-primary" disabled>Đã Hiểu / Đóng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Admin Live Preview Modal for Announcement -->
+<div class="modal-backdrop announcement-backdrop" id="modalAdminPopupPreview" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="adminPreviewTitle">
+  <div class="modal-card announcement-card">
+    <button type="button" class="modal-close-btn" id="btnCloseAdminPopupPreview" aria-label="Đóng xem trước">&times;</button>
+    <div class="announcement-header">
+      <div class="announcement-icon-badge">
+        <i class="fa-solid fa-bullhorn"></i>
+      </div>
+      <div class="announcement-pill-tag">XEM TRƯỚC GIAO DIỆN KHÁCH HÀNG</div>
+      <h3 class="announcement-title" id="adminPreviewTitle">THÔNG BÁO TỪ HỆ THỐNG</h3>
+    </div>
+    <div class="announcement-body">
+      <div class="announcement-content-box" id="adminPreviewContent">Nội dung xem trước...</div>
+    </div>
+    <div class="announcement-footer">
+      <button type="button" class="btn-admin-primary" id="btnCloseAdminPopupPreviewFooter">
+        Đã Hiểu / Đóng (Xem trước)
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/settings.js', v=asset_ver) }}"></script>
+{% endblock %}

@@ -2,7 +2,7 @@
 {% set active_page = "telegram_broadcast" %}
 
 {% block title %}Thông Báo Telegram Khách Hàng{% endblock %}
-{% block page_title %}Thông Báo &amp; Khuyến Mãi Telegram{% endblock %}
+{% block page_title %}Phát Tin Telegram &amp; Cấu Hình Bot{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -529,6 +529,75 @@
     </div>
   </div>
 
+  <!-- Bot Admin thông báo (chuyển từ Cài đặt về đây — một nơi duy nhất) -->
+  <div class="admin-card section-gap-top" id="tgBotConfig">
+    <div class="card-header">
+      <h3><i class="fa-brands fa-telegram text-blue"></i> Bot Admin: Thông Báo Đơn &amp; Webhook Điều Hành 2 Chiều</h3>
+    </div>
+
+    <form id="telegramConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="form-group">
+        <label>Telegram Bot Token:</label>
+        <p class="text-muted">Được đọc duy nhất từ biến môi trường <code>TELEGRAM_BOT_TOKEN</code>.</p>
+      </div>
+      <div class="form-group">
+        <label for="tgChatId">Telegram Chat ID:</label>
+        <div class="inline-action-row">
+          <input type="text" id="tgChatId" class="admin-input font-mono" placeholder="Nhập Chat ID nhận thông báo...">
+          <button type="button" class="btn-admin-action btn-sm" id="btnCopyTgChatId" title="Sao chép Chat ID">
+            <i class="fa-regular fa-copy"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnSaveTgConfig" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Telegram
+        </button>
+        <button type="button" class="btn-admin-action" id="btnTestTg">
+          <i class="fa-solid fa-paper-plane"></i> Gửi Tin Nhắn Test
+        </button>
+      </div>
+
+      <div class="section-gap-top adm-divider-top adm-flex-col">
+        <div id="tgWebhookStatusBox" class="adm-info-tile-col">
+          <div class="adm-flex-between">
+            <div class="adm-flex-row">
+              <span class="adm-text-sm font-semibold">Trạng thái Bot Điều Hành 2 Chiều:</span>
+              <span id="tgWebhookStatusBadge" class="badge">Đang kiểm tra...</span>
+            </div>
+            <button type="button" id="btnCheckTgWebhookStatus" class="btn-admin-action btn-sm" title="Kiểm tra lại trạng thái Webhook">
+              <i class="fa-solid fa-rotate"></i>
+            </button>
+          </div>
+          <div id="tgWebhookUrlText" class="font-mono text-muted adm-text-xs">
+            Đang tải thông tin Webhook...
+          </div>
+        </div>
+        <div class="tg-commands-hint-box" aria-label="Danh sách lệnh nhanh Telegram Admin Bot">
+          <div class="tg-commands-hint-title">
+            <i class="fa-solid fa-terminal text-cyan"></i> Lệnh điều hành nhanh trên Telegram Bot
+          </div>
+          <div class="tg-commands-list">
+            <span class="tg-command-pill"><code>/menu</code> Bảng điều khiển</span>
+            <span class="tg-command-pill"><code>/don</code> Đơn chờ / lỗi</span>
+            <span class="tg-command-pill"><code>/duyet</code> Duyệt đơn nhanh</span>
+            <span class="tg-command-pill"><code>/sodu</code> Số dư Web Mẹ</span>
+            <span class="tg-command-pill"><code>/voucher</code> Cấp &amp; nạp mã</span>
+            <span class="tg-command-pill"><code>/delvoucher</code> Xóa voucher</span>
+            <span class="tg-command-pill"><code>/baocao</code> Doanh thu hôm nay</span>
+            <span class="tg-command-pill"><code>/giadichvu</code> Bảng giá nhanh</span>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="btnSetupTgWebhook" class="btn-admin-primary">
+            <i class="fa-solid fa-bolt"></i> ⚡ Đồng Bộ Webhook Ngay
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+
   <!-- Bot Connection Readiness Strip -->
   <div id="tgBcBotBanner" class="tgbc-bot-banner" role="status" aria-live="polite">
     <div class="tgbc-bot-banner-left">
@@ -788,4 +857,5 @@
 
 {% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin_telegram_broadcast.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/settings.js', v=asset_ver) }}"></script>
 {% endblock %}

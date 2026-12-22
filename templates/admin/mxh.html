@@ -7,22 +7,15 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-mxh" data-screen-label="admin-mxh">
+  <!-- Chuẩn 3 tab ngang: Đơn hàng | Bảng giá & Margin | API / Web Mẹ -->
+  <nav class="adm-page-tabs" data-adm-tabs="mxh" aria-label="Khu vực làm việc">
+    <button type="button" class="adm-page-tab" data-adm-tab="orders"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Đơn hàng</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="pricing"><i class="fa-solid fa-tags" aria-hidden="true"></i> Bảng giá &amp; Margin</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="api"><i class="fa-solid fa-server" aria-hidden="true"></i> API / Web Mẹ</button>
+  </nav>
+
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
-    <div class="workspace-subnav-links">
-      <a href="#sec-mxh-orders" class="workspace-jump-pill">
-        <i class="fa-solid fa-rocket text-cyan"></i> Đơn Hàng MXH
-      </a>
-      <a href="#sec-mxh-margin" class="workspace-jump-pill">
-        <i class="fa-solid fa-percent text-gold"></i> Margin Lợi Nhuận
-      </a>
-      <a href="#sec-mxh-api" class="workspace-jump-pill">
-        <i class="fa-solid fa-server text-blue"></i> API &amp; Flash Sale
-      </a>
-      <a href="#sec-mxh-catalog" class="workspace-jump-pill">
-        <i class="fa-solid fa-list-check text-emerald"></i> Danh Mục Gói
-      </a>
-    </div>
     <div class="inline-action-row">
       <span class="admin-badge badge-blue" title="Số dư ví TangTim hiện tại">
         <i class="fa-solid fa-wallet text-gold"></i> TangTim: <strong id="balTangTim">Chưa kiểm tra</strong>
@@ -34,7 +27,7 @@
   </div>
 
   <!-- MXH Orders Card -->
-  <div class="admin-card" id="sec-mxh-orders">
+  <div class="admin-card" id="sec-mxh-orders" data-adm-tab-panel="orders">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-cyan"><i class="fa-solid fa-rocket"></i> Quản Lý Đơn Mạng Xã Hội (TangTim API)</h3>
@@ -112,18 +105,18 @@
     </div>
 
     <div class="admin-table-responsive table-responsive">
-      <table class="admin-table" id="mxhOrdersTable">
+      <table class="admin-table" data-compact-cols id="mxhOrdersTable">
         <thead>
           <tr>
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
             <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
             <th data-label="Nền Tảng &amp; Dịch Vụ">Nền Tảng &amp; Dịch Vụ</th>
             <th class="col-target" data-label="Link Bài Viết">Link Bài Viết / Số Zalo</th>
-            <th data-label="Số Lượng">Số Lượng</th>
+            <th data-label="Số Lượng" data-col-secondary>Số Lượng</th>
             <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
             <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
-            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
-            <th class="col-nowrap" data-label="Mã TangTim">Mã TangTim / Log</th>
+            <th class="col-nowrap" data-label="Thời Gian" data-col-secondary>Thời Gian</th>
+            <th class="col-nowrap" data-label="Mã TangTim" data-col-secondary>Mã TangTim / Log</th>
             <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
@@ -139,7 +132,7 @@
   </div>
 
   <!-- Margin % Configuration Card -->
-  <div class="admin-card section-gap-top" id="sec-mxh-margin">
+  <div class="admin-card" id="sec-mxh-margin" data-adm-tab-panel="pricing">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-gold"><i class="fa-solid fa-percent"></i> Cài Đặt % Chênh Lệch Giá Bán (Margin / Lợi Nhuận)</h3>
@@ -180,7 +173,7 @@
   </div>
 
   <!-- TangTim API & Flash Sale Config Card -->
-  <div class="admin-card section-gap-top" id="sec-mxh-api">
+  <div class="admin-card" id="sec-mxh-api" data-adm-tab-panel="api">
     <div class="card-header flex-between">
       <h3><i class="fa-solid fa-server text-blue"></i> Cấu Hình TangTim API (Máy Chủ MXH)</h3>
       <div class="quick-adjust-actions">
@@ -248,7 +241,7 @@
   </div>
 
   <!-- MXH Services Catalog Management Card -->
-  <div class="admin-card section-gap-top" id="sec-mxh-catalog">
+  <div class="admin-card section-gap-top" id="sec-mxh-catalog" data-adm-tab-panel="pricing">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-cyan"><i class="fa-solid fa-list-check"></i> Quản Lý Danh Mục Gói Dịch Vụ MXH (<span id="mxhTotalServicesCount">--</span> Gói)</h3>

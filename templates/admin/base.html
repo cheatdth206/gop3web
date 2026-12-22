@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_nav.css', v=asset_ver) }}">
 </head>
 <body>
   <a href="#adminMainContent" class="ct-skip-link">Bỏ qua tới nội dung</a>
@@ -60,17 +61,18 @@
     'premium': 'Chợ Premium',
     'stock_vault': 'Kho Tài Khoản',
     'gifts': 'Đơn Quà Tặng',
-    'giftcodes': 'Mã Quà Tặng',
+    'giftcodes': 'GiftCode',
     'customers': 'Khách Hàng VIP',
     'vouchers': 'Mã Hoàn Tiền',
     'bundles': 'Combo Ưu Đãi',
-    'firewall': 'Tường Lửa Spam',
-    'telegram_broadcast': 'Thông Báo Telegram',
+    'firewall': 'Tường Lửa & Blacklist',
+    'homepage': 'Bố Cục Trang Chủ & Popup',
+    'telegram_broadcast': 'Phát Tin Telegram',
     'inbox': 'Hộp Thư Hỗ Trợ',
     'reviews': 'Đánh Giá Có Ảnh',
     'db_health': 'Sức Khỏe DB',
-    'seo': 'SEO & Tăng Trưởng',
-    'settings': 'Cài Đặt Hệ Thống'
+    'seo': 'SEO & Bài Viết',
+    'settings': 'Cài Đặt Cốt Lõi'
   } %}
   <div class="admin-layout" id="adminLayout" data-admin-page="{{ current_page }}">
     <!-- Sidebar -->
@@ -97,122 +99,147 @@
         </button>
       </div>
 
-      <nav class="sidebar-nav">
-        <a href="/admin" class="sidebar-tab {{ 'active' if current_page == 'dashboard' else '' }}" title="Tổng Quan">
-          <i class="fa-solid fa-chart-pie"></i>
-          <span>Tổng Quan</span>
-        </a>
+      {% set _grp_ops = ['dashboard', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
+      {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast'] %}
+      {% set _grp_crm = ['customers', 'inbox', 'reviews'] %}
+      {% set _grp_sys = ['firewall', 'db_health', 'settings'] %}
+      <nav class="sidebar-nav" id="adminSidebarNav" aria-label="Danh mục quản trị">
+        <!-- Nhóm 1: Vận hành hằng ngày (mở mặc định) -->
+        <div class="sidebar-group" data-sidebar-group="ops" data-default-open="1">
+          <button type="button" class="sidebar-group-toggle" aria-expanded="true" aria-controls="sbgOps">
+            <span class="sidebar-group-title">Vận Hành Hằng Ngày</span>
+            <span class="sidebar-group-badge is-zero" data-group-badge aria-label="Tổng đơn cần xử lý">0</span>
+            <i class="fa-solid fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
+          </button>
+          <div class="sidebar-group-body" id="sbgOps">
+            <a href="/admin" class="sidebar-tab {{ 'active' if current_page == 'dashboard' else '' }}" title="Tổng Quan"{% if current_page == 'dashboard' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-chart-pie"></i>
+              <span>Tổng Quan</span>
+            </a>
+            <a href="/admin/chungsuc" class="sidebar-tab {{ 'active' if current_page == 'chungsuc' else '' }}" title="Chung Sức LQ"{% if current_page == 'chungsuc' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-gamepad text-gold"></i>
+              <span>Chung Sức LQ</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountCs">0</span>
+            </a>
+            <a href="/admin/hotlike" class="sidebar-tab {{ 'active' if current_page == 'hotlike' else '' }}" title="Tăng Hot"{% if current_page == 'hotlike' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-fire text-warning"></i>
+              <span>Tăng Hot</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountHl">0</span>
+            </a>
+            <a href="/admin/locket" class="sidebar-tab {{ 'active' if current_page == 'locket' else '' }}" title="Locket Gold"{% if current_page == 'locket' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-heart text-pink"></i>
+              <span>Locket Gold</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountLk">0</span>
+            </a>
+            <a href="/admin/mxh" class="sidebar-tab {{ 'active' if current_page == 'mxh' else '' }}" title="Mạng Xã Hội"{% if current_page == 'mxh' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-rocket text-cyan"></i>
+              <span>Mạng Xã Hội</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountMxh">0</span>
+            </a>
+            <a href="/admin/premium" class="sidebar-tab {{ 'active' if current_page == 'premium' else '' }}" title="Chợ Premium"{% if current_page == 'premium' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-crown text-gold"></i>
+              <span>Chợ Premium</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountPr">0</span>
+            </a>
+            <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' else '' }}" title="Kho Tài Khoản"{% if current_page == 'stock_vault' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-boxes-stacked text-emerald"></i>
+              <span>Kho Tài Khoản</span>
+            </a>
+            <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}" title="Đơn Quà Tặng"{% if current_page == 'gifts' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-gift text-pink"></i>
+              <span>Đơn Quà Tặng</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountGifts">0</span>
+            </a>
+          </div>
+        </div>
 
-        <div class="sidebar-heading">DỊCH VỤ &amp; ĐƠN HÀNG</div>
+        <!-- Nhóm 2: Trang khách & Marketing -->
+        <div class="sidebar-group" data-sidebar-group="mkt">
+          <button type="button" class="sidebar-group-toggle" aria-expanded="{{ 'true' if current_page in _grp_mkt else 'false' }}" aria-controls="sbgMkt">
+            <span class="sidebar-group-title">Trang Khách &amp; Marketing</span>
+            <i class="fa-solid fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
+          </button>
+          <div class="sidebar-group-body" id="sbgMkt"{% if current_page not in _grp_mkt %} hidden{% endif %}>
+            <a href="/admin/homepage" class="sidebar-tab {{ 'active' if current_page == 'homepage' else '' }}" title="Bố Cục Trang Chủ &amp; Popup"{% if current_page == 'homepage' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-table-columns text-blue"></i>
+              <span>Bố Cục Trang Chủ &amp; Popup</span>
+            </a>
+            <a href="/admin/bundles" class="sidebar-tab {{ 'active' if current_page == 'bundles' else '' }}" title="Combo Ưu Đãi"{% if current_page == 'bundles' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-layer-group text-gold"></i>
+              <span>Combo Ưu Đãi</span>
+            </a>
+            <a href="/admin/giftcodes" class="sidebar-tab {{ 'active' if current_page == 'giftcodes' else '' }}" title="GiftCode"{% if current_page == 'giftcodes' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-gifts text-pink"></i>
+              <span>GiftCode</span>
+            </a>
+            <a href="/admin/vouchers" class="sidebar-tab {{ 'active' if current_page == 'vouchers' else '' }}" title="Mã Hoàn Tiền"{% if current_page == 'vouchers' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-ticket text-emerald"></i>
+              <span>Mã Hoàn Tiền</span>
+            </a>
+            <a href="/admin/seo" class="sidebar-tab {{ 'active' if current_page == 'seo' else '' }}" title="SEO &amp; Bài Viết"{% if current_page == 'seo' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-magnifying-glass-chart text-cyan"></i>
+              <span>SEO &amp; Bài Viết</span>
+            </a>
+            <a href="/admin/telegram-broadcast" class="sidebar-tab {{ 'active' if current_page == 'telegram_broadcast' else '' }}" title="Phát Tin Telegram"{% if current_page == 'telegram_broadcast' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-bullhorn text-cyan"></i>
+              <span>Phát Tin Telegram</span>
+            </a>
+          </div>
+        </div>
 
-        <a href="/admin/chungsuc" class="sidebar-tab {{ 'active' if current_page == 'chungsuc' else '' }}" title="Chung Sức LQ">
-          <i class="fa-solid fa-gamepad text-gold"></i>
-          <span>Chung Sức LQ</span>
-          <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountCs">0</span>
-        </a>
+        <!-- Nhóm 3: Khách hàng -->
+        <div class="sidebar-group" data-sidebar-group="crm">
+          <button type="button" class="sidebar-group-toggle" aria-expanded="{{ 'true' if current_page in _grp_crm else 'false' }}" aria-controls="sbgCrm">
+            <span class="sidebar-group-title">Khách Hàng</span>
+            <span class="sidebar-group-badge is-zero" data-group-badge aria-label="Tin hỗ trợ chưa đọc">0</span>
+            <i class="fa-solid fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
+          </button>
+          <div class="sidebar-group-body" id="sbgCrm"{% if current_page not in _grp_crm %} hidden{% endif %}>
+            <a href="/admin/customers" class="sidebar-tab {{ 'active' if current_page == 'customers' else '' }}" title="Khách Hàng VIP (CRM)"{% if current_page == 'customers' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-users-viewfinder text-cyan"></i>
+              <span>Khách Hàng VIP (CRM)</span>
+            </a>
+            <a href="/admin/inbox" class="sidebar-tab {{ 'active' if current_page == 'inbox' else '' }}" title="Hộp Thư Hỗ Trợ"{% if current_page == 'inbox' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-inbox text-gold"></i>
+              <span>Hộp Thư Hỗ Trợ</span>
+              <span class="tab-count is-zero" data-count="0" id="badgeCountInbox">0</span>
+            </a>
+            <a href="/admin/reviews" class="sidebar-tab {{ 'active' if current_page == 'reviews' else '' }}" title="Đánh Giá Có Ảnh"{% if current_page == 'reviews' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-star text-gold"></i>
+              <span>Đánh Giá Có Ảnh</span>
+            </a>
+          </div>
+        </div>
 
-        <a href="/admin/hotlike" class="sidebar-tab {{ 'active' if current_page == 'hotlike' else '' }}" title="Tăng Hot">
-          <i class="fa-solid fa-fire text-warning"></i>
-          <span>Tăng Hot</span>
-          <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountHl">0</span>
-        </a>
-
-        <a href="/admin/locket" class="sidebar-tab {{ 'active' if current_page == 'locket' else '' }}" title="Locket Gold">
-          <i class="fa-solid fa-heart text-pink"></i>
-          <span>Locket Gold</span>
-          <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountLk">0</span>
-        </a>
-
-        <a href="/admin/mxh" class="sidebar-tab {{ 'active' if current_page == 'mxh' else '' }}" title="Mạng Xã Hội">
-          <i class="fa-solid fa-rocket text-cyan"></i>
-          <span>Mạng Xã Hội</span>
-          <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountMxh">0</span>
-        </a>
-
-        <a href="/admin/premium" class="sidebar-tab {{ 'active' if current_page == 'premium' else '' }}" title="Chợ Premium">
-          <i class="fa-solid fa-crown text-gold"></i>
-          <span>Chợ Premium</span>
-          <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountPr">0</span>
-        </a>
-
-        <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' else '' }}" title="Kho Tài Khoản (Stock Vault)">
-          <i class="fa-solid fa-boxes-stacked text-emerald"></i>
-          <span>Kho Tài Khoản</span>
-        </a>
-
-        <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}" title="Đơn Quà Tặng">
-          <i class="fa-solid fa-gift text-pink"></i>
-          <span>Đơn Quà Tặng</span>
-          <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountGifts">0</span>
-        </a>
-
-        <a href="/admin/giftcodes" class="sidebar-tab {{ 'active' if current_page == 'giftcodes' else '' }}" title="Mã Quà Tặng (GiftCode)">
-          <i class="fa-solid fa-gifts text-pink"></i>
-          <span>Mã Quà Tặng (GiftCode)</span>
-        </a>
-
-        <div class="sidebar-heading">TÀI CHÍNH &amp; HỆ THỐNG</div>
-
-        <a href="/admin/customers" class="sidebar-tab {{ 'active' if current_page == 'customers' else '' }}" title="Khách Hàng VIP (CRM)">
-          <i class="fa-solid fa-users-viewfinder text-cyan"></i>
-          <span>Khách Hàng VIP (CRM)</span>
-        </a>
-
-        <a href="/admin/vouchers" class="sidebar-tab {{ 'active' if current_page == 'vouchers' else '' }}" title="Mã Hoàn Tiền">
-          <i class="fa-solid fa-ticket text-emerald"></i>
-          <span>Mã Hoàn Tiền</span>
-        </a>
-
-        <a href="/admin/bundles" class="sidebar-tab {{ 'active' if current_page == 'bundles' else '' }}" title="Combo Ưu Đãi">
-          <i class="fa-solid fa-layer-group text-gold"></i>
-          <span>Combo Ưu Đãi</span>
-        </a>
-
-        <a href="/admin/firewall" class="sidebar-tab {{ 'active' if current_page == 'firewall' else '' }}" title="Tường Lửa Spam">
-          <i class="fa-solid fa-shield-halved text-danger"></i>
-          <span>Tường Lửa Spam</span>
-        </a>
-
-        <a href="/admin/telegram-broadcast" class="sidebar-tab {{ 'active' if current_page == 'telegram_broadcast' else '' }}" title="Thông Báo Telegram">
-          <i class="fa-solid fa-bullhorn text-cyan"></i>
-          <span>Thông Báo Telegram</span>
-        </a>
-
-        <a href="/admin/inbox" class="sidebar-tab {{ 'active' if current_page == 'inbox' else '' }}" title="Hộp Thư Hỗ Trợ (Web + Tele)">
-          <i class="fa-solid fa-inbox text-gold"></i>
-          <span>Hộp Thư Hỗ Trợ</span>
-          <span class="tab-count is-zero" data-count="0" id="badgeCountInbox">0</span>
-        </a>
-
-        <a href="/admin/reviews" class="sidebar-tab {{ 'active' if current_page == 'reviews' else '' }}" title="Duyệt Đánh Giá Có Ảnh">
-          <i class="fa-solid fa-star text-gold"></i>
-          <span>Đánh Giá Có Ảnh</span>
-        </a>
-
-        <a href="/admin/db-health" class="sidebar-tab {{ 'active' if current_page == 'db_health' else '' }}" title="Sức Khỏe DB Neon 1GB">
-          <i class="fa-solid fa-database text-emerald"></i>
-          <span>Sức Khỏe DB</span>
-        </a>
-
-        <a href="/admin/seo" class="sidebar-tab {{ 'active' if current_page == 'seo' else '' }}" title="SEO &amp; Tăng Trưởng">
-          <i class="fa-solid fa-magnifying-glass-chart text-cyan"></i>
-          <span>SEO &amp; Tăng Trưởng</span>
-        </a>
-
-        <a href="/admin/settings" class="sidebar-tab {{ 'active' if current_page == 'settings' else '' }}" title="Cài Đặt Hệ Thống">
-          <i class="fa-solid fa-gears"></i>
-          <span>Cài Đặt Hệ Thống</span>
-        </a>
+        <!-- Nhóm 4: Hệ thống & An toàn -->
+        <div class="sidebar-group" data-sidebar-group="sys">
+          <button type="button" class="sidebar-group-toggle" aria-expanded="{{ 'true' if current_page in _grp_sys else 'false' }}" aria-controls="sbgSys">
+            <span class="sidebar-group-title">Hệ Thống &amp; An Toàn</span>
+            <i class="fa-solid fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
+          </button>
+          <div class="sidebar-group-body" id="sbgSys"{% if current_page not in _grp_sys %} hidden{% endif %}>
+            <a href="/admin/firewall" class="sidebar-tab {{ 'active' if current_page == 'firewall' else '' }}" title="Tường Lửa &amp; Blacklist"{% if current_page == 'firewall' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-shield-halved text-danger"></i>
+              <span>Tường Lửa &amp; Blacklist</span>
+            </a>
+            <a href="/admin/db-health" class="sidebar-tab {{ 'active' if current_page == 'db_health' else '' }}" title="Sức Khỏe DB"{% if current_page == 'db_health' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-database text-emerald"></i>
+              <span>Sức Khỏe DB</span>
+            </a>
+            <a href="/admin/settings" class="sidebar-tab {{ 'active' if current_page == 'settings' else '' }}" title="Cài Đặt Cốt Lõi"{% if current_page == 'settings' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-gears"></i>
+              <span>Cài Đặt Cốt Lõi</span>
+            </a>
+          </div>
+        </div>
       </nav>
 
+      <!-- Chân Sidebar luôn ghim cố định -->
       <div class="sidebar-footer">
-        <div class="shortcut-footer-hint">
-          <span>Phím tắt: <kbd class="kbd-hint">Ctrl K</kbd> <kbd class="kbd-hint">/</kbd> <kbd class="kbd-hint">R</kbd></span>
-        </div>
-        <a href="/api/admin/export-csv" data-admin-download="dth_orders.csv" class="sidebar-link-btn" title="Tải toàn bộ đơn hàng ra file CSV">
-          <i class="fa-solid fa-file-csv text-emerald"></i>
-          <span>Xuất Đơn Hàng CSV</span>
-        </a>
+        <button type="button" class="sidebar-link-btn show-mobile-only" data-theme-toggle title="Đổi giao diện sáng / tối">
+          <span data-theme-icon aria-hidden="true"></span>
+          <span data-theme-label>Đổi giao diện</span>
+        </button>
         <a href="/" target="_blank" rel="noopener" class="sidebar-link-btn" title="Xem Trang Khách">
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
           <span>Xem Trang Khách</span>
@@ -252,33 +279,22 @@
         </div>
 
         <div class="topbar-actions">
-          <button type="button" class="btn-cmd-trigger hide-mobile" id="btnOpenCmdPalette" title="Mở bảng lệnh nhanh (Ctrl + K)">
+          <button type="button" class="btn-cmd-trigger hide-mobile" id="btnOpenCmdPalette" title="Tìm nhanh trang hoặc thao tác (Ctrl + K)">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <span>Lệnh nhanh...</span>
+            <span>Tìm nhanh...</span>
             <kbd class="kbd-hint">Ctrl K</kbd>
           </button>
-          <button type="button" class="btn-topbar-action hide-mobile" id="btnAlertSoundToggle" title="Bật/Tắt chuông báo khi có đơn mới">
+          <button type="button" class="btn-topbar-action hide-mobile" id="btnAlertSoundToggle" title="Bật/Tắt chuông báo khi có đơn mới" aria-label="Bật hoặc tắt chuông báo đơn mới">
             <i class="fa-solid fa-bell-slash"></i>
           </button>
-          <button type="button" class="btn-topbar-action btn-autorefresh hide-mobile" id="btnAutoRefreshToggle" title="Bật/Tắt tự động làm mới mỗi 60 giây">
-            <i class="fa-solid fa-clock-rotate-left"></i>
-            <span id="autoRefreshLabel">Auto 60s</span>
-          </button>
-          <button type="button" class="btn-topbar-action btn-theme-toggle" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối" title="Chuyển giao diện sáng/tối">
+          <button type="button" class="btn-topbar-action btn-theme-toggle hide-mobile" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối" title="Chuyển giao diện sáng/tối">
             <i class="fa-solid fa-moon"></i>
           </button>
-          <button type="button" class="btn-topbar-action btn-scan-bank" id="btnQuickScanBank" title="Quét giao dịch ngân hàng ngay">
+          <button type="button" class="btn-topbar-action btn-scan-bank show-mobile-only" id="btnQuickScanBank" title="Quét giao dịch ngân hàng ngay" aria-label="Quét nhanh giao dịch ngân hàng">
             <i class="fa-solid fa-building-columns"></i>
-            <span class="hide-mobile">Quét Bank</span>
           </button>
-          <button type="button" class="btn-topbar-action" id="btnReloadPage" title="Làm mới dữ liệu trang (R)">
-            <i class="fa-solid fa-rotate"></i>
-            <span class="hide-mobile">Làm Mới</span>
-          </button>
-          <button type="button" class="btn-topbar-action btn-topbar-logout" id="btnAdminLogout" title="Đăng xuất">
-            <i class="fa-solid fa-right-from-bracket"></i>
-            <span class="hide-mobile">Thoát</span>
-          </button>
+          <!-- Giữ ẩn để phím tắt R vẫn làm mới dữ liệu trang -->
+          <button type="button" class="adm-visually-hidden" id="btnReloadPage" tabindex="-1" aria-hidden="true">Làm mới</button>
         </div>
       </header>
       <script>
@@ -337,25 +353,36 @@
 
   <!-- Mobile Sticky Bottom Navigation -->
   <nav class="admin-mobile-bottom-nav" aria-label="Điều hướng nhanh trên di động">
-    <a href="/admin" class="admin-mobile-nav-btn {{ 'active' if current_page == 'dashboard' else '' }}">
+    <a href="/admin#tab-now" class="admin-mobile-nav-btn {{ 'active' if current_page == 'dashboard' else '' }}">
       <i class="fa-solid fa-chart-pie"></i>
       <span>Tổng Quan</span>
     </a>
-    <a href="/admin/chungsuc" class="admin-mobile-nav-btn {{ 'active' if current_page == 'chungsuc' else '' }}">
-      <i class="fa-solid fa-gamepad text-gold"></i>
-      <span>Chung Sức</span>
+    <a href="/admin#dashPendingQueue" class="admin-mobile-nav-btn" data-mobile-nav="pending">
+      <i class="fa-regular fa-clock"></i>
+      <span>Đơn Chờ</span>
+      <span class="admin-mobile-nav-badge is-zero" id="mobileNavPendingBadge">0</span>
     </a>
-    <a href="/admin/hotlike" class="admin-mobile-nav-btn {{ 'active' if current_page == 'hotlike' else '' }}">
-      <i class="fa-solid fa-fire text-warning"></i>
-      <span>Tăng Hot</span>
+    <a href="/admin#unmatchedTransTable" class="admin-mobile-nav-btn" data-mobile-nav="cashflow">
+      <i class="fa-solid fa-money-bill-transfer"></i>
+      <span>Dòng Tiền</span>
     </a>
-    <a href="/admin/locket" class="admin-mobile-nav-btn {{ 'active' if current_page == 'locket' else '' }}">
-      <i class="fa-solid fa-heart text-pink"></i>
-      <span>Locket</span>
-    </a>
-    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'stock_vault', 'gifts', 'giftcodes', 'customers', 'vouchers', 'bundles', 'firewall', 'telegram_broadcast', 'inbox', 'db_health', 'seo', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
+    <div class="admin-mobile-nav-pop-wrap">
+      <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'locket', 'chungsuc', 'hotlike', 'premium', 'gifts', 'stock_vault'] else '' }}" id="btnBottomNavServices" aria-haspopup="true" aria-expanded="false" aria-controls="mobileNavServicesPop">
+        <i class="fa-solid fa-rocket"></i>
+        <span>MXH/Locket</span>
+      </button>
+      <div class="admin-mobile-nav-pop" id="mobileNavServicesPop" role="menu" hidden>
+        <a href="/admin/mxh" role="menuitem"><i class="fa-solid fa-rocket text-cyan"></i> Mạng Xã Hội</a>
+        <a href="/admin/locket" role="menuitem"><i class="fa-solid fa-heart text-pink"></i> Locket Gold</a>
+        <a href="/admin/chungsuc" role="menuitem"><i class="fa-solid fa-gamepad text-gold"></i> Chung Sức LQ</a>
+        <a href="/admin/hotlike" role="menuitem"><i class="fa-solid fa-fire text-warning"></i> Tăng Hot</a>
+        <a href="/admin/premium" role="menuitem"><i class="fa-solid fa-crown text-gold"></i> Chợ Premium</a>
+        <a href="/admin/gifts" role="menuitem"><i class="fa-solid fa-gift text-pink"></i> Đơn Quà Tặng</a>
+      </div>
+    </div>
+    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page not in ['dashboard', 'mxh', 'locket', 'chungsuc', 'hotlike', 'premium', 'gifts', 'stock_vault'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
       <i class="fa-solid fa-bars"></i>
-      <span>Thêm</span>
+      <span>Menu</span>
     </button>
   </nav>
 
@@ -485,6 +512,7 @@
     })();
   </script>
   <script src="{{ url_for('static', filename='js/admin_core.js', v=asset_ver) }}"></script>
+  <script src="{{ url_for('static', filename='js/admin_nav.js', v=asset_ver) }}"></script>
   {% block page_scripts %}{% endblock %}
 </body>
 </html>

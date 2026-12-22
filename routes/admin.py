@@ -4685,6 +4685,13 @@ def admin_seo_page():
     return _render_admin_subpage("admin/seo.html", "seo")
 
 
+@admin_bp.route("/admin/homepage", methods=["GET"])
+@admin_bp.route("/admin/layout", methods=["GET"])
+def admin_homepage_layout_page():
+    """Bố cục trang chủ: bật/tắt dịch vụ hiển thị + Popup thông báo (tách khỏi /admin/settings)."""
+    return _render_admin_subpage("admin/homepage.html", "homepage")
+
+
 def _ensure_crm_table_ready():
     try:
         models.init_db()

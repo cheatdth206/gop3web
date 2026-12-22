@@ -1975,8 +1975,16 @@
       { label: "Hồ Sơ Khách Hàng Thân Thiết (CRM / VIP)", tag: "CRM", icon: "fa-solid fa-users-viewfinder text-cyan", href: "/admin/customers" },
       { label: "Hộp Thư Hỗ Trợ Hợp Nhất (Web + Telegram)", tag: "Hỗ trợ", icon: "fa-solid fa-inbox text-gold", href: "/admin/inbox" },
       { label: "Quản Lý Mã Hoàn Tiền (Refund Vouchers)", tag: "Tài chính", icon: "fa-solid fa-ticket text-emerald", href: "/admin/vouchers" },
-      { label: "SEO & Tăng Trưởng (GSC, IndexNow, Viết Bài SEO)", tag: "SEO", icon: "fa-solid fa-magnifying-glass-chart text-cyan", href: "/admin/seo" },
-      { label: "Cài Đặt Hệ Thống (Bank, VIP, Blacklist, Popup)", tag: "Hệ thống", icon: "fa-solid fa-gears", href: "/admin/settings" },
+      { label: "SEO & Bài Viết (GSC, IndexNow, Viết Bài SEO)", tag: "Marketing", icon: "fa-solid fa-magnifying-glass-chart text-cyan", href: "/admin/seo" },
+      { label: "Bố Cục Trang Chủ & Popup (Bật/tắt dịch vụ)", tag: "Marketing", icon: "fa-solid fa-table-columns text-blue", href: "/admin/homepage" },
+      { label: "Combo Ưu Đãi", tag: "Marketing", icon: "fa-solid fa-layer-group text-gold", href: "/admin/bundles" },
+      { label: "Phát Tin Telegram & Cấu Hình Bot / Webhook", tag: "Marketing", icon: "fa-solid fa-bullhorn text-cyan", href: "/admin/telegram-broadcast" },
+      { label: "Đánh Giá Có Ảnh", tag: "Khách hàng", icon: "fa-solid fa-star text-gold", href: "/admin/reviews" },
+      { label: "Tường Lửa & Blacklist UID / IP / SĐT", tag: "An toàn", icon: "fa-solid fa-shield-halved text-danger", href: "/admin/firewall" },
+      { label: "Sức Khỏe Database", tag: "Hệ thống", icon: "fa-solid fa-database text-emerald", href: "/admin/db-health" },
+      { label: "Cài Đặt Cốt Lõi (Ngân hàng, Ví Web Mẹ, VIP, Mật khẩu)", tag: "Hệ thống", icon: "fa-solid fa-gears", href: "/admin/settings" },
+      { label: "Đơn Đang Chờ — Tất Cả Dịch Vụ", tag: "Vận hành", icon: "fa-regular fa-clock text-warning", href: "/admin#dashPendingQueue" },
+      { label: "Phân Tích & Tối Ưu (Biểu đồ, Ma trận, Cố vấn giá)", tag: "Vận hành", icon: "fa-solid fa-chart-line text-cyan", href: "/admin#tab-analysis" },
       { label: "Quét Giao Dịch Ngân Hàng Ngay", tag: "Thao tác", icon: "fa-solid fa-building-columns text-emerald", run: () => triggerBankScan() },
       { label: "Đồng Bộ Tất Cả Đơn MXH Từ Web Mẹ", tag: "Thao tác", icon: "fa-solid fa-arrows-rotate text-cyan", run: () => syncAllMxhOrders() },
       { label: "Xuất Bảng Đang Lọc Ra CSV", tag: "Báo cáo", icon: "fa-solid fa-table text-blue", run: () => exportTableToCsv(".admin-table", `dth_${getActiveAdminPage() || "data"}_${Date.now()}.csv`) },
@@ -2692,18 +2700,32 @@
   function runActivePage(pageName) {
     const active = getActiveAdminPage();
     if (!active || active !== pageName) return;
-    const entry = PAGE_REGISTRY[pageName];
-    if (!entry || entry.initialized) return;
-    entry.initialized = true;
-    entry.initFn();
+    const entries = PAGE_REGISTRY[pageName];
+    if (!Array.isArray(entries)) return;
+    entries.forEach((entry) => {
+      if (!entry || entry.initialized) return;
+      entry.initialized = true;
+      try {
+        entry.initFn();
+      } catch (err) {
+        console.error(`[AdminCore] Init trang "${pageName}" lỗi:`, err);
+      }
+    });
   }
 
+  // Một trang có thể đăng ký nhiều module (VD: /admin/firewall dùng cả Tường lửa + Blacklist từ settings.js)
   function registerPage(pageName, initFn) {
     if (!pageName || typeof initFn !== "function") return;
-    PAGE_REGISTRY[pageName] = { initFn, initialized: false };
-    if (document.readyState !== "loading") {
-      runActivePage(pageName);
-    }
+    const names = Array.isArray(pageName) ? pageName : [pageName];
+    names.forEach((name) => {
+      if (!name) return;
+      if (!Array.isArray(PAGE_REGISTRY[name])) PAGE_REGISTRY[name] = [];
+      if (PAGE_REGISTRY[name].some((entry) => entry.initFn === initFn)) return;
+      PAGE_REGISTRY[name].push({ initFn, initialized: false });
+      if (document.readyState !== "loading") {
+        runActivePage(name);
+      }
+    });
   }
 
   function registerReloadHandler(fn) {
@@ -2823,7 +2845,7 @@
     if (active && PAGE_REGISTRY[active]) {
       runActivePage(active);
     }
-    if (active && active !== "login" && active !== "settings") {
+    if (active && active !== "login" && active !== "settings" && active !== "homepage") {
       refreshSidebarCounts();
     }
   }

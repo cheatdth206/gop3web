@@ -1,25 +1,21 @@
 {% extends "admin/base.html" %}
 {% set active_page = "settings" %}
 
-{% block title %}Cài Đặt Hệ Thống{% endblock %}
-{% block page_title %}Cài Đặt Hệ Thống{% endblock %}
+{% block title %}Cài Đặt Cốt Lõi{% endblock %}
+{% block page_title %}Cài Đặt Cốt Lõi{% endblock %}
 
 {% block content %}
 <section class="admin-panel active" id="panel-settings" data-screen-label="admin-settings">
-  <!-- Sticky Quick Navigation Pills -->
-  <nav class="settings-quick-nav" id="settingsQuickNav" aria-label="Điều hướng nhanh cài đặt">
-    <a href="#sec-bank" class="settings-quick-pill is-active"><i class="fa-solid fa-building-columns"></i> Ngân hàng &amp; VietQR</a>
-    <a href="#sec-balance" class="settings-quick-pill"><i class="fa-solid fa-wallet"></i> Số dư &amp; QR Nạp</a>
-    <a href="#sec-margin" class="settings-quick-pill"><i class="fa-solid fa-shield-halved"></i> Chống lỗ ngược</a>
-    <a href="#sec-services" class="settings-quick-pill"><i class="fa-solid fa-power-off"></i> Dịch vụ</a>
-    <a href="#sec-vip" class="settings-quick-pill"><i class="fa-solid fa-gem"></i> Mốc VIP</a>
-    <a href="#sec-affiliate" class="settings-quick-pill"><i class="fa-solid fa-share-nodes"></i> Affiliate</a>
-    <a href="#sec-tg-shop" class="settings-quick-pill"><i class="fa-solid fa-coins"></i> USDT &amp; Shop Tele</a>
-    <a href="#sec-blacklist" class="settings-quick-pill"><i class="fa-solid fa-ban"></i> Blacklist</a>
-    <a href="#sec-telegram" class="settings-quick-pill"><i class="fa-brands fa-telegram"></i> Telegram &amp; Bảo mật</a>
-    <a href="#sec-popup" class="settings-quick-pill"><i class="fa-solid fa-bullhorn"></i> Popup thông báo</a>
+  <!-- 5 tab độc lập: mỗi lần chỉ hiện 1 tab -->
+  <nav class="adm-page-tabs" data-adm-tabs="settings" aria-label="Nhóm cài đặt cốt lõi">
+    <button type="button" class="adm-page-tab" data-adm-tab="bank" aria-controls="settingsTabBank"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> Ngân hàng &amp; VietQR</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="wallet" aria-controls="settingsTabWallet"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Ví Web Mẹ &amp; Margin</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="vip" aria-controls="settingsTabVip"><i class="fa-solid fa-gem" aria-hidden="true"></i> VIP &amp; Affiliate</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="bot" aria-controls="settingsTabBot"><i class="fa-solid fa-robot" aria-hidden="true"></i> Bot &amp; Đồng bộ</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="security" aria-controls="settingsTabSecurity"><i class="fa-solid fa-lock" aria-hidden="true"></i> Mật khẩu &amp; Backup</button>
   </nav>
 
+  <div id="settingsTabBank" data-adm-tab-panel="bank" role="tabpanel">
   <!-- 1. Bank & VietQR Auto Scan Config -->
   <div class="admin-card" id="sec-bank">
     <div class="card-header flex-between">
@@ -132,9 +128,11 @@
       <div id="bankTestConnResult" class="adm-mt-md adm-text-sm" style="display: none;" aria-live="polite"></div>
     </form>
   </div>
+  </div>
 
+  <div id="settingsTabWallet" data-adm-tab-panel="wallet" role="tabpanel">
   <!-- 2. Ngưỡng Số Dư Web Mẹ & QR Nạp Telegram -->
-  <div class="admin-card section-gap-top" id="sec-balance">
+  <div class="admin-card" id="sec-balance">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ &amp; QR Nạp Telegram</h3>
@@ -280,108 +278,11 @@
 
     <div id="mgRunResult" class="mg-run-result" aria-live="polite"></div>
   </div>
-
-  <!-- 4. Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ -->
-  <div class="admin-card section-gap-top" id="sec-services">
-    <div class="card-header flex-between">
-      <div>
-        <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
-        <p class="card-subtitle">Gạt công tắc để bật/tắt tức thì từng mảng dịch vụ trên trang chủ khách hàng.</p>
-      </div>
-      <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle">
-        <i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái Dịch Vụ
-      </button>
-    </div>
-
-    <div class="services-toggle-grid">
-      <div class="service-toggle-item">
-        <div class="service-toggle-info">
-          <div class="stat-icon icon-revenue"><i class="fa-solid fa-gamepad"></i></div>
-          <div>
-            <strong>Chung Sức Liên Quân</strong>
-            <small class="text-muted">Mở rương SS &amp; SSS AutoNhanh</small>
-          </div>
-        </div>
-        <label class="switch-toggle" aria-label="Bật tắt Chung Sức Liên Quân">
-          <input type="checkbox" id="toggleServiceChungSuc" checked>
-          <span class="slider round"></span>
-        </label>
-      </div>
-
-      <div class="service-toggle-item">
-        <div class="service-toggle-info">
-          <div class="stat-icon icon-today"><i class="fa-solid fa-fire"></i></div>
-          <div>
-            <strong>Tăng Hot Liên Quân</strong>
-            <small class="text-muted">FollowHot Lửa &amp; Khoảnh Khắc</small>
-          </div>
-        </div>
-        <label class="switch-toggle" aria-label="Bật tắt Tăng Hot Liên Quân">
-          <input type="checkbox" id="toggleServiceHotlike" checked>
-          <span class="slider round"></span>
-        </label>
-      </div>
-
-      <div class="service-toggle-item">
-        <div class="service-toggle-info">
-          <div class="stat-icon icon-pending"><i class="fa-solid fa-heart"></i></div>
-          <div>
-            <strong>Nâng Cấp Locket Gold</strong>
-            <small class="text-muted">Kích hoạt Gold &amp; DNS VIP</small>
-          </div>
-        </div>
-        <label class="switch-toggle" aria-label="Bật tắt Nâng Cấp Locket Gold">
-          <input type="checkbox" id="toggleServiceLocket" checked>
-          <span class="slider round"></span>
-        </label>
-      </div>
-
-      <div class="service-toggle-item">
-        <div class="service-toggle-info">
-          <div class="stat-icon icon-orders"><i class="fa-solid fa-rocket"></i></div>
-          <div>
-            <strong>Dịch Vụ Mạng Xã Hội</strong>
-            <small class="text-muted">TangTim API TikTok, FB, IG, YT</small>
-          </div>
-        </div>
-        <label class="switch-toggle" aria-label="Bật tắt Dịch Vụ Mạng Xã Hội">
-          <input type="checkbox" id="toggleServiceMxh" checked>
-          <span class="slider round"></span>
-        </label>
-      </div>
-
-      <div class="service-toggle-item">
-        <div class="service-toggle-info">
-          <div class="stat-icon icon-today"><i class="fa-solid fa-crown"></i></div>
-          <div>
-            <strong>Chợ Ứng Dụng Premium</strong>
-            <small class="text-muted">Tài khoản VIP, ChatGPT, Netflix...</small>
-          </div>
-        </div>
-        <label class="switch-toggle" aria-label="Bật tắt Chợ Ứng Dụng Premium">
-          <input type="checkbox" id="toggleServicePremium" checked>
-          <span class="slider round"></span>
-        </label>
-      </div>
-
-      <div class="service-toggle-item">
-        <div class="service-toggle-info">
-          <div class="stat-icon icon-revenue"><i class="fa-solid fa-trophy"></i></div>
-          <div>
-            <strong>Bảng Xếp Hạng Top Đại Gia</strong>
-            <small class="text-muted">Tab vinh danh Top chi tiêu &amp; hạng VIP</small>
-          </div>
-        </div>
-        <label class="switch-toggle" aria-label="Bật tắt Bảng Xếp Hạng Top Đại Gia">
-          <input type="checkbox" id="toggleServiceTop" checked>
-          <span class="slider round"></span>
-        </label>
-      </div>
-    </div>
   </div>
 
+  <div id="settingsTabVip" data-adm-tab-panel="vip" role="tabpanel">
   <!-- 5. Mốc VIP (VIP Tiers) -->
-  <div class="admin-card section-gap-top" id="sec-vip">
+  <div class="admin-card" id="sec-vip">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-gem text-gold"></i> Cấu Hình Mốc VIP &amp; Chiết Khấu Khách Hàng</h3>
@@ -503,10 +404,12 @@
       </table>
     </div>
   </div>
+  </div>
 
+  <div id="settingsTabBot" data-adm-tab-panel="bot" role="tabpanel">
   <!-- 5C. Cấu Hình Telegram Digital Shop (Tỷ Giá USDT, Binance Pay ID & Referral %) -->
   <span id="sec-tg-shop" class="settings-section-anchor" aria-hidden="true"></span>
-  <div class="admin-card section-gap-top" id="adminTgShopSettingsCard">
+  <div class="admin-card" id="adminTgShopSettingsCard">
     <div class="card-header flex-between adm-wrap-gap-md">
       <div>
         <h3><i class="fa-solid fa-coins text-gold"></i> Cài Đặt Telegram Shop, Tỷ Giá USDT &amp; Hoa Hồng Giới Thiệu</h3>
@@ -549,141 +452,24 @@
     </form>
   </div>
 
-  <!-- 6. Blacklist UID / IP -->
-  <div class="admin-card section-gap-top" id="sec-blacklist">
-    <div class="card-header flex-between">
-      <div>
-        <h3>
-          <i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)
-          <span class="admin-badge badge-red inline-badge-offset" id="blacklistCountBadge">0 mục</span>
-        </h3>
-        <p class="card-subtitle">Chặn các UID, địa chỉ IP hoặc số Zalo spam, phá hoại đơn hàng.</p>
-      </div>
-      <div class="inline-action-row">
-        <input type="text" id="blacklistSearchInput" class="admin-input blacklist-search-input" placeholder="Lọc nhanh UID / IP / SĐT...">
-        <button type="button" class="btn-admin-action" data-export-table="#blacklistTable" data-export-filename="blacklist_dth.csv" title="Xuất danh sách chặn ra CSV">
-          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
-        </button>
-      </div>
+  <div class="admin-card section-gap-top adm-moved-card">
+    <div>
+      <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Telegram Bot Admin, Bot Khách &amp; Webhook</h3>
+      <p class="card-subtitle">Đã gom về <strong>một nơi duy nhất</strong> để không lệch cấu hình: Chat ID nhận thông báo, đồng bộ Webhook 2 chiều, Token Bot Khách &amp; phát tin.</p>
     </div>
-
-    <form id="blacklistForm" class="admin-form" onsubmit="return false;">
-      <div class="form-row">
-        <div class="form-col">
-          <label for="blType">Loại đối tượng:</label>
-          <select id="blType" class="admin-select">
-            <option value="uid">UID / Tài khoản / Link</option>
-            <option value="ip">Địa chỉ IP</option>
-            <option value="phone">Số Zalo / SĐT</option>
-          </select>
-        </div>
-        <div class="form-col">
-          <label for="blValue">Giá trị cần chặn: <span class="text-danger">*</span></label>
-          <input type="text" id="blValue" class="admin-input" placeholder="Nhập UID, IP hoặc SĐT..." required>
-        </div>
-        <div class="form-col">
-          <label for="blReason">Lý do chặn:</label>
-          <input type="text" id="blReason" class="admin-input" placeholder="Spam đơn, gian lận...">
-        </div>
-      </div>
-
-      <div class="form-actions">
-        <button type="submit" id="btnAddBlacklist" class="btn-admin-primary">
-          <i class="fa-solid fa-shield-halved"></i> Thêm Vào Blacklist
-        </button>
-      </div>
-    </form>
-
-    <div class="admin-table-responsive table-responsive section-gap-top">
-      <table class="admin-table" id="blacklistTable">
-        <thead>
-          <tr>
-            <th class="col-nowrap" data-label="Loại">Loại</th>
-            <th data-label="Giá Trị">Giá Trị</th>
-            <th data-label="Lý Do">Lý Do</th>
-            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
-            <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
-          </tr>
-        </thead>
-        <tbody id="blacklistTableBody">
-          <tr>
-            <td colspan="5" class="text-center text-muted" data-label="Trạng thái">Chưa có mục nào trong Blacklist</td>
-          </tr>
-        </tbody>
-      </table>
+    <a href="/admin/telegram-broadcast#tgBotConfig" class="btn-admin-primary"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Mở Phát Tin Telegram</a>
+  </div>
+  <div class="admin-card section-gap-top adm-moved-card">
+    <div>
+      <h3><i class="fa-solid fa-table-columns text-blue" aria-hidden="true"></i> Bật/tắt dịch vụ trang chủ &amp; Popup</h3>
+      <p class="card-subtitle">Đã tách ra trang riêng <strong>Bố Cục Trang Chủ &amp; Popup</strong> (có khung xem trước).</p>
     </div>
+    <a href="/admin/homepage" class="btn-admin-action"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Mở Bố Cục Trang Chủ</a>
+  </div>
   </div>
 
-  <!-- 7 & 8. Telegram Config + Đổi Mật Khẩu Admin (2-col grid) -->
-  <div class="settings-two-col-grid section-gap-top" id="sec-telegram">
-    <div class="admin-card">
-      <div class="card-header">
-        <h3><i class="fa-brands fa-telegram text-blue"></i> Cài Đặt Telegram Bot Thông Báo</h3>
-      </div>
-
-      <form id="telegramConfigForm" class="admin-form" onsubmit="return false;">
-        <div class="form-group">
-          <label>Telegram Bot Token:</label>
-          <p class="text-muted">Được đọc duy nhất từ biến môi trường <code>TELEGRAM_BOT_TOKEN</code>.</p>
-        </div>
-        <div class="form-group">
-          <label for="tgChatId">Telegram Chat ID:</label>
-          <div class="inline-action-row">
-            <input type="text" id="tgChatId" class="admin-input font-mono" placeholder="Nhập Chat ID nhận thông báo...">
-            <button type="button" class="btn-admin-action btn-sm" id="btnCopyTgChatId" title="Sao chép Chat ID">
-              <i class="fa-regular fa-copy"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="form-actions">
-          <button type="submit" id="btnSaveTgConfig" class="btn-admin-primary">
-            <i class="fa-solid fa-floppy-disk"></i> Lưu Telegram
-          </button>
-          <button type="button" class="btn-admin-action" id="btnTestTg">
-            <i class="fa-solid fa-paper-plane"></i> Gửi Tin Nhắn Test
-          </button>
-        </div>
-
-        <div class="section-gap-top adm-divider-top adm-flex-col">
-          <div id="tgWebhookStatusBox" class="adm-info-tile-col">
-            <div class="adm-flex-between">
-              <div class="adm-flex-row">
-                <span class="adm-text-sm font-semibold">Trạng thái Bot Điều Hành 2 Chiều:</span>
-                <span id="tgWebhookStatusBadge" class="badge">Đang kiểm tra...</span>
-              </div>
-              <button type="button" id="btnCheckTgWebhookStatus" class="btn-admin-action btn-sm" title="Kiểm tra lại trạng thái Webhook">
-                <i class="fa-solid fa-rotate"></i>
-              </button>
-            </div>
-            <div id="tgWebhookUrlText" class="font-mono text-muted adm-text-xs">
-              Đang tải thông tin Webhook...
-            </div>
-          </div>
-          <div class="tg-commands-hint-box" aria-label="Danh sách lệnh nhanh Telegram Admin Bot">
-            <div class="tg-commands-hint-title">
-              <i class="fa-solid fa-terminal text-cyan"></i> Lệnh điều hành nhanh trên Telegram Bot
-            </div>
-            <div class="tg-commands-list">
-              <span class="tg-command-pill"><code>/menu</code> Bảng điều khiển</span>
-              <span class="tg-command-pill"><code>/don</code> Đơn chờ / lỗi</span>
-              <span class="tg-command-pill"><code>/duyet</code> Duyệt đơn nhanh</span>
-              <span class="tg-command-pill"><code>/sodu</code> Số dư Web Mẹ</span>
-              <span class="tg-command-pill"><code>/voucher</code> Cấp &amp; nạp mã</span>
-              <span class="tg-command-pill"><code>/delvoucher</code> Xóa voucher</span>
-              <span class="tg-command-pill"><code>/baocao</code> Doanh thu hôm nay</span>
-              <span class="tg-command-pill"><code>/giadichvu</code> Bảng giá nhanh</span>
-            </div>
-          </div>
-          <div class="form-actions">
-            <button type="button" id="btnSetupTgWebhook" class="btn-admin-primary">
-              <i class="fa-solid fa-bolt"></i> ⚡ Đồng Bộ Webhook Ngay
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
-
+  <div id="settingsTabSecurity" data-adm-tab-panel="security" role="tabpanel">
+  <div class="settings-two-col-grid">
     <div class="admin-card">
       <div class="card-header">
         <h3><i class="fa-solid fa-lock text-warning"></i> Đổi Mật Khẩu Quản Trị Viên</h3>
@@ -705,76 +491,13 @@
         </div>
       </div>
     </div>
+  <div class="admin-card adm-moved-card">
+    <div>
+      <h3><i class="fa-solid fa-ban text-danger" aria-hidden="true"></i> Blacklist UID / IP / SĐT</h3>
+      <p class="card-subtitle">Đã chuyển về <strong>Tường Lửa &amp; Blacklist</strong> để quản lý chặn tập trung một chỗ.</p>
+    </div>
+    <a href="/admin/firewall#sec-blacklist" class="btn-admin-action"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Mở Tường Lửa &amp; Blacklist</a>
   </div>
-
-  <!-- 8B. Bot Đặt Đơn Khách Hàng Telegram (Customer Order Bot — Độc lập Admin Bot) -->
-  {% set _cb = customer_bot_status if (customer_bot_status is defined and customer_bot_status is mapping) else {} %}
-  <div class="admin-card section-gap-top" id="sec-customer-telegram-bot">
-    <div class="card-header flex-between adm-wrap-gap-md">
-      <div>
-        <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Bot Khách Hàng Telegram (@{{ telegram_bot_username or 'huonglyai_bot' }})</h3>
-        <p class="card-subtitle">Tách biệt hoàn toàn với Admin Bot: cho phép khách bấm <code>/start</code> nhận thông báo đơn, tra cứu UID Liên Quân, dán link TikTok đặt đơn &amp; nhận Broadcast từ <code>@{{ telegram_bot_username or 'huonglyai_bot' }}</code>.</p>
-      </div>
-      <div class="adm-flex-row">
-        <a href="/admin/telegram-broadcast" class="btn-admin-primary btn-sm">
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i> Nối Webhook 1 Chạm &amp; Broadcast
-        </a>
-        <span id="customerBotOverallBadge" class="badge-status {% if _cb.get('configured') %}badge-green{% else %}badge-red{% endif %}">
-          {% if _cb.get('configured') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
-        </span>
-      </div>
-    </div>
-
-    <div class="admin-form">
-      <div class="form-row">
-        <div class="form-col">
-          <div class="adm-info-tile">
-            <div>
-              <strong class="font-mono adm-text-sm">CUSTOMER_TELEGRAM_BOT_TOKEN</strong>
-              <div class="text-muted adm-text-xs">Token bot riêng phục vụ khách đặt đơn (không dùng chung Admin Bot)</div>
-            </div>
-            <span id="customerBotTokenBadge" class="badge-status {% if _cb.get('has_token') %}badge-green{% else %}badge-red{% endif %}">
-              {% if _cb.get('has_token') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
-            </span>
-          </div>
-        </div>
-        <div class="form-col">
-          <div class="adm-info-tile">
-            <div>
-              <strong class="font-mono adm-text-sm">CUSTOMER_TELEGRAM_WEBHOOK_SECRET</strong>
-              <div class="text-muted adm-text-xs">Khóa bí mật header <code>X-Telegram-Bot-Api-Secret-Token</code> chống giả mạo</div>
-            </div>
-            <span id="customerBotSecretBadge" class="badge-status {% if _cb.get('has_webhook_secret') %}badge-green{% else %}badge-red{% endif %}">
-              {% if _cb.get('has_webhook_secret') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-group section-gap-top">
-        <label for="customerBotWebhookUrl">Webhook URL (Đăng ký với Telegram Bot API):</label>
-        <div class="inline-action-row">
-          <input type="text" id="customerBotWebhookUrl" class="admin-input font-mono" value="https://dth206.vercel.app{{ _cb.get('webhook_path') or '/api/telegram/customer-webhook' }}" readonly>
-          <button type="button" class="btn-admin-action btn-sm" id="btnCopyCustomerBotWebhook" title="Sao chép Webhook URL">
-            <i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép
-          </button>
-        </div>
-      </div>
-
-      <div class="admin-subcard">
-        <h4 class="adm-mb-sm"><i class="fa-solid fa-terminal text-cyan" aria-hidden="true"></i> Hướng Dẫn Kích Hoạt Trên Vercel &amp; Lệnh <code>setWebhook</code></h4>
-        <ol class="text-muted adm-ol-guide">
-          <li>Vào <strong>Vercel Project &rarr; Settings &rarr; Environment Variables</strong> và khai báo 2 biến: <code>CUSTOMER_TELEGRAM_BOT_TOKEN</code> (tạo từ @BotFather) và <code>CUSTOMER_TELEGRAM_WEBHOOK_SECRET</code> (chuỗi ngẫu nhiên 32+ ký tự), sau đó Redeploy.</li>
-          <li>Chạy lệnh <code>setWebhook</code> dưới đây (thay đúng 2 giá trị của bạn — hệ thống tuyệt đối không hiển thị token bí mật trên giao diện):</li>
-        </ol>
-        <div class="inline-action-row adm-align-start">
-          <input type="text" id="customerBotSetWebhookCmd" class="admin-input font-mono adm-text-xs" value='curl -X POST "https://api.telegram.org/bot&lt;CUSTOMER_TELEGRAM_BOT_TOKEN&gt;/setWebhook" -H "Content-Type: application/json" -d "{\"url\":\"https://dth206.vercel.app/api/telegram/customer-webhook\",\"secret_token\":\"&lt;CUSTOMER_TELEGRAM_WEBHOOK_SECRET&gt;\"}"' readonly>
-          <button type="button" class="btn-admin-action btn-sm" id="btnCopyCustomerBotCurl" title="Sao chép lệnh setWebhook">
-            <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy lệnh
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- 9. GitHub Auto Backup -->
@@ -805,105 +528,15 @@
     </div>
   </div>
 
-  <!-- 10. Popup Thông Báo Toàn Website -->
-  <span id="sec-popup" class="settings-section-anchor" aria-hidden="true"></span>
-  <div class="admin-card section-gap-top" id="admin-popup-panel">
-    <div class="card-header flex-between">
-      <div>
-        <h3 class="text-gold"><i class="fa-solid fa-bullhorn text-warning"></i> Cài Đặt Popup Thông Báo Toàn Website</h3>
-        <p class="card-subtitle">Hiển thị modal thông báo khi khách ghé thăm web. Đồng bộ 2 chiều Web Admin &amp; Telegram Bot.</p>
-      </div>
-      <div class="inline-action-row">
-        <strong>Bật Popup:</strong>
-        <label class="switch-toggle" aria-label="Bật hoặc tắt popup thông báo">
-          <input type="checkbox" id="togglePopupAnnouncement" checked>
-          <span class="slider round"></span>
-        </label>
-        <input type="checkbox" id="popup-active" class="sr-only" checked aria-hidden="true" tabindex="-1">
-        <span id="popupStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
-      </div>
+  <div class="admin-card section-gap-top adm-moved-card">
+    <div>
+      <h3><i class="fa-solid fa-file-csv text-emerald" aria-hidden="true"></i> Sao Lưu Đơn Hàng Ra CSV</h3>
+      <p class="card-subtitle">Tải toàn bộ đơn hàng hiện có để lưu trữ ngoại tuyến hoặc đối soát kế toán.</p>
     </div>
-
-    <div class="popup-settings-grid">
-      <div class="admin-subcard">
-        <h4><i class="fa-solid fa-sliders"></i> Soạn Thảo Cấu Hình</h4>
-        <form id="popupAnnouncementForm" class="admin-form" onsubmit="return false;">
-          <div class="form-group">
-            <label for="popupTitleInput"><i class="fa-solid fa-heading text-gold"></i> Tiêu Đề Popup:</label>
-            <input type="text" id="popupTitleInput" class="admin-input" placeholder="THÔNG BÁO TỪ HỆ THỐNG">
-            <input type="hidden" id="popup-title" value="">
-          </div>
-
-          <div class="form-group">
-            <div class="flex-between">
-              <label for="popupContentInput"><i class="fa-solid fa-pen-nib text-cyan"></i> Nội Dung Popup:</label>
-              <small class="text-muted" id="popupCharCount">0 ký tự</small>
-            </div>
-            <textarea id="popupContentInput" class="admin-input" rows="6" placeholder="Nhập nội dung thông báo gửi đến khách hàng..."></textarea>
-            <textarea id="popup-content" class="hidden" aria-hidden="true"></textarea>
-            <div class="flex-between text-muted meta-row-compact">
-              <span><i class="fa-regular fa-clock"></i> Cập nhật: <strong id="popupLastUpdated">Chưa cập nhật</strong></span>
-              <span><i class="fa-brands fa-telegram text-blue"></i> Lệnh bot: <code>/popup &lt;nội dung&gt;</code></span>
-            </div>
-          </div>
-
-          <div class="form-actions">
-            <button type="submit" class="btn-admin-primary" id="btnSavePopupAnnouncement">
-              <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình
-            </button>
-            <button type="button" class="btn-admin-action" id="btnPreviewPopupAnnouncement">
-              <i class="fa-solid fa-eye text-cyan"></i> Xem Thử
-            </button>
-            <button type="button" class="btn-admin-action btn-delete" id="btnClearPopupAnnouncement">
-              <i class="fa-solid fa-trash-can"></i> Xóa Sạch &amp; Tắt
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <div class="admin-subcard">
-        <div class="flex-between">
-          <h4 class="text-gold"><i class="fa-solid fa-desktop"></i> Khung Xem Trước Trực Quan</h4>
-          <span class="badge badge-yellow">LIVE PREVIEW</span>
-        </div>
-
-        <div class="announcement-preview-box">
-          <div class="announcement-icon-badge"><i class="fa-solid fa-bullhorn"></i></div>
-          <div class="announcement-pill-tag">THÔNG BÁO TỪ HỆ THỐNG</div>
-          <h3 class="announcement-title" id="panelLivePreviewTitle">THÔNG BÁO TỪ HỆ THỐNG</h3>
-          <div class="announcement-content-box" id="panelLivePreviewContent">
-            Chào mừng bạn đến với DTHub! Hệ thống dịch vụ tự động 24/7 — chúc bạn một ngày tốt lành.
-          </div>
-          <div class="announcement-footer">
-            <button type="button" class="btn-admin-primary" disabled>Đã Hiểu / Đóng</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <a href="/api/admin/export-csv" data-admin-download="dth_orders.csv" class="btn-admin-action"><i class="fa-solid fa-download" aria-hidden="true"></i> Xuất Đơn Hàng CSV</a>
+  </div>
   </div>
 </section>
-
-<!-- Admin Live Preview Modal for Announcement -->
-<div class="modal-backdrop announcement-backdrop" id="modalAdminPopupPreview" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="adminPreviewTitle">
-  <div class="modal-card announcement-card">
-    <button type="button" class="modal-close-btn" id="btnCloseAdminPopupPreview" aria-label="Đóng xem trước">&times;</button>
-    <div class="announcement-header">
-      <div class="announcement-icon-badge">
-        <i class="fa-solid fa-bullhorn"></i>
-      </div>
-      <div class="announcement-pill-tag">XEM TRƯỚC GIAO DIỆN KHÁCH HÀNG</div>
-      <h3 class="announcement-title" id="adminPreviewTitle">THÔNG BÁO TỪ HỆ THỐNG</h3>
-    </div>
-    <div class="announcement-body">
-      <div class="announcement-content-box" id="adminPreviewContent">Nội dung xem trước...</div>
-    </div>
-    <div class="announcement-footer">
-      <button type="button" class="btn-admin-primary" id="btnCloseAdminPopupPreviewFooter">
-        Đã Hiểu / Đóng (Xem trước)
-      </button>
-    </div>
-  </div>
-</div>
 {% endblock %}
 
 {% block page_scripts %}

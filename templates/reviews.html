@@ -553,7 +553,7 @@
               });
               var dataV2 = await respV2.json().catch(function () { return {}; });
               if (!respV2.ok || dataV2.ok === false) {
-                fbStatus.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(dataV2.error || "Không thể gửi đánh giá lúc này. Nếu gửi kèm ảnh, hãy nhập đầy đủ SĐT đặt đơn hoặc đăng nhập Zalo.") + '</div></div>';
+                fbStatus.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(dataV2.error || "Không thể gửi đánh giá lúc này. Nếu gửi kèm ảnh, hãy nhập đầy đủ SĐT đặt đơn hoặc đăng nhập tài khoản.") + '</div></div>';
                 return;
               }
               fbStatus.innerHTML = '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div>Cảm ơn bạn! Đánh giá xác minh của bạn đã được lưu và hiển thị ngay bên dưới.</div></div>';

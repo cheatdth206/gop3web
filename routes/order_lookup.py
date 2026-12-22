@@ -76,7 +76,7 @@ def order_lookup_page():
         canonical_url = f"{origin}/tra-cuu?order={order_data['order_id']}"
     else:
         page_title = "Tra Cứu Đơn Hàng • DTHub"
-        page_desc = "Tra cứu tiến độ đơn hàng DTHub an toàn bằng đăng nhập Zalo hoặc mã đơn kết hợp số điện thoại đặt hàng."
+        page_desc = "Tra cứu tiến độ đơn hàng DTHub an toàn bằng đăng nhập Email hoặc mã đơn kết hợp số điện thoại đặt hàng."
         canonical_url = f"{origin}/tra-cuu"
 
     try:

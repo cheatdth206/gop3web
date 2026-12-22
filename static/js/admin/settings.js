@@ -1841,5 +1841,7 @@
     reloadAll();
   }
 
-  C.registerPage("settings", init);
+  // Module dùng chung cho các trang đã tách cấu hình về "một nơi duy nhất":
+  // settings (5 tab) · homepage (Bật/tắt dịch vụ + Popup) · firewall (Blacklist) · telegram_broadcast (Bot Admin)
+  C.registerPage(["settings", "homepage", "firewall", "telegram_broadcast"], init);
 })();

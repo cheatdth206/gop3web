@@ -1,5 +1,5 @@
-{# Clean Trust Mobile Bottom Tab Bar (< 768px only, never rendered on /admin or /dang-nhap) — B3 + B6 #}
-{% if not request.path.startswith('/admin') and not request.path.startswith('/dang-nhap') %}
+{# Clean Trust Mobile Bottom Tab Bar (< 768px only, shown on ALL public pages, never on /admin) — B3 + B6 #}
+{% if not request.path.startswith('/admin') %}
 {% set _p = request.path or '/' %}
 {% set _is_home = (_p == '/') %}
 {% set _is_services = _p.startswith('/dich-vu') %}

@@ -1536,7 +1536,9 @@ function normalizeTabKey(tabId) {
   if (key === "locketgold" || key === "gold") key = "locket";
   if (key === "social" || key === "mangxahoi") key = "mxh";
   if (key === "market" || key === "chopremium") key = "premium";
-  if (key === "bxh" || key === "leaderboard" || key === "topdaigia" || key === "top-dai-gia" || key === "affiliate" || key === "ref" || key === "hoahong") key = "top";
+  if (key === "nap" || key === "topup" || key === "nap-tien" || key === "naptien") key = "nap";
+  if (key === "bxh" || key === "leaderboard" || key === "topdaigia" || key === "top-dai-gia") key = "top";
+  if (key === "affiliate" || key === "ref" || key === "hoahong") key = "tools";
   if (key === "vip" || key === "dacquyenvip" || key === "dac-quyen-vip" || key === "mocvip" || key === "moc-vip" || key === "hangvip" || key === "hang-vip") key = "vip";
   if (key === "freetools" || key === "tool") key = "tools";
   if (key === "gc" || key === "gift" || key === "qua" || key === "quatang") key = "giftcode";
@@ -1598,6 +1600,7 @@ function ensureTabModuleInited(tabKey) {
   } else if (key === "tools") {
     try { initFreeTools(); } catch (e) { console.error("initFreeTools error:", e); }
     try { initQrColorSync(); } catch (e) { console.error("initQrColorSync error:", e); }
+    try { initAffiliateReferralHub(); } catch (e) { console.error("initAffiliateReferralHub error:", e); }
   } else if (key === "guide") {
     try { initUserGuideCenter(); } catch (e) { console.error("initUserGuideCenter error:", e); }
   } else if (key === "top") {
@@ -1705,6 +1708,10 @@ function switchTab(tabId) {
       const isAct = (bTab === tabKey);
       btn.classList.toggle("active", isAct);
       btn.setAttribute("aria-selected", isAct ? "true" : "false");
+    });
+    document.querySelectorAll(".dth-svc-card[data-service-card-tab]").forEach((card) => {
+      const cTab = normalizeTabKey(card.getAttribute("data-service-card-tab") || "");
+      card.classList.toggle("is-selected", cTab === tabKey);
     });
     const mobileServicesBtn = document.getElementById("mobile-tab-services");
     if (mobileServicesBtn) {
@@ -9495,7 +9502,7 @@ function saveUserOrderLocal(order) {
 
 // 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #vip, #giftcode, #lookup, #tools, #guide)
 function initUrlRouting() {
-  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "vip", "giftcode", "lookup", "tools", "guide"];
+  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "nap", "top", "vip", "giftcode", "lookup", "tools", "guide"];
   try {
     const params = new URLSearchParams(window.location.search);
     const gcParam = (params.get("giftcode") || params.get("gc") || "").trim().toUpperCase();
@@ -13151,7 +13158,10 @@ function initAffiliateReferralHub() {
 }
 
 function openAffiliateHub() {
-  switchTab("top");
+  switchTab("tools");
+  if (typeof switchFreeToolTab === "function") {
+    switchFreeToolTab("affiliate", { scrollPill: true, syncUrl: true });
+  }
   setTimeout(() => {
     const card = document.getElementById("affiliateHubCard");
     if (card && typeof card.scrollIntoView === "function") {

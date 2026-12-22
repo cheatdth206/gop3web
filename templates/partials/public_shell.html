@@ -1,20 +1,96 @@
 {# ==========================================================================
-   DTHub Reusable Clean Trust Public Shell (B3)
+   DTHub Universal Public Shell (Phases 1-4)
    Macros:
      - public_skip_link(target='#main-content', label='Bỏ qua tới nội dung')
-     - public_header(brand_name='DTHub', active_nav='home', show_login=True)
+     - public_drawer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17)
+     - public_header(brand_name='DTHub', active_nav='home', show_login=True, is_home=False, cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17)
+     - public_subnav(crumbs=None, back_href='/', back_label='Trang chủ')
      - public_footer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', show_pwa_controls=False)
-   Relies exclusively on tokens.css + ui_primitives.css + style.css.
    ========================================================================== #}
 
 {% macro public_skip_link(target='#main-content', label='Bỏ qua tới nội dung') -%}
 <a href="{{ target }}" class="ct-skip-link">{{ label }}</a>
 {%- endmacro %}
 
-{% macro public_header(brand_name='DTHub', active_nav='home', show_login=True) -%}
+{% macro public_drawer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17) -%}
+{% set _shop = (cfg.shop_info if (cfg is defined and cfg and cfg.shop_info is defined and cfg.shop_info) else (cfg.get('shop_info', {}) if (cfg is mapping) else {})) %}
+{% set _zalo_url = _shop.get('support_zalo') or 'https://zalo.me/0899195660' %}
+{% set _tg_url = _shop.get('support_telegram') or 'https://t.me/dth260106' %}
+{% set _bot_user = (telegram_bot_username or 'huonglyai_bot')|replace('@', '') %}
+{% set _tools_n = (free_tools_count|default(17, true))|int %}
+<div id="dthSideDrawerBackdrop" class="dth-drawer-backdrop" aria-hidden="true"></div>
+<aside id="dthSideDrawer" class="dth-side-drawer" role="dialog" aria-modal="true" aria-label="Menu điều hướng {{ brand_name }}" aria-hidden="true">
+  <div class="dth-drawer-header">
+    <div class="dth-drawer-header-top">
+      <a href="/" class="brand-link dth-drawer-brand" aria-label="{{ brand_name }} Trang chủ">
+        <div class="brand-icon dthub-brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
+            <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
+            <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+            <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title dthub-brand-wordmark">
+            <span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+          </div>
+        </div>
+      </a>
+      <button type="button" id="dthDrawerCloseBtn" class="dth-drawer-close-btn" aria-label="Đóng menu"><span aria-hidden="true">✕</span></button>
+    </div>
+  </div>
+
+  <div class="dth-drawer-body">
+    <div class="dth-drawer-group">
+      <div class="dth-drawer-group-title">Dịch vụ</div>
+      <a href="/?tab=hotlike" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i><span>Tăng Hot Liên Quân</span></a>
+      <a href="/?tab=locket" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-heart" aria-hidden="true"></i><span>Nâng Cấp Locket Gold</span></a>
+      <a href="/?tab=mxh" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Mạng Xã Hội (MXH)</span></a>
+      <a href="/?tab=premium" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-crown" aria-hidden="true"></i><span>Chợ Premium</span></a>
+      <a href="/#nap" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-wallet" aria-hidden="true"></i><span>Nạp tiền VietQR</span></a>
+      <a href="/?tab=giftcode" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-gift" aria-hidden="true"></i><span>GiftCode 0đ</span></a>
+    </div>
+
+    <div class="dth-drawer-group">
+      <div class="dth-drawer-group-title">Tiện ích &amp; Ưu đãi</div>
+      <a href="/dac-quyen-vip" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-gem" aria-hidden="true"></i><span>Đặc Quyền VIP</span></a>
+      <a href="/?tab=top" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-trophy" aria-hidden="true"></i><span>Top Đại Gia</span></a>
+      <a href="/?tab=tools&amp;tool=affiliate" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Affiliate Hoa Hồng</span></a>
+      <a href="/blog" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Công Cụ Miễn Phí ({{ _tools_n }})</span></a>
+      <a href="/mod-aov" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>Kho &amp; Gộp Mod LQ</span></a>
+      <a href="/tra-cuu" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Tra cứu đơn hàng</span></a>
+    </div>
+
+    <div class="dth-drawer-group">
+      <div class="dth-drawer-group-title">Cài đặt &amp; Hỗ trợ</div>
+      <div class="dth-drawer-setting-row">
+        <span class="dth-drawer-setting-label">Tiền tệ</span>
+        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
+          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+        </div>
+      </div>
+      <a href="/status" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Trạng thái hệ thống</span></a>
+      <a href="/danh-gia" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-star" aria-hidden="true"></i><span>Đánh giá khách hàng</span></a>
+      <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i><span>Zalo Hỗ Trợ</span></a>
+      <a href="https://t.me/{{ _bot_user }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-robot" aria-hidden="true"></i><span>Bot @{{ _bot_user }}</span></a>
+      <a href="{{ _tg_url }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-brands fa-telegram" aria-hidden="true"></i><span>Chủ Shop (@dth260106)</span></a>
+    </div>
+  </div>
+</aside>
+{%- endmacro %}
+
+{% macro public_header(brand_name='DTHub', active_nav='home', show_login=True, is_home=False, cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17, include_drawer=True) -%}
 <header class="site-header ct-public-header" data-screen-label="Header Điều Hướng Chính">
   <div class="container header-container">
     <div class="header-left">
+      <button type="button" id="dthMenuToggleBtn" class="dth-menu-toggle-btn" aria-label="Mở menu điều hướng" aria-controls="dthSideDrawer" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
       <div class="brand-wrapper">
         <a href="/" class="brand-link" aria-label="{{ brand_name }} Trang chủ">
           <div class="brand-icon dthub-brand-icon" aria-hidden="true">
@@ -32,40 +108,142 @@
         </a>
       </div>
       <nav class="ct-header-nav dth-pc-nav" aria-label="Điều hướng chính">
-        <a href="/#nap" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
+        <a href="{{ '#dthServicePicker' if is_home else '/#dthServicePicker' }}" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
         <a href="/blog" class="ct-header-nav-link{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
         <a href="/tra-cuu" class="ct-header-nav-link{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %}>Đơn hàng</a>
       </nav>
     </div>
 
     <div class="header-actions">
-      <a href="/tra-cuu" class="action-btn lookup-header-btn" aria-label="Tra cứu đơn hàng">
+      <div class="dth-currency-pill dth-pc-currency-wrap" data-currency-switch role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
+        <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+        <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+      </div>
+
+      {% if is_home %}
+      <button type="button" id="btnHeaderLookup" class="action-btn lookup-header-btn" onclick="switchTab('lookup'); setTimeout(() => document.getElementById('lookupInput')?.focus(), 80);" aria-label="Tra cứu đơn hàng">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <span class="lookup-label-pc">Tra cứu đơn</span>
-        <span class="lookup-label-mobile">Tra cứu</span>
+        <span class="lookup-label-pc">Tra cứu</span>
+      </button>
+      {% else %}
+      <a href="/tra-cuu" id="btnHeaderLookup" class="action-btn lookup-header-btn" aria-label="Tra cứu đơn hàng">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <span class="lookup-label-pc">Tra cứu</span>
       </a>
+      {% endif %}
+
+      {% if is_home %}
+      <button type="button" id="headerCartBtn" class="dth-header-cart-btn" onclick="openCartModal()" aria-label="Mở giỏ hàng thanh toán gộp">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="9" cy="21" r="1"></circle>
+          <circle cx="20" cy="21" r="1"></circle>
+          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+        </svg>
+        <span class="dth-cart-label">Giỏ hàng</span>
+        <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
+      </button>
+      {% else %}
+      <a href="/#dthServicePicker" id="headerCartBtn" class="dth-header-cart-btn" aria-label="Giỏ hàng thanh toán gộp">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="9" cy="21" r="1"></circle>
+          <circle cx="20" cy="21" r="1"></circle>
+          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+        </svg>
+        <span class="dth-cart-label">Giỏ hàng</span>
+        <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
+      </a>
+      {% endif %}
+
+      <div class="dth-notif-wrap" id="headerNotifWrap">
+        <button type="button" id="headerNotifBtn" class="dth-notif-bell-btn" aria-expanded="false" aria-controls="headerNotifDropdown" aria-haspopup="true" aria-label="Thông báo hệ thống và tiến độ đơn hàng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+          </svg>
+          <span id="headerNotifBadge" class="dth-notif-badge" hidden>0</span>
+        </button>
+        <div id="headerNotifDropdown" class="dth-notif-dropdown" role="dialog" aria-modal="false" aria-label="Thông báo" hidden>
+          <div class="dth-notif-head">
+            <h3 class="dth-notif-title">Thông báo</h3>
+            <div class="dth-notif-head-actions">
+              {% if is_home %}
+              <button type="button" id="btnNotifEnablePush" class="dth-inline-action-btn" title="Bật thông báo trình duyệt" aria-label="Bật thông báo trình duyệt"><i class="fa-regular fa-bell" aria-hidden="true"></i></button>
+              <button type="button" id="btnNotifMarkRead" class="dth-inline-action-btn" data-action="notif-read">Đã đọc</button>
+              {% else %}
+              <a href="/status" class="dth-inline-action-btn">Trạng thái</a>
+              {% endif %}
+              <button type="button" id="btnNotifCloseSheet" class="dth-inline-action-btn is-clear" aria-label="Đóng thông báo">&times;</button>
+            </div>
+          </div>
+          {% if is_home %}
+          <div class="dth-notif-chips" id="headerNotifChips" role="group" aria-label="Lọc loại thông báo">
+            <button type="button" class="dth-notif-chip" data-notif-filter="all" aria-pressed="true">Tất cả</button>
+            <button type="button" class="dth-notif-chip" data-notif-filter="order" aria-pressed="false">Đơn hàng</button>
+            <button type="button" class="dth-notif-chip" data-notif-filter="system" aria-pressed="false">Hệ thống</button>
+            <button type="button" class="dth-notif-chip" data-notif-filter="promo" aria-pressed="false">Khuyến mãi</button>
+          </div>
+          {% endif %}
+          <div id="headerNotifList" class="dth-notif-list" aria-live="polite">
+            <div class="dth-notif-empty">Đang tải thông báo mới nhất...</div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
 
       {% if show_login %}
       {% set _cu = current_user if (current_user is defined and current_user) else none %}
-      <a href="{{ '/tai-khoan' if _cu else '/dang-nhap' }}" id="btnHeaderLogin" data-auth-header-btn{% if not _cu %} data-zalo-only{% endif %} class="action-btn{% if _cu %} is-authenticated{% endif %}" aria-label="{{ ('Tài khoản: ' ~ _cu.display_name) if _cu else 'Đăng nhập tài khoản' }}">
+      <a href="{{ '/tai-khoan' if _cu else '/dang-nhap' }}" id="btnHeaderLogin" data-auth-header-btn{% if not _cu %} data-zalo-only{% endif %} class="action-btn{% if _cu %} is-authenticated{% endif %}" aria-label="{{ ('Tài khoản: ' ~ _cu.display_name) if _cu else 'Tài khoản' }}">
         {% if _cu %}<span class="dth-auth-user-dot" aria-hidden="true"></span>{% endif %}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
           <circle cx="12" cy="7" r="4"></circle>
         </svg>
-        <span class="lookup-label-pc">{{ (_cu.display_name[:14] ~ ('…' if _cu.display_name|length > 14 else '')) if _cu else 'Đăng nhập' }}</span>
+        <span class="lookup-label-pc">{{ (_cu.display_name[:12] ~ ('…' if _cu.display_name|length > 12 else '')) if _cu else 'Tài khoản' }}</span>
       </a>
       {% endif %}
-
-      <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
-        <i class="fa-solid fa-moon" aria-hidden="true"></i>
-      </button>
     </div>
   </div>
 </header>
+{% if not is_home and include_drawer %}
+{{ public_drawer(brand_name=brand_name, cfg=cfg, telegram_bot_username=telegram_bot_username, free_tools_count=free_tools_count) }}
+{% endif %}
+{%- endmacro %}
+
+{% macro public_subnav(crumbs=None, back_href='/', back_label='Trang chủ') -%}
+{% set _items = crumbs if (crumbs is defined and crumbs) else [] %}
+<div class="dth-subnav">
+  <a href="{{ back_href }}" class="dth-subnav__back" aria-label="Quay lại {{ back_label }}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 12H5"></path>
+      <path d="m12 19-7-7 7-7"></path>
+    </svg>
+    <span>{{ back_label }}</span>
+  </a>
+  {% if _items %}
+  <nav class="seo-breadcrumb ct-breadcrumb dth-subnav__crumbs" aria-label="Đường dẫn điều hướng">
+    <a href="/">Trang chủ</a>
+    {% for c in _items %}
+      <span aria-hidden="true">/</span>
+      {% if c.href and not loop.last %}
+      <a href="{{ c.href }}">{{ c.label }}</a>
+      {% else %}
+      <span aria-current="page">{{ c.label }}</span>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+</div>
 {%- endmacro %}
 
 {% macro public_footer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', show_pwa_controls=False) -%}
@@ -73,7 +251,7 @@
 {% set _zalo_url = _shop.get('support_zalo') or 'https://zalo.me/0899195660' %}
 {% set _zalo_phone = _shop.get('support_phone') or '0899195660' %}
 {% set _tg_url = _shop.get('support_telegram') or 'https://t.me/dth260106' %}
-{% set _bot_user = telegram_bot_username or 'huonglyai_bot' %}
+{% set _bot_user = (telegram_bot_username or 'huonglyai_bot')|replace('@', '') %}
 <footer class="site-footer" data-screen-label="Chân Trang Thông Tin Liên Hệ">
   <div class="ct-footer-inner">
     <div class="ct-footer-top">
@@ -106,7 +284,7 @@
             <a href="/dich-vu/locket-gold">Nâng Cấp Locket Gold</a>
             <a href="/dich-vu/tang-follow-tiktok">Dịch vụ Mạng Xã Hội</a>
             <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc Quyền VIP</a>
-            <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+            <a href="/danh-gia" class="site-legal-link">Đánh giá thật</a>
           </div>
         </details>
 
@@ -118,13 +296,13 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ SEO</a>
-            <a href="/tao-bio-mien-phi" class="site-legal-link"><i class="fa-solid fa-id-card-clip" aria-hidden="true"></i> Tạo Bio Miễn Phí</a>
-            <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="site-legal-link"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Tên Kí Tự Liên Quân</a>
-            <a href="/pk-do-hot-lien-quan" class="site-legal-link"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> PK Độ Hot 1v1</a>
-            <a href="/cham-diem-kenh-tiktok" class="site-legal-link"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> Chấm Điểm TikTok</a>
-            <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Shadowban TikTok</a>
-            <a href="/tinh-thu-nhap-kenh" class="site-legal-link"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i> Tính Thu Nhập Kênh</a>
+            <a href="/blog" class="site-legal-link">Cẩm nang &amp; Công cụ</a>
+            <a href="/tao-bio-mien-phi" class="site-legal-link">Tạo Bio Miễn Phí</a>
+            <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="site-legal-link">Tên Kí Tự Liên Quân</a>
+            <a href="/pk-do-hot-lien-quan" class="site-legal-link">PK Độ Hot 1v1</a>
+            <a href="/cham-diem-kenh-tiktok" class="site-legal-link">Chấm Điểm TikTok</a>
+            <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link">Check Shadowban TikTok</a>
+            <a href="/tinh-thu-nhap-kenh" class="site-legal-link">Tính Thu Nhập Kênh</a>
           </div>
         </details>
 
@@ -136,10 +314,10 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Zalo: {{ _zalo_phone }}</a>
-            <a href="{{ _tg_url }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram" aria-hidden="true"></i> Hỗ trợ trực tiếp chủ shop: @dth260106</a>
-            <a href="https://t.me/{{ _bot_user }}?start=web" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-robot" aria-hidden="true"></i> Bot đặt đơn &amp; thông báo tự động: @{{ _bot_user }}</a>
-            <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket: locket.cam/dth206</a>
+            <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer">Zalo: {{ _zalo_phone }}</a>
+            <a href="{{ _tg_url }}" target="_blank" rel="noopener noreferrer">Chủ shop: @dth260106</a>
+            <a href="https://t.me/{{ _bot_user }}?start=web" target="_blank" rel="noopener noreferrer">Bot tự động: @{{ _bot_user }}</a>
+            <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer">Locket: locket.cam/dth206</a>
             <a href="/tra-cuu">Tra cứu đơn hàng</a>
             <a href="/status">Trạng thái hệ thống</a>
           </div>
@@ -153,9 +331,9 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
-            <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
-            <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
+            <a href="/privacy" class="site-legal-link">Chính sách Quyền riêng tư</a>
+            <a href="/terms" class="site-legal-link">Điều khoản Dịch vụ</a>
+            <a href="/refund-policy" class="site-legal-link">Chính sách Bảo hành &amp; Hoàn tiền</a>
           </div>
         </details>
       </div>

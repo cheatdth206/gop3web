@@ -33,7 +33,7 @@
   {% set _vip_min_pct = (_vip_tiers_sorted[0].discount_pct) if _vip_tiers_sorted else 2 %}
   {% set _vip_max_pct = (_vip_tiers_sorted | map(attribute='discount_pct') | max) if _vip_tiers_sorted else 25 %}
   {% set _vip_tier_count = (_vip_tiers_sorted | length) if _vip_tiers_sorted else 9 %}
-  {% set _tools_count = studio_tools_count|default(15, true) %}
+  {% set _tools_count = (free_tools_count|default(studio_tools_count|default(17, true), true))|int %}
   {% set _svc_map = services_catalog_map if (services_catalog_map is defined and services_catalog_map is mapping) else {} %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
@@ -80,7 +80,7 @@
     (function () {
       try {
         var root = document.documentElement;
-        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, vip: 1, giftcode: 1, tools: 1, lookup: 1 };
+        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, nap: 1, top: 1, vip: 1, giftcode: 1, tools: 1, lookup: 1 };
         var params = new URLSearchParams(window.location.search || '');
         var gcQuery = (params.get('giftcode') || params.get('gc') || '').trim();
         var qTab = (params.get('tab') || '').toLowerCase();
@@ -118,15 +118,15 @@
     .site-header { position: sticky; top: 0; z-index: var(--z-header); background: var(--ct-header-bg, var(--color-surface)); border-bottom: 1px solid var(--color-line); }
     .header-container { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 0 20px; flex-wrap: nowrap; }
     .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
-    .dth-menu-toggle-btn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-sm); border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
+    .dth-menu-toggle-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: var(--radius-sm); border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
     .brand-link { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--color-ink); white-space: nowrap; }
     .brand-icon { width: 34px; height: 34px; border-radius: var(--radius-xs); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .brand-title { font-family: var(--font-heading); font-size: 1.125rem; font-weight: 700; color: var(--color-ink); line-height: 1.2; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
-    .header-actions .action-btn, .dth-header-cart-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; min-height: 40px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--color-surface); border: 1px solid var(--color-line); color: var(--color-ink); font-size: 0.875rem; font-weight: 600; text-decoration: none; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+    .header-actions .action-btn, .dth-header-cart-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--color-surface); border: 1px solid var(--color-line); color: var(--color-ink); font-size: 0.875rem; font-weight: 600; text-decoration: none; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
     .header-actions .lookup-header-btn { background: var(--color-brand); border-color: var(--color-brand); color: var(--color-ink-inv); }
     .dth-notif-wrap { position: relative; }
-    .dth-notif-bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-sm); background: var(--color-surface); border: 1px solid var(--color-line); color: var(--color-ink); cursor: pointer; }
+    .dth-notif-bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: var(--radius-sm); background: var(--color-surface); border: 1px solid var(--color-line); color: var(--color-ink); cursor: pointer; }
     .lookup-label-mobile { display: none; }
     @media (max-width: 767px) {
       .header-container { min-height: 56px; padding: 0 12px; gap: 8px; }
@@ -173,7 +173,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="has-dth-sticky-bar">
-  {% from 'partials/public_shell.html' import public_skip_link, public_footer %}
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
@@ -190,97 +190,7 @@
     </div>
   </div>
 
-  <!-- Header -->
-  <header class="site-header" data-screen-label="Header Điều Hướng Chính">
-    <div class="container header-container">
-      <div class="header-left">
-        <button type="button" id="dthMenuToggleBtn" class="dth-menu-toggle-btn" aria-label="Mở menu điều hướng" aria-controls="dthSideDrawer" aria-expanded="false">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="3" y1="6" x2="21" y2="6"></line>
-            <line x1="3" y1="12" x2="21" y2="12"></line>
-            <line x1="3" y1="18" x2="21" y2="18"></line>
-          </svg>
-        </button>
-        <div class="brand-wrapper">
-          <a href="/" class="brand-link" aria-label="{{ _brand_name }} Trang chủ">
-            <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" width="34" height="34" class="dthub-logo-svg" focusable="false">
-                <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
-                <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
-                <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
-              </svg>
-            </div>
-            <div class="brand-text">
-              <div class="brand-title dthub-brand-wordmark">
-                <span>{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
-              </div>
-            </div>
-          </a>
-        </div>
-        <nav class="dth-pc-nav" aria-label="Điều hướng chính trên máy tính">
-          <a href="#dthServicePicker">Dịch vụ</a>
-          <a href="/blog">Công cụ</a>
-          <a href="/tra-cuu">Đơn hàng</a>
-        </nav>
-      </div>
-
-      <div class="header-actions">
-        <button type="button" id="btnHeaderLookup" class="action-btn lookup-header-btn" onclick="switchTab('lookup'); setTimeout(() => document.getElementById('lookupInput')?.focus(), 80);" aria-label="Tra cứu đơn hàng">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <span class="lookup-label-pc">Tra cứu đơn</span>
-          <span class="lookup-label-mobile">Tra cứu</span>
-        </button>
-
-        <button type="button" id="headerCartBtn" class="dth-header-cart-btn" onclick="openCartModal()" aria-label="Mở giỏ hàng thanh toán gộp">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="9" cy="21" r="1"></circle>
-            <circle cx="20" cy="21" r="1"></circle>
-            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-          </svg>
-          <span class="dth-cart-label">Giỏ hàng</span>
-          <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
-        </button>
-
-        <div class="dth-notif-wrap" id="headerNotifWrap">
-          <button type="button" id="headerNotifBtn" class="dth-notif-bell-btn" aria-expanded="false" aria-controls="headerNotifDropdown" aria-haspopup="true" aria-label="Thông báo hệ thống và tiến độ đơn hàng">
-            <i class="fa-regular fa-bell" aria-hidden="true"></i>
-            <span id="headerNotifBadge" class="dth-notif-badge" hidden>0</span>
-          </button>
-          <div id="headerNotifDropdown" class="dth-notif-dropdown" role="dialog" aria-modal="false" aria-label="Thông báo" hidden>
-            <div class="dth-notif-head">
-              <h3 class="dth-notif-title">Thông báo</h3>
-              <div class="dth-notif-head-actions">
-                <button type="button" id="btnNotifEnablePush" class="dth-inline-action-btn" title="Bật thông báo trình duyệt" aria-label="Bật thông báo trình duyệt"><i class="fa-regular fa-bell" aria-hidden="true"></i></button>
-                <button type="button" id="btnNotifMarkRead" class="dth-inline-action-btn" data-action="notif-read">Đã đọc</button>
-                <button type="button" id="btnNotifCloseSheet" class="dth-inline-action-btn is-clear" aria-label="Đóng thông báo">&times;</button>
-              </div>
-            </div>
-            <div class="dth-notif-chips" id="headerNotifChips" role="group" aria-label="Lọc loại thông báo">
-              <button type="button" class="dth-notif-chip" data-notif-filter="all" aria-pressed="true">Tất cả</button>
-              <button type="button" class="dth-notif-chip" data-notif-filter="order" aria-pressed="false">Đơn hàng</button>
-              <button type="button" class="dth-notif-chip" data-notif-filter="system" aria-pressed="false">Hệ thống</button>
-              <button type="button" class="dth-notif-chip" data-notif-filter="promo" aria-pressed="false">Khuyến mãi</button>
-            </div>
-            <div id="headerNotifList" class="dth-notif-list" aria-live="polite">
-              <div class="dth-notif-empty">Đang tải thông báo mới nhất...</div>
-            </div>
-          </div>
-        </div>
-
-        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản">
-          <i class="fa-regular fa-user" aria-hidden="true"></i>
-          <span class="lookup-label-pc">Đăng nhập</span>
-        </a>
-
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {{ public_header(brand_name=_brand_name, active_nav='home', show_login=True, is_home=True, cfg=cfg, telegram_bot_username=(telegram_bot_username or 'huonglyai_bot'), free_tools_count=_tools_count, include_drawer=False) }}
 
   {% set _raw_ann = (cfg.shop_info.announcement or '')|trim %}
   {% set _is_default_ann = (not _raw_ann) or ('hệ thống nạp tự động 24/7' in _raw_ann.lower()) or ('khuyến mãi hôm nay:' in _raw_ann.lower()) %}
@@ -411,6 +321,17 @@
           modal.style.display = "none";
           return;
         }
+        // Clamp popup content to <= 3 concise bullet lines per Phase 1 rule
+        const contentEl = document.getElementById("announcementModalContent");
+        if (contentEl) {
+          const lines = String(announcement.content || "")
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .slice(0, 3)
+            .map((l) => (/^[-•*]/.test(l) ? l : "• " + l));
+          if (lines.length) contentEl.textContent = lines.join("\n");
+        }
         try {
           const currentVersion = getVersionStamp(announcement);
           const seenVersion = localStorage.getItem("dth_announcement_seen_version");
@@ -459,6 +380,14 @@
       </div>
     </section>
 
+    {% set en_hotlike = services_enabled.get('hotlike', True) %}
+    {% set en_chungsuc = services_enabled.get('chungsuc', True) %}
+    {% set en_locket = services_enabled.get('locket', True) %}
+    {% set en_mxh = services_enabled.get('mxh', True) %}
+    {% set en_premium = services_enabled.get('premium', True) %}
+    {% set en_top = services_enabled.get('top', True) %}
+    {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'nap')))) %}
+
     <!-- Phase 1: Unified Service Picker Grid (2-col mobile / 3-col PC) -->
     {% from 'partials/service_card.html' import render_service_card %}
     <section id="dthServicePicker" class="dth-sec-block" aria-labelledby="headingServicePicker">
@@ -471,154 +400,13 @@
       </div>
       <div class="dth-svc-grid">
         {{ render_service_card('Tăng Hot Liên Quân', 'Từ 10.000đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'hotlike') }}
-        {{ render_service_card('Locket Gold iOS', 'Từ 25.000đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'locket') }}
+        {{ render_service_card('Locket Gold', 'Từ 25.000đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'locket') }}
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'mxh') }}
         {{ render_service_card('Chợ Premium', 'Từ 15.000đ', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'premium') }}
-        {{ render_service_card('Nạp tiền VietQR', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Tự động', None, 'nap', "document.getElementById('nap')?.scrollIntoView({behavior:'smooth'}); document.getElementById('topupAmountInput')?.focus();", False) }}
-        {{ render_service_card('GiftCode 0đ', 'Đổi quà ngay', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", first_tab == 'nap') }}
+        {{ render_service_card('GiftCode', 'Từ 0đ', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", False) }}
       </div>
     </section>
-
-    {{ brush_divider() }}
-
-    <!-- B2. 3 Service Groups (#nap, #tra-cuu, #khac) + B4/B8 3-Step Top-Up Wizard -->
-    <div class="dth-service-groups" aria-label="Nhóm dịch vụ chính">
-      <section id="nap" class="dth-service-group dth-sakura-card" aria-labelledby="heading-nap">
-        {{ sakura_corner() }}
-        <div class="dth-group-header">
-          <h2 id="heading-nap" class="dth-group-title">Nạp tiền</h2>
-          <p class="dth-group-desc">Chọn nhanh mệnh giá hoặc nhập tay số tiền, hoàn tất qua 3 bước rõ ràng.</p>
-        </div>
-
-        <div id="dthTopupWizard" class="dth-topup-wizard" data-step="1">
-          <div class="dth-wizard-steps" aria-label="Các bước nạp tiền">
-            <span class="dth-wizard-step-pill is-active" data-wizard-pill="1" aria-current="step">1. Số tiền</span>
-            <span class="dth-wizard-step-pill" data-wizard-pill="2">2. Phương thức</span>
-            <span class="dth-wizard-step-pill" data-wizard-pill="3">3. Xác nhận</span>
-          </div>
-
-          <p id="topupWizardError" class="dth-wizard-error" role="alert" hidden></p>
-
-          <!-- Step 1: Amount + Presets (10k / 20k / 50k / 100k / 200k) -->
-          <div data-wizard-pane="1">
-            <div class="dth-amount-presets" role="group" aria-label="Chọn nhanh mệnh giá nạp">
-              <button type="button" class="dth-amount-chip" data-amount="10000" aria-pressed="false">10k</button>
-              <button type="button" class="dth-amount-chip" data-amount="20000" aria-pressed="false">20k</button>
-              <button type="button" class="dth-amount-chip" data-amount="50000" aria-pressed="false">50k</button>
-              <button type="button" class="dth-amount-chip" data-amount="100000" aria-pressed="false">100k</button>
-              <button type="button" class="dth-amount-chip" data-amount="200000" aria-pressed="false">200k</button>
-            </div>
-            <div class="dth-wizard-field">
-              <label for="topupAmountInput">Số tiền muốn nạp (VNĐ)</label>
-              <input type="number" id="topupAmountInput" class="dth-wizard-input" inputmode="numeric" min="10000" max="50000000" step="1000" placeholder="Từ 10.000đ đến 50.000.000đ">
-            </div>
-            <div class="dth-wizard-actions">
-              <button type="button" id="btnTopupNext1" class="dth-btn-primary">Tiếp tục</button>
-            </div>
-          </div>
-
-          <!-- Step 2: Payment Method -->
-          <div data-wizard-pane="2" hidden>
-            <div class="dth-method-grid" role="radiogroup" aria-label="Chọn phương thức thanh toán">
-              <label class="dth-method-card is-selected">
-                <input type="radio" name="topupMethod" value="vietqr" checked>
-                <span><strong>VietQR 24/7</strong><br><small>Quét mã, đối soát tự động</small></span>
-              </label>
-              <label class="dth-method-card">
-                <input type="radio" name="topupMethod" value="zalopay">
-                <span><strong>Ví ZaloPay</strong><br><small>Chuyển nhanh bằng ứng dụng</small></span>
-              </label>
-              <label class="dth-method-card">
-                <input type="radio" name="topupMethod" value="bank">
-                <span><strong>Chuyển khoản ngân hàng</strong><br><small>Hỗ trợ mọi ngân hàng nội địa</small></span>
-              </label>
-            </div>
-            <div class="dth-wizard-field">
-              <label for="topupContactInput">Số điện thoại liên hệ (tùy chọn)</label>
-              <input type="tel" id="topupContactInput" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx">
-            </div>
-            <div class="dth-wizard-field">
-              <label for="topupNoteInput">Ghi chú dịch vụ (tùy chọn)</label>
-              <input type="text" id="topupNoteInput" class="dth-wizard-input" maxlength="120" placeholder="VD: Nạp đơn Tăng Hot hoặc Locket Gold">
-            </div>
-            <div class="dth-wizard-actions">
-              <button type="button" id="btnTopupBack2" class="dth-btn-outline">Quay lại</button>
-              <button type="button" id="btnTopupNext2" class="dth-btn-primary">Xem tóm tắt</button>
-            </div>
-          </div>
-
-          <!-- Step 3: Confirmation Summary -->
-          <div data-wizard-pane="3" hidden>
-            <div class="dth-wizard-summary" aria-label="Tóm tắt thông tin nạp tiền">
-              <div class="dth-wizard-summary-row"><span>Số tiền nạp</span><strong id="topupSummaryAmount" class="dth-money num">—</strong></div>
-              <div class="dth-wizard-summary-row"><span>Phương thức</span><strong id="topupSummaryMethod">—</strong></div>
-              <div class="dth-wizard-summary-row"><span>Liên hệ</span><strong id="topupSummaryContact">—</strong></div>
-              <div class="dth-wizard-summary-row"><span>Ghi chú</span><strong id="topupSummaryNote">—</strong></div>
-            </div>
-            <div class="dth-wizard-actions">
-              <button type="button" id="btnTopupBack3" class="dth-btn-outline">Quay lại chỉnh sửa</button>
-              <button type="button" id="btnTopupConfirmSubmit" class="dth-btn-primary">Xác nhận tạo mã nạp</button>
-            </div>
-            <div id="topupResultBox" class="dth-topup-result" role="status" aria-live="polite" hidden></div>
-          </div>
-        </div>
-      </section>
-
-      <section id="tra-cuu" class="dth-service-group" aria-labelledby="heading-tra-cuu">
-        <div class="dth-group-header">
-          <h2 id="heading-tra-cuu" class="dth-group-title">Tra cứu đơn</h2>
-          <p class="dth-group-desc">Theo dõi tiến trình từ chờ thanh toán đến hoàn tất và gửi đánh giá đơn đã xong.</p>
-        </div>
-        <div class="dth-group-links">
-          <a href="/tra-cuu" class="dth-group-link-card">
-            <strong>Mở trang tra cứu đơn</strong>
-            <span>Nhập mã đơn &amp; SĐT hoặc đăng nhập tài khoản để xem chi tiết</span>
-          </a>
-          <a href="/danh-gia" class="dth-group-link-card">
-            <strong>Đánh giá đã xác minh</strong>
-            <span>Xem phản hồi thực tế và đánh giá đơn hàng hoàn tất</span>
-          </a>
-        </div>
-      </section>
-
-      <section id="khac" class="dth-service-group" aria-labelledby="heading-khac">
-        <div class="dth-group-header">
-          <h2 id="heading-khac" class="dth-group-title">Dịch vụ</h2>
-          <p class="dth-group-desc">Truy cập nhanh các trang chuyên mục: bảng giá dịch vụ, đặc quyền VIP, công cụ và ưu đãi.</p>
-        </div>
-        <div class="dth-teaser-grid">
-          <a href="/tra-cuu" class="dth-teaser-row">
-            <div class="dth-teaser-row__copy">
-              <strong>Tra cứu đơn hàng</strong>
-              <span>Theo dõi tiến trình &amp; gửi đánh giá xác minh</span>
-            </div>
-            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-          </a>
-          <a href="/dac-quyen-vip" class="dth-teaser-row">
-            <div class="dth-teaser-row__copy">
-              <strong>Đặc quyền VIP (tới {{ _vip_max_pct }}%)</strong>
-              <span>Xem đầy đủ 11 mốc tích lũy &amp; thẻ thành viên</span>
-            </div>
-            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-          </a>
-          <a href="/blog" class="dth-teaser-row">
-            <div class="dth-teaser-row__copy">
-              <strong>{{ free_tools_count|default(17, true) }} Công cụ miễn phí</strong>
-              <span>Check Shadowban, Tính thu nhập, Bio /u/, QR...</span>
-            </div>
-            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-          </a>
-        </div>
-      </section>
-    </div>
-
-    {% set en_hotlike = services_enabled.get('hotlike', True) %}
-    {% set en_chungsuc = services_enabled.get('chungsuc', True) %}
-    {% set en_locket = services_enabled.get('locket', True) %}
-    {% set en_mxh = services_enabled.get('mxh', True) %}
-    {% set en_premium = services_enabled.get('premium', True) %}
-    {% set en_top = services_enabled.get('top', True) %}
-    {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'lookup')))) %}
 
     <!-- Service Navigation -->
     <nav class="service-tabs-nav-shell" aria-label="Thanh điều hướng dịch vụ DTHub" data-screen-label="Thanh Chọn Dịch Vụ">
@@ -652,8 +440,91 @@
           <i class="fa-solid fa-crown text-gold" aria-hidden="true"></i> <span>Chợ Premium</span>
         </button>
         {% endif %}
+
+        <button type="button" class="service-tab-btn tab-nap {% if first_tab == 'nap' %}active{% endif %}" id="tab-nap" data-tab="nap" role="tab" aria-selected="{% if first_tab == 'nap' %}true{% else %}false{% endif %}" aria-controls="nap" aria-label="Nạp tiền VietQR">
+          <i class="fa-solid fa-wallet" aria-hidden="true"></i> <span>Nạp tiền</span>
+        </button>
       </div>
     </nav>
+
+    <!-- TAB NAP: 3-Step Top-Up Wizard (Single active panel architecture; preserves #nap deep link) -->
+    <section id="nap" class="tab-content-panel dth-service-group dth-sakura-card {% if first_tab == 'nap' %}active{% endif %}" data-brand-theme="nap" role="tabpanel" aria-labelledby="heading-nap">
+      {{ sakura_corner() }}
+      <div class="dth-group-header">
+        <h2 id="heading-nap" class="dth-group-title">Nạp tiền</h2>
+        <p class="dth-group-desc">Chọn nhanh mệnh giá hoặc nhập tay số tiền, hoàn tất qua 3 bước rõ ràng.</p>
+      </div>
+
+      <div id="dthTopupWizard" class="dth-topup-wizard" data-step="1">
+        <div class="dth-wizard-steps" aria-label="Các bước nạp tiền">
+          <span class="dth-wizard-step-pill is-active" data-wizard-pill="1" aria-current="step">1. Số tiền</span>
+          <span class="dth-wizard-step-pill" data-wizard-pill="2">2. Phương thức</span>
+          <span class="dth-wizard-step-pill" data-wizard-pill="3">3. Xác nhận</span>
+        </div>
+
+        <p id="topupWizardError" class="dth-wizard-error" role="alert" hidden></p>
+
+        <div data-wizard-pane="1">
+          <div class="dth-amount-presets" role="group" aria-label="Chọn nhanh mệnh giá nạp">
+            <button type="button" class="dth-amount-chip" data-amount="10000" aria-pressed="false">10k</button>
+            <button type="button" class="dth-amount-chip" data-amount="20000" aria-pressed="false">20k</button>
+            <button type="button" class="dth-amount-chip" data-amount="50000" aria-pressed="false">50k</button>
+            <button type="button" class="dth-amount-chip" data-amount="100000" aria-pressed="false">100k</button>
+            <button type="button" class="dth-amount-chip" data-amount="200000" aria-pressed="false">200k</button>
+          </div>
+          <div class="dth-wizard-field">
+            <label for="topupAmountInput">Số tiền muốn nạp (VNĐ)</label>
+            <input type="number" id="topupAmountInput" class="dth-wizard-input" inputmode="numeric" min="10000" max="50000000" step="1000" placeholder="Từ 10.000đ đến 50.000.000đ">
+          </div>
+          <div class="dth-wizard-actions">
+            <button type="button" id="btnTopupNext1" class="dth-btn-primary">Tiếp tục</button>
+          </div>
+        </div>
+
+        <div data-wizard-pane="2" hidden>
+          <div class="dth-method-grid" role="radiogroup" aria-label="Chọn phương thức thanh toán">
+            <label class="dth-method-card is-selected">
+              <input type="radio" name="topupMethod" value="vietqr" checked>
+              <span><strong>VietQR 24/7</strong><br><small>Quét mã, đối soát tự động</small></span>
+            </label>
+            <label class="dth-method-card">
+              <input type="radio" name="topupMethod" value="zalopay">
+              <span><strong>Ví ZaloPay</strong><br><small>Chuyển nhanh bằng ứng dụng</small></span>
+            </label>
+            <label class="dth-method-card">
+              <input type="radio" name="topupMethod" value="bank">
+              <span><strong>Chuyển khoản ngân hàng</strong><br><small>Hỗ trợ mọi ngân hàng nội địa</small></span>
+            </label>
+          </div>
+          <div class="dth-wizard-field">
+            <label for="topupContactInput">Số điện thoại liên hệ (tùy chọn)</label>
+            <input type="tel" id="topupContactInput" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx">
+          </div>
+          <div class="dth-wizard-field">
+            <label for="topupNoteInput">Ghi chú dịch vụ (tùy chọn)</label>
+            <input type="text" id="topupNoteInput" class="dth-wizard-input" maxlength="120" placeholder="VD: Nạp đơn Tăng Hot hoặc Locket Gold">
+          </div>
+          <div class="dth-wizard-actions">
+            <button type="button" id="btnTopupBack2" class="dth-btn-outline">Quay lại</button>
+            <button type="button" id="btnTopupNext2" class="dth-btn-primary">Xem tóm tắt</button>
+          </div>
+        </div>
+
+        <div data-wizard-pane="3" hidden>
+          <div class="dth-wizard-summary" aria-label="Tóm tắt thông tin nạp tiền">
+            <div class="dth-wizard-summary-row"><span>Số tiền nạp</span><strong id="topupSummaryAmount" class="dth-money num">—</strong></div>
+            <div class="dth-wizard-summary-row"><span>Phương thức</span><strong id="topupSummaryMethod">—</strong></div>
+            <div class="dth-wizard-summary-row"><span>Liên hệ</span><strong id="topupSummaryContact">—</strong></div>
+            <div class="dth-wizard-summary-row"><span>Ghi chú</span><strong id="topupSummaryNote">—</strong></div>
+          </div>
+          <div class="dth-wizard-actions">
+            <button type="button" id="btnTopupBack3" class="dth-btn-outline">Quay lại chỉnh sửa</button>
+            <button type="button" id="btnTopupConfirmSubmit" class="dth-btn-primary">Xác nhận tạo mã nạp</button>
+          </div>
+          <div id="topupResultBox" class="dth-topup-result" role="status" aria-live="polite" hidden></div>
+        </div>
+      </div>
+    </section>
 
     <!-- Collapsible Utility Strip: Smart Clipboard + VIP Strip -->
     <section id="utilityStripShell" class="dth-utility-strip is-collapsed" aria-label="Thanh tiện ích nhanh và ưu đãi VIP" data-storage-key="dth_utility_strip_collapsed">
@@ -2145,78 +2016,14 @@
           <div id="lbPersonalResult" class="lb-personal-result" style="display: none;" aria-live="polite"></div>
         </div>
 
-        <!-- Affiliate Referral Hub (Giới Thiệu Bạn Bè Nhận Hoa Hồng Voucher) -->
-        <div id="affiliateHubCard" class="affiliate-hub-card" data-screen-label="Trung Tâm Giới Thiệu Nhận Hoa Hồng">
-          <div class="affiliate-hub-head">
-            <div class="affiliate-hub-title-row">
-              <span class="affiliate-hub-kicker"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> AFFILIATE • GIỚI THIỆU NHẬN HOA HỒNG</span>
-              <span id="affiliateRateBadge" class="affiliate-rate-pill"><i class="fa-solid fa-percent" aria-hidden="true"></i> <span>Hoa hồng tự động vào Ví Voucher</span></span>
+        <div style="margin-top:16px;">
+          <button type="button" class="dth-teaser-row" onclick="openAffiliateHub()" style="width:100%;text-align:left;cursor:pointer;">
+            <div class="dth-teaser-row__copy">
+              <strong>Affiliate Giới Thiệu Bạn Bè</strong>
+              <span>Lấy link ẩn danh &amp; nhận hoa hồng tự động vào Ví Voucher</span>
             </div>
-            <h3><i class="fa-solid fa-hand-holding-dollar text-gold" aria-hidden="true"></i> Giới Thiệu Bạn Bè — Nhận Hoa Hồng Vĩnh Viễn</h3>
-            <p>Chia sẻ link giới thiệu cá nhân cho bạn bè đặt đơn thanh toán tiền mặt (VietQR). Hệ thống tự động cộng hoa hồng vào mã Voucher hoàn tiền riêng của bạn để trừ trực tiếp khi mua đơn.</p>
-          </div>
-
-          <form id="affiliateHubForm" class="affiliate-lookup-form" novalidate>
-            <label for="affiliateZaloInput" class="sr-only">Số Zalo nhận hoa hồng giới thiệu</label>
-            <div class="input-with-action lb-lookup-row">
-              <div class="dth-input-wrap">
-                <input type="tel" id="affiliateZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo nhận hoa hồng..." aria-label="Số điện thoại Zalo lấy link giới thiệu Affiliate" required>
-                <div class="dth-inline-actions">
-                  <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="affiliateZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
-                  <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="affiliateZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
-                </div>
-              </div>
-              <button type="submit" id="btnAffiliateGetLink" class="btn-primary-gradient">
-                <i class="fa-solid fa-link" aria-hidden="true"></i> <span>Lấy Link Giới Thiệu</span>
-              </button>
-            </div>
-            <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đường dẫn giới thiệu dùng mã ẩn danh (không lộ SĐT Zalo của bạn). Hoa hồng tự động chống tự giới thiệu.</small>
-          </form>
-
-          <div id="affiliateHubStatus" class="affiliate-status-alert" role="status" aria-live="polite" hidden></div>
-
-          <div id="affiliateHubResult" class="affiliate-hub-result" hidden>
-            <div class="affiliate-link-box">
-              <div class="affiliate-box-label"><i class="fa-solid fa-globe" aria-hidden="true"></i> Link Giới Thiệu Cá Nhân Của Bạn</div>
-              <div class="affiliate-copy-row">
-                <input type="text" id="affiliatePersonalUrl" class="form-input font-mono" readonly aria-label="Đường dẫn giới thiệu cá nhân">
-                <button type="button" id="btnCopyAffiliateLink" class="btn-primary-gradient">
-                  <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép link</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="affiliate-stats-grid" aria-label="Thống kê hiệu quả giới thiệu">
-              <div class="affiliate-stat-tile">
-                <span class="affiliate-stat-label"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i> Lượt bấm link</span>
-                <strong id="affStatClicks" class="affiliate-stat-value">0</strong>
-              </div>
-              <div class="affiliate-stat-tile">
-                <span class="affiliate-stat-label"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đơn thành công</span>
-                <strong id="affStatOrders" class="affiliate-stat-value">0</strong>
-              </div>
-              <div class="affiliate-stat-tile">
-                <span class="affiliate-stat-label"><i class="fa-solid fa-coins" aria-hidden="true"></i> Tổng hoa hồng</span>
-                <strong id="affStatEarned" class="affiliate-stat-value">0đ</strong>
-              </div>
-            </div>
-
-            <div class="affiliate-voucher-box">
-              <div class="affiliate-voucher-info">
-                <div class="affiliate-box-label"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Ví Voucher Hoa Hồng Của Bạn</div>
-                <div class="affiliate-voucher-meta">
-                  <code id="affVoucherCode" class="affiliate-voucher-code">Chưa phát sinh</code>
-                  <span id="affVoucherBalance" class="affiliate-voucher-balance">0đ</span>
-                  <span id="affVoucherStatus" class="affiliate-voucher-status" hidden></span>
-                </div>
-              </div>
-              <button type="button" id="btnCopyAffiliateVoucher" class="btn-outline-secondary" disabled>
-                <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>
-              </button>
-            </div>
-
-            <div id="affRecentLogsBox" class="affiliate-logs-box" hidden></div>
-          </div>
+            <span class="dth-chip dth-chip--champagne">Mở Affiliate</span>
+          </button>
         </div>
       </div>
     </section>
@@ -2818,15 +2625,79 @@
           </div>
         </div>
 
-        <!-- Tool 12: Affiliate Studio Pane (Built-in quick launcher to Affiliate Hub) -->
+        <!-- Tool 12: Canonical Single Affiliate Hub Pane -->
         <div class="tool-content-pane tool-affiliate-pane" id="toolPaneAffiliate" style="display: none;">
-          <div class="tool-affiliate-card">
-            <div class="tool-affiliate-badge">🔗 AFFILIATE DTHUB • HOA HỒNG VĨNH VIỄN</div>
-            <h3 class="tool-affiliate-title">Giới Thiệu Bạn Bè — Nhận Hoa Hồng Tự Động Vào Ví Voucher</h3>
-            <p class="tool-affiliate-desc">Chia sẻ link giới thiệu ẩn danh cho bạn bè đặt đơn thanh toán VietQR. Hoa hồng cộng tự động vào mã Voucher hoàn tiền để giảm trực tiếp mọi đơn hàng.</p>
-            <button type="button" class="btn-primary-gradient tool-affiliate-cta" onclick="openAffiliateHub()">
-              <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> <span>Mở Trung Tâm Affiliate &amp; Lấy Link Ngay</span>
-            </button>
+          <div id="affiliateHubCard" class="affiliate-hub-card" data-screen-label="Trung Tâm Giới Thiệu Nhận Hoa Hồng">
+            <div class="affiliate-hub-head">
+              <div class="affiliate-hub-title-row">
+                <span class="affiliate-hub-kicker"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> AFFILIATE • GIỚI THIỆU NHẬN HOA HỒNG</span>
+                <span id="affiliateRateBadge" class="affiliate-rate-pill"><i class="fa-solid fa-percent" aria-hidden="true"></i> <span>Hoa hồng tự động vào Ví Voucher</span></span>
+              </div>
+              <h3><i class="fa-solid fa-hand-holding-dollar text-gold" aria-hidden="true"></i> Giới Thiệu Bạn Bè — Nhận Hoa Hồng Vĩnh Viễn</h3>
+              <p>Chia sẻ link giới thiệu cá nhân cho bạn bè đặt đơn thanh toán VietQR. Hệ thống tự động cộng hoa hồng vào mã Voucher hoàn tiền riêng của bạn để trừ trực tiếp khi mua đơn.</p>
+            </div>
+
+            <form id="affiliateHubForm" class="affiliate-lookup-form" novalidate>
+              <label for="affiliateZaloInput" class="sr-only">Số Zalo nhận hoa hồng giới thiệu</label>
+              <div class="input-with-action lb-lookup-row">
+                <div class="dth-input-wrap">
+                  <input type="tel" id="affiliateZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo nhận hoa hồng..." aria-label="Số điện thoại Zalo lấy link giới thiệu Affiliate" required>
+                  <div class="dth-inline-actions">
+                    <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="affiliateZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
+                    <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="affiliateZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
+                  </div>
+                </div>
+                <button type="submit" id="btnAffiliateGetLink" class="btn-primary-gradient">
+                  <i class="fa-solid fa-link" aria-hidden="true"></i> <span>Lấy Link Giới Thiệu</span>
+                </button>
+              </div>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đường dẫn giới thiệu dùng mã ẩn danh (không lộ SĐT Zalo của bạn). Hoa hồng tự động chống tự giới thiệu.</small>
+            </form>
+
+            <div id="affiliateHubStatus" class="affiliate-status-alert" role="status" aria-live="polite" hidden></div>
+
+            <div id="affiliateHubResult" class="affiliate-hub-result" hidden>
+              <div class="affiliate-link-box">
+                <div class="affiliate-box-label"><i class="fa-solid fa-globe" aria-hidden="true"></i> Link Giới Thiệu Cá Nhân Của Bạn</div>
+                <div class="affiliate-copy-row">
+                  <input type="text" id="affiliatePersonalUrl" class="form-input font-mono" readonly aria-label="Đường dẫn giới thiệu cá nhân">
+                  <button type="button" id="btnCopyAffiliateLink" class="btn-primary-gradient">
+                    <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép link</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="affiliate-stats-grid" aria-label="Thống kê hiệu quả giới thiệu">
+                <div class="affiliate-stat-tile">
+                  <span class="affiliate-stat-label"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i> Lượt bấm link</span>
+                  <strong id="affStatClicks" class="affiliate-stat-value num">0</strong>
+                </div>
+                <div class="affiliate-stat-tile">
+                  <span class="affiliate-stat-label"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đơn thành công</span>
+                  <strong id="affStatOrders" class="affiliate-stat-value num">0</strong>
+                </div>
+                <div class="affiliate-stat-tile">
+                  <span class="affiliate-stat-label"><i class="fa-solid fa-coins" aria-hidden="true"></i> Tổng hoa hồng</span>
+                  <strong id="affStatEarned" class="affiliate-stat-value num">0đ</strong>
+                </div>
+              </div>
+
+              <div class="affiliate-voucher-box">
+                <div class="affiliate-voucher-info">
+                  <div class="affiliate-box-label"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Ví Voucher Hoa Hồng Của Bạn</div>
+                  <div class="affiliate-voucher-meta">
+                    <code id="affVoucherCode" class="affiliate-voucher-code">Chưa phát sinh</code>
+                    <span id="affVoucherBalance" class="affiliate-voucher-balance num">0đ</span>
+                    <span id="affVoucherStatus" class="affiliate-voucher-status" hidden></span>
+                  </div>
+                </div>
+                <button type="button" id="btnCopyAffiliateVoucher" class="btn-outline-secondary" disabled>
+                  <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>
+                </button>
+              </div>
+
+              <div id="affRecentLogsBox" class="affiliate-logs-box" hidden></div>
+            </div>
           </div>
         </div>
 
@@ -3444,6 +3315,39 @@
         </a>
       </div>
     </section>
+
+    <!-- Compact 1-line teasers to canonical destinations (#khac & #tra-cuu anchors preserved) -->
+    <section id="khac" class="dth-sec-block" aria-labelledby="heading-khac">
+      <div class="dth-sec-head">
+        <div>
+          <h2 id="heading-khac">Dịch vụ</h2>
+          <p>Lối tắt 1 dòng tới các chuyên trang tra cứu, đặc quyền thành viên và ưu đãi.</p>
+        </div>
+      </div>
+      <div class="dth-teaser-grid">
+        <a id="tra-cuu" href="/tra-cuu" class="dth-teaser-row">
+          <div class="dth-teaser-row__copy">
+            <strong>Tra cứu đơn hàng</strong>
+            <span>Theo dõi tiến độ thời gian thực &amp; gửi đánh giá</span>
+          </div>
+          <span class="dth-chip dth-chip--active">Mở</span>
+        </a>
+        <a href="/dac-quyen-vip" class="dth-teaser-row">
+          <div class="dth-teaser-row__copy">
+            <strong>Đặc quyền VIP (tới {{ _vip_max_pct }}%)</strong>
+            <span>Xem 11 mốc tích lũy &amp; mô phỏng chiết khấu</span>
+          </div>
+          <span class="dth-chip dth-chip--champagne">Xem mốc</span>
+        </a>
+        <a href="/?tab=tools&amp;tool=affiliate" class="dth-teaser-row" onclick="event.preventDefault(); openAffiliateHub();">
+          <div class="dth-teaser-row__copy">
+            <strong>Affiliate Hoa Hồng</strong>
+            <span>Tạo link giới thiệu nhận Voucher hoàn tiền</span>
+          </div>
+          <span class="dth-chip dth-chip--champagne">Lấy link</span>
+        </a>
+      </div>
+    </section>
   </main>
 
   <!-- Side Navigation Drawer -->
@@ -3503,6 +3407,10 @@
           <span>Chợ Premium</span>
         </button>
         {% endif %}
+        <button type="button" class="dth-drawer-item dth-drawer-tab-btn {% if first_tab == 'nap' %}active{% endif %}" id="drawer-tab-nap" data-tab="nap" role="tab" aria-selected="{% if first_tab == 'nap' %}true{% else %}false{% endif %}" aria-controls="nap">
+          <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+          <span>Nạp tiền VietQR</span>
+        </button>
       </div>
 
       <div class="dth-drawer-group" role="tablist" aria-label="Tiện ích và Ưu đãi">

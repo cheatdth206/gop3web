@@ -371,7 +371,7 @@
   function initMobileStickyBar() {
     const bar = document.getElementById("dthMobileStickyBar");
     if (!bar) return;
-    if (window.location.pathname.startsWith("/admin") || window.location.pathname.startsWith("/dang-nhap")) {
+    if (window.location.pathname.startsWith("/admin")) {
       bar.hidden = true;
       return;
     }
@@ -569,12 +569,164 @@
       .catch(() => {});
   }
 
+  // Shared Universal Header Controls (Drawer, Currency Switch, Cart Badge, Notif Bell on subpages)
+  function initSharedShellControls() {
+    if (window.location.pathname.startsWith("/admin")) return;
+
+    // 1. Side Drawer fallback when app.js is not loaded on standalone subpages
+    const drawer = document.getElementById("dthSideDrawer");
+    const backdrop = document.getElementById("dthSideDrawerBackdrop");
+    const toggleBtn = document.getElementById("dthMenuToggleBtn");
+    const closeBtn = document.getElementById("dthDrawerCloseBtn");
+    if (drawer && drawer.dataset.drawerBound !== "1" && drawer.dataset.shellDrawerBound !== "1") {
+      drawer.dataset.shellDrawerBound = "1";
+      const setOpen = (open) => {
+        if (drawer.dataset.drawerBound === "1") return;
+        drawer.classList.toggle("is-open", open);
+        drawer.setAttribute("aria-hidden", open ? "false" : "true");
+        if (backdrop) backdrop.classList.toggle("is-open", open);
+        if (toggleBtn) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        document.body.classList.toggle("dth-drawer-open", open);
+      };
+      if (toggleBtn) {
+        toggleBtn.addEventListener("click", (ev) => {
+          if (drawer.dataset.drawerBound === "1") return;
+          ev.preventDefault();
+          setOpen(!drawer.classList.contains("is-open"));
+        });
+      }
+      if (closeBtn) {
+        closeBtn.addEventListener("click", (ev) => {
+          if (drawer.dataset.drawerBound === "1") return;
+          ev.preventDefault();
+          setOpen(false);
+          try { toggleBtn?.focus(); } catch (_) {}
+        });
+      }
+      if (backdrop) {
+        backdrop.addEventListener("click", () => {
+          if (drawer.dataset.drawerBound === "1") return;
+          setOpen(false);
+        });
+      }
+      drawer.addEventListener("click", (ev) => {
+        if (drawer.dataset.drawerBound === "1") return;
+        const link = ev.target && ev.target.closest ? ev.target.closest("a.dth-drawer-link") : null;
+        if (link) setOpen(false);
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && drawer.dataset.drawerBound !== "1" && drawer.classList.contains("is-open")) {
+          setOpen(false);
+        }
+      });
+    }
+
+    // 2. Universal Currency Switcher sync across PC Header & Mobile Drawer
+    const syncCurrencyPills = (code) => {
+      const clean = String(code || "").toUpperCase() === "USD" ? "USD" : "VND";
+      document.querySelectorAll(".dth-currency-pill [data-currency]").forEach((btn) => {
+        const bCode = String(btn.getAttribute("data-currency") || "").toUpperCase() === "USD" ? "USD" : "VND";
+        const active = bCode === clean;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    };
+    try {
+      const savedCur = localStorage.getItem("dth_currency_v1") || localStorage.getItem("dth_currency") || "VND";
+      syncCurrencyPills(savedCur);
+    } catch (_) {}
+
+    if (document.documentElement.dataset.dthShellCurrencyBound !== "1") {
+      document.documentElement.dataset.dthShellCurrencyBound = "1";
+      document.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest(".dth-currency-pill [data-currency]") : null;
+        if (!btn) return;
+        const nextCur = String(btn.getAttribute("data-currency") || "").toUpperCase() === "USD" ? "USD" : "VND";
+        if (window.DTHCurrency && typeof window.DTHCurrency.setCurrency === "function") {
+          window.DTHCurrency.setCurrency(nextCur);
+        } else {
+          try {
+            localStorage.setItem("dth_currency_v1", nextCur);
+            localStorage.setItem("dth_currency", nextCur);
+          } catch (_) {}
+          try {
+            window.dispatchEvent(new CustomEvent("dth:currency-changed", { detail: { currency: nextCur } }));
+          } catch (_) {}
+        }
+        syncCurrencyPills(nextCur);
+      });
+      window.addEventListener("dth:currency-changed", (ev) => {
+        syncCurrencyPills(ev && ev.detail && ev.detail.currency ? ev.detail.currency : "VND");
+      });
+    }
+
+    // 3. Cart badge count from localStorage on subpages
+    const cartBadge = document.getElementById("headerCartBadge");
+    if (cartBadge && window.location.pathname !== "/") {
+      try {
+        const rawCart = localStorage.getItem("dth_batch_cart_v1");
+        const arr = rawCart ? JSON.parse(rawCart) : [];
+        const cnt = Array.isArray(arr) ? arr.length : 0;
+        cartBadge.textContent = String(cnt);
+        cartBadge.hidden = cnt <= 0;
+      } catch (_) {}
+    }
+
+    // 4. Notification Bell dropdown fallback on standalone subpages (without app.js)
+    const notifBtn = document.getElementById("headerNotifBtn");
+    const notifDrop = document.getElementById("headerNotifDropdown");
+    const notifClose = document.getElementById("btnNotifCloseSheet");
+    const notifList = document.getElementById("headerNotifList");
+    if (notifBtn && notifDrop && window.location.pathname !== "/" && notifBtn.dataset.shellNotifBound !== "1") {
+      notifBtn.dataset.shellNotifBound = "1";
+      let loaded = false;
+      const loadNotifs = () => {
+        if (loaded || !notifList) return;
+        loaded = true;
+        fetch("/api/public/notifications", { headers: { Accept: "application/json" } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            const items = (d && Array.isArray(d.notifications) ? d.notifications : (d && Array.isArray(d.items) ? d.items : [])).slice(0, 5);
+            if (!items.length) {
+              notifList.innerHTML = '<div class="dth-notif-empty">Chưa có thông báo mới.</div>';
+              return;
+            }
+            notifList.innerHTML = items
+              .map((it) => `<div class="dth-notif-row"><strong>${escapeHtml(it.title || "Thông báo DTHub")}</strong><span>${escapeHtml(it.message || it.body || "")}</span></div>`)
+              .join("");
+          })
+          .catch(() => {
+            notifList.innerHTML = '<div class="dth-notif-empty">Xem trạng thái trực tiếp tại trang Trạng thái hệ thống.</div>';
+          });
+      };
+      const toggleNotif = (open) => {
+        notifDrop.hidden = !open;
+        notifBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) loadNotifs();
+      };
+      notifBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleNotif(notifDrop.hidden);
+      });
+      if (notifClose) {
+        notifClose.addEventListener("click", () => toggleNotif(false));
+      }
+      document.addEventListener("click", (ev) => {
+        if (!notifDrop.hidden && !notifDrop.contains(ev.target) && !notifBtn.contains(ev.target)) {
+          toggleNotif(false);
+        }
+      });
+    }
+  }
+
   function init() {
     initTopupWizard();
     initMobileStickyBar();
     initStateBoxActions();
     initServiceWorkerRegistration();
     initHeaderAuthState();
+    initSharedShellControls();
   }
 
   if (document.readyState === "loading") {

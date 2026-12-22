@@ -459,11 +459,65 @@
     }
   }
 
-  // Hydrate header/drawer login button from /api/auth/me (safe behind Vercel public CDN cache)
+  // Hydrate header/drawer login button + auto-fill linked account phone across all forms & VIP panels
+  function normalizeLinkedVnPhone(raw) {
+    let digits = String(raw || "").replace(/\D+/g, "");
+    if (digits.startsWith("84") && digits.length === 11) {
+      digits = "0" + digits.slice(2);
+    }
+    return /^0[35789]\d{8}$/.test(digits) ? digits : "";
+  }
+
+  function autofillLinkedAccountPhone(phone) {
+    if (!phone) return;
+    try {
+      localStorage.setItem("dth_last_zalo", phone);
+      localStorage.setItem("dth_customer_zalo", phone);
+    } catch (_) {}
+
+    if (typeof window.syncCustomerZaloInputs === "function") {
+      try {
+        window.syncCustomerZaloInputs(phone, null);
+      } catch (_) {}
+    }
+
+    const selectors = [
+      "#homeVipPhoneInput",
+      "#vipPhoneInput",
+      "#hotLikeZalo",
+      "#csZaloInput",
+      "#locketZaloInput",
+      "#mxhZaloInput",
+      "#premZaloInput",
+      "#affiliateZaloInput",
+      "#gcZaloInput",
+      "#cartZaloInput",
+      "#lookupPhone",
+      '[data-zalo-sync="1"]',
+    ];
+    const seen = new Set();
+    document.querySelectorAll(selectors.join(",")).forEach((el) => {
+      if (!el || seen.has(el)) return;
+      seen.add(el);
+      if (typeof el.value === "string" && !el.value.trim()) {
+        el.value = phone;
+        try {
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (_) {}
+      }
+    });
+
+    if (typeof window.handleHomeVipLookupSubmit === "function") {
+      try {
+        window.handleHomeVipLookupSubmit(phone, { silent: true, forceFresh: false });
+      } catch (_) {}
+    }
+  }
+
   function initHeaderAuthState() {
     if (window.location.pathname.startsWith("/admin")) return;
     const btns = Array.from(document.querySelectorAll("#btnHeaderLogin, [data-auth-header-btn]"));
-    if (!btns.length) return;
     fetch("/api/auth/me", {
       method: "GET",
       credentials: "same-origin",
@@ -473,6 +527,12 @@
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data || !data.authenticated || !data.user) return;
+        window.__dthAuthUser = data.user;
+        const linkedPhone = normalizeLinkedVnPhone(data.user.phone);
+        if (linkedPhone) {
+          window.__dthAuthPhone = linkedPhone;
+        }
+
         const rawName = String(data.user.display_name || "Tài khoản").trim() || "Tài khoản";
         const shortName = rawName.length > 14 ? rawName.slice(0, 13) + "…" : rawName;
         btns.forEach((el) => {
@@ -494,6 +554,17 @@
             el.insertBefore(dot, el.firstChild);
           }
         });
+
+        if (linkedPhone) {
+          autofillLinkedAccountPhone(linkedPhone);
+        }
+        try {
+          window.dispatchEvent(
+            new CustomEvent("dth:auth-ready", {
+              detail: { user: data.user, phone: linkedPhone },
+            })
+          );
+        } catch (_) {}
       })
       .catch(() => {});
   }

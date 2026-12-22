@@ -663,6 +663,11 @@
     } catch (_) {}
 
     try {
+      const fromAuth = normalizeVnPhone(global.__dthAuthPhone || (global.__dthAuthUser && global.__dthAuthUser.phone) || "");
+      if (isValidVnPhone(fromAuth)) return fromAuth;
+    } catch (_) {}
+
+    try {
       for (let i = 0; i < SAVED_ZALO_KEYS.length; i += 1) {
         const raw = global.localStorage?.getItem(SAVED_ZALO_KEYS[i]);
         const norm = normalizeVnPhone(raw);
@@ -3378,7 +3383,7 @@
       bindThemeSync();
       bindEvents();
 
-      // Auto-prefill saved Zalo phone from DTHub localStorage & auto-check if valid
+      // Auto-prefill saved Zalo phone from linked account or localStorage & auto-check if valid
       const savedPhone = readSavedZaloPhone();
       if (savedPhone && els.phoneInput) {
         els.phoneInput.value = savedPhone;
@@ -3389,6 +3394,20 @@
         renderIdlePass();
         renderTierMatrix();
         renderSimulatorList();
+      }
+
+      if (typeof global.addEventListener === "function") {
+        global.addEventListener("dth:auth-ready", (ev) => {
+          const authPhone = normalizeVnPhone(ev && ev.detail && ev.detail.phone);
+          if (!isValidVnPhone(authPhone) || !els.phoneInput) return;
+          if (!els.phoneInput.value.trim()) {
+            els.phoneInput.value = authPhone;
+            syncClearButtonVisibility();
+          }
+          if (!state.activePhone) {
+            checkVipByPhone(authPhone, { forceFresh: false, silent: false });
+          }
+        });
       }
 
       // Live sync tiers in background from /api/public/vip-tiers

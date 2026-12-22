@@ -22,6 +22,34 @@
   --cta-champagne-bg: #B88A3B;
   --cta-champagne-hover: #9E732B;
   --cta-champagne-ink: #FFFFFF;
+  --primary-bg: var(--color-brand, #6459DB);
+}
+
+.dth-btn-champagne {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background-color: var(--cta-champagne-bg, #B88A3B);
+  color: var(--cta-champagne-ink, #FFFFFF) !important;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.dth-btn-champagne:hover {
+  background-color: var(--cta-champagne-hover, #9E732B);
+  transform: translateY(-1px);
+}
+
+.tab-content-panel {
+  scroll-margin-top: 84px;
 }
 
 html[data-theme="dark"],

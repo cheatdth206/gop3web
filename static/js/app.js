@@ -9820,6 +9820,12 @@ function computeHomeVipDiscounted(baseAmount, discountPct) {
 
 function readSavedVipZaloPhone() {
   try {
+    const authPhone = normalizeVnZalo(
+      (typeof window !== "undefined" && (window.__dthAuthPhone || (window.__dthAuthUser && window.__dthAuthUser.phone))) || ""
+    );
+    if (/^0[35789]\d{8}$/.test(authPhone)) return authPhone;
+  } catch (_) {}
+  try {
     for (let i = 0; i < HOME_VIP_SAVED_ZALO_KEYS.length; i += 1) {
       const raw = localStorage.getItem(HOME_VIP_SAVED_ZALO_KEYS[i]);
       const norm = normalizeVnZalo(raw);
@@ -11058,6 +11064,19 @@ function initHomeVipPanel() {
   renderHomeVipPassCard(gHomeVipLastCheck);
   renderHomeVipTierGrid();
   renderHomeVipSimulator();
+}
+
+if (typeof window !== "undefined") {
+  window.syncCustomerZaloInputs = syncCustomerZaloInputs;
+  window.handleHomeVipLookupSubmit = handleHomeVipLookupSubmit;
+  window.addEventListener("dth:auth-ready", (ev) => {
+    const linkedPhone = normalizeVnZalo(ev && ev.detail && ev.detail.phone);
+    if (!/^0[35789]\d{8}$/.test(linkedPhone)) return;
+    syncCustomerZaloInputs(linkedPhone, null);
+    if (!gHomeVipLastCheck || gHomeVipActivePhone !== linkedPhone) {
+      handleHomeVipLookupSubmit(linkedPhone, { silent: true, forceFresh: false });
+    }
+  });
 }
 
 async function hydrateHomeVipPanel(options = {}) {

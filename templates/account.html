@@ -143,6 +143,17 @@
               body: JSON.stringify({ phone: inp ? inp.value.trim() : "" })
             });
             var data = await res.json().catch(function () { return {}; });
+            if (res.ok && data.ok) {
+              try {
+                if (data.phone) {
+                  localStorage.setItem("dth_last_zalo", data.phone);
+                  localStorage.setItem("dth_customer_zalo", data.phone);
+                } else {
+                  localStorage.removeItem("dth_last_zalo");
+                  localStorage.removeItem("dth_customer_zalo");
+                }
+              } catch (_) {}
+            }
             if (fb) {
               fb.hidden = false;
               fb.style.color = res.ok && data.ok ? "var(--color-success)" : "var(--color-danger)";

@@ -29,14 +29,14 @@ html[data-theme="anime-paper"],
   --pink-press: #E22A83;
   --pink-soft: #FFE3F0;
   --pink-ink: #D6197E;
-  --blue: #1674E6;
-  --blue-ink: #1069D8;
+  --blue: #1366CC;
+  --blue-ink: #0E55B0;
   --blue-soft: #E6F0FF;
   --teal: #2ED3B7;
-  --success: #157F3C;
-  --warning: #A85B00;
-  --danger: #C02424;
-  --info: #0B6E86;
+  --success: #116932;
+  --warning: #8F4B00;
+  --danger: #991B1B;
+  --info: #07596E;
   --line-soft: #E5E2F2;
 }
 
@@ -53,10 +53,10 @@ body.dark-mode {
   --text: #EDEAFF;
   --text-body: #D6D1F7;
   --text-muted: #ABA4D8;
-  --success: #4ADE80;
-  --warning: #FBBF24;
-  --danger: #FCA5A5;
-  --info: #38BDF8;
+  --success: #A7F3D0;
+  --warning: #FEF3C7;
+  --danger: #FEE2E2;
+  --info: #E0F2FE;
   --line-soft: rgba(255, 255, 255, 0.14);
 }
 
@@ -200,8 +200,8 @@ textarea {
 
 /* Global accessible focus ring (DoD #17) */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 3px solid rgba(100, 89, 219, 0.45);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--ring-focus);
 }
 
 /* ---------- 2. PAPER CARDS (2px ink border, 24px radius, hard offset shadow) ---------- */
@@ -689,9 +689,14 @@ body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
 
 /* Wizard Top-Up Amount Input & Dashed Total Divider (5.4) */
 #topupAmountInput.dth-wizard-input {
-  font-size: clamp(1.375rem, 3vw, 1.625rem);
+  font-size: clamp(1.25rem, 2.8vw, 1.5rem);
   font-weight: 800;
-  min-height: 54px;
+  min-height: 52px;
+}
+
+#topupAmountInput.dth-wizard-input::placeholder {
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
 .dth-wizard-summary-row:first-child {
@@ -1005,7 +1010,7 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
   .dth-sticky-btn {
     border-radius: var(--r-input);
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
   }
 
@@ -1056,18 +1061,32 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
 /* Mobile topbar & long CTA wrapping on service landing / review / blog pages (< 640px) */
 @media (max-width: 639px) {
   .legal-topbar .legal-topbar-inner {
-    padding: 6px 10px;
-    gap: 6px;
+    padding: 6px 12px;
+    gap: 8px;
     min-height: 52px;
   }
 
   .legal-topbar .legal-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .legal-topbar .legal-brand i {
     display: none;
   }
 
   .legal-topbar .legal-topbar-actions {
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
+    flex-shrink: 0;
   }
 
   .legal-topbar .legal-back-btn,
@@ -1093,6 +1112,176 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
     padding: 10px 16px;
     line-height: 1.3;
   }
+}
+
+/* ---------- 6-VIEWPORT RESPONSIVE ERGONOMICS (360 / 390 / 768 / 1024 / 1440 / 1920) ---------- */
+/* Consistent >= 44px touch targets & >= 8px gaps across headers, forms, utility strip & tabs */
+.site-header .header-brand,
+.site-header .brand-link,
+.site-header .header-actions .action-btn,
+.site-header .header-actions .dth-header-cart-btn,
+.site-header .header-actions .dth-notif-bell-btn,
+.site-header .dth-menu-toggle-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.site-header .header-actions {
+  gap: 8px !important;
+}
+
+.dth-utility-strip .dth-utility-toggle,
+#utilityStripShell .dth-utility-toggle,
+.dth-utility-strip a {
+  min-height: 44px;
+  padding-inline: 14px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dth-utility-strip-summary {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.45;
+}
+
+.dth-input-inline-actions,
+.input-action-group,
+.dth-input-wrap .dth-input-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.privacy-consent-label,
+label:has(.privacy-consent-checkbox) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.privacy-consent-checkbox {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  accent-color: var(--violet);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.seo-breadcrumb a,
+.site-legal-link,
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* Service tabs horizontal scroll cue + >= 8px spacing on mobile/tablet */
+.service-tabs-nav-shell {
+  position: relative;
+}
+
+.service-tabs-nav-shell .service-nav-bar {
+  gap: 8px !important;
+}
+
+@media (max-width: 767px) {
+  .service-tabs-nav-shell::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 0;
+    bottom: 4px;
+    width: 28px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--paper));
+    border-radius: 0 var(--r-inner) var(--r-inner) 0;
+  }
+
+  .service-tabs-nav-shell .service-nav-bar {
+    scroll-snap-type: x proximity;
+    padding-right: 32px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .service-tabs-nav-shell .service-tab-btn {
+    scroll-snap-align: start;
+    flex-shrink: 0;
+    min-height: 44px;
+  }
+
+  /* Full-width primary action buttons on mobile for effortless thumb reach */
+  .dth-ux-hero-actions .dth-btn-primary,
+  .dth-wizard-actions .dth-btn-primary,
+  .review-submit-row .seo-tool-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Compact non-overlapping floating support FAB above bottom nav */
+  #dthAssistantLauncher.dth-assistant-launcher {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    right: 12px !important;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    justify-content: center;
+  }
+
+  #dthAssistantLauncher.dth-assistant-launcher span {
+    display: none !important;
+  }
+
+  body.has-dth-sticky-bar:not(.admin-page):not(.admin-login-page) {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Remove purple top-border artifact on blog hero */
+.blog-page .blog-hero {
+  border-top: var(--bw-card) solid var(--ink) !important;
+}
+
+/* Admin 1280px max-width cap & 16px mobile inputs */
+.admin-content-area,
+.admin-login-page .login-topbar {
+  max-width: 1280px !important;
+}
+
+.admin-login-page .admin-input {
+  font-size: max(16px, 1rem) !important;
+  min-height: 48px !important;
+}
+
+.admin-login-page .btn-toggle-pw {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+
+/* Horizontal table scroll indicator cue on narrow screens */
+.table-wrap,
+.ct-table-wrap,
+.admin-table-responsive {
+  -webkit-overflow-scrolling: touch;
+  background-image:
+    linear-gradient(to right, var(--surface), var(--surface)),
+    linear-gradient(to right, var(--surface), var(--surface)),
+    linear-gradient(to right, rgba(39, 37, 58, 0.14), transparent),
+    linear-gradient(to left, rgba(39, 37, 58, 0.14), transparent);
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 20px 100%, 20px 100%, 12px 100%, 12px 100%;
+  background-attachment: local, local, scroll, scroll;
 }
 
 /* ---------- 4.6 TABLES (DESKTOP PAPER HEADER -> MOBILE CARD LIST) ---------- */
@@ -1193,10 +1382,10 @@ body:not(.admin-page) .vip-tier-table thead th {
 
 .dth-dev-pill,
 .dth-auth-alert--info {
-  background: var(--info-bg);
-  border: 1px solid var(--info-line);
-  border-left: 4px solid var(--info);
-  color: var(--info);
+  background: var(--color-info-soft, var(--info-bg));
+  border: 1px solid var(--color-info-border, var(--info-line));
+  border-left: 4px solid var(--color-info-ink, var(--info));
+  color: var(--color-info-ink, var(--info));
   border-radius: var(--r-input);
   padding: 4px 10px;
   white-space: nowrap;

@@ -26,6 +26,7 @@ from services.auth_providers import (
     DevConsoleProvider,
     ZaloAuthProvider,
     get_email_magic_provider,
+    is_production_runtime,
 )
 from services.auth_session import (
     PKCE_COOKIE_NAME,
@@ -142,13 +143,15 @@ def _render_auth_error(
     if _wants_html():
         email_provider = get_email_magic_provider()
         zalo_provider = ZaloAuthProvider()
+        is_prod = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV") == "production")
         resp = make_response(
             render_template(
                 "login.html",
                 next_path=sanitize_next_path(next_path, "/tai-khoan"),
                 error_message=UNIFIED_LOGIN_ERROR,
                 error_req_id=req_id,
-                is_email_dev_mode=isinstance(email_provider, DevConsoleProvider),
+                is_email_dev_mode=(isinstance(email_provider, DevConsoleProvider) and not is_prod),
+                email_magic_enabled=bool(getattr(email_provider, "is_configured", False)),
                 zalo_configured=zalo_provider.is_configured,
             )
         )
@@ -182,12 +185,14 @@ def login_page():
     email_provider = get_email_magic_provider()
     zalo_provider = ZaloAuthProvider()
 
+    is_prod = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV") == "production")
     resp = make_response(
         render_template(
             "login.html",
             next_path=next_path,
             error_message=error_message,
-            is_email_dev_mode=isinstance(email_provider, DevConsoleProvider),
+            is_email_dev_mode=(isinstance(email_provider, DevConsoleProvider) and not is_prod),
+            email_magic_enabled=bool(getattr(email_provider, "is_configured", False)),
             zalo_configured=zalo_provider.is_configured,
         )
     )
@@ -456,6 +461,15 @@ def api_magic_link_request():
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
         return jsonify({"ok": False, "error": "Địa chỉ email không hợp lệ."}), 400
 
+    provider = get_email_magic_provider()
+    if isinstance(provider, DevConsoleProvider) and is_production_runtime():
+        resp = jsonify({
+            "ok": False,
+            "error": "Đăng nhập qua Email tạm thời chưa khả dụng. Vui lòng đăng nhập bằng Zalo.",
+        })
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 503
+
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     now = _utc_now()
@@ -481,21 +495,15 @@ def api_magic_link_request():
         db.close()
 
     verify_url = f"{_app_base_url()}/api/auth/magic-link/verify?{urlencode({'token': raw_token})}"
-    provider = get_email_magic_provider()
     try:
-        send_res = provider.send_magic_link(email=email, verify_url=verify_url)
+        provider.send_magic_link(email=email, verify_url=verify_url)
     except AuthProviderError as exc:
         logger.warning("magic_link_send_failed req_id=%s code=%s", req_id, exc.code)
         return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 503
 
     payload = {
         "ok": True,
-        "dev_mode": bool(send_res.get("dev_mode")),
-        "message": (
-            "Chế độ dev: liên kết đăng nhập đã được ghi ra console server (hiệu lực 15 phút)."
-            if send_res.get("dev_mode")
-            else "Đã gửi liên kết đăng nhập tới email của bạn. Liên kết có hiệu lực trong 15 phút."
-        ),
+        "message": "Kiểm tra hộp thư của bạn để lấy liên kết đăng nhập. Liên kết chỉ dùng 1 lần và có hiệu lực trong 15 phút.",
     }
     resp = jsonify(payload)
     resp.headers["Cache-Control"] = "no-store"

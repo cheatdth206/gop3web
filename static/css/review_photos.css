@@ -21,9 +21,14 @@
 }
 
 .dth-photo-file-input {
-  max-width: 240px;
-  font-size: 0.875rem;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: max(16px, 0.9375rem);
   color: var(--color-ink-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
 }
 
 .dth-photo-hint {
@@ -320,8 +325,8 @@ body.reviews-page .seo-tool-btn:focus-visible {
 body.reviews-page .dth-currency-pill {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: 8px;
+  padding: 4px;
   border-radius: var(--radius-pill);
   background: var(--color-bg-subtle);
   border: 1px solid var(--color-line);
@@ -331,16 +336,40 @@ body.reviews-page .dth-currency-opt {
   border: 0;
   background: transparent;
   color: var(--color-ink-2);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
-  padding: 4px 10px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
   border-radius: var(--radius-pill);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 body.reviews-page .dth-currency-opt.is-active {
   background: var(--color-brand);
   color: var(--color-ink-inv);
+}
+
+body.reviews-page .review-star-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.reviews-page .review-star-picker .js-star-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+body.reviews-page .seo-breadcrumb a,
+body.reviews-page .site-legal-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
 }
 
 body.reviews-page .seo-page-main {

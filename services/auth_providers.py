@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import html
 import logging
 import os
+import smtplib
+import ssl
 import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from email.message import EmailMessage
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -61,6 +65,16 @@ def _clean_env(raw: Optional[str]) -> str:
     if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
         val = val[1:-1].strip()
     return val
+
+
+def is_production_runtime() -> bool:
+    """Detect production deployment environments (Vercel / explicit production flags)."""
+    if _clean_env(os.environ.get("VERCEL")):
+        return True
+    for key in ("VERCEL_ENV", "APP_ENV", "FLASK_ENV", "ENV"):
+        if _clean_env(os.environ.get(key)).lower() == "production":
+            return True
+    return False
 
 
 def _emit_auth_warn(msg: str) -> None:
@@ -113,7 +127,7 @@ class ZaloAuthProvider(AuthProvider):
         return missing
 
     def get_authorize_url(self, state: str, code_challenge: str) -> str:
-        if not self._app_id or not self._redirect_uri:
+        if not self.is_configured:
             raise AuthProviderError("zalo_not_configured", status_code=503)
         params = urlencode(
             {
@@ -290,15 +304,132 @@ class ZaloAuthProvider(AuthProvider):
 
 
 class EmailMagicLinkProvider(AuthProvider):
-    """Email Magic Link fallback via Resend or Brevo HTTP API (no SMS/OTP)."""
+    """Email Magic Link fallback via Resend, Brevo HTTP API, or SMTP (no SMS/OTP)."""
 
-    def __init__(self, *, api_key: Optional[str] = None, sender: Optional[str] = None) -> None:
-        self._api_key = (api_key if api_key is not None else os.environ.get("EMAIL_PROVIDER_API_KEY", "")).strip()
-        self._sender = (sender or os.environ.get("EMAIL_FROM_ADDRESS") or "no-reply@dth206.vercel.app").strip()
+    def __init__(
+        self,
+        *,
+        api_key: Optional[str] = None,
+        sender: Optional[str] = None,
+        smtp_host: Optional[str] = None,
+        smtp_port: Optional[int] = None,
+        smtp_user: Optional[str] = None,
+        smtp_pass: Optional[str] = None,
+    ) -> None:
+        self._api_key = _clean_env(api_key if api_key is not None else os.environ.get("EMAIL_PROVIDER_API_KEY", ""))
+        self._smtp_host = _clean_env(smtp_host if smtp_host is not None else os.environ.get("SMTP_HOST", ""))
+        raw_port = str(smtp_port if smtp_port is not None else os.environ.get("SMTP_PORT", "587")).strip()
+        try:
+            self._smtp_port = int(raw_port)
+        except ValueError:
+            self._smtp_port = 587
+        self._smtp_user = _clean_env(smtp_user if smtp_user is not None else os.environ.get("SMTP_USER", ""))
+        self._smtp_pass = _clean_env(smtp_pass if smtp_pass is not None else os.environ.get("SMTP_PASS", ""))
+        self._smtp_use_ssl = _clean_env(os.environ.get("SMTP_USE_SSL", "")).lower() in ("1", "true", "yes") or self._smtp_port == 465
+        self._smtp_use_tls = _clean_env(os.environ.get("SMTP_USE_TLS", "true")).lower() not in ("0", "false", "no")
+        default_sender = self._smtp_user if (self._smtp_user and "@" in self._smtp_user) else "no-reply@dth206.vercel.app"
+        self._sender = _clean_env(sender or os.environ.get("EMAIL_FROM_ADDRESS") or default_sender)
 
     @property
     def is_configured(self) -> bool:
-        return bool(self._api_key)
+        return bool(self._api_key or self._smtp_host)
+
+    def get_authorize_url(self, state: str, code_challenge: str) -> str:
+        return f"/api/auth/magic-link/verify?token={state}"
+
+    def exchange_code(self, code: str, code_verifier: str) -> AuthIdentity:
+        email = code_verifier.strip().lower()
+        return AuthIdentity(
+            provider="email",
+            external_id=email,
+            display_name=email.split("@")[0][:80] or "Thành viên",
+            avatar_url="",
+            email=email,
+        )
+
+    def _send_via_smtp(self, email: str, verify_url: str, safe_url: str) -> dict:
+        msg = EmailMessage()
+        msg["Subject"] = "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)"
+        msg["From"] = f"DTHub <{self._sender}>"
+        msg["To"] = email
+        msg.set_content(
+            "Bấm vào liên kết sau để đăng nhập DTHub (chỉ dùng 1 lần, hiệu lực 15 phút):\n\n"
+            f"{verify_url}\n\n"
+            "Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này."
+        )
+        msg.add_alternative(
+            f'<p>Bấm vào liên kết sau để đăng nhập DTHub (chỉ dùng 1 lần trong 15 phút):</p>'
+            f'<p><a href="{safe_url}">Đăng nhập DTHub</a></p>'
+            f'<p style="color:#6B6787;font-size:12px">Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.</p>',
+            subtype="html",
+        )
+        try:
+            ctx = ssl.create_default_context()
+            if self._smtp_use_ssl:
+                with smtplib.SMTP_SSL(self._smtp_host, self._smtp_port, timeout=10, context=ctx) as server:
+                    if self._smtp_user and self._smtp_pass:
+                        server.login(self._smtp_user, self._smtp_pass)
+                    server.send_message(msg)
+            else:
+                with smtplib.SMTP(self._smtp_host, self._smtp_port, timeout=10) as server:
+                    server.ehlo()
+                    if self._smtp_use_tls:
+                        server.starttls(context=ctx)
+                        server.ehlo()
+                    if self._smtp_user and self._smtp_pass:
+                        server.login(self._smtp_user, self._smtp_pass)
+                    server.send_message(msg)
+            return {"sent": True, "dev_mode": False}
+        except Exception as exc:
+            _emit_auth_warn(f"email_smtp_send_failed exc={type(exc).__name__}")
+            raise AuthProviderError("email_send_failed", status_code=503)
+
+    def send_magic_link(self, email: str, verify_url: str) -> dict:
+        if not self.is_configured:
+            raise AuthProviderError("email_provider_not_configured", status_code=503)
+        safe_url = html.escape(verify_url, quote=True)
+        # Prefer HTTP API providers (Resend / Brevo) when EMAIL_PROVIDER_API_KEY is set; otherwise SMTP
+        if not self._api_key and self._smtp_host:
+            return self._send_via_smtp(email, verify_url, safe_url)
+        try:
+            if self._api_key.startswith("xkeysib-"):
+                resp = requests.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    headers={"api-key": self._api_key, "Content-Type": "application/json"},
+                    json={
+                        "sender": {"email": self._sender, "name": "DTHub"},
+                        "to": [{"email": email}],
+                        "subject": "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)",
+                        "htmlContent": f'<p>Bấm vào liên kết sau để đăng nhập DTHub (chỉ dùng 1 lần trong 15 phút):</p><p><a href="{safe_url}">Đăng nhập DTHub</a></p>',
+                    },
+                    timeout=10,
+                )
+            else:
+                resp = requests.post(
+                    "https://api.resend.com/emails",
+                    headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
+                    json={
+                        "from": f"DTHub <{self._sender}>",
+                        "to": [email],
+                        "subject": "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)",
+                        "html": f'<p>Bấm vào liên kết sau để đăng nhập DTHub (chỉ dùng 1 lần trong 15 phút):</p><p><a href="{safe_url}">Đăng nhập DTHub</a></p>',
+                    },
+                    timeout=10,
+                )
+            if resp.status_code >= 400:
+                _emit_auth_warn(f"email_http_send_failed http_status={resp.status_code}")
+                raise AuthProviderError("email_send_failed", status_code=503)
+            return {"sent": True, "dev_mode": False}
+        except requests.RequestException:
+            raise AuthProviderError("email_network_error", status_code=503)
+
+
+class DevConsoleProvider(AuthProvider):
+    """Development fallback when EMAIL_PROVIDER_API_KEY and SMTP_HOST are unset; logs link locally only."""
+
+    @property
+    def is_configured(self) -> bool:
+        return False
 
     def get_authorize_url(self, state: str, code_challenge: str) -> str:
         return f"/api/auth/magic-link/verify?token={state}"
@@ -314,59 +445,9 @@ class EmailMagicLinkProvider(AuthProvider):
         )
 
     def send_magic_link(self, email: str, verify_url: str) -> dict:
-        if not self._api_key:
+        if is_production_runtime():
             raise AuthProviderError("email_provider_not_configured", status_code=503)
-        # Support Resend (re_*) and Brevo (xkeysib-*) transparently
-        try:
-            if self._api_key.startswith("xkeysib-"):
-                resp = requests.post(
-                    "https://api.brevo.com/v3/smtp/email",
-                    headers={"api-key": self._api_key, "Content-Type": "application/json"},
-                    json={
-                        "sender": {"email": self._sender, "name": "DTHub"},
-                        "to": [{"email": email}],
-                        "subject": "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)",
-                        "htmlContent": f'<p>Bấm vào liên kết sau để đăng nhập DTHub (chỉ dùng 1 lần trong 15 phút):</p><p><a href="{verify_url}">Đăng nhập DTHub</a></p>',
-                    },
-                    timeout=10,
-                )
-            else:
-                resp = requests.post(
-                    "https://api.resend.com/emails",
-                    headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
-                    json={
-                        "from": f"DTHub <{self._sender}>",
-                        "to": [email],
-                        "subject": "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)",
-                        "html": f'<p>Bấm vào liên kết sau để đăng nhập DTHub (chỉ dùng 1 lần trong 15 phút):</p><p><a href="{verify_url}">Đăng nhập DTHub</a></p>',
-                    },
-                    timeout=10,
-                )
-            if resp.status_code >= 400:
-                raise AuthProviderError("email_send_failed", status_code=503)
-            return {"sent": True, "dev_mode": False}
-        except requests.RequestException:
-            raise AuthProviderError("email_network_error", status_code=503)
-
-
-class DevConsoleProvider(AuthProvider):
-    """Development fallback when EMAIL_PROVIDER_API_KEY is unset; logs link to server console."""
-
-    def get_authorize_url(self, state: str, code_challenge: str) -> str:
-        return f"/api/auth/magic-link/verify?token={state}"
-
-    def exchange_code(self, code: str, code_verifier: str) -> AuthIdentity:
-        email = code_verifier.strip().lower()
-        return AuthIdentity(
-            provider="email",
-            external_id=email,
-            display_name=email.split("@")[0][:80] or "Thành viên Dev",
-            avatar_url="",
-            email=email,
-        )
-
-    def send_magic_link(self, email: str, verify_url: str) -> dict:
-        # Only log link path in dev mode; never log production OAuth tokens/secrets
+        # Only log link path in local dev mode; never log production OAuth tokens/secrets
         logger.info("[DEV_MAGIC_LINK] email=%s url=%s", email, verify_url)
         return {"sent": True, "dev_mode": True}
 

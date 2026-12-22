@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261222_v2', true), true)) }}">
 <head>
-  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v1', true), true) %}
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đăng nhập tài khoản • DTHub</title>
@@ -9,19 +9,53 @@
   <meta name="theme-color" content="#FBFAFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
-  {% include 'partials/theme_head.html' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/be-vietnam-pro-400-vn.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/be-vietnam-pro-700-vn.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <script>
+    (function () {
+      try {
+        var KEY = "dth:theme";
+        var root = document.documentElement;
+        var saved = null;
+        try { saved = localStorage.getItem(KEY); } catch (e) {}
+        var t = (saved === "light" || saved === "dark" || saved === "anime-paper") ? saved : "light";
+        var isDark = t === "dark";
+        root.dataset.theme = t;
+        root.classList.toggle("dark", isDark);
+        root.style.colorScheme = isDark ? "dark" : "light";
+        var tc = isDark ? "#191640" : (t === "anime-paper" ? "#FFF9FB" : "#FBFAFF");
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", tc);
+        if (t === "anime-paper" && document.head) {
+          var fl = document.createElement("link");
+          fl.rel = "preload";
+          fl.as = "font";
+          fl.type = "font/woff2";
+          fl.crossOrigin = "anonymous";
+          fl.href = "{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}";
+          document.head.appendChild(fl);
+          var cssHref = root.dataset.animePaperCss;
+          if (cssHref && !document.getElementById("dthAnimePaperCss")) {
+            var sl = document.createElement("link");
+            sl.id = "dthAnimePaperCss";
+            sl.rel = "stylesheet";
+            sl.href = cssHref;
+            document.head.appendChild(sl);
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/login_bundle.css', v=asset_ver) }}">
 </head>
-<body class="dth-auth-page has-dth-sticky-bar" data-auth-view="login">
+<body class="dth-auth-page" data-auth-view="login" data-next-path="{{ next_path }}">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
 
   <header class="dth-auth-header">
     <a href="/" class="dth-btn-outline" aria-label="Quay lại trang chủ">← Trang chủ</a>
-    <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
+    <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Giao diện hiện tại: Sáng — Chuyển sang giao diện tối" aria-pressed="false"></button>
   </header>
 
   <main id="main-content" class="dth-auth-main">
@@ -34,57 +68,76 @@
       <div id="loginErrorBox" class="dth-auth-alert" role="alert">
         <span>{{ error_message }}</span>
         {% if error_req_id %}
-        <small style="opacity:0.75;font-size:12px">Mã tra cứu: {{ error_req_id }}</small>
+        <small class="dth-auth-req-id">Mã tra cứu: {{ error_req_id }}</small>
         {% endif %}
-        <div>
+        <div class="dth-auth-alert-actions">
           <a href="/dang-nhap?next={{ next_path|urlencode }}" class="dth-btn-outline">Thử lại</a>
         </div>
       </div>
       {% endif %}
 
-      <div id="tmaAutoLoginBox" class="dth-auth-alert dth-auth-alert--ok" role="status" hidden>
+      <div id="tmaAutoLoginBox" class="dth-auth-alert dth-auth-alert--ok" role="status" aria-live="polite" hidden>
         <span>Đang xác thực tự động từ Telegram Mini App...</span>
       </div>
 
-      <!-- Single primary CTA in Zalo login block (hidden automatically inside Telegram Mini App) -->
+      <!-- Single primary CTA in Zalo login block (hidden automatically only when truly inside Telegram Mini App) -->
       <div id="zaloLoginBlock" data-zalo-only>
         <a
           id="btnZaloLogin"
           data-zalo-only
-          href="/api/auth/zalo?next={{ next_path|urlencode }}"
+          href="/api/auth/zalo?next={{ next_path }}"
           class="dth-zalo-btn"
           aria-label="Đăng nhập bằng Zalo"
         >
           <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-            <rect width="48" height="48" rx="12" fill="var(--color-ink-inv)"/>
-            <text x="24" y="30" text-anchor="middle" font-family="Be Vietnam Pro, Inter, Arial, sans-serif" font-weight="800" font-size="16" fill="var(--color-brand)">Zalo</text>
+            <rect width="48" height="48" rx="12" fill="#FFFFFF"/>
+            <text x="24" y="30" text-anchor="middle" font-family="Be Vietnam Pro, system-ui, Arial, sans-serif" font-weight="700" font-size="16" fill="#1366CC">Zalo</text>
           </svg>
           <span id="zaloBtnLabel">Đăng nhập bằng Zalo</span>
         </a>
         {% if not zalo_configured %}
-        <p class="dth-auth-note">Lưu ý môi trường: biến cấu hình Zalo OAuth chưa được kích hoạt trên máy chủ hiện tại.</p>
+        <p class="dth-auth-note">Đăng nhập bằng Zalo đang tạm thời bảo trì trên máy chủ hiện tại.</p>
         {% endif %}
       </div>
 
+      {% if email_magic_enabled %}
       <div class="dth-auth-divider">
         <span>Hoặc đăng nhập qua Email</span>
-        {% if is_email_dev_mode %}
-        <span class="dth-dev-pill">Chế độ dev</span>
-        {% endif %}
       </div>
 
       <form id="magicLinkForm" novalidate>
         <div class="dth-wizard-field">
           <label for="magicEmailInput">Email nhận liên kết đăng nhập (1 lần, hiệu lực 15 phút)</label>
-          <input type="email" id="magicEmailInput" class="dth-wizard-input" autocomplete="email" placeholder="ban@example.com" required>
+          <input
+            type="email"
+            id="magicEmailInput"
+            class="dth-wizard-input"
+            inputmode="email"
+            autocomplete="email"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="ban@example.com"
+            required
+          >
         </div>
         <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-outline dth-btn-full">Gửi liên kết đăng nhập</button>
-        <div id="magicLinkFeedback" class="dth-auth-feedback" role="status" aria-live="polite" hidden></div>
+        <div id="magicLinkFeedback" class="dth-auth-feedback" role="status" aria-live="polite" tabindex="-1" hidden></div>
       </form>
+      {% else %}
+      <p class="dth-auth-note dth-auth-email-fallback">Tạm thời đăng nhập nhanh bằng Zalo ở trên.</p>
+      {% endif %}
     </section>
   </main>
 
-  {% include 'partials/mobile_sticky_bar.html' %}
+  <footer class="dth-auth-footer" aria-label="Liên kết chính sách DTHub">
+    <a href="/">Trang chủ</a>
+    <a href="/tra-cuu">Tra cứu đơn</a>
+    <a href="/danh-gia">Đánh giá thật</a>
+    <a href="/privacy">Bảo mật</a>
+    <a href="/terms">Điều khoản</a>
+  </footer>
+
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
@@ -94,15 +147,11 @@
       var zaloBlock = document.getElementById("zaloLoginBlock");
       var tmaBox = document.getElementById("tmaAutoLoginBox");
 
-      // Hide Zalo CTA inside Telegram Mini App (Item C5 & F6), including fresh #tgWebAppData launch
+      // Only hide Zalo CTA when truly inside Telegram Mini App with valid initData (never editable query/hash)
       try {
         var tg = window.Telegram && window.Telegram.WebApp;
-        var hashAndQuery = (window.location.hash || "") + "&" + (window.location.search || "");
-        var isTmaLaunch =
-          Boolean(tg && tg.initData && String(tg.initData).length > 10) ||
-          /(?:^|[#&?])tgWebApp(?:Data|Version|Platform)=/i.test(hashAndQuery) ||
-          typeof window.TelegramWebviewProxy !== "undefined";
-        if (isTmaLaunch) {
+        var isVerifiedTma = Boolean(tg && typeof tg.initData === "string" && tg.initData.length > 10);
+        if (isVerifiedTma) {
           if (zaloBlock) zaloBlock.hidden = true;
           if (tmaBox) tmaBox.hidden = false;
         }
@@ -136,19 +185,73 @@
       var emailInput = document.getElementById("magicEmailInput");
       var submitBtn = document.getElementById("btnMagicLinkSubmit");
       var fb = document.getElementById("magicLinkFeedback");
+      var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+      function clearEmailError() {
+        if (emailInput) {
+          emailInput.removeAttribute("aria-invalid");
+          emailInput.removeAttribute("aria-describedby");
+        }
+      }
+
+      function showFeedback(message, isSuccess, markInvalid) {
+        if (!fb) return;
+        fb.hidden = false;
+        fb.className = isSuccess
+          ? "dth-auth-alert dth-auth-alert--ok dth-auth-feedback"
+          : "dth-auth-alert dth-auth-feedback";
+        fb.setAttribute("role", isSuccess ? "status" : "alert");
+        fb.setAttribute("aria-live", isSuccess ? "polite" : "assertive");
+        fb.textContent = message;
+        if (markInvalid && emailInput) {
+          emailInput.setAttribute("aria-invalid", "true");
+          emailInput.setAttribute("aria-describedby", "magicLinkFeedback");
+          emailInput.focus();
+        } else {
+          clearEmailError();
+          if (isSuccess) {
+            try { fb.focus({ preventScroll: true }); } catch (e) {}
+          }
+        }
+      }
+
+      if (emailInput) {
+        emailInput.addEventListener("input", function () {
+          if (emailInput.getAttribute("aria-invalid") === "true") {
+            var v = (emailInput.value || "").trim();
+            if (EMAIL_RE.test(v)) {
+              clearEmailError();
+              if (fb && !fb.classList.contains("dth-auth-alert--ok")) {
+                fb.hidden = true;
+                fb.textContent = "";
+              }
+            }
+          }
+        });
+      }
+
       if (form) {
+        var defaultBtnLabel = submitBtn ? submitBtn.textContent : "Gửi liên kết đăng nhập";
         form.addEventListener("submit", async function (e) {
           e.preventDefault();
           var email = (emailInput && emailInput.value || "").trim();
-          if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-            if (fb) {
-              fb.hidden = false;
-              fb.className = "dth-auth-alert";
-              fb.textContent = "Vui lòng nhập địa chỉ email hợp lệ.";
-            }
+          if (!email || !EMAIL_RE.test(email)) {
+            showFeedback("Vui lòng nhập địa chỉ email hợp lệ.", false, true);
             return;
           }
-          if (submitBtn) submitBtn.disabled = true;
+
+          clearEmailError();
+          if (fb) {
+            fb.hidden = true;
+            fb.textContent = "";
+          }
+          if (emailInput) emailInput.disabled = true;
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.setAttribute("aria-busy", "true");
+            submitBtn.innerHTML = '<span class="dth-zalo-spinner" aria-hidden="true"></span><span>Đang gửi liên kết...</span>';
+          }
+
           try {
             var res = await fetch("/api/auth/magic-link/request", {
               method: "POST",
@@ -156,19 +259,22 @@
               body: JSON.stringify({ email: email, next: {{ next_path | tojson }} })
             });
             var data = await res.json().catch(function () { return {}; });
-            if (fb) {
-              fb.hidden = false;
-              fb.className = res.ok && data.ok ? "dth-auth-alert dth-auth-alert--ok" : "dth-auth-alert";
-              fb.textContent = data.message || data.error || "Đăng nhập không thành công, vui lòng thử lại.";
+            if (res.ok && data.ok) {
+              var okMsg = data.message || "Kiểm tra hộp thư của bạn để lấy liên kết đăng nhập (hiệu lực 15 phút).";
+              showFeedback(okMsg, true, false);
+            } else {
+              var errMsg = data.error || "Đăng nhập không thành công, vui lòng thử lại.";
+              showFeedback(errMsg, false, res.status === 400);
             }
           } catch (err) {
-            if (fb) {
-              fb.hidden = false;
-              fb.className = "dth-auth-alert";
-              fb.textContent = "Đăng nhập không thành công, vui lòng thử lại.";
-            }
+            showFeedback("Không thể kết nối máy chủ, vui lòng thử lại.", false, false);
           } finally {
-            if (submitBtn) submitBtn.disabled = false;
+            if (emailInput) emailInput.disabled = false;
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.removeAttribute("aria-busy");
+              submitBtn.textContent = defaultBtnLabel;
+            }
           }
         });
       }

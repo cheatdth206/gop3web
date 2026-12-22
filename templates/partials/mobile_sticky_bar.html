@@ -1,11 +1,11 @@
-{# Clean Trust Mobile Bottom Tab Bar (< 768px only, never rendered on /admin) — B3 + B6 #}
-{% if not request.path.startswith('/admin') %}
+{# Clean Trust Mobile Bottom Tab Bar (< 768px only, never rendered on /admin or /dang-nhap) — B3 + B6 #}
+{% if not request.path.startswith('/admin') and not request.path.startswith('/dang-nhap') %}
 {% set _p = request.path or '/' %}
 {% set _is_home = (_p == '/') %}
 {% set _is_services = _p.startswith('/dich-vu') %}
 {% set _is_tools = (_p.startswith('/blog') or _p.startswith('/mod-aov') or _p.startswith('/tao-') or _p.startswith('/cham-diem') or _p.startswith('/kiem-tra') or _p.startswith('/tinh-thu') or _p.startswith('/pk-') or _p.startswith('/hashtag')) %}
 {% set _is_orders = (_p.startswith('/tra-cuu') or _p.startswith('/track')) %}
-{% set _is_me = (_p.startswith('/tai-khoan') or _p.startswith('/dang-nhap') or _p.startswith('/dac-quyen-vip')) %}
+{% set _is_me = (_p.startswith('/tai-khoan') or _p.startswith('/dac-quyen-vip')) %}
 <nav id="dthMobileStickyBar" class="dth-mobile-sticky-bar" aria-label="Điều hướng chính trên di động">
   <a href="/" class="dth-sticky-btn{% if _is_home %} is-active{% endif %}"{% if _is_home %} aria-current="page"{% endif %} aria-label="Trang chủ">
     <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

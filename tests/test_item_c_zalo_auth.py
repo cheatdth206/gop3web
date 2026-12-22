@@ -150,19 +150,48 @@ def test_zalo_upstream_timeout_returns_503_unified_message(monkeypatch):
 def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeypatch):
     _reset_auth_rate_limits()
     monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
     monkeypatch.setenv("ZALO_APP_SECRET", "SENTINEL_ZALO_SECRET_NEVER_EXPOSE")
 
     client = app_mod.app.test_client()
-    # Login page renders cleanly and NEVER leaks ZALO_APP_SECRET
+    # Login page renders cleanly, NEVER exposes "Chế độ dev", hides unconfigured email form, and NEVER leaks ZALO_APP_SECRET
     login_html = client.get("/dang-nhap").get_data(as_text=True)
     assert "Đăng nhập bằng Zalo" in login_html
-    assert "Chế độ dev" in login_html
+    assert "Chế độ dev" not in login_html
+    assert 'id="magicLinkForm"' not in login_html
     assert "SENTINEL_ZALO_SECRET_NEVER_EXPOSE" not in login_html
 
-    # Request magic link
+    # On production without mail provider, magic-link API returns 503 without leaking dev_mode/console
+    monkeypatch.setenv("VERCEL", "1")
+    req_prod = client.post("/api/auth/magic-link/request", json={"email": "prod@example.com"})
+    assert req_prod.status_code == 503
+    prod_json = req_prod.get_json()
+    assert prod_json["ok"] is False
+    assert "dev_mode" not in prod_json
+    assert "console" not in str(prod_json).lower()
+    monkeypatch.delenv("VERCEL", raising=False)
+
+    # Request magic link in local dev -> friendly message without leaking dev_mode/console
     req = client.post("/api/auth/magic-link/request", json={"email": "tester@example.com"})
     assert req.status_code == 200
-    assert req.get_json()["dev_mode"] is True
+    req_json = req.get_json()
+    assert req_json["ok"] is True
+    assert "dev_mode" not in req_json
+    assert "console" not in req_json["message"].lower()
+
+    # When a real email provider (e.g. Resend/SMTP) is configured, login page shows email form cleanly without dev pill
+    monkeypatch.setenv("EMAIL_PROVIDER_API_KEY", "re_test_key_123456")
+    login_html_enabled = client.get("/dang-nhap").get_data(as_text=True)
+    assert 'id="magicLinkForm"' in login_html_enabled
+    assert "Chế độ dev" not in login_html_enabled
+    assert 'inputmode="email"' in login_html_enabled
+    assert 'autocapitalize="none"' in login_html_enabled
+    assert 'autocorrect="off"' in login_html_enabled
+    assert 'spellcheck="false"' in login_html_enabled
+    assert 'id="dthMobileStickyBar"' not in login_html_enabled
+    monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
 
     # Ensure raw token is NOT stored unhashed in DB (only SHA256 64-hex hash)
     db = models.SessionLocal()
@@ -513,5 +542,40 @@ def test_zalo_proxy_env_and_geo_501_fallback_and_dual_pkce_cookie(monkeypatch):
     )
     assert cb.status_code == 302
     assert cb.headers["Location"].endswith("/tra-cuu?order=DTH1,2")
+
+
+def test_login_page_bundle_theme_tma_and_next_param_contracts(monkeypatch):
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
+    client = app_mod.app.test_client()
+
+    # Valid internal ?next=/tra-cuu preserved, external ?next=https://evil.com falls back to /tai-khoan
+    r_next = client.get("/dang-nhap?next=/tra-cuu")
+    assert r_next.status_code == 200
+    html = r_next.get_data(as_text=True)
+    assert "/api/auth/zalo?next=/tra-cuu" in html
+    assert "css/login_bundle.css" in html
+    assert '<link rel="stylesheet" href="/static/css/theme-anime-giay.css' not in html
+    assert "data-anime-paper-css=" in html
+    assert "Chế độ dev" not in html
+    assert 'id="dthMobileStickyBar"' not in html
+
+    r_evil = client.get("/dang-nhap?next=https://evil.example/phish")
+    assert "/api/auth/zalo?next=/tai-khoan" in r_evil.get_data(as_text=True)
+
+    # Verify theme.js fixes: aria-pressed strictly dark, aria-label names current theme
+    theme_js = (PROJECT_ROOT / "static" / "js" / "theme.js").read_text(encoding="utf-8")
+    assert 'String(mode === "dark")' in theme_js
+    assert "Giao diện hiện tại: Sáng" in theme_js
+    assert "Giao diện hiện tại: Tối" in theme_js
+    assert "Giao diện hiện tại: Giấy Anime" in theme_js
+
+    # Verify tma_bridge.js fixes: timeout, retry button, fallback on failure, only hide Zalo when isInsideTma()
+    tma_js = (PROJECT_ROOT / "static" / "js" / "tma_bridge.js").read_text(encoding="utf-8")
+    assert "AbortController" in tma_js
+    assert "btnTmaRetry" in tma_js
+    assert "toggleZaloVisibility(inTma);" in tma_js
+    assert "toggleZaloVisibility(false, { preserveTmaBox: true });" in tma_js
+
 
 

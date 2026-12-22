@@ -164,8 +164,8 @@ html[data-theme="anime-paper"],
   --pink-press: #E22A83;
   --pink-soft: #FFE3F0;
   --pink-ink: #D6197E;
-  --blue: #1674E6;
-  --blue-ink: #1069D8;
+  --blue: #1366CC;
+  --blue-ink: #0E55B0;
   --blue-soft: #E6F0FF;
   --teal: #2ED3B7;
 
@@ -241,27 +241,27 @@ html[data-theme="anime-paper"],
   --color-brand-ink: #5246C4;
   --color-brand-border: #CFC8F8;
 
-  --color-success: #157F3C;
+  --color-success: #116932;
   --color-success-soft: #E9F8EF;
-  --color-success-ink: #157F3C;
-  --color-success-border: #B7E6C7;
+  --color-success-ink: #116932;
+  --color-success-border: #86D4A3;
 
-  --color-warn: #A85B00;
+  --color-warn: #8F4B00;
   --color-warn-soft: #FEF3E7;
-  --color-warn-ink: #A85B00;
-  --color-warn-border: #F5D8B0;
+  --color-warn-ink: #8F4B00;
+  --color-warn-border: #EBBF82;
 
-  --color-danger: #C02424;
+  --color-danger: #B91C1C;
   --color-danger-soft: #FDECEC;
-  --color-danger-ink: #C02424;
-  --color-danger-border: #F3C4C4;
-  --color-danger-hover: #A31D1D;
-  --color-danger-press: #891717;
+  --color-danger-ink: #991B1B;
+  --color-danger-border: #EDA9A9;
+  --color-danger-hover: #991B1B;
+  --color-danger-press: #7F1D1D;
 
-  --color-info: #0B6E86;
+  --color-info: #07596E;
   --color-info-soft: #E7F6FA;
-  --color-info-ink: #0B6E86;
-  --color-info-border: #BEE4EC;
+  --color-info-ink: #07596E;
+  --color-info-border: #9BD6E5;
 
   --color-cyan: #0B6E86;
   --color-cyan-soft: #E7F6FA;
@@ -297,8 +297,8 @@ html[data-theme="anime-paper"],
   --color-accent-hover: #E22A83;
   --color-accent-contrast: #FFFFFF;
   --color-warning: #A85B00;
-  --color-cta-blue: #1674E6;
-  --color-cta-blue-hover: #1069D8;
+  --color-cta-blue: #1366CC;
+  --color-cta-blue-hover: #0E55B0;
 
   --color-tint-gold-text: var(--warning);
   --color-tint-warning-text: var(--warning);
@@ -362,8 +362,8 @@ html[data-theme="anime-paper"],
   --shadow-1: var(--sh-card);
   --shadow-2: var(--sh-card-hover);
   --shadow-3: 0 12px 0 -2px rgba(39, 37, 58, 0.12);
-  --ring-focus: 0 0 0 3px rgba(100, 89, 219, 0.24);
-  --ring-danger: 0 0 0 3px rgba(192, 36, 36, 0.16);
+  --ring-focus: 0 0 0 2px #FFFFFF, 0 0 0 5px #5246C4;
+  --ring-danger: 0 0 0 2px #FFFFFF, 0 0 0 5px #B91C1C;
   --shadow-sm: var(--sh-card);
   --shadow-md: var(--sh-card-hover);
   --shadow-lg: var(--shadow-3);
@@ -458,26 +458,26 @@ body.dark-mode {
   --color-brand-border: rgba(141, 131, 255, 0.38);
 
   --color-success: #4ADE80;
-  --color-success-soft: rgba(21, 127, 60, 0.26);
-  --color-success-ink: #86EFAC;
-  --color-success-border: rgba(74, 222, 128, 0.34);
+  --color-success-soft: rgba(21, 127, 60, 0.34);
+  --color-success-ink: #A7F3D0;
+  --color-success-border: rgba(110, 231, 183, 0.45);
 
   --color-warn: #FBBF24;
-  --color-warn-soft: rgba(168, 91, 0, 0.28);
-  --color-warn-ink: #FDE68A;
-  --color-warn-border: rgba(251, 191, 36, 0.34);
+  --color-warn-soft: rgba(180, 83, 9, 0.36);
+  --color-warn-ink: #FEF3C7;
+  --color-warn-border: rgba(252, 211, 77, 0.45);
 
   --color-danger: #FCA5A5;
-  --color-danger-soft: rgba(192, 36, 36, 0.28);
-  --color-danger-ink: #FECACA;
-  --color-danger-border: rgba(252, 165, 165, 0.36);
+  --color-danger-soft: rgba(185, 28, 28, 0.34);
+  --color-danger-ink: #FEE2E2;
+  --color-danger-border: rgba(252, 165, 165, 0.48);
   --color-danger-hover: #F87171;
   --color-danger-press: #EF4444;
 
-  --color-info: #38BDF8;
-  --color-info-soft: rgba(11, 110, 134, 0.28);
-  --color-info-ink: #7DD3FC;
-  --color-info-border: rgba(56, 189, 248, 0.34);
+  --color-info: #7DD3FC;
+  --color-info-soft: rgba(14, 116, 144, 0.36);
+  --color-info-ink: #E0F2FE;
+  --color-info-border: rgba(125, 211, 252, 0.45);
 
   --color-cyan: #38BDF8;
   --color-cyan-soft: rgba(11, 110, 134, 0.28);
@@ -514,8 +514,8 @@ body.dark-mode {
   --color-accent-hover: #E22A83;
   --color-accent-contrast: #FFFFFF;
   --color-warning: #FBBF24;
-  --color-cta-blue: #1674E6;
-  --color-cta-blue-hover: #6CB0FF;
+  --color-cta-blue: #1366CC;
+  --color-cta-blue-hover: #0E55B0;
 
   --bg-canvas: var(--paper);
   --bg-surface: var(--surface);
@@ -530,8 +530,8 @@ body.dark-mode {
   --shadow-1: var(--sh-card);
   --shadow-2: var(--sh-card-hover);
   --shadow-3: 0 12px 0 -2px rgba(8, 6, 22, 0.56);
-  --ring-focus: 0 0 0 3px rgba(141, 131, 255, 0.36);
-  --ring-danger: 0 0 0 3px rgba(252, 165, 165, 0.30);
+  --ring-focus: 0 0 0 2px #191640, 0 0 0 5px #C4BEFF;
+  --ring-danger: 0 0 0 2px #191640, 0 0 0 5px #FCA5A5;
   --shadow-sm: var(--sh-card);
   --shadow-md: var(--sh-card-hover);
   --shadow-lg: var(--shadow-3);
@@ -658,8 +658,8 @@ body {
 #btnThemeToggle:focus-visible,
 #adminThemeToggle:focus-visible,
 [data-theme-toggle]:focus-visible {
-  outline: 3px solid rgba(100, 89, 219, 0.45);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--ring-focus);
 }
 
 /* Legacy ornament classes kept inert & cleanly positioned for test contract stability */

@@ -2,8 +2,10 @@
   "use strict";
 
   const TELEGRAM_SDK_URL = "https://telegram.org/js/telegram-web-app.js";
+  const TMA_FETCH_TIMEOUT_MS = 9000;
   let sdkLoading = false;
   let tmaInitialized = false;
+  let tmaAuthRunning = false;
 
   function rgbToHex(cssColor) {
     const raw = String(cssColor || "").trim();
@@ -35,6 +37,28 @@
     return Boolean(tg && typeof tg.initData === "string" && tg.initData.length > 10);
   }
 
+  function getLoginNextPath() {
+    try {
+      const raw = document.body && document.body.dataset ? document.body.dataset.nextPath : "";
+      if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
+    } catch {}
+    return "/tai-khoan";
+  }
+
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const ms = Number(timeoutMs) || TMA_FETCH_TIMEOUT_MS;
+    if (typeof AbortController !== "function") {
+      return fetch(url, options);
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+      return await fetch(url, Object.assign({}, options || {}, { signal: ctrl.signal }));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function ensureTelegramSdkThenInit() {
     if (getTg() || sdkLoading) return;
     sdkLoading = true;
@@ -53,6 +77,10 @@
     };
     s.onerror = () => {
       sdkLoading = false;
+      // Ensure login fallbacks remain visible if Telegram SDK cannot be loaded
+      if (!isInsideTma()) {
+        toggleZaloVisibility(false);
+      }
     };
     document.head.appendChild(s);
   }
@@ -88,7 +116,8 @@
     }
   }
 
-  function toggleZaloVisibility(inTma) {
+  function toggleZaloVisibility(inTma, options) {
+    const opts = options || {};
     const zaloOnlySelectors = ["#zaloLoginBlock", "#btnZaloLogin", "[data-zalo-only]", 'a[href^="/dang-nhap"]'];
     const hide = Boolean(inTma);
     zaloOnlySelectors.forEach((sel) => {
@@ -102,41 +131,113 @@
       });
     });
     const tmaBox = document.getElementById("tmaAutoLoginBox");
-    if (tmaBox && hide) tmaBox.hidden = false;
+    if (tmaBox && !opts.preserveTmaBox) {
+      tmaBox.hidden = !hide;
+    }
     document.documentElement.dataset.tma = hide ? "1" : "0";
   }
 
+  function renderTmaStatus(state, message, tg) {
+    const tmaBox = document.getElementById("tmaAutoLoginBox");
+    if (!tmaBox) return;
+
+    tmaBox.hidden = false;
+    tmaBox.textContent = "";
+
+    const msgEl = document.createElement("span");
+    msgEl.textContent = message;
+    tmaBox.appendChild(msgEl);
+
+    if (state === "loading") {
+      tmaBox.className = "dth-auth-alert dth-auth-alert--ok";
+      tmaBox.setAttribute("role", "status");
+      tmaBox.setAttribute("aria-live", "polite");
+      return;
+    }
+
+    // Error state: show clear message + Retry button + reveal fallback login methods (Zalo/Email)
+    tmaBox.className = "dth-auth-alert";
+    tmaBox.setAttribute("role", "alert");
+    tmaBox.setAttribute("aria-live", "assertive");
+
+    const actions = document.createElement("div");
+    actions.className = "dth-auth-alert-actions";
+
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.id = "btnTmaRetry";
+    retryBtn.className = "dth-btn-outline";
+    retryBtn.textContent = "Thử lại";
+    retryBtn.addEventListener("click", () => {
+      const currentTg = tg || getTg();
+      if (currentTg && typeof currentTg.initData === "string" && currentTg.initData.length > 10) {
+        autoLoginTma(currentTg);
+      } else {
+        window.location.reload();
+      }
+    });
+
+    actions.appendChild(retryBtn);
+    tmaBox.appendChild(actions);
+  }
+
   async function autoLoginTma(tg) {
+    if (tmaAuthRunning) return false;
+    tmaAuthRunning = true;
+    renderTmaStatus("loading", "Đang xác thực tự động từ Telegram Mini App...", tg);
+
     try {
       // Check if shared session cookie already authenticated
-      const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
+      const meRes = await fetchWithTimeout(
+        "/api/auth/me",
+        { credentials: "same-origin" },
+        TMA_FETCH_TIMEOUT_MS
+      );
       const meData = await meRes.json().catch(() => ({}));
       if (meRes.ok && meData.authenticated) {
         if (window.location.pathname === "/dang-nhap") {
-          window.location.replace("/tai-khoan");
+          window.location.replace(getLoginNextPath());
         }
         return true;
       }
 
-      // Send signed initData to server (NEVER save token to localStorage)
-      const res = await fetch("/api/auth/telegram", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ initData: tg.initData }),
-      });
+      // Send signed initData to server with timeout (NEVER save token to localStorage)
+      const res = await fetchWithTimeout(
+        "/api/auth/telegram",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ initData: tg.initData }),
+        },
+        TMA_FETCH_TIMEOUT_MS
+      );
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         haptic("success");
         if (window.location.pathname === "/dang-nhap") {
-          window.location.replace("/tai-khoan");
+          window.location.replace(getLoginNextPath());
         }
         return true;
       }
       haptic("error");
+      const errMsg =
+        (data && data.error) ||
+        "Không thể xác thực tự động từ Telegram Mini App. Vui lòng thử lại hoặc đăng nhập bằng cách khác bên dưới.";
+      toggleZaloVisibility(false, { preserveTmaBox: true });
+      renderTmaStatus("error", errMsg, tg);
       return false;
-    } catch {
+    } catch (err) {
+      haptic("error");
+      const isTimeout = err && err.name === "AbortError";
+      const errMsg = isTimeout
+        ? "Xác thực Telegram Mini App quá thời gian phản hồi. Vui lòng thử lại hoặc đăng nhập bằng cách khác bên dưới."
+        : "Không thể kết nối máy chủ để xác thực Telegram Mini App. Vui lòng thử lại hoặc đăng nhập bằng cách khác bên dưới.";
+      toggleZaloVisibility(false, { preserveTmaBox: true });
+      renderTmaStatus("error", errMsg, tg);
       return false;
+    } finally {
+      tmaAuthRunning = false;
     }
   }
 
@@ -196,7 +297,8 @@
   function init() {
     const hasSignal = hasTelegramWebViewSignal();
     const inTma = isInsideTma();
-    toggleZaloVisibility(inTma || hasSignal);
+    // Only hide Zalo when truly inside TMA with valid initData (never on editable query/hash signals alone)
+    toggleZaloVisibility(inTma);
     if (!inTma) {
       if (hasSignal && !getTg()) {
         ensureTelegramSdkThenInit();
@@ -230,6 +332,7 @@
     hasTelegramWebViewSignal,
     syncTelegramChromeColors,
     haptic,
+    autoLoginTma,
     init,
   };
 

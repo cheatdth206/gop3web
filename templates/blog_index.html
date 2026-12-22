@@ -405,6 +405,51 @@
       margin: 0;
       font-size: 0.9375rem;
     }
+    .blog-filter-sheet-trigger {
+      display: none;
+    }
+    .blog-filter-sheet-backdrop[hidden] {
+      display: none !important;
+    }
+    .blog-filter-sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: var(--z-modal, 90);
+      background: rgba(20, 18, 31, 0.45);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .blog-filter-sheet {
+      width: 100%;
+      max-height: 80dvh;
+      overflow-y: auto;
+      background: var(--surface, var(--color-surface));
+      border-top: 2px solid var(--ink, var(--color-line-strong));
+      border-radius: 22px 22px 0 0;
+      padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .blog-filter-sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .blog-filter-sheet-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .blog-filter-sheet-list .blog-filter-pill {
+      width: 100%;
+      justify-content: flex-start;
+      min-height: 48px;
+      padding: 0 16px;
+      font-size: 0.9375rem;
+    }
     @media (max-width: 768px) {
       .blog-page .blog-hero {
         padding: var(--space-5) var(--space-4);
@@ -412,13 +457,32 @@
       #blogSearchInput {
         font-size: max(16px, 1rem);
       }
+      .blog-filter-bar {
+        display: none;
+      }
+      .blog-filter-sheet-trigger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: var(--radius-pill);
+        border: 1.5px solid var(--ink, var(--color-line-strong));
+        background: var(--surface, var(--color-surface));
+        color: var(--text, var(--color-ink));
+        font-weight: 600;
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
     }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
-<body class="blog-page seo-page" data-page="blog" data-active-category="{{ active_cat }}">
+<body class="blog-page seo-page has-dth-sticky-bar" data-page="blog" data-active-category="{{ active_cat }}">
   {% include 'partials/theme_decor.html' %}
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
@@ -464,7 +528,7 @@
       <p>Sử dụng ngay <strong class="blog-lux-num">{{ tools_total }}</strong> tiện ích miễn phí không quảng cáo cho TikTok, Liên Quân, Locket &amp; Creator cùng cẩm nang đặt dịch vụ tự động 24/7 tại DTHub.</p>
 
       <div class="seo-tool-input-row blog-search-wrap">
-        <input type="search" id="blogSearchInput" class="seo-tool-input form-input" placeholder="Tìm nhanh công cụ hoặc bài viết (VD: Shadowban, Thu nhập, TikTok, UID, Locket)..." aria-label="Tìm kiếm công cụ và bài viết">
+        <input type="search" id="blogSearchInput" class="seo-tool-input form-input" placeholder="Tìm công cụ, bài viết (TikTok, UID, Locket)..." aria-label="Tìm kiếm công cụ và bài viết">
       </div>
     </section>
 
@@ -554,6 +618,10 @@
     <section class="blog-sec" aria-label="Danh sách bài viết hướng dẫn và cẩm nang">
       <div class="blog-sec-head">
         <h2><i class="fa-solid fa-newspaper" aria-hidden="true"></i> Cẩm Nang &amp; Hướng Dẫn Chi Tiết</h2>
+        <button type="button" id="btnBlogFilterSheet" class="blog-filter-sheet-trigger" aria-haspopup="dialog" aria-controls="blogFilterSheetBackdrop">
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span id="blogFilterActiveLabel">Lọc danh mục: Tất cả</span>
+        </button>
         <div class="blog-filter-bar" id="blogFilterBar" role="tablist" aria-label="Lọc bài viết theo danh mục">
           <button type="button" class="blog-filter-pill {% if active_cat in ['', 'all'] %}is-active{% endif %}" data-filter="all" role="tab" aria-selected="{{ 'true' if active_cat in ['', 'all'] else 'false' }}">
             <i class="fa-solid fa-border-all" aria-hidden="true"></i> Tất cả
@@ -627,14 +695,52 @@
     </div>
   </footer>
 
+  <div id="blogFilterSheetBackdrop" class="blog-filter-sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="blogFilterSheetTitle" hidden>
+    <div class="blog-filter-sheet">
+      <div class="blog-filter-sheet-head">
+        <strong id="blogFilterSheetTitle">Chọn danh mục lọc</strong>
+        <button type="button" id="btnCloseBlogFilterSheet" class="action-btn" aria-label="Đóng bộ lọc" style="min-width:44px;min-height:44px;">✕</button>
+      </div>
+      <div class="blog-filter-sheet-list" id="blogFilterSheetList">
+        <button type="button" class="blog-filter-pill is-active" data-filter="all">Tất cả danh mục</button>
+        <button type="button" class="blog-filter-pill" data-filter="tool">Công cụ miễn phí ({{ tools_total }})</button>
+        <button type="button" class="blog-filter-pill" data-filter="lienquan">Liên Quân Mobile</button>
+        <button type="button" class="blog-filter-pill" data-filter="mxh">Mạng Xã Hội</button>
+        <button type="button" class="blog-filter-pill" data-filter="gift_tips">Mẹo &amp; GiftCode</button>
+      </div>
+    </div>
+  </div>
+
+  {% include 'partials/mobile_sticky_bar.html' %}
+
   <script>
     (function () {
       "use strict";
       var filterBar = document.getElementById("blogFilterBar");
+      var filterSheetBtn = document.getElementById("btnBlogFilterSheet");
+      var filterSheetBackdrop = document.getElementById("blogFilterSheetBackdrop");
+      var filterSheetClose = document.getElementById("btnCloseBlogFilterSheet");
+      var filterSheetList = document.getElementById("blogFilterSheetList");
+      var filterActiveLabel = document.getElementById("blogFilterActiveLabel");
       var searchInp = document.getElementById("blogSearchInput");
       var toolsSec = document.getElementById("blogToolsSection");
       var emptyEl = document.getElementById("blogEmptyState");
       var activeFilter = (document.body.getAttribute("data-active-category") || "all").toLowerCase() || "all";
+
+      function syncFilterUI(nextFilter, labelText) {
+        activeFilter = (nextFilter || "all").toLowerCase();
+        document.querySelectorAll(".blog-filter-pill").forEach(function (el) {
+          var isAct = (el.getAttribute("data-filter") || "all").toLowerCase() === activeFilter;
+          el.classList.toggle("is-active", isAct);
+          if (el.getAttribute("role") === "tab") {
+            el.setAttribute("aria-selected", isAct ? "true" : "false");
+          }
+        });
+        if (filterActiveLabel && labelText) {
+          filterActiveLabel.textContent = "Lọc: " + labelText.trim();
+        }
+        applyFilters();
+      }
 
       function applyFilters() {
         var q = String((searchInp && searchInp.value) || "").trim().toLowerCase();
@@ -672,14 +778,25 @@
         filterBar.addEventListener("click", function (e) {
           var btn = e.target.closest(".blog-filter-pill");
           if (!btn) return;
-          activeFilter = (btn.getAttribute("data-filter") || "all").toLowerCase();
-          filterBar.querySelectorAll(".blog-filter-pill").forEach(function (el) {
-            var isAct = el === btn;
-            el.classList.toggle("is-active", isAct);
-            el.setAttribute("aria-selected", isAct ? "true" : "false");
-          });
-          applyFilters();
+          syncFilterUI(btn.getAttribute("data-filter"), btn.textContent || "");
         });
+      }
+
+      if (filterSheetBtn && filterSheetBackdrop) {
+        var closeSheet = function () { filterSheetBackdrop.hidden = true; };
+        filterSheetBtn.addEventListener("click", function () { filterSheetBackdrop.hidden = false; });
+        if (filterSheetClose) filterSheetClose.addEventListener("click", closeSheet);
+        filterSheetBackdrop.addEventListener("click", function (e) {
+          if (e.target === filterSheetBackdrop) closeSheet();
+        });
+        if (filterSheetList) {
+          filterSheetList.addEventListener("click", function (e) {
+            var btn = e.target.closest(".blog-filter-pill");
+            if (!btn) return;
+            syncFilterUI(btn.getAttribute("data-filter"), btn.textContent || "");
+            closeSheet();
+          });
+        }
       }
 
       if (searchInp) {

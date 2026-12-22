@@ -371,7 +371,7 @@
   function initMobileStickyBar() {
     const bar = document.getElementById("dthMobileStickyBar");
     if (!bar) return;
-    if (window.location.pathname.startsWith("/admin")) {
+    if (window.location.pathname.startsWith("/admin") || window.location.pathname.startsWith("/dang-nhap")) {
       bar.hidden = true;
       return;
     }

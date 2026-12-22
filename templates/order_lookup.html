@@ -53,7 +53,7 @@
 
         <div class="dth-wizard-field">
           <label for="lookupFullPhone">Số điện thoại đầy đủ {% if not current_user %}*{% else %}(chỉ cần với đơn cũ chưa gắn tài khoản){% endif %}</label>
-          <input type="tel" id="lookupFullPhone" name="phone" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx hoặc +849xxxxxxxx" {% if not current_user %}required{% endif %}>
+          <input type="tel" id="lookupFullPhone" name="phone" class="dth-wizard-input" inputmode="tel" autocomplete="tel" placeholder="VD: 0912345678 hoặc +84..." {% if not current_user %}required{% endif %}>
         </div>
 
         <div class="dth-wizard-actions dth-lookup-actions">
@@ -99,6 +99,14 @@
       {% endif %}
     </section>
   </main>
+
+  <footer class="dth-auth-footer" aria-label="Liên kết chính sách DTHub">
+    <a href="/">Trang chủ</a>
+    <a href="/danh-gia">Đánh giá thật</a>
+    <a href="/blog">Cẩm nang &amp; Công cụ</a>
+    <a href="/privacy">Bảo mật</a>
+    <a href="/terms">Điều khoản</a>
+  </footer>
 
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>

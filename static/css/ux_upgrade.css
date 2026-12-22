@@ -217,6 +217,9 @@ html[data-theme="anime-paper"] .dth-ux-hero {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 44px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .dth-hero-aside-link:hover {
@@ -879,9 +882,9 @@ html[data-theme="anime-paper"] .dth-service-group {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: stretch;
-    gap: 2px;
-    min-height: calc(56px + env(safe-area-inset-bottom, 0px));
-    padding: 4px 4px env(safe-area-inset-bottom, 0px);
+    gap: 8px;
+    min-height: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px env(safe-area-inset-bottom, 0px);
     background: var(--color-surface);
     border-top: 1px solid var(--color-line);
     box-shadow: var(--shadow-2);
@@ -911,7 +914,7 @@ html[data-theme="anime-paper"] .dth-service-group {
     border: 1px solid transparent;
     background: transparent;
     color: var(--color-ink-2);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.15;
     text-decoration: none;
@@ -950,13 +953,14 @@ html[data-theme="anime-paper"] .dth-service-group {
     display: none !important;
   }
 
-  /* Keep Support FAB cleanly positioned above the 56px bottom bar with zero overlap */
+  /* Keep Support FAB cleanly positioned above the bottom bar with zero overlap */
   body.has-dth-sticky-bar #dthAssistantLauncher.dth-assistant-launcher {
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
   }
 
   body.has-dth-sticky-bar.is-order-checkout-context #dthAssistantLauncher.dth-assistant-launcher {
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

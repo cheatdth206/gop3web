@@ -74,12 +74,73 @@ pre,
 
 .admin-content-area {
   width: 100%;
-  max-width: 1400px;
+  max-width: 1280px;
   margin-inline: auto;
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+/* Mobile-safe Admin Inputs (>=16px prevents iOS Safari zoom) & >=44px touch targets */
+.admin-login-page .login-topbar {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
+.admin-login-page .btn-topbar-action {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.admin-login-page .password-toggle-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.admin-login-page .admin-input {
+  min-height: 48px;
+  font-size: max(16px, 1rem);
+  padding-right: 54px;
+}
+
+.admin-login-page .btn-toggle-pw {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+}
+
+.admin-login-page .btn-login-submit {
+  width: 100%;
+  min-height: 48px;
+}
+
+@media (max-width: 767px) {
+  .admin-content-area {
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .admin-layout input:not([type="checkbox"]):not([type="radio"]),
+  .admin-layout select,
+  .admin-layout textarea {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .admin-layout button,
+  .admin-layout a.btn-admin-primary,
+  .admin-layout a.btn-admin-secondary {
+    min-height: 44px;
+  }
 }
 
 /* Brand Mark (Clean Trust Blue — 0 --pal-*) */

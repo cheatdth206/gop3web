@@ -4,9 +4,9 @@
   const TOGGLE_SELECTOR = "#btnThemeToggle, #adminThemeToggle, [data-theme-toggle]";
 
   const NEXT_LABEL = {
-    light: "Chuyển sang giao diện tối",
-    dark: "Chuyển sang giao diện giấy Anime",
-    "anime-paper": "Chuyển sang giao diện sáng",
+    light: "Giao diện hiện tại: Sáng — Chuyển sang giao diện tối",
+    dark: "Giao diện hiện tại: Tối — Chuyển sang giao diện giấy Anime",
+    "anime-paper": "Giao diện hiện tại: Giấy Anime — Chuyển sang giao diện sáng",
   };
 
   const BUTTON_TEXT = {
@@ -159,7 +159,7 @@
     button.dataset.themeState = mode;
     button.dataset.themeNext = nextMode;
     button.setAttribute("aria-label", actionLabel);
-    button.setAttribute("aria-pressed", String(mode !== "light"));
+    button.setAttribute("aria-pressed", String(mode === "dark"));
     button.setAttribute("title", actionLabel);
   }
 
@@ -188,6 +188,30 @@
     document.body.classList.toggle("dark-mode", isDark);
   }
 
+  function syncLazyAnimePaperStylesheet(mode) {
+    try {
+      const root = document.documentElement;
+      const cssHref = root && root.dataset ? root.dataset.animePaperCss : "";
+      if (!cssHref || !document.head) return;
+      let link = document.getElementById("dthAnimePaperCss");
+      if (mode === "anime-paper") {
+        if (!link) {
+          link = document.createElement("link");
+          link.id = "dthAnimePaperCss";
+          link.rel = "stylesheet";
+          link.href = cssHref;
+          document.head.appendChild(link);
+        } else {
+          link.disabled = false;
+        }
+      } else if (link) {
+        link.disabled = true;
+      }
+    } catch {
+      // Ignore stylesheet injection errors
+    }
+  }
+
   function applyTheme(theme, options) {
     const opts = options || {};
     const mode = normalizeTheme(theme);
@@ -202,6 +226,7 @@
       }
       root.classList.toggle("dark", isDark);
       root.style.colorScheme = isDark ? "dark" : "light";
+      syncLazyAnimePaperStylesheet(mode);
       syncBodyClasses(isDark);
       syncThemeColorMeta(mode);
       syncToggleButtons(mode);

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v1', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_desc }}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+</head>
+<body class="dth-auth-page">
+  {% include 'partials/theme_decor.html' %}
+  {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
+  {% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}
+  {% from 'partials/empty_error_state.html' import ui_state_box %}
+
+  <header class="dth-auth-header">
+    <a href="/" class="dth-btn-outline">← Trang chủ</a>
+    <div style="display:flex;gap:8px;align-items:center;">
+      {% if current_user %}
+      <a href="/tai-khoan" class="dth-btn-outline">{{ current_user.display_name }}</a>
+      {% else %}
+      <a href="/dang-nhap?next={{ ('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu' }}" class="dth-btn-outline">Đăng nhập Zalo</a>
+      {% endif %}
+      <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
+    </div>
+  </header>
+
+  <main class="dth-account-main">
+    <section class="dth-auth-card dth-sakura-card" aria-labelledby="lookupHeading">
+      {{ sakura_corner() }}
+      <h1 id="lookupHeading" class="dth-auth-title">Tra cứu đơn hàng</h1>
+      {% if current_user %}
+      <p class="dth-auth-sub">Bạn đã đăng nhập (<strong>{{ current_user.display_name }}</strong>). Nhập mã đơn của bạn để xem tiến độ ngay; với đơn đặt trước khi đăng nhập, nhập thêm SĐT đầy đủ.</p>
+      {% else %}
+      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập bằng Zalo</a> để tra nhanh đơn của tài khoản.</p>
+      {% endif %}
+
+      <form id="strictLookupForm" novalidate>
+        <div class="dth-wizard-field">
+          <label for="lookupOrderCode">Mã đơn hàng *</label>
+          <input type="text" id="lookupOrderCode" name="order_code" class="dth-wizard-input" value="{{ deep_order }}" placeholder="VD: HL260101ABCD" autocomplete="off" required>
+        </div>
+
+        <div class="dth-wizard-field">
+          <label for="lookupFullPhone">Số điện thoại đầy đủ {% if not current_user %}*{% else %}(chỉ cần với đơn cũ chưa gắn tài khoản){% endif %}</label>
+          <input type="tel" id="lookupFullPhone" name="phone" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx hoặc +849xxxxxxxx" {% if not current_user %}required{% endif %}>
+        </div>
+
+        <div class="dth-wizard-actions" style="justify-content:flex-start;">
+          <button type="submit" id="btnLookupSubmit" class="dth-btn-primary">Tra cứu ngay</button>
+        </div>
+      </form>
+    </section>
+
+    {{ brush_divider() }}
+
+    <section id="lookupResultMount" aria-live="polite">
+      {% if ui_state == 'found' and order_data %}
+      <article class="dth-auth-card dth-sakura-card" id="ssrOrderResultCard">
+        {{ sakura_corner() }}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 class="dth-group-title" style="margin:0;">Đơn hàng #{{ order_data.order_id }}</h2>
+          {{ status_badge(order_data.status) }}
+        </div>
+        {{ status_timeline(order_data.status) }}
+        <div class="dth-wizard-summary" style="margin-top:12px;">
+          <div class="dth-wizard-summary-row"><span>Dịch vụ / Sản phẩm</span><strong>{{ order_data.package_name }}</strong></div>
+          <div class="dth-wizard-summary-row"><span>Số tiền</span><strong>{{ order_data.amount_formatted }}</strong></div>
+          <div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong>{{ order_data.created_at }}</strong></div>
+        </div>
+        <div class="dth-state-actions" style="margin-top:12px;">
+          <button type="button" class="dth-btn-outline" onclick="window.location.reload()">Tải lại</button>
+          {% if order_data.can_review %}
+          <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
+          {% endif %}
+          <a href="/track" class="dth-btn-ghost">Liên hệ hỗ trợ</a>
+        </div>
+      </article>
+      {% elif ui_state == 'expired' %}
+      {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập Zalo', '/dang-nhap?next=/tra-cuu') }}
+      {% elif ui_state == 'not_found' %}
+      {{ ui_state_box('not_found', 'Không tìm thấy đơn phù hợp', 'Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ nếu bạn cần đối chiếu.', 'Nhập lại thông tin', '/tra-cuu', 'Về trang chủ', '/') }}
+      {% elif ui_state == 'need_verify' %}
+      {{ ui_state_box('empty', 'Xác nhận thông tin để xem đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ của đơn hàng ở biểu mẫu phía trên hoặc đăng nhập Zalo để xem chi tiết.', 'Đăng nhập bằng Zalo', '/dang-nhap?next=/tra-cuu?order=' ~ deep_order) }}
+      {% else %}
+      {{ ui_state_box('empty', 'Sẵn sàng tra cứu tiến độ đơn hàng', 'Nhập mã đơn (và số điện thoại đầy đủ nếu chưa đăng nhập) để xem trạng thái cập nhật theo thời gian thực.', 'Tạo đơn mới', '/#nap') }}
+      {% endif %}
+    </section>
+  </main>
+
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script>
+    (function () {
+      var form = document.getElementById("strictLookupForm");
+      var codeInput = document.getElementById("lookupOrderCode");
+      var phoneInput = document.getElementById("lookupFullPhone");
+      var mount = document.getElementById("lookupResultMount");
+      var submitBtn = document.getElementById("btnLookupSubmit");
+      var isLoggedIn = {{ 'true' if current_user else 'false' }};
+      var expireTimer = null;
+
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderOrderCard(o) {
+        var badge = window.DTHStatusUI ? window.DTHStatusUI.renderBadge(o.status) : esc(o.status);
+        var timeline = window.DTHStatusUI ? window.DTHStatusUI.renderTimeline(o.status) : "";
+        var reviewCta = o.can_review
+          ? '<a href="/danh-gia?order=' + encodeURIComponent(o.order_id) + '" class="dth-btn-primary">Đánh giá đơn hàng</a>'
+          : "";
+        mount.innerHTML =
+          '<article class="dth-auth-card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">' +
+              '<h2 class="dth-group-title" style="margin:0;">Đơn hàng #' + esc(o.order_id) + '</h2>' +
+              badge +
+            '</div>' +
+            timeline +
+            '<div class="dth-wizard-summary" style="margin-top:12px;">' +
+              '<div class="dth-wizard-summary-row"><span>Dịch vụ / Sản phẩm</span><strong>' + esc(o.package_name) + '</strong></div>' +
+              '<div class="dth-wizard-summary-row"><span>Số tiền</span><strong>' + esc(o.amount_formatted) + '</strong></div>' +
+              '<div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong>' + esc(o.created_at) + '</strong></div>' +
+            '</div>' +
+            '<div class="dth-state-actions" style="margin-top:12px;">' +
+              '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
+              reviewCta +
+              '<a href="/track" class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
+            '</div>' +
+          '</article>';
+        var reloadBtn = document.getElementById("btnReloadOrder");
+        if (reloadBtn) {
+          reloadBtn.addEventListener("click", function () {
+            form.dispatchEvent(new Event("submit", { cancelable: true }));
+          });
+        }
+      }
+
+      function armSessionExpiry(ttlSec) {
+        if (expireTimer) clearTimeout(expireTimer);
+        var ms = Math.max(10000, (Number(ttlSec) || 900) * 1000);
+        expireTimer = setTimeout(function () {
+          fetch("/api/tra-cuu/clear", { method: "POST" }).catch(function () {});
+          if (mount && window.DTHStateUI) {
+            mount.innerHTML = window.DTHStateUI.render({
+              kind: "expired",
+              title: "Phiên tra cứu đã hết hạn (15 phút)",
+              hint: "Vui lòng nhập lại mã đơn và số điện thoại để tiếp tục xem chi tiết.",
+              ctaLabel: "Nhập lại thông tin",
+              ctaHref: "/tra-cuu"
+            });
+          }
+        }, ms);
+      }
+
+      if (form) {
+        form.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var code = (codeInput ? codeInput.value : "").trim();
+          var phone = (phoneInput ? phoneInput.value : "").trim();
+          if (!code || (!isLoggedIn && !phone)) {
+            if (mount && window.DTHStateUI) {
+              mount.innerHTML = window.DTHStateUI.render({
+                kind: "empty",
+                title: "Thiếu thông tin tra cứu",
+                hint: isLoggedIn
+                  ? "Vui lòng nhập mã đơn hàng cần tra cứu."
+                  : "Vui lòng nhập đầy đủ cả Mã đơn hàng và Số điện thoại đặt hàng.",
+                ctaLabel: "Thử lại",
+                ctaAction: "focus"
+              });
+            }
+            return;
+          }
+
+          if (mount && window.DTHSkeleton) {
+            mount.innerHTML = window.DTHSkeleton.renderList(2);
+          }
+          if (submitBtn) submitBtn.disabled = true;
+
+          try {
+            var res = await fetch("/api/tra-cuu", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ order_code: code, phone: phone })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok || !data.ok || !data.order) {
+              var isRate = res.status === 429;
+              if (mount && window.DTHStateUI) {
+                mount.innerHTML = window.DTHStateUI.render({
+                  kind: isRate ? "error" : "not_found",
+                  title: isRate ? "Tạm giới hạn tra cứu" : (data.error || "Không tìm thấy đơn phù hợp."),
+                  hint: isRate
+                    ? (data.error || "Bạn đã thao tác quá nhanh. Vui lòng thử lại sau ít phút.")
+                    : "Kiểm tra lại mã đơn và số điện thoại đầy đủ, hoặc liên hệ hỗ trợ để được kiểm tra.",
+                  ctaLabel: "Nhập lại mã đơn",
+                  ctaHref: "/tra-cuu",
+                  secondaryLabel: "Đăng nhập Zalo",
+                  secondaryHref: "/dang-nhap?next=/tra-cuu"
+                });
+              }
+              return;
+            }
+            // Never store order payload in localStorage (Item D4)
+            renderOrderCard(data.order);
+            armSessionExpiry(data.expires_in_seconds);
+          } catch (err) {
+            if (mount && window.DTHStateUI) {
+              mount.innerHTML = window.DTHStateUI.render({
+                kind: "error",
+                title: "Không thể kết nối máy chủ tra cứu",
+                hint: "Kiểm tra kết nối mạng của bạn và bấm thử lại.",
+                ctaLabel: "Thử lại",
+                ctaHref: "/tra-cuu"
+              });
+            }
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

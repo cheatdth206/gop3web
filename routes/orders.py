@@ -4671,7 +4671,7 @@ def public_track_order(order_id=None):
     Đường Dẫn Chia Sẻ Trạng Thái Đơn Hàng Công Khai:
     BẢO MẬT TUYỆT ĐỐI: Ẩn toàn bộ thông tin thanh toán, số tài khoản, số tiền và dữ liệu nhạy cảm của khách.
     """
-    q_param = (request.args.get("q") or request.args.get("code") or request.args.get("order_id") or "").strip()
+    q_param = (request.args.get("order") or request.args.get("q") or request.args.get("code") or request.args.get("order_id") or "").strip()
     oid = str(order_id or q_param or "").strip().upper()
     if not oid:
         return render_template("track.html", order=None, error=None, initial_query=""), 200

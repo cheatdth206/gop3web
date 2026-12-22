@@ -7,6 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}</title>
   <meta name="description" content="Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc số Zalo, xem trạng thái tự động và tạo ticket hỗ trợ nhanh 24/7.">
+  <link rel="canonical" href="{{ (canonical_origin or 'https://dth206.vercel.app') ~ ('/track?order=' ~ order.order_id if order else '/track') }}">
+  {% if error or (initial_query and not order) %}<meta name="robots" content="noindex, nofollow">{% endif %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
   <meta property="og:title" content="{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}">

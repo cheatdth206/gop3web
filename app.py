@@ -589,6 +589,7 @@ _register_blueprint_if_available("routes.admin_stock_vault", "admin_stock_vault_
 _register_blueprint_if_available("routes.mod_hub", "mod_hub_bp")
 _register_blueprint_if_available("routes.ux_public", "ux_public_bp")
 _register_blueprint_if_available("routes.auth", "auth_bp")
+_register_blueprint_if_available("routes.order_lookup", "order_lookup_bp")
 
 from routes.seo import seo_bp
 

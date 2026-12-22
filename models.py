@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_22_auth_zalo_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_22_reviews_photo_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2228,6 +2228,47 @@ class AuthMagicLink(Base):
     created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
     consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class OrderPhotoReview(Base):
+    """Verified star rating + compressed photo reviews with moderation (Item E)."""
+    __tablename__ = "order_photo_reviews"
+    __table_args__ = (
+        UniqueConstraint("order_id", "user_id", name="uq_order_photo_reviews_order_user"),
+    )
+
+    id = Column(String(64), primary_key=True)
+    order_id = Column(String(32), unique=True, index=True, nullable=False)
+    user_id = Column(String(64), index=True, nullable=True)
+    reviewer_label = Column(String(80), default="Khách DTHub", nullable=False)
+    service_type = Column(String(32), default="", nullable=False)
+    rating = Column(Integer, nullable=False)
+    comment = Column(Text, default="", nullable=False)
+    photos_json = Column(Text, default="[]", nullable=False)
+    moderation_status = Column(String(24), default="approved", index=True, nullable=False)  # approved | hidden
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7, nullable=False)
+
+    def to_public_dict(self) -> dict:
+        try:
+            photos = json.loads(self.photos_json or "[]")
+            if not isinstance(photos, list):
+                photos = []
+        except Exception:
+            photos = []
+        oid = str(self.order_id or "")
+        masked_oid = (oid[:4] + "***" + oid[-2:]) if len(oid) > 6 else oid
+        return {
+            "id": str(self.id),
+            "order_id_masked": masked_oid,
+            "reviewer_label": str(self.reviewer_label or "Khách DTHub"),
+            "service_type": str(self.service_type or ""),
+            "rating": int(self.rating or 5),
+            "comment": str(self.comment or ""),
+            "photos": photos[:5],
+            "moderation_status": str(self.moderation_status or "approved"),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else "",
+        }
 
 
 def seed_default_digital_stock_categories(session=None, *, db=None) -> int:

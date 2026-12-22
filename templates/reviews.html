@@ -184,6 +184,7 @@
   <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/review_photos.css', v=asset_ver) }}">
 </head>
 <body class="reviews-page seo-page" data-page="reviews">
   {% include 'partials/theme_decor.html' %}
@@ -347,10 +348,22 @@
 
         <div style="margin-top: 12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <label for="revComment" class="seo-tool-label">Nhận xét thực tế về tốc độ &amp; chất lượng dịch vụ</label>
-            <small id="revCharCount" class="rev-lux-num" style="color:var(--text-muted);">0 / 500</small>
+            <label for="revComment" class="seo-tool-label">Nhận xét thực tế (tùy chọn, tối đa 1.000 ký tự)</label>
+            <small id="revCharCount" class="rev-lux-num" style="color:var(--text-muted);">0 / 1000</small>
           </div>
-          <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="500" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTHub..."></textarea>
+          <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="1000" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTHub (không bắt buộc)..."></textarea>
+        </div>
+
+        <div class="dth-photo-uploader" aria-label="Đính kèm ảnh đánh giá">
+          <div class="dth-photo-uploader-head">
+            <div>
+              <label for="revPhotoInput" class="seo-tool-label" style="margin:0;">Ảnh đánh giá thực tế (tối đa 5 ảnh, JPG/PNG/WebP ≤ 5MB)</label>
+              <small style="display:block;color:var(--color-text-muted);">Ảnh được tự động nén gọn trước khi tải trực tiếp, xóa dữ liệu EXIF bảo mật.</small>
+            </div>
+            <input type="file" id="revPhotoInput" accept="image/jpeg,image/png,image/webp" multiple style="max-width:240px;">
+          </div>
+          <p id="revPhotoStatus" class="dth-wizard-error" role="alert" hidden></p>
+          <div id="revPhotoPreviewGrid" class="dth-photo-preview-grid" aria-live="polite"></div>
         </div>
 
         <div style="margin-top: 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -364,6 +377,12 @@
           <div id="reviewRewardVoucherContainer" hidden></div>
         </div>
       </form>
+    </section>
+
+    <!-- Verified Photo Reviews Showcase (Lazy-Load Grid + Lightbox + 4 UI States) -->
+    <section aria-label="Đánh giá kèm hình ảnh thực tế" style="margin-top: 24px;">
+      <h2 style="margin-bottom: 12px;">Đánh giá kèm hình ảnh thực tế</h2>
+      <div id="dthPhotoReviewsMount" class="reviews-grid" aria-live="polite"></div>
     </section>
 
     <!-- Verified Reviews List -->
@@ -700,6 +719,7 @@
   </script>
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/review_photos.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

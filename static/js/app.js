@@ -666,6 +666,21 @@ function refreshAllCurrencyDisplays() {
         priceEl.textContent = `${formatMxhUnitPriceText(rawVnd)}/lượt`;
       }
     });
+    const catalogSel = document.getElementById("mxhCatalogSelect");
+    if (catalogSel && Array.isArray(gMxhServices) && gMxhServices.length > 0) {
+      const svcById = new Map(gMxhServices.map((s) => [String(s.service_id), s]));
+      let visibleIdx = 0;
+      Array.from(catalogSel.options).forEach((opt) => {
+        if (!opt.value) return;
+        const s = svcById.get(String(opt.value));
+        if (!s) return;
+        const meta = parseMxhServiceMeta(s);
+        const maintTag = meta.isMaintenance ? "[Bảo trì] " : "";
+        const badgeText = !meta.isMaintenance && visibleIdx === 0 ? "RẺ NHẤT: " : "";
+        opt.textContent = `${maintTag}${badgeText}[${meta.unitLabel}] ${meta.cleanTitle}`;
+        visibleIdx += 1;
+      });
+    }
     const mxhUnitEl = document.getElementById("mxhUnitPrice");
     if (typeof updateMxhCalloutCards === "function" && gMxhSelectedService) {
       updateMxhCalloutCards(gMxhSelectedService);
@@ -4273,7 +4288,7 @@ function parseMxhServiceMeta(service) {
       ? Math.round(Number(service.price_per_1k) || 0)
       : Math.round(unitPrice * 1000);
   const unitLabel = `${formatMxhUnitPriceText(unitPrice)}/lượt`;
-  const per1kLabel = `${price1k.toLocaleString("vi-VN")}đ / 1.000 lượt`;
+  const per1kLabel = `${formatDthPrice(price1k)} / 1.000 lượt`;
 
   return {
     serviceId: String(service?.service_id || ""),

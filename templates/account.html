@@ -12,24 +12,21 @@
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
   {% from 'partials/order_status_timeline.html' import status_badge %}
   {% from 'partials/empty_error_state.html' import ui_state_box %}
 
-  <header class="dth-auth-header">
-    <a href="/" class="dth-btn-outline">← Trang chủ</a>
-    <div class="dth-auth-header-actions">
-      <a href="/tra-cuu" class="dth-btn-outline">Tra cứu đơn</a>
-      <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
-    </div>
-  </header>
+  {{ public_header(brand_name='DTHub', active_nav='account', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="dth-account-main">
+    {{ public_subnav([{'label': 'Tài khoản của tôi'}], back_href='/', back_label='Trang chủ') }}
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="accountHeading">
       {{ sakura_corner() }}
       <div class="dth-profile-row">
@@ -114,6 +111,7 @@
     </section>
   </main>
 
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>

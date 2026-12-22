@@ -54,41 +54,18 @@
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="legal-page has-dth-sticky-bar" data-page="legal" data-active-doc="{{ doc_key }}">
   {% include 'partials/theme_decor.html' %}
-  {% from 'partials/public_shell.html' import public_footer %}
-  <a href="#legalArticleMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
-  <header class="legal-topbar" data-screen-label="Thanh Điều Hướng Trung Tâm Pháp Lý">
-    <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Quay lại Trang chủ</span>
-      </a>
-      <div class="legal-brand">
-        <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
-        <span>Trung Tâm Pháp Lý • DTHub</span>
-      </div>
-      <div class="legal-topbar-actions">
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {% set _doc_label = 'Điều khoản Dịch vụ' if doc_key == 'terms' else ('Bảo hành & Hoàn tiền' if doc_key == 'refund' else 'Chính sách Bảo mật') %}
+  {{ public_skip_link('#legalArticleMain', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name=brand_name, active_nav='home', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <div class="legal-breadcrumb-wrap">
-    <nav class="ct-breadcrumb" aria-label="Điều hướng phân cấp">
-      <ol class="ct-breadcrumb__list">
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-        <li class="ct-breadcrumb__item">
-          <span class="ct-breadcrumb__current" aria-current="page">
-            {%- if doc_key == 'terms' -%}Điều khoản Dịch vụ{%- elif doc_key == 'refund' -%}Bảo hành &amp; Hoàn tiền{%- else -%}Chính sách Bảo mật{%- endif -%}
-          </span>
-        </li>
-      </ol>
-    </nav>
+    {{ public_subnav([{'label': _doc_label}], back_href='/', back_label='Trang chủ') }}
   </div>
 
   <nav class="legal-doc-tabs" aria-label="Chuyển đổi văn bản pháp lý">
@@ -113,13 +90,31 @@
         <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
       </summary>
       <div class="dth-acc-body">
-        <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;flex-direction:column;gap:4px;">
           <a href="#sec-tldr" class="legal-toc-link">Tóm tắt trong 30 giây</a>
-          <a href="#sec-1" class="legal-toc-link">Mục 1</a>
-          <a href="#sec-2" class="legal-toc-link">Mục 2</a>
-          <a href="#sec-3" class="legal-toc-link">Mục 3</a>
-          <a href="#sec-4" class="legal-toc-link">Mục 4</a>
-          <a href="#sec-5" class="legal-toc-link">Mục 5</a>
+          {% if doc_key == 'privacy' %}
+          <a href="#sec-1" class="legal-toc-link">1. Căn cứ pháp lý &amp; Phạm vi</a>
+          <a href="#sec-2" class="legal-toc-link">2. Danh mục dữ liệu thu thập</a>
+          <a href="#sec-3" class="legal-toc-link">3. Mục đích &amp; Phương thức xử lý</a>
+          <a href="#sec-4" class="legal-toc-link">4. Cam kết không bán dữ liệu</a>
+          <a href="#sec-5" class="legal-toc-link">5. Thời hạn lưu trữ &amp; Bảo mật</a>
+          <a href="#sec-6" class="legal-toc-link">6. Quyền &amp; Nghĩa vụ Chủ thể dữ liệu</a>
+          <a href="#sec-tools" class="legal-toc-link">7. Công cụ tự quản lý dữ liệu</a>
+          <a href="#sec-8" class="legal-toc-link">8. Liên hệ bảo vệ dữ liệu</a>
+          {% elif doc_key == 'terms' %}
+          <a href="#sec-1" class="legal-toc-link">1. Chấp thuận Điều khoản</a>
+          <a href="#sec-2" class="legal-toc-link">2. Quy tắc sử dụng hợp pháp</a>
+          <a href="#sec-3" class="legal-toc-link">3. Miễn trừ thương hiệu độc lập</a>
+          <a href="#sec-4" class="legal-toc-link">4. Quy trình đặt đơn &amp; VietQR</a>
+          <a href="#sec-5" class="legal-toc-link">5. Trách nhiệm đường dẫn công khai</a>
+          <a href="#sec-6" class="legal-toc-link">6. Giới hạn trách nhiệm &amp; Liên hệ</a>
+          {% else %}
+          <a href="#sec-1" class="legal-toc-link">1. Trường hợp hoàn tiền / Voucher 100%</a>
+          <a href="#sec-2" class="legal-toc-link">2. Quy trình bảo hành bù số lượng</a>
+          <a href="#sec-3" class="legal-toc-link">3. Trường hợp từ chối bảo hành</a>
+          <a href="#sec-4" class="legal-toc-link">4. Chính sách Locket Gold &amp; Premium</a>
+          <a href="#sec-5" class="legal-toc-link">5. Cách gửi yêu cầu bảo hành</a>
+          {% endif %}
         </div>
       </div>
     </details>

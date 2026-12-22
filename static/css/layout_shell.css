@@ -1369,3 +1369,192 @@ html.is-embedded #dthSideDrawerBackdrop {
     gap: 8px;
   }
 }
+
+/* ==========================================================================
+   Phase 4: /dac-quyen-vip, /status, /tra-cuu, /tai-khoan, /dang-nhap, Legal
+   ========================================================================== */
+
+/* /dac-quyen-vip: Phone Lookup -> Pass Card -> 2-col PC / 1-row Mobile 11-tier ladder */
+body.vip-body .vip-main {
+  padding-top: 20px;
+}
+
+body.vip-body .vip-hero-left {
+  order: 1 !important;
+}
+
+body.vip-body .vip-hero-right {
+  order: 2 !important;
+}
+
+@media (min-width: 768px) {
+  body.vip-body #vipTierMatrixGrid.vip-tier-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-card {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-accent-line,
+  body.vip-body #vipTierMatrixGrid .vip-tier-hairline,
+  body.vip-body #vipTierMatrixGrid .vip-tier-rate-caption {
+    display: none;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-card-top {
+    margin: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-name {
+    margin: 0;
+    font-size: 1rem;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-rate-row {
+    margin: 0;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-threshold {
+    margin: 0;
+    text-align: right;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-status-note {
+    grid-column: 1 / -1;
+    margin: 4px 0 0;
+  }
+}
+
+@media (max-width: 767px) {
+  body.vip-body #vipTierMatrixGrid.vip-tier-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-accent-line,
+  body.vip-body #vipTierMatrixGrid .vip-tier-hairline,
+  body.vip-body #vipTierMatrixGrid .vip-tier-rate-caption {
+    display: none;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-card-top {
+    margin: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-name {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-rate-row {
+    margin: 0;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-threshold {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-top: 6px;
+    border-top: 1px dashed var(--color-line, #E6E3F1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8125rem;
+  }
+  body.vip-body #vipTierMatrixGrid .vip-tier-status-note {
+    grid-column: 1 / -1;
+    margin: 2px 0 0;
+  }
+}
+
+body.vip-body #vipTierMatrixGrid .vip-tier-card.is-current-tier {
+  border-color: var(--cta-champagne-border, #B9954B) !important;
+  box-shadow: 0 0 0 2px rgba(223, 192, 124, 0.32);
+}
+
+/* /status: Compact 1-row-per-service list + inline maintenance alert accordion */
+body.status-page #servicesGrid.services-grid {
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+body.status-page #servicesGrid .service-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px !important;
+}
+
+body.status-page #servicesGrid .service-card[data-tone="red"] .service-title-wrap,
+body.status-page #servicesGrid .service-card[data-tone="red"] .metric-row {
+  opacity: 0.72;
+}
+
+body.status-page #servicesGrid .card-head {
+  flex: 1 1 260px;
+  margin: 0 !important;
+}
+
+body.status-page #servicesGrid .metric-row {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  gap: 8px;
+}
+
+body.status-page #servicesGrid .service-note {
+  flex: 1 1 100%;
+  margin: 0 !important;
+  font-size: 0.8125rem;
+}
+
+body.status-page #servicesGrid .dth-maint-alert-btn {
+  min-height: 44px;
+}
+
+/* Legal pages (/privacy, /terms, /refund-policy): <=720px prose, PC sticky TOC, Mobile accordion TOC */
+body.legal-page .legal-article {
+  max-width: 720px;
+}
+
+body.legal-page .legal-toc-mobile {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  body.legal-page .legal-toc-mobile {
+    display: block;
+    margin-bottom: 12px;
+  }
+  body.legal-page .legal-toc-mobile .legal-toc-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: var(--color-ink, #14121F);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}
+
+/* Auth & Account shell alignment */
+body.dth-auth-page .dth-subnav {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+body.dth-auth-page .dth-account-main .dth-subnav {
+  max-width: 760px;
+}

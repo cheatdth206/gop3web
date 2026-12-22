@@ -1028,40 +1028,16 @@
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
-<body class="has-dth-sticky-bar">
+<body class="status-page has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
-  {% from 'partials/public_shell.html' import public_footer %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='services', show_login=True, is_home=False, telegram_bot_username=bot_username, free_tools_count=tools_cnt) }}
   <div class="page-shell" data-screen-label="system-status-screen">
-    <header class="topbar" data-screen-label="status-topbar">
-      <div class="topbar-left">
-        <a href="/" class="nav-btn" aria-label="Quay về trang chủ">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19 12H5"></path>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-          <span>Quay về trang chủ</span>
-        </a>
-        <span class="brand-tag">DTHUB // TELEMETRY</span>
-      </div>
-      <div class="topbar-right">
-        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="nav-btn" aria-label="Đăng nhập tài khoản">
-          <span class="lookup-label-pc">Đăng nhập</span>
-        </a>
-        <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối" aria-pressed="false">
-          <span id="statusThemeLabel" data-theme-label data-theme-label-light="🌙 Giao diện tối" data-theme-label-dark="☀️ Giao diện sáng" data-theme-label-anime="🌸 Giấy Anime">🌙 Giao diện tối</span>
-        </button>
-      </div>
-    </header>
-
-    <nav class="ct-breadcrumb" aria-label="Điều hướng phân cấp">
-      <ol class="ct-breadcrumb__list">
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Trạng thái hệ thống</span></li>
-      </ol>
-    </nav>
+    {{ public_subnav([{'label': 'Trạng thái hệ thống'}], back_href='/', back_label='Trang chủ') }}
 
     <main id="main-content" class="status-main">
     <section class="hero-card" id="heroStatusCard" data-overall="green" data-screen-label="status-hero">
@@ -1118,52 +1094,49 @@
       </div>
       <span class="legend-source">ENDPOINT: /api/system/status</span>
     </footer>
-    <details class="dth-acc-item" style="margin-top:4px;">
+    <details class="dth-acc-item" id="statusMaintAccordion" style="margin-top:4px;">
       <summary class="dth-acc-summary">
-        <span>🔔 Đăng ký nhận thông báo Telegram khi dịch vụ bảo trì mở lại</span>
-        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        <span id="maintModalTitle">🔔 Đăng ký nhận thông báo Telegram khi dịch vụ bảo trì mở lại</span>
+        <span>▼</span>
       </summary>
       <div class="dth-acc-body">
-        <p style="margin:0 0 12px;">Nếu dịch vụ bạn cần đang tạm bảo trì, bấm nút báo mở lại ở thẻ dịch vụ hoặc mở trực tiếp Bot Telegram <strong>@{{ bot_username }}</strong>.</p>
-        <a href="https://t.me/{{ bot_username }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-btn-outline">Mở Bot Telegram @{{ bot_username }} ↗</a>
+        <p id="maintModalDesc" style="margin:0 0 12px;">
+          Chọn dịch vụ và nhập SĐT Zalo đã từng liên kết Bot hoặc @username Telegram để nhận tin nhắn tự động ngay khi mở lại.
+        </p>
+        <form id="maintAlertForm" class="maint-alert-form" novalidate style="max-width:540px;">
+          <div class="maint-field">
+            <label for="maintAlertServiceKey">Dịch vụ cần báo mở lại</label>
+            <select id="maintAlertServiceKey" style="min-height:44px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);background:var(--bg-surface);color:var(--text-primary);">
+              <option value="hotlike">Tăng Hot Liên Quân</option>
+              <option value="chungsuc">Chung Sức Liên Quân</option>
+              <option value="locket">Locket Gold</option>
+              <option value="mxh">Mạng Xã Hội (MXH)</option>
+              <option value="premium">Chợ Premium</option>
+            </select>
+          </div>
+          <div class="maint-field">
+            <label for="maintAlertZaloInput">SĐT Zalo đặt đơn (hoặc để trống nếu điền @Telegram)</label>
+            <input type="tel" id="maintAlertZaloInput" inputmode="tel" maxlength="20" placeholder="VD: 0912345678">
+          </div>
+          <div class="maint-field">
+            <label for="maintAlertTelegramInput">@Username Telegram (tùy chọn)</label>
+            <input type="text" id="maintAlertTelegramInput" maxlength="64" placeholder="VD: @username_cua_ban">
+          </div>
+          <button type="submit" id="btnSubmitMaintAlert" class="btn-refresh btn-refresh--full">
+            Đăng ký nhận thông báo mở lại
+          </button>
+        </form>
+        <div id="maintAlertFeedback" class="maint-feedback" role="status" aria-live="polite" hidden></div>
+        <a id="maintAlertBotLink" href="https://t.me/{{ bot_username }}?start=web" target="_blank" rel="noopener noreferrer" class="maint-bot-link">
+          Mở Bot Telegram @{{ bot_username }} để nhận tin trực tiếp ↗
+        </a>
       </div>
     </details>
     </main>
-
-    {{ public_footer(brand_name='DTHub', telegram_bot_username=bot_username) }}
   </div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=bot_username) }}
   {% include 'partials/mobile_sticky_bar.html' %}
-
-  <!-- Maintenance Telegram Alert Modal -->
-  <div id="statusMaintAlertModal" class="maint-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle" hidden>
-    <div class="maint-modal-card">
-      <div class="maint-modal-head">
-        <h2 id="maintModalTitle" class="maint-modal-title">🔔 Nhắn tôi qua Telegram khi mở lại</h2>
-        <button type="button" id="maintModalCloseBtn" class="maint-modal-close" aria-label="Đóng hộp thoại">✕</button>
-      </div>
-      <p id="maintModalDesc" class="maint-modal-desc">
-        Nhập SĐT Zalo đã từng liên kết Bot hoặc @username Telegram để nhận tin nhắn tự động ngay khi dịch vụ hoạt động lại.
-      </p>
-      <form id="maintAlertForm" class="maint-alert-form" novalidate>
-        <input type="hidden" id="maintAlertServiceKey" value="">
-        <div class="maint-field">
-          <label for="maintAlertZaloInput">SĐT Zalo đặt đơn (hoặc để trống nếu điền @Telegram)</label>
-          <input type="tel" id="maintAlertZaloInput" inputmode="tel" maxlength="20" placeholder="VD: 0912345678">
-        </div>
-        <div class="maint-field">
-          <label for="maintAlertTelegramInput">@Username Telegram (tùy chọn)</label>
-          <input type="text" id="maintAlertTelegramInput" maxlength="64" placeholder="VD: @username_cua_ban">
-        </div>
-        <button type="submit" id="btnSubmitMaintAlert" class="btn-refresh btn-refresh--full">
-          Đăng ký nhận thông báo mở lại
-        </button>
-      </form>
-      <div id="maintAlertFeedback" class="maint-feedback" role="status" aria-live="polite" hidden></div>
-      <a id="maintAlertBotLink" href="https://t.me/{{ bot_username }}?start=web" target="_blank" rel="noopener noreferrer" class="maint-bot-link">
-        Mở Bot Telegram @{{ bot_username }} để nhận tin trực tiếp ↗
-      </a>
-    </div>
-  </div>
 
   <script id="statusBootstrapConfig" type="application/json">{{ {
     "services_enabled": svc_enabled,
@@ -1510,11 +1483,15 @@
         updateOverallBanner(states, avgValues);
 
         const updatedVal = payload.updated_at || payload.checked_at || "";
+        const fmtVnDateTime = (dt) => {
+          const pad = (n) => String(n).padStart(2, "0");
+          return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+        };
         if (updatedVal) {
           const d = new Date(updatedVal);
-          lastUpdatedEl.textContent = Number.isNaN(d.getTime()) ? String(updatedVal) : d.toLocaleString("vi-VN");
+          lastUpdatedEl.textContent = Number.isNaN(d.getTime()) ? fmtVnDateTime(new Date()) : fmtVnDateTime(d);
         } else {
-          lastUpdatedEl.textContent = new Date().toLocaleString("vi-VN");
+          lastUpdatedEl.textContent = fmtVnDateTime(new Date());
         }
       }
 
@@ -1538,8 +1515,8 @@
         }
       }
 
-      /* Maintenance Alert Modal Logic */
-      const maintModal = document.getElementById("statusMaintAlertModal");
+      /* Maintenance Alert Accordion Logic */
+      const maintAccordion = document.getElementById("statusMaintAccordion");
       const maintTitle = document.getElementById("maintModalTitle");
       const maintSvcInp = document.getElementById("maintAlertServiceKey");
       const maintZaloInp = document.getElementById("maintAlertZaloInput");
@@ -1548,15 +1525,11 @@
       const maintSubmitBtn = document.getElementById("btnSubmitMaintAlert");
       const maintFeedback = document.getElementById("maintAlertFeedback");
       const maintBotLink = document.getElementById("maintAlertBotLink");
-      const maintCloseBtn = document.getElementById("maintModalCloseBtn");
-      let lastFocusedBtn = null;
 
-      function openMaintModal(svcKey, svcLabel, triggerEl) {
-        if (!maintModal) return;
-        lastFocusedBtn = triggerEl || null;
-        if (maintSvcInp) maintSvcInp.value = svcKey;
-        if (maintTitle) maintTitle.textContent = `🔔 Nhắn tôi khi ${svcLabel} mở lại`;
-        if (maintBotLink) {
+      function openMaintModal(svcKey, svcLabel) {
+        if (maintSvcInp && svcKey) maintSvcInp.value = svcKey;
+        if (maintTitle && svcLabel) maintTitle.textContent = `🔔 Nhắn tôi qua Telegram khi ${svcLabel} mở lại`;
+        if (maintBotLink && svcKey) {
           maintBotLink.href = `https://t.me/${encodeURIComponent(BOT_USERNAME)}?start=maint_${encodeURIComponent(svcKey)}`;
         }
         if (maintZaloInp && !maintZaloInp.value) {
@@ -1570,16 +1543,11 @@
           maintFeedback.className = "maint-feedback";
           maintFeedback.textContent = "";
         }
-        maintModal.hidden = false;
-        if (maintZaloInp) maintZaloInp.focus();
-      }
-
-      function closeMaintModal() {
-        if (!maintModal) return;
-        maintModal.hidden = true;
-        if (lastFocusedBtn && typeof lastFocusedBtn.focus === "function") {
-          lastFocusedBtn.focus();
+        if (maintAccordion) {
+          maintAccordion.open = true;
+          maintAccordion.scrollIntoView({ behavior: "smooth", block: "center" });
         }
+        if (maintZaloInp) maintZaloInp.focus();
       }
 
       gridEl.addEventListener("click", (ev) => {
@@ -1587,19 +1555,7 @@
         if (!btn) return;
         const svcKey = btn.getAttribute("data-service-key") || "";
         const svcLabel = btn.getAttribute("data-service-label") || svcKey;
-        openMaintModal(svcKey, svcLabel, btn);
-      });
-
-      if (maintCloseBtn) maintCloseBtn.addEventListener("click", closeMaintModal);
-      if (maintModal) {
-        maintModal.addEventListener("click", (ev) => {
-          if (ev.target === maintModal) closeMaintModal();
-        });
-      }
-      document.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape" && maintModal && !maintModal.hidden) {
-          closeMaintModal();
-        }
+        openMaintModal(svcKey, svcLabel);
       });
 
       if (maintForm) {

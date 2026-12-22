@@ -90,7 +90,7 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
     assert 'autocapitalize="none"' in login_html_enabled
     assert 'autocorrect="off"' in login_html_enabled
     assert 'spellcheck="false"' in login_html_enabled
-    assert 'id="dthMobileStickyBar"' not in login_html_enabled
+    assert 'id="dthMobileStickyBar"' in login_html_enabled
     monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
 
     # Ensure raw token is NOT stored unhashed in DB (only SHA256 64-hex hash)
@@ -152,7 +152,7 @@ def test_magic_link_html_email_template_and_login_bundle(monkeypatch):
     assert '<link rel="stylesheet" href="/static/css/theme-anime-giay.css' not in html
     assert "data-anime-paper-css=" in html
     assert "Chế độ dev" not in html
-    assert 'id="dthMobileStickyBar"' not in html
+    assert 'id="dthMobileStickyBar"' in html
 
     # Verify theme.js fixes: aria-pressed strictly dark, aria-label names current theme
     theme_js = (PROJECT_ROOT / "static" / "js" / "theme.js").read_text(encoding="utf-8")

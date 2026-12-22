@@ -14,35 +14,28 @@
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   {% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}
   {% from 'partials/empty_error_state.html' import ui_state_box %}
 
-  <header class="dth-auth-header">
-    <a href="/" class="dth-btn-outline">← Trang chủ</a>
-    <div class="dth-auth-header-actions">
-      {% if current_user %}
-      <a href="/tai-khoan" id="btnHeaderLogin" data-auth-header-btn class="dth-btn-outline is-authenticated">{{ current_user.display_name }}</a>
-      {% else %}
-      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" id="btnHeaderLogin" data-auth-header-btn class="dth-btn-outline" data-zalo-only><span class="lookup-label-pc">Đăng nhập</span></a>
-      {% endif %}
-      <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
-    </div>
-  </header>
+  {{ public_header(brand_name='DTHub', active_nav='lookup', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="dth-auth-main">
+    {{ public_subnav([{'label': 'Tra cứu đơn hàng'}], back_href='/', back_label='Trang chủ') }}
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="lookupHeading">
       {{ sakura_corner() }}
       <h1 id="lookupHeading" class="dth-auth-title">Tra cứu <span class="hl">đơn hàng</span></h1>
       {% if current_user %}
       <p class="dth-auth-sub">Bạn đã đăng nhập (<strong>{{ current_user.display_name }}</strong>). Nhập mã đơn của bạn để xem tiến độ ngay; với đơn đặt trước khi đăng nhập, nhập thêm SĐT đầy đủ.</p>
       {% else %}
-      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng<span data-zalo-only>, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập tài khoản</a> để tra nhanh đơn của bạn</span>.</p>
+      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng<span data-zalo-only>, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập qua Email</a> để tra nhanh đơn của bạn</span>.</p>
       {% endif %}
 
       <form id="strictLookupForm" novalidate>
@@ -88,25 +81,19 @@
         </div>
       </article>
       {% elif ui_state == 'expired' %}
-      {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập Email', '/dang-nhap?next=/tra-cuu', heading_tag='h2') }}
+      {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập qua Email', '/dang-nhap?next=/tra-cuu', heading_tag='h2') }}
       {% elif ui_state == 'not_found' %}
       {{ ui_state_box('not_found', 'Không tìm thấy đơn phù hợp', 'Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ nếu bạn cần đối chiếu.', 'Nhập lại thông tin', '/tra-cuu', 'Về trang chủ', '/', heading_tag='h2') }}
       {% elif ui_state == 'need_verify' %}
       {% set _sup_url_nv = support_url|default('/track', true) %}
-      {{ ui_state_box('empty', 'Xác nhận thông tin tra cứu đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ đã đặt hàng ở biểu mẫu phía trên hoặc đăng nhập tài khoản để kiểm tra đơn hàng.', 'Đăng nhập tài khoản', '/dang-nhap?next=' ~ (('/tra-cuu?order=' ~ deep_order)|urlencode), 'Liên hệ hỗ trợ', _sup_url_nv, heading_tag='h2') }}
+      {{ ui_state_box('empty', 'Xác nhận thông tin tra cứu đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ đã đặt hàng ở biểu mẫu phía trên hoặc đăng nhập qua Email để kiểm tra đơn hàng.', 'Đăng nhập qua Email', '/dang-nhap?next=' ~ (('/tra-cuu?order=' ~ deep_order)|urlencode), 'Liên hệ hỗ trợ', _sup_url_nv, heading_tag='h2') }}
       {% else %}
       {{ ui_state_box('empty', 'Sẵn sàng tra cứu tiến độ đơn hàng', 'Nhập mã đơn (và số điện thoại đầy đủ nếu chưa đăng nhập) để xem trạng thái cập nhật theo thời gian thực.', 'Tạo đơn mới', '/#nap', heading_tag='h2') }}
       {% endif %}
     </section>
   </main>
 
-  <footer class="dth-auth-footer" aria-label="Liên kết chính sách DTHub">
-    <a href="/">Trang chủ</a>
-    <a href="/danh-gia">Đánh giá thật</a>
-    <a href="/blog">Cẩm nang &amp; Công cụ</a>
-    <a href="/privacy">Bảo mật</a>
-    <a href="/terms">Điều khoản</a>
-  </footer>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
@@ -228,7 +215,7 @@
                     : "Kiểm tra lại mã đơn và số điện thoại đầy đủ, hoặc liên hệ hỗ trợ để được kiểm tra.",
                   ctaLabel: "Nhập lại mã đơn",
                   ctaHref: "/tra-cuu",
-                  secondaryLabel: inTma ? "Liên hệ hỗ trợ" : "Đăng nhập tài khoản",
+                  secondaryLabel: inTma ? "Liên hệ hỗ trợ" : "Đăng nhập qua Email",
                   secondaryHref: inTma ? supportUrl : "/dang-nhap?next=/tra-cuu"
                 });
               }

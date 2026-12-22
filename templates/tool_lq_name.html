@@ -27,42 +27,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="vt-body has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-  <header class="vt-topbar">
-    <div class="vt-topbar-left">
-      <a href="/" class="vt-nav-pill">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Trang chủ DTHub</span>
-      </a>
-      <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="vt-nav-pill is-active" aria-current="page">
-        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-        <span>Tạo Tên &amp; Chữ Kiểu</span>
-      </a>
-      <a href="/pk-do-hot-lien-quan" class="vt-nav-pill">
-        <i class="fa-solid fa-fire" aria-hidden="true"></i>
-        <span>PK Độ Hot 1v1</span>
-      </a>
-    </div>
-    <div class="vt-topbar-right">
-      <button type="button" class="vt-nav-pill" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
-        <span data-theme-icon aria-hidden="true"></span>
-        <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
-      </button>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="vt-shell">
-    <nav class="ct-breadcrumb vt-breadcrumb-wrap" aria-label="Điều hướng phân cấp">
-      <ol class="ct-breadcrumb__list">
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
-        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Tạo Tên Kí Tự Liên Quân</span></li>
-      </ol>
-    </nav>
+    {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Tạo Tên Kí Tự Liên Quân'}], back_href='/blog', back_label='Công cụ') }}
     <!-- Hero Header -->
     <section class="vt-hero">
       <span class="vt-eyebrow">
@@ -251,9 +226,7 @@
   {{ tool_shell_footer_links() }}
   </main>
 
-  <footer class="vt-footer">
-    Công cụ miễn phí phát triển bởi <a href="/">DTHub</a> • Hỗ trợ <a href="/pk-do-hot-lien-quan">PK Độ Hot Liên Quân 1v1</a> &amp; <a href="/?tab=hotlike">Tăng Độ Hot Liên Quân</a>.
-  </footer>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <div class="vt-toast" id="vtToast" role="status" aria-live="polite" hidden></div>
 

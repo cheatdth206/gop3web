@@ -84,27 +84,16 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="ht-body has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
-  <a href="#vipHashtagRoot" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#vipHashtagRoot', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
   <main class="ht-wrap" id="vipHashtagRoot">
-    <div class="ht-top">
-      <a href="/" class="ht-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
-      <div class="ht-top-right">
-        <span class="ht-updated-meta">Cập nhật ngày <strong>{{ hashtag_data.updated_date }}</strong> (chu kỳ 24h)</span>
-        <button type="button" class="ht-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
-      </div>
-    </div>
-
-    <nav class="ct-breadcrumb ht-breadcrumb-wrap" aria-label="Điều hướng phân cấp">
-      <ol class="ct-breadcrumb__list">
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
-        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Kho Hashtag Xu Hướng</span></li>
-      </ol>
-    </nav>
+    {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Kho Hashtag Xu Hướng'}], back_href='/blog', back_label='Công cụ') }}
 
     <section class="ht-hero">
       <span class="ht-eyebrow"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> KHO HASHTAG XU HƯỚNG VIỆT NAM 24H</span>
@@ -143,6 +132,7 @@
     {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
   {{ tool_shell_footer_links() }}
   </main>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
   <script src="{{ url_for('static', filename='js/viral_vip_tools.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {

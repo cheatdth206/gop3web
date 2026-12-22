@@ -182,48 +182,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="seo-page has-dth-sticky-bar" data-page="seo-article">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-
-  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Bài Viết SEO">
-    <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Quay lại Trang chủ</span>
-      </a>
-      <div class="legal-brand">
-        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-        <span>Cẩm Nang • DTHub</span>
-      </div>
-      <div class="legal-topbar-actions">
-        <a href="/blog" class="action-btn" aria-label="Xem tất cả bài viết và công cụ">
-          <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
-          <span>Tất cả bài viết</span>
-        </a>
-        <a href="/danh-gia" class="action-btn" aria-label="Xem đánh giá khách hàng">
-          <i class="fa-solid fa-star" aria-hidden="true"></i>
-          <span>Đánh giá</span>
-        </a>
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="container seo-page-main seo-art-main">
-    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
-      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-      <span aria-hidden="true">/</span>
-      <a href="/blog">Cẩm nang &amp; Công cụ</a>
-      <span aria-hidden="true">/</span>
-      <a href="/blog?category={{ cat_key }}">{{ cat_label }}</a>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page">{{ page.h1_title }}</span>
-    </nav>
+    {{ public_subnav([{'label': 'Cẩm nang & Công cụ', 'href': '/blog'}, {'label': cat_label, 'href': '/blog?category=' ~ cat_key}, {'label': page.h1_title}], back_href='/blog', back_label='Cẩm nang') }}
 
     <header class="seo-hero">
       <div class="seo-badge">
@@ -234,7 +203,7 @@
       <p>{{ page_desc }}</p>
       <div class="legal-hero-meta seo-art-meta">
         {% if page.updated_at %}
-        <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Cập nhật: {{ page.updated_at }}</span>
+        <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Cập nhật: <time class="num">{{ page.updated_at|fmt_date_vn }}</time></span>
         {% endif %}
         {% if page.primary_keyword %}
         <span><i class="fa-solid fa-tag" aria-hidden="true"></i> Chủ đề: {{ page.primary_keyword }}</span>
@@ -318,24 +287,7 @@
     {% endif %}
   </main>
 
-  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-links">
-        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
-      </div>
-      <div class="site-legal-meta">DTHub • Tuân thủ Nghị định 13/2023/NĐ-CP • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
-    </div>
-  </footer>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <script>
     (function () {

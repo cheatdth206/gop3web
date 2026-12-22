@@ -30,54 +30,28 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=_asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
-<body class="bio-body has-dth-sticky-bar" data-edit-username="{{ edit_username }}">
+<body class="bio-body has-dth-sticky-bar has-tool-mobile-bar" data-edit-username="{{ edit_username }}">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-  <header class="bio-topbar">
-    <div class="bio-topbar-inner">
-      <a href="/" class="bio-nav-btn">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Trang chủ DTHub</span>
-      </a>
-      <span class="bio-topbar-brand">
-        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-        <span>DTHub Bio Studio</span>
-      </span>
-      <button type="button" class="bio-nav-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
-        <span data-theme-icon aria-hidden="true"></span>
-        <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
-      </button>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
+  {% from 'partials/tool_shell.html' import tool_shell_header, tool_mobile_preview_bar, tool_shell_footer_links %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="bio-builder-main">
-    <nav class="ct-breadcrumb bio-breadcrumb-wrap" aria-label="Điều hướng phân cấp">
-      <ol class="ct-breadcrumb__list">
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
-        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Tạo Bio Cá Nhân</span></li>
-      </ol>
-    </nav>
-    <section class="bio-builder-hero">
-      <h1>
-        <i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>
-        <span>Tạo Trang Bio Cá Nhân Miễn Phí</span>
-      </h1>
-      <p>Gom link Locket, Facebook, TikTok, Instagram, UID Liên Quân và mã VietQR cá nhân vào một trang duy nhất — bảo vệ chỉnh sửa bằng mã PIN an toàn.</p>
-
-      <div class="bio-mode-tabs" role="tablist" aria-label="Chế độ thao tác Bio">
-        <button type="button" class="bio-mode-tab is-active" id="btnModeCreate" data-mode="create" role="tab" aria-selected="true">
-          <i class="fa-solid fa-plus" aria-hidden="true"></i>
-          <span>Tạo Bio Mới</span>
-        </button>
-        <button type="button" class="bio-mode-tab" id="btnModeEdit" data-mode="edit" role="tab" aria-selected="false">
-          <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-          <span>Chỉnh Sửa / Xóa Bằng PIN</span>
-        </button>
-      </div>
-    </section>
+    {{ tool_shell_header('Tạo Trang Bio Cá Nhân Miễn Phí', 'Gom link Locket, TikTok, Facebook, UID Liên Quân và mã VietQR cá nhân tại /u/ten-ban — bảo vệ bằng mã PIN.') }}
+    <div class="bio-mode-tabs" role="tablist" aria-label="Chế độ thao tác Bio" style="margin-bottom:16px;">
+      <button type="button" class="bio-mode-tab is-active" id="btnModeCreate" data-mode="create" role="tab" aria-selected="true" style="min-height:44px;">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        <span>Tạo Bio Mới</span>
+      </button>
+      <button type="button" class="bio-mode-tab" id="btnModeEdit" data-mode="edit" role="tab" aria-selected="false" style="min-height:44px;">
+        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+        <span>Chỉnh Sửa / Xóa Bằng PIN</span>
+      </button>
+    </div>
 
     <div class="bio-builder-shell">
       <form id="bioBuilderForm" class="bio-editor-card" novalidate>
@@ -96,113 +70,117 @@
           <span class="bio-hint">Nhập đúng username để nạp dữ liệu hiện tại. Khi bấm Lưu hoặc Xóa, hệ thống sẽ xác thực bằng mã PIN bạn đã đặt.</span>
         </div>
 
-        <!-- Profile Identity -->
-        <div class="bio-section-block">
-          <h2 class="bio-section-title">
-            <span><i class="fa-solid fa-user-astronaut" aria-hidden="true"></i> Thông tin hồ sơ</span>
-          </h2>
-          <div class="bio-field-grid">
-            <div class="bio-field is-full">
-              <label class="bio-label" for="bioUsernameInput">Đường dẫn Bio (Username)</label>
-              <div class="bio-slug-wrap">
-                <span class="bio-slug-prefix">/u/</span>
-                <input type="text" id="bioUsernameInput" class="bio-input" placeholder="ten-cua-ban" maxlength="24" autocomplete="off" required>
+        <!-- Step 1: Profile Identity (Open by default) -->
+        <details class="dth-acc-item" open>
+          <summary class="dth-acc-summary">
+            <span>Bước 1: Thông tin hồ sơ &amp; Đường dẫn /u/</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="bio-field-grid">
+              <div class="bio-field is-full">
+                <label class="bio-label" for="bioUsernameInput">Đường dẫn Bio (Username)</label>
+                <div class="bio-slug-wrap">
+                  <span class="bio-slug-prefix">/u/</span>
+                  <input type="text" id="bioUsernameInput" class="bio-input" placeholder="ten-cua-ban" maxlength="24" autocomplete="off" required>
+                </div>
+                <span class="bio-hint">3–24 ký tự gồm chữ thường a-z, số 0-9, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).</span>
               </div>
-              <span class="bio-hint">3–24 ký tự gồm chữ thường a-z, số 0-9, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).</span>
-            </div>
-
-            <div class="bio-field">
-              <label class="bio-label" for="bioDisplayNameInput">Tên hiển thị</label>
-              <input type="text" id="bioDisplayNameInput" class="bio-input" placeholder="VD: Minh Anh" maxlength="80" required>
-            </div>
-
-            <div class="bio-field">
-              <label class="bio-label" for="bioLqUidInput">UID Liên Quân (tùy chọn)</label>
-              <input type="text" id="bioLqUidInput" class="bio-input" inputmode="numeric" placeholder="VD: 123456789012" maxlength="20">
-            </div>
-
-            <div class="bio-field is-full">
-              <label class="bio-label" for="bioAvatarUrlInput">Link ảnh đại diện HTTPS (tùy chọn)</label>
-              <input type="url" id="bioAvatarUrlInput" class="bio-input" placeholder="https://example.com/avatar.jpg" maxlength="500">
-            </div>
-
-            <div class="bio-field is-full">
-              <label class="bio-label" for="bioTextInput">Giới thiệu ngắn</label>
-              <textarea id="bioTextInput" class="bio-textarea" placeholder="Mô tả ngắn về bạn, lịch live hoặc lời chào tới bạn bè..." maxlength="360"></textarea>
+              <div class="bio-field">
+                <label class="bio-label" for="bioDisplayNameInput">Tên hiển thị</label>
+                <input type="text" id="bioDisplayNameInput" class="bio-input" placeholder="VD: Minh Anh" maxlength="80" required>
+              </div>
+              <div class="bio-field">
+                <label class="bio-label" for="bioLqUidInput">UID Liên Quân (tùy chọn)</label>
+                <input type="text" id="bioLqUidInput" class="bio-input" inputmode="numeric" placeholder="VD: 123456789012" maxlength="20">
+              </div>
+              <div class="bio-field is-full">
+                <label class="bio-label" for="bioAvatarUrlInput">Link ảnh đại diện HTTPS (tùy chọn)</label>
+                <input type="url" id="bioAvatarUrlInput" class="bio-input" placeholder="https://example.com/avatar.jpg" maxlength="500">
+              </div>
+              <div class="bio-field is-full">
+                <label class="bio-label" for="bioTextInput">Giới thiệu ngắn</label>
+                <textarea id="bioTextInput" class="bio-textarea" placeholder="Mô tả ngắn về bạn, lịch live hoặc lời chào tới bạn bè..." maxlength="360"></textarea>
+              </div>
             </div>
           </div>
-        </div>
+        </details>
 
-        <!-- Holographic Theme Picker -->
-        <div class="bio-section-block">
-          <h2 class="bio-section-title">
-            <span><i class="fa-solid fa-palette" aria-hidden="true"></i> Giao diện iOS Liquid Holographic</span>
-          </h2>
-          <div class="bio-theme-grid" id="bioThemeGrid" role="radiogroup" aria-label="Chọn giao diện Bio">
-            {% for th in themes %}
-            <button type="button" class="bio-theme-opt {% if loop.first %}is-active{% endif %}" data-theme-id="{{ th.id }}" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}">
-              <span class="bio-theme-swatch swatch-{{ th.id }}" aria-hidden="true"></span>
-              <span>{{ th.name }}</span>
-            </button>
-            {% endfor %}
+        <!-- Step 2: Holographic Theme & Social Links -->
+        <details class="dth-acc-item">
+          <summary class="dth-acc-summary">
+            <span>Bước 2: Giao diện &amp; Liên kết mạng xã hội</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="bio-theme-grid" id="bioThemeGrid" role="radiogroup" aria-label="Chọn giao diện Bio" style="margin-bottom:16px;">
+              {% for th in themes %}
+              <button type="button" class="bio-theme-opt {% if loop.first %}is-active{% endif %}" data-theme-id="{{ th.id }}" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}">
+                <span class="bio-theme-swatch swatch-{{ th.id }}" aria-hidden="true"></span>
+                <span>{{ th.name }}</span>
+              </button>
+              {% endfor %}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+              <strong>Liên kết mạng xã hội (tối đa 12)</strong>
+              <button type="button" class="bio-mini-btn" id="btnAddBioLink" style="min-height:44px;">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span>Thêm liên kết</span>
+              </button>
+            </div>
+            <div id="bioLinksEditor" class="bio-links-editor"></div>
           </div>
-        </div>
+        </details>
 
-        <!-- Links Builder -->
-        <div class="bio-section-block">
-          <h2 class="bio-section-title">
-            <span><i class="fa-solid fa-link" aria-hidden="true"></i> Liên kết mạng xã hội (tối đa 12)</span>
-            <button type="button" class="bio-mini-btn" id="btnAddBioLink">
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-              <span>Thêm liên kết</span>
-            </button>
-          </h2>
-          <div id="bioLinksEditor" class="bio-links-editor"></div>
-        </div>
-
-        <!-- Personal VietQR Donate Card -->
-        <div class="bio-section-block">
-          <h2 class="bio-section-title">
-            <span><i class="fa-solid fa-qrcode" aria-hidden="true"></i> Mã VietQR cá nhân (tùy chọn)</span>
-          </h2>
-          <div class="bio-field-grid">
-            <div class="bio-field">
-              <label class="bio-label" for="bioBankCodeSelect">Ngân hàng</label>
-              <select id="bioBankCodeSelect" class="bio-select">
-                <option value="">— Không hiển thị VietQR —</option>
-                {% for bank in banks %}
-                <option value="{{ bank.code }}">{{ bank.name }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="bio-field">
-              <label class="bio-label" for="bioAccNoInput">Số tài khoản</label>
-              <input type="text" id="bioAccNoInput" class="bio-input" placeholder="VD: 0912345678" maxlength="32">
-            </div>
-            <div class="bio-field">
-              <label class="bio-label" for="bioAccNameInput">Tên chủ tài khoản</label>
-              <input type="text" id="bioAccNameInput" class="bio-input" placeholder="VD: NGUYEN MINH ANH" maxlength="80">
-            </div>
-            <div class="bio-field">
-              <label class="bio-label" for="bioQrNoteInput">Nội dung gợi ý</label>
-              <input type="text" id="bioQrNoteInput" class="bio-input" placeholder="VD: Moi ca phe" maxlength="60">
-            </div>
-          </div>
-        </div>
-
-        <!-- Management PIN -->
-        <div class="bio-section-block">
-          <h2 class="bio-section-title">
-            <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Mã PIN bảo mật (4–12 ký tự)</span>
-          </h2>
-          <div class="bio-field-grid">
-            <div class="bio-field is-full">
-              <label class="bio-label" for="bioPinInput" id="bioPinLabel">Mã PIN quản lý (bắt buộc để sửa/xóa sau này)</label>
-              <input type="password" id="bioPinInput" class="bio-input" placeholder="Nhập 4–12 ký tự (VD: 202699)" minlength="4" maxlength="12" autocomplete="new-password" required>
-              <span class="bio-hint">Mã PIN được mã hóa 1 chiều PBKDF2-HMAC-SHA256 và không bao giờ hiển thị công khai.</span>
+        <!-- Step 3: Personal VietQR Donate Card -->
+        <details class="dth-acc-item">
+          <summary class="dth-acc-summary">
+            <span>Bước 3: Mã VietQR cá nhân (tùy chọn)</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="bio-field-grid">
+              <div class="bio-field">
+                <label class="bio-label" for="bioBankCodeSelect">Ngân hàng</label>
+                <select id="bioBankCodeSelect" class="bio-select">
+                  <option value="">— Không hiển thị VietQR —</option>
+                  {% for bank in banks %}
+                  <option value="{{ bank.code }}">{{ bank.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="bio-field">
+                <label class="bio-label" for="bioAccNoInput">Số tài khoản</label>
+                <input type="text" id="bioAccNoInput" class="bio-input" placeholder="VD: 0912345678" maxlength="32">
+              </div>
+              <div class="bio-field">
+                <label class="bio-label" for="bioAccNameInput">Tên chủ tài khoản</label>
+                <input type="text" id="bioAccNameInput" class="bio-input" placeholder="VD: NGUYEN MINH ANH" maxlength="80">
+              </div>
+              <div class="bio-field">
+                <label class="bio-label" for="bioQrNoteInput">Nội dung gợi ý</label>
+                <input type="text" id="bioQrNoteInput" class="bio-input" placeholder="VD: Moi ca phe" maxlength="60">
+              </div>
             </div>
           </div>
-        </div>
+        </details>
+
+        <!-- Step 4: Management PIN (Open by default since required) -->
+        <details class="dth-acc-item" open>
+          <summary class="dth-acc-summary">
+            <span>Bước 4: Mã PIN bảo mật (4–12 ký tự)</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="bio-field-grid">
+              <div class="bio-field is-full">
+                <label class="bio-label" for="bioPinInput" id="bioPinLabel">Mã PIN quản lý (bắt buộc để sửa/xóa sau này)</label>
+                <input type="password" id="bioPinInput" class="bio-input" placeholder="Nhập 4–12 ký tự (VD: 202699)" minlength="4" maxlength="12" autocomplete="new-password" required>
+                <span class="bio-hint">Mã PIN được mã hóa 1 chiều PBKDF2-HMAC-SHA256 và không bao giờ hiển thị công khai.</span>
+              </div>
+            </div>
+          </div>
+        </details>
 
         <div id="bioFeedback" class="bio-feedback" hidden role="status" aria-live="polite"></div>
 
@@ -219,7 +197,7 @@
       </form>
 
       <!-- Real-Time Live Preview Column -->
-      <aside class="bio-preview-pane" aria-label="Xem trước trực tiếp trang Bio">
+      <aside class="bio-preview-pane" id="bioPreviewPane" aria-label="Xem trước trực tiếp trang Bio">
         <div class="bio-preview-bar">
           <span><i class="fa-regular fa-eye" aria-hidden="true"></i> Xem trước trực tiếp</span>
           <span class="bio-preview-url" id="bioPreviewUrl">/u/ten-cua-ban</span>
@@ -276,9 +254,10 @@
         </div>
       </aside>
     </div>
-    {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
-  {{ tool_shell_footer_links() }}
+    {{ tool_shell_footer_links() }}
   </main>
+  {{ tool_mobile_preview_bar('#bioPreviewPane', '#btnSubmitBio', 'Xuất bản Bio') }}
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
   <script>
     (function () {
       var TOOL_SLUG = "bio-builder";
@@ -417,6 +396,12 @@
         initEmbedObservers();
       }
     })();
+  </script>
+  <script>
+    document.addEventListener("invalid", function (ev) {
+      var det = ev.target && ev.target.closest ? ev.target.closest("details") : null;
+      if (det && !det.open) det.open = true;
+    }, true);
   </script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
   {% include 'partials/mobile_sticky_bar.html' %}

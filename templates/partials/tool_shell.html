@@ -1,18 +1,23 @@
-{# Shared tool shell header, related tools & related service promo (Phase 3) #}
+{# Shared tool shell header, mobile sticky preview bar, related tools & related service promo (Phase 3) #}
+{% from 'partials/public_shell.html' import public_subnav %}
+
 {% macro tool_shell_header(title, subtitle, breadcrumb_label=None) -%}
-<nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
-  <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-  <span aria-hidden="true">/</span>
-  <a href="/blog">Công cụ miễn phí</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">{{ breadcrumb_label or title }}</span>
-</nav>
-<header class="dth-sec-head" style="margin-bottom:20px;">
+{{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': breadcrumb_label or title}], back_href='/blog', back_label='Công cụ') }}
+<header class="dth-sec-head" style="margin-bottom:16px;">
   <div>
-    <h1 style="margin:0 0 6px;font-size:clamp(1.375rem,2.6vw,1.875rem);line-height:1.25;">{{ title }}</h1>
-    <p>{{ subtitle }}</p>
+    <h1 style="margin:0 0 6px;font-size:clamp(1.35rem,2.5vw,1.85rem);line-height:1.25;">{{ title }}</h1>
+    <p style="max-width:68ch;">{{ subtitle }}</p>
   </div>
 </header>
+{%- endmacro %}
+
+{% macro tool_mobile_preview_bar(preview_target='#toolPreview', primary_target_selector='', primary_label='Tải kết quả') -%}
+<div class="dth-tool-mobile-bar" aria-label="Thao tác nhanh công cụ">
+  <a href="{{ preview_target }}" class="dth-btn-outline" style="min-height:44px;flex:1;justify-content:center;">Xem trước</a>
+  {% if primary_target_selector %}
+  <button type="button" class="dth-cta-champagne" style="min-height:44px;flex:1.3;" onclick="document.querySelector('{{ primary_target_selector }}')?.click();">{{ primary_label }}</button>
+  {% endif %}
+</div>
 {%- endmacro %}
 
 {% macro tool_shell_footer_links(related_tools=None, related_service=None) -%}
@@ -21,7 +26,7 @@
   {"title": "Tính Thu Nhập Kênh", "desc": "Ước tính doanh thu RPM & Booking", "url": "/tinh-thu-nhap-kenh", "icon": "fa-solid fa-sack-dollar"},
   {"title": "Tạo Bio Miễn Phí (/u/)", "desc": "Gom link Locket, TikTok, VietQR 1 trang", "url": "/tao-bio-mien-phi", "icon": "fa-solid fa-id-card-clip"}
 ] %}
-{% set _rel_svc = related_service or {"title": "Tăng tương tác tự động 24/7 tại DTHub", "desc": "Tăng Hot Liên Quân, Locket Gold iOS, Follow/Like MXH — VietQR tự động, 0 mật khẩu.", "url": "/#nap", "cta": "Xem bảng giá & đặt nhanh"} %}
+{% set _rel_svc = related_service or {"title": "Tăng tương tác tự động 24/7 tại DTHub", "desc": "Tăng Hot Liên Quân, Locket Gold, Follow/Like MXH — VietQR tự động, 0 mật khẩu.", "url": "/#dthServicePicker", "cta": "Xem bảng giá"} %}
 <section class="dth-sec-block" aria-label="Công cụ và dịch vụ liên quan">
   <div class="dth-sec-head">
     <div>

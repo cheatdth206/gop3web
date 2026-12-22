@@ -31,30 +31,14 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="mh-body has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
-  <a href="#mhMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
-  <header class="mh-topbar">
-    <div class="mh-topbar-left">
-      <button type="button" class="mh-drawer-trigger" id="mhMobileMenuBtn" aria-label="Mở menu điều hướng">
-        <i class="fa-solid fa-bars" aria-hidden="true"></i>
-      </button>
-      <a href="/" class="mh-back-link">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Trang chủ DTHub</span>
-      </a>
-      <span class="mh-brand-title">Kho &amp; Bộ Gộp Mod Liên Quân</span>
-    </div>
-    <div class="mh-topbar-right">
-      <span class="mh-client-pill">
-        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-        <span>100% Xử lý tại trình duyệt</span>
-      </span>
-      <button type="button" class="mh-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#mhMain', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <div class="mh-sidebar-backdrop" id="mhSidebarBackdrop"></div>
 
@@ -109,13 +93,18 @@
     </aside>
 
     <main class="mh-main" id="mhMain">
-      <nav class="ct-breadcrumb mh-breadcrumb-row" aria-label="Điều hướng phân cấp">
-        <ol class="ct-breadcrumb__list">
-          <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-          <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
-          <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Kho Mod Liên Quân (.zip / .3105)</span></li>
-        </ol>
-      </nav>
+      <div class="mh-row-between mh-mb-12">
+        {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Kho Mod Liên Quân (.zip / .3105)'}], back_href='/blog', back_label='Công cụ') }}
+        <div class="mh-row-actions">
+          <button type="button" class="mh-drawer-trigger" id="mhMobileMenuBtn" aria-label="Mở danh mục Mod Hub" style="min-height:44px;min-width:44px;">
+            <i class="fa-solid fa-folder-tree" aria-hidden="true"></i>
+          </button>
+          <span class="mh-client-pill">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            <span>100% Xử lý tại trình duyệt</span>
+          </span>
+        </div>
+      </div>
       <!-- 1. TRANG CHU (#/catalog) -->
       <section class="mh-route-view is-active" id="view-catalog" data-route-view="catalog" data-screen-label="Trang Chủ Bộ Công Cụ Mod AOV">
         <div class="mh-card">
@@ -547,6 +536,7 @@
   {{ tool_shell_footer_links() }}
   </main>
   </div>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <!-- Modal Xem Nhanh Cay Thu Muc (Merge Queue) -->
   <div class="mh-modal-backdrop" id="mhQuickTreeModal" hidden role="dialog" aria-modal="true" aria-labelledby="mhQuickTreeTitle">

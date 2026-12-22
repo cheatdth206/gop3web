@@ -998,41 +998,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="seo-page has-dth-sticky-bar" data-page="tiktok-channel-audit">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-  <header class="legal-topbar seo-topbar">
-    <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Trang chủ</span>
-      </a>
-      <div class="legal-brand">
-        <i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
-        <span>Bác Sĩ Kênh TikTok • DTHub</span>
-      </div>
-      <div class="legal-topbar-actions">
-        <a href="/?tab=mxh" class="action-btn" aria-label="Đặt dịch vụ TikTok">
-          <i class="fa-brands fa-tiktok" aria-hidden="true"></i>
-          <span>Tăng Tương Tác</span>
-        </a>
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="tta-main">
-    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
-      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-      <span aria-hidden="true">/</span>
-      <a href="/blog">Công cụ miễn phí</a>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page">Chấm điểm kênh TikTok</span>
-    </nav>
+    {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Chấm điểm kênh TikTok'}], back_href='/blog', back_label='Công cụ') }}
 
     <!-- Hero & Input Box -->
     <section class="tta-card tta-hero" aria-label="Công cụ chấm điểm sức khỏe kênh TikTok">
@@ -1213,6 +1189,7 @@
     {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
   {{ tool_shell_footer_links() }}
   </main>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <script src="{{ url_for('static', filename='js/tool_tiktok_audit.js', v=asset_ver) }}" defer></script>
   <script>

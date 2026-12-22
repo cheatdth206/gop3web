@@ -94,56 +94,57 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
-<body class="af-body has-dth-sticky-bar">
+<body class="af-body has-dth-sticky-bar has-tool-mobile-bar">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
+  {% from 'partials/tool_shell.html' import tool_shell_header, tool_mobile_preview_bar, tool_shell_footer_links %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
   <main id="main-content" class="af-wrap">
-    <div class="af-top">
-      <a href="/" class="af-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
-      <div class="af-top-right">
-        <span class="af-top-meta">Xuất PNG HD 1080×1080 • 100% xử lý tại máy, bảo mật ảnh tuyệt đối</span>
-        <button type="button" class="af-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
-      </div>
-    </div>
-
-    <nav class="ct-breadcrumb af-breadcrumb-wrap" aria-label="Điều hướng phân cấp">
-      <ol class="ct-breadcrumb__list">
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/">Trang chủ</a></li>
-        <li class="ct-breadcrumb__item"><a class="ct-breadcrumb__link" href="/blog">Công cụ miễn phí</a></li>
-        <li class="ct-breadcrumb__item"><span class="ct-breadcrumb__current" aria-current="page">Tạo Khung Avatar VIP</span></li>
-      </ol>
-    </nav>
+    {{ tool_shell_header('Xưởng Tạo Khung Avatar Phát Sáng VIP', 'Tải ảnh đại diện, chọn 1 trong 6 mẫu khung vector phát sáng và xuất PNG HD 1080×1080 ngay trên trình duyệt.') }}
 
     <div class="af-grid">
-      <section class="af-panel">
-        <h1>Xưởng Tạo Khung Avatar Phát Sáng VIP</h1>
-        <p class="af-sub">Tải ảnh đại diện của bạn lên, kéo trực tiếp trên khung xem trước để căn giữa và chọn 1 trong 6 mẫu khung vector phát sáng độ phân giải 1080×1080.</p>
+      <section class="af-panel" style="display:flex;flex-direction:column;gap:12px;">
+        <details class="dth-acc-item" open>
+          <summary class="dth-acc-summary">
+            <span>Bước 1: Tải ảnh &amp; Chọn khung VIP (6 mẫu)</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="af-control">
+              <label for="avatarUploadInput">Tải ảnh đại diện (JPG / PNG / WebP)</label>
+              <input type="file" id="avatarUploadInput" accept="image/*">
+            </div>
+            <div class="af-control" style="margin-bottom:0;">
+              <label>Chọn khung VIP phát sáng</label>
+              <div class="af-picker" id="avatarFramePicker"></div>
+            </div>
+          </div>
+        </details>
 
-        <div class="af-control">
-          <label for="avatarUploadInput"><i class="fa-solid fa-image" aria-hidden="true"></i> 1. Tải ảnh đại diện (JPG / PNG / WebP)</label>
-          <input type="file" id="avatarUploadInput" accept="image/*">
-        </div>
-
-        <div class="af-control">
-          <label><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> 2. Chọn khung VIP (6 mẫu vector phát sáng)</label>
-          <div class="af-picker" id="avatarFramePicker"></div>
-        </div>
-
-        <div class="af-control">
-          <label for="avatarZoomRange"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> 3. Thu phóng ảnh (Zoom)</label>
-          <input type="range" id="avatarZoomRange" min="0.8" max="2.4" step="0.02" value="1">
-        </div>
-
-        <div class="af-control">
-          <label class="af-check-label">
-            <input type="checkbox" id="avatarShowBadge" checked> Hiển thị huy hiệu danh hiệu ở chân khung
-          </label>
-        </div>
+        <details class="dth-acc-item">
+          <summary class="dth-acc-summary">
+            <span>Bước 2: Thu phóng &amp; Huy hiệu chân khung</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="af-control">
+              <label for="avatarZoomRange">Thu phóng ảnh (Zoom)</label>
+              <input type="range" id="avatarZoomRange" min="0.8" max="2.4" step="0.02" value="1">
+            </div>
+            <div class="af-control" style="margin-bottom:0;">
+              <label class="af-check-label">
+                <input type="checkbox" id="avatarShowBadge" checked> Hiển thị huy hiệu danh hiệu ở chân khung
+              </label>
+            </div>
+          </div>
+        </details>
       </section>
 
-      <aside class="af-preview-box">
+      <aside class="af-preview-box" id="afPreviewPane">
         <canvas id="avatarFrameCanvas" width="1080" height="1080" aria-label="Khung xem trước avatar 1080x1080"></canvas>
         <p class="af-drag-hint">Kéo trực tiếp trên ảnh để căn vị trí khuôn mặt</p>
         <div class="af-actions">
@@ -152,9 +153,10 @@
         </div>
       </aside>
     </div>
-    {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
-  {{ tool_shell_footer_links() }}
+    {{ tool_shell_footer_links() }}
   </main>
+  {{ tool_mobile_preview_bar('#afPreviewPane', '#btnAvatarDownloadPng', 'Tải PNG HD') }}
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
   <script src="{{ url_for('static', filename='js/viral_vip_tools.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {

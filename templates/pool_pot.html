@@ -92,21 +92,21 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="pp-body has-dth-sticky-bar">
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
   <main id="main-content" class="pp-wrap">
-    <div class="pp-top">
-      <a href="/" class="pp-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
-      <div class="pp-top-right">
-        {% if mode == 'detail' %}
-        <a href="/tao-gop-quy" class="pp-btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo quỹ mới</a>
-        {% endif %}
-        <button type="button" class="pp-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
-      </div>
+    {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Góp Quỹ Chung VietQR'}], back_href='/blog', back_label='Công cụ') }}
+    {% if mode == 'detail' %}
+    <div style="margin-bottom:12px;">
+      <a href="/tao-gop-quy" class="dth-btn-outline"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo quỹ mới</a>
     </div>
+    {% endif %}
 
     {% if mode == 'create' %}
     <section class="pp-card">
@@ -215,6 +215,7 @@
     {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
   {{ tool_shell_footer_links() }}
   </main>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
   <script src="{{ url_for('static', filename='js/viral_vip_tools.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {

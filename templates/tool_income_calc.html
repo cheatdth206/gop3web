@@ -349,46 +349,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="seo-page has-dth-sticky-bar" data-page="tool-income-calc">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-
-  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Tính Thu Nhập Kênh">
-    <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Quay lại Trang chủ</span>
-      </a>
-      <div class="legal-brand">
-        <i class="fa-solid fa-sack-dollar" aria-hidden="true"></i>
-        <span>Tính Thu Nhập Kênh • DTHub</span>
-      </div>
-      <div class="legal-topbar-actions">
-        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
-          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
-          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
-        </div>
-        <a href="/kiem-tra-shadowban-tiktok" class="action-btn" aria-label="Kiểm tra Shadowban TikTok">
-          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-          <span>Check Shadowban</span>
-        </a>
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="container seo-page-main inc-main">
-    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
-      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-      <span aria-hidden="true">/</span>
-      <a href="/blog">Công cụ miễn phí</a>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page">Tính thu nhập kênh TikTok &amp; YouTube</span>
-    </nav>
+    {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Tính thu nhập kênh TikTok & YouTube'}], back_href='/blog', back_label='Công cụ') }}
 
     <section class="seo-hero">
       <div class="seo-badge">
@@ -570,24 +541,7 @@
   {{ tool_shell_footer_links() }}
   </main>
 
-  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-links">
-        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Shadowban</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
-      </div>
-      <div class="site-legal-meta">DTHub • Bảng ước tính tham khảo theo thị trường Creator Việt Nam &amp; Quốc tế</div>
-    </div>
-  </footer>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <script>
     (function () {

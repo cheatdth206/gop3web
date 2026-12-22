@@ -284,70 +284,18 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
 <body class="seo-page has-dth-sticky-bar" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   {% include 'partials/theme_decor.html' %}
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-
-  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Công Cụ SEO">
-    <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span>Quay lại Trang chủ</span>
-      </a>
-      <div class="legal-brand">
-        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-        <span>Công Cụ Miễn Phí • DTHub</span>
-      </div>
-      <div class="legal-topbar-actions">
-        <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ SEO">
-          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-          <span>Cẩm nang</span>
-        </a>
-        <a href="/danh-gia" class="action-btn" aria-label="Đánh giá khách hàng">
-          <i class="fa-solid fa-star" aria-hidden="true"></i>
-          <span>Đánh giá</span>
-        </a>
-        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
-          <i class="fa-solid fa-moon" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-  </header>
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
+  {% from 'partials/tool_shell.html' import tool_shell_header, tool_mobile_preview_bar, tool_shell_footer_links %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
   <main id="main-content" class="container seo-page-main seo-tool-main">
-    <nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
-      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-      <span aria-hidden="true">/</span>
-      <a href="/blog">Công cụ &amp; Cẩm nang</a>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page">{{ page.h1_title }}</span>
-    </nav>
-
-    <section class="seo-hero">
-      <div class="seo-badge">
-        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-        <span>CÔNG CỤ TRỰC TUYẾN MIỄN PHÍ 100% • KHÔNG ĐĂNG NHẬP</span>
-      </div>
-      <h1>{{ page.h1_title }}</h1>
-      <p>{{ page_desc }}</p>
-      {% if tool_nav_list %}
-      <nav class="blog-filter-bar" aria-label="Chuyển nhanh giữa 6 công cụ miễn phí">
-        {% for tp in tool_nav_list %}
-        <a href="/{{ tp.slug }}" class="blog-filter-pill {% if tp.slug == page_slug %}is-active{% endif %}" {% if tp.slug == page_slug %}aria-current="page"{% endif %}>
-          {% if tp.tool_key == 'tiktok_dl' %}<i class="fa-brands fa-tiktok" aria-hidden="true"></i>
-          {% elif tp.tool_key == 'hotlike_check' %}<i class="fa-solid fa-fire" aria-hidden="true"></i>
-          {% elif tp.tool_key == 'uid_extractor' %}<i class="fa-solid fa-fingerprint" aria-hidden="true"></i>
-          {% elif tp.tool_key == 'link_doctor' %}<i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
-          {% elif tp.tool_key == 'qr_gen' %}<i class="fa-solid fa-qrcode" aria-hidden="true"></i>
-          {% else %}<i class="fa-solid fa-image" aria-hidden="true"></i>{% endif %}
-          <span>{{ tp.software_name|default(tp.h1_title, true) }}</span>
-        </a>
-        {% endfor %}
-      </nav>
-      {% endif %}
-    </section>
+    {{ tool_shell_header(page.h1_title, page_desc) }}
 
     <!-- ================================================================ -->
     <!-- LIVE INTERACTIVE TOOL BOX (.seo-live-tool-box)                   -->
@@ -512,37 +460,36 @@
               </p>
             </form>
 
-            <div class="sc-control-block">
-              <div class="sc-control-head">
-                <span class="sc-control-label">
-                  <svg class="sc-inline-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
-                  <span>Bộ Sưu Tập Giao Diện (14 Theme)</span>
-                </span>
+            <details class="dth-acc-item" open>
+              <summary class="dth-acc-summary">
+                <span>Bước 2: Chọn giao diện thẻ (14 Theme)</span>
                 <span class="sc-active-theme-pill" id="shareCardActiveThemeName">Titanium Gold</span>
+              </summary>
+              <div class="dth-acc-body">
+                <div class="sc-group-bar" id="shareCardGroupBar" role="group" aria-label="Lọc nhóm giao diện thẻ"></div>
+                <div class="share-card-skin-grid sc-theme-grid" id="shareCardThemeGrid" role="group" aria-label="Chọn giao diện thẻ Share Card"></div>
               </div>
-              <div class="sc-group-bar" id="shareCardGroupBar" role="group" aria-label="Lọc nhóm giao diện thẻ"></div>
-              <div class="share-card-skin-grid sc-theme-grid" id="shareCardThemeGrid" role="group" aria-label="Chọn giao diện thẻ Share Card"></div>
-            </div>
+            </details>
 
-            <div class="sc-control-block">
-              <span class="sc-control-label">
-                <svg class="sc-inline-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
-                <span>Tỉ Lệ Khung Hình Xuất Ảnh HD</span>
-              </span>
-              <div class="share-card-ratio-switch" role="group" aria-label="Chọn tỉ lệ ảnh xuất">
-                <button type="button" class="share-card-ratio-btn active" data-sc-ratio="story" aria-pressed="true">
-                  <svg class="sc-btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg>
-                  <span>Story 9:16 (1080×1920)</span>
-                </button>
-                <button type="button" class="share-card-ratio-btn" data-sc-ratio="square" aria-pressed="false">
-                  <svg class="sc-btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
-                  <span>Vuông 1:1 (1080×1080)</span>
-                </button>
+            <details class="dth-acc-item">
+              <summary class="dth-acc-summary">
+                <span>Bước 3: Tỉ lệ khung hình xuất ảnh HD</span>
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </summary>
+              <div class="dth-acc-body">
+                <div class="share-card-ratio-switch" role="group" aria-label="Chọn tỉ lệ ảnh xuất">
+                  <button type="button" class="share-card-ratio-btn active" data-sc-ratio="story" aria-pressed="true">
+                    <span>Story 9:16 (1080×1920)</span>
+                  </button>
+                  <button type="button" class="share-card-ratio-btn" data-sc-ratio="square" aria-pressed="false">
+                    <span>Vuông 1:1 (1080×1080)</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            </details>
           </div>
 
-          <div class="share-card-preview-col">
+          <div class="share-card-preview-col" id="seoShareCardPreviewCol">
             <div class="share-card-preview-stage" data-aspect-ratio="9:16">
               <canvas id="shareCardCanvas" width="1080" height="1920" data-aspect-ratio="9:16" aria-label="Bản xem trước thẻ khoe độ phân giải cao"></canvas>
               <div class="sc-preview-meta" id="shareCardPreviewMeta">1080 × 1920 px (9:16) • Titanium Gold • PNG HD</div>
@@ -569,15 +516,21 @@
 
     <div class="seo-t2-lower">
       <div class="seo-t2-content">
-        <!-- SEO Detailed Guide Article -->
-        <article class="seo-article-card seo-article-body seo-prose">
-          {{ page.content_html | safe }}
-        </article>
+        <!-- SEO Detailed Guide Article (preserved in HTML inside accordion) -->
+        <details class="dth-acc-item">
+          <summary class="dth-acc-summary">
+            <span>Hướng dẫn chi tiết &amp; Mẹo sử dụng công cụ</span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="dth-acc-body seo-article-body seo-prose">
+            {{ page.content_html | safe }}
+          </div>
+        </details>
 
         <!-- FAQ Accordion -->
         {% if page.faqs %}
         <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
-          <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+          <h2>Câu Hỏi Thường Gặp</h2>
           {% for faq in page.faqs %}
           <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
             <summary>
@@ -595,55 +548,23 @@
       <aside class="seo-t2-side" aria-label="Đặt dịch vụ tự động">
         <section class="seo-tool-cta-bar seo-cta-banner seo-t2-cta-card" aria-label="Đặt dịch vụ tự động">
           <div>
-            <h2><i class="fa-solid fa-rocket" aria-hidden="true"></i> Cần tăng tương tác nhanh &amp; tự động 24/7?</h2>
-            <p>Thanh toán VietQR kích hoạt tức thì trong 10–30 giây • Tuyệt đối không yêu cầu mật khẩu hay mã OTP.</p>
+            <h2>Cần tăng tương tác tự động 24/7?</h2>
+            <p>Thanh toán VietQR kích hoạt tức thì trong 10–30 giây • Không yêu cầu mật khẩu hay mã OTP.</p>
           </div>
-          <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
-            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          <a href="{{ page.cta_url|default('/', true) }}" class="dth-cta-champagne" style="width:100%;">
             <span>{{ page.cta_label|default('Đặt Đơn Tự Động Ngay', true) }}</span>
           </a>
         </section>
       </aside>
     </div>
 
-    <!-- Cross-link Related Tools & Guides -->
-    {% set rel_list = related_pages|default(tool_nav_list, true) %}
-    {% if rel_list %}
-    <section class="seo-related-sec" aria-label="Công cụ và bài viết liên quan">
-      <h2 class="seo-related-heading"><i class="fa-solid fa-compass" aria-hidden="true"></i> Công Cụ &amp; Cẩm Nang Liên Quan</h2>
-      <div class="seo-related-grid">
-        {% for item in rel_list if item.slug != page_slug %}
-        <a href="/{{ item.slug }}" class="seo-related-card">
-          <span class="seo-badge">{% if item.is_tool %}Công cụ miễn phí{% else %}Cẩm nang SEO{% endif %}</span>
-          <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
-          <p>{{ item.meta_description|default('', true) }}</p>
-        </a>
-        {% endfor %}
-      </div>
-    </section>
-    {% endif %}
-    {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
-  {{ tool_shell_footer_links() }}
+    {{ tool_shell_footer_links() }}
   </main>
 
-  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-links">
-        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
-      </div>
-      <div class="site-legal-meta">DTHub • Tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
-    </div>
-  </footer>
+  {% if tool_key == 'story_card' %}
+  {{ tool_mobile_preview_bar('#seoShareCardPreviewCol', '#btnShareCardDownload', 'Tải PNG HD') }}
+  {% endif %}
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <script>
     (function () {

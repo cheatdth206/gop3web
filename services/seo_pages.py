@@ -1914,7 +1914,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "h1_title": "Săn GiftCode 0đ & Hướng Dẫn Sử Dụng Voucher Hoàn Tiền DTHub",
         "excerpt": "Tận dụng tối đa chương trình GiftCode tri ân 0đ và cơ chế Voucher hoàn tiền linh hoạt — dùng được nhiều lần đến khi hết số dư không mất phí.",
         "cta_label": "Mở Trang Đổi GiftCode 0đ Ngay",
-        "cta_url": "/gift",
+        "cta_url": "/?tab=giftcode",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
 <h2>Hệ thống GiftCode 0đ &amp; Voucher Hoàn Tiền tại DTHub hoạt động ra sao?</h2>
@@ -1938,7 +1938,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
     </tr>
     <tr>
       <td>Nơi sử dụng</td>
-      <td>Nhập trực tiếp tại trang <a href="/gift">Nhận Quà GiftCode</a></td>
+      <td>Nhập trực tiếp tại trang <a href="/?tab=giftcode">Nhận Quà GiftCode</a></td>
       <td>Nhập tại ô <em>Mã giảm giá / Voucher</em> ở bước thanh toán đơn hàng</td>
     </tr>
     <tr>
@@ -1951,7 +1951,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 
 <h2>Hướng dẫn đổi GiftCode 0đ thành công trong 30 giây</h2>
 <ol>
-  <li>Truy cập cổng <a href="/gift">Đổi GiftCode DTHub</a> và nhập chính xác mã quà tặng bạn săn được.</li>
+  <li>Truy cập cổng <a href="/?tab=giftcode">Đổi GiftCode DTHub</a> và nhập chính xác mã quà tặng bạn săn được.</li>
   <li>Hệ thống hiển thị ngay danh sách phần thưởng đi kèm và số lượt còn lại theo thời gian thực.</li>
   <li>Chọn gói quà mong muốn, điền đúng UID/Link mục tiêu (nên kiểm tra trước qua <a href="/kiem-tra-link-cong-khai">Link Doctor</a>) và xác nhận nhận quà 0đ tự động.</li>
 </ol>

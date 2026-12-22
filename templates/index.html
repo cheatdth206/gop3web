@@ -112,7 +112,7 @@
     .announcement-content-box { background: var(--color-bg-subtle); border: 1px solid var(--color-line); border-radius: var(--radius-md); padding: 16px 18px; font-size: 0.9375rem; line-height: 1.65; color: var(--color-ink); text-align: left; white-space: pre-wrap; word-break: break-word; }
     .announcement-footer { display: flex; justify-content: center; }
     .dth-side-drawer:not(.is-open), .dth-drawer-backdrop:not(.is-open) { position: fixed; visibility: hidden; opacity: 0; pointer-events: none; transform: translateX(-100%); }
-    .service-tabs-nav-shell, .tab-content-panel.active, .site-footer { content-visibility: auto; contain-intrinsic-size: auto 700px; }
+    .service-tabs-nav-shell { height: auto; min-height: 0; }
     .container, .main-content.container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 20px; }
     .main-content.container { padding-bottom: 104px; }
     .site-header { position: sticky; top: 0; z-index: var(--z-header); background: var(--ct-header-bg, var(--color-surface)); border-bottom: 1px solid var(--color-line); }
@@ -171,8 +171,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
   </noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing_refresh.css', v=asset_ver) }}">
 </head>
-<body class="has-dth-sticky-bar">
+<body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
@@ -191,6 +192,16 @@
   </div>
 
   {{ public_header(brand_name=_brand_name, active_nav='home', show_login=True, is_home=True, cfg=cfg, telegram_bot_username=(telegram_bot_username or 'huonglyai_bot'), free_tools_count=_tools_count, include_drawer=False) }}
+
+  {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}
+  <div id="lhAnnounceBanner" class="lh-announce-banner" role="region" aria-label="Thông báo" hidden>
+    <div class="lh-announce-banner__inner">
+      <span class="lh-announce-text">{{ popup_announcement.title or '🎉 THÔNG BÁO TỪ HỆ THỐNG' }}</span>
+      <button type="button" class="lh-announce-view" data-lh-open-announce>Xem</button>
+      <button type="button" class="lh-announce-close" data-lh-close-announce aria-label="Đóng thông báo">✕</button>
+    </div>
+  </div>
+  {% endif %}
 
   {% set _raw_ann = (cfg.shop_info.announcement or '')|trim %}
   {% set _is_default_ann = (not _raw_ann) or ('hệ thống nạp tự động 24/7' in _raw_ann.lower()) or ('khuyến mãi hôm nay:' in _raw_ann.lower()) %}
@@ -216,7 +227,7 @@
       <div class="dth-ux-hero-grid">
         <div class="dth-ux-hero-main">
           <span class="dth-ux-hero-eyebrow">Tự động 24/7 • Không mật khẩu</span>
-          <h1 class="dth-ux-hero-title">Nạp tiền &amp; <span class="hl">Dịch vụ số</span> tự động trong vài giây</h1>
+          <h1 class="dth-ux-hero-title">Nạp tiền &amp; <span class="hl lh-hero-accent">Dịch vụ số</span> tự động trong vài giây</h1>
           <p class="dth-ux-hero-sub">Thanh toán VietQR đối soát tức thì, theo dõi tiến độ đơn theo thời gian thực và hưởng đặc quyền thành viên.</p>
           <div class="dth-ux-hero-actions">
             <a href="#dthServicePicker" class="dth-btn-primary dth-cta-champagne" id="heroPrimaryCta">Chọn dịch vụ ngay</a>
@@ -259,91 +270,6 @@
         </aside>
       </div>
     </section>
-
-    <!-- Popup Announcement Modal (early DOM placement for instant LCP paint; position:fixed) -->
-    <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
-      <div class="modal-card announcement-card">
-        <button type="button" class="modal-close-btn" onclick="closePopupAnnouncement()" aria-label="Đóng thông báo">&times;</button>
-        <div class="announcement-header">
-          <div class="announcement-icon-badge">
-            <i class="fa-solid fa-bullhorn announcement-bell-icon" aria-hidden="true"></i>
-          </div>
-          <div class="announcement-pill-tag">
-            <span class="pulse-dot" aria-hidden="true"></span> BẢN TIN DTH
-          </div>
-          <h2 class="announcement-title" id="announcementModalTitle">
-            {{ popup_announcement.title or '🎉 THÔNG BÁO TỪ HỆ THỐNG' }}
-          </h2>
-        </div>
-        <div class="announcement-body">
-          <div class="announcement-content-box" id="announcementModalContent">
-            {{ popup_announcement.content }}
-          </div>
-        </div>
-        <div class="announcement-footer">
-          <button type="button" class="btn-announcement-close" onclick="closePopupAnnouncement()">
-            <i class="fa-solid fa-check" aria-hidden="true"></i> Đã Hiểu / Đóng
-          </button>
-        </div>
-      </div>
-    </div>
-    <script>
-      (function () {
-        const announcement = {{ popup_announcement | tojson }};
-        const modal = document.getElementById("popupAnnouncementModal");
-        if (!modal) return;
-        function getVersionStamp(ann) {
-          const rawUpdated = ann && ann.updated_at !== undefined && ann.updated_at !== null
-            ? String(ann.updated_at).trim()
-            : "";
-          if (rawUpdated && rawUpdated !== "0") return rawUpdated;
-          const basis = String((ann && ann.title) || "") + "\n" + String((ann && ann.content) || "");
-          let hash = 0x811c9dc5;
-          for (let i = 0; i < basis.length; i += 1) {
-            hash ^= basis.charCodeAt(i);
-            hash = Math.imul(hash, 0x01000193);
-          }
-          return "hash:" + (hash >>> 0).toString(16).padStart(8, "0");
-        }
-        if (typeof window.closePopupAnnouncement !== "function") {
-          window.closePopupAnnouncement = function () {
-            modal.style.display = "none";
-            try {
-              const stamp = getVersionStamp(announcement);
-              if (stamp) {
-                localStorage.setItem("dth_announcement_seen_version", stamp);
-                sessionStorage.setItem("dth_announcement_seen_session", stamp);
-              }
-            } catch (_) {}
-          };
-        }
-        if (!announcement || !announcement.enabled || !String(announcement.content || "").trim()) {
-          modal.style.display = "none";
-          return;
-        }
-        // Clamp popup content to <= 3 concise bullet lines per Phase 1 rule
-        const contentEl = document.getElementById("announcementModalContent");
-        if (contentEl) {
-          const lines = String(announcement.content || "")
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .slice(0, 3)
-            .map((l) => (/^[-•*]/.test(l) ? l : "• " + l));
-          if (lines.length) contentEl.textContent = lines.join("\n");
-        }
-        try {
-          const currentVersion = getVersionStamp(announcement);
-          const seenVersion = localStorage.getItem("dth_announcement_seen_version");
-          const seenSession = sessionStorage.getItem("dth_announcement_seen_session");
-          if ((seenVersion && currentVersion && seenVersion === currentVersion) || (seenSession && seenSession === currentVersion)) {
-            modal.style.display = "none";
-          } else if (currentVersion) {
-            sessionStorage.setItem("dth_announcement_seen_session", currentVersion);
-          }
-        } catch (_) {}
-      })();
-    </script>
 
     <!-- B5. Live Trust Bar (shown once; numeric stats shown only when >= trust_min_orders threshold) -->
     {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
@@ -393,7 +319,7 @@
     <section id="dthServicePicker" class="dth-sec-block" aria-labelledby="headingServicePicker">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingServicePicker">Chọn dịch vụ</h2>
+          <h2 id="headingServicePicker"><span class="lh-chapter__idx" aria-hidden="true">01</span><span>Chọn dịch vụ</span></h2>
           <p>Chạm 1 thẻ để mở đúng bảng đặt hàng ngay bên dưới.</p>
         </div>
         <a href="/status" class="dth-btn-outline">Trạng thái dịch vụ</a>
@@ -408,50 +334,11 @@
       </div>
     </section>
 
-    <!-- Service Navigation -->
-    <nav class="service-tabs-nav-shell" aria-label="Thanh điều hướng dịch vụ DTHub" data-screen-label="Thanh Chọn Dịch Vụ">
-      <div class="service-nav-bar service-tabs-nav tier-primary" id="mainServiceNav" aria-label="Dịch vụ cốt lõi" role="tablist">
-        {% if en_hotlike %}
-        <button type="button" class="service-tab-btn tab-hotlike {% if first_tab == 'hotlike' %}active{% endif %}" id="tab-hotlike" data-tab="hotlike" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
-          <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
-        </button>
-        {% endif %}
-
-        {% if en_locket %}
-        <button type="button" class="service-tab-btn tab-locket {% if first_tab == 'locket' %}active{% endif %}" id="tab-locket" data-tab="locket" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
-          <i class="fa-solid fa-heart" aria-hidden="true"></i> <span>Nâng Cấp Locket Gold</span>{% if _svc_map.get('locket', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
-        </button>
-        {% endif %}
-
-        {% if en_mxh %}
-        <button type="button" class="service-tab-btn tab-mxh {% if first_tab == 'mxh' %}active{% endif %}" id="tab-mxh" data-tab="mxh" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
-          <i class="fa-solid fa-chart-line" aria-hidden="true"></i> <span>Mạng Xã Hội (MXH)</span>{% if _svc_map.get('mxh', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
-        </button>
-        {% endif %}
-
-        {% if en_chungsuc %}
-        <button type="button" class="service-tab-btn tab-chungsuc {% if first_tab == 'chungsuc' %}active{% endif %}" id="tab-chungsuc" data-tab="chungsuc" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
-          <i class="fa-solid fa-people-group" aria-hidden="true"></i> <span>Chung Sức Liên Quân</span>{% if _svc_map.get('chungsuc', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
-        </button>
-        {% endif %}
-
-        {% if en_premium %}
-        <button type="button" class="service-tab-btn tab-premium {% if first_tab == 'premium' %}active{% endif %}" id="tab-premium" data-tab="premium" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
-          <i class="fa-solid fa-crown text-gold" aria-hidden="true"></i> <span>Chợ Premium</span>
-        </button>
-        {% endif %}
-
-        <button type="button" class="service-tab-btn tab-nap {% if first_tab == 'nap' %}active{% endif %}" id="tab-nap" data-tab="nap" role="tab" aria-selected="{% if first_tab == 'nap' %}true{% else %}false{% endif %}" aria-controls="nap" aria-label="Nạp tiền VietQR">
-          <i class="fa-solid fa-wallet" aria-hidden="true"></i> <span>Nạp tiền</span>
-        </button>
-      </div>
-    </nav>
-
     <!-- TAB NAP: 3-Step Top-Up Wizard (Single active panel architecture; preserves #nap deep link) -->
     <section id="nap" class="tab-content-panel dth-service-group dth-sakura-card {% if first_tab == 'nap' %}active{% endif %}" data-brand-theme="nap" role="tabpanel" aria-labelledby="heading-nap">
       {{ sakura_corner() }}
       <div class="dth-group-header">
-        <h2 id="heading-nap" class="dth-group-title">Nạp tiền</h2>
+        <h2 id="heading-nap" class="dth-group-title"><span class="lh-chapter__idx" aria-hidden="true">02</span><span>Nạp tiền</span></h2>
         <p class="dth-group-desc">Chọn nhanh mệnh giá hoặc nhập tay số tiền, hoàn tất qua 3 bước rõ ràng.</p>
       </div>
 
@@ -496,14 +383,17 @@
               <span><strong>Chuyển khoản ngân hàng</strong><br><small>Hỗ trợ mọi ngân hàng nội địa</small></span>
             </label>
           </div>
-          <div class="dth-wizard-field">
-            <label for="topupContactInput">Số điện thoại liên hệ (tùy chọn)</label>
-            <input type="tel" id="topupContactInput" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx">
-          </div>
-          <div class="dth-wizard-field">
-            <label for="topupNoteInput">Ghi chú dịch vụ (tùy chọn)</label>
-            <input type="text" id="topupNoteInput" class="dth-wizard-input" maxlength="120" placeholder="VD: Nạp đơn Tăng Hot hoặc Locket Gold">
-          </div>
+          <details class="lh-opt-details">
+            <summary class="lh-opt-summary">Thông tin thêm (tùy chọn)</summary>
+            <div class="dth-wizard-field">
+              <label for="topupContactInput">Số điện thoại liên hệ (tùy chọn)</label>
+              <input type="tel" id="topupContactInput" class="dth-wizard-input" inputmode="tel" placeholder="VD: 09xxxxxxxx">
+            </div>
+            <div class="dth-wizard-field">
+              <label for="topupNoteInput">Ghi chú dịch vụ (tùy chọn)</label>
+              <input type="text" id="topupNoteInput" class="dth-wizard-input" maxlength="120" placeholder="VD: Nạp đơn Tăng Hot hoặc Locket Gold">
+            </div>
+          </details>
           <div class="dth-wizard-actions">
             <button type="button" id="btnTopupBack2" class="dth-btn-outline">Quay lại</button>
             <button type="button" id="btnTopupNext2" class="dth-btn-primary">Xem tóm tắt</button>
@@ -525,6 +415,45 @@
         </div>
       </div>
     </section>
+
+    <!-- Service Navigation -->
+    <nav class="service-tabs-nav-shell" aria-label="Thanh điều hướng dịch vụ DTHub" data-screen-label="Thanh Chọn Dịch Vụ">
+      <div class="service-nav-bar service-tabs-nav tier-primary" id="mainServiceNav" aria-label="Dịch vụ cốt lõi" role="tablist">
+        {% if en_hotlike %}
+        <button type="button" class="service-tab-btn tab-hotlike {% if first_tab == 'hotlike' %}active{% endif %}" id="tab-hotlike" data-tab="hotlike" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
+          <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+
+        {% if en_locket %}
+        <button type="button" class="service-tab-btn tab-locket {% if first_tab == 'locket' %}active{% endif %}" id="tab-locket" data-tab="locket" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
+          <i class="fa-solid fa-heart" aria-hidden="true"></i> <span>Nâng Cấp Locket Gold</span>{% if _svc_map.get('locket', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+
+        {% if en_mxh %}
+        <button type="button" class="service-tab-btn tab-mxh {% if first_tab == 'mxh' %}active{% endif %}" id="tab-mxh" data-tab="mxh" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
+          <i class="fa-solid fa-chart-line" aria-hidden="true"></i> <span>Mạng Xã Hội (MXH)</span>{% if _svc_map.get('mxh', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+
+        {% if en_chungsuc %}
+        <button type="button" class="service-tab-btn tab-chungsuc {% if first_tab == 'chungsuc' %}active{% endif %}" id="tab-chungsuc" data-tab="chungsuc" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
+          <i class="fa-solid fa-people-group" aria-hidden="true"></i> <span>Chung Sức Liên Quân</span>{% if _svc_map.get('chungsuc', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+
+        {% if en_premium %}
+        <button type="button" class="service-tab-btn tab-premium {% if first_tab == 'premium' %}active{% endif %}" id="tab-premium" data-tab="premium" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
+          <i class="fa-solid fa-crown text-gold" aria-hidden="true"></i> <span>Chợ Premium</span>
+        </button>
+        {% endif %}
+
+        <button type="button" class="service-tab-btn tab-nap {% if first_tab == 'nap' %}active{% endif %}" id="tab-nap" data-tab="nap" role="tab" aria-selected="{% if first_tab == 'nap' %}true{% else %}false{% endif %}" aria-controls="nap" aria-label="Nạp tiền VietQR">
+          <i class="fa-solid fa-wallet" aria-hidden="true"></i> <span>Nạp tiền</span>
+        </button>
+      </div>
+    </nav>
 
     <!-- Collapsible Utility Strip: Smart Clipboard + VIP Strip -->
     <section id="utilityStripShell" class="dth-utility-strip is-collapsed" aria-label="Thanh tiện ích nhanh và ưu đãi VIP" data-storage-key="dth_utility_strip_collapsed">
@@ -3255,11 +3184,46 @@
         </aside>
       </div><!-- /.loupe-grid -->
     </section>
+    <!-- Compact 1-line teasers to canonical destinations (#khac & #tra-cuu anchors preserved) -->
+    <div class="dth-service-groups">
+      <section id="khac" class="dth-sec-block" aria-labelledby="heading-khac">
+        <div class="dth-sec-head">
+          <div>
+            <h2 id="heading-khac"><span class="lh-chapter__idx" aria-hidden="true">03</span><span>Dịch vụ</span></h2>
+            <p>Lối tắt 1 dòng tới các chuyên trang tra cứu, đặc quyền thành viên và ưu đãi.</p>
+          </div>
+        </div>
+        <div class="dth-teaser-grid">
+          <a id="tra-cuu" href="/tra-cuu" class="dth-teaser-row">
+            <div class="dth-teaser-row__copy">
+              <strong>Tra cứu đơn hàng</strong>
+              <span>Theo dõi tiến độ thời gian thực &amp; gửi đánh giá</span>
+            </div>
+            <span class="dth-chip dth-chip--active">Mở</span>
+          </a>
+          <a href="/dac-quyen-vip" class="dth-teaser-row">
+            <div class="dth-teaser-row__copy">
+              <strong>Đặc quyền VIP (tới {{ _vip_max_pct }}%)</strong>
+              <span>Xem 11 mốc tích lũy &amp; mô phỏng chiết khấu</span>
+            </div>
+            <span class="dth-chip dth-chip--champagne">Xem mốc</span>
+          </a>
+          <a href="/?tab=tools&amp;tool=affiliate" class="dth-teaser-row" onclick="event.preventDefault(); openAffiliateHub();">
+            <div class="dth-teaser-row__copy">
+              <strong>Affiliate Hoa Hồng</strong>
+              <span>Tạo link giới thiệu nhận Voucher hoàn tiền</span>
+            </div>
+            <span class="dth-chip dth-chip--champagne">Lấy link</span>
+          </a>
+        </div>
+      </section>
+    </div>
+
     <!-- Phase 1: 3 bước cách đặt + 4 công cụ nổi bật -->
     <section class="dth-sec-block" aria-labelledby="headingHowToOrder">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingHowToOrder">3 bước đặt đơn tự động</h2>
+          <h2 id="headingHowToOrder"><span class="lh-chapter__idx" aria-hidden="true">04</span><span>3 bước đặt đơn tự động</span></h2>
           <p>Toàn bộ quy trình hoàn tất dưới 60 giây, không cần mật khẩu tài khoản.</p>
         </div>
       </div>
@@ -3291,7 +3255,7 @@
     <section class="dth-sec-block" aria-labelledby="headingFeaturedTools">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingFeaturedTools">Công cụ miễn phí nổi bật</h2>
+          <h2 id="headingFeaturedTools"><span class="lh-chapter__idx" aria-hidden="true">05</span><span>Công cụ miễn phí nổi bật</span></h2>
           <p>Dùng ngay trên trình duyệt, không quảng cáo, đồng bộ từ kho công cụ DTHub.</p>
         </div>
         <a href="/blog" class="dth-btn-outline">Xem tất cả {{ free_tools_count|default(17, true) }} công cụ</a>
@@ -3316,38 +3280,91 @@
       </div>
     </section>
 
-    <!-- Compact 1-line teasers to canonical destinations (#khac & #tra-cuu anchors preserved) -->
-    <section id="khac" class="dth-sec-block" aria-labelledby="heading-khac">
-      <div class="dth-sec-head">
-        <div>
-          <h2 id="heading-khac">Dịch vụ</h2>
-          <p>Lối tắt 1 dòng tới các chuyên trang tra cứu, đặc quyền thành viên và ưu đãi.</p>
+    <!-- Popup Announcement Modal (moved to end of main; opened from 1-line #lhAnnounceBanner) -->
+    <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
+      <div class="modal-card announcement-card">
+        <button type="button" class="modal-close-btn" onclick="closePopupAnnouncement()" aria-label="Đóng thông báo">&times;</button>
+        <div class="announcement-header">
+          <div class="announcement-icon-badge">
+            <i class="fa-solid fa-bullhorn announcement-bell-icon" aria-hidden="true"></i>
+          </div>
+          <div class="announcement-pill-tag">
+            <span class="pulse-dot" aria-hidden="true"></span> BẢN TIN DTH
+          </div>
+          <h2 class="announcement-title" id="announcementModalTitle">
+            {{ popup_announcement.title or '🎉 THÔNG BÁO TỪ HỆ THỐNG' }}
+          </h2>
+        </div>
+        <div class="announcement-body">
+          <div class="announcement-content-box" id="announcementModalContent">
+            {{ popup_announcement.content }}
+          </div>
+        </div>
+        <div class="announcement-footer">
+          <button type="button" class="btn-announcement-close" onclick="closePopupAnnouncement()">
+            <i class="fa-solid fa-check" aria-hidden="true"></i> Đã Hiểu / Đóng
+          </button>
         </div>
       </div>
-      <div class="dth-teaser-grid">
-        <a id="tra-cuu" href="/tra-cuu" class="dth-teaser-row">
-          <div class="dth-teaser-row__copy">
-            <strong>Tra cứu đơn hàng</strong>
-            <span>Theo dõi tiến độ thời gian thực &amp; gửi đánh giá</span>
-          </div>
-          <span class="dth-chip dth-chip--active">Mở</span>
-        </a>
-        <a href="/dac-quyen-vip" class="dth-teaser-row">
-          <div class="dth-teaser-row__copy">
-            <strong>Đặc quyền VIP (tới {{ _vip_max_pct }}%)</strong>
-            <span>Xem 11 mốc tích lũy &amp; mô phỏng chiết khấu</span>
-          </div>
-          <span class="dth-chip dth-chip--champagne">Xem mốc</span>
-        </a>
-        <a href="/?tab=tools&amp;tool=affiliate" class="dth-teaser-row" onclick="event.preventDefault(); openAffiliateHub();">
-          <div class="dth-teaser-row__copy">
-            <strong>Affiliate Hoa Hồng</strong>
-            <span>Tạo link giới thiệu nhận Voucher hoàn tiền</span>
-          </div>
-          <span class="dth-chip dth-chip--champagne">Lấy link</span>
-        </a>
-      </div>
-    </section>
+    </div>
+    <script>
+      (function () {
+        const announcement = {{ popup_announcement | tojson }};
+        const modal = document.getElementById("popupAnnouncementModal");
+        if (!modal) return;
+        function getVersionStamp(ann) {
+          const rawUpdated = ann && ann.updated_at !== undefined && ann.updated_at !== null
+            ? String(ann.updated_at).trim()
+            : "";
+          if (rawUpdated && rawUpdated !== "0") return rawUpdated;
+          const basis = String((ann && ann.title) || "") + "\n" + String((ann && ann.content) || "");
+          let hash = 0x811c9dc5;
+          for (let i = 0; i < basis.length; i += 1) {
+            hash ^= basis.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193);
+          }
+          return "hash:" + (hash >>> 0).toString(16).padStart(8, "0");
+        }
+        if (typeof window.closePopupAnnouncement !== "function") {
+          window.closePopupAnnouncement = function () {
+            modal.style.display = "none";
+            modal.setAttribute("aria-hidden", "true");
+            try {
+              const stamp = getVersionStamp(announcement);
+              if (stamp) {
+                localStorage.setItem("dth_announcement_seen_version", stamp);
+                sessionStorage.setItem("dth_announcement_seen_session", stamp);
+              }
+            } catch (_) {}
+          };
+        }
+        // Suppress blocking auto-open on initial load (1-line #lhAnnounceBanner opens modal on demand)
+        modal.style.display = "none";
+        modal.setAttribute("aria-hidden", "true");
+        if (!announcement || !announcement.enabled || !String(announcement.content || "").trim()) {
+          return;
+        }
+        // Clamp popup content to <= 3 concise bullet lines per Phase 1 rule
+        const contentEl = document.getElementById("announcementModalContent");
+        if (contentEl) {
+          const lines = String(announcement.content || "")
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .slice(0, 3)
+            .map((l) => (/^[-•*]/.test(l) ? l : "• " + l));
+          if (lines.length) contentEl.textContent = lines.join("\n");
+        }
+        try {
+          const currentVersion = getVersionStamp(announcement);
+          const seenVersion = localStorage.getItem("dth_announcement_seen_version");
+          const seenSession = sessionStorage.getItem("dth_announcement_seen_session");
+          if (currentVersion && seenVersion !== currentVersion && seenSession !== currentVersion) {
+            sessionStorage.setItem("dth_announcement_seen_session", currentVersion);
+          }
+        } catch (_) {}
+      })();
+    </script>
   </main>
 
   <!-- Side Navigation Drawer -->
@@ -3375,6 +3392,17 @@
     </div>
 
     <div class="dth-drawer-body">
+      <div class="lh-drawer-quick-actions" role="group" aria-label="Tác vụ nhanh">
+        <button type="button" class="lh-drawer-quick-btn" data-lh-proxy-click="#btnHeaderLookup">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span>Tra cứu</span>
+        </button>
+        <button type="button" class="lh-drawer-quick-btn" data-lh-proxy-click="#headerNotifBtn">
+          <i class="fa-regular fa-bell" aria-hidden="true"></i>
+          <span>Thông báo</span>
+        </button>
+      </div>
+
       <div class="dth-drawer-group" role="tablist" aria-label="Dịch vụ chính">
         <div class="dth-drawer-group-title">Dịch vụ chính</div>
         {% if en_hotlike %}
@@ -4771,5 +4799,6 @@
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/lazy_loader.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/landing_refresh.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

@@ -2202,7 +2202,7 @@ function bootstrapApp() {
       try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }
       try { initVipTierCheckers(); } catch (e) { console.error("initVipTierCheckers error:", e); }
       try { initLiveTicker(); } catch (e) { console.error("initLiveTicker error:", e); }
-      try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
+      try { if (!document.getElementById("lhAnnounceBanner") && !(document.body && document.body.classList.contains("lh-landing-body"))) checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
     }, 1200, 1500);
   }
 }

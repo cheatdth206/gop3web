@@ -75,24 +75,80 @@ body {
   overflow-x: clip;
 }
 
-body::before {
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
+  color-scheme: light;
+  --paper: #FFFFFF;
+  --paper-2: #F4F3FC;
+  --surface: #FFFFFF;
+  --surface-2: #F4F3FC;
+  --ink: #1D1A4A;
+  --ink-soft: #59548A;
+  --text: #1D1A4A;
+  --text-body: #3A3566;
+  --text-muted: #59548A;
+  --violet: #5A4FD8;
+  --violet-press: #473CC4;
+  --violet-soft: #EFEBFD;
+  --pink: #FF5FA8;
+  --pink-ink: #D6197E;
+  --line-soft: #DCDAF0;
+  --success: #157F3C;
+  --success-bg: #E9F8EF;
+  --success-line: #B7E6C7;
+  --warning: #A85B00;
+  --warning-bg: #FEF3E7;
+  --warning-line: #F5D8B0;
+  --danger: #C02424;
+  --danger-bg: #FDECEC;
+  --danger-line: #F3C4C4;
+  --info: #0B6E86;
+  --info-bg: #E7F6FA;
+  --info-line: #BEE4EC;
+  --sh-card: 4px 5px 0 #B8B3FF;
+  --sh-card-hover: 7px 8px 0 #8F8DF7;
+  --sh-btn: 4px 5px 0 #B8B3FF;
+  --color-bg: #FFFFFF;
+  --color-bg-subtle: #F4F3FC;
+  --color-surface: #FFFFFF;
+  --color-ink: #1D1A4A;
+  --color-ink-2: #3A3566;
+  --color-ink-3: #59548A;
+  --color-line: #DCDAF0;
+  --color-line-strong: #1D1A4A;
+  --color-brand: #5A4FD8;
+  --ct-header-bg: #FFFFFF;
+  background-color: #FFFFFF;
+  background-image: linear-gradient(180deg, rgba(244, 243, 252, 0.55) 0%, transparent 240px);
+  background-repeat: no-repeat;
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px, 24px 24px;
-  -webkit-mask-image: radial-gradient(120% 100% at 50% 0%, #000 55%, rgba(0, 0, 0, 0.35) 100%);
-  mask-image: radial-gradient(120% 100% at 50% 0%, #000 55%, rgba(0, 0, 0, 0.35) 100%);
+  background-image: radial-gradient(rgba(133, 128, 176, 0.25) 1.05px, transparent 1.05px);
+  background-size: 20px 20px;
 }
 
-@media (max-width: 639px) {
-  body::before {
-    background-size: 20px 20px, 20px 20px;
-  }
+html:not(:has(body.admin-page)):not(:has(body.admin-login-page)):not(:has(.admin-layout))::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html:not(:has(body.admin-page)):not(:has(body.admin-login-page)):not(:has(.admin-layout))::-webkit-scrollbar-track {
+  background: #FFFFFF;
+}
+
+html:not(:has(body.admin-page)):not(:has(body.admin-login-page)):not(:has(.admin-layout))::-webkit-scrollbar-thumb {
+  background: #8F8DF7;
+  border: 2px solid #FFFFFF;
+  border-radius: 999px;
+}
+
+html:not(:has(body.admin-page)):not(:has(body.admin-login-page)):not(:has(.admin-layout))::-webkit-scrollbar-thumb:hover {
+  background: #FF5FA8;
 }
 
 /* Disable paper grid on Admin dense pages and print/PDF (1.4, H11, A5) */
@@ -390,12 +446,10 @@ body.reviews-page .reviews-summary-hero > * {
 
 .glass-card,
 .dth-ux-hero-aside .dth-hero-aside-row {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--night-2);
   border: 1px solid var(--night-line);
   border-radius: var(--r-inner);
   color: var(--night-text);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .dth-ux-hero-aside .dth-hero-aside-label {
@@ -918,7 +972,7 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizar
   color: var(--ink-soft);
 }
 
-/* ---------- 4.9 STICKY HEADER (56px/52px + 2px ink bottom border + desktop blur) ---------- */
+/* ---------- 4.9 STICKY HEADER (56px/64px + 4-segment comic stripe + crisp ink border) ---------- */
 .topbar,
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header,
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-topbar,
@@ -926,12 +980,21 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
   position: sticky;
   top: 0;
   z-index: var(--z-header);
-  background: var(--ct-header-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: var(--bw-card) solid var(--ink);
-  box-shadow: none;
+  background: #FFFFFF;
+  border-bottom: 2.5px solid #1D1A4A;
+  box-shadow: 0 4px 0 #B8B3FF;
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  pointer-events: none;
+  background: linear-gradient(90deg, #1D1A4A 0 25%, #5A4FD8 25% 50%, #FF5FA8 50% 75%, #B8B3FF 75% 100%);
 }
 
 .site-header .header-container {
@@ -1441,10 +1504,27 @@ body:not(.admin-page) .vip-tier-table thead th {
   color: var(--violet-press);
 }
 
-/* 5.1 Footer on alternating --paper-2 with 2px ink top divider */
-body:not(.admin-page) .site-footer {
-  background: var(--paper-2);
-  border-top: var(--bw-card) solid var(--ink);
+/* 5.1 Dark-ink Anime/Comic Giấy Footer (high contrast >= 4.5:1) */
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer {
+  background: #1D1A4A;
+  color: #E6E4FA;
+  border-top: 4px solid #FF5FA8;
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer :is(.footer-title, .ct-footer-col-title) {
+  color: #FFFFFF;
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer :is(.footer-desc, .site-legal-meta, .footer-bottom) {
+  color: #D8D5F8;
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer a {
+  color: #D8D5F8;
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer a:hover {
+  color: #FF5FA8;
 }
 
 /* ---------- H11 & 5.11 ADMIN DENSE MODE (1px ink border, 0 2px 0 shadow, NO gradients in tables/forms) ---------- */
@@ -1524,13 +1604,8 @@ body.admin-login-page {
 .src-fill-direct { background: var(--chart-1) !important; }
 .src-fill-tab { background: var(--chart-3) !important; }
 
-/* Dark mode overrides for semi-transparent surfaces */
-html[data-theme="dark"] .topbar,
-html[data-theme="dark"] .site-header,
-html[data-theme="dark"] .legal-topbar,
-html[data-theme="dark"] .vip-header,
-html[data-theme="dark"] .dth-auth-page .dth-auth-header,
-html[data-theme="dark"] .dth-mobile-sticky-bar {
+/* Dark mode overrides scoped to Admin only (storefront stays Light Manga Paper) */
+html[data-theme="dark"] body:is(.admin-page, .admin-login-page, :has(.admin-layout)) .topbar {
   background: var(--surface);
   border-color: var(--night-line);
 }

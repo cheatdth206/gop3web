@@ -1,0 +1,195 @@
+{
+  "revision": "20261222-r1",
+  "title": "Sổ tay khách hàng DTHub",
+  "subtitle": "Hướng dẫn đặt đơn, quét VietQR, tra cứu tiến độ, checklist chọn gói buff và kênh hỗ trợ — lưu sẵn để xem ngay cả khi mất mạng.",
+  "updated_at": "2026-12-22",
+  "sections": [
+    {
+      "slug": "dat-don",
+      "badge": "Bước 01",
+      "title": "Hướng dẫn đặt đơn nhanh",
+      "summary": "Đặt đơn tự động 24/7 trong chưa đầy 1 phút, tuyệt đối không cần mật khẩu hay mã OTP tài khoản.",
+      "image": {
+        "src": "/static/images/handbook/order-flow.svg",
+        "alt": "Minh họa 3 bước đặt đơn DTHub: Chọn dịch vụ, nhập UID hoặc link, thanh toán VietQR"
+      },
+      "steps": [
+        {
+          "title": "Chọn đúng dịch vụ trên trang chủ",
+          "detail": "Chạm vào thẻ dịch vụ bạn cần: Tăng Hot Liên Quân, Nâng cấp Locket Gold, Mạng Xã Hội (TikTok/Facebook/Instagram) hoặc Nạp tiền số dư."
+        },
+        {
+          "title": "Nhập UID hoặc đường dẫn công khai",
+          "detail": "Dán đúng UID nhân vật hoặc link bài viết/kênh đang để chế độ Công khai. Hệ thống KHÔNG bao giờ yêu cầu mật khẩu hay mã đăng nhập."
+        },
+        {
+          "title": "Chọn gói số lượng & áp dụng ưu đãi",
+          "detail": "Kiểm tra đơn giá tạm tính, nhập SĐT/Zalo để tự cộng chiết khấu thành viên VIP (tới 25%) hoặc áp dụng mã GiftCode nếu có."
+        },
+        {
+          "title": "Xác nhận tạo đơn & lưu mã đơn DTH",
+          "detail": "Bấm tạo đơn để nhận mã giao dịch (dạng DTH...). Bạn có thể bật thông báo trình duyệt để nhận báo ngay khi đơn hoàn tất."
+        }
+      ],
+      "tip": "Mẹo: Nên copy trực tiếp UID/link từ ứng dụng gốc thay vì gõ tay để tránh nhầm ký tự."
+    },
+    {
+      "slug": "quet-vietqr",
+      "badge": "Bước 02",
+      "title": "Cách quét VietQR đối soát tự động",
+      "summary": "Hệ thống ngân hàng tự động xác nhận trong 10–30 giây khi bạn quét mã VietQR và giữ nguyên nội dung chuyển khoản.",
+      "image": {
+        "src": "/static/images/handbook/vietqr-guide.svg",
+        "alt": "Minh họa quét mã VietQR bằng app ngân hàng và đối soát tự động sau 10 đến 30 giây"
+      },
+      "steps": [
+        {
+          "title": "Mở ứng dụng ngân hàng hoặc bấm Mở app ngân hàng",
+          "detail": "Hỗ trợ mọi app ngân hàng nội địa (Vietcombank, MB Bank, Techcombank, BIDV, ACB, TPBank, VPBank...) cùng ZaloPay và MoMo có quét VietQR."
+        },
+        {
+          "title": "Quét mã hoặc tải ảnh QR về thư viện",
+          "detail": "Nếu thao tác trên cùng 1 điện thoại, chạm nút Mở VietQR toàn màn hình → Tải ảnh QR, sau đó mở app ngân hàng chọn Quét QR từ thư viện ảnh."
+        },
+        {
+          "title": "Giữ nguyên số tiền và nội dung chuyển khoản",
+          "detail": "Mã VietQR đã điền sẵn số tài khoản, số tiền chính xác và mã nội dung giao dịch. KHÔNG sửa hoặc thêm chữ vào phần nội dung."
+        },
+        {
+          "title": "Chờ 10–30 giây để hệ thống tự duyệt",
+          "detail": "Sau khi chuyển khoản thành công, trang thanh toán tự cập nhật trạng thái Đã thanh toán và đẩy đơn vào hàng đợi chạy ngay lập tức."
+        }
+      ],
+      "tip": "Lỡ chuyển sai nội dung hoặc thiếu tiền? Chụp biên lai giao dịch và gửi qua Zalo/Telegram kèm mã đơn để kỹ thuật viên duyệt tay trong vài phút."
+    },
+    {
+      "slug": "tra-cuu-don",
+      "badge": "Bước 03",
+      "title": "Cách tra cứu & theo dõi tiến độ đơn",
+      "summary": "Kiểm tra trực tiếp trạng thái xử lý bất kỳ lúc nào mà không cần đăng nhập bằng mã đơn hoặc SĐT đặt hàng.",
+      "image": {
+        "src": "/static/images/handbook/order-track.svg",
+        "alt": "Minh họa 5 trạng thái đơn hàng khi tra cứu trên DTHub"
+      },
+      "steps": [
+        {
+          "title": "Mở mục Tra cứu (/tra-cuu)",
+          "detail": "Bấm nút Tra cứu trên thanh đầu trang hoặc biểu tượng Tra cứu trên thanh điều hướng dưới cùng điện thoại."
+        },
+        {
+          "title": "Nhập mã đơn hàng hoặc SĐT/Zalo đã dùng khi đặt",
+          "detail": "Hệ thống hiển thị chi tiết gói dịch vụ, thời gian tạo, số lượng mục tiêu và thanh tiến trình 5 bước."
+        },
+        {
+          "title": "Ý nghĩa 5 trạng thái đơn hàng",
+          "detail": "Chờ thanh toán (chưa nhận tiền) → Đã thanh toán (đã đối soát VietQR) → Đang xử lý (máy chủ đang chạy) → Hoàn tất (đã đủ số lượng) hoặc Cần hỗ trợ (link riêng tư/sai định dạng)."
+        },
+        {
+          "title": "Lưu link riêng tư của đơn hàng",
+          "detail": "Bạn có thể chia sẻ hoặc lưu đường dẫn /don-hang/<mã-đơn>?token=... vào tin nhắn tự lưu trên Zalo/Telegram để mở lại nhanh chỉ với 1 chạm."
+        }
+      ],
+      "tip": "Nếu đã đăng nhập tài khoản DTHub, toàn bộ lịch sử đơn hàng và hạng VIP của bạn được đồng bộ sẵn tại mục Tài khoản."
+    },
+    {
+      "slug": "checklist-buff",
+      "badge": "Checklist",
+      "title": "Checklist chọn gói buff an toàn & chuẩn nhất",
+      "summary": "Tick kiểm tra 6 mục dưới đây trước khi bấm thanh toán để đơn chạy mượt, không lỗi huỷ và đúng tốc độ mong muốn.",
+      "checklist": [
+        {
+          "id": "public_profile",
+          "label": "Tài khoản / bài viết đang mở Công khai",
+          "detail": "Không đặt chế độ Riêng tư, không giới hạn quốc gia hay độ tuổi (đặc biệt với TikTok, Instagram, Facebook)."
+        },
+        {
+          "id": "correct_uid_link",
+          "label": "Đã kiểm tra đúng UID hoặc link đích",
+          "detail": "Copy trực tiếp từ nút Chia sẻ của ứng dụng; với Liên Quân kiểm tra lại đúng dãy số UID trong hồ sơ game."
+        },
+        {
+          "id": "lq_online_rule",
+          "label": "Nắm rõ quy tắc Online/Offline cho Hot Liên Quân",
+          "detail": "Gói từ 99.000 hot trở xuống cần UID đang offline khi chạy; gói trên 99.000 hot có thể chạy cả khi UID đang online."
+        },
+        {
+          "id": "warranty_tier",
+          "label": "Chọn đúng phân loại gói (Nhanh / Ổn định / Có bảo hành)",
+          "detail": "Kênh mới hoặc cần giữ chỉ số lâu dài nên ưu tiên gói có gắn nhãn Bảo hành thay vì gói giá rẻ không bảo hành."
+        },
+        {
+          "id": "no_overlap_order",
+          "label": "Không đặt chồng 2 đơn cùng lúc cho 1 link",
+          "detail": "Chờ đơn trước chuyển Hoàn tất rồi mới đặt tiếp cho cùng bài viết/tài khoản để tránh trùng bộ đếm gây thiếu số lượng."
+        },
+        {
+          "id": "keep_receipt",
+          "label": "Giữ mã đơn hoặc ảnh biên lai VietQR",
+          "detail": "Giúp đội ngũ hỗ trợ đối chiếu ngay lập tức nếu ngân hàng bảo trì hoặc cần bảo hành bổ sung."
+        }
+      ],
+      "tip": "Trạng thái tick trong checklist được lưu tự động trên máy của bạn và hoạt động bình thường cả khi tắt mạng."
+    },
+    {
+      "slug": "faq",
+      "badge": "FAQ",
+      "title": "Câu hỏi thường gặp",
+      "summary": "Giải đáp nhanh các thắc mắc phổ biến nhất về bảo mật, thanh toán, tốc độ chạy và bảo hành.",
+      "faqs": [
+        {
+          "q": "Đặt dịch vụ tại DTHub có cần cung cấp mật khẩu tài khoản không?",
+          "a": "Tuyệt đối KHÔNG. Mọi dịch vụ tăng tương tác, tăng hot Liên Quân hay nâng cấp tại DTHub đều chỉ cần UID hoặc đường dẫn công khai, không hỏi mật khẩu hay mã OTP."
+        },
+        {
+          "q": "Chuyển khoản VietQR xong bao lâu thì đơn bắt đầu chạy?",
+          "a": "Thông thường hệ thống đối soát tự động sau 10–30 giây kể từ lúc ngân hàng báo trừ tiền và đưa đơn vào hàng đợi xử lý ngay."
+        },
+        {
+          "q": "Tôi lỡ ghi sai nội dung chuyển khoản VietQR thì có mất tiền không?",
+          "a": "Không mất tiền. Bạn chỉ cần chụp màn hình biên lai chuyển khoản kèm mã đơn DTH gửi qua Zalo 0899195660 hoặc Telegram @dth260106 để được cộng thủ công nhanh chóng."
+        },
+        {
+          "q": "Đơn đang chạy bị tụt hoặc gặp lỗi link riêng tư thì xử lý thế nào?",
+          "a": "Với gói có bảo hành, hệ thống hỗ trợ bù theo đúng thời hạn ghi trên gói. Nếu đơn bị lỗi do link riêng tư và chưa chạy, bạn sẽ được hoàn tiền hoặc đổi sang link đúng theo chính sách hoàn tiền."
+        },
+        {
+          "q": "Vì sao khi bật chế độ máy bay tôi vẫn mở được trang Sổ tay này?",
+          "a": "Trang /so-tay được lưu sẵn trong bộ nhớ ngoại tuyến (Service Worker Cache) kèm hình minh họa. Bạn cũng có thể bấm nút Lưu sổ tay để dùng offline để chủ động cập nhật bản mới nhất về máy."
+        },
+        {
+          "q": "Làm sao để nhận chiết khấu thành viên VIP?",
+          "a": "Chỉ cần dùng cố định một SĐT/Zalo hoặc đăng nhập tài khoản khi đặt hàng. Tổng chi tiêu tích lũy tự động nâng hạng VIP trọn đời và giảm giá trực tiếp trên mọi đơn mới."
+        }
+      ]
+    },
+    {
+      "slug": "ho-tro",
+      "badge": "Liên hệ",
+      "title": "Hotline & Kênh hỗ trợ chính thức",
+      "summary": "Gặp vấn đề thanh toán, cần tư vấn chọn gói hoặc kiểm tra đơn gấp? Liên hệ trực tiếp đúng kênh chính chủ dưới đây.",
+      "contacts": [
+        {
+          "label": "Hotline / Zalo hỗ trợ",
+          "value": "0899 195 660",
+          "href": "tel:0899195660",
+          "secondary_label": "Nhắn Zalo ngay",
+          "secondary_href": "https://zalo.me/0899195660",
+          "note": "Phản hồi nhanh nhất với ảnh biên lai chuyển khoản & mã đơn."
+        },
+        {
+          "label": "Telegram chủ shop",
+          "value": "@dth260106",
+          "href": "https://t.me/dth260106",
+          "note": "Hỗ trợ xử lý đơn lỗi, bảo hành gói buff và báo giá đại lý."
+        },
+        {
+          "label": "Bot Telegram tự động 24/7",
+          "value": "@huonglyai_bot",
+          "href": "https://t.me/huonglyai_bot?start=web",
+          "note": "Đặt đơn nhanh, tra cứu trạng thái và nhận thông báo hoàn tất tự động."
+        }
+      ],
+      "support_template": "Mẫu tin nhắn gửi hỗ trợ nhanh: [Mã đơn DTH...] + [Dịch vụ] + [Vấn đề gặp phải] + [Ảnh biên lai nếu liên quan thanh toán]."
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ (active_section.title ~ ' • ') if active_section else '' }}{{ handbook.title }} • DTHub</title>
+  <meta name="description" content="{{ active_section.summary if active_section else handbook.subtitle }}">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-handbook-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='services', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main
+    id="main-content"
+    class="dth-hb-main"
+    data-handbook-root="1"
+    data-handbook-cache="{{ handbook.cache_name }}"
+    data-handbook-rev="{{ handbook.revision }}"
+    data-handbook-urls='{{ handbook.precache_urls | tojson }}'
+  >
+    {% if active_section %}
+    {{ public_subnav(crumbs=[{'label': 'Sổ tay khách hàng', 'href': '/so-tay'}, {'label': active_section.title}], back_href='/so-tay', back_label='Toàn bộ sổ tay') }}
+    {% else %}
+    {{ public_subnav(crumbs=[{'label': 'Sổ tay khách hàng'}], back_href='/', back_label='Trang chủ') }}
+    {% endif %}
+
+    <section class="dth-hb-hero" aria-labelledby="hbHeroTitle">
+      <div class="dth-hb-hero-top">
+        <span class="dth-hb-kicker">Sổ tay offline • Bản {{ handbook.revision }}</span>
+        <span id="handbookOfflineBadge" class="dth-hb-offline-badge" role="status" aria-live="polite" hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="2" y1="2" x2="22" y2="22"></line>
+            <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+            <path d="M5 12.859a10 10 0 0 1 5.17-2.69"></path>
+            <line x1="12" y1="20" x2="12.01" y2="20"></line>
+          </svg>
+          <span>Đang offline — nội dung đã lưu sẵn</span>
+        </span>
+      </div>
+
+      <h1 id="hbHeroTitle" class="dth-hb-title">{{ active_section.title if active_section else handbook.title }}</h1>
+      <p class="dth-hb-subtitle">{{ active_section.summary if active_section else handbook.subtitle }}</p>
+
+      <div class="dth-hb-actions">
+        <button type="button" id="btnSaveHandbookOffline" class="dth-hb-save-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Lưu sổ tay để dùng offline</span>
+        </button>
+        <span id="handbookCacheStatus" class="dth-hb-cache-status" role="status" aria-live="polite">
+          Sẵn sàng lưu vào bộ nhớ ngoại tuyến
+        </span>
+      </div>
+    </section>
+
+    <nav class="dth-hb-nav" aria-label="Mục lục sổ tay khách hàng">
+      <a href="/so-tay" class="dth-hb-pill{% if not active_slug %} is-active{% endif %}"{% if not active_slug %} aria-current="page"{% endif %}>Tất cả (6 mục)</a>
+      {% for sec in handbook.sections %}
+      <a
+        href="/so-tay/{{ sec.slug }}"
+        class="dth-hb-pill{% if active_slug == sec.slug %} is-active{% endif %}"
+        {% if active_slug == sec.slug %}aria-current="page"{% endif %}
+      >{{ sec.title }}</a>
+      {% endfor %}
+    </nav>
+
+    <div class="dth-hb-sections">
+      {% for sec in handbook.sections %}
+      {% if not active_slug or active_slug == sec.slug %}
+      <article id="{{ sec.slug }}" class="dth-hb-card" aria-labelledby="sec-{{ sec.slug }}">
+        <header class="dth-hb-card-head">
+          <span class="dth-hb-step-tag">{{ sec.badge }}</span>
+          <h2 id="sec-{{ sec.slug }}" class="dth-hb-card-title">{{ sec.title }}</h2>
+          <p class="dth-hb-card-summary">{{ sec.summary }}</p>
+        </header>
+
+        {% if sec.image %}
+        <figure class="dth-hb-figure">
+          <img
+            src="{{ sec.image.src }}"
+            alt="{{ sec.image.alt }}"
+            width="640"
+            height="240"
+            loading="eager"
+            decoding="async"
+            class="dth-hb-img"
+          >
+        </figure>
+        {% endif %}
+
+        {% if sec.steps %}
+        <ol class="dth-hb-steps">
+          {% for st in sec.steps %}
+          <li class="dth-hb-step-item">
+            <span class="dth-hb-step-num" aria-hidden="true">{{ loop.index }}</span>
+            <div class="dth-hb-step-body">
+              <strong>{{ st.title }}</strong>
+              <p>{{ st.detail }}</p>
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+        {% endif %}
+
+        {% if sec.checklist %}
+        <div class="dth-hb-checklist-bar">
+          <span id="hbChecklistProgress" class="dth-hb-checklist-progress">Đã kiểm tra 0/{{ sec.checklist|length }} mục</span>
+          <button type="button" id="btnResetChecklist" class="dth-hb-link-btn">Đặt lại</button>
+        </div>
+        <ul class="dth-hb-checklist" data-hb-checklist>
+          {% for item in sec.checklist %}
+          <li class="dth-hb-check-item">
+            <label class="dth-hb-check-label">
+              <input type="checkbox" class="dth-hb-checkbox" data-hb-check-id="{{ item.id }}">
+              <span class="dth-hb-check-text">
+                <strong>{{ item.label }}</strong>
+                <small>{{ item.detail }}</small>
+              </span>
+            </label>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if sec.faqs %}
+        <div class="dth-hb-faq-list">
+          {% for faq in sec.faqs %}
+          <details class="dth-hb-faq-item"{% if loop.first %} open{% endif %}>
+            <summary class="dth-hb-faq-q">{{ faq.q }}</summary>
+            <p class="dth-hb-faq-a">{{ faq.a }}</p>
+          </details>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if sec.contacts %}
+        <div class="dth-hb-contacts">
+          {% for c in sec.contacts %}
+          <div class="dth-hb-contact-card">
+            <span class="dth-hb-contact-label">{{ c.label }}</span>
+            <strong class="dth-hb-contact-value">{{ c.value }}</strong>
+            <p class="dth-hb-contact-note">{{ c.note }}</p>
+            <div class="dth-hb-contact-links">
+              <a
+                href="{{ c.href }}"
+                class="dth-hb-contact-btn dth-hb-contact-btn--primary"
+                {% if c.href.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %}
+              >{{ 'Gọi ngay' if c.href.startswith('tel:') else 'Mở Telegram' }}</a>
+              {% if c.secondary_href %}
+              <a
+                href="{{ c.secondary_href }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="dth-hb-contact-btn"
+              >{{ c.secondary_label }}</a>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% if sec.support_template %}
+        <div class="dth-hb-tip">{{ sec.support_template }}</div>
+        {% endif %}
+        {% endif %}
+
+        {% if sec.tip %}
+        <div class="dth-hb-tip">{{ sec.tip }}</div>
+        {% endif %}
+      </article>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </main>
+
+  <div id="handbookToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/handbook_offline.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

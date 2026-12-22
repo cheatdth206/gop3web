@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Quy trình đặt đơn 3 bước tại DTHub">
+  <rect width="640" height="240" rx="20" fill="#FBFAFF"/>
+  <rect x="8" y="8" width="624" height="224" rx="16" fill="#FFFFFF" stroke="#27253A" stroke-width="2.5"/>
+  <g transform="translate(28,36)">
+    <rect x="0" y="0" width="174" height="168" rx="14" fill="#ECE9FF" stroke="#27253A" stroke-width="2"/>
+    <circle cx="32" cy="32" r="16" fill="#6459DB"/>
+    <text x="32" y="38" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="800" fill="#FFFFFF">1</text>
+    <text x="16" y="76" font-family="system-ui,sans-serif" font-size="15" font-weight="800" fill="#14121F">Chọn dịch vụ</text>
+    <text x="16" y="100" font-family="system-ui,sans-serif" font-size="12" fill="#3C3856">Hot LQ • Locket Gold</text>
+    <text x="16" y="118" font-family="system-ui,sans-serif" font-size="12" fill="#3C3856">TikTok • FB • IG</text>
+    <rect x="16" y="134" width="110" height="20" rx="10" fill="#6459DB"/>
+    <text x="71" y="148" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Giá minh bạch</text>
+  </g>
+  <path d="M210 120h20m-6-6 6 6-6 6" fill="none" stroke="#6459DB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(234,36)">
+    <rect x="0" y="0" width="174" height="168" rx="14" fill="#FFE3F0" stroke="#27253A" stroke-width="2"/>
+    <circle cx="32" cy="32" r="16" fill="#FF3D9A"/>
+    <text x="32" y="38" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="800" fill="#FFFFFF">2</text>
+    <text x="16" y="76" font-family="system-ui,sans-serif" font-size="15" font-weight="800" fill="#14121F">Nhập UID / Link</text>
+    <text x="16" y="100" font-family="system-ui,sans-serif" font-size="12" fill="#3C3856">Chỉ cần link công khai</text>
+    <text x="16" y="118" font-family="system-ui,sans-serif" font-size="12" fill="#3C3856">Không hỏi mật khẩu</text>
+    <rect x="16" y="134" width="116" height="20" rx="10" fill="#D6197E"/>
+    <text x="74" y="148" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">0 OTP • An toàn</text>
+  </g>
+  <path d="M416 120h20m-6-6 6 6-6 6" fill="none" stroke="#6459DB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(440,36)">
+    <rect x="0" y="0" width="172" height="168" rx="14" fill="#E9F8EF" stroke="#27253A" stroke-width="2"/>
+    <circle cx="32" cy="32" r="16" fill="#157F3C"/>
+    <text x="32" y="38" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="800" fill="#FFFFFF">3</text>
+    <text x="16" y="76" font-family="system-ui,sans-serif" font-size="15" font-weight="800" fill="#14121F">Quét VietQR</text>
+    <text x="16" y="100" font-family="system-ui,sans-serif" font-size="12" fill="#3C3856">Đối soát 10–30 giây</text>
+    <text x="16" y="118" font-family="system-ui,sans-serif" font-size="12" fill="#3C3856">Tự động chạy 24/7</text>
+    <rect x="16" y="134" width="112" height="20" rx="10" fill="#157F3C"/>
+    <text x="72" y="148" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Nhận mã DTH...</text>
+  </g>
+</svg>

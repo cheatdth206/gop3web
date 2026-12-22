@@ -3540,6 +3540,12 @@
           <i class="fa-regular fa-heart" aria-hidden="true"></i>
           <span>Locket Chủ Shop</span>
         </a>
+        {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
+        <a href="/so-tay" class="dth-drawer-item dth-drawer-link">
+          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+          <span>Sổ tay khách hàng (Offline)</span>
+        </a>
+        {% endif %}
         <a href="/status" class="dth-drawer-item dth-drawer-link">
           <span aria-hidden="true">📈</span>
           <span>Trạng thái hệ thống</span>

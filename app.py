@@ -603,6 +603,7 @@ _register_blueprint_if_available("routes.tma_auth", "tma_auth_bp")
 _register_blueprint_if_available("routes.pwa_push", "pwa_push_bp")
 _register_blueprint_if_available("routes.admin_qr_cards", "admin_qr_cards_bp")
 _register_blueprint_if_available("routes.og_image", "og_image_bp")
+_register_blueprint_if_available("routes.customer_handbook", "customer_handbook_bp")
 
 from routes.seo import seo_bp
 
@@ -1305,6 +1306,22 @@ def add_cache_headers(response):
         set_no_store_fn(response)
     elif req_path == "/api/og" and response.status_code == 200:
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    elif (
+        request.method == "GET"
+        and (req_path == "/so-tay" or req_path.startswith("/so-tay/"))
+        and response.status_code == 200
+    ):
+        response.headers["Cache-Control"] = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    elif request.method == "GET" and req_path == "/offline" and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=3600"
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers.pop("Pragma", None)

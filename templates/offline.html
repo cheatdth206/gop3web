@@ -189,6 +189,17 @@
       border: 1.5px solid var(--line-soft);
     }
 
+    .offline-btn--handbook {
+      grid-column: 1 / -1;
+      background: var(--violet-soft);
+      color: var(--violet-press);
+      border: 1.5px solid var(--violet);
+    }
+
+    html[data-theme="dark"] .offline-btn--handbook {
+      color: var(--text);
+    }
+
     .offline-btn:focus-visible {
       outline: 3px solid var(--violet);
       outline-offset: 2px;
@@ -256,13 +267,20 @@
     <div class="offline-actions">
       <button type="button" class="offline-btn offline-btn--primary" onclick="window.location.reload()">Thử kết nối lại</button>
       <a href="/" class="offline-btn offline-btn--secondary">Về trang chủ</a>
+      {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
+      <a href="/so-tay" class="offline-btn offline-btn--handbook">Mở Sổ tay khách hàng dùng offline</a>
+      {% endif %}
     </div>
 
     <div class="offline-tips">
       <strong>Mẹo khắc phục nhanh:</strong>
       <ul>
         <li>Bật tắt chế độ máy bay hoặc chuyển đổi giữa Wi-Fi và dữ liệu di động.</li>
+        {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
+        <li>Cần xem hướng dẫn đặt đơn, quét VietQR, checklist buff hoặc hotline? Mở ngay <a href="/so-tay" style="color:var(--violet);font-weight:700;">Sổ tay khách hàng (/so-tay)</a> đã lưu sẵn offline.</li>
+        {% else %}
         <li>Các trang tĩnh bạn đã xem trước đó vẫn có thể truy cập khi mạng chập chờn.</li>
+        {% endif %}
       </ul>
     </div>
   </main>

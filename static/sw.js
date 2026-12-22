@@ -13,7 +13,9 @@ const PAGES_CACHE = 'dthub-pages-v3';
 const IMAGE_CACHE = 'dthub-img-v3';
 const FONT_CACHE = 'dthub-fonts-v3';
 const API_CACHE = 'dthub-api-v3';
-const VALID_CACHES = new Set([SHELL_CACHE, PAGES_CACHE, IMAGE_CACHE, FONT_CACHE, API_CACHE]);
+const HANDBOOK_BUILD_REV = '20261222-r1';
+const HANDBOOK_CACHE = `dthub-handbook-${HANDBOOK_BUILD_REV}`;
+const VALID_CACHES = new Set([SHELL_CACHE, PAGES_CACHE, IMAGE_CACHE, FONT_CACHE, API_CACHE, HANDBOOK_CACHE]);
 
 const IMAGE_MAX_ENTRIES = 60;
 const IMAGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,6 +30,23 @@ const PRECACHE_URLS = [
   '/static/icons/icon-512.png',
   '/static/icons/icon-maskable-512.png',
   '/static/apple-touch-icon.png',
+];
+
+const HANDBOOK_PRECACHE_URLS = [
+  '/so-tay',
+  '/so-tay/dat-don',
+  '/so-tay/quet-vietqr',
+  '/so-tay/tra-cuu-don',
+  '/so-tay/checklist-buff',
+  '/so-tay/faq',
+  '/so-tay/ho-tro',
+  '/static/images/handbook/order-flow.svg',
+  '/static/images/handbook/vietqr-guide.svg',
+  '/static/images/handbook/order-track.svg',
+  '/static/js/handbook_offline.js',
+  '/static/css/tokens.css',
+  '/static/css/ui_primitives.css',
+  '/static/css/layout_shell.css',
 ];
 
 const NEVER_CACHE_PREFIXES = [
@@ -109,9 +128,18 @@ const STATIC_ASSET_RE = /\.(?:css|js)$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => Promise.allSettled(PRECACHE_URLS.map((u) => cache.add(u))))
-      .then(() => self.skipWaiting())
+    Promise.all([
+      caches.open(SHELL_CACHE).then((cache) => Promise.allSettled(PRECACHE_URLS.map((u) => cache.add(u)))),
+      caches.open(HANDBOOK_CACHE).then((cache) =>
+        Promise.allSettled(
+          HANDBOOK_PRECACHE_URLS.map((u) =>
+            fetch(u)
+              .then((resp) => (isResponseCacheable(resp) ? cache.put(u, resp.clone()) : undefined))
+              .catch(() => {})
+          )
+        )
+      ),
+    ]).then(() => self.skipWaiting())
   );
 });
 
@@ -144,6 +172,10 @@ function shouldBypassRequest(pathname) {
     if (lower.startsWith(NEVER_CACHE_PREFIXES[i])) return true;
   }
   return false;
+}
+
+function isHandbookRoute(pathname) {
+  return pathname === '/so-tay' || pathname.startsWith('/so-tay/');
 }
 
 function isStaticCacheablePage(pathname) {
@@ -185,9 +217,27 @@ async function trimBoundedCache(cache, maxEntries, maxAgeMs) {
   }
 }
 
+async function handbookCacheFirst(request, pathname) {
+  const cache = await caches.open(HANDBOOK_CACHE);
+  const cached = (await cache.match(request)) || (await cache.match(pathname)) || (await cache.match(request, { ignoreSearch: true }));
+  if (cached) return cached;
+  try {
+    const response = await fetch(request);
+    if (isResponseCacheable(response)) {
+      await cache.put(pathname, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch {
+    return offlineFallbackResponse();
+  }
+}
+
 async function boundedCacheFirst(request, cacheName, maxEntries, maxAgeMs) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  const cached =
+    (await cache.match(request)) ||
+    (await cache.match(request, { ignoreSearch: true })) ||
+    (await caches.open(HANDBOOK_CACHE).then(async (hc) => (await hc.match(request)) || hc.match(request, { ignoreSearch: true })));
   if (cached) {
     const cachedAt = Number(cached.headers.get('x-dth-cached-at') || 0);
     if (!cachedAt || Date.now() - cachedAt <= maxAgeMs) {
@@ -268,7 +318,10 @@ async function pageStaleWhileRevalidate(event, request) {
 
 async function shellStaleWhileRevalidate(event, request) {
   const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(request);
+  const cached =
+    (await cache.match(request)) ||
+    (await cache.match(request, { ignoreSearch: true })) ||
+    (await caches.open(HANDBOOK_CACHE).then(async (hc) => (await hc.match(request)) || hc.match(request, { ignoreSearch: true })));
   const netPromise = fetch(request).then((response) => {
     if (isResponseCacheable(response)) {
       return cache.put(request, response.clone()).then(() => response).catch(() => response);
@@ -313,6 +366,12 @@ self.addEventListener('fetch', (event) => {
         return fetch(req).catch(() => offlineFallbackResponse());
       })
     );
+    return;
+  }
+
+  // Offline-first Customer Handbook (/so-tay & /so-tay/*) -> Cache-First (revisioned by HANDBOOK_BUILD_REV)
+  if (!hasBypassQuery(url) && isHandbookRoute(pathname)) {
+    event.respondWith(handbookCacheFirst(req, pathname));
     return;
   }
 

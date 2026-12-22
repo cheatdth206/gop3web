@@ -19,6 +19,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "web_share_api": False,
     "command_palette_search": False,
     "a11y_theme_and_font_scale": False,
+    "offline_customer_handbook": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -31,6 +32,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "web_share_api": "FEATURE_WEB_SHARE_API",
     "command_palette_search": "FEATURE_COMMAND_PALETTE_SEARCH",
     "a11y_theme_and_font_scale": "FEATURE_A11Y_THEME_AND_FONT_SCALE",
+    "offline_customer_handbook": "FEATURE_OFFLINE_CUSTOMER_HANDBOOK",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

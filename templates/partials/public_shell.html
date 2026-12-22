@@ -31,12 +31,10 @@
           </div>
         </a>
       </div>
-      <nav class="ct-header-nav" aria-label="Điều hướng chính">
+      <nav class="ct-header-nav dth-pc-nav" aria-label="Điều hướng chính">
         <a href="/#nap" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
         <a href="/blog" class="ct-header-nav-link{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
-        <a href="/tra-cuu" class="ct-header-nav-link{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %}>Tra cứu</a>
-        <a href="/dac-quyen-vip" class="ct-header-nav-link{% if active_nav == 'vip' %} is-active{% endif %}"{% if active_nav == 'vip' %} aria-current="page"{% endif %}>VIP</a>
-        <a href="/danh-gia" class="ct-header-nav-link{% if active_nav == 'reviews' %} is-active{% endif %}"{% if active_nav == 'reviews' %} aria-current="page"{% endif %}>Đánh giá</a>
+        <a href="/tra-cuu" class="ct-header-nav-link{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %}>Đơn hàng</a>
       </nav>
     </div>
 
@@ -51,12 +49,14 @@
       </a>
 
       {% if show_login %}
-      <a href="/dang-nhap" id="btnHeaderLogin" data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản qua Email">
+      {% set _cu = current_user if (current_user is defined and current_user) else none %}
+      <a href="{{ '/tai-khoan' if _cu else '/dang-nhap' }}" id="btnHeaderLogin" data-auth-header-btn{% if not _cu %} data-zalo-only{% endif %} class="action-btn{% if _cu %} is-authenticated{% endif %}" aria-label="{{ ('Tài khoản: ' ~ _cu.display_name) if _cu else 'Đăng nhập tài khoản' }}">
+        {% if _cu %}<span class="dth-auth-user-dot" aria-hidden="true"></span>{% endif %}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
           <circle cx="12" cy="7" r="4"></circle>
         </svg>
-        <span class="lookup-label-pc">Đăng nhập</span>
+        <span class="lookup-label-pc">{{ (_cu.display_name[:14] ~ ('…' if _cu.display_name|length > 14 else '')) if _cu else 'Đăng nhập' }}</span>
       </a>
       {% endif %}
 

@@ -1,0 +1,13 @@
+{# Shared unified status chip: active (green) | slow (orange) | maintenance (red) | champagne (VIP/CTA) #}
+{% macro render_status_chip(state='active', label=None) -%}
+{%- set _st = (state|default('active', true)|string)|lower -%}
+{%- if _st in ['maintenance', 'maint', 'paused', 'error', 'down', 'cancelled'] -%}
+  <span class="dth-chip dth-chip--maintenance"><span class="dth-chip__dot" aria-hidden="true"></span>{{ label or 'Đang bảo trì' }}</span>
+{%- elif _st in ['slow', 'degraded', 'pending', 'warn', 'warning'] -%}
+  <span class="dth-chip dth-chip--slow"><span class="dth-chip__dot" aria-hidden="true"></span>{{ label or 'Xử lý chậm' }}</span>
+{%- elif _st in ['vip', 'champagne', 'cta', 'featured'] -%}
+  <span class="dth-chip dth-chip--champagne"><span class="dth-chip__dot" aria-hidden="true"></span>{{ label or 'Đặc quyền VIP' }}</span>
+{%- else -%}
+  <span class="dth-chip dth-chip--active"><span class="dth-chip__dot" aria-hidden="true"></span>{{ label or 'Hoạt động' }}</span>
+{%- endif -%}
+{%- endmacro %}

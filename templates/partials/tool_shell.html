@@ -1,0 +1,54 @@
+{# Shared tool shell header, related tools & related service promo (Phase 3) #}
+{% macro tool_shell_header(title, subtitle, breadcrumb_label=None) -%}
+<nav class="seo-breadcrumb ct-breadcrumb" aria-label="Đường dẫn điều hướng">
+  <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+  <span aria-hidden="true">/</span>
+  <a href="/blog">Công cụ miễn phí</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ breadcrumb_label or title }}</span>
+</nav>
+<header class="dth-sec-head" style="margin-bottom:20px;">
+  <div>
+    <h1 style="margin:0 0 6px;font-size:clamp(1.375rem,2.6vw,1.875rem);line-height:1.25;">{{ title }}</h1>
+    <p>{{ subtitle }}</p>
+  </div>
+</header>
+{%- endmacro %}
+
+{% macro tool_shell_footer_links(related_tools=None, related_service=None) -%}
+{% set _rel_tools = related_tools or [
+  {"title": "Check Shadowban TikTok", "desc": "Đo tỷ lệ Tim/View & mốc mở kiếm tiền", "url": "/kiem-tra-shadowban-tiktok", "icon": "fa-solid fa-shield-halved"},
+  {"title": "Tính Thu Nhập Kênh", "desc": "Ước tính doanh thu RPM & Booking", "url": "/tinh-thu-nhap-kenh", "icon": "fa-solid fa-sack-dollar"},
+  {"title": "Tạo Bio Miễn Phí (/u/)", "desc": "Gom link Locket, TikTok, VietQR 1 trang", "url": "/tao-bio-mien-phi", "icon": "fa-solid fa-id-card-clip"}
+] %}
+{% set _rel_svc = related_service or {"title": "Tăng tương tác tự động 24/7 tại DTHub", "desc": "Tăng Hot Liên Quân, Locket Gold iOS, Follow/Like MXH — VietQR tự động, 0 mật khẩu.", "url": "/#nap", "cta": "Xem bảng giá & đặt nhanh"} %}
+<section class="dth-sec-block" aria-label="Công cụ và dịch vụ liên quan">
+  <div class="dth-sec-head">
+    <div>
+      <h2>Công cụ liên quan</h2>
+      <p>Các tiện ích miễn phí khác thường được dùng cùng công cụ này.</p>
+    </div>
+    <a href="/blog" class="dth-btn-outline">Xem tất cả {{ free_tools_count|default(17, true) }} công cụ</a>
+  </div>
+  <div class="dth-teaser-grid">
+    {% for t in _rel_tools[:3] %}
+    <a href="{{ t.url }}" class="dth-teaser-row">
+      <div class="dth-teaser-row__copy">
+        <strong><i class="{{ t.icon }}" aria-hidden="true"></i> {{ t.title }}</strong>
+        <span>{{ t.desc }}</span>
+      </div>
+      <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+    </a>
+    {% endfor %}
+  </div>
+  <div style="margin-top:16px;">
+    <a href="{{ _rel_svc.url }}" class="dth-teaser-row">
+      <div class="dth-teaser-row__copy">
+        <strong>{{ _rel_svc.title }}</strong>
+        <span>{{ _rel_svc.desc }}</span>
+      </div>
+      <span class="dth-chip dth-chip--champagne">{{ _rel_svc.cta }}</span>
+    </a>
+  </div>
+</section>
+{%- endmacro %}

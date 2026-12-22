@@ -1,0 +1,40 @@
+{# Shared service card for homepage picker & related service grids #}
+{% from 'partials/status_chip.html' import render_status_chip %}
+{% macro render_service_card(title, price_text, icon_class='fa-solid fa-bolt', status='active', status_label=None, href=None, data_tab=None, onclick_js=None, is_selected=False, maint_url='/status') -%}
+{%- set _is_maint = (status in ['maintenance', 'maint', 'paused']) -%}
+{%- if _is_maint -%}
+<div class="dth-svc-card is-maintenance" data-service-state="maintenance"{% if data_tab %} data-tab-target="{{ data_tab }}"{% endif %}>
+  <div class="dth-svc-card__top">
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i></span>
+    {{ render_status_chip('maintenance', status_label or 'Đang bảo trì') }}
+  </div>
+  <div>
+    <h3 class="dth-svc-card__title">{{ title }}</h3>
+    <div class="dth-svc-card__price num">{{ price_text }}</div>
+  </div>
+  <a href="{{ maint_url }}" class="dth-svc-card__maint-link">🔔 Nhắn tôi qua Telegram khi mở lại</a>
+</div>
+{%- elif href -%}
+<a href="{{ href }}" class="dth-svc-card{% if is_selected %} is-selected{% endif %}" data-service-state="{{ status }}">
+  <div class="dth-svc-card__top">
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i></span>
+    {{ render_status_chip(status, status_label) }}
+  </div>
+  <div>
+    <h3 class="dth-svc-card__title">{{ title }}</h3>
+    <div class="dth-svc-card__price num">{{ price_text }}</div>
+  </div>
+</a>
+{%- else -%}
+<button type="button" class="dth-svc-card{% if is_selected %} is-selected{% endif %}" data-service-state="{{ status }}"{% if data_tab %} data-service-card-tab="{{ data_tab }}"{% endif %}{% if onclick_js %} onclick="{{ onclick_js }}"{% endif %}>
+  <div class="dth-svc-card__top">
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i></span>
+    {{ render_status_chip(status, status_label) }}
+  </div>
+  <div>
+    <h3 class="dth-svc-card__title">{{ title }}</h3>
+    <div class="dth-svc-card__price num">{{ price_text }}</div>
+  </div>
+</button>
+{%- endif -%}
+{%- endmacro %}

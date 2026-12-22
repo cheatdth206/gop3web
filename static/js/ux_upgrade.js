@@ -459,11 +459,51 @@
     }
   }
 
+  // Hydrate header/drawer login button from /api/auth/me (safe behind Vercel public CDN cache)
+  function initHeaderAuthState() {
+    if (window.location.pathname.startsWith("/admin")) return;
+    const btns = Array.from(document.querySelectorAll("#btnHeaderLogin, [data-auth-header-btn]"));
+    if (!btns.length) return;
+    fetch("/api/auth/me", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !data.authenticated || !data.user) return;
+        const rawName = String(data.user.display_name || "Tài khoản").trim() || "Tài khoản";
+        const shortName = rawName.length > 14 ? rawName.slice(0, 13) + "…" : rawName;
+        btns.forEach((el) => {
+          el.setAttribute("href", "/tai-khoan");
+          el.removeAttribute("data-zalo-only");
+          el.hidden = false;
+          el.style.display = "";
+          el.classList.add("is-authenticated");
+          el.setAttribute("aria-label", "Tài khoản: " + rawName);
+          el.setAttribute("title", "Tài khoản: " + rawName);
+          const lbl = el.querySelector(".lookup-label-pc, .dth-auth-btn-label");
+          if (lbl) {
+            lbl.textContent = shortName;
+          }
+          if (!el.querySelector(".dth-auth-user-dot")) {
+            const dot = document.createElement("span");
+            dot.className = "dth-auth-user-dot";
+            dot.setAttribute("aria-hidden", "true");
+            el.insertBefore(dot, el.firstChild);
+          }
+        });
+      })
+      .catch(() => {});
+  }
+
   function init() {
     initTopupWizard();
     initMobileStickyBar();
     initStateBoxActions();
     initServiceWorkerRegistration();
+    initHeaderAuthState();
   }
 
   if (document.readyState === "loading") {

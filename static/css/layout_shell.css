@@ -1,0 +1,745 @@
+/* ==========================================================================
+   DTHub Shared Landing & Layout Shell CSS (Phases 1-4)
+   Quiet Luxury + Paper Grid compatible | 8px spacing rhythm | <=1120px grid
+   0 backdrop-filter on scrolling cards | tabular-nums money | >=44px tap targets
+   ========================================================================== */
+
+:root {
+  --shell-max: 1120px;
+  --shell-prose-max: 720px;
+  --chip-active-bg: var(--color-success-soft, #E7F7EF);
+  --chip-active-ink: var(--color-success-ink, #157F3C);
+  --chip-active-line: var(--color-success-border, #B8E6CD);
+  --chip-slow-bg: var(--color-warn-soft, #FFF6E4);
+  --chip-slow-ink: var(--color-warn-ink, #A85B00);
+  --chip-slow-line: var(--color-warn-border, #F3D19B);
+  --chip-maint-bg: var(--color-danger-soft, #FDECEA);
+  --chip-maint-ink: var(--color-danger-ink, #C02424);
+  --chip-maint-line: var(--color-danger-border, #F5B8B4);
+  --chip-champagne-bg: #F6EFE2;
+  --chip-champagne-ink: #7A5618;
+  --chip-champagne-line: #DEC89E;
+  --cta-champagne-bg: #B88A3B;
+  --cta-champagne-hover: #9E732B;
+  --cta-champagne-ink: #FFFFFF;
+}
+
+html[data-theme="dark"],
+[data-theme="dark"],
+html.dark {
+  --chip-champagne-bg: rgba(212, 175, 106, 0.16);
+  --chip-champagne-ink: #F2D7A0;
+  --chip-champagne-line: rgba(212, 175, 106, 0.42);
+  --cta-champagne-bg: #C59B4E;
+  --cta-champagne-hover: #D4AD63;
+  --cta-champagne-ink: #14121F;
+}
+
+/* Shared container cap (<= 1120px) */
+.dth-shell-container,
+body:not(.admin-page):not(.admin-login-page) .main-content.container,
+body.seo-page .sl-main,
+body.blog-page .seo-page-main,
+body.reviews-page .seo-page-main,
+.vip-container,
+.page-shell {
+  max-width: var(--shell-max);
+  margin-inline: auto;
+}
+
+/* Header Auth Logged-In State */
+#btnHeaderLogin.is-authenticated {
+  background: var(--color-brand-soft, #ECE9FF);
+  border-color: var(--color-brand-border, #CFC8F8);
+  color: var(--color-brand-ink, #5246C4);
+  font-weight: 700;
+}
+
+#btnHeaderLogin .dth-auth-user-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--chip-active-ink);
+  flex-shrink: 0;
+}
+
+/* PC Header Primary Nav Links (Dịch vụ · Công cụ · Đơn hàng) */
+.dth-pc-nav {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+}
+
+.dth-pc-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill, 999px);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-ink-2, var(--text-body));
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.dth-pc-nav a:hover,
+.dth-pc-nav a.is-active {
+  background: var(--color-bg-subtle, var(--surface-2));
+  color: var(--color-ink, var(--text));
+}
+
+@media (min-width: 1024px) {
+  .dth-pc-nav {
+    display: inline-flex;
+  }
+}
+
+/* Header Currency Toggle: PC header only (mobile uses Drawer) */
+.dth-pc-currency-wrap {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .dth-pc-currency-wrap {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* Unified Status Chips (active=green, slow=orange, maintenance=red, vip=champagne) */
+.dth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.dth-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.dth-chip--active {
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+  border-color: var(--chip-active-line);
+}
+
+.dth-chip--slow {
+  background: var(--chip-slow-bg);
+  color: var(--chip-slow-ink);
+  border-color: var(--chip-slow-line);
+}
+
+.dth-chip--maintenance {
+  background: var(--chip-maint-bg);
+  color: var(--chip-maint-ink);
+  border-color: var(--chip-maint-line);
+}
+
+.dth-chip--champagne {
+  background: var(--chip-champagne-bg);
+  color: var(--chip-champagne-ink);
+  border-color: var(--chip-champagne-line);
+}
+
+/* Champagne Primary CTA (1 per viewport) & Secondary Outline */
+.dth-cta-champagne {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1.5px solid var(--ink, var(--color-line-strong));
+  background: var(--cta-champagne-bg);
+  color: var(--cta-champagne-ink);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.dth-cta-champagne:hover {
+  background: var(--cta-champagne-hover);
+  color: var(--cta-champagne-ink);
+}
+
+/* Unified Section Header (H2 + 1-line description) */
+.dth-sec-block {
+  margin: 32px 0;
+}
+
+.dth-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.dth-sec-head h2 {
+  margin: 0 0 4px;
+  font-size: clamp(1.25rem, 2.4vw, 1.5rem);
+  line-height: 1.3;
+  color: var(--color-ink, var(--text));
+}
+
+.dth-sec-head p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-ink-2, var(--text-body));
+}
+
+/* Phase 1: Homepage Service Picker Grid (2-col mobile / 3-col PC) */
+.dth-svc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .dth-svc-grid {
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .dth-svc-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.dth-svc-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-lg, 18px);
+  background: var(--color-surface, var(--surface));
+  border: 1.5px solid var(--ink, var(--color-line));
+  color: var(--color-ink, var(--text));
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  min-height: 136px;
+  transition: border-color 140ms ease, transform 120ms ease;
+}
+
+.dth-svc-card:hover {
+  border-color: var(--color-brand, var(--violet));
+  transform: translateY(-2px);
+}
+
+.dth-svc-card.is-selected {
+  border-color: var(--color-brand, var(--violet));
+  box-shadow: 0 0 0 2px var(--color-brand-soft, #ECE9FF);
+}
+
+.dth-svc-card.is-maintenance {
+  opacity: 0.72;
+}
+
+.dth-svc-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dth-svc-card__ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-brand-soft, #ECE9FF);
+  color: var(--color-brand-ink, #5246C4);
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.dth-svc-card__title {
+  margin: 0;
+  font-size: 0.96875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-ink, var(--text));
+}
+
+.dth-svc-card__price {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink-2, var(--text-body));
+  font-variant-numeric: tabular-nums;
+}
+
+.dth-svc-card__maint-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--chip-maint-line);
+  background: var(--chip-maint-bg);
+  color: var(--chip-maint-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Compact 1-line Teasers Row & 3-Step Strip & Featured 4 Tools */
+.dth-teaser-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .dth-teaser-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .dth-teaser-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.dth-teaser-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  min-height: 56px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--color-surface, var(--surface));
+  border: 1px solid var(--color-line, var(--line-soft));
+  color: var(--color-ink, var(--text));
+  text-decoration: none;
+}
+
+.dth-teaser-row:hover {
+  border-color: var(--color-brand, var(--violet));
+}
+
+.dth-teaser-row__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dth-teaser-row__copy strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.dth-teaser-row__copy span {
+  font-size: 0.8125rem;
+  color: var(--color-ink-2, var(--text-muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dth-steps-3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .dth-steps-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.dth-step-tile {
+  padding: 16px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--color-surface, var(--surface));
+  border: 1px solid var(--color-line, var(--line-soft));
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.dth-step-tile__num {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--chip-champagne-bg);
+  border: 1px solid var(--chip-champagne-line);
+  color: var(--chip-champagne-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+.dth-tools-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 1100px) {
+  .dth-tools-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.dth-tool-mini-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--color-surface, var(--surface));
+  border: 1px solid var(--color-line, var(--line-soft));
+  text-decoration: none;
+  color: var(--color-ink, var(--text));
+}
+
+.dth-tool-mini-card:hover {
+  border-color: var(--color-brand, var(--violet));
+}
+
+.dth-tool-mini-card strong {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.dth-tool-mini-card span {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-ink-2, var(--text-muted));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Shared Accordion Component */
+.dth-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dth-acc-item {
+  border-radius: var(--radius-md, 14px);
+  background: var(--color-surface, var(--surface));
+  border: 1px solid var(--color-line, var(--line-soft));
+  overflow: hidden;
+}
+
+.dth-acc-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 16px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-ink, var(--text));
+  cursor: pointer;
+}
+
+.dth-acc-summary::-webkit-details-marker {
+  display: none;
+}
+
+.dth-acc-body {
+  padding: 0 16px 16px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--color-ink-2, var(--text-body));
+}
+
+/* Phase 2: Service Landing Pricing Table (1 row / package) + Mobile Sticky CTA ABOVE Bottom Nav */
+.sl-price-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md, 14px);
+  border: 1px solid var(--color-line, var(--line-soft));
+  background: var(--color-surface, var(--surface));
+}
+
+.sl-price-table-wrap.is-maintenance {
+  opacity: 0.72;
+}
+
+.sl-price-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.sl-price-table th,
+.sl-price-table td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line, var(--line-soft));
+  vertical-align: middle;
+}
+
+.sl-price-table th {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-ink-3, var(--text-muted));
+  background: var(--color-bg-subtle, var(--paper-2));
+}
+
+.sl-price-table td.sl-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sl-qty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sl-qty-chip {
+  min-height: 44px;
+  min-width: 56px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong, var(--line-soft));
+  background: var(--color-surface, var(--surface));
+  color: var(--color-ink, var(--text));
+  font-weight: 700;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.sl-qty-chip.is-active {
+  background: var(--chip-champagne-bg);
+  border-color: var(--chip-champagne-line);
+  color: var(--chip-champagne-ink);
+}
+
+/* Sticky Service CTA positioned ABOVE 60px bottom nav */
+.sl-sticky-mobile-cta {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  .sl-sticky-mobile-cta {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    z-index: 44;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: var(--color-surface, var(--surface));
+    border-top: 1px solid var(--color-line, var(--line-soft));
+    box-shadow: 0 -2px 10px rgba(14, 21, 38, 0.08);
+  }
+
+  .sl-sticky-mobile-cta[hidden] {
+    display: none !important;
+  }
+
+  body.seo-page[data-page="service-landing"] {
+    padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Phase 2: Mobile order — Quick Order Card appears right after hero before pricing table */
+@media (max-width: 1099px) {
+  .sl-t2-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .sl-t2-side {
+    order: -1;
+  }
+}
+
+@media (min-width: 1100px) {
+  .sl-t2-grid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) !important;
+  }
+  .sl-t2-side {
+    position: sticky;
+    top: 84px;
+  }
+}
+
+/* Phase 3: Tool Shell 2-col PC / 1-col Mobile */
+.dth-tool-shell-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .dth-tool-shell-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+  .dth-tool-shell-preview {
+    position: sticky;
+    top: 84px;
+  }
+}
+
+/* Phase 3: /blog compact 2-col mobile / 4-col PC grid + compact guide rows + 5 service chips */
+.blog-service-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.blog-service-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong, var(--line-soft));
+  background: var(--color-surface, var(--surface));
+  color: var(--color-ink, var(--text));
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.blog-service-chip:hover {
+  border-color: var(--color-brand, var(--violet));
+}
+
+.blog-guides-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.blog-guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  min-height: 56px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--color-surface, var(--surface));
+  border: 1px solid var(--color-line, var(--line-soft));
+  text-decoration: none;
+  color: var(--color-ink, var(--text));
+}
+
+.blog-guide-row:hover {
+  border-color: var(--color-brand, var(--violet));
+}
+
+.blog-guide-row__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.blog-guide-row__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--color-ink-3, var(--text-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .blog-guide-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+
+/* Phase 4: Legal prose max-width 720px + mobile accordion TOC */
+.legal-article {
+  max-width: var(--shell-prose-max);
+}
+
+.legal-toc-mobile {
+  display: none;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 960px) {
+  .legal-toc {
+    display: none;
+  }
+  .legal-toc-mobile {
+    display: block;
+  }
+}
+
+/* Phase 4: Popup News clamped cleanly to <= 3 concise lines/bullets */
+#popupAnnouncementModal .announcement-content-box {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* Remove backdrop-filter on any scrolling card per Rule 4 */
+.glass-card,
+.dth-ux-hero-aside .dth-hero-aside-row,
+.dth-svc-card,
+.blog-card,
+.sl-price-card,
+.vip-tier-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Always show mobile bottom nav <= 767px on ALL public pages (including /dang-nhap if included) */
+@media (max-width: 767px) {
+  .dth-mobile-sticky-bar {
+    display: grid !important;
+  }
+}

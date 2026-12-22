@@ -217,6 +217,11 @@
             </div>
           </a>
         </div>
+        <nav class="dth-pc-nav" aria-label="Điều hướng chính trên máy tính">
+          <a href="#dthServicePicker">Dịch vụ</a>
+          <a href="/blog">Công cụ</a>
+          <a href="/tra-cuu">Đơn hàng</a>
+        </nav>
       </div>
 
       <div class="header-actions">
@@ -265,7 +270,7 @@
           </div>
         </div>
 
-        <a href="/dang-nhap" id="btnHeaderLogin" data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản qua Email">
+        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản">
           <i class="fa-regular fa-user" aria-hidden="true"></i>
           <span class="lookup-label-pc">Đăng nhập</span>
         </a>
@@ -304,22 +309,21 @@
           <h1 class="dth-ux-hero-title">Nạp tiền &amp; <span class="hl">Dịch vụ số</span> tự động trong vài giây</h1>
           <p class="dth-ux-hero-sub">Thanh toán VietQR đối soát tức thì, theo dõi tiến độ đơn theo thời gian thực và hưởng đặc quyền thành viên.</p>
           <div class="dth-ux-hero-actions">
-            <a href="#nap" class="dth-btn-primary" id="heroPrimaryCta">Nạp tiền ngay</a>
+            <a href="#dthServicePicker" class="dth-btn-primary dth-cta-champagne" id="heroPrimaryCta">Chọn dịch vụ ngay</a>
             <a href="/tra-cuu" class="dth-btn-ghost">Tra cứu đơn hàng</a>
-            <a href="#khac" class="dth-btn-ghost dth-btn-ghost--subtle">Xem dịch vụ khác</a>
           </div>
           <ul class="dth-ux-hero-bullets" aria-label="Cam kết vận hành DTHub">
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>Đối soát VietQR tự động 10–30 giây</span>
+              <span>VietQR 24/7 đối soát 10–30 giây</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>Không yêu cầu mật khẩu hay mã OTP</span>
+              <span>Không cần mật khẩu hay mã OTP</span>
             </li>
             <li>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>Hỗ trợ trực tiếp &amp; chiết khấu VIP tới <span class="num">{{ _vip_max_pct }}%</span></span>
+              <span>Chiết khấu VIP trọn đời tới <span class="num">{{ _vip_max_pct }}%</span></span>
             </li>
           </ul>
         </div>
@@ -334,12 +338,8 @@
               <strong class="dth-hero-aside-val">VietQR • ZaloPay</strong>
             </div>
             <div class="dth-hero-aside-row glass-card">
-              <span class="dth-hero-aside-label">Đơn đã xử lý</span>
-              <strong class="dth-hero-aside-val num">{{ _ts.get('orders_processed_display', '—') }}</strong>
-            </div>
-            <div class="dth-hero-aside-row glass-card">
-              <span class="dth-hero-aside-label">Thời gian xử lý TB</span>
-              <strong class="dth-hero-aside-val num">{{ _ts.get('avg_processing_display', '—') }}</strong>
+              <span class="dth-hero-aside-label">Bảo mật tài khoản</span>
+              <strong class="dth-hero-aside-val">0 mật khẩu • 0 OTP</strong>
             </div>
           </div>
           <div class="dth-hero-aside-foot">
@@ -400,7 +400,10 @@
             modal.style.display = "none";
             try {
               const stamp = getVersionStamp(announcement);
-              if (stamp) localStorage.setItem("dth_announcement_seen_version", stamp);
+              if (stamp) {
+                localStorage.setItem("dth_announcement_seen_version", stamp);
+                sessionStorage.setItem("dth_announcement_seen_session", stamp);
+              }
             } catch (_) {}
           };
         }
@@ -411,15 +414,21 @@
         try {
           const currentVersion = getVersionStamp(announcement);
           const seenVersion = localStorage.getItem("dth_announcement_seen_version");
-          if (seenVersion && currentVersion && seenVersion === currentVersion) {
+          const seenSession = sessionStorage.getItem("dth_announcement_seen_session");
+          if ((seenVersion && currentVersion && seenVersion === currentVersion) || (seenSession && seenSession === currentVersion)) {
             modal.style.display = "none";
+          } else if (currentVersion) {
+            sessionStorage.setItem("dth_announcement_seen_session", currentVersion);
           }
         } catch (_) {}
       })();
     </script>
 
-    <!-- B5. Live Trust Bar (DB / Config / ENV via get_trust_stats, falls back to "—") -->
+    <!-- B5. Live Trust Bar (shown once; numeric stats shown only when >= trust_min_orders threshold) -->
+    {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
+    {% set _show_trust_nums = (_orders_raw >= (trust_min_orders|default(100, true)|int)) %}
     <section id="dthTrustBar" class="dth-trust-bar" aria-label="Chỉ số vận hành thực tế">
+      {% if _show_trust_nums %}
       <div class="dth-trust-item">
         <span class="dth-trust-label">Số đơn đã xử lý</span>
         <strong class="dth-trust-value num" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') }}</strong>
@@ -428,6 +437,16 @@
         <span class="dth-trust-label">Thời gian xử lý TB</span>
         <strong class="dth-trust-value num" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') }}</strong>
       </div>
+      {% else %}
+      <div class="dth-trust-item">
+        <span class="dth-trust-label">Thanh toán tự động</span>
+        <strong class="dth-trust-value" id="trustOrdersCount">VietQR 24/7</strong>
+      </div>
+      <div class="dth-trust-item">
+        <span class="dth-trust-label">An toàn tài khoản</span>
+        <strong class="dth-trust-value" id="trustAvgTime">Không cần mật khẩu</strong>
+      </div>
+      {% endif %}
       <div class="dth-trust-item">
         <span class="dth-trust-label">Kênh hỗ trợ</span>
         <strong class="dth-trust-value" id="trustSupportChannel">
@@ -437,6 +456,26 @@
           {{ _ts.get('support_channel', '—') }}
           {% endif %}
         </strong>
+      </div>
+    </section>
+
+    <!-- Phase 1: Unified Service Picker Grid (2-col mobile / 3-col PC) -->
+    {% from 'partials/service_card.html' import render_service_card %}
+    <section id="dthServicePicker" class="dth-sec-block" aria-labelledby="headingServicePicker">
+      <div class="dth-sec-head">
+        <div>
+          <h2 id="headingServicePicker">Chọn dịch vụ</h2>
+          <p>Chạm 1 thẻ để mở đúng bảng đặt hàng ngay bên dưới.</p>
+        </div>
+        <a href="/status" class="dth-btn-outline">Trạng thái dịch vụ</a>
+      </div>
+      <div class="dth-svc-grid">
+        {{ render_service_card('Tăng Hot Liên Quân', 'Từ 10.000đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'hotlike') }}
+        {{ render_service_card('Locket Gold iOS', 'Từ 25.000đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'locket') }}
+        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'mxh') }}
+        {{ render_service_card('Chợ Premium', 'Từ 15.000đ', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'premium') }}
+        {{ render_service_card('Nạp tiền VietQR', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Tự động', None, 'nap', "document.getElementById('nap')?.scrollIntoView({behavior:'smooth'}); document.getElementById('topupAmountInput')?.focus();", False) }}
+        {{ render_service_card('GiftCode 0đ', 'Đổi quà ngay', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", False) }}
       </div>
     </section>
 
@@ -544,21 +583,30 @@
 
       <section id="khac" class="dth-service-group" aria-labelledby="heading-khac">
         <div class="dth-group-header">
-          <h2 id="heading-khac" class="dth-group-title">Khác</h2>
-          <p class="dth-group-desc">Kho dịch vụ game Liên Quân, Locket Gold, tương tác MXH, ưu đãi VIP và công cụ tiện ích.</p>
+          <h2 id="heading-khac" class="dth-group-title">Dịch vụ</h2>
+          <p class="dth-group-desc">Truy cập nhanh các trang chuyên mục: bảng giá dịch vụ, đặc quyền VIP, công cụ và ưu đãi.</p>
         </div>
-        <div class="dth-group-links">
-          <button type="button" class="dth-group-link-card" onclick="switchTab('hotlike'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});">
-            <strong>Dịch vụ Game &amp; MXH</strong>
-            <span>Tăng Hot, Chung Sức, Locket Gold, tương tác đa nền tảng</span>
-          </button>
-          <a href="/dac-quyen-vip" class="dth-group-link-card">
-            <strong>Đặc quyền VIP</strong>
-            <span>Chiết khấu thành viên tự động lên tới {{ _vip_max_pct }}%</span>
+        <div class="dth-teaser-grid">
+          <a href="/tra-cuu" class="dth-teaser-row">
+            <div class="dth-teaser-row__copy">
+              <strong>Tra cứu đơn hàng</strong>
+              <span>Theo dõi tiến trình &amp; gửi đánh giá xác minh</span>
+            </div>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
           </a>
-          <a href="/blog" class="dth-group-link-card">
-            <strong>Cẩm nang &amp; Công cụ</strong>
-            <span>{{ free_tools_count|default(15, true) }} tiện ích sáng tạo miễn phí</span>
+          <a href="/dac-quyen-vip" class="dth-teaser-row">
+            <div class="dth-teaser-row__copy">
+              <strong>Đặc quyền VIP (tới {{ _vip_max_pct }}%)</strong>
+              <span>Xem đầy đủ 11 mốc tích lũy &amp; thẻ thành viên</span>
+            </div>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a href="/blog" class="dth-teaser-row">
+            <div class="dth-teaser-row__copy">
+              <strong>{{ free_tools_count|default(17, true) }} Công cụ miễn phí</strong>
+              <span>Check Shadowban, Tính thu nhập, Bio /u/, QR...</span>
+            </div>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
           </a>
         </div>
       </section>
@@ -3599,6 +3647,66 @@
           </div>
         </aside>
       </div><!-- /.loupe-grid -->
+    </section>
+    <!-- Phase 1: 3 bước cách đặt + 4 công cụ nổi bật -->
+    <section class="dth-sec-block" aria-labelledby="headingHowToOrder">
+      <div class="dth-sec-head">
+        <div>
+          <h2 id="headingHowToOrder">3 bước đặt đơn tự động</h2>
+          <p>Toàn bộ quy trình hoàn tất dưới 60 giây, không cần mật khẩu tài khoản.</p>
+        </div>
+      </div>
+      <div class="dth-steps-3">
+        <div class="dth-step-tile">
+          <span class="dth-step-tile__num">1</span>
+          <div>
+            <strong>Chọn dịch vụ &amp; gói</strong>
+            <p style="margin:4px 0 0;font-size:0.875rem;color:var(--color-ink-2);">Nhập UID, username hoặc link công khai cần xử lý.</p>
+          </div>
+        </div>
+        <div class="dth-step-tile">
+          <span class="dth-step-tile__num">2</span>
+          <div>
+            <strong>Quét mã VietQR</strong>
+            <p style="margin:4px 0 0;font-size:0.875rem;color:var(--color-ink-2);">Hệ thống đối soát tự động 24/7 trong 10–30 giây.</p>
+          </div>
+        </div>
+        <div class="dth-step-tile">
+          <span class="dth-step-tile__num">3</span>
+          <div>
+            <strong>Theo dõi trực tiếp</strong>
+            <p style="margin:4px 0 0;font-size:0.875rem;color:var(--color-ink-2);">Xem tiến độ tại trang Tra cứu đơn &amp; nhận chiết khấu VIP.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dth-sec-block" aria-labelledby="headingFeaturedTools">
+      <div class="dth-sec-head">
+        <div>
+          <h2 id="headingFeaturedTools">Công cụ miễn phí nổi bật</h2>
+          <p>Dùng ngay trên trình duyệt, không quảng cáo, đồng bộ từ kho công cụ DTHub.</p>
+        </div>
+        <a href="/blog" class="dth-btn-outline">Xem tất cả {{ free_tools_count|default(17, true) }} công cụ</a>
+      </div>
+      <div class="dth-tools-4">
+        <a href="/kiem-tra-shadowban-tiktok" class="dth-tool-mini-card">
+          <strong>Check Shadowban TikTok</strong>
+          <span>Đo tỷ lệ Tim/View và mốc mở TikTok Shop 1K / 10K.</span>
+        </a>
+        <a href="/tinh-thu-nhap-kenh" class="dth-tool-mini-card">
+          <strong>Tính Thu Nhập Kênh</strong>
+          <span>Ước tính doanh thu RPM &amp; Booking cho TikTok/YouTube.</span>
+        </a>
+        <a href="/tao-bio-mien-phi" class="dth-tool-mini-card">
+          <strong>Tạo Trang Bio (/u/)</strong>
+          <span>Gom link Locket, TikTok, UID &amp; VietQR cá nhân miễn phí.</span>
+        </a>
+        <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="dth-tool-mini-card">
+          <strong>Tên Kí Tự Liên Quân</strong>
+          <span>Tạo tên chuẩn 12 ký tự và đổi 12 kiểu chữ Bio.</span>
+        </a>
+      </div>
     </section>
   </main>
 

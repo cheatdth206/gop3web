@@ -4605,9 +4605,15 @@ def inject_asset_version():
         }
     try:
         from services.catalog_registry import get_free_tools_count
-        studio_tools_count = int(get_free_tools_count(active_only=True, studio_only=True))
+        free_tools_count = int(get_free_tools_count(active_only=True))
+        studio_tools_count = free_tools_count
     except Exception:
-        studio_tools_count = 15
+        free_tools_count = 17
+        studio_tools_count = 17
+    try:
+        trust_min_orders = max(1, int(os.environ.get("TRUST_STATS_MIN_ORDERS", "100") or 100))
+    except Exception:
+        trust_min_orders = 100
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
@@ -4616,8 +4622,41 @@ def inject_asset_version():
         "google_site_verification": seo_settings.get("google_site_verification") or _DEFAULT_GOOGLE_SITE_VERIFICATION,
         "bing_site_verification": seo_settings.get("bing_site_verification", ""),
         "site_base_url": _get_seo_public_base_url(),
+        "free_tools_count": free_tools_count,
         "studio_tools_count": studio_tools_count,
+        "trust_min_orders": trust_min_orders,
     }
+
+
+@app.template_filter("fmt_date_vn")
+def fmt_date_vn_filter(value):
+    """Format ISO date strings or Unix timestamps into dd/mm/yyyy without raw timestamps."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, (int, float)):
+        try:
+            dt = datetime.fromtimestamp(float(value), tz=VN_TZ)
+            return dt.strftime("%d/%m/%Y")
+        except Exception:
+            return ""
+    s = str(value).strip()
+    if not s:
+        return ""
+    if re.fullmatch(r"\d{10,13}(?:\.\d+)?", s):
+        try:
+            ts = float(s)
+            if ts > 1e11:
+                ts = ts / 1000.0
+            return datetime.fromtimestamp(ts, tz=VN_TZ).strftime("%d/%m/%Y")
+        except Exception:
+            return ""
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return f"{m.group(3)}/{m.group(2)}/{m.group(1)}"
+    m2 = re.match(r"^(\d{2})/(\d{2})/(\d{4})", s)
+    if m2:
+        return f"{m2.group(1)}/{m2.group(2)}/{m2.group(3)}"
+    return s
 
 
 @app.route("/")

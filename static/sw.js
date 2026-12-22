@@ -8,8 +8,8 @@
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v4';
-const PAGES_CACHE = 'dthub-pages-v4';
+const SHELL_CACHE = 'dthub-shell-v5';
+const PAGES_CACHE = 'dthub-pages-v5';
 const IMAGE_CACHE = 'dthub-img-v4';
 const FONT_CACHE = 'dthub-fonts-v4';
 const API_CACHE = 'dthub-api-v4';
@@ -297,21 +297,20 @@ async function apiNetworkFirstWithTimeout(request) {
 
 async function pageStaleWhileRevalidate(event, request) {
   const cache = await caches.open(PAGES_CACHE);
-  const cached = await cache.match(request);
-  const netPromise = fetch(request).then(async (response) => {
+  // Network-first for HTML navigations so fresh deploys & theme/CSS fixes show immediately on reload.
+  try {
+    const response = await fetchWithTimeout(request, 3500);
     if (isResponseCacheable(response)) {
-      await cache.put(request, response.clone()).catch(() => {});
-      trimBoundedCache(cache, PAGES_MAX_ENTRIES, 0).catch(() => {});
+      event.waitUntil(
+        cache.put(request, response.clone())
+          .then(() => trimBoundedCache(cache, PAGES_MAX_ENTRIES, 0))
+          .catch(() => {})
+      );
     }
     return response;
-  });
-  if (cached) {
-    event.waitUntil(netPromise.catch(() => {}));
-    return cached;
-  }
-  try {
-    return await netPromise;
   } catch {
+    const cached = await cache.match(request);
+    if (cached) return cached;
     return offlineFallbackResponse();
   }
 }

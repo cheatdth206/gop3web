@@ -334,8 +334,8 @@
       </div>
     </section>
 
-    <!-- TAB NAP: 3-Step Top-Up Wizard (Single active panel architecture; preserves #nap deep link) -->
-    <section id="nap" class="tab-content-panel dth-service-group dth-sakura-card {% if first_tab == 'nap' %}active{% endif %}" data-brand-theme="nap" role="tabpanel" aria-labelledby="heading-nap">
+    <!-- STANDALONE CHAPTER 02: 3-Step Top-Up Wizard (preserves #nap deep link; outside .tab-content-panel so visible on load) -->
+    <section id="nap" class="dth-service-group dth-sakura-card lh-standalone-nap" data-brand-theme="nap" aria-labelledby="heading-nap">
       {{ sakura_corner() }}
       <div class="dth-group-header">
         <h2 id="heading-nap" class="dth-group-title"><span class="lh-chapter__idx" aria-hidden="true">02</span><span>Nạp tiền</span></h2>
@@ -768,21 +768,24 @@
           </div>
 
           <div class="dth-summary-tier-meta">
-            <div class="info-card hotlike-info-card">
-              <h3 class="info-card-title"><i class="fa-solid fa-circle-info"></i> Thông tin dịch vụ</h3>
-              <div class="hotlike-info-item">
-                <span class="hotlike-info-icon"><i class="fa-solid fa-rotate"></i></span>
-                <div><strong>Làm mới lúc 00:00</strong><p>Hạn mức nhận hot (like) được làm mới mỗi ngày.</p></div>
+            <details class="lh-opt-details lh-panel-prose-details">
+              <summary class="lh-opt-summary">Xem thêm</summary>
+              <div class="info-card hotlike-info-card">
+                <h3 class="info-card-title"><i class="fa-solid fa-circle-info"></i> Thông tin dịch vụ</h3>
+                <div class="hotlike-info-item">
+                  <span class="hotlike-info-icon"><i class="fa-solid fa-rotate"></i></span>
+                  <div><strong>Làm mới lúc 00:00</strong><p>Hạn mức nhận hot (like) được làm mới mỗi ngày.</p></div>
+                </div>
+                <div class="hotlike-info-item">
+                  <span class="hotlike-info-icon"><i class="fa-solid fa-gamepad"></i></span>
+                  <div><strong>Cập nhật trong game</strong><p>Game thường cập nhật hot (like) chậm, ace đợi một lúc nha.</p></div>
+                </div>
+                <div class="hotlike-info-item">
+                  <span class="hotlike-info-icon"><i class="fa-solid fa-shield-halved"></i></span>
+                  <div><strong>Bảo mật UID</strong><p>Không yêu cầu tài khoản hay mật khẩu Garena.</p></div>
+                </div>
               </div>
-              <div class="hotlike-info-item">
-                <span class="hotlike-info-icon"><i class="fa-solid fa-gamepad"></i></span>
-                <div><strong>Cập nhật trong game</strong><p>Game thường cập nhật hot (like) chậm, ace đợi một lúc nha.</p></div>
-              </div>
-              <div class="hotlike-info-item">
-                <span class="hotlike-info-icon"><i class="fa-solid fa-shield-halved"></i></span>
-                <div><strong>Bảo mật UID</strong><p>Không yêu cầu tài khoản hay mật khẩu Garena.</p></div>
-              </div>
-            </div>
+            </details>
           </div>
         </aside>
       </div>
@@ -1172,21 +1175,24 @@
           </div>
 
           <div class="dth-summary-tier-meta">
-            <div class="info-card">
-              <h3 class="info-card-title"><i class="fa-solid fa-crown text-gold"></i> Đặc Quyền Locket Gold</h3>
-              <ul class="policy-list">
-                <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Module Shadowrocket VIP:</strong> Mở khóa video dài 60s, 280+ caption và khung widget Shin-chan &amp; Doraemon độc quyền.</li>
-                <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Huy Hiệu Gold:</strong> Khẳng định đẳng cấp trên trang cá nhân.</li>
-                <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Ảnh Sắc Nét HD:</strong> Tải và xem ảnh ở chất lượng cao nhất.</li>
-                <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Bảo Hành Trọn Đời:</strong> Hỗ trợ giữ Gold vĩnh viễn không lo mất.</li>
-              </ul>
-              <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border-subtle);">
-                <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('shadowrocket')">
-                  <i class="fa-solid fa-circle-play text-blue" style="font-size: 1.15rem;"></i>
-                  <span>Xem 2 Video Hướng Dẫn Cài Đặt (VIP)</span>
-                </button>
+            <details class="lh-opt-details lh-panel-prose-details">
+              <summary class="lh-opt-summary">Xem thêm</summary>
+              <div class="info-card">
+                <h3 class="info-card-title"><i class="fa-solid fa-crown text-gold"></i> Đặc Quyền Locket Gold</h3>
+                <ul class="policy-list">
+                  <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Module Shadowrocket VIP:</strong> Mở khóa video dài 60s, 280+ caption và khung widget Shin-chan &amp; Doraemon độc quyền.</li>
+                  <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Huy Hiệu Gold:</strong> Khẳng định đẳng cấp trên trang cá nhân.</li>
+                  <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Ảnh Sắc Nét HD:</strong> Tải và xem ảnh ở chất lượng cao nhất.</li>
+                  <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Bảo Hành Trọn Đời:</strong> Hỗ trợ giữ Gold vĩnh viễn không lo mất.</li>
+                </ul>
+                <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border-subtle);">
+                  <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('shadowrocket')">
+                    <i class="fa-solid fa-circle-play text-blue" style="font-size: 1.15rem;"></i>
+                    <span>Xem 2 Video Hướng Dẫn Cài Đặt (VIP)</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </div>

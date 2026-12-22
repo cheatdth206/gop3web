@@ -206,12 +206,12 @@ try {
     const footerTextColor = footerTextEl ? getComputedStyle(footerTextEl).color : null;
     const footerLinkColor = footerLinkEl ? getComputedStyle(footerLinkEl).color : null;
 
-    // Sticky bar vs footer bottom check (after scrolling to bottom)
-    window.scrollTo(0, document.documentElement.scrollHeight);
+    // Sticky bar vs footer bottom check (instant scroll to bottom)
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
     const footerRectBot = footerEl ? footerEl.getBoundingClientRect() : null;
     const stickyRectBot = stickyBar && vis(stickyBar) ? stickyBar.getBoundingClientRect() : null;
     const bodyPadBot = parseFloat(getComputedStyle(document.body).paddingBottom || '0');
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
 
     // Sticky bar buttons >= 44x44
     const stickyBtnsSmall = stickyBar ? [...stickyBar.querySelectorAll('a,button')].filter(vis).filter((b) => {
@@ -413,14 +413,18 @@ try {
     if (chip50) chip50.click();
     const pressed = chip50?.getAttribute('aria-pressed');
     const inputVal = document.getElementById('topupAmountInput')?.value || '';
+    const activePane = () => {
+      const pActive = [...(wizard?.querySelectorAll('[data-wizard-pane]') || [])].find((n) => !n.hidden);
+      return pActive ? pActive.getAttribute('data-wizard-pane') : null;
+    };
     document.getElementById('btnTopupNext1')?.click();
-    const stepAfterNext1 = wizard?.getAttribute('data-step');
+    const stepAfterNext1 = activePane();
     document.getElementById('btnTopupNext2')?.click();
-    const stepAfterNext2 = wizard?.getAttribute('data-step');
+    const stepAfterNext2 = activePane();
     document.getElementById('btnTopupBack3')?.click();
-    const stepAfterBack3 = wizard?.getAttribute('data-step');
+    const stepAfterBack3 = activePane();
     document.getElementById('btnTopupBack2')?.click();
-    const stepAfterBack2 = wizard?.getAttribute('data-step');
+    const stepAfterBack2 = activePane();
     return {
       napH: nap ? Math.round(nap.getBoundingClientRect().height) : 0,
       orderOk: m_order(),
@@ -449,7 +453,7 @@ try {
     const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
     const pl = document.getElementById('panel-locket');
     const pickerLocket = document.querySelector('#dthServicePicker [data-service="locket"], #dthServicePicker [data-tab="locket"], #dthServicePicker .lh-tile--active');
-    const activeTiles = [...document.querySelectorAll('#dthServicePicker [aria-current="true"]')].map((e) => e.textContent.trim().slice(0, 25));
+    const activeTiles = [...document.querySelectorAll('#dthServicePicker [aria-current="true"]')].map((e) => (e.getAttribute('data-service-card-tab') || e.textContent.replace(/\s+/g, ' ').trim()).slice(0, 40));
     const visPanels = [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((e) => e.id);
     const locketSmallInputs = pl ? [...pl.querySelectorAll('input,select,textarea')].filter((e) => vis(e) && !['checkbox', 'radio', 'range', 'hidden'].includes(e.type)).map((e) => ({ id: e.id, fs: parseFloat(getComputedStyle(e).fontSize) })).filter((x) => x.fs < 16) : [];
     const locketSmallTargets = pl ? [...pl.querySelectorAll('a,button,input,select,textarea,[role="button"]')].filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((e) => ({ tag: e.tagName, id: e.id, cls: String(e.className).slice(0, 30), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })) : [];
@@ -474,7 +478,7 @@ try {
     return {
       panelMxhH: Math.round(document.getElementById('panel-mxh')?.getBoundingClientRect().height || 0),
       overflowX: document.documentElement.scrollWidth - innerWidth,
-      activeTiles: [...document.querySelectorAll('#dthServicePicker [aria-current="true"]')].map((e) => e.textContent.trim().slice(0, 25)),
+      activeTiles: [...document.querySelectorAll('#dthServicePicker [aria-current="true"]')].map((e) => (e.getAttribute('data-service-card-tab') || e.textContent.replace(/\s+/g, ' ').trim()).slice(0, 40)),
       visPanels: [...document.querySelectorAll('[role="tabpanel"]')].filter(vis).map((e) => e.id),
     };
   });
@@ -511,14 +515,24 @@ try {
     const sheet = document.getElementById('mobileBottomSheet');
     const toast = document.getElementById('liveTickerToast');
     if (!sheet) return { ok: false, reason: 'no sheet' };
-    sheet.classList.add('is-open');
-    sheet.setAttribute('aria-hidden', 'false');
-    await new Promise((r) => setTimeout(r, 80));
+    if (typeof window.openMobileBottomSheet === 'function') {
+      window.openMobileBottomSheet('services');
+    } else {
+      sheet.hidden = false;
+      sheet.classList.add('is-open');
+      sheet.setAttribute('aria-hidden', 'false');
+    }
+    await new Promise((r) => setTimeout(r, 120));
     const hasBodyCls = document.body.classList.contains('lh-sheet-open');
     const toastHiddenWhileOpen = toast ? (getComputedStyle(toast).display === 'none' || getComputedStyle(toast).visibility === 'hidden' || parseFloat(getComputedStyle(toast).opacity) === 0) : true;
-    sheet.classList.remove('is-open');
-    sheet.setAttribute('aria-hidden', 'true');
-    await new Promise((r) => setTimeout(r, 80));
+    if (typeof window.closeMobileBottomSheet === 'function') {
+      window.closeMobileBottomSheet();
+    } else {
+      sheet.hidden = true;
+      sheet.classList.remove('is-open');
+      sheet.setAttribute('aria-hidden', 'true');
+    }
+    await new Promise((r) => setTimeout(r, 120));
     const removedBodyCls = !document.body.classList.contains('lh-sheet-open');
     return { hasBodyCls, toastHiddenWhileOpen, removedBodyCls };
   });

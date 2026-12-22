@@ -1,0 +1,784 @@
+﻿{
+  "results": {
+    "F1": {
+      "pass": false,
+      "detail": {
+        "bannerH": 44,
+        "modalOpenDiag": {
+          "opened": true,
+          "modalZ": "80",
+          "barZ": "40",
+          "btnRect": {
+            "top": 742,
+            "bottom": 790
+          },
+          "topElAtBtn": "A#.dth-sticky-btn"
+        },
+        "btnClickErr": "page.click: Timeout 2500ms exceeded.",
+        "closedAfterBtn": true,
+        "closedAfterEsc": true,
+        "afterDismiss": {
+          "hidden": true,
+          "ts": "1797953737137"
+        },
+        "afterReload": {
+          "bannerHidden": true,
+          "modalHidden": true
+        }
+      }
+    },
+    "F2": {
+      "pass": false,
+      "detail": {
+        "height": 56,
+        "lookupVis": false,
+        "themeVis": false,
+        "notifVis": false,
+        "loginVis": false,
+        "cartVis": true,
+        "menuVis": true,
+        "headerActionWrap": 54
+      }
+    },
+    "F3": {
+      "pass": true,
+      "detail": {
+        "drawerOpenState": {
+          "open": true,
+          "proxies": [
+            "#btnHeaderLookup",
+            "#headerNotifBtn"
+          ]
+        },
+        "notifOpenedFromDrawer": {
+          "drawerClosed": true,
+          "ddVis": true
+        }
+      }
+    },
+    "F4": {
+      "pass": true,
+      "detail": {
+        "h1Count": 1,
+        "h1Lines": 2,
+        "heroH": 389,
+        "heroAsideH": 44
+      }
+    },
+    "F5": {
+      "pass": true,
+      "detail": {
+        "trustH": 75
+      }
+    },
+    "F7": {
+      "pass": false,
+      "detail": {
+        "napH": 0,
+        "orderOk": false,
+        "hasOptDetails": true,
+        "pressed": "true",
+        "inputVal": "50000",
+        "stepAfterNext1": "1",
+        "stepAfterNext2": "1",
+        "stepAfterBack3": "1",
+        "stepAfterBack2": "1"
+      }
+    },
+    "F6": {
+      "pass": false,
+      "detail": {
+        "pickerH": 484,
+        "activeTilesOnLocket": [
+          "Hoạt động\n  \n  \n    Locke"
+        ]
+      }
+    },
+    "F8": {
+      "pass": true,
+      "detail": {
+        "tabnavH": 50,
+        "cv": "visible",
+        "tabs": [
+          {
+            "id": "tab-hotlike",
+            "h": 48,
+            "y": 1146,
+            "selected": "true"
+          },
+          {
+            "id": "tab-locket",
+            "h": 48,
+            "y": 1146,
+            "selected": "false"
+          },
+          {
+            "id": "tab-mxh",
+            "h": 48,
+            "y": 1146,
+            "selected": "false"
+          },
+          {
+            "id": "tab-chungsuc",
+            "h": 48,
+            "y": 1146,
+            "selected": "false"
+          },
+          {
+            "id": "tab-nap",
+            "h": 48,
+            "y": 1146,
+            "selected": "false"
+          }
+        ]
+      }
+    },
+    "F9": {
+      "pass": true,
+      "detail": {
+        "utilityH": 46
+      }
+    },
+    "F10": {
+      "pass": false,
+      "detail": {
+        "panelLocketH": 1683,
+        "docHWithLocket": 4644,
+        "overflowX": 0,
+        "tabLocketSelected": "true",
+        "pickerHasActive": true,
+        "activeTiles": [
+          "Hoạt động\n  \n  \n    Locke"
+        ],
+        "visPanels": [
+          "panel-locket"
+        ],
+        "locketSmallInputs": [],
+        "locketSmallTargets": []
+      }
+    },
+    "F11": {
+      "pass": true,
+      "detail": {
+        "mxhMob": {
+          "panelMxhH": 2454,
+          "overflowX": 0,
+          "activeTiles": [
+            "Hoạt động\n  \n  \n    Mạng "
+          ],
+          "visPanels": [
+            "panel-mxh"
+          ]
+        },
+        "hotlikeOverflow": 0
+      }
+    },
+    "F12": {
+      "pass": true,
+      "detail": {
+        "top": {
+          "h": 1298,
+          "overflowX": 0
+        },
+        "vip": {
+          "h": 2604,
+          "overflowX": 0
+        },
+        "lookup": {
+          "h": 590,
+          "overflowX": 0
+        },
+        "giftcode": {
+          "h": 313,
+          "overflowX": 0
+        },
+        "tools": {
+          "h": 1946,
+          "overflowX": 0
+        },
+        "guide": {
+          "h": 2705,
+          "overflowX": 0
+        }
+      }
+    },
+    "F13": {
+      "pass": true,
+      "detail": {
+        "groupsH": 267,
+        "khacH": 267,
+        "traCuuPlusKhac": 376
+      }
+    },
+    "F14": {
+      "pass": true,
+      "detail": {
+        "stepsH": 245,
+        "toolsH": 292
+      }
+    },
+    "F15": {
+      "pass": false,
+      "detail": {
+        "locketTiles": [
+          "Hoạt động\n  \n  \n    Locke"
+        ],
+        "mxhTiles": [
+          "Hoạt động\n  \n  \n    Mạng "
+        ]
+      }
+    },
+    "F16": {
+      "pass": false,
+      "detail": {
+        "bg": "rgb(29, 26, 74)",
+        "borderTop": "4px solid rgb(255, 95, 168)",
+        "textColor": "rgb(216, 213, 248)",
+        "linkColor": "rgb(216, 213, 248)",
+        "footerCoveredBySticky": true,
+        "footerBottom": 4983,
+        "stickyTop": 756,
+        "bodyPadBot": 64,
+        "stickyBtnsSmall": 0
+      }
+    },
+    "F17": {
+      "pass": false,
+      "detail": {
+        "hasBodyCls": false,
+        "toastHiddenWhileOpen": true,
+        "removedBodyCls": true
+      }
+    },
+    "F18": {
+      "pass": false,
+      "detail": {
+        "footerH": 722,
+        "bg": "rgb(29, 26, 74)",
+        "borderTop": "4px solid rgb(255, 95, 168)",
+        "textCR": 11.39,
+        "linkCR": 11.39
+      }
+    },
+    "F19": {
+      "pass": true,
+      "detail": {
+        "fabRect": {
+          "x": 319,
+          "y": 694,
+          "w": 44,
+          "h": 44,
+          "bottom": 738
+        },
+        "barTop": 756,
+        "fabOverlapsBar": false
+      }
+    },
+    "F20": {
+      "pass": true,
+      "detail": {
+        "spawned": true,
+        "attrs": {
+          "ariaHidden": "true",
+          "pe": "none",
+          "shards": 5
+        },
+        "cleanedUp": true
+      }
+    },
+    "F21": {
+      "pass": true,
+      "detail": {
+        "bodyBg": "rgb(255, 255, 255)",
+        "bodyColor": "rgb(29, 26, 74)",
+        "heroBg": "rgb(255, 255, 255)",
+        "bodyLum": 1,
+        "heroLum": 1
+      }
+    },
+    "F22": {
+      "pass": true,
+      "detail": {
+        "smallFontInputs": []
+      }
+    },
+    "F23": {
+      "pass": true,
+      "detail": {
+        "strictSmallTargetsCount": 0,
+        "strictSmallTargets": [],
+        "emptyDeadBlocks": [],
+        "scrollMargins": [
+          {
+            "id": "dthServicePicker",
+            "smt": "120px"
+          },
+          {
+            "id": "nap",
+            "smt": "120px"
+          },
+          {
+            "id": "khac",
+            "smt": "120px"
+          },
+          {
+            "id": "panel-locket",
+            "smt": "120px"
+          },
+          {
+            "id": "panel-hotlike",
+            "smt": "120px"
+          }
+        ]
+      }
+    },
+    "F24": {
+      "pass": true,
+      "detail": {
+        "mobErrs": [],
+        "deskErrs": [],
+        "breakUi375": {
+          "overflowX": 0
+        },
+        "routesOk": true,
+        "routeChecks": {
+          "/status": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(255, 255, 255)"
+          },
+          "/tra-cuu": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(255, 255, 255)"
+          },
+          "/dang-nhap": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(251, 250, 255)"
+          },
+          "/admin/login": {
+            "status": 200,
+            "overflowX": 0,
+            "bodyBg": "rgb(251, 250, 255)"
+          }
+        }
+      }
+    }
+  },
+  "details": {
+    "m375": {
+      "docH": 5047,
+      "overflowX": 0,
+      "zDiag": [
+        {
+          "sel": "header.site-header",
+          "pos": "sticky",
+          "z": "20",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 56,
+          "display": "block"
+        },
+        {
+          "sel": "main#main-content",
+          "pos": "relative",
+          "z": "1",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 4119,
+          "display": "block"
+        },
+        {
+          "sel": "#popupAnnouncementModal",
+          "pos": "fixed",
+          "z": "80",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#dthMobileStickyBar",
+          "pos": "fixed",
+          "z": "40",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "56px",
+          "h": 56,
+          "display": "grid"
+        },
+        {
+          "sel": "#dthSideDrawer",
+          "pos": "fixed",
+          "z": "61",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 812,
+          "display": "flex"
+        },
+        {
+          "sel": "#mobileBottomSheet",
+          "pos": "fixed",
+          "z": "51",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#liveTickerToast",
+          "pos": "fixed",
+          "z": "70",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#dthAssistantLauncher",
+          "missing": true
+        },
+        {
+          "sel": "footer.site-footer",
+          "pos": "relative",
+          "z": "1",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 722,
+          "display": "block"
+        }
+      ],
+      "footerChildrenH": [
+        {
+          "cls": "ct-footer-inner",
+          "h": 296,
+          "minH": "0px"
+        },
+        {
+          "cls": "site-legal-footer",
+          "h": 233,
+          "minH": "0px"
+        },
+        {
+          "cls": "footer-bottom",
+          "h": 35,
+          "minH": "0px"
+        }
+      ],
+      "missingIds": [
+        "tab-premium",
+        "panel-premium",
+        "drawer-tab-premium",
+        "lb-shell"
+      ],
+      "dupIds": [],
+      "h1Count": 1,
+      "h1Lines": 2,
+      "headerChecks": {
+        "height": 56,
+        "lookupVis": false,
+        "themeVis": false,
+        "notifVis": false,
+        "loginVis": false,
+        "cartVis": true,
+        "menuVis": true,
+        "headerActionWrap": 54
+      },
+      "banner": {
+        "exists": true,
+        "vis": true,
+        "hiddenAttr": false,
+        "h": 44,
+        "pos": "relative"
+      },
+      "modalVisibleOnLoad": false,
+      "heights": {
+        "header": 56,
+        "hero": 389,
+        "heroAside": 44,
+        "trust": 75,
+        "picker": 484,
+        "nap": 0,
+        "tabnav": 50,
+        "tabnavCV": "visible",
+        "utility": 46,
+        "groups": 267,
+        "traCuuPlusKhac": 376,
+        "khac": 267,
+        "steps": 245,
+        "tools": 292,
+        "footer": 722,
+        "stickyBar": 56
+      },
+      "orderY": {
+        "hero": 114,
+        "trust": 531,
+        "picker": 634,
+        "nap": 0,
+        "tabnav": 1146,
+        "utility": 1206,
+        "groups": 3316,
+        "steps": 3612,
+        "tools": 3885
+      },
+      "tabs": [
+        {
+          "id": "tab-hotlike",
+          "h": 48,
+          "y": 1146,
+          "selected": "true"
+        },
+        {
+          "id": "tab-locket",
+          "h": 48,
+          "y": 1146,
+          "selected": "false"
+        },
+        {
+          "id": "tab-mxh",
+          "h": 48,
+          "y": 1146,
+          "selected": "false"
+        },
+        {
+          "id": "tab-chungsuc",
+          "h": 48,
+          "y": 1146,
+          "selected": "false"
+        },
+        {
+          "id": "tab-nap",
+          "h": 48,
+          "y": 1146,
+          "selected": "false"
+        }
+      ],
+      "smallFontInputs": [],
+      "smallTargetsCount": 0,
+      "strictSmallTargetsCount": 0,
+      "strictSmallTargets": [],
+      "emptyDeadBlocks": [],
+      "scrollMargins": [
+        {
+          "id": "dthServicePicker",
+          "smt": "120px"
+        },
+        {
+          "id": "nap",
+          "smt": "120px"
+        },
+        {
+          "id": "khac",
+          "smt": "120px"
+        },
+        {
+          "id": "panel-locket",
+          "smt": "120px"
+        },
+        {
+          "id": "panel-hotlike",
+          "smt": "120px"
+        }
+      ],
+      "footerStyle": {
+        "bg": "rgb(29, 26, 74)",
+        "borderTop": "4px solid rgb(255, 95, 168)",
+        "textColor": "rgb(216, 213, 248)",
+        "linkColor": "rgb(216, 213, 248)",
+        "footerCoveredBySticky": true,
+        "footerBottom": 4983,
+        "stickyTop": 756,
+        "bodyPadBot": 64,
+        "stickyBtnsSmall": 0
+      },
+      "visiblePanels": [
+        "panel-hotlike"
+      ]
+    },
+    "d1440": {
+      "docH": 3793,
+      "overflowX": 0,
+      "zDiag": [
+        {
+          "sel": "header.site-header",
+          "pos": "sticky",
+          "z": "20",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 64,
+          "display": "block"
+        },
+        {
+          "sel": "main#main-content",
+          "pos": "relative",
+          "z": "1",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 2911,
+          "display": "block"
+        },
+        {
+          "sel": "#popupAnnouncementModal",
+          "pos": "fixed",
+          "z": "80",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#dthMobileStickyBar",
+          "pos": "static",
+          "z": "auto",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#dthSideDrawer",
+          "pos": "fixed",
+          "z": "61",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 900,
+          "display": "flex"
+        },
+        {
+          "sel": "#mobileBottomSheet",
+          "pos": "fixed",
+          "z": "51",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#liveTickerToast",
+          "pos": "fixed",
+          "z": "70",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 0,
+          "display": "none"
+        },
+        {
+          "sel": "#dthAssistantLauncher",
+          "missing": true
+        },
+        {
+          "sel": "footer.site-footer",
+          "pos": "relative",
+          "z": "1",
+          "cv": "visible",
+          "cis": "none",
+          "minH": "0px",
+          "h": 703,
+          "display": "block"
+        }
+      ],
+      "footerChildrenH": [
+        {
+          "cls": "ct-footer-inner",
+          "h": 357,
+          "minH": "0px"
+        },
+        {
+          "cls": "site-legal-footer",
+          "h": 233,
+          "minH": "0px"
+        },
+        {
+          "cls": "footer-bottom",
+          "h": 35,
+          "minH": "0px"
+        }
+      ],
+      "headerH": 64,
+      "themeBtnVis": false,
+      "stickyBarVis": false,
+      "bannerH": 44,
+      "bannerVis": true,
+      "modalVisibleOnLoad": false,
+      "heroH": 334,
+      "heroAsideH": 232,
+      "trustH": 76,
+      "pickerH": 342,
+      "napH": 0,
+      "tabnavH": 58,
+      "tabs": [
+        {
+          "id": "tab-hotlike",
+          "h": 56
+        },
+        {
+          "id": "tab-locket",
+          "h": 56
+        },
+        {
+          "id": "tab-mxh",
+          "h": 56
+        },
+        {
+          "id": "tab-chungsuc",
+          "h": 56
+        },
+        {
+          "id": "tab-nap",
+          "h": 56
+        }
+      ],
+      "utilityH": 46,
+      "groupsH": 155,
+      "stepsH": 147,
+      "toolsH": 151,
+      "footerH": 703,
+      "panelLocketH": 928,
+      "docHWithLocket": 3554
+    },
+    "breakUi375": {
+      "overflowX": 0
+    },
+    "routeChecks": {
+      "/status": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(255, 255, 255)"
+      },
+      "/tra-cuu": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(255, 255, 255)"
+      },
+      "/dang-nhap": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(251, 250, 255)"
+      },
+      "/admin/login": {
+        "status": 200,
+        "overflowX": 0,
+        "bodyBg": "rgb(251, 250, 255)"
+      }
+    }
+  },
+  "consoleErrors": {
+    "mobile375": [],
+    "desktop1440": []
+  }
+}

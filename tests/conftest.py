@@ -17,6 +17,8 @@ def _reset_rate_limit_trackers():
                 orders_mod.reset_privacy_request_rate_limit()
             if hasattr(orders_mod, "reset_payment_polling_rate_limit"):
                 orders_mod.reset_payment_polling_rate_limit()
+            if hasattr(orders_mod, "reset_lookup_rate_limit"):
+                orders_mod.reset_lookup_rate_limit()
         except Exception:
             pass
         try:

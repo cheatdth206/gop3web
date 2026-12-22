@@ -2201,6 +2201,34 @@ def cron_expire_orders():
     })
 
 
+_LOOKUP_RATE_BUCKETS: dict[str, list[float]] = {}
+_LOOKUP_RATE_LOCK = threading.Lock()
+_LOOKUP_RATE_WINDOW_SEC = 60.0
+_LOOKUP_RATE_MAX_REQ = 30
+
+
+def reset_lookup_rate_limit() -> None:
+    with _LOOKUP_RATE_LOCK:
+        _LOOKUP_RATE_BUCKETS.clear()
+
+
+def _consume_lookup_rate_limit(client_ip: str) -> bool:
+    now_m = time.monotonic()
+    key = str(client_ip or "127.0.0.1").strip()[:64] or "127.0.0.1"
+    with _LOOKUP_RATE_LOCK:
+        if len(_LOOKUP_RATE_BUCKETS) > 4096:
+            stale = [k for k, v in _LOOKUP_RATE_BUCKETS.items() if not v or (now_m - v[-1]) >= _LOOKUP_RATE_WINDOW_SEC]
+            for k in stale:
+                _LOOKUP_RATE_BUCKETS.pop(k, None)
+        bucket = [ts for ts in _LOOKUP_RATE_BUCKETS.get(key, []) if (now_m - ts) < _LOOKUP_RATE_WINDOW_SEC]
+        if len(bucket) >= _LOOKUP_RATE_MAX_REQ:
+            _LOOKUP_RATE_BUCKETS[key] = bucket
+            return False
+        bucket.append(now_m)
+        _LOOKUP_RATE_BUCKETS[key] = bucket
+        return True
+
+
 @orders_bp.route("/api/orders/lookup", methods=["GET", "POST"])
 @orders_bp.route("/api/order/lookup", methods=["GET", "POST"])
 def lookup_orders():
@@ -2214,6 +2242,11 @@ def lookup_orders():
         return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập Mã đơn hàng, UID, mã mời, link hoặc Số Zalo để tra cứu."}), 400
 
     client_ip = get_client_ip()
+    if not _consume_lookup_rate_limit(client_ip):
+        res_429 = jsonify({"ok": False, "success": False, "msg": "Bạn tra cứu quá nhanh, vui lòng thử lại sau 1 phút."})
+        res_429.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res_429, 429
+
     q_clean = q.upper()
     norm_phone = normalize_phone_vn(q)
     is_exact_phone = bool(
@@ -2229,10 +2262,22 @@ def lookup_orders():
         is_exact_order_id = False
         matched_batch_payload = None
         if is_exact_phone:
+            from sqlalchemy import or_ as sa_or_
+            tail9 = norm_phone[-9:]
+            tail4 = norm_phone[-4:]
             phone_candidates = (
                 db.query(models.Order)
-                .filter(models.Order.zalo.isnot(None), models.Order.zalo != "")
+                .filter(
+                    models.Order.zalo.isnot(None),
+                    models.Order.zalo != "",
+                    sa_or_(
+                        models.Order.zalo == norm_phone,
+                        models.Order.zalo.like(f"%{tail9}"),
+                        models.Order.zalo.like(f"%{tail4}"),
+                    ),
+                )
                 .order_by(models.Order.created_at.desc())
+                .limit(250)
                 .all()
             )
             matched = [
@@ -2579,23 +2624,39 @@ def lookup_orders():
         matched = [o for o in (db.get(models.Order, oid_r) for oid_r in matched_ids[:10]) if o is not None]
 
         if is_exact_phone:
-            # Tra cứu bằng SĐT Zalo chỉ xem danh sách tóm tắt (che một phần thông tin nhạy cảm & ẩn mã đơn đầy đủ)
+            # Tra cứu bằng SĐT Zalo chỉ xem danh sách tóm tắt (che thông tin nhạy cảm & ẩn mã đơn/mục tiêu đầy đủ)
             summary_results = []
             for o in matched[:10]:
                 item = models.build_public_lookup_item(o, db=db)
                 oid = str(o.order_id).strip().upper()
                 masked_id = f"{oid[:2]}-***{oid[-3:]}" if len(oid) > 5 else f"***{oid[-2:]}"
+                raw_tgt = o.username or o.uid or o.link or o.code or o.target or ""
+                masked_tgt = item.get("target_masked") or models.mask_sensitive_target(raw_tgt)
                 item.update({
                     "order_id": masked_id,
                     "order_code": masked_id,
                     "content": masked_id,
                     "zalo": models.mask_phone_public(o.zalo),
+                    "username": None,
+                    "uid": None,
+                    "link": None,
+                    "code": None,
+                    "target": masked_tgt or None,
+                    "target_masked": masked_tgt or None,
+                    "avatar_url": None,
+                    "bank_trans_id": None,
+                    "delivery_info": None,
+                    "amount": None,
+                    "amount_formatted": None,
+                    "item_amount": None,
+                    "item_amount_formatted": None,
                     "token": None,
                     "qr_url": None,
                     "dns_link": None,
                     "module_link": None,
                     "track_url": None,
                     "telegram_start_param": None,
+                    "telegram_link_url": None,
                     "show_locket_vip_config": False,
                     "gift_url": None,
                     "gift_token": None,

@@ -440,3 +440,78 @@ def test_zalo_exchange_code_sends_appsecret_proof_and_pkce_43_alnum(monkeypatch)
     assert captured["get_headers"]["access_token"] == "zalo_tok_test_123"
     assert captured["get_headers"]["appsecret_proof"] == expected_proof
 
+
+def test_zalo_proxy_env_and_geo_501_fallback_and_dual_pkce_cookie(monkeypatch):
+    import pytest
+    import services.auth_providers as ap
+    from services.auth_session import PKCE_COOKIE_NAME, sign_pkce_cookie
+
+    calls = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    def fake_post(url, *, headers=None, data=None, timeout=None):
+        return _FakeResp(200, {"access_token": "tok_501_test"})
+
+    def fake_get_501_then_id(url, *, params=None, headers=None, timeout=None, proxies=None):
+        calls.append((url, dict(params or {}), proxies))
+        if (params or {}).get("fields") == "id,name,picture":
+            return _FakeResp(200, {"error": -501, "message": "Personal information is limited due to IP address not inside Vietnam"})
+        return _FakeResp(200, {"error": 0, "id": "9998887776665554443"})
+
+    monkeypatch.setattr(ap.requests, "post", fake_post)
+    monkeypatch.setattr(ap.requests, "get", fake_get_501_then_id)
+
+    provider = ZaloAuthProvider(
+        app_id="3398422790171357923",
+        app_secret='"quoted_secret"',
+        redirect_uri="https://dth206.vercel.app/api/auth/zalo/callback",
+        http_proxy="http://user:pass@vn-proxy.example:8080",
+    )
+    ident = provider.exchange_code(code="c1", code_verifier="A" * 43)
+    assert ident.external_id == "9998887776665554443"
+    assert ident.display_name == "Thành viên Zalo"
+    assert calls[0][2] == {"http": "http://user:pass@vn-proxy.example:8080", "https": "http://user:pass@vn-proxy.example:8080"}
+    assert calls[1][1] == {"fields": "id"}
+
+    # When both full and minimal fields return -501 -> raises zalo_profile_geo_blocked (503)
+    def fake_get_always_501(url, *, params=None, headers=None, timeout=None, proxies=None):
+        return _FakeResp(200, {"error": -501, "message": "IP not inside Vietnam"})
+
+    monkeypatch.setattr(ap.requests, "get", fake_get_always_501)
+    with pytest.raises(AuthProviderError) as exc_info:
+        provider.exchange_code(code="c2", code_verifier="B" * 43)
+    assert exc_info.value.code == "zalo_profile_geo_blocked"
+    assert exc_info.value.status_code == 503
+
+    # Dual-cookie collision test (stale Partitioned cookie sent before fresh Lax cookie in Opera/Chromium)
+    _reset_auth_rate_limits()
+    monkeypatch.setenv("ZALO_APP_ID", "3398422790171357923")
+    monkeypatch.setenv("ZALO_APP_SECRET", "dual_cookie_secret")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+
+    def fake_exchange(self, code: str, code_verifier: str) -> AuthIdentity:
+        return AuthIdentity(provider="zalo", external_id="zalo_dual_cookie_uid", display_name="Dual Cookie OK")
+
+    monkeypatch.setattr(ZaloAuthProvider, "exchange_code", fake_exchange)
+    client = app_mod.app.test_client()
+    start = client.get("/api/auth/zalo?next=/tra-cuu?order=DTH1,2")
+    assert start.status_code == 302
+    fresh_state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    fresh_cookie_hdr = start.headers.get("Set-Cookie", "")
+    fresh_val = fresh_cookie_hdr.split(f"{PKCE_COOKIE_NAME}=", 1)[1].split(";", 1)[0]
+    stale_val = sign_pkce_cookie("stale_state_000", "S" * 43, "/tai-khoan")
+    cb = client.get(
+        f"/api/auth/zalo/callback?code=dual_{secrets.token_hex(6)}&state={fresh_state}",
+        headers={"Cookie": f"{PKCE_COOKIE_NAME}={stale_val}; {PKCE_COOKIE_NAME}={fresh_val}"},
+    )
+    assert cb.status_code == 302
+    assert cb.headers["Location"].endswith("/tra-cuu?order=DTH1,2")
+
+

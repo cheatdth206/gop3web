@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import logging
 import os
+import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional
@@ -54,6 +55,22 @@ class AuthProvider(ABC):
         """Exchange authorization code server-side for verified user identity."""
 
 
+def _clean_env(raw: Optional[str]) -> str:
+    """Strip surrounding whitespace and accidental wrapping quotes pasted into ENV UIs."""
+    val = str(raw or "").strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        val = val[1:-1].strip()
+    return val
+
+
+def _emit_auth_warn(msg: str) -> None:
+    logger.warning("%s", msg)
+    try:
+        print(f"[dth.auth.providers] {msg}", file=sys.stderr, flush=True)
+    except Exception:
+        pass
+
+
 class ZaloAuthProvider(AuthProvider):
     """Zalo Login OAuth v4 (PKCE S256, server-side secret_key exchange)."""
 
@@ -63,12 +80,22 @@ class ZaloAuthProvider(AuthProvider):
         app_id: Optional[str] = None,
         app_secret: Optional[str] = None,
         redirect_uri: Optional[str] = None,
+        http_proxy: Optional[str] = None,
+        graph_url: Optional[str] = None,
         timeout_sec: float = 10.0,
     ) -> None:
-        self._app_id = (app_id if app_id is not None else os.environ.get("ZALO_APP_ID", "")).strip()
-        self._app_secret = (app_secret if app_secret is not None else os.environ.get("ZALO_APP_SECRET", "")).strip()
-        self._redirect_uri = (redirect_uri if redirect_uri is not None else os.environ.get("ZALO_REDIRECT_URI", "")).strip()
+        self._app_id = _clean_env(app_id if app_id is not None else os.environ.get("ZALO_APP_ID", ""))
+        self._app_secret = _clean_env(app_secret if app_secret is not None else os.environ.get("ZALO_APP_SECRET", ""))
+        self._redirect_uri = _clean_env(redirect_uri if redirect_uri is not None else os.environ.get("ZALO_REDIRECT_URI", ""))
+        self._http_proxy = _clean_env(http_proxy if http_proxy is not None else os.environ.get("ZALO_HTTP_PROXY", ""))
+        custom_graph = _clean_env(graph_url if graph_url is not None else os.environ.get("ZALO_GRAPH_URL", ""))
+        self._profile_url = custom_graph if custom_graph.startswith(("https://", "http://")) else ZALO_PROFILE_URL
         self._timeout_sec = timeout_sec
+
+    def _build_proxies(self) -> Optional[dict[str, str]]:
+        if not self._http_proxy:
+            return None
+        return {"http": self._http_proxy, "https": self._http_proxy}
 
     @property
     def is_configured(self) -> bool:
@@ -120,27 +147,27 @@ class ZaloAuthProvider(AuthProvider):
                 timeout=self._timeout_sec,
             )
         except requests.RequestException as exc:
-            logger.warning("zalo_token_network_error exc=%s", type(exc).__name__)
+            _emit_auth_warn(f"zalo_token_network_error exc={type(exc).__name__}")
             raise AuthProviderError("zalo_token_network_error", status_code=503)
 
         if token_resp.status_code >= 500:
-            logger.warning("zalo_token_upstream_5xx http_status=%s", token_resp.status_code)
+            _emit_auth_warn(f"zalo_token_upstream_5xx http_status={token_resp.status_code}")
             raise AuthProviderError("zalo_token_upstream_5xx", status_code=503)
         if token_resp.status_code != 200:
             err_code = None
             err_name = ""
+            err_desc = ""
             try:
                 err_body = token_resp.json()
                 if isinstance(err_body, dict):
                     err_code = err_body.get("error")
                     err_name = str(err_body.get("error_name") or "")[:64]
+                    err_desc = str(err_body.get("error_description") or err_body.get("error_reason") or "")[:120]
             except ValueError:
                 pass
-            logger.warning(
-                "zalo_token_rejected http_status=%s zalo_error=%s error_name=%s",
-                token_resp.status_code,
-                err_code,
-                err_name,
+            _emit_auth_warn(
+                f"zalo_token_rejected http_status={token_resp.status_code} zalo_error={err_code} "
+                f"error_name={err_name!r} error_desc={err_desc!r}"
             )
             raise AuthProviderError("zalo_token_rejected", status_code=400)
 
@@ -155,53 +182,91 @@ class ZaloAuthProvider(AuthProvider):
         if not access_token:
             zalo_err = token_data.get("error")
             zalo_err_name = str(token_data.get("error_name") or "")[:64]
-            logger.warning("zalo_access_token_missing zalo_error=%s error_name=%s", zalo_err, zalo_err_name)
+            zalo_err_desc = str(token_data.get("error_description") or token_data.get("error_reason") or "")[:120]
+            _emit_auth_warn(
+                f"zalo_access_token_missing zalo_error={zalo_err} "
+                f"error_name={zalo_err_name!r} error_desc={zalo_err_desc!r}"
+            )
             raise AuthProviderError("zalo_access_token_missing", status_code=400)
 
-        # Fetch verified profile from Graph API using server-held access_token + HMAC-SHA256 appsecret_proof
+        # Fetch verified profile from Graph API using server-held access_token + HMAC-SHA256 appsecret_proof.
+        # Note: Zalo Social API returns error -501 ("Personal information is limited due to IP address not inside Vietnam")
+        # when called directly from non-VN datacenter IPs (such as Vercel sin1). Configure ZALO_HTTP_PROXY (VN IP proxy)
+        # or ZALO_GRAPH_URL (VN reverse proxy) in production ENV to route Graph API calls via Vietnam.
         appsecret_proof = hmac.new(
             self._app_secret.encode("utf-8"),
             access_token.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
-        try:
-            me_resp = requests.get(
-                ZALO_PROFILE_URL,
-                params={"fields": "id,name,picture"},
-                headers={
-                    "access_token": access_token,
-                    "appsecret_proof": appsecret_proof,
-                },
-                timeout=self._timeout_sec,
-            )
-        except requests.RequestException as exc:
-            logger.warning("zalo_profile_network_error exc=%s", type(exc).__name__)
-            raise AuthProviderError("zalo_profile_network_error", status_code=503)
+        req_headers = {
+            "access_token": access_token,
+            "appsecret_proof": appsecret_proof,
+        }
+        proxies = self._build_proxies()
 
-        if me_resp.status_code >= 500:
-            logger.warning("zalo_profile_upstream_5xx http_status=%s", me_resp.status_code)
-            raise AuthProviderError("zalo_profile_upstream_5xx", status_code=503)
-        if me_resp.status_code != 200:
-            me_err = None
+        def _fetch_me(fields: str) -> dict:
+            req_kwargs: dict = {
+                "params": {"fields": fields},
+                "headers": req_headers,
+                "timeout": self._timeout_sec,
+            }
+            if proxies:
+                req_kwargs["proxies"] = proxies
             try:
-                me_err_body = me_resp.json()
-                if isinstance(me_err_body, dict):
-                    me_err = me_err_body.get("error")
+                me_resp = requests.get(self._profile_url, **req_kwargs)
+            except requests.RequestException as exc:
+                _emit_auth_warn(f"zalo_profile_network_error exc={type(exc).__name__}")
+                raise AuthProviderError("zalo_profile_network_error", status_code=503)
+
+            if me_resp.status_code >= 500:
+                _emit_auth_warn(f"zalo_profile_upstream_5xx http_status={me_resp.status_code}")
+                raise AuthProviderError("zalo_profile_upstream_5xx", status_code=503)
+            if me_resp.status_code != 200:
+                me_err = None
+                me_msg = ""
+                try:
+                    me_err_body = me_resp.json()
+                    if isinstance(me_err_body, dict):
+                        me_err = me_err_body.get("error")
+                        me_msg = str(me_err_body.get("message") or "")[:120]
+                except ValueError:
+                    pass
+                _emit_auth_warn(
+                    f"zalo_profile_rejected http_status={me_resp.status_code} zalo_error={me_err} message={me_msg!r}"
+                )
+                raise AuthProviderError("zalo_profile_rejected", status_code=503)
+
+            try:
+                me_json = me_resp.json()
             except ValueError:
-                pass
-            logger.warning("zalo_profile_rejected http_status=%s zalo_error=%s", me_resp.status_code, me_err)
-            raise AuthProviderError("zalo_profile_rejected", status_code=503)
+                raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
+            if not isinstance(me_json, dict):
+                raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
+            return me_json
 
-        try:
-            me = me_resp.json()
-        except ValueError:
-            raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
-        if not isinstance(me, dict):
-            raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
-
+        me = _fetch_me("id,name,picture")
         zalo_id = str(me.get("id") or "").strip()
+
+        # If Zalo blocks personal profile fields with -501 (non-VN IP), try minimal fields=id once before failing
+        if (not zalo_id or me.get("error") not in (None, 0, "0")) and str(me.get("error")) == "-501":
+            me_min = _fetch_me("id")
+            min_id = str(me_min.get("id") or "").strip()
+            if min_id and me_min.get("error") in (None, 0, "0"):
+                me = me_min
+                zalo_id = min_id
+            else:
+                me_msg = str(me_min.get("message") or me.get("message") or "")[:120]
+                _emit_auth_warn(
+                    f"zalo_profile_geo_blocked zalo_error={me_min.get('error')} has_id={bool(min_id)} "
+                    f"proxy_configured={bool(proxies)} message={me_msg!r}"
+                )
+                raise AuthProviderError("zalo_profile_geo_blocked", status_code=503)
+
         if not zalo_id or me.get("error") not in (None, 0, "0"):
-            logger.warning("zalo_profile_incomplete zalo_error=%s has_id=%s", me.get("error"), bool(zalo_id))
+            me_msg = str(me.get("message") or "")[:120]
+            _emit_auth_warn(
+                f"zalo_profile_incomplete zalo_error={me.get('error')} has_id={bool(zalo_id)} message={me_msg!r}"
+            )
             raise AuthProviderError("zalo_profile_incomplete", status_code=503)
 
         display_name = str(me.get("name") or "Thành viên Zalo").strip()[:160]

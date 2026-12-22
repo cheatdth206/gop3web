@@ -4524,10 +4524,12 @@ a.btn-ig-shadowrocket:active {
 .live-ticker-toast,
 #liveTickerToast {
   position: fixed;
-  left: 20px;
+  right: 20px;
+  left: auto;
   bottom: 24px;
   z-index: 998;
   max-width: 300px;
+  pointer-events: none;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 9999px;
@@ -5033,9 +5035,7 @@ body.hotlike-tab-active #liveTickerToast {
 
   #liveTickerToast,
   .live-ticker-toast {
-    left: 14px;
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100vw - 150px);
+    display: none !important; /* prevent overlapping mobile hero/sticky bar on <=768px */
   }
 }
 

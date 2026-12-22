@@ -33,6 +33,9 @@
       {% if error_message %}
       <div id="loginErrorBox" class="dth-auth-alert" role="alert">
         <span>{{ error_message }}</span>
+        {% if error_req_id %}
+        <small style="opacity:0.75;font-size:12px">Mã tra cứu: {{ error_req_id }}</small>
+        {% endif %}
         <div>
           <a href="/dang-nhap?next={{ next_path|urlencode }}" class="dth-btn-outline">Thử lại</a>
         </div>
@@ -106,6 +109,14 @@
       } catch (e) {}
 
       if (zaloBtn) {
+        var resetZaloBtn = function () {
+          zaloBtn.removeAttribute("aria-busy");
+          zaloBtn.removeAttribute("aria-disabled");
+          zaloBtn.style.pointerEvents = "";
+          var lbl = document.getElementById("zaloBtnLabel");
+          if (lbl) lbl.textContent = "Đăng nhập bằng Zalo";
+        };
+        window.addEventListener("pageshow", resetZaloBtn);
         zaloBtn.addEventListener("click", function (e) {
           if (zaloBtn.getAttribute("aria-busy") === "true") {
             e.preventDefault();

@@ -9,6 +9,7 @@ Guarantees:
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import os
@@ -111,15 +112,35 @@ def _verify_signed_value(signed: Optional[str]) -> Optional[str]:
     return value
 
 
+def get_cookie_values(req: Optional[Request], name: str) -> list[str]:
+    """Return all values sent for a cookie name (handles Chromium/Opera CHIPS dual-jar collisions)."""
+    r = req or flask_request
+    cookies = getattr(r, "cookies", None)
+    if cookies is None:
+        return []
+    if hasattr(cookies, "getlist"):
+        return [v for v in cookies.getlist(name) if v]
+    val = cookies.get(name)
+    return [val] if val else []
+
+
 def sign_pkce_cookie(state: str, code_verifier: str, next_path: str) -> str:
     payload = f"{state}|{code_verifier}|{sanitize_next_path(next_path)}"
-    return _sign_value(payload)
+    encoded = base64.urlsafe_b64encode(payload.encode("utf-8")).rstrip(b"=").decode("ascii")
+    return _sign_value(f"b64:{encoded}")
 
 
 def verify_pkce_cookie(cookie_val: Optional[str]) -> Optional[tuple[str, str, str]]:
     raw = _verify_signed_value(cookie_val)
     if not raw:
         return None
+    if raw.startswith("b64:"):
+        b64_part = raw[4:]
+        pad = "=" * (-len(b64_part) % 4)
+        try:
+            raw = base64.urlsafe_b64decode((b64_part + pad).encode("ascii")).decode("utf-8")
+        except Exception:
+            return None
     parts = raw.split("|", 2)
     if len(parts) != 3:
         return None
@@ -194,13 +215,13 @@ def issue_session(
     cookie_name = get_session_cookie_name()
     now = _utc_now()
 
-    # Anti-fixation: revoke any previous session bound to this client cookie
-    old_cookie = r.cookies.get(cookie_name)
-    old_raw = _verify_signed_value(old_cookie)
-    if old_raw:
-        old_row = db.get(models.AuthSession, _hash_token(old_raw))
-        if old_row is not None and old_row.revoked_at is None:
-            old_row.revoked_at = now
+    # Anti-fixation: revoke any previous session(s) bound to this client cookie
+    for old_cookie in get_cookie_values(r, cookie_name):
+        old_raw = _verify_signed_value(old_cookie)
+        if old_raw:
+            old_row = db.get(models.AuthSession, _hash_token(old_raw))
+            if old_row is not None and old_row.revoked_at is None:
+                old_row.revoked_at = now
 
     raw_token = secrets.token_urlsafe(32)
     sess_hash = _hash_token(raw_token)
@@ -235,25 +256,32 @@ def issue_session(
 def get_current_user(req: Optional[Request] = None) -> Optional[dict]:
     """Return authenticated user dict from the single shared session cookie, or None."""
     r = req or flask_request
-    cookie_val = r.cookies.get(get_session_cookie_name())
-    raw_token = _verify_signed_value(cookie_val)
-    if not raw_token:
+    cookie_vals = get_cookie_values(r, get_session_cookie_name())
+    valid_tokens: list[str] = []
+    for cv in reversed(cookie_vals):
+        tok = _verify_signed_value(cv)
+        if tok:
+            valid_tokens.append(tok)
+    if not valid_tokens:
         return None
 
     db = models.SessionLocal()
     try:
-        sess = db.get(models.AuthSession, _hash_token(raw_token))
-        if sess is None or sess.revoked_at is not None:
-            return None
-        exp = _ensure_aware(sess.expires_at)
-        if exp is None or exp <= _utc_now():
-            return None
-        user = db.get(models.AuthUser, sess.user_id)
-        if user is None:
-            return None
-        data = user.to_public_dict()
-        data["session_provider"] = str(sess.provider or user.provider or "")
-        return data
+        now = _utc_now()
+        for raw_token in valid_tokens:
+            sess = db.get(models.AuthSession, _hash_token(raw_token))
+            if sess is None or sess.revoked_at is not None:
+                continue
+            exp = _ensure_aware(sess.expires_at)
+            if exp is None or exp <= now:
+                continue
+            user = db.get(models.AuthUser, sess.user_id)
+            if user is None:
+                continue
+            data = user.to_public_dict()
+            data["session_provider"] = str(sess.provider or user.provider or "")
+            return data
+        return None
     except Exception:
         return None
     finally:
@@ -261,13 +289,24 @@ def get_current_user(req: Optional[Request] = None) -> Optional[dict]:
 
 
 def clear_session(db, response: Response, req: Optional[Request] = None) -> None:
-    """Revoke current session row (if any) and delete the single shared session cookie."""
+    """Revoke current session row(s) (if any) and delete the single shared session cookie."""
     r = req or flask_request
     cookie_name = get_session_cookie_name()
-    raw_token = _verify_signed_value(r.cookies.get(cookie_name))
-    if raw_token:
-        row = db.get(models.AuthSession, _hash_token(raw_token))
-        if row is not None and row.revoked_at is None:
-            row.revoked_at = _utc_now()
-            db.flush()
-    response.delete_cookie(cookie_name, path="/", samesite="Lax")
+    now = _utc_now()
+    flushed = False
+    for cv in get_cookie_values(r, cookie_name):
+        raw_token = _verify_signed_value(cv)
+        if raw_token:
+            row = db.get(models.AuthSession, _hash_token(raw_token))
+            if row is not None and row.revoked_at is None:
+                row.revoked_at = now
+                flushed = True
+    if flushed:
+        db.flush()
+    secure = is_secure_request(r)
+    response.delete_cookie(cookie_name, path="/", samesite="Lax", secure=secure, httponly=True)
+    if secure:
+        response.headers.add(
+            "Set-Cookie",
+            f"{cookie_name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None; Partitioned",
+        )

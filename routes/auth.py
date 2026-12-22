@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import string
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,7 @@ from services.auth_session import (
     PKCE_COOKIE_NAME,
     PKCE_TTL_SECONDS,
     clear_session,
+    get_cookie_values,
     get_current_user,
     get_session_cookie_name,
     is_secure_request,
@@ -101,7 +103,21 @@ def _generate_pkce_pair() -> tuple[str, str]:
 
 
 def _delete_pkce_cookie(resp) -> None:
-    resp.delete_cookie(PKCE_COOKIE_NAME, path="/", samesite="Lax")
+    secure = is_secure_request(request) if has_request_context() else False
+    resp.delete_cookie(PKCE_COOKIE_NAME, path="/", samesite="Lax", secure=secure, httponly=True)
+    if secure:
+        resp.headers.add(
+            "Set-Cookie",
+            f"{PKCE_COOKIE_NAME}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None; Partitioned",
+        )
+
+
+def _emit_route_warn(msg: str) -> None:
+    logger.warning("%s", msg)
+    try:
+        print(f"[dth.auth] {msg}", file=sys.stderr, flush=True)
+    except Exception:
+        pass
 
 
 def _app_base_url() -> str:
@@ -116,7 +132,13 @@ def _wants_html() -> bool:
     return "text/html" in accept and "application/json" not in accept
 
 
-def _render_auth_error(status_code: int, *, next_path: str = "/tai-khoan", clear_pkce: bool = False):
+def _render_auth_error(
+    status_code: int,
+    *,
+    next_path: str = "/tai-khoan",
+    clear_pkce: bool = False,
+    req_id: str = "",
+):
     if _wants_html():
         email_provider = get_email_magic_provider()
         zalo_provider = ZaloAuthProvider()
@@ -125,6 +147,7 @@ def _render_auth_error(status_code: int, *, next_path: str = "/tai-khoan", clear
                 "login.html",
                 next_path=sanitize_next_path(next_path, "/tai-khoan"),
                 error_message=UNIFIED_LOGIN_ERROR,
+                error_req_id=req_id,
                 is_email_dev_mode=isinstance(email_provider, DevConsoleProvider),
                 zalo_configured=zalo_provider.is_configured,
             )
@@ -321,22 +344,30 @@ def api_auth_zalo_callback():
     state = str(request.args.get("state") or "").strip()
 
     def _fail(status_code: int, err_code: str):
-        logger.warning("zalo_callback_error req_id=%s status=%s code=%s", req_id, status_code, err_code)
-        resp, out_status = _render_auth_error(status_code, clear_pkce=True)
+        _emit_route_warn(f"zalo_callback_error req_id={req_id} status={status_code} code={err_code}")
+        resp, out_status = _render_auth_error(status_code, clear_pkce=True, req_id=req_id)
         resp.headers["X-Auth-Req-Id"] = req_id
         return resp, out_status
 
     if not code or not state:
         return _fail(400, "missing_code_or_state")
 
-    # Timing-safe compare against signed PKCE cookie
-    parsed_cookie = verify_pkce_cookie(request.cookies.get(PKCE_COOKIE_NAME))
-    if not parsed_cookie:
+    # Timing-safe compare across all PKCE cookies (handles Opera/Chromium CHIPS Partitioned + Lax dual-jar collisions)
+    raw_pkce_cookies = get_cookie_values(request, PKCE_COOKIE_NAME)
+    parsed_cookies = [p for p in (verify_pkce_cookie(v) for v in raw_pkce_cookies) if p is not None]
+    if not parsed_cookies:
         return _fail(400, "missing_or_invalid_pkce_cookie")
 
-    cookie_state, cookie_verifier, cookie_next = parsed_cookie
-    if not hmac.compare_digest(state.encode("utf-8"), cookie_state.encode("utf-8")):
+    matched_cookie = None
+    state_bytes = state.encode("utf-8")
+    for candidate in reversed(parsed_cookies):
+        if hmac.compare_digest(state_bytes, candidate[0].encode("utf-8")):
+            matched_cookie = candidate
+            break
+    if matched_cookie is None:
         return _fail(400, "state_mismatch")
+
+    cookie_state, cookie_verifier, cookie_next = matched_cookie
 
     db = models.SessionLocal()
     try:
@@ -405,7 +436,7 @@ def api_auth_zalo_callback():
         return resp
     except Exception as exc:
         db.rollback()
-        logger.warning("zalo_callback_exception req_id=%s exc=%s", req_id, type(exc).__name__)
+        _emit_route_warn(f"zalo_callback_exception req_id={req_id} exc={type(exc).__name__}")
         return _fail(503, "callback_unexpected_error")
     finally:
         db.close()

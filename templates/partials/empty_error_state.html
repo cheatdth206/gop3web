@@ -1,0 +1,17 @@
+{# Structured Empty / Not-Found / Error / Expired State Box (Item B9) #}
+{% macro ui_state_box(kind, title, hint, cta_label, cta_href='', secondary_label='', secondary_href='') -%}
+<div class="dth-state-box dth-state-box--{{ kind|default('empty', true) }}" role="status" aria-live="polite">
+  <h3 class="dth-state-title">{{ title }}</h3>
+  <p class="dth-state-hint">{{ hint }}</p>
+  <div class="dth-state-actions">
+    {% if cta_href %}
+    <a class="dth-btn-primary" href="{{ cta_href }}">{{ cta_label }}</a>
+    {% else %}
+    <button type="button" class="dth-btn-primary" onclick="window.location.reload()">{{ cta_label }}</button>
+    {% endif %}
+    {% if secondary_label and secondary_href %}
+    <a class="dth-btn-ghost" href="{{ secondary_href }}">{{ secondary_label }}</a>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}

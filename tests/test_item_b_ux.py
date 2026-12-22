@@ -1,0 +1,105 @@
+"""Unit and integration tests for Item B (10 UX upgrades)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import app as app_mod
+from services.trust_stats import clear_trust_stats_cache, get_trust_stats
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_ux_upgrade_css_has_zero_hex():
+    css = (PROJECT_ROOT / "static" / "css" / "ux_upgrade.css").read_text(encoding="utf-8")
+    clean = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b", clean) == []
+
+
+def test_trust_stats_fallback_when_db_empty(monkeypatch):
+    clear_trust_stats_cache()
+    import models
+
+    def _boom():
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(models, "SessionLocal", _boom)
+    stats = get_trust_stats(cfg={}, bypass_cache=True)
+    assert stats["orders_processed"] is None
+    assert stats["orders_processed_display"] == "—"
+    assert stats["avg_processing_display"] == "—"
+    assert stats["support_channel"] == "—"
+
+
+def test_home_renders_hero_trust_bar_service_groups_and_sticky_bar():
+    client = app_mod.app.test_client()
+    resp = client.get("/")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+
+    # Single h1
+    assert len(re.findall(r"<h1\b", html)) == 1
+    # B1 single hero primary CTA
+    assert 'id="heroPrimaryCta"' in html
+    # B2 3 service groups with required anchor ids
+    for anchor in ('id="nap"', 'id="tra-cuu"', 'id="khac"'):
+        assert anchor in html
+    # B4 presets 10k..200k
+    for amt in ('data-amount="10000"', 'data-amount="20000"', 'data-amount="50000"', 'data-amount="100000"', 'data-amount="200000"'):
+        assert amt in html
+    # B5 trust bar
+    assert 'id="dthTrustBar"' in html
+    # B6 sticky bottom bar on public page
+    assert 'id="dthMobileStickyBar"' in html
+
+
+def test_admin_does_not_render_mobile_sticky_bar():
+    client = app_mod.app.test_client()
+    resp = client.get("/admin/login")
+    assert resp.status_code == 200
+    assert 'id="dthMobileStickyBar"' not in resp.get_data(as_text=True)
+
+
+def test_topup_quote_validation_and_success():
+    client = app_mod.app.test_client()
+
+    r_low = client.post("/api/topup/quote", json={"amount": 5000, "method": "vietqr"})
+    assert r_low.status_code == 400
+
+    r_high = client.post("/api/topup/quote", json={"amount": 99_000_000, "method": "vietqr"})
+    assert r_high.status_code == 400
+
+    r_bad_method = client.post("/api/topup/quote", json={"amount": 50000, "method": "crypto"})
+    assert r_bad_method.status_code == 400
+
+    r_bad_phone = client.post("/api/topup/quote", json={"amount": 50000, "method": "vietqr", "contact": "abc123"})
+    assert r_bad_phone.status_code == 400
+
+    r_ok = client.post("/api/topup/quote", json={"amount": 50000, "method": "vietqr", "contact": "+84 912 345 678", "note": "Test"})
+    assert r_ok.status_code == 200
+    data = r_ok.get_json()
+    assert data["ok"] is True
+    assert data["quote"]["amount"] == 50000
+    assert data["quote"]["contact"] == "0912345678"
+    assert data["quote"]["ref_code"].startswith("NAP")
+
+
+def test_shared_status_timeline_macro_renders_all_5_states():
+    with app_mod.app.app_context():
+        tpl = app_mod.app.jinja_env.from_string(
+            "{% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}"
+            "{{ status_badge(st) }}{{ status_timeline(st) }}"
+        )
+        expected = {
+            "PENDING": "Chờ thanh toán",
+            "PAID": "Đã thanh toán",
+            "PROCESSING": "Đang xử lý",
+            "COMPLETED": "Hoàn tất",
+            "CANCELLED": "Đã hủy",
+        }
+        for raw, label in expected.items():
+            rendered = tpl.render(st=raw)
+            assert label in rendered
+            assert "dth-status-badge--" in rendered
+            assert 'aria-current="step"' in rendered

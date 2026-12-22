@@ -974,10 +974,13 @@
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/track_sunroot.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
 </head>
 <body class="track-page">
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
+  {% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}
+  {% from 'partials/empty_error_state.html' import ui_state_box %}
 
   <div class="track-card dth-sakura-card">
     {{ sakura_corner() }}
@@ -1042,6 +1045,10 @@
       {% else %}
       <span class="badge-status badge-pending"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> {{ order.status }}</span>
       {% endif %}
+      <div class="dth-shared-status-block" style="margin-top:10px;">
+        {{ status_badge(order.status) }}
+        {{ status_timeline(order.status) }}
+      </div>
 
       {% set is_buff_progress_visible = (order.is_buff_order or order.service_type in ('mxh', 'hotlike', 'chungsuc')) and not order.is_terminal_negative and not order.is_gift_waiting_claim and not (order.hotlike_progress and order.hotlike_progress.target_hot is not none and order.hotlike_progress.start_hot is not none) %}
       <div class="track-hero-metric">
@@ -1911,13 +1918,23 @@
       const target = document.getElementById("trackDynamicResults");
       const emptyBox = document.getElementById("trackEmptyPrompt");
       if (!target || !q) return;
-      target.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải kết quả tra cứu...</div>';
+      target.innerHTML = window.DTHSkeleton ? window.DTHSkeleton.renderList(2) : '<div class="dth-skeleton-group" role="status" aria-label="Đang tải kết quả tra cứu"><div class="dth-skeleton-card"><div class="dth-skeleton-line dth-skeleton-line--title"></div><div class="dth-skeleton-line dth-skeleton-line--full"></div></div></div>';
       try {
         const res = await fetch(`/api/orders/lookup?q=${encodeURIComponent(q)}`);
         const data = await res.json().catch(() => ({}));
         const orders = data.orders || [];
         if (!orders.length) {
-          target.innerHTML = '<div class="alert-banner alert-warning"><i class="fa-solid fa-circle-info"></i><div>Không tìm thấy đơn hàng nào khớp với từ khóa đã nhập.</div></div>';
+          target.innerHTML = window.DTHStateUI
+            ? window.DTHStateUI.render({
+                kind: "not_found",
+                title: "Không tìm thấy đơn phù hợp",
+                hint: "Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ để được kiểm tra nhanh.",
+                ctaLabel: "Nhập lại mã đơn",
+                ctaHref: "/track",
+                secondaryLabel: "Về trang chủ",
+                secondaryHref: "/"
+              })
+            : '<div class="dth-state-box dth-state-box--not_found"><h3 class="dth-state-title">Không tìm thấy đơn phù hợp</h3><p class="dth-state-hint">Kiểm tra lại mã đơn hoặc liên hệ hỗ trợ.</p><div class="dth-state-actions"><a class="dth-btn-primary" href="/track">Thử lại</a></div></div>';
           return;
         }
         if (emptyBox) emptyBox.style.display = "none";
@@ -2133,6 +2150,8 @@
       }
     });
   </script>
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

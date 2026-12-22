@@ -1,0 +1,46 @@
+{# Shared Order Status Badge + Responsive Timeline (Item B3) #}
+{# Canonical 5 statuses: pending -> paid -> processing -> completed / cancelled #}
+
+{% macro normalize_status(raw_status) -%}
+  {%- set up = (raw_status|default('PENDING', true)|string)|trim|upper -%}
+  {%- if up in ('COMPLETED', 'DONE', 'SUCCESS') -%}completed
+  {%- elif up in ('CANCELLED', 'CANCELED', 'FAILED', 'EXPIRED', 'REFUNDED') -%}cancelled
+  {%- elif up in ('PROCESSING', 'DISPATCHING', 'IN_PROGRESS', 'MANUAL_REVIEW', 'WAITING_GIFT_CLAIM') -%}processing
+  {%- elif up in ('PAID',) -%}paid
+  {%- else -%}pending
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro status_badge(raw_status) -%}
+  {%- set key = normalize_status(raw_status)|trim -%}
+  {%- set labels = {
+    'pending': 'Chờ thanh toán',
+    'paid': 'Đã thanh toán',
+    'processing': 'Đang xử lý',
+    'completed': 'Hoàn tất',
+    'cancelled': 'Đã hủy'
+  } -%}
+  <span class="dth-status-badge dth-status-badge--{{ key }}" data-status="{{ key }}">{{ labels.get(key, 'Chờ thanh toán') }}</span>
+{%- endmacro %}
+
+{% macro status_timeline(raw_status) -%}
+  {%- set key = normalize_status(raw_status)|trim -%}
+  {%- set step_idx = {'pending': 0, 'paid': 1, 'processing': 2, 'completed': 3, 'cancelled': 3}.get(key, 0) -%}
+  {%- set steps = [
+    ('pending', 'Chờ thanh toán'),
+    ('paid', 'Đã thanh toán'),
+    ('processing', 'Đang xử lý'),
+    ('cancelled', 'Đã hủy') if key == 'cancelled' else ('completed', 'Hoàn tất')
+  ] -%}
+  <ol class="dth-timeline" aria-label="Tiến trình trạng thái đơn hàng">
+    {%- for st_key, st_label in steps %}
+      {%- set is_cur = (loop.index0 == step_idx) -%}
+      {%- set is_done = (key != 'cancelled' and loop.index0 < step_idx) -%}
+      {%- set is_cancel = (key == 'cancelled' and loop.index0 == 3) -%}
+      <li class="dth-timeline-step{% if is_cancel %} is-cancelled is-current{% elif is_done %} is-done{% elif is_cur %} is-current{% endif %}" data-step="{{ st_key }}"{% if is_cur %} aria-current="step"{% endif %}>
+        <span class="dth-timeline-dot" aria-hidden="true"></span>
+        <span>{{ st_label }}</span>
+      </li>
+    {%- endfor %}
+  </ol>
+{%- endmacro %}

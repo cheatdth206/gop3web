@@ -1,0 +1,7 @@
+{# Mobile Sticky Bottom Bar (< 768px only, never rendered on /admin) — Item B6 #}
+{% if not request.path.startswith('/admin') %}
+<nav id="dthMobileStickyBar" class="dth-mobile-sticky-bar" aria-label="Thao tác nhanh trên di động">
+  <a href="/#nap" class="dth-sticky-btn dth-sticky-btn--primary" aria-label="Chuyển tới khu vực Nạp tiền">Nạp tiền</a>
+  <a href="/track" class="dth-sticky-btn dth-sticky-btn--secondary" aria-label="Mở trang Tra cứu đơn hàng">Tra cứu</a>
+</nav>
+{% endif %}

@@ -1,0 +1,427 @@
+(() => {
+  "use strict";
+
+  const TOPUP_MIN = 10000;
+  const TOPUP_MAX = 50000000;
+
+  function escapeHtml(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatVnd(amount) {
+    const n = Number(amount) || 0;
+    return n.toLocaleString("vi-VN") + "đ";
+  }
+
+  // B3. Shared Order Status Badge + Timeline (5 canonical states)
+  const STATUS_META = {
+    pending: { key: "pending", label: "Chờ thanh toán", stepIndex: 0 },
+    paid: { key: "paid", label: "Đã thanh toán", stepIndex: 1 },
+    processing: { key: "processing", label: "Đang xử lý", stepIndex: 2 },
+    completed: { key: "completed", label: "Hoàn tất", stepIndex: 3 },
+    cancelled: { key: "cancelled", label: "Đã hủy", stepIndex: -1 },
+  };
+
+  function normalizeStatus(raw) {
+    const up = String(raw || "").trim().toUpperCase();
+    if (["COMPLETED", "DONE", "SUCCESS"].includes(up)) return "completed";
+    if (["CANCELLED", "CANCELED", "FAILED", "EXPIRED", "REFUNDED"].includes(up)) return "cancelled";
+    if (["PROCESSING", "DISPATCHING", "IN_PROGRESS", "MANUAL_REVIEW", "WAITING_GIFT_CLAIM"].includes(up)) return "processing";
+    if (["PAID"].includes(up)) return "paid";
+    return "pending";
+  }
+
+  function renderBadge(rawStatus) {
+    const key = normalizeStatus(rawStatus);
+    const meta = STATUS_META[key];
+    return `<span class="dth-status-badge dth-status-badge--${meta.key}" data-status="${meta.key}">${escapeHtml(meta.label)}</span>`;
+  }
+
+  function renderTimeline(rawStatus) {
+    const key = normalizeStatus(rawStatus);
+    const steps = [
+      { key: "pending", label: "Chờ thanh toán" },
+      { key: "paid", label: "Đã thanh toán" },
+      { key: "processing", label: "Đang xử lý" },
+      key === "cancelled"
+        ? { key: "cancelled", label: "Đã hủy" }
+        : { key: "completed", label: "Hoàn tất" },
+    ];
+    const activeIdx = key === "cancelled" ? 3 : STATUS_META[key].stepIndex;
+
+    const items = steps
+      .map((st, idx) => {
+        let cls = "dth-timeline-step";
+        let currentAttr = "";
+        if (key === "cancelled" && idx === 3) {
+          cls += " is-cancelled is-current";
+          currentAttr = ' aria-current="step"';
+        } else if (key !== "cancelled" && idx < activeIdx) {
+          cls += " is-done";
+        } else if (idx === activeIdx) {
+          cls += " is-current";
+          currentAttr = ' aria-current="step"';
+        }
+        return `<li class="${cls}" data-step="${st.key}"${currentAttr}><span class="dth-timeline-dot" aria-hidden="true"></span><span>${escapeHtml(st.label)}</span></li>`;
+      })
+      .join("");
+
+    return `<ol class="dth-timeline" aria-label="Tiến trình trạng thái đơn hàng">${items}</ol>`;
+  }
+
+  // B7. Skeleton Builders
+  function renderSkeletonList(count) {
+    const n = Math.max(1, Math.min(6, Number(count) || 3));
+    const cards = [];
+    for (let i = 0; i < n; i += 1) {
+      cards.push(
+        '<div class="dth-skeleton-card" aria-hidden="true">' +
+          '<div class="dth-skeleton-line dth-skeleton-line--title"></div>' +
+          '<div class="dth-skeleton-line dth-skeleton-line--full"></div>' +
+          '<div class="dth-skeleton-line dth-skeleton-line--short"></div>' +
+        "</div>"
+      );
+    }
+    return `<div class="dth-skeleton-group" role="status" aria-label="Đang tải dữ liệu">${cards.join("")}</div>`;
+  }
+
+  // B9. Structured Empty / Not-Found / Error / Expired State Builder
+  function renderStateBox(opts) {
+    const kind = opts && opts.kind ? String(opts.kind) : "empty";
+    const title = opts && opts.title ? String(opts.title) : "Chưa có dữ liệu hiển thị";
+    const hint = opts && opts.hint ? String(opts.hint) : "Vui lòng kiểm tra lại thông tin đã nhập hoặc thử thao tác lại.";
+    const ctaLabel = opts && opts.ctaLabel ? String(opts.ctaLabel) : "Thử lại";
+    const ctaHref = opts && opts.ctaHref ? String(opts.ctaHref) : "";
+    const ctaAction = opts && opts.ctaAction ? String(opts.ctaAction) : "";
+
+    let ctaHtml = "";
+    if (ctaHref) {
+      ctaHtml = `<a class="dth-btn-primary" href="${escapeHtml(ctaHref)}">${escapeHtml(ctaLabel)}</a>`;
+    } else {
+      ctaHtml = `<button type="button" class="dth-btn-primary" data-state-action="${escapeHtml(ctaAction || "retry")}">${escapeHtml(ctaLabel)}</button>`;
+    }
+
+    const secondaryHtml =
+      opts && opts.secondaryLabel && opts.secondaryHref
+        ? `<a class="dth-btn-ghost" href="${escapeHtml(opts.secondaryHref)}">${escapeHtml(opts.secondaryLabel)}</a>`
+        : "";
+
+    return (
+      `<div class="dth-state-box dth-state-box--${escapeHtml(kind)}" role="status" aria-live="polite">` +
+        `<h3 class="dth-state-title">${escapeHtml(title)}</h3>` +
+        `<p class="dth-state-hint">${escapeHtml(hint)}</p>` +
+        `<div class="dth-state-actions">${ctaHtml}${secondaryHtml}</div>` +
+      "</div>"
+    );
+  }
+
+  // B4 + B8. 3-Step Top-Up Wizard with Amount Presets (10k/20k/50k/100k/200k)
+  function initTopupWizard() {
+    const root = document.getElementById("dthTopupWizard");
+    if (!root || root.dataset.bound === "1") return;
+    root.dataset.bound = "1";
+
+    const state = {
+      step: 1,
+      amount: 0,
+      method: "vietqr",
+      contact: "",
+      note: "",
+    };
+
+    const amountInput = root.querySelector("#topupAmountInput");
+    const chips = Array.from(root.querySelectorAll(".dth-amount-chip"));
+    const stepPanes = Array.from(root.querySelectorAll("[data-wizard-pane]"));
+    const stepPills = Array.from(root.querySelectorAll("[data-wizard-pill]"));
+    const errBox = root.querySelector("#topupWizardError");
+    const methodRadios = Array.from(root.querySelectorAll('input[name="topupMethod"]'));
+    const methodCards = Array.from(root.querySelectorAll(".dth-method-card"));
+    const contactInput = root.querySelector("#topupContactInput");
+    const noteInput = root.querySelector("#topupNoteInput");
+    const summaryAmount = root.querySelector("#topupSummaryAmount");
+    const summaryMethod = root.querySelector("#topupSummaryMethod");
+    const summaryContact = root.querySelector("#topupSummaryContact");
+    const summaryNote = root.querySelector("#topupSummaryNote");
+    const resultBox = root.querySelector("#topupResultBox");
+
+    const METHOD_LABELS = {
+      vietqr: "Chuyển khoản VietQR tự động 24/7",
+      zalopay: "Ví ZaloPay",
+      bank: "Chuyển khoản ngân hàng nội địa",
+    };
+
+    function showError(msg) {
+      if (!errBox) return;
+      errBox.textContent = msg || "";
+      errBox.hidden = !msg;
+    }
+
+    function parseAmount() {
+      const raw = String(amountInput ? amountInput.value : "").replace(/[^\d]/g, "");
+      return raw ? parseInt(raw, 10) : 0;
+    }
+
+    function syncPresetChips(currentAmount) {
+      chips.forEach((chip) => {
+        const val = parseInt(chip.dataset.amount || "0", 10);
+        const active = currentAmount > 0 && val === currentAmount;
+        chip.classList.toggle("is-active", active);
+        chip.setAttribute("aria-pressed", String(active));
+      });
+    }
+
+    function syncMethodCards() {
+      methodCards.forEach((card) => {
+        const inp = card.querySelector('input[name="topupMethod"]');
+        card.classList.toggle("is-selected", Boolean(inp && inp.checked));
+      });
+    }
+
+    function renderStep() {
+      showError("");
+      stepPanes.forEach((pane) => {
+        const idx = parseInt(pane.dataset.wizardPane || "1", 10);
+        pane.hidden = idx !== state.step;
+      });
+      stepPills.forEach((pill) => {
+        const idx = parseInt(pill.dataset.wizardPill || "1", 10);
+        pill.classList.toggle("is-active", idx === state.step);
+        pill.classList.toggle("is-done", idx < state.step);
+        if (idx === state.step) {
+          pill.setAttribute("aria-current", "step");
+        } else {
+          pill.removeAttribute("aria-current");
+        }
+      });
+
+      if (state.step === 3) {
+        if (summaryAmount) summaryAmount.textContent = formatVnd(state.amount);
+        if (summaryMethod) summaryMethod.textContent = METHOD_LABELS[state.method] || state.method;
+        if (summaryContact) summaryContact.textContent = state.contact || "Không nhập";
+        if (summaryNote) summaryNote.textContent = state.note || "Không có ghi chú";
+      }
+    }
+
+    // Chip click fills exact amount and marks active
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const val = parseInt(chip.dataset.amount || "0", 10);
+        if (!val) return;
+        state.amount = val;
+        if (amountInput) amountInput.value = String(val);
+        syncPresetChips(val);
+        showError("");
+      });
+    });
+
+    // Manual input never overwritten unless user explicitly taps a chip
+    if (amountInput) {
+      amountInput.addEventListener("input", () => {
+        const val = parseAmount();
+        state.amount = val;
+        syncPresetChips(val);
+        showError("");
+      });
+    }
+
+    methodRadios.forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (radio.checked) {
+          state.method = radio.value;
+          syncMethodCards();
+          showError("");
+        }
+      });
+    });
+
+    const btnNext1 = root.querySelector("#btnTopupNext1");
+    if (btnNext1) {
+      btnNext1.addEventListener("click", () => {
+        const val = parseAmount();
+        if (!val || val < TOPUP_MIN) {
+          showError(`Số tiền nạp tối thiểu là ${formatVnd(TOPUP_MIN)}.`);
+          if (amountInput) amountInput.focus();
+          return;
+        }
+        if (val > TOPUP_MAX) {
+          showError(`Số tiền nạp tối đa mỗi lần là ${formatVnd(TOPUP_MAX)}.`);
+          if (amountInput) amountInput.focus();
+          return;
+        }
+        state.amount = val;
+        state.step = 2;
+        renderStep();
+      });
+    }
+
+    const btnBack2 = root.querySelector("#btnTopupBack2");
+    if (btnBack2) {
+      btnBack2.addEventListener("click", () => {
+        if (contactInput) state.contact = contactInput.value.trim();
+        if (noteInput) state.note = noteInput.value.trim();
+        state.step = 1;
+        renderStep();
+        if (amountInput && state.amount > 0) {
+          amountInput.value = String(state.amount);
+          syncPresetChips(state.amount);
+        }
+      });
+    }
+
+    const btnNext2 = root.querySelector("#btnTopupNext2");
+    if (btnNext2) {
+      btnNext2.addEventListener("click", () => {
+        const checked = root.querySelector('input[name="topupMethod"]:checked');
+        if (!checked || !METHOD_LABELS[checked.value]) {
+          showError("Vui lòng chọn phương thức thanh toán trước khi tiếp tục.");
+          return;
+        }
+        const rawContact = contactInput ? contactInput.value.trim() : "";
+        const normContact = rawContact.replace(/[\s.\-()]+/g, "").replace(/^\+84/, "0");
+        if (normContact && !/^0\d{8,10}$/.test(normContact)) {
+          showError("Số điện thoại liên hệ chưa hợp lệ (VD: 09xxxxxxxx).");
+          if (contactInput) contactInput.focus();
+          return;
+        }
+        state.method = checked.value;
+        state.contact = normContact;
+        state.note = noteInput ? noteInput.value.trim().slice(0, 120) : "";
+        state.step = 3;
+        renderStep();
+      });
+    }
+
+    const btnBack3 = root.querySelector("#btnTopupBack3");
+    if (btnBack3) {
+      btnBack3.addEventListener("click", () => {
+        state.step = 2;
+        renderStep();
+      });
+    }
+
+    const btnSubmit = root.querySelector("#btnTopupConfirmSubmit");
+    if (btnSubmit) {
+      btnSubmit.addEventListener("click", async () => {
+        showError("");
+        btnSubmit.disabled = true;
+        const oldLabel = btnSubmit.textContent;
+        btnSubmit.textContent = "Đang tạo mã thanh toán...";
+        try {
+          const resp = await fetch("/api/topup/quote", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              amount: state.amount,
+              method: state.method,
+              contact: state.contact,
+              note: state.note,
+            }),
+          });
+          const payload = await resp.json().catch(() => ({}));
+          if (!resp.ok || !payload.ok || !payload.quote) {
+            showError(payload.error || "Không thể khởi tạo mã nạp lúc này. Vui lòng kiểm tra lại và thử lại.");
+            return;
+          }
+          const q = payload.quote;
+          if (resultBox) {
+            resultBox.hidden = false;
+            const qrHtml = q.qr_url
+              ? `<img src="${escapeHtml(q.qr_url)}" alt="Mã VietQR nạp tiền ${escapeHtml(q.amount_formatted)}" loading="lazy" decoding="async" style="max-width:220px;width:100%;height:auto;border-radius:var(--radius-sm);margin:10px 0;">`
+              : "";
+            resultBox.innerHTML =
+              `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">` +
+                `<strong>Mã yêu cầu: ${escapeHtml(q.ref_code)}</strong>` +
+                renderBadge("pending") +
+              `</div>` +
+              `<p style="margin:4px 0;font-size:0.9rem;">Số tiền: <strong>${escapeHtml(q.amount_formatted)}</strong> • ${escapeHtml(q.method_label)}</p>` +
+              qrHtml +
+              `<p style="margin:6px 0 0;font-size:0.84rem;color:var(--color-text-muted);">Chuyển khoản đúng nội dung <strong>${escapeHtml(q.ref_code)}</strong> để hệ thống tự động đối soát, sau đó kiểm tra tiến độ tại trang Tra cứu đơn.</p>` +
+              `<div style="margin-top:10px;"><a class="dth-btn-outline" href="/track?order=${encodeURIComponent(q.ref_code)}">Mở trang tra cứu đơn</a></div>`;
+          }
+          if (window.DTHTelegram && typeof window.DTHTelegram.haptic === "function") {
+            window.DTHTelegram.haptic("success");
+          }
+        } catch {
+          showError("Kết nối gián đoạn khi tạo mã thanh toán. Vui lòng kiểm tra mạng và thử lại.");
+          if (window.DTHTelegram && typeof window.DTHTelegram.haptic === "function") {
+            window.DTHTelegram.haptic("error");
+          }
+        } finally {
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = oldLabel;
+        }
+      });
+    }
+
+    syncMethodCards();
+    renderStep();
+  }
+
+  // B6. Keyboard-Aware Mobile Sticky Bottom Bar
+  function initMobileStickyBar() {
+    const bar = document.getElementById("dthMobileStickyBar");
+    if (!bar) return;
+    if (window.location.pathname.startsWith("/admin")) {
+      bar.hidden = true;
+      return;
+    }
+
+    document.body.classList.add("has-dth-sticky-bar");
+    let baselineHeight = window.innerHeight || 0;
+
+    function updateKeyboardState() {
+      const vv = window.visualViewport;
+      const activeEl = document.activeElement;
+      const inputFocused = Boolean(
+        activeEl &&
+          (activeEl.tagName === "INPUT" ||
+            activeEl.tagName === "TEXTAREA" ||
+            activeEl.tagName === "SELECT" ||
+            activeEl.isContentEditable)
+      );
+      let keyboardOpen = false;
+      if (vv && baselineHeight > 0) {
+        if (vv.height > baselineHeight) baselineHeight = vv.height;
+        keyboardOpen = vv.height < baselineHeight * 0.78;
+      } else if (inputFocused && window.innerWidth < 768) {
+        keyboardOpen = true;
+      }
+      bar.classList.toggle("is-keyboard-open", keyboardOpen);
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", updateKeyboardState);
+    }
+    window.addEventListener("focusin", updateKeyboardState);
+    window.addEventListener("focusout", () => setTimeout(updateKeyboardState, 120));
+  }
+
+  function init() {
+    initTopupWizard();
+    initMobileStickyBar();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+
+  window.DTHStatusUI = {
+    STATUS_META,
+    normalizeStatus,
+    renderBadge,
+    renderTimeline,
+  };
+  window.DTHSkeleton = {
+    renderList: renderSkeletonList,
+  };
+  window.DTHStateUI = {
+    render: renderStateBox,
+  };
+})();

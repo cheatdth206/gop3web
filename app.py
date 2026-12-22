@@ -587,6 +587,7 @@ _register_blueprint_if_available("routes.admin_vip_ops", "admin_vip_ops_bp")
 _register_blueprint_if_available("routes.partner_api_v1", "partner_api_v1_bp")
 _register_blueprint_if_available("routes.admin_stock_vault", "admin_stock_vault_bp")
 _register_blueprint_if_available("routes.mod_hub", "mod_hub_bp")
+_register_blueprint_if_available("routes.ux_public", "ux_public_bp")
 
 from routes.seo import seo_bp
 
@@ -4447,6 +4448,10 @@ def index():
     studio_tools_count = get_free_tools_count(active_only=True, studio_only=True)
     core_tools_count = get_free_tools_count(active_only=True, core_only=True)
 
+    from services.trust_stats import get_trust_stats
+
+    trust_stats = get_trust_stats(cfg=cfg)
+
     return render_template(
         "index.html",
         cfg=cfg,
@@ -4463,6 +4468,7 @@ def index():
         free_tools_count=free_tools_count,
         studio_tools_count=studio_tools_count,
         core_tools_count=core_tools_count,
+        trust_stats=trust_stats,
     )
 
 

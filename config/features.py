@@ -20,6 +20,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "command_palette_search": False,
     "a11y_theme_and_font_scale": False,
     "offline_customer_handbook": False,
+    "ai_package_consultant": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -33,6 +34,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "command_palette_search": "FEATURE_COMMAND_PALETTE_SEARCH",
     "a11y_theme_and_font_scale": "FEATURE_A11Y_THEME_AND_FONT_SCALE",
     "offline_customer_handbook": "FEATURE_OFFLINE_CUSTOMER_HANDBOOK",
+    "ai_package_consultant": "FEATURE_AI_PACKAGE_CONSULTANT",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

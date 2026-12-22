@@ -399,6 +399,9 @@
 {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
 <script src="{{ url_for('static', filename='js/a11y_display.js', v=app_asset_ver|default('20261222_v2', true)) }}" defer></script>
 {% endif %}
+{% if is_feature_enabled is defined and is_feature_enabled('ai_package_consultant') %}
+{% include 'partials/ai_consult_widget.html' %}
+{% endif %}
 <script>
   (function () {
     function syncFooterAccordions() {

@@ -1,0 +1,82 @@
+{# Floating AI Package Consultant Widget (Feature 70) #}
+<div id="dthAiConsultRoot" class="dth-ai-root" data-ai-consult-root="1">
+  <button
+    type="button"
+    id="btnOpenAiConsult"
+    class="dth-ai-fab"
+    aria-haspopup="dialog"
+    aria-expanded="false"
+    aria-controls="aiConsultPanel"
+    aria-label="Mở trợ lý AI tư vấn gói dịch vụ"
+    title="Tư vấn gói theo bảng giá thật"
+  >
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      <path d="M9.5 10h.01"></path>
+      <path d="M14.5 10h.01"></path>
+      <path d="M9.5 13.5c.8.8 1.6 1 2.5 1s1.7-.2 2.5-1"></path>
+    </svg>
+    <span class="dth-ai-fab-label">Tư vấn AI</span>
+  </button>
+
+  <section
+    id="aiConsultPanel"
+    class="dth-ai-panel"
+    role="dialog"
+    aria-modal="false"
+    aria-labelledby="aiConsultTitle"
+    hidden
+  >
+    <header class="dth-ai-head">
+      <div class="dth-ai-head-info">
+        <span class="dth-ai-head-badge" aria-hidden="true">AI</span>
+        <div>
+          <h2 id="aiConsultTitle" class="dth-ai-title">Trợ lý tư vấn gói DTHub</h2>
+          <p class="dth-ai-sub">Tư vấn theo bảng giá thật • Không bịa giá</p>
+        </div>
+      </div>
+      <div class="dth-ai-head-actions">
+        <button type="button" id="btnClearAiConsult" class="dth-ai-icon-btn" aria-label="Xoá lịch sử trò chuyện" title="Xoá hội thoại">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+          </svg>
+        </button>
+        <button type="button" id="btnCloseAiConsult" class="dth-ai-icon-btn" aria-label="Đóng khung chat tư vấn AI" title="Đóng">
+          <span aria-hidden="true">✕</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="aiConsultMessages" class="dth-ai-messages" aria-live="polite" aria-relevant="additions text">
+      <div id="aiConsultStarters" class="dth-ai-starters">
+        <p class="dth-ai-welcome">Chào bạn! Mình là trợ lý tư vấn của DTHub. Bạn chọn nhanh câu hỏi bên dưới hoặc nhập nhu cầu + ngân sách nhé:</p>
+        <div class="dth-ai-starter-list" role="group" aria-label="4 câu hỏi gợi ý mở đầu">
+          <button type="button" class="dth-ai-starter-btn" data-ai-starter="Ngân sách 200k muốn lên 1k follow TikTok">Ngân sách 200k muốn lên 1k follow TikTok</button>
+          <button type="button" class="dth-ai-starter-btn" data-ai-starter="Tăng Hot Liên Quân gói nào tiết kiệm nhất?">Tăng Hot Liên Quân gói nào tiết kiệm nhất?</button>
+          <button type="button" class="dth-ai-starter-btn" data-ai-starter="Nâng cấp Locket Gold giá bao nhiêu?">Nâng cấp Locket Gold giá bao nhiêu?</button>
+          <button type="button" class="dth-ai-starter-btn" data-ai-starter="Ngân sách 50k muốn tăng view TikTok hoặc like Facebook">Ngân sách 50k muốn tăng view TikTok hoặc like Facebook</button>
+        </div>
+      </div>
+    </div>
+
+    <form id="aiConsultForm" class="dth-ai-form" autocomplete="off">
+      <label for="aiConsultInput" class="sr-only">Nhập câu hỏi tư vấn gói dịch vụ</label>
+      <input
+        id="aiConsultInput"
+        name="message"
+        type="text"
+        class="dth-ai-input"
+        maxlength="500"
+        placeholder="VD: Ngân sách 200k muốn lên 1k follow..."
+        required
+      >
+      <button type="submit" id="btnSendAiConsult" class="dth-ai-send-btn" aria-label="Gửi câu hỏi">
+        Gửi
+      </button>
+    </form>
+  </section>
+</div>
+<script src="{{ url_for('static', filename='js/ai_consult.js', v=app_asset_ver|default('20261222_v2', true)) }}" defer></script>

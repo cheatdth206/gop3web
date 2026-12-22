@@ -237,7 +237,30 @@
     }
   }
 
-  // ---------- 2. Services Toggle ----------
+  // ---------- 2. Services Toggle & Display Order ----------
+  function refreshServicesOrderRanks() {
+    const grid = document.getElementById("homepageServicesGrid");
+    if (!grid) return;
+    const items = Array.from(grid.querySelectorAll(".service-toggle-item[data-service-key]"));
+    items.forEach((item, idx) => {
+      const rankEl = item.querySelector("[data-svc-rank]");
+      if (rankEl) rankEl.textContent = `#${idx + 1}`;
+      const upBtn = item.querySelector('[data-svc-move="up"]');
+      const downBtn = item.querySelector('[data-svc-move="down"]');
+      if (upBtn) upBtn.disabled = idx === 0;
+      if (downBtn) downBtn.disabled = idx === items.length - 1;
+    });
+  }
+
+  function collectServicesOrder() {
+    const grid = document.getElementById("homepageServicesGrid");
+    if (!grid) return null;
+    const keys = Array.from(grid.querySelectorAll(".service-toggle-item[data-service-key]"))
+      .map((el) => (el.dataset.serviceKey || "").trim())
+      .filter(Boolean);
+    return keys.length ? keys : null;
+  }
+
   function applyServicesToggleData(data) {
     runWithReloadGuard(() => {
       const se = (data && (data.services_enabled || data.flags))
@@ -255,6 +278,16 @@
         const el = document.getElementById(id);
         if (el) el.checked = checked;
       });
+
+      const grid = document.getElementById("homepageServicesGrid");
+      const order = Array.isArray(data && data.services_order) ? data.services_order : null;
+      if (grid && order && order.length) {
+        order.forEach((key) => {
+          const item = grid.querySelector(`.service-toggle-item[data-service-key="${key}"]`);
+          if (item) grid.appendChild(item);
+        });
+      }
+      refreshServicesOrderRanks();
     });
   }
 
@@ -277,12 +310,17 @@
       premium: document.getElementById("toggleServicePremium")?.checked !== false,
       top: document.getElementById("toggleServiceTop")?.checked !== false,
     };
+    const order = collectServicesOrder();
+    if (order) payload.services_order = order;
     try {
       const data = await C.adminFetch("/api/admin/services-toggle", {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      C.showToast(data.msg || "Đã lưu trạng thái bật/tắt dịch vụ!", "success");
+      if (data && Array.isArray(data.services_order)) {
+        applyServicesToggleData({ services_enabled: data.services_enabled || payload, services_order: data.services_order });
+      }
+      C.showToast(data.msg || "Đã lưu bố cục & trạng thái dịch vụ!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu trạng thái dịch vụ.", "error");
     }
@@ -1530,7 +1568,8 @@
           else fallbacks.push(loadPartnerTopup());
 
           const svcFlags = boot.services_enabled || boot.flags;
-          if (svcFlags !== undefined) applyServicesToggleData({ services_enabled: svcFlags });
+          const svcOrder = boot.services_order || boot.config?.services_order;
+          if (svcFlags !== undefined) applyServicesToggleData({ services_enabled: svcFlags, services_order: svcOrder });
           else fallbacks.push(loadServicesToggle());
 
           if (boot.vip_tiers !== undefined || boot.vip_enabled !== undefined || boot.leaderboard_excluded_phones !== undefined) {
@@ -1681,6 +1720,23 @@
         saveServicesToggle();
       });
     });
+    document.getElementById("homepageServicesGrid")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-svc-move]");
+      if (!btn) return;
+      const item = btn.closest(".service-toggle-item[data-service-key]");
+      const grid = document.getElementById("homepageServicesGrid");
+      if (!item || !grid) return;
+      if (btn.dataset.svcMove === "up" && item.previousElementSibling) {
+        grid.insertBefore(item, item.previousElementSibling);
+      } else if (btn.dataset.svcMove === "down" && item.nextElementSibling) {
+        grid.insertBefore(item.nextElementSibling, item);
+      } else {
+        return;
+      }
+      refreshServicesOrderRanks();
+      saveServicesToggle();
+    });
+    refreshServicesOrderRanks();
 
     document.getElementById("btnAddVipTierRow")?.addEventListener("click", () => {
       syncVipDomToState();

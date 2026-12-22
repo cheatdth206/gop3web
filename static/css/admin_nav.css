@@ -239,9 +239,9 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
   }
 
   .admin-topbar #btnQuickScanBank {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
     justify-content: center;
     padding: 0;
   }
@@ -480,12 +480,105 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
     display: flex;
   }
 
+  .admin-table[data-compact-cols]:not(.is-show-all-cols) {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
   .admin-table[data-compact-cols]:not(.is-show-all-cols) .is-col-secondary {
     display: none !important;
   }
+
+  .admin-table[data-compact-cols]:not(.is-show-all-cols) td.col-target,
+  .admin-table[data-compact-cols]:not(.is-show-all-cols) th.col-target {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
-/* ---------- B. DRAWER CHI TIẾT ĐƠN (trượt bên phải trên PC) ---------- */
+/* ---------- B. THẺ ĐƠN HÀNG (ORDER CARD) DỄ CHẠM 1 TAY TRÊN MOBILE ---------- */
+@media (max-width: 768px) {
+  .admin-table[data-compact-cols] tbody tr {
+    padding: 12px 14px;
+    border-radius: 14px;
+    margin-bottom: 12px;
+  }
+
+  .admin-table[data-compact-cols] tbody td:last-child {
+    padding-top: 10px;
+    margin-top: 4px;
+    border-top: 1px dashed var(--admin-border);
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .admin-table[data-compact-cols] tbody td:last-child button,
+  .admin-table[data-compact-cols] tbody td:last-child a {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+
+/* ---------- A. BỐ CỤC TRANG CHỦ: NÚT SẮP THỨ TỰ HIỂN THỊ DỊCH VỤ ---------- */
+.svc-order-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--admin-active-bg);
+  border: 1px solid var(--admin-active-border);
+  color: var(--admin-active-text, var(--admin-primary));
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.svc-order-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-svc-move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-control, 10px);
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-elevated);
+  color: var(--admin-text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-svc-move:hover:not(:disabled) {
+  background: var(--admin-active-bg);
+  border-color: var(--admin-active-border);
+  color: var(--admin-active-text, var(--admin-primary));
+}
+
+.btn-svc-move:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .btn-svc-move {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* ---------- B. DRAWER CHI TIẾT ĐƠN & LOG (trượt bên phải trên PC) ---------- */
 @keyframes admDrawerIn {
   from {
     transform: translateX(32px);
@@ -499,13 +592,15 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
 }
 
 @media (min-width: 1024px) {
-  #adminOrderDetailModal {
+  #adminOrderDetailModal,
+  #adminLogModal {
     justify-content: flex-end !important;
     align-items: stretch !important;
     padding: 0 !important;
   }
 
-  #adminOrderDetailModal .order-detail-modal-card {
+  #adminOrderDetailModal .order-detail-modal-card,
+  #adminLogModal .admin-log-modal-card {
     width: min(560px, 94vw) !important;
     max-width: none !important;
     height: 100vh !important;
@@ -514,10 +609,13 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
     margin: 0 !important;
     border-radius: 18px 0 0 18px !important;
     border-right: none !important;
+    display: flex !important;
+    flex-direction: column !important;
     animation: admDrawerIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
-  #adminOrderDetailModal .modal-body {
+  #adminOrderDetailModal .modal-body,
+  #adminLogModal .modal-body {
     flex: 1 1 auto;
     overflow-y: auto;
   }

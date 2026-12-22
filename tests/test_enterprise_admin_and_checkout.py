@@ -174,14 +174,18 @@ def test_part_b_vouchers_stats_remaining_and_history_ui():
 
 def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
     settings_html = (ROOT_DIR / "templates" / "admin" / "settings.html").read_text(encoding="utf-8")
+    homepage_html = (ROOT_DIR / "templates" / "admin" / "homepage.html").read_text(encoding="utf-8")
+    tg_broadcast_html = (ROOT_DIR / "templates" / "admin" / "telegram_broadcast.html").read_text(encoding="utf-8")
     settings_js = (ROOT_DIR / "static" / "js" / "admin" / "settings.js").read_text(encoding="utf-8")
     index_html = (ROOT_DIR / "templates" / "index.html").read_text(encoding="utf-8")
 
-    assert 'id="toggleServiceTop"' in settings_html
+    assert 'id="toggleServiceTop"' in homepage_html
+    assert 'id="toggleServiceTop"' not in settings_html
     assert 'id="leaderboardExcludedPhones"' in settings_html
-    assert "⚡ Đồng Bộ Webhook Ngay" in settings_html
+    assert "⚡ Đồng Bộ Webhook Ngay" in tg_broadcast_html
+    assert "⚡ Đồng Bộ Webhook Ngay" not in settings_html
     for cmd in ("/menu", "/don", "/duyet", "/sodu", "/voucher", "/baocao", "/giadichvu"):
-        assert cmd in settings_html
+        assert cmd in tg_broadcast_html
     assert "toggleServiceTop" in settings_js
     assert "leaderboardExcludedPhones" in settings_js
     assert "{% set en_top = services_enabled.get('top', True) %}" in index_html

@@ -201,7 +201,9 @@ def test_modular_admin_pages_require_auth_and_render_200_with_core_elements():
         ("/admin/mxh", "mxhConfigForm", "mxh.js"),
         ("/admin/premium", "adminPremiumServicesList", "premium.js"),
         ("/admin/vouchers", "vouchersTableBody", "vouchers.js"),
-        ("/admin/settings", "blacklistForm", "settings.js"),
+        ("/admin/settings", "paymentConfigForm", "settings.js"),
+        ("/admin/homepage", "homepageServicesGrid", "settings.js"),
+        ("/admin/firewall", "blacklistForm", "settings.js"),
     ]
 
     anon = app.test_client()
@@ -314,3 +316,42 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
                 db.delete(row)
         db.commit()
         db.close()
+
+
+def test_admin_services_toggle_persists_services_order():
+    import routes.admin as admin_module
+
+    orig_cfg = admin_module._load_admin_cfg()
+    orig_order = list(orig_cfg.get("services_order") or admin_module.DEFAULT_SERVICES_ORDER)
+    orig_enabled = dict(orig_cfg.get("services_enabled") or {})
+
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    custom_order = ["locket", "mxh", "chungsuc", "hotlike", "premium", "top"]
+    try:
+        r_post = client.post(
+            "/api/admin/services-toggle",
+            json={"services_order": custom_order},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        assert r_post.status_code == 200
+        body = r_post.get_json()
+        assert body.get("success") is True
+        assert body["services_order"] == custom_order
+
+        r_get = client.get("/api/admin/services-toggle")
+        assert r_get.status_code == 200
+        assert r_get.get_json()["services_order"] == custom_order
+
+        r_boot = client.get("/api/admin/settings-bundle")
+        assert r_boot.status_code == 200
+        assert r_boot.get_json()["services_order"] == custom_order
+    finally:
+        cfg = admin_module._load_admin_cfg()
+        cfg["services_order"] = orig_order
+        if orig_enabled:
+            cfg["services_enabled"] = orig_enabled
+        admin_module._save_admin_cfg(cfg)

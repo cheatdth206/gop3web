@@ -20,97 +20,127 @@
   <div class="admin-card" id="sec-services">
     <div class="card-header flex-between">
       <div>
-        <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
-        <p class="card-subtitle">Gạt công tắc để bật/tắt tức thì từng mảng dịch vụ trên trang chủ khách hàng.</p>
+        <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt &amp; Sắp Thứ Tự Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
+        <p class="card-subtitle">Gạt công tắc để bật/tắt tức thì hoặc bấm nút mũi tên để đổi thứ tự ưu tiên hiển thị các mảng dịch vụ trên trang chủ khách hàng.</p>
       </div>
       <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle">
-        <i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái Dịch Vụ
+        <i class="fa-solid fa-floppy-disk"></i> Lưu Bố Cục Dịch Vụ
       </button>
     </div>
 
-    <div class="services-toggle-grid">
-      <div class="service-toggle-item">
+    <div class="services-toggle-grid" id="homepageServicesGrid">
+      <div class="service-toggle-item" data-service-key="chungsuc">
         <div class="service-toggle-info">
+          <span class="svc-order-rank tabular-nums" data-svc-rank>#1</span>
           <div class="stat-icon icon-revenue"><i class="fa-solid fa-gamepad"></i></div>
           <div>
             <strong>Chung Sức Liên Quân</strong>
             <small class="text-muted">Mở rương SS &amp; SSS AutoNhanh</small>
           </div>
         </div>
-        <label class="switch-toggle" aria-label="Bật tắt Chung Sức Liên Quân">
-          <input type="checkbox" id="toggleServiceChungSuc" checked>
-          <span class="slider round"></span>
-        </label>
+        <div class="svc-order-controls">
+          <button type="button" class="btn-svc-move" data-svc-move="up" title="Đưa dịch vụ lên trên" aria-label="Đưa Chung Sức Liên Quân lên trên"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn-svc-move" data-svc-move="down" title="Đưa dịch vụ xuống dưới" aria-label="Đưa Chung Sức Liên Quân xuống dưới"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          <label class="switch-toggle" aria-label="Bật tắt Chung Sức Liên Quân">
+            <input type="checkbox" id="toggleServiceChungSuc" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
       </div>
 
-      <div class="service-toggle-item">
+      <div class="service-toggle-item" data-service-key="hotlike">
         <div class="service-toggle-info">
+          <span class="svc-order-rank tabular-nums" data-svc-rank>#2</span>
           <div class="stat-icon icon-today"><i class="fa-solid fa-fire"></i></div>
           <div>
             <strong>Tăng Hot Liên Quân</strong>
             <small class="text-muted">FollowHot Lửa &amp; Khoảnh Khắc</small>
           </div>
         </div>
-        <label class="switch-toggle" aria-label="Bật tắt Tăng Hot Liên Quân">
-          <input type="checkbox" id="toggleServiceHotlike" checked>
-          <span class="slider round"></span>
-        </label>
+        <div class="svc-order-controls">
+          <button type="button" class="btn-svc-move" data-svc-move="up" title="Đưa dịch vụ lên trên" aria-label="Đưa Tăng Hot Liên Quân lên trên"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn-svc-move" data-svc-move="down" title="Đưa dịch vụ xuống dưới" aria-label="Đưa Tăng Hot Liên Quân xuống dưới"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          <label class="switch-toggle" aria-label="Bật tắt Tăng Hot Liên Quân">
+            <input type="checkbox" id="toggleServiceHotlike" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
       </div>
 
-      <div class="service-toggle-item">
+      <div class="service-toggle-item" data-service-key="locket">
         <div class="service-toggle-info">
+          <span class="svc-order-rank tabular-nums" data-svc-rank>#3</span>
           <div class="stat-icon icon-pending"><i class="fa-solid fa-heart"></i></div>
           <div>
             <strong>Nâng Cấp Locket Gold</strong>
             <small class="text-muted">Kích hoạt Gold &amp; DNS VIP</small>
           </div>
         </div>
-        <label class="switch-toggle" aria-label="Bật tắt Nâng Cấp Locket Gold">
-          <input type="checkbox" id="toggleServiceLocket" checked>
-          <span class="slider round"></span>
-        </label>
+        <div class="svc-order-controls">
+          <button type="button" class="btn-svc-move" data-svc-move="up" title="Đưa dịch vụ lên trên" aria-label="Đưa Nâng Cấp Locket Gold lên trên"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn-svc-move" data-svc-move="down" title="Đưa dịch vụ xuống dưới" aria-label="Đưa Nâng Cấp Locket Gold xuống dưới"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          <label class="switch-toggle" aria-label="Bật tắt Nâng Cấp Locket Gold">
+            <input type="checkbox" id="toggleServiceLocket" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
       </div>
 
-      <div class="service-toggle-item">
+      <div class="service-toggle-item" data-service-key="mxh">
         <div class="service-toggle-info">
+          <span class="svc-order-rank tabular-nums" data-svc-rank>#4</span>
           <div class="stat-icon icon-orders"><i class="fa-solid fa-rocket"></i></div>
           <div>
             <strong>Dịch Vụ Mạng Xã Hội</strong>
             <small class="text-muted">TangTim API TikTok, FB, IG, YT</small>
           </div>
         </div>
-        <label class="switch-toggle" aria-label="Bật tắt Dịch Vụ Mạng Xã Hội">
-          <input type="checkbox" id="toggleServiceMxh" checked>
-          <span class="slider round"></span>
-        </label>
+        <div class="svc-order-controls">
+          <button type="button" class="btn-svc-move" data-svc-move="up" title="Đưa dịch vụ lên trên" aria-label="Đưa Dịch Vụ Mạng Xã Hội lên trên"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn-svc-move" data-svc-move="down" title="Đưa dịch vụ xuống dưới" aria-label="Đưa Dịch Vụ Mạng Xã Hội xuống dưới"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          <label class="switch-toggle" aria-label="Bật tắt Dịch Vụ Mạng Xã Hội">
+            <input type="checkbox" id="toggleServiceMxh" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
       </div>
 
-      <div class="service-toggle-item">
+      <div class="service-toggle-item" data-service-key="premium">
         <div class="service-toggle-info">
+          <span class="svc-order-rank tabular-nums" data-svc-rank>#5</span>
           <div class="stat-icon icon-today"><i class="fa-solid fa-crown"></i></div>
           <div>
             <strong>Chợ Ứng Dụng Premium</strong>
             <small class="text-muted">Tài khoản VIP, ChatGPT, Netflix...</small>
           </div>
         </div>
-        <label class="switch-toggle" aria-label="Bật tắt Chợ Ứng Dụng Premium">
-          <input type="checkbox" id="toggleServicePremium" checked>
-          <span class="slider round"></span>
-        </label>
+        <div class="svc-order-controls">
+          <button type="button" class="btn-svc-move" data-svc-move="up" title="Đưa dịch vụ lên trên" aria-label="Đưa Chợ Ứng Dụng Premium lên trên"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn-svc-move" data-svc-move="down" title="Đưa dịch vụ xuống dưới" aria-label="Đưa Chợ Ứng Dụng Premium xuống dưới"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          <label class="switch-toggle" aria-label="Bật tắt Chợ Ứng Dụng Premium">
+            <input type="checkbox" id="toggleServicePremium" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
       </div>
 
-      <div class="service-toggle-item">
+      <div class="service-toggle-item" data-service-key="top">
         <div class="service-toggle-info">
+          <span class="svc-order-rank tabular-nums" data-svc-rank>#6</span>
           <div class="stat-icon icon-revenue"><i class="fa-solid fa-trophy"></i></div>
           <div>
             <strong>Bảng Xếp Hạng Top Đại Gia</strong>
             <small class="text-muted">Tab vinh danh Top chi tiêu &amp; hạng VIP</small>
           </div>
         </div>
-        <label class="switch-toggle" aria-label="Bật tắt Bảng Xếp Hạng Top Đại Gia">
-          <input type="checkbox" id="toggleServiceTop" checked>
-          <span class="slider round"></span>
-        </label>
+        <div class="svc-order-controls">
+          <button type="button" class="btn-svc-move" data-svc-move="up" title="Đưa dịch vụ lên trên" aria-label="Đưa Bảng Xếp Hạng Top Đại Gia lên trên"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" class="btn-svc-move" data-svc-move="down" title="Đưa dịch vụ xuống dưới" aria-label="Đưa Bảng Xếp Hạng Top Đại Gia xuống dưới"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          <label class="switch-toggle" aria-label="Bật tắt Bảng Xếp Hạng Top Đại Gia">
+            <input type="checkbox" id="toggleServiceTop" checked>
+            <span class="slider round"></span>
+          </label>
+        </div>
       </div>
     </div>
   </div>

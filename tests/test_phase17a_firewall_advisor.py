@@ -230,7 +230,7 @@ def test_firewall_routes_auth_401_csrf_403_and_admin_crud(isolated_db, monkeypat
     )
     assert r_csrf_sec_fetch.status_code == 403
 
-    # 4) GET /admin/firewall HTML renders cleanly with data-label and zero raw Unicode emojis
+    # 4) GET /admin/firewall HTML renders cleanly with merged Blacklist, data-label, and zero raw Unicode emojis
     r_page = client.get("/admin/firewall")
     assert r_page.status_code == 200
     html = r_page.get_data(as_text=True)
@@ -238,11 +238,17 @@ def test_firewall_routes_auth_401_csrf_403_and_admin_crud(isolated_db, monkeypat
         "panel-firewall",
         "firewallCreateForm",
         "firewallRulesTable",
-        "firewallPricingAdvisorMount",
+        "blacklistForm",
         "admin_firewall_advisor.js",
         'data-label="Giá trị chặn"',
     ):
         assert marker in html, f"Missing expected marker {marker} in /admin/firewall"
+    assert "firewallPricingAdvisorMount" not in html
+
+    # Pricing Advisor lives exclusively on /admin (Tab 2: Phân tích & Tối ưu)
+    r_dash = client.get("/admin")
+    assert r_dash.status_code == 200
+    assert "dashPricingAdvisorMount" in r_dash.get_data(as_text=True)
 
     tpl_src = (ROOT_DIR / "templates" / "admin" / "firewall.html").read_text(encoding="utf-8")
     emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")

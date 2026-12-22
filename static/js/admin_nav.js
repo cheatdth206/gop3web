@@ -314,6 +314,49 @@
         new MutationObserver(sync).observe(src, { childList: true, characterData: true, subtree: true });
       }
     }
+
+    // Smoothly switch tab & scroll when tapping Tổng Quan / Đơn Chờ / Dòng Tiền while already on /admin
+    const dashNavLinks = Array.from(
+      document.querySelectorAll('.admin-mobile-bottom-nav a[href^="/admin#"]')
+    );
+    function syncMobileDashActive() {
+      if (location.pathname !== "/admin" && location.pathname !== "/admin/") return;
+      const h = (location.hash || "#tab-now").toLowerCase();
+      dashNavLinks.forEach((link) => {
+        const linkHash = (link.getAttribute("href") || "").split("#")[1] || "";
+        const match =
+          (linkHash === "dashpendingqueue" && h === "#dashpendingqueue") ||
+          (linkHash === "dashunmatchedcard" && (h === "#dashunmatchedcard" || h === "#unmatchedtranstable")) ||
+          (linkHash === "tab-now" && h !== "#dashpendingqueue" && h !== "#dashunmatchedcard" && h !== "#unmatchedtranstable");
+        link.classList.toggle("active", match);
+      });
+    }
+    dashNavLinks.forEach((link) => {
+      link.addEventListener("click", (e) => {
+        if (location.pathname !== "/admin" && location.pathname !== "/admin/") return;
+        const hashPart = (link.getAttribute("href") || "").split("#")[1];
+        if (!hashPart) return;
+        e.preventDefault();
+        const dashCtrl = tabControllers.find((c) => c.key === "dashboard");
+        if (dashCtrl) dashCtrl.activate("now", { persist: true });
+        try {
+          history.replaceState(null, "", `/admin#${hashPart}`);
+        } catch (_) {}
+        syncMobileDashActive();
+        if (hashPart === "tab-now") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          const target = document.getElementById(hashPart);
+          if (target) {
+            requestAnimationFrame(() => {
+              target.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+          }
+        }
+      });
+    });
+    window.addEventListener("hashchange", syncMobileDashActive);
+    syncMobileDashActive();
   }
 
   // ---------------------------------------------------------------------------

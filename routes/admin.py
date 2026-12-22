@@ -1032,6 +1032,25 @@ def normalize_service_key(key_raw: str) -> str:
 ALL_TOGGLEABLE_SERVICES = ("chungsuc", "hotlike", "locket", "mxh", "premium", "top")
 
 
+DEFAULT_SERVICES_ORDER = ("chungsuc", "hotlike", "locket", "mxh", "premium", "top")
+
+
+def normalize_services_order(raw_order) -> list[str]:
+    ordered: list[str] = []
+    if isinstance(raw_order, (list, tuple)):
+        for item in raw_order:
+            nk = normalize_service_key(str(item or ""))
+            if nk in ALL_TOGGLEABLE_SERVICES and nk not in ordered:
+                ordered.append(nk)
+    for default_key in DEFAULT_SERVICES_ORDER:
+        if default_key in ALL_TOGGLEABLE_SERVICES and default_key not in ordered:
+            ordered.append(default_key)
+    for extra_key in ALL_TOGGLEABLE_SERVICES:
+        if extra_key not in ordered:
+            ordered.append(extra_key)
+    return ordered
+
+
 def get_services_enabled(config_fallback=None):
     fallback = config_fallback if isinstance(config_fallback, dict) else {}
     enabled = {
@@ -1264,9 +1283,12 @@ def admin_services_toggle_bp():
 
         # 2. Hỗ trợ dạng phẳng direct keys { "chungsuc": false, "hotlike": true, "locket": true, ... }
 
+        raw_order_in = data.get("services_order") if "services_order" in data else None
+        has_order_update = isinstance(raw_order_in, list)
+
         for k_candidate, v_candidate in data.items():
 
-            if k_candidate in ("services", "services_enabled", "service", "key", "service_key", "id", "enabled", "active", "is_active", "status", "is_maintenance", "maintenance"):
+            if k_candidate in ("services", "services_enabled", "services_order", "service", "key", "service_key", "id", "enabled", "active", "is_active", "status", "is_maintenance", "maintenance"):
 
                 continue
 
@@ -1302,7 +1324,7 @@ def admin_services_toggle_bp():
 
 
 
-        if not updated and not isinstance(nested, dict) and not any(k in data for k in ALL_TOGGLEABLE_SERVICES):
+        if not updated and not has_order_update and not isinstance(nested, dict) and not any(k in data for k in ALL_TOGGLEABLE_SERVICES):
 
             return jsonify({"success": False, "msg": "Dữ liệu dịch vụ không hợp lệ hoặc thiếu tên dịch vụ."}), 400
 
@@ -1337,23 +1359,28 @@ def admin_services_toggle_bp():
         finally:
             db.close()
 
+        services_order = normalize_services_order(
+            raw_order_in if has_order_update else full_cfg.get("services_order")
+        )
+        full_cfg["services_enabled"] = dict(se)
+        full_cfg["services_order"] = services_order
+        if "premium" in updated:
+            full_cfg["market_enabled"] = bool(se.get("premium", True))
+        _save_admin_cfg(full_cfg)
+
         return jsonify({
             "success": True,
-
             "services_enabled": se,
-
-            "msg": "✅ Đã lưu trạng thái hiển thị dịch vụ thành công!"
-
+            "services_order": services_order,
+            "msg": "✅ Đã lưu bố cục & trạng thái hiển thị dịch vụ thành công!"
         })
 
 
 
     return jsonify({
-
         "success": True,
-
-        "services_enabled": se
-
+        "services_enabled": se,
+        "services_order": normalize_services_order(full_cfg.get("services_order")),
     })
 
 
@@ -5816,6 +5843,7 @@ def admin_bootstrap():
         "success": True,
         "config": cfg_copy,
         "services_enabled": services_enabled,
+        "services_order": normalize_services_order(cfg.get("services_order")),
         "flags": flags,
         "vip_tiers": vip_tiers,
         "vip_enabled": vip_enabled,

@@ -655,40 +655,12 @@ def test_homepage_above_the_fold_vip_touchpoints_inline_panel_and_footer(isolate
     ):
         assert marker in panel_html, f"Missing Block 1 marker {marker} in #panel-vip"
 
-    # Block 2: #homeVipTierGrid with all 9 dynamic tiers in ascending min_spent order
-    m_grid = re.search(r'<div\b[^>]*id="homeVipTierGrid"[^>]*>(.*?)</div>\s*</div>', panel_html, flags=re.S)
-    assert m_grid is not None, "Missing #homeVipTierGrid in #panel-vip"
-    assert 'data-tier-count="9"' in panel_html
-    tier_cards = re.findall(
-        r'<article\b[^>]*class="[^"]*home-vip-tier-card[^"]*"[^>]*>(.*?)</article>',
-        panel_html,
-        flags=re.S,
-    )
-    assert len(tier_cards) == 9, f"Expected 9 tier cards in #homeVipTierGrid, got {len(tier_cards)}"
-    rendered_min_spents = [
-        int(x) for x in re.findall(r'home-vip-tier-card"[^>]*data-min-spent="(\d+)"', panel_html)
-    ]
-    assert rendered_min_spents == [t["min_spent"] for t in NINE_DYNAMIC_VIP_TIERS]
-    for card_html, expected_tier in zip(tier_cards, NINE_DYNAMIC_VIP_TIERS):
-        assert expected_tier["name"] in card_html
-        assert f"-{expected_tier['discount_pct']}%" in card_html
-
-    # Block 3: #homeVipSimSection + slider + table + #btnHomeVipOrderNow
-    for marker in (
-        'id="homeVipSimSection"',
-        'id="homeVipSimSlider"',
-        'id="homeVipSimAmount"',
-        'id="homeVipSimTable"',
-        'id="btnHomeVipOrderNow"',
-    ):
-        assert marker in panel_html, f"Missing Block 3 marker {marker} in #panel-vip"
-    sim_rows = re.findall(r'class="home-vip-sim-row"', panel_html)
-    assert len(sim_rows) == 9, f"Expected 9 simulator rows, got {len(sim_rows)}"
-
-    # Block 4: #homeVipCommitments with 4 commitment cards
-    assert 'id="homeVipCommitments"' in panel_html
-    commit_cards = re.findall(r'class="home-vip-commit-card"', panel_html)
-    assert len(commit_cards) == 4, f"Expected 4 commitment cards, got {len(commit_cards)}"
+    # Full VIP matrix (tiers + simulator + commitments) lives exclusively on /dac-quyen-vip;
+    # inline #panel-vip stays compact with summary + phone lookup + direct link CTA.
+    assert 'id="homeVipTierGrid"' not in panel_html
+    assert 'id="homeVipSimSection"' not in panel_html
+    assert 'id="btnHomeVipFullPage"' in panel_html
+    assert 'href="/dac-quyen-vip"' in panel_html
 
     # Footer: buried .vip-footer-badge MUST be absent; minimal plain SEO #footerVipBadge inside .site-legal-links
     m_footer = re.search(r'<footer\b[^>]*>(.*?)</footer>', html, flags=re.S)

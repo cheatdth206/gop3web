@@ -27,9 +27,9 @@
     <a href="/" class="dth-btn-outline">← Trang chủ</a>
     <div class="dth-auth-header-actions">
       {% if current_user %}
-      <a href="/tai-khoan" class="dth-btn-outline">{{ current_user.display_name }}</a>
+      <a href="/tai-khoan" id="btnHeaderLogin" data-auth-header-btn class="dth-btn-outline is-authenticated">{{ current_user.display_name }}</a>
       {% else %}
-      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" class="dth-btn-outline" data-zalo-only>Đăng nhập</a>
+      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" id="btnHeaderLogin" data-auth-header-btn class="dth-btn-outline" data-zalo-only><span class="lookup-label-pc">Đăng nhập</span></a>
       {% endif %}
       <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
     </div>
@@ -42,7 +42,7 @@
       {% if current_user %}
       <p class="dth-auth-sub">Bạn đã đăng nhập (<strong>{{ current_user.display_name }}</strong>). Nhập mã đơn của bạn để xem tiến độ ngay; với đơn đặt trước khi đăng nhập, nhập thêm SĐT đầy đủ.</p>
       {% else %}
-      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng<span data-zalo-only>, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập qua Email</a> để tra nhanh đơn của tài khoản</span>.</p>
+      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng<span data-zalo-only>, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập tài khoản</a> để tra nhanh đơn của bạn</span>.</p>
       {% endif %}
 
       <form id="strictLookupForm" novalidate>

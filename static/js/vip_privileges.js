@@ -861,7 +861,7 @@
     if (!els.passCard) return;
     const firstTier = state.tiers[0] || null;
     els.passCard.dataset.passState = "idle";
-    if (els.passStatusChip) els.passStatusChip.textContent = "CHƯA ĐỊNH DANH";
+    if (els.passStatusChip) els.passStatusChip.textContent = "Nhập SĐT để xem hạng";
     if (els.passTierName) els.passTierName.textContent = "Thành viên DTHub";
     if (els.passMaskedPhone) els.passMaskedPhone.textContent = "••• •••• •••";
     if (els.passDiscountRate) els.passDiscountRate.textContent = "-0%";
@@ -1139,15 +1139,41 @@
     )}.`;
   }
 
+  function selectKeySimulatorTiers(tiers, matchInfo) {
+    if (!Array.isArray(tiers) || tiers.length <= 3) return tiers || [];
+    const maxTier = tiers[tiers.length - 1];
+    const picked = [];
+    const addUnique = (t) => {
+      if (!t) return;
+      if (!picked.some((x) => x.tier_index === t.tier_index)) {
+        picked.push(t);
+      }
+    };
+    if (matchInfo && (matchInfo.currentIdx > 0 || matchInfo.nextIdx > 0)) {
+      const curTier = tiers.find((t) => t.tier_index === matchInfo.currentIdx);
+      const nextTier = tiers.find((t) => t.tier_index === matchInfo.nextIdx);
+      addUnique(curTier || tiers[0]);
+      addUnique(nextTier);
+      addUnique(maxTier);
+    } else {
+      const midIdx = Math.floor(tiers.length / 2);
+      addUnique(tiers[0]);
+      addUnique(tiers[midIdx]);
+      addUnique(maxTier);
+    }
+    return picked.sort((a, b) => a.tier_index - b.tier_index);
+  }
+
   function renderSimulatorList() {
     if (!els.simList) return;
     const matchInfo = resolveActiveTierIndices(state.activeCheck, state.tiers);
     updateSliderVisual();
     renderSimulatorHighlight();
 
+    const displayTiers = selectKeySimulatorTiers(state.tiers, matchInfo);
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < state.tiers.length; i += 1) {
-      const tier = state.tiers[i];
+    for (let i = 0; i < displayTiers.length; i += 1) {
+      const tier = displayTiers[i];
       const { saved, payable } = computeDiscountedAmount(
         state.simAmount,
         tier.discount_pct

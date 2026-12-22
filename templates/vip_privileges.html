@@ -155,11 +155,13 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=_asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=_asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=_asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
-<body class="vip-body">
+<body class="vip-body has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
+  {% from 'partials/public_shell.html' import public_footer %}
   <a href="#vipMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <!-- Minimalist Quiet Luxury Header -->
@@ -185,10 +187,13 @@
       </div>
 
       <div class="vip-header-actions">
-        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
+        <div id="headerCurrencySwitch" class="dth-currency-pill dth-pc-currency-wrap" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
           <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
           <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
         </div>
+        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản" style="min-height:44px;">
+          <span class="lookup-label-pc">Đăng nhập</span>
+        </a>
         <button type="button" id="btnThemeToggle" class="vip-theme-btn" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
           <span class="vip-theme-icon" data-theme-icon aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -283,7 +288,7 @@
                   </svg>
                   <span>DTHub • PRIVATE PRIVILEGE PASS</span>
                 </div>
-                <span id="vipPassStatusChip" class="vip-pass-status-chip">CHƯA ĐỊNH DANH</span>
+                <span id="vipPassStatusChip" class="vip-pass-status-chip">Nhập SĐT để xem hạng</span>
               </div>
 
               <div class="vip-pass-main">
@@ -358,95 +363,6 @@
         </div>
       </section>
 
-      <!-- BLOCK 1.5: VIP Pass PNG Studio (Luxury Collector Card 9:16) -->
-      <section id="vipPassStudioSection" class="vip-section vip-section-studio" aria-labelledby="vipPassStudioHeading">
-        <div class="dth-vip-pass-studio">
-          <div class="vip-pass-studio-grid">
-            <div class="vip-pass-studio-controls">
-              <div class="vip-pass-studio-head">
-                <p class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</p>
-                <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h2>
-                <p class="vip-pass-studio-desc">Cá nhân hóa thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) tự động đồng bộ hạng VIP, mức chiết khấu và mã QR giới thiệu ẩn danh.</p>
-              </div>
-
-              <div class="vip-pass-studio-divider" aria-hidden="true"></div>
-
-              <div class="vip-pass-nick-wrap">
-                <label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>
-                <div class="vip-pass-nick-input-wrap">
-                  <input
-                    type="text"
-                    id="vipPassNicknameInput"
-                    class="vip-pass-nick-input"
-                    maxlength="32"
-                    placeholder="VD: Minh Khôi, Chủ Kênh DTH..."
-                    autocomplete="off"
-                  >
-                  <button type="button" id="vipPassNickClearBtn" class="vip-pass-nick-clear" aria-label="Xóa tên hiển thị" hidden>× Xóa</button>
-                </div>
-              </div>
-
-              <div class="vip-pass-skin-group">
-                <span class="vip-pass-group-label">Skin Thẻ</span>
-                <div id="vipPassSkinPicker" class="vip-pass-skin-list" role="group" aria-label="Chọn giao diện Skin Thẻ VIP">
-                  <button type="button" class="vip-skin-btn is-active" data-pass-skin="obsidian" aria-pressed="true">
-                    <span class="vip-skin-swatch is-obsidian" aria-hidden="true"></span>
-                    <span>Obsidian Gold</span>
-                  </button>
-                  <button type="button" class="vip-skin-btn" data-pass-skin="ivory" aria-pressed="false">
-                    <span class="vip-skin-swatch is-ivory" aria-hidden="true"></span>
-                    <span>Ivory Pearl</span>
-                  </button>
-                  <button type="button" class="vip-skin-btn" data-pass-skin="champagne" aria-pressed="false">
-                    <span class="vip-skin-swatch is-champagne" aria-hidden="true"></span>
-                    <span>Champagne Royal</span>
-                  </button>
-                </div>
-              </div>
-
-              <label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">
-                <input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" role="switch" aria-checked="true" checked>
-                <span class="vip-pass-switch-ui" aria-hidden="true"></span>
-                <span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>
-              </label>
-
-              <div class="vip-pass-studio-actions">
-                <button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="7 10 12 15 17 10"/>
-                    <line x1="12" y1="15" x2="12" y2="3"/>
-                  </svg>
-                  <span>Tải Thẻ VIP Chia Sẻ Story</span>
-                </button>
-                <button type="button" id="btnShareVipPass" class="vip-pass-share-btn">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="18" cy="5" r="3"/>
-                    <circle cx="6" cy="12" r="3"/>
-                    <circle cx="18" cy="19" r="3"/>
-                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
-                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
-                  </svg>
-                  <span>Chia Sẻ Story</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="vip-pass-preview-wrap">
-              <div class="vip-pass-stage">
-                <canvas
-                  id="vipPassPreviewCanvas"
-                  width="1080"
-                  height="1920"
-                  aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"
-                ></canvas>
-              </div>
-              <p id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">Sẵn sàng xuất ảnh 2K (1080×1920 PNG)</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- BLOCK 2: Luxury Tier Matrix (SSR ALL configured tiers + live sync) -->
       <section id="vipTierMatrixSection" class="vip-section" aria-labelledby="vipMatrixHeading">
         <div class="vip-section-head">
@@ -497,13 +413,13 @@
         </div>
       </section>
 
-      <!-- BLOCK 3: Interactive Savings Simulator -->
+      <!-- BLOCK 3: Interactive Savings Simulator (Focused 3 key milestones: Start / Next / Max) -->
       <section id="vipSimulatorSection" class="vip-section" aria-labelledby="vipSimHeading">
         <div class="vip-section-head">
           <div class="vip-section-head-main">
             <p class="vip-eyebrow">MÔ PHỎNG ƯU ĐÃI</p>
             <h2 id="vipSimHeading" class="vip-section-title">Ước Tính Số Tiền Tiết Kiệm</h2>
-            <p class="vip-section-sub">Điều chỉnh giá trị đơn hàng dự kiến để xem ngay khoản tiết kiệm thực tế và số tiền cần chuyển khoản VietQR ở từng hạng VIP.</p>
+            <p class="vip-section-sub">So sánh nhanh mức tiết kiệm giữa mốc khởi đầu, mốc kế tiếp và hạng cao nhất.</p>
           </div>
         </div>
 
@@ -560,8 +476,9 @@
               <span>Tiết kiệm</span>
               <span>Thanh toán thực tế</span>
             </div>
-            <div id="vipSimList" class="vip-sim-list" role="list" aria-label="Bảng so sánh mức tiết kiệm theo từng hạng VIP">
-              {%- for t in _vip_tiers -%}
+            {%- set _sim_tiers = [_vip_tiers[0], _vip_tiers[(_vip_tiers|length)//2], _vip_tiers[-1]] if (_vip_tiers|length >= 3) else _vip_tiers -%}
+            <div id="vipSimList" class="vip-sim-list" role="list" aria-label="Bảng so sánh mức tiết kiệm theo mốc đại diện">
+              {%- for t in _sim_tiers -%}
               {%- set _idx = t.get('tier_index', loop.index)|int -%}
               {%- set _pct = t.get('discount_pct', 0)|int -%}
               {%- set _saved = (_default_sim_amount * _pct) // 100 -%}
@@ -601,7 +518,7 @@
         </div>
       </section>
 
-      <!-- BLOCK 4: 4 Transparent Commitments -->
+      <!-- BLOCK 4: 4 Transparent Commitments (Icon + 1 line) -->
       <section id="vipCommitmentsSection" class="vip-section" aria-labelledby="vipCommitHeading">
         <div class="vip-section-head">
           <div class="vip-section-head-main">
@@ -613,79 +530,95 @@
         <div class="vip-commit-grid">
           <article class="vip-commit-card">
             <div class="vip-commit-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2"/>
-                <path d="M12 18h.01"/>
-                <path d="m9.5 10.5 1.8 1.8 3.2-3.6"/>
-              </svg>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/><path d="m9.5 10.5 1.8 1.8 3.2-3.6"/></svg>
             </div>
             <h3 class="vip-commit-title">Tự nhận diện theo SĐT Zalo</h3>
-            <p class="vip-commit-desc">Không cần tạo tài khoản phức tạp hay nhớ mật khẩu. Chỉ cần nhập đúng SĐT Zalo khi đặt hàng, hệ thống tự động định danh hạng đặc quyền của bạn.</p>
+            <p class="vip-commit-desc">Nhập đúng SĐT Zalo khi đặt hàng, hệ thống tự động áp dụng hạng VIP.</p>
           </article>
 
           <article class="vip-commit-card">
             <div class="vip-commit-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/>
-              </svg>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg>
             </div>
             <h3 class="vip-commit-title">Tích lũy trọn đời không reset</h3>
-            <p class="vip-commit-desc">Mọi đơn hàng thanh toán thành công được cộng dồn vĩnh viễn theo SĐT Zalo. Không xóa điểm cuối tháng, không hạ hạng, bảo lưu đặc quyền lâu dài.</p>
+            <p class="vip-commit-desc">Mọi đơn thanh toán thành công cộng dồn vĩnh viễn, không bao giờ hạ hạng.</p>
           </article>
 
           <article class="vip-commit-card">
             <div class="vip-commit-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="7" height="7" rx="1"/>
-                <rect x="14" y="3" width="7" height="7" rx="1"/>
-                <rect x="3" y="14" width="7" height="7" rx="1"/>
-                <path d="M14 14h3v3"/>
-                <path d="M17 21h4v-4"/>
-                <path d="M14 21h.01"/>
-              </svg>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3"/><path d="M17 21h4v-4"/><path d="M14 21h.01"/></svg>
             </div>
-            <h3 class="vip-commit-title">Trừ trực tiếp lúc tạo VietQR trên Web &amp; Giỏ hàng</h3>
-            <p class="vip-commit-desc">Phần trăm chiết khấu VIP được khấu trừ thẳng vào số tiền chuyển khoản ngay tại bước khởi tạo mã VietQR cho cả đơn lẻ lẫn Giỏ hàng gộp nhiều dịch vụ.</p>
+            <h3 class="vip-commit-title">Trừ trực tiếp lúc tạo VietQR</h3>
+            <p class="vip-commit-desc">Chiết khấu VIP trừ thẳng cho cả đơn lẻ lẫn Giỏ hàng gộp nhiều dịch vụ.</p>
           </article>
 
           <article class="vip-commit-card">
             <div class="vip-commit-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
-                <path d="M13 5v2"/>
-                <path d="M13 17v2"/>
-                <path d="M13 11v2"/>
-              </svg>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
             </div>
-            <h3 class="vip-commit-title">Cộng gộp được với Voucher hoàn tiền</h3>
-            <p class="vip-commit-desc">Đặc quyền chiết khấu VIP hoạt động song song cùng Voucher hoàn tiền hợp lệ, giúp khách hàng thân thiết tối đa hóa khoản tiết kiệm trên mỗi đơn đặt.</p>
+            <h3 class="vip-commit-title">Cộng gộp cùng Voucher hoàn tiền</h3>
+            <p class="vip-commit-desc">Áp dụng song song chiết khấu VIP và Voucher hoàn tiền trên cùng một đơn.</p>
           </article>
         </div>
+      </section>
+
+      <!-- BLOCK 5: VIP Pass PNG Studio collapsed inside closed accordion -->
+      <section id="vipPassStudioSection" class="vip-section vip-section-studio" aria-labelledby="vipPassStudioHeading">
+        <details class="dth-acc-item">
+          <summary class="dth-acc-summary">
+            <span id="vipPassStudioHeading">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story (2K PNG)</span>
+            <span class="dth-chip dth-chip--champagne">Mở xưởng thẻ</span>
+          </summary>
+          <div class="dth-acc-body">
+            <div class="dth-vip-pass-studio">
+              <div class="vip-pass-studio-grid">
+                <div class="vip-pass-studio-controls">
+                  <div class="vip-pass-nick-wrap">
+                    <label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>
+                    <div class="vip-pass-nick-input-wrap">
+                      <input type="text" id="vipPassNicknameInput" class="vip-pass-nick-input" maxlength="32" placeholder="VD: Minh Khôi, Chủ Kênh DTH..." autocomplete="off">
+                      <button type="button" id="vipPassNickClearBtn" class="vip-pass-nick-clear" aria-label="Xóa tên hiển thị" hidden>× Xóa</button>
+                    </div>
+                  </div>
+                  <div class="vip-pass-skin-group">
+                    <span class="vip-pass-group-label">Skin Thẻ</span>
+                    <div id="vipPassSkinPicker" class="vip-pass-skin-list" role="group" aria-label="Chọn giao diện Skin Thẻ VIP">
+                      <button type="button" class="vip-skin-btn is-active" data-pass-skin="obsidian" aria-pressed="true"><span class="vip-skin-swatch is-obsidian" aria-hidden="true"></span><span>Obsidian Gold</span></button>
+                      <button type="button" class="vip-skin-btn" data-pass-skin="ivory" aria-pressed="false"><span class="vip-skin-swatch is-ivory" aria-hidden="true"></span><span>Ivory Pearl</span></button>
+                      <button type="button" class="vip-skin-btn" data-pass-skin="champagne" aria-pressed="false"><span class="vip-skin-swatch is-champagne" aria-hidden="true"></span><span>Champagne Royal</span></button>
+                    </div>
+                  </div>
+                  <label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">
+                    <input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" role="switch" aria-checked="true" checked>
+                    <span class="vip-pass-switch-ui" aria-hidden="true"></span>
+                    <span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>
+                  </label>
+                  <div class="vip-pass-studio-actions">
+                    <button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn"><span>Tải Thẻ VIP Chia Sẻ Story</span></button>
+                    <button type="button" id="btnShareVipPass" class="vip-pass-share-btn"><span>Chia Sẻ Story</span></button>
+                  </div>
+                </div>
+                <div class="vip-pass-preview-wrap">
+                  <div class="vip-pass-stage">
+                    <canvas id="vipPassPreviewCanvas" width="1080" height="1920" aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"></canvas>
+                  </div>
+                  <p id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">Sẵn sàng xuất ảnh 2K (1080×1920 PNG)</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
     </div>
   </main>
 
-  <footer class="vip-footer">
-    <div class="vip-container vip-footer-inner">
-      <div class="vip-footer-brand">
-        <span class="vip-footer-name">DTHub</span>
-        <span class="vip-footer-sep" aria-hidden="true">•</span>
-        <span class="vip-footer-sub">Chương trình Đặc Quyền VIP</span>
-      </div>
-      <nav class="vip-footer-nav" aria-label="Liên kết nhanh">
-        <a href="/" class="vip-footer-link">Trang chủ đặt đơn</a>
-        <a href="/danh-gia" class="vip-footer-link">Đánh giá thật</a>
-        <a href="/status" class="vip-footer-link">Trạng thái hệ thống</a>
-        <a href="/privacy" class="vip-footer-link">Bảo mật</a>
-        <a href="/terms" class="vip-footer-link">Điều khoản</a>
-        <a href="/refund-policy" class="vip-footer-link">Bảo hành &amp; Hoàn tiền</a>
-      </nav>
-    </div>
-  </footer>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
 
   <!-- SSR Bootstrap Payload for Instant Hydration & Live Sync -->
   <script id="vipTiersBootstrap" type="application/json">{{ _vip_payload | tojson }}</script>
   <script>window.__DTH_LAZY_CFG = { v: {{ _asset_ver | tojson }}, chunks: ["/static/js/support_assistant.js"] };</script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/vip_privileges.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/lazy_loader.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>

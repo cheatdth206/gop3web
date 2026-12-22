@@ -4,7 +4,7 @@
   {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
   {% set svc_enabled = services_enabled if (services_enabled is defined and services_enabled is mapping) else {} %}
   {% set svc_catalog = services_catalog if (services_catalog is defined and services_catalog) else [] %}
-  {% set tools_cnt = (studio_tools_count|default(free_tools_count|default(15, true), true))|int %}
+  {% set tools_cnt = (free_tools_count|default(17, true))|int %}
   {% set bot_username = (telegram_bot_username|default('huonglyai_bot', true))|replace('@', '') %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -37,6 +37,7 @@
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
   <script type="application/ld+json">
   {
@@ -1025,11 +1026,13 @@
       line-height: 1.45;
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
-<body>
+<body class="has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
+  {% from 'partials/public_shell.html' import public_footer %}
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <div class="page-shell" data-screen-label="system-status-screen">
     <header class="topbar" data-screen-label="status-topbar">
@@ -1044,8 +1047,8 @@
         <span class="brand-tag">DTHUB // TELEMETRY</span>
       </div>
       <div class="topbar-right">
-        <a href="/blog" class="nav-btn" aria-label="Xem bộ {{ tools_cnt }} công cụ miễn phí">
-          <span>{{ tools_cnt }} Công Cụ Free</span>
+        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="nav-btn" aria-label="Đăng nhập tài khoản">
+          <span class="lookup-label-pc">Đăng nhập</span>
         </a>
         <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối" aria-pressed="false">
           <span id="statusThemeLabel" data-theme-label data-theme-label-light="🌙 Giao diện tối" data-theme-label-dark="☀️ Giao diện sáng" data-theme-label-anime="🌸 Giấy Anime">🌙 Giao diện tối</span>
@@ -1082,10 +1085,9 @@
             <span>TB hệ thống (1h):</span>
             <strong id="avgLatencyText" class="telemetry-val">--</strong>
           </div>
-          <a href="/blog" class="telemetry-chip">
-            <span>Công cụ miễn phí:</span>
-            <strong id="statusFreeToolsCount" class="telemetry-val">{{ tools_cnt }}</strong>
-          </a>
+        </div>
+        <div style="margin-top:8px;font-size:0.8125rem;color:var(--text-secondary);">
+          <a href="/blog" style="text-decoration:underline;">Xem tất cả <strong id="statusFreeToolsCount">{{ tools_cnt }}</strong> công cụ miễn phí &rarr;</a>
         </div>
       </div>
       <div class="hero-actions">
@@ -1116,25 +1118,21 @@
       </div>
       <span class="legend-source">ENDPOINT: /api/system/status</span>
     </footer>
+    <details class="dth-acc-item" style="margin-top:4px;">
+      <summary class="dth-acc-summary">
+        <span>🔔 Đăng ký nhận thông báo Telegram khi dịch vụ bảo trì mở lại</span>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <div class="dth-acc-body">
+        <p style="margin:0 0 12px;">Nếu dịch vụ bạn cần đang tạm bảo trì, bấm nút báo mở lại ở thẻ dịch vụ hoặc mở trực tiếp Bot Telegram <strong>@{{ bot_username }}</strong>.</p>
+        <a href="https://t.me/{{ bot_username }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-btn-outline">Mở Bot Telegram @{{ bot_username }} ↗</a>
+      </div>
+    </details>
     </main>
 
-    <nav class="site-legal-footer" aria-label="Liên kết pháp lý và chính sách">
-      <div class="site-legal-footer-inner">
-        <div class="site-legal-links">
-          <a href="/" class="site-legal-link">Trang chủ</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
-          <a href="/blog" class="site-legal-link">Cẩm nang &amp; {{ tools_cnt }} Công cụ</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
-          <a href="/privacy" class="site-legal-link">Chính sách Quyền riêng tư</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
-          <a href="/terms" class="site-legal-link">Điều khoản Dịch vụ</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
-          <a href="/refund-policy" class="site-legal-link">Chính sách Bảo hành &amp; Hoàn tiền</a>
-        </div>
-        <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTHub</div>
-      </div>
-    </nav>
+    {{ public_footer(brand_name='DTHub', telegram_bot_username=bot_username) }}
   </div>
+  {% include 'partials/mobile_sticky_bar.html' %}
 
   <!-- Maintenance Telegram Alert Modal -->
   <div id="statusMaintAlertModal" class="maint-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle" hidden>

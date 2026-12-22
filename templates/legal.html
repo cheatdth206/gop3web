@@ -50,12 +50,15 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/legal_terms_cirralto.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
-<body class="legal-page" data-page="legal" data-active-doc="{{ doc_key }}">
+<body class="legal-page has-dth-sticky-bar" data-page="legal" data-active-doc="{{ doc_key }}">
   {% include 'partials/theme_decor.html' %}
+  {% from 'partials/public_shell.html' import public_footer %}
   <a href="#legalArticleMain" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <header class="legal-topbar" data-screen-label="Thanh Điều Hướng Trung Tâm Pháp Lý">
     <div class="legal-topbar-inner">
@@ -104,6 +107,22 @@
   </nav>
 
   <div class="legal-shell">
+    <details class="dth-acc-item legal-toc-mobile">
+      <summary class="dth-acc-summary">
+        <span><i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục văn bản</span>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <div class="dth-acc-body">
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <a href="#sec-tldr" class="legal-toc-link">Tóm tắt trong 30 giây</a>
+          <a href="#sec-1" class="legal-toc-link">Mục 1</a>
+          <a href="#sec-2" class="legal-toc-link">Mục 2</a>
+          <a href="#sec-3" class="legal-toc-link">Mục 3</a>
+          <a href="#sec-4" class="legal-toc-link">Mục 4</a>
+          <a href="#sec-5" class="legal-toc-link">Mục 5</a>
+        </div>
+      </div>
+    </details>
     {% if doc_key == 'privacy' %}
     <!-- ================================================================ -->
     <!-- DOCUMENT 1: CHÍNH SÁCH BẢO MẬT & BẢO VỆ DỮ LIỆU CÁ NHÂN         -->
@@ -686,18 +705,8 @@
     {% endif %}
   </div>
 
-  <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý DTHub">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-links">
-        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
-      </div>
-      <div class="site-legal-meta">&copy; 2026 {{ brand_name }} • Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân</div>
-    </div>
-  </footer>
+  {{ public_footer(brand_name=brand_name, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {

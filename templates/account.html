@@ -68,7 +68,7 @@
         <div class="dth-order-item">
           <div>
             <strong class="num">#{{ o.order_id }}</strong> • {{ o.package_name }}
-            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
+            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at|fmt_date_vn }}</small>
           </div>
           <div class="dth-order-actions">
             {{ status_badge(o.status) }}
@@ -91,7 +91,7 @@
         <div class="dth-order-item">
           <div>
             <strong class="num">#{{ o.order_id }}</strong> • {{ o.package_name }}
-            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
+            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at|fmt_date_vn }}</small>
           </div>
           <div class="dth-order-actions">
             {{ status_badge(o.status) }}

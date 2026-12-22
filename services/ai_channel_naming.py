@@ -316,6 +316,16 @@ def generate_channel_naming(
     if err or not params:
         return {"ok": False, "error": err or "Dữ liệu không hợp lệ."}, 400
 
+    from services.moderation import enforce_moderation_if_enabled
+
+    mod_ok, mod_err, mod_meta = enforce_moderation_if_enabled(
+        f"{params['niche']} {params['required_keyword_raw']}",
+        context="ai_channel_naming_input",
+        actor_key=client_key,
+    )
+    if not mod_ok:
+        return {"ok": False, "error": mod_err, "moderation": mod_meta}, 400
+
     limiter = rate_limiter or NAMING_RATE_LIMITER
     limit_per_min = int(os.environ.get("AI_RATE_LIMIT_PER_MIN") or 12)
     allowed, retry_after = limiter.check_and_consume(client_key, limit=limit_per_min)
@@ -446,6 +456,12 @@ def generate_channel_naming(
             if len(final_bios) >= TARGET_BIO_COUNT:
                 break
     bio_entries = [{"text": b, "char_count": len(b)} for b in final_bios[:TARGET_BIO_COUNT]]
+
+    out_ok, out_err, out_meta = enforce_moderation_if_enabled(
+        " ".join(b["text"] for b in bio_entries), context="ai_channel_naming_output", actor_key=client_key
+    )
+    if not out_ok:
+        return {"ok": False, "error": out_err, "moderation": out_meta}, 400
 
     # Guarantee EXACTLY 3 avatar concepts
     final_avatars = list(llm_avatars)

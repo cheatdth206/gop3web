@@ -210,6 +210,17 @@ def api_reviews_v2_create():
     if len(comment) > MAX_COMMENT_LENGTH:
         return jsonify({"ok": False, "error": f"Nội dung đánh giá tối đa {MAX_COMMENT_LENGTH} ký tự."}), 400
 
+    if comment:
+        from services.moderation import enforce_moderation_if_enabled
+
+        mod_ok, mod_err, mod_meta = enforce_moderation_if_enabled(
+            comment,
+            context="review_v2_submit",
+            actor_key=str(request.remote_addr or ""),
+        )
+        if not mod_ok:
+            return jsonify({"ok": False, "error": mod_err, "reasons": mod_meta.get("reasons", [])}), 400
+
     raw_photos = data.get("photos")
     if raw_photos is None:
         raw_photos = []

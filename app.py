@@ -612,6 +612,7 @@ _register_blueprint_if_available("routes.ai_channel_naming", "ai_channel_naming_
 _register_blueprint_if_available("routes.ai_link_analyzer", "ai_link_analyzer_bp")
 _register_blueprint_if_available("routes.ai_classify", "ai_classify_bp")
 _register_blueprint_if_available("routes.ai_admin_digest", "ai_admin_digest_bp")
+_register_blueprint_if_available("routes.ai_moderation", "ai_moderation_bp")
 
 from routes.seo import seo_bp
 
@@ -738,6 +739,7 @@ def require_admin_authentication():
             "/api/admin/telegram/webapp-login",
             "/api/admin/digest",
             "/api/admin/digest/history",
+            "/api/admin/moderation/logs",
         } and not is_admin_authenticated():
             return jsonify({
                 "ok": False,

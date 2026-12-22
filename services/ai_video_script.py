@@ -368,6 +368,14 @@ def generate_video_script_15s(
     if err or not params:
         return {"ok": False, "error": err or "Dữ liệu không hợp lệ."}, 400
 
+    from services.moderation import enforce_moderation_if_enabled
+
+    mod_ok, mod_err, mod_meta = enforce_moderation_if_enabled(
+        params["product"], context="ai_video_script_input", actor_key=client_key
+    )
+    if not mod_ok:
+        return {"ok": False, "error": mod_err, "moderation": mod_meta}, 400
+
     limiter = rate_limiter or SCRIPT_RATE_LIMITER
     limit_per_min = int(os.environ.get("AI_RATE_LIMIT_PER_MIN") or 12)
     allowed, retry_after = limiter.check_and_consume(client_key, limit=limit_per_min)
@@ -431,6 +439,15 @@ def generate_video_script_15s(
 
     if script_data is None:
         script_data = _fallback_15s_script(params)
+
+    combined_out = " ".join(
+        f"{b.get('voiceover', '')} {b.get('on_screen_text', '')}" for b in script_data["beats"]
+    )
+    out_ok, out_err, out_meta = enforce_moderation_if_enabled(
+        combined_out, context="ai_video_script_output", actor_key=client_key
+    )
+    if not out_ok:
+        return {"ok": False, "error": out_err, "moderation": out_meta}, 400
 
     timing = compute_script_timing(script_data["beats"], has_voiceover=params["has_voiceover"])
     payload = {

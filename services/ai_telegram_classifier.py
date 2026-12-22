@@ -140,6 +140,16 @@ def enforce_bot_reply_rules(text: str, *, max_words: int = MAX_BOT_REPLY_WORDS) 
         clean = " ".join(words[:max_words]).rstrip(",;:")
         if not clean.endswith((".", "!", "?")):
             clean += "."
+    try:
+        from services.moderation import enforce_moderation_if_enabled
+
+        ok_mod, _err, _meta = enforce_moderation_if_enabled(
+            clean, context="ai_telegram_reply", allow_links=True, allow_phones=False
+        )
+        if not ok_mod:
+            return "Mình đã ghi nhận tin nhắn của bạn. Đội hỗ trợ DTHub sẽ kiểm tra và phản hồi sớm nhất nhé!"
+    except Exception:
+        pass
     return clean
 
 

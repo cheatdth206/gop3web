@@ -487,6 +487,14 @@ def generate_sales_captions(
     if err or not params:
         return {"ok": False, "error": err or "Dữ liệu không hợp lệ."}, 400
 
+    from services.moderation import enforce_moderation_if_enabled
+
+    mod_ok, mod_err, mod_meta = enforce_moderation_if_enabled(
+        params["description"], context="ai_caption_input", actor_key=user_key
+    )
+    if not mod_ok:
+        return {"ok": False, "error": mod_err, "moderation": mod_meta}, 400
+
     vip_info = vip_override if isinstance(vip_override, dict) else resolve_user_vip_status(user)
     is_vip = bool(vip_info.get("is_vip"))
 
@@ -569,6 +577,14 @@ def generate_sales_captions(
 
     if result_data is None:
         result_data = _fallback_three_captions(params)
+
+    # Moderate every AI-generated caption before returning publicly
+    for cap in result_data["captions"]:
+        out_ok, out_err, out_meta = enforce_moderation_if_enabled(
+            cap.get("text", ""), context="ai_caption_output", actor_key=user_key
+        )
+        if not out_ok:
+            return {"ok": False, "error": out_err, "moderation": out_meta}, 400
 
     payload = {
         "ok": True,

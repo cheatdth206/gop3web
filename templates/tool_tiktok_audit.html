@@ -997,8 +997,10 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
-<body class="seo-page" data-page="tiktok-channel-audit">
+<body class="seo-page has-dth-sticky-bar" data-page="tiktok-channel-audit">
   {% include 'partials/theme_decor.html' %}
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   <header class="legal-topbar seo-topbar">
@@ -1208,6 +1210,8 @@
         </div>
       </div>
     </section>
+    {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
+  {{ tool_shell_footer_links() }}
   </main>
 
   <script src="{{ url_for('static', filename='js/tool_tiktok_audit.js', v=asset_ver) }}" defer></script>
@@ -1351,5 +1355,6 @@
     })();
   </script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
+  {% include 'partials/mobile_sticky_bar.html' %}
 </body>
 </html>

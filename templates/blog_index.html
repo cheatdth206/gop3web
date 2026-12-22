@@ -478,12 +478,14 @@
     }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="blog-page seo-page has-dth-sticky-bar" data-page="blog" data-active-category="{{ active_cat }}">
   {% include 'partials/theme_decor.html' %}
+  {% from 'partials/public_shell.html' import public_footer %}
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Thư Viện Cẩm Nang & Công Cụ">
@@ -504,6 +506,10 @@
         <a href="/status" class="action-btn" aria-label="Xem trạng thái hệ thống">
           <i class="fa-solid fa-signal" aria-hidden="true"></i>
           <span>Trạng thái</span>
+        </a>
+        <a href="/dang-nhap" id="btnHeaderLogin" data-auth-header-btn data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản">
+          <i class="fa-regular fa-user" aria-hidden="true"></i>
+          <span class="lookup-label-pc">Đăng nhập</span>
         </a>
         <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
           <i class="fa-solid fa-moon" aria-hidden="true"></i>
@@ -532,19 +538,39 @@
       </div>
     </section>
 
-    <!-- Section 1: Dynamic Catalog Free Tools -->
+    <!-- Section 0: Phổ biến (4 featured tools) -->
     {% if tools_list %}
-    <section id="blogToolsSection" class="blog-sec blog-sec--first" aria-label="Danh sách {{ tools_total }} Công Cụ Miễn Phí">
+    <section class="blog-sec blog-sec--first" aria-label="4 công cụ phổ biến nhất">
+      <div class="blog-sec-head blog-sec-head--tight">
+        <h2><i class="fa-solid fa-fire" aria-hidden="true"></i> Phổ Biến Nhất</h2>
+        <span class="blog-tool-badge-sub blog-lux-num">4 tiện ích dùng nhiều nhất</span>
+      </div>
+      <div class="dth-tools-4">
+        {% for tp in tools_list[:4] %}
+        {% set tp_url = tp.url|default('/' ~ tp.slug|default('', true), true) %}
+        {% set tp_title = tp.title|default(tp.h1_title|default('Công cụ DTHub', true), true) %}
+        {% set tp_desc = (tp.description|default(tp.excerpt|default(tp.meta_description|default('', true), true), true))|string %}
+        <a href="{{ tp_url }}" class="dth-tool-mini-card">
+          <span class="dth-chip dth-chip--champagne" style="align-self:flex-start;">{{ tp.badge|default('Phổ biến', true) }}</span>
+          <strong>{{ tp_title }}</strong>
+          <span>{{ tp_desc[:88] }}{% if tp_desc|length > 88 %}…{% endif %}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Section 1: Compact All Free Tools Grid (2-col mobile / 4-col PC, <=90 char desc) -->
+    <section id="blogToolsSection" class="blog-sec" aria-label="Danh sách {{ tools_total }} Công Cụ Miễn Phí">
       <div class="blog-sec-head">
         <h2><i class="fa-solid fa-toolbox" aria-hidden="true"></i> <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span> Dùng Ngay</h2>
         <span class="blog-tool-badge-sub blog-lux-num">Đồng bộ trực tiếp • 0 mật khẩu</span>
       </div>
-      <div class="blog-grid blog-cards-grid" id="blogToolsGrid">
+      <div class="dth-tools-4 blog-cards-grid" id="blogToolsGrid">
         {% for tp in tools_list %}
         {% set tp_key = tp.key|default(tp.tool_key|default('tool', true), true) %}
         {% set tp_url = tp.url|default('/' ~ tp.slug|default('', true), true) %}
         {% set tp_title = tp.title|default(tp.h1_title|default('Công cụ DTHub', true), true) %}
-        {% set tp_desc = tp.description|default(tp.excerpt|default(tp.meta_description|default('', true), true), true) %}
+        {% set tp_desc = (tp.description|default(tp.excerpt|default(tp.meta_description|default('', true), true), true))|string %}
         {% set tp_badge = tp.badge|default('Miễn phí', true) %}
         {% set tp_cat_label = tp.category_label|default('Công cụ miễn phí', true) %}
         {% set tp_kw = tp.primary_keyword|default('', true) %}
@@ -567,50 +593,31 @@
         {% else %}
           {% set icon_cls = 'fa-solid fa-wand-magic-sparkles' %}
         {% endif %}
-        <a href="{{ tp_url }}" class="blog-card" data-category="tool" data-tool-key="{{ tp_key }}" data-search="{{ (tp_title ~ ' ' ~ tp_desc ~ ' ' ~ tp_kw ~ ' ' ~ tp_cat_label ~ ' ' ~ tp_badge)|lower }}">
-          <div class="blog-tool-meta-row">
-            <div class="seo-badge">
-              <i class="{{ icon_cls }}" aria-hidden="true"></i>
-              <span>{{ tp_cat_label }}</span>
-            </div>
+        <a href="{{ tp_url }}" class="blog-card dth-tool-mini-card" data-category="tool" data-tool-key="{{ tp_key }}" data-search="{{ (tp_title ~ ' ' ~ tp_desc ~ ' ' ~ tp_kw ~ ' ' ~ tp_cat_label ~ ' ' ~ tp_badge)|lower }}">
+          <div class="blog-tool-meta-row" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <i class="{{ icon_cls }}" aria-hidden="true" style="color:var(--color-brand);"></i>
             <span class="blog-tool-badge-sub blog-lux-num">{{ tp_badge }}</span>
           </div>
-          <h3>{{ tp_title }}</h3>
-          <p>{{ tp_desc }}</p>
-          <span class="blog-card-cta">Mở công cụ ngay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+          <h3 style="margin:0;font-size:0.9375rem;line-height:1.35;">{{ tp_title }}</h3>
+          <p style="margin:0;font-size:0.8125rem;line-height:1.45;color:var(--color-ink-2);">{{ tp_desc[:88] }}{% if tp_desc|length > 88 %}…{% endif %}</p>
         </a>
         {% endfor %}
       </div>
     </section>
     {% endif %}
 
-    <!-- Section 1.5: Core Service Landing Quick Links (Synced with services_enabled) -->
+    <!-- Section 1.5: 1-Row 5 Service Chips -->
     <section class="blog-sec" aria-label="Bảng giá và trang dịch vụ chính thức">
       <div class="blog-sec-head blog-sec-head--tight">
-        <h2 class="blog-sec-title-sm"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Bảng Giá &amp; Trang Dịch Vụ Chính Thức</h2>
+        <h2 class="blog-sec-title-sm"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Bảng Giá &amp; Trang Dịch Vụ</h2>
         <a href="/dac-quyen-vip" class="blog-tool-badge-sub"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
       </div>
-      <div class="blog-services-strip">
-        <a href="/dich-vu/tang-view-tiktok" class="blog-service-mini">
-          <strong class="blog-service-mini-title"><i class="fa-brands fa-tiktok" aria-hidden="true"></i> Tăng View TikTok 24/7</strong>
-          <span class="blog-service-mini-desc">Thoát mốc 200 view, lên đề xuất nhanh</span>
-        </a>
-        <a href="/dich-vu/tang-follow-tiktok" class="blog-service-mini">
-          <strong class="blog-service-mini-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tăng Follow TikTok 1K/10K</strong>
-          <span class="blog-service-mini-desc">Đạt chuẩn mở TikTok Shop &amp; LIVE</span>
-        </a>
-        <a href="/dich-vu/locket-gold" class="blog-service-mini">
-          <strong class="blog-service-mini-title"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket Gold iOS Vĩnh Viễn</strong>
-          <span class="blog-service-mini-desc">0 mật khẩu iCloud, giữ ảnh cũ 100%</span>
-        </a>
-        <a href="/dich-vu/tang-hot-lien-quan" class="blog-service-mini">
-          <strong class="blog-service-mini-title"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Tăng Độ Hot Liên Quân</strong>
-          <span class="blog-service-mini-desc">Check tên UID thật trước khi đặt</span>
-        </a>
-        <a href="/dich-vu/tang-like-facebook" class="blog-service-mini">
-          <strong class="blog-service-mini-title"><i class="fa-brands fa-facebook" aria-hidden="true"></i> Tăng Like &amp; Reels Facebook</strong>
-          <span class="blog-service-mini-desc">Tự giải mã link rút gọn /share/p/</span>
-        </a>
+      <div class="blog-service-chips-row">
+        <a href="/dich-vu/tang-view-tiktok" class="blog-service-chip"><i class="fa-brands fa-tiktok" aria-hidden="true"></i> View TikTok</a>
+        <a href="/dich-vu/tang-follow-tiktok" class="blog-service-chip"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Follow TikTok</a>
+        <a href="/dich-vu/locket-gold" class="blog-service-chip"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket Gold</a>
+        <a href="/dich-vu/tang-hot-lien-quan" class="blog-service-chip"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Tăng Hot LQ</a>
+        <a href="/dich-vu/tang-like-facebook" class="blog-service-chip"><i class="fa-brands fa-facebook" aria-hidden="true"></i> Like Facebook</a>
       </div>
     </section>
 
@@ -648,7 +655,7 @@
         {% for item in all_pages if not item.is_tool %}{% set _ = guide_list.append(item) %}{% endfor %}
       {% endif %}
 
-      <div class="blog-grid blog-cards-grid" id="blogGuidesGrid">
+      <div class="blog-guides-compact" id="blogGuidesGrid">
         {% for item in guide_list %}
         {% set ckey = item.category|default('mxh', true) %}
         {% set item_slug = (item.slug|default('', true))|lower %}
@@ -656,14 +663,12 @@
         {% set hide_chungsuc = (svc_enabled.get('chungsuc', true) is sameas false) and (item_svc == 'chungsuc' or 'chung-suc' in item_slug) %}
         {% set hide_premium = (svc_enabled.get('premium', true) is sameas false) and (item_svc == 'premium' or 'premium' in item_slug) %}
         {% if not hide_chungsuc and not hide_premium %}
-        <a href="/{{ item.slug }}" class="blog-card" data-category="{{ ckey }}" data-search="{{ (item.h1_title ~ ' ' ~ item.meta_description|default('', true) ~ ' ' ~ item.primary_keyword|default('', true))|lower }}">
-          <div class="blog-card-meta-row">
+        <a href="/{{ item.slug }}" class="blog-card blog-guide-row" data-category="{{ ckey }}" data-search="{{ (item.h1_title ~ ' ' ~ item.meta_description|default('', true) ~ ' ' ~ item.primary_keyword|default('', true))|lower }}">
+          <span class="blog-guide-row__title">{{ item.h1_title|default(item.meta_title, true) }}</span>
+          <span class="blog-guide-row__meta">
             <span class="seo-badge">{{ cat_map.get(ckey, 'Cẩm nang') }}</span>
-            {% if item.updated_at %}<small class="blog-lux-num blog-card-date">{{ item.updated_at }}</small>{% endif %}
-          </div>
-          <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
-          <p>{{ item.excerpt|default(item.meta_description, true) }}</p>
-          <span class="blog-card-cta">Đọc hướng dẫn <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+            {% if item.updated_at %}<time>{{ item.updated_at|fmt_date_vn }}</time>{% endif %}
+          </span>
         </a>
         {% endif %}
         {% endfor %}
@@ -676,24 +681,7 @@
     </section>
   </main>
 
-  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-links">
-        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/dac-quyen-vip" class="site-legal-link"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
-      </div>
-      <div class="site-legal-meta">DTHub • Hệ thống tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
-    </div>
-  </footer>
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
 
   <div id="blogFilterSheetBackdrop" class="blog-filter-sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="blogFilterSheetTitle" hidden>
     <div class="blog-filter-sheet">

@@ -283,8 +283,10 @@
   {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
 </head>
-<body class="seo-page" data-page="seo-tool" data-tool-key="{{ tool_key }}">
+<body class="seo-page has-dth-sticky-bar" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   {% include 'partials/theme_decor.html' %}
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
 
@@ -620,6 +622,8 @@
       </div>
     </section>
     {% endif %}
+    {% from 'partials/tool_shell.html' import tool_shell_footer_links %}
+  {{ tool_shell_footer_links() }}
   </main>
 
   <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
@@ -948,5 +952,6 @@
     })();
   </script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
+  {% include 'partials/mobile_sticky_bar.html' %}
 </body>
 </html>

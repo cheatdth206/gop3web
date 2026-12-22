@@ -102,7 +102,7 @@ def get_catalog_tools_count() -> int:
     """Return dynamic active free-tools count synchronized with services.catalog_registry."""
     return _get_dynamic_free_tools_count()
 
-_DEFAULT_UPDATED_AT = "2026-04-15"
+_DEFAULT_UPDATED_AT = "2026-12-22"
 
 # ---------------------------------------------------------------------------
 # Slugify, HTML Sanitizer (XSS-safe whitelist), FAQ normalizer & SEO Scorer

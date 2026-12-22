@@ -338,11 +338,11 @@
         return `
           <tr data-pkg-id="${C.escapeHtml(k)}">
             <td data-label="Mã Gói"><code>${C.escapeHtml(k)}</code></td>
-            <td data-label="Tên Gói"><input type="text" class="admin-input pkg-input-name" value="${C.escapeHtml(p.name || "")}" style="min-width:140px;"></td>
-            <td data-label="Thời Hạn"><input type="text" class="admin-input pkg-input-duration" value="${C.escapeHtml(p.duration || "")}" style="width:100px;"></td>
-            <td data-label="Ghi Chú"><textarea class="admin-input pkg-input-desc" maxlength="500" rows="2" style="width:170px;">${C.escapeHtml(p.desc || "")}</textarea></td>
-            <td data-label="Huy Hiệu"><input type="text" class="admin-input pkg-input-badge" value="${C.escapeHtml(p.badge || "")}" style="width:110px;"></td>
-            <td data-label="Giá Bán"><input type="number" class="admin-input pkg-input-price" value="${Number(p.price || 0)}" step="1000" style="width:115px;"></td>
+            <td data-label="Tên Gói"><input type="text" class="admin-input pkg-input-name" value="${C.escapeHtml(p.name || "")}" style="width:128px;min-width:110px;"></td>
+            <td data-label="Thời Hạn"><input type="text" class="admin-input pkg-input-duration" value="${C.escapeHtml(p.duration || "")}" style="width:86px;"></td>
+            <td data-label="Ghi Chú"><textarea class="admin-input pkg-input-desc" maxlength="500" rows="2" style="width:140px;min-width:120px;">${C.escapeHtml(p.desc || "")}</textarea></td>
+            <td data-label="Huy Hiệu"><input type="text" class="admin-input pkg-input-badge" value="${C.escapeHtml(p.badge || "")}" style="width:94px;"></td>
+            <td data-label="Giá Bán"><input type="number" class="admin-input pkg-input-price" value="${Number(p.price || 0)}" step="1000" style="width:98px;"></td>
             <td data-label="Kích Hoạt" style="text-align:center;">
               <label class="switch-toggle" style="display:inline-block;">
                 <input type="checkbox" class="pkg-input-active" data-svc-id="${C.escapeHtml(sid)}" data-pkg-id="${C.escapeHtml(k)}" ${p.active !== false ? "checked" : ""}>
@@ -399,8 +399,8 @@
                     <code>${C.escapeHtml(sid)}</code>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <input type="text" class="admin-input svc-input-badge" value="${C.escapeHtml(s.badge || "")}" placeholder="Huy hiệu" style="width:150px;max-width:100%;">
-                    <input type="text" class="admin-input svc-input-icon" value="${C.escapeHtml(icon)}" placeholder="Icon class" style="width:150px;max-width:100%;">
+                    <input type="text" class="admin-input svc-input-badge" value="${C.escapeHtml(s.badge || "")}" placeholder="Huy hiệu" style="width:155px;max-width:100%;">
+                    <input type="text" class="admin-input svc-input-icon" value="${C.escapeHtml(icon)}" placeholder="Icon class" style="width:205px;max-width:100%;">
                     <input type="color" class="svc-input-color" value="${C.escapeHtml(color)}" aria-label="Màu dịch vụ" style="width:32px;height:28px;border:1px solid var(--admin-border-strong);background:var(--admin-input-bg);padding:2px;border-radius:6px;">
                   </div>
                 </div>

@@ -48,6 +48,7 @@ def main():
     print("=" * 60)
     interval = 30
     last_expire_ts = 0.0
+    last_watchdog_ts = 0.0
     while True:
         try:
             now_mono = time.monotonic()
@@ -67,6 +68,14 @@ def main():
                 print(f" 🎉 Khớp {len(matched)} đơn: {matched}")
             else:
                 print(f" {res.get('msg') or res.get('status') or 'OK'}")
+
+            if now_mono - last_watchdog_ts >= 300:
+                last_watchdog_ts = now_mono
+                try:
+                    from services.admin_watchdog import run_admin_watchdog_checks
+                    run_admin_watchdog_checks()
+                except Exception as wd_err:
+                    print(f" [Watchdog warn] {wd_err}")
 
         except Exception as e:
             print(f" Lỗi: {e}")

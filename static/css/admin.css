@@ -3157,19 +3157,21 @@ textarea.admin-input {
 
 .services-toggle-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
 }
 
 .service-toggle-item {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 15px;
+  padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
   border: 1px solid var(--admin-card-border);
+  min-width: 0;
 }
 
 .service-toggle-info {
@@ -3177,11 +3179,35 @@ textarea.admin-input {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  width: 100%;
+}
+
+.service-toggle-info > div:last-child {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .service-toggle-info strong {
   display: block;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.service-toggle-info small {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.service-toggle-item .svc-order-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--admin-border);
 }
 
 .vip-tiers-header {
@@ -9331,10 +9357,18 @@ body.dark-mode .inbox-filters .admin-select option {
     box-shadow: -6px 0 8px -6px rgba(15, 23, 42, .18);
   }
 }
-.seo-quick-links { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.seo-quick-links .flex-between { flex-wrap: wrap; gap: 6px 8px; align-items: center; }
-.seo-quick-links .flex-between > strong { min-width: 0; overflow-wrap: anywhere; }
-#seoLinkLlms, #seoLinkSitemap, #seoLinkIndexNow { overflow-wrap: anywhere; white-space: normal; }
+.seo-quick-links { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: stretch; }
+.seo-quick-links > div { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.seo-quick-links .flex-between { flex-wrap: nowrap; gap: 6px 8px; align-items: center; }
+.seo-quick-links .flex-between > strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#seoLinkLlms, #seoLinkSitemap, #seoLinkIndexNow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.stats-cards-grid > .stat-card { height: 100%; }
+.pkg-edit-inputs { display: grid; grid-template-columns: auto 130px auto 110px; align-items: center; gap: 8px; }
+.pkg-edit-inputs .admin-input { width: 100%; min-width: 0; }
+@media (max-width: 640px) {
+  .pkg-edit-inputs { grid-template-columns: auto minmax(0, 1fr); }
+}
+.admin-select { padding-right: 38px !important; }
 .seo-admin-card .adm-flex-row-sm { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; flex-shrink: 0; }
 .admin-sidebar .sidebar-group-title, .sidebar-group-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cashflow-filter-bar { flex-direction: column; align-items: stretch; gap: 10px; }

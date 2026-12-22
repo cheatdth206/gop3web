@@ -9709,6 +9709,14 @@ function initUrlRouting() {
         if (normalized === "hotlike") {
           applyHotlikeDeepLinkParams(params);
         }
+        if (normalized === "locket") {
+          const lkUser = (params.get("username") || params.get("locket") || params.get("uid") || "").trim();
+          const lkInp = document.getElementById("locketUserInput");
+          if (lkUser && lkInp && !lkInp.value) {
+            lkInp.value = lkUser;
+            lkInp.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
         switchTab(normalized);
         if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
           openGuideTopic(topicParam, { scroll: true, syncUrl: false });
@@ -9753,6 +9761,14 @@ function initUrlRouting() {
         }
         if (t === "hotlike") {
           applyHotlikeDeepLinkParams(p);
+        }
+        if (t === "locket") {
+          const lkUser = (p.get("username") || p.get("locket") || p.get("uid") || "").trim();
+          const lkInp = document.getElementById("locketUserInput");
+          if (lkUser && lkInp && !lkInp.value) {
+            lkInp.value = lkUser;
+            lkInp.dispatchEvent(new Event("input", { bubbles: true }));
+          }
         }
         switchTab(t);
         if (t === "guide") {

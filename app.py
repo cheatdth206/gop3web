@@ -2598,6 +2598,11 @@ def tangtim_fetch_balance():
         if ok and isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
             raw_usd = float(data.get("balance") or 0)
             bal_vnd = int(round(raw_usd * usd_rate))
+            try:
+                from services.admin_watchdog import check_tangtim_balance_watchdog
+                check_tangtim_balance_watchdog(bal_vnd, cfg=cfg)
+            except Exception:
+                pass
             return bal_vnd, format_currency_vnd(bal_vnd), raw_usd
         if ok and isinstance(data, dict) and data.get("error"):
             _MXH_LAST_ERROR_TLS.balance = redact_partner_secrets(str(data.get("error")), (clean_key,))
@@ -3217,9 +3222,15 @@ def tangtim_process_order(order):
     if not link:
         return False, "Thiếu link mục tiêu MXH"
     if service_id is None:
+        err_detail = f"Service ID đối tác không hợp lệ ({raw_sid!r}) — cần cập nhật Service ID số của TangTim rồi đẩy lại."
+        try:
+            from services.admin_watchdog import alert_invalid_service_id
+            alert_invalid_service_id(str(order.get("order_id") or ""), raw_sid, err_detail, cfg=cfg)
+        except Exception:
+            pass
         return (
             False,
-            f"Service ID đối tác không hợp lệ ({raw_sid!r}) — cần cập nhật Service ID số của TangTim rồi đẩy lại.",
+            err_detail,
         )
 
     payload = {

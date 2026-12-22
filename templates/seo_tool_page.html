@@ -874,6 +874,128 @@
       }
 
       // 6. HD Story Card Studio is powered directly by share_card_themes.js + share_card_renderer.js + share_card_controller.js
+
+      // Phase 5.1: Contextual Upsell CTA auto-prefilling extracted UID / link / username
+      (function initContextualToolUpsell() {
+        var slug = String(window.location.pathname || "").toLowerCase();
+        function detectPlatform(raw) {
+          var s = String(raw || "").toLowerCase();
+          if (s.indexOf("tiktok") !== -1) return "tiktok";
+          if (s.indexOf("facebook") !== -1 || s.indexOf("fb.") !== -1) return "facebook";
+          if (s.indexOf("instagram") !== -1 || s.indexOf("instagr.am") !== -1) return "instagram";
+          if (s.indexOf("youtube") !== -1 || s.indexOf("youtu.be") !== -1) return "youtube";
+          if (s.indexOf("threads") !== -1) return "threads";
+          if (s.indexOf("telegram") !== -1 || s.indexOf("t.me/") !== -1) return "telegram";
+          return "";
+        }
+        function renderUpsellBar(container, cfg) {
+          if (!container || !cfg || !cfg.href) return;
+          var old = container.querySelector(".dth-tool-upsell-bar");
+          if (old) old.remove();
+          var bar = document.createElement("div");
+          bar.className = "dth-tool-upsell-bar";
+          bar.style.cssText =
+            "margin-top:14px;padding:12px 14px;border-radius:14px;border:1px solid rgba(99,102,241,0.32);" +
+            "background:linear-gradient(135deg,rgba(99,102,241,0.10),rgba(16,185,129,0.08));" +
+            "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;";
+          var left = document.createElement("div");
+          left.style.cssText = "min-width:0;flex:1 1 200px;";
+          var strong = document.createElement("strong");
+          strong.style.cssText = "display:block;font-size:0.9rem;color:var(--text-primary,#0F172A);";
+          strong.textContent = cfg.title;
+          var small = document.createElement("span");
+          small.style.cssText = "display:block;font-size:0.8rem;color:var(--text-muted,#64748B);margin-top:2px;";
+          small.textContent = cfg.sub;
+          left.appendChild(strong);
+          left.appendChild(small);
+          var btn = document.createElement("a");
+          btn.href = cfg.href;
+          btn.className = "dth-btn-primary";
+          btn.style.cssText =
+            "display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;" +
+            "background:#6366F1;color:#FFFFFF;font-weight:700;font-size:0.85rem;text-decoration:none;white-space:nowrap;";
+          btn.textContent = cfg.cta;
+          bar.appendChild(left);
+          bar.appendChild(btn);
+          container.appendChild(bar);
+        }
+
+        function attachObserver(resultId, buildCfg) {
+          var el = document.getElementById(resultId);
+          if (!el || typeof MutationObserver !== "function") return;
+          var obs = new MutationObserver(function () {
+            if (el.hidden || !el.textContent.trim()) return;
+            if (el.querySelector(".dth-tool-upsell-bar")) return;
+            var cfg = buildCfg(el);
+            if (cfg) renderUpsellBar(el, cfg);
+          });
+          obs.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+        }
+
+        attachObserver("seoExtractResult", function (el) {
+          var codeEl = el.querySelector("code, strong, [data-copy-val]");
+          var inp = document.querySelector("#seoExtractInput, input[type='url'], input[type='text']");
+          var val = (codeEl && codeEl.textContent || (inp && inp.value) || "").trim();
+          if (!val || val.length < 3) return null;
+          var plat = detectPlatform((inp && inp.value) || val);
+          var href = "/?tab=mxh&link=" + encodeURIComponent(val) + (plat ? "&platform=" + encodeURIComponent(plat) : "");
+          return {
+            title: "Đã lấy được ID / Link chuẩn — sẵn sàng tăng tương tác!",
+            sub: "Tự động điền sẵn UID/link vừa lấy vào form đặt đơn, chạy tự động 24/7 qua VietQR.",
+            cta: "Tăng Follow cho kênh này ngay →",
+            href: href
+          };
+        });
+
+        attachObserver("seoHotlikeResult", function () {
+          var inp = document.getElementById("seoHotlikeUid") || document.querySelector("input[name='uid'], input[type='text']");
+          var uid = (inp && inp.value || "").replace(/\D+/g, "");
+          if (!uid || uid.length < 5) return null;
+          return {
+            title: "Muốn tăng Độ Hot Liên Quân cho UID " + uid + "?",
+            sub: "Hệ thống tự điền sẵn UID vừa tra cứu, chỉ cần chọn số lượng like & thanh toán VietQR.",
+            cta: "Tăng Hot cho UID này ngay →",
+            href: "/?tab=hotlike&uid=" + encodeURIComponent(uid)
+          };
+        });
+
+        attachObserver("seoTiktokResult", function () {
+          var inp = document.getElementById("seoTiktokUrl") || document.querySelector("input[type='url'], input[type='text']");
+          var link = (inp && inp.value || "").trim();
+          if (!link) return null;
+          return {
+            title: "Đẩy View / Tim / Follow cho video TikTok này?",
+            sub: "Tự động điền sẵn link video TikTok vừa dán vào form Tăng Tương Tác MXH.",
+            cta: "Tăng tương tác video này →",
+            href: "/?tab=mxh&platform=tiktok&link=" + encodeURIComponent(link)
+          };
+        });
+
+        attachObserver("seoDoctorResult", function () {
+          var inp = document.getElementById("seoDoctorUrl") || document.querySelector("input[type='url'], input[type='text']");
+          var link = (inp && inp.value || "").trim();
+          if (!link) return null;
+          var plat = detectPlatform(link);
+          return {
+            title: "Link đã công khai — đặt tăng tương tác ngay!",
+            sub: "Tự động điền sẵn link vừa kiểm tra vào trạm đặt đơn DTHub.",
+            cta: "Tăng tương tác link này →",
+            href: "/?tab=mxh&link=" + encodeURIComponent(link) + (plat ? "&platform=" + encodeURIComponent(plat) : "")
+          };
+        });
+
+        if (slug.indexOf("locket") !== -1) {
+          var storyHost = document.querySelector(".sc-studio-shell, .seo-tool-card, main .container");
+          if (storyHost && !storyHost.querySelector(".dth-tool-upsell-bar")) {
+            renderUpsellBar(storyHost, {
+              title: "Muốn lên huy hiệu Locket Gold vĩnh viễn thật trên iOS?",
+              sub: "Gói Giữ Gold Vĩnh Viễn kèm cấu hình DNS VIP + Module chống quét, kích hoạt tự động 24/7.",
+              cta: "Nâng cấp Locket Gold ngay →",
+              href: "/?tab=locket"
+            });
+          }
+        }
+      })();
     })();
   </script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>

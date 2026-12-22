@@ -129,7 +129,7 @@
 
 /* ==========================================================================
    DTHUB — CLEAN TRUST DESIGN SYSTEM (STOREFRONT STYLESHEET)
-   • Light Default: #F6F7FB Canvas + #FFFFFF Surface + #2C5AF5 Brand Blue
+   • Light Default: Anime Giay Paper Canvas + Crisp Surface + Violet Accent
    • Dark & Anime-Paper: Driven exclusively by static/css/tokens.css overrides
    • ZERO hardcoded hex, ZERO --pal-*, ZERO decorative gradients
    ========================================================================== */
@@ -20648,7 +20648,7 @@ body .dth-pay-gift-box .dth-pay-gift-row input {
   }
 }
 
-/* Primary Buttons & Service Tabs: Clean Trust Brand Blue (#2C5AF5) */
+/* Primary Buttons & Service Tabs: Anime Giay Violet Accent */
 .btn-primary-gradient,
 .btn-announcement-close,
 .service-tabs-nav.tier-primary .service-tab-btn.active {

@@ -26,17 +26,17 @@
   font-feature-settings: "tnum" 1, "zero" 0;
 }
 
-/* Clean Trust Card & Surface Primitives (replaces warm clay neumorphism) */
+/* Anime Giay Dense Admin Card & Surface Primitives (1px ink + 0 2px 0 hard shadow) */
 .maple-raised {
   background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
-  box-shadow: var(--shadow-1);
+  border: 1px solid var(--ink);
+  box-shadow: var(--sh-admin);
 }
 
 .maple-raised-sm {
   background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
-  box-shadow: var(--shadow-1);
+  border: 1px solid var(--ink);
+  box-shadow: var(--sh-admin);
 }
 
 .maple-recessed {
@@ -89,13 +89,9 @@
   box-shadow: var(--ring-focus);
 }
 
-/* SVG arc dial track adapts to Light, Dark & Anime-Paper */
+/* SVG arc dial track adapts to Light & Dark; individual arcs use Anime Giay chart series colors */
 #mapleDashboardReactRoot svg circle:first-child {
-  stroke: var(--color-line);
-}
-
-#mapleDashboardReactRoot svg .maple-dial-arc {
-  stroke: var(--color-brand);
+  stroke: var(--line-soft);
 }
 
 /* Keep legacy DOM IDs alive for dashboard.js MutationObserver without visual clutter */

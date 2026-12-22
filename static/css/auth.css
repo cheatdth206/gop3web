@@ -10,7 +10,7 @@
   color: var(--color-ink);
   font-family: var(--font-body);
   box-sizing: border-box;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .dth-auth-page *,
@@ -572,9 +572,9 @@ html[data-theme="anime-paper"] .dth-auth-card {
 .dth-auth-page .dth-status-badge--processing,
 .ct-badge.dth-status-badge--paid,
 .ct-badge.dth-status-badge--processing {
-  background: var(--color-brand-soft);
-  color: var(--color-brand-ink);
-  border-color: var(--color-brand-border);
+  background: var(--color-info-soft);
+  color: var(--color-info-ink);
+  border-color: var(--color-info-border);
 }
 
 .dth-auth-page .dth-status-badge--completed,

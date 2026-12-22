@@ -1,0 +1,1362 @@
+/* ==========================================================================
+   DTHub — ANIME GIẤY Visual Layer (Imported AFTER all base/page stylesheets)
+   Soft Neo-Brutalist Paper: subtle CSS paper grid, 2px ink cards (24px radius),
+   hard offset shadows, press-down tactile buttons, pink-violet .hl accents,
+   night-block highlights, and dense 1px ink mode for Admin.
+   ZERO old Clean Trust hex codes — 100% driven by static/css/tokens.css.
+   ========================================================================== */
+
+/* Re-assert direct Anime Giay core tokens LAST so legacy stylesheets can never cycle or shadow them */
+:root,
+html[data-theme="light"],
+[data-theme="light"],
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
+  --paper: #FBFAFF;
+  --paper-2: #F5F3FF;
+  --surface: #FFFFFF;
+  --surface-2: #F4F2FB;
+  --ink: #27253A;
+  --ink-soft: #4A4664;
+  --text: #14121F;
+  --text-body: #3C3856;
+  --text-muted: #6B6787;
+  --text-faint: #9A96B3;
+  --violet: #6459DB;
+  --violet-press: #5246C4;
+  --violet-soft: #ECE9FF;
+  --pink: #FF3D9A;
+  --pink-press: #E22A83;
+  --pink-soft: #FFE3F0;
+  --pink-ink: #D6197E;
+  --blue: #1674E6;
+  --blue-ink: #1069D8;
+  --blue-soft: #E6F0FF;
+  --teal: #2ED3B7;
+  --success: #157F3C;
+  --warning: #A85B00;
+  --danger: #C02424;
+  --info: #0B6E86;
+  --line-soft: #E5E2F2;
+}
+
+html[data-theme="dark"],
+[data-theme="dark"],
+html.dark,
+.dark,
+body.dark-mode {
+  --paper: #191640;
+  --paper-2: #141134;
+  --surface: #221E4A;
+  --surface-2: #2B265C;
+  --ink: rgba(237, 234, 255, 0.28);
+  --text: #EDEAFF;
+  --text-body: #D6D1F7;
+  --text-muted: #ABA4D8;
+  --success: #4ADE80;
+  --warning: #FBBF24;
+  --danger: #FCA5A5;
+  --info: #38BDF8;
+  --line-soft: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- 1.4 PAPER GRID BACKGROUND (CSS-only, subtle <= 0.08) ---------- */
+html {
+  background-color: var(--paper);
+}
+
+body {
+  position: relative;
+  background-color: var(--paper);
+  color: var(--text-body);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px;
+  -webkit-mask-image: radial-gradient(120% 100% at 50% 0%, #000 55%, rgba(0, 0, 0, 0.35) 100%);
+  mask-image: radial-gradient(120% 100% at 50% 0%, #000 55%, rgba(0, 0, 0, 0.35) 100%);
+}
+
+@media (max-width: 639px) {
+  body::before {
+    background-size: 20px 20px, 20px 20px;
+  }
+}
+
+/* Disable paper grid on Admin dense pages and print/PDF (1.4, H11, A5) */
+body.admin-page::before,
+body.admin-login-page::before,
+body:has(.admin-layout)::before {
+  display: none !important;
+}
+
+@media print {
+  body::before {
+    display: none !important;
+  }
+}
+
+/* Keep content containers above paper grid (z-index: 1), preserving header/modal stacking */
+#root,
+.app-shell,
+main,
+.main-content,
+.site-footer,
+.site-legal-footer,
+.dth-auth-main,
+.dth-account-main,
+.seo-page-main,
+.sl-main,
+.vip-main,
+.ct-error-main,
+.ct-error-topbar {
+  position: relative;
+  z-index: 1;
+}
+
+.neo-aurora-bg {
+  display: none !important;
+}
+
+/* ---------- 1.2 TYPOGRAPHY & VIETNAMESE-SAFE GRADIENT .hl ---------- */
+h1,
+h2,
+h3,
+h4,
+.brand-title,
+.dth-ux-hero-title,
+.dth-group-title,
+.dth-auth-title,
+.hero-title,
+.vip-hero-title {
+  font-family: var(--font-heading);
+  color: var(--text);
+}
+
+.hl {
+  background: var(--g-pink);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
+  padding-bottom: 0.08em;
+  padding-right: 0.04em;
+}
+
+/* Money / Numeric Highlight (R1: 800 weight, tabular-nums, solid surface only) */
+.num,
+.price-val,
+.pkg-price,
+.dth-trust-value,
+.dth-hero-aside-val,
+#topupSummaryAmount,
+.dth-money,
+[data-vnd] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.dth-money,
+.price-val,
+.pkg-price,
+.sl-price-amount,
+.dth-trust-value,
+#topupSummaryAmount {
+  font-weight: 800;
+}
+
+/* Zero-specificity default link color so filled buttons never lose white text contrast */
+:where(a) {
+  color: var(--violet-press);
+  text-underline-offset: 3px;
+}
+
+:where(a):hover {
+  text-decoration: underline;
+}
+
+/* Touch optimization (mobile 6) */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Global accessible focus ring (DoD #17) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid rgba(100, 89, 219, 0.45);
+  outline-offset: 2px;
+}
+
+/* ---------- 2. PAPER CARDS (2px ink border, 24px radius, hard offset shadow) ---------- */
+.paper-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-service-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-stat-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-service-group,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-auth-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-trust-item,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .order-form-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .service-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .track-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .reviews-community-summary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .review-submit-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .review-verified-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-section,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .blog-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .tool-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-lookup-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-tier-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .sl-price-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-calc-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .gift-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .pay-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .pool-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-error-card,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .card {
+  background-color: var(--surface) !important;
+  border: var(--bw-card) solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-card);
+  transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+
+.paper-card {
+  padding: 20px;
+}
+
+.paper-card--flat {
+  box-shadow: none;
+}
+
+.paper-card--pad-sm {
+  padding: 16px;
+}
+
+@media (max-width: 639px) {
+  .paper-card {
+    padding: 16px;
+  }
+}
+
+@media (hover: hover) {
+  .paper-card:hover,
+  body:not(.admin-page) .ct-card.is-interactive:hover,
+  body:not(.admin-page) .ct-service-card:hover,
+  body:not(.admin-page) .service-card:hover,
+  body:not(.admin-page) .blog-card:hover,
+  body:not(.admin-page) .tool-card:hover,
+  body:not(.admin-page) .review-verified-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--sh-card-hover);
+  }
+}
+
+/* Inner nested cards/rows use soft 1.5px borders (R4: never double heavy borders inside cards) */
+.dth-group-link-card,
+.dth-order-item,
+.dth-method-card,
+.dth-wizard-summary,
+.dth-order-summary,
+.reviews-community-item,
+.reviews-dist-bars {
+  background: var(--surface);
+  border: var(--bw-soft) solid var(--line-soft);
+  border-radius: var(--r-inner);
+  box-shadow: none;
+}
+
+.dth-group-link-card:hover,
+.dth-order-item:hover {
+  border-color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: 0 3px 0 0 rgba(39, 37, 58, 0.10);
+}
+
+/* ---------- 2. HERO PAPER (pastel gradient + subtle dot texture + 2px ink) ---------- */
+.hero-paper,
+.dth-ux-hero,
+.blog-page .blog-hero,
+.sl-main .seo-hero,
+body.reviews-page .reviews-summary-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--g-hero);
+  border: var(--bw-card) solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-hero);
+  padding: 32px;
+}
+
+.hero-paper::after,
+.dth-ux-hero::after,
+.blog-page .blog-hero::after,
+.sl-main .seo-hero::after,
+body.reviews-page .reviews-summary-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(39, 37, 58, 0.12) 1px, transparent 1px);
+  background-size: 16px 16px;
+  opacity: 0.5;
+  -webkit-mask-image: linear-gradient(120deg, #000 0%, transparent 62%);
+  mask-image: linear-gradient(120deg, #000 0%, transparent 62%);
+}
+
+.hero-paper > *,
+.dth-ux-hero > *,
+.blog-page .blog-hero > *,
+.sl-main .seo-hero > *,
+body.reviews-page .reviews-summary-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 639px) {
+  .hero-paper,
+  .dth-ux-hero,
+  .blog-page .blog-hero,
+  .sl-main .seo-hero,
+  body.reviews-page .reviews-summary-hero {
+    padding: 20px 16px;
+  }
+}
+
+.dth-ux-hero-title {
+  font-size: clamp(1.875rem, 4.2vw, 2.75rem);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.dth-ux-hero-eyebrow {
+  background: var(--violet-soft);
+  border: var(--bw-soft) solid #CFC8F8;
+  color: var(--violet-press);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--r-pill);
+}
+
+.dth-ux-hero-sub {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-body);
+}
+
+/* ---------- 1.5 NIGHT BLOCK & GLASS CARD (<=2/page, solid mobile fallback) ---------- */
+.night-block,
+.dth-ux-hero-aside,
+#vipPassCard.vip-pass-card {
+  background: var(--g-night);
+  color: var(--night-text);
+  border-radius: var(--r-sheet);
+  padding: 24px;
+  border: var(--bw-card) solid var(--ink);
+  box-shadow: var(--sh-card);
+}
+
+.night-block .dth-hero-aside-kicker,
+.dth-ux-hero-aside .dth-hero-aside-kicker,
+.dth-ux-hero-aside .dth-hero-aside-foot {
+  color: rgba(237, 234, 255, 0.78);
+}
+
+.night-block .dth-hero-aside-link,
+.dth-ux-hero-aside .dth-hero-aside-link {
+  color: var(--teal);
+  font-weight: 700;
+}
+
+.glass-card,
+.dth-ux-hero-aside .dth-hero-aside-row {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--night-line);
+  border-radius: var(--r-inner);
+  color: var(--night-text);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dth-ux-hero-aside .dth-hero-aside-label {
+  color: rgba(237, 234, 255, 0.80);
+}
+
+.dth-ux-hero-aside .dth-hero-aside-val {
+  color: #FFFFFF;
+  font-weight: 800;
+}
+
+.night-block .ct-badge--completed,
+.dth-ux-hero-aside .ct-badge--completed {
+  background: rgba(46, 211, 183, 0.16) !important;
+  border: 1px solid rgba(46, 211, 183, 0.50) !important;
+  color: var(--teal) !important;
+}
+
+/* A12 & 1.5: Disable glass blur on mobile, use crisp solid --night-2 */
+@media (max-width: 767px) {
+  .glass-card,
+  .dth-ux-hero-aside .dth-hero-aside-row {
+    background: var(--night-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .night-block,
+  .dth-ux-hero-aside {
+    padding: 18px 16px;
+  }
+}
+
+/* ---------- 2 & 4.1 TACTILE INK-BORDERED BUTTONS ---------- */
+.btn,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-btn,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-primary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-outline,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-ghost:not(.dth-btn-ghost--subtle),
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-zalo-btn,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-primary-gradient,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-announcement-close,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  border: var(--bw-card) solid var(--ink);
+  text-decoration: none;
+  transition: transform 0.09s var(--ease), box-shadow 0.09s var(--ease), background-color 0.14s var(--ease), filter 0.14s var(--ease);
+}
+
+/* Primary CTA = 48px violet gradient + 2px ink + hard 3px shadow */
+.btn-primary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-btn--primary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-primary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-primary-gradient,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-announcement-close,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submit-btn {
+  min-height: 48px;
+  background: var(--g-violet);
+  color: #FFFFFF;
+  border: var(--bw-card) solid var(--ink);
+  box-shadow: var(--sh-btn);
+}
+
+.btn-primary:hover:not(:disabled),
+body:not(.admin-page) .ct-btn--primary:hover:not(:disabled),
+body:not(.admin-page) .dth-btn-primary:hover:not(:disabled),
+body:not(.admin-page) .btn-primary-gradient:hover:not(:disabled),
+body:not(.admin-page) .btn-announcement-close:hover:not(:disabled),
+body:not(.admin-page) .vip-submit-btn:hover:not(:disabled) {
+  color: #FFFFFF;
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+/* Secondary / Outline = crisp white + 2px ink + hard 3px shadow */
+.btn-secondary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-btn--secondary,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-outline,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-ghost:not(.dth-btn-ghost--subtle) {
+  background: var(--surface);
+  color: var(--text);
+  border: var(--bw-card) solid var(--ink);
+  box-shadow: var(--sh-btn);
+}
+
+.btn-secondary:hover:not(:disabled),
+body:not(.admin-page) .ct-btn--secondary:hover:not(:disabled),
+body:not(.admin-page) .dth-btn-outline:hover:not(:disabled),
+body:not(.admin-page) .dth-btn-ghost:not(.dth-btn-ghost--subtle):hover:not(:disabled) {
+  background: var(--violet-soft);
+  color: var(--violet-press);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+/* Zalo / Action Blue (4.1) */
+.btn-blue,
+body:not(.admin-page) .dth-zalo-btn {
+  min-height: 48px;
+  background: var(--blue);
+  color: #FFFFFF;
+  border: var(--bw-card) solid var(--ink);
+  box-shadow: var(--sh-btn);
+}
+
+.btn-blue:hover:not(:disabled),
+body:not(.admin-page) .dth-zalo-btn:hover:not(:disabled) {
+  background: var(--blue-ink);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.btn-ink {
+  background: var(--ink);
+  color: #FFFFFF;
+  box-shadow: 0 3px 0 0 rgba(39, 37, 58, 0.35);
+}
+
+.btn-pink {
+  background: var(--pink);
+  color: #FFFFFF;
+  box-shadow: var(--sh-btn);
+}
+
+.btn-pink:hover:not(:disabled) {
+  background: var(--pink-press);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.btn-ghost,
+.dth-btn-ghost--subtle,
+body:not(.admin-page) .ct-btn--ghost {
+  background: transparent;
+  border: var(--bw-card) solid transparent;
+  color: var(--violet-press);
+  box-shadow: none;
+}
+
+.btn-ghost:hover:not(:disabled),
+.dth-btn-ghost--subtle:hover:not(:disabled),
+body:not(.admin-page) .ct-btn--ghost:hover:not(:disabled) {
+  background: var(--violet-soft);
+  color: var(--violet-press);
+  text-decoration: none;
+}
+
+.btn-sm,
+body:not(.admin-page) .ct-btn--sm {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  border-width: var(--bw-soft);
+}
+
+/* Destructive / Danger outline button (5.6 Account logout / delete) */
+.btn-danger-outline,
+#btnLogout.dth-btn-outline {
+  background: var(--surface);
+  color: var(--danger);
+  border: var(--bw-card) solid var(--danger);
+  box-shadow: 0 3px 0 0 var(--danger-line);
+}
+
+.btn-danger-outline:hover:not(:disabled),
+#btnLogout.dth-btn-outline:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Signature press-down active effect (1.6 & DoD #4) */
+.btn:active:not(:disabled),
+body:not(.admin-page) .ct-btn:active:not(:disabled),
+body:not(.admin-page) .dth-btn-primary:active:not(:disabled),
+body:not(.admin-page) .dth-btn-outline:active:not(:disabled),
+body:not(.admin-page) .dth-btn-ghost:not(.dth-btn-ghost--subtle):active:not(:disabled),
+body:not(.admin-page) .dth-zalo-btn:active:not(:disabled),
+body:not(.admin-page) .btn-primary-gradient:active:not(:disabled),
+body:not(.admin-page) .btn-announcement-close:active:not(:disabled),
+body:not(.admin-page) .vip-submit-btn:active:not(:disabled) {
+  transform: translateY(3px) !important;
+  box-shadow: var(--sh-btn-press) !important;
+}
+
+/* Disabled buttons: solid --surface-2, NEVER opacity fade (4.1) */
+.btn[disabled],
+.btn[aria-disabled="true"],
+body:not(.admin-page) .ct-btn:disabled,
+body:not(.admin-page) .dth-btn-primary:disabled,
+body:not(.admin-page) .dth-btn-outline:disabled,
+body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
+  background: var(--surface-2) !important;
+  color: var(--text-faint) !important;
+  border-color: var(--line-soft) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+/* ---------- 2. PILLS, CHIPS & AMOUNT PRESETS (5.4) ---------- */
+.pill,
+.dth-amount-chip,
+.dth-wizard-step-pill,
+.blog-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  border: var(--bw-soft) solid var(--line-soft);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.dth-amount-chip {
+  min-height: 48px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pill:hover,
+.dth-amount-chip:hover,
+.blog-filter-pill:hover {
+  background: var(--violet-soft);
+  border-color: #CFC8F8;
+  color: var(--violet-press);
+}
+
+.dth-amount-chip.is-active,
+.dth-amount-chip[aria-pressed="true"],
+.blog-filter-pill.is-active,
+.blog-filter-pill.active {
+  background: var(--violet-soft);
+  border: var(--bw-card) solid var(--ink);
+  color: var(--violet-press);
+  box-shadow: 0 2px 0 0 var(--ink);
+}
+
+.dth-amount-chip.is-active::before,
+.dth-amount-chip[aria-pressed="true"]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--violet);
+  flex-shrink: 0;
+}
+
+.dth-wizard-step-pill.is-active {
+  background: var(--violet-soft);
+  border: var(--bw-card) solid var(--ink);
+  color: var(--violet-press);
+  font-weight: 700;
+}
+
+.dth-wizard-step-pill.is-done {
+  background: var(--success-bg);
+  border-color: var(--success-line);
+  color: var(--success);
+}
+
+.pill--ghost { background: rgba(255, 255, 255, 0.72); }
+.pill--violet { background: var(--violet-soft); border-color: #CFC8F8; color: var(--violet-press); }
+.pill--pink { background: var(--pink-soft); border-color: #FFC7DF; color: var(--pink-ink); }
+.pill--pink-solid { background: var(--g-pink); border-color: transparent; color: #FFFFFF; box-shadow: var(--sh-pink); }
+.pill--ink { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+.pill--teal { background: rgba(46, 211, 183, 0.16); border-color: rgba(46, 211, 183, 0.5); color: var(--teal); }
+
+/* Wizard Top-Up Amount Input & Dashed Total Divider (5.4) */
+#topupAmountInput.dth-wizard-input {
+  font-size: clamp(1.375rem, 3vw, 1.625rem);
+  font-weight: 800;
+  min-height: 54px;
+}
+
+.dth-wizard-summary-row:first-child {
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line-soft);
+}
+
+/* ---------- 2 & 4.5 SEMANTIC STATUS BADGES (ONLY 4 BUSINESS PAIRS — R3) ---------- */
+.badge,
+.ct-badge,
+.dth-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.badge-success,
+.ct-badge--completed,
+.ct-badge--success,
+.dth-status-badge--completed {
+  background: var(--success-bg) !important;
+  color: var(--success) !important;
+  border-color: var(--success-line) !important;
+}
+
+.badge-warning,
+.ct-badge--pending,
+.ct-badge--warn,
+.dth-status-badge--pending {
+  background: var(--warning-bg) !important;
+  color: var(--warning) !important;
+  border-color: var(--warning-line) !important;
+}
+
+.badge-danger,
+.ct-badge--cancelled,
+.ct-badge--danger,
+.dth-status-badge--cancelled {
+  background: var(--danger-bg) !important;
+  color: var(--danger) !important;
+  border-color: var(--danger-line) !important;
+}
+
+/* R3: "Đang xử lý" / "Đã thanh toán" strictly uses --info (NEVER violet/pink) */
+.badge-info,
+.ct-badge--processing,
+.ct-badge--info,
+.dth-status-badge--paid,
+.dth-status-badge--processing {
+  background: var(--info-bg) !important;
+  color: var(--info) !important;
+  border-color: var(--info-line) !important;
+}
+
+.badge-neutral,
+.ct-badge--neutral {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-color: var(--line-soft);
+}
+
+/* ---------- 5.5 ORDER TIMELINE (dashed connector + solid violet / ink-bordered dots) ---------- */
+.dth-timeline {
+  gap: 10px;
+}
+
+.dth-timeline-step {
+  background: var(--surface);
+  border: var(--bw-soft) dashed var(--line-soft);
+  border-radius: var(--r-inner);
+  color: var(--text-muted);
+}
+
+.dth-timeline-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: var(--bw-card) solid var(--ink);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dth-timeline-step.is-done {
+  background: var(--violet-soft);
+  border-style: solid;
+  border-color: #CFC8F8;
+  color: var(--violet-press);
+}
+
+.dth-timeline-step.is-done .dth-timeline-dot {
+  background: var(--violet);
+  border-color: var(--ink);
+  color: #FFFFFF;
+}
+
+.dth-timeline-step.is-current {
+  background: var(--paper-2);
+  border: var(--bw-card) solid var(--ink);
+  color: var(--text);
+  box-shadow: 0 3px 0 0 rgba(100, 89, 219, 0.20);
+}
+
+.dth-timeline-step.is-current .dth-timeline-dot {
+  background: var(--violet);
+  border-color: var(--ink);
+  color: #FFFFFF;
+}
+
+.dth-timeline-step.is-cancelled {
+  background: var(--danger-bg);
+  border-style: solid;
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+
+.dth-timeline-step.is-cancelled .dth-timeline-dot {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #FFFFFF;
+}
+
+/* ---------- 2 & 4.2 INPUTS (16px iOS-safe, 48px height, violet focus ring) ---------- */
+.field-input,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-input,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-textarea,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-select,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizard-input,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-input,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  border: var(--bw-soft) solid var(--line-soft);
+  border-radius: var(--r-input);
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+
+.field-input::placeholder,
+.dth-wizard-input::placeholder,
+.ct-input::placeholder,
+.seo-tool-input::placeholder {
+  color: var(--text-faint);
+}
+
+.field-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-textarea:focus,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-select:focus,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizard-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-input:focus {
+  outline: none;
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px rgba(100, 89, 219, 0.18);
+}
+
+.field-input[aria-invalid="true"],
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-input[aria-invalid="true"],
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizard-input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(192, 36, 36, 0.12);
+}
+
+.field-error,
+.ct-field__error {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--danger);
+  min-height: 16px;
+}
+
+.dth-input-wrap .form-input {
+  padding-right: 112px !important;
+}
+
+#headerNotifBadge,
+#headerCartBadge {
+  background: var(--danger) !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid var(--ink) !important;
+  font-weight: 800;
+}
+
+.dth-wizard-field label,
+.ct-field__label,
+.seo-tool-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* ---------- 4.9 STICKY HEADER (56px/52px + 2px ink bottom border + desktop blur) ---------- */
+.topbar,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-topbar,
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: var(--ct-header-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: var(--bw-card) solid var(--ink);
+  box-shadow: none;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.site-header .header-container {
+  min-height: 56px;
+}
+
+/* Header lookup CTA downgraded from primary so hero CTA remains the ONLY primary above the fold (R6) */
+.site-header .header-actions .lookup-header-btn {
+  background: var(--blue);
+  border: var(--bw-card) solid var(--ink);
+  border-radius: var(--r-pill);
+  color: #FFFFFF;
+  box-shadow: 0 2px 0 0 var(--ink);
+}
+
+.site-header .header-actions .action-btn:not(.lookup-header-btn),
+.site-header .header-actions .dth-header-cart-btn,
+.site-header .header-actions .dth-notif-bell-btn,
+.site-header .dth-menu-toggle-btn {
+  border-radius: var(--r-pill);
+  border: var(--bw-soft) solid var(--ink);
+  background: var(--surface);
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  /* A12: no full-bar blur on mobile for crisp text + 60fps scroll */
+  .topbar,
+  body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header,
+  body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-topbar,
+  body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-header {
+    background: var(--surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .site-header .header-container {
+    min-height: 52px;
+  }
+}
+
+/* Auth page compact topbar */
+.dth-auth-page .dth-auth-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: var(--surface);
+  border-bottom: var(--bw-card) solid var(--ink);
+  max-width: 100%;
+  padding-inline: max(16px, calc((100% - 960px) / 2 + 16px));
+}
+
+/* Auth centered 420px card (5.10) */
+.dth-auth-page[data-auth-view="login"] .dth-auth-main {
+  max-width: 452px;
+}
+
+/* ---------- 4.10 MOBILE BOTTOM NAV + SAFE AREA ---------- */
+.bottom-nav,
+.dth-mobile-sticky-bar {
+  border-top: var(--bw-card) solid var(--ink);
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 767px) {
+  body.has-dth-sticky-bar:not(.admin-page):not(.admin-login-page) {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 16px);
+  }
+
+  .dth-mobile-sticky-bar {
+    z-index: 45;
+    box-shadow: 0 -4px 0 0 rgba(39, 37, 58, 0.06);
+  }
+
+  .dth-sticky-btn {
+    border-radius: var(--r-input);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .dth-sticky-btn .dth-sticky-ico {
+    width: 22px;
+    height: 22px;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    box-sizing: content-box;
+  }
+
+  .dth-sticky-btn.is-active,
+  .dth-sticky-btn[aria-current="page"] {
+    background: transparent;
+    color: var(--violet-press);
+    font-weight: 700;
+  }
+
+  .dth-sticky-btn.is-active .dth-sticky-ico,
+  .dth-sticky-btn[aria-current="page"] .dth-sticky-ico {
+    background: var(--violet-soft);
+    color: var(--violet-press);
+  }
+
+  /* Sticky checkout bar cleanly replaces bottom nav on active order tabs with zero collision */
+  body.has-dth-sticky-bar:not(.is-order-checkout-context) #mobileStickyCheckoutBar.dth-mobile-sticky-checkout {
+    display: none !important;
+  }
+
+  body.has-dth-sticky-bar.is-order-checkout-context #dthMobileStickyBar {
+    transform: translateY(120%) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  body.has-dth-sticky-bar.is-order-checkout-context #mobileStickyCheckoutBar.dth-mobile-sticky-checkout:not([hidden]) {
+    bottom: 0 !important;
+    border-top: var(--bw-card) solid var(--ink) !important;
+    background: var(--surface) !important;
+    z-index: 46 !important;
+  }
+
+  .dth-mobile-sticky-bar {
+    background-color: var(--surface) !important;
+  }
+}
+
+/* Mobile topbar & long CTA wrapping on service landing / review / blog pages (< 640px) */
+@media (max-width: 639px) {
+  .legal-topbar .legal-topbar-inner {
+    padding: 6px 10px;
+    gap: 6px;
+    min-height: 52px;
+  }
+
+  .legal-topbar .legal-brand {
+    display: none;
+  }
+
+  .legal-topbar .legal-topbar-actions {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .legal-topbar .legal-back-btn,
+  .legal-topbar .action-btn {
+    padding: 0 10px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .legal-topbar .legal-back-btn span,
+  .legal-topbar .action-btn span {
+    display: none;
+  }
+
+  .sl-main .seo-tool-btn,
+  .seo-hero .seo-tool-btn,
+  .sl-hero-actions .seo-tool-btn {
+    white-space: normal !important;
+    text-align: center;
+    max-width: 100%;
+    height: auto;
+    min-height: 46px;
+    padding: 10px 16px;
+    line-height: 1.3;
+  }
+}
+
+/* ---------- 4.6 TABLES (DESKTOP PAPER HEADER -> MOBILE CARD LIST) ---------- */
+.ct-table-wrap,
+body:not(.admin-page) .table-wrap {
+  background: var(--surface);
+  border: var(--bw-card) solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-card);
+  overflow-x: auto;
+}
+
+.ct-table thead th,
+body:not(.admin-page) table.legal-table thead th,
+body:not(.admin-page) .vip-tier-table thead th {
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  border-bottom: var(--bw-card) solid var(--ink);
+  font-weight: 700;
+}
+
+.ct-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+@media (max-width: 767px) {
+  .ct-table--responsive tbody tr {
+    background: var(--surface);
+    border: var(--bw-soft) solid var(--ink);
+    border-radius: var(--r-inner);
+    margin: 10px 12px;
+    box-shadow: 0 3px 0 0 rgba(39, 37, 58, 0.08);
+  }
+
+  .ct-table--responsive tbody td::before {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-soft);
+  }
+}
+
+/* ---------- 4.7 MODAL (DESKTOP PAPER DIALOG / MOBILE 28px BOTTOM SHEET) ---------- */
+.modal-backdrop,
+.ct-modal-backdrop {
+  background: rgba(20, 18, 31, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.modal-backdrop .modal-card,
+.ct-modal,
+.receipt-modal-backdrop .receipt-modal-card {
+  background-color: var(--surface) !important;
+  border: var(--bw-card) solid var(--ink) !important;
+  border-radius: var(--r-card) !important;
+  box-shadow: 0 12px 0 -2px rgba(39, 37, 58, 0.12) !important;
+}
+
+@media (max-width: 767px) {
+  .modal-backdrop,
+  .ct-modal-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .modal-backdrop .modal-card,
+  .ct-modal,
+  .receipt-modal-backdrop .receipt-modal-card {
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0 !important;
+    border-bottom: 0 !important;
+    max-height: 90dvh;
+  }
+
+  .modal-backdrop .modal-card::before,
+  .ct-modal::before {
+    width: 40px;
+    height: 4px;
+    background: var(--line-soft);
+    border-radius: var(--r-pill);
+  }
+}
+
+/* ---------- 4.8 TOAST, ALERT, EMPTY STATE & SKELETON ---------- */
+.ct-toast,
+.toast {
+  background: var(--surface);
+  color: var(--text);
+  border: var(--bw-card) solid var(--ink);
+  border-radius: var(--r-inner);
+  box-shadow: var(--sh-card);
+}
+
+.ct-alert,
+.dth-auth-alert {
+  border-radius: var(--r-input);
+  border-left-width: 4px;
+}
+
+.dth-dev-pill,
+.dth-auth-alert--info {
+  background: var(--info-bg);
+  border: 1px solid var(--info-line);
+  border-left: 4px solid var(--info);
+  color: var(--info);
+  border-radius: var(--r-input);
+  padding: 4px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ct-empty__icon,
+.dth-state-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-card);
+  border: var(--bw-card) solid var(--ink);
+  background: var(--violet-soft);
+  color: var(--violet-press);
+  box-shadow: var(--sh-btn);
+}
+
+.dth-skeleton-line,
+.ct-skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: dth-ag-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes dth-ag-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* 5.12 Error 404/500 giant code */
+.dth-error-code-hero {
+  font-family: var(--font-heading);
+  font-size: clamp(3.5rem, 12vw, 4rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+
+/* 5.9 Blog card thumbnails 16:10 + 1.5px border */
+.blog-card img,
+.blog-thumb {
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: var(--r-inner);
+  border: var(--bw-soft) solid var(--ink);
+}
+
+/* 5.6 Account profile avatar 2px ink ring */
+.dth-profile-avatar {
+  border: var(--bw-card) solid var(--ink);
+  background: var(--violet-soft);
+  color: var(--violet-press);
+}
+
+/* 5.1 Footer on alternating --paper-2 with 2px ink top divider */
+body:not(.admin-page) .site-footer {
+  background: var(--paper-2);
+  border-top: var(--bw-card) solid var(--ink);
+}
+
+/* ---------- H11 & 5.11 ADMIN DENSE MODE (1px ink border, 0 2px 0 shadow, NO gradients in tables/forms) ---------- */
+body:has(.admin-layout),
+body.admin-page,
+body.admin-login-page {
+  background-color: var(--paper);
+}
+
+.admin-sidebar {
+  background: var(--paper-2) !important;
+  border-right: var(--bw-card) solid var(--ink) !important;
+}
+
+.admin-sidebar .sidebar-tab.active {
+  background: var(--violet-soft) !important;
+  color: var(--violet-press) !important;
+  border-left: 3px solid var(--violet) !important;
+  font-weight: 700;
+}
+
+.admin-topbar {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--ink) !important;
+}
+
+.admin-layout .admin-card,
+.admin-layout .stat-card,
+.admin-layout .admin-table-responsive,
+.admin-layout .filter-bar,
+.admin-layout .traffic-hero-kpi-card,
+.admin-layout .traffic-chart-wrap,
+#mapleDashboardReactRoot .maple-raised,
+#mapleDashboardReactRoot .maple-raised-sm,
+.admin-login-page .login-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--ink) !important;
+  border-radius: var(--r-inner) !important;
+  box-shadow: var(--sh-admin) !important;
+}
+
+.admin-layout .admin-table thead th,
+.admin-layout .dbh-table thead th {
+  background: var(--paper-2) !important;
+  border-bottom: 1.5px solid var(--ink) !important;
+  color: var(--ink-soft) !important;
+}
+
+.admin-layout .admin-table tbody tr:hover {
+  background: var(--surface-2) !important;
+}
+
+/* Admin buttons: flat solid (H11: no gradients inside admin tables/forms), 1px ink + 0 2px 0 */
+.admin-layout .btn-admin-primary,
+.admin-login-page .btn-admin-primary {
+  background: var(--violet) !important;
+  color: #FFFFFF !important;
+  border: 1px solid var(--ink) !important;
+  border-radius: var(--r-pill) !important;
+  box-shadow: var(--sh-admin) !important;
+}
+
+.admin-layout .btn-admin-primary:hover,
+.admin-login-page .btn-admin-primary:hover {
+  background: var(--violet-press) !important;
+}
+
+/* 5.11 Admin chart series palette: [#6459DB, #FF3D9A, #1674E6, #2ED3B7, #A85B00] */
+.traffic-bar-fill { background: var(--chart-1) !important; }
+.traffic-bar-col.is-today .traffic-bar-fill { background: var(--chart-2) !important; }
+.traffic-bar-col.is-peak .traffic-bar-fill { background: var(--chart-3) !important; }
+.src-fill-facebook { background: var(--chart-1) !important; }
+.src-fill-search { background: var(--chart-2) !important; }
+.src-fill-telegram { background: var(--chart-3) !important; }
+.src-fill-tiktok { background: var(--chart-4) !important; }
+.src-fill-zalo { background: var(--chart-5) !important; }
+.src-fill-direct { background: var(--chart-1) !important; }
+.src-fill-tab { background: var(--chart-3) !important; }
+
+/* Dark mode overrides for semi-transparent surfaces */
+html[data-theme="dark"] .topbar,
+html[data-theme="dark"] .site-header,
+html[data-theme="dark"] .legal-topbar,
+html[data-theme="dark"] .vip-header,
+html[data-theme="dark"] .dth-auth-page .dth-auth-header,
+html[data-theme="dark"] .dth-mobile-sticky-bar {
+  background: var(--surface);
+  border-color: var(--night-line);
+}
+
+/* ---------- 1.6 & DoD #17 REDUCED MOTION ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .btn:active,
+  .paper-card:hover {
+    transform: none !important;
+  }
+}

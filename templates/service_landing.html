@@ -26,7 +26,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -419,6 +419,7 @@
   <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="seo-page" data-page="service-landing" data-service-slug="{{ ld_slug }}">
   {% include 'partials/theme_decor.html' %}

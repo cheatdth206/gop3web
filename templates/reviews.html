@@ -26,7 +26,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -57,6 +57,7 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/review_photos.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="reviews-page seo-page has-dth-sticky-bar" data-page="reviews">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
@@ -105,7 +106,7 @@
           <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
           <span>100% ĐÁNH GIÁ XÁC MINH TỪ ĐƠN HÀNG THẬT</span>
         </div>
-        <h1>Đánh Giá Từ Khách Hàng DTHub</h1>
+        <h1>Đánh Giá Từ <span class="hl">Khách Hàng</span> DTHub</h1>
         <div class="reviews-score-row">
           <strong id="reviewsAvgValue" class="rev-lux-num reviews-score-val num">
             {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}

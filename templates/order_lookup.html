@@ -8,12 +8,13 @@
   <meta name="description" content="{{ page_desc }}">
   <link rel="canonical" href="{{ canonical_url }}">
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
@@ -37,7 +38,7 @@
   <main id="main-content" class="dth-auth-main">
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="lookupHeading">
       {{ sakura_corner() }}
-      <h1 id="lookupHeading" class="dth-auth-title">Tra cứu đơn hàng</h1>
+      <h1 id="lookupHeading" class="dth-auth-title">Tra cứu <span class="hl">đơn hàng</span></h1>
       {% if current_user %}
       <p class="dth-auth-sub">Bạn đã đăng nhập (<strong>{{ current_user.display_name }}</strong>). Nhập mã đơn của bạn để xem tiến độ ngay; với đơn đặt trước khi đăng nhập, nhập thêm SĐT đầy đủ.</p>
       {% else %}
@@ -47,7 +48,7 @@
       <form id="strictLookupForm" novalidate>
         <div class="dth-wizard-field">
           <label for="lookupOrderCode">Mã đơn hàng *</label>
-          <input type="text" id="lookupOrderCode" name="order_code" class="dth-wizard-input" value="{{ deep_order }}" placeholder="VD: HL260101ABCD" autocomplete="off" required>
+          <input type="text" id="lookupOrderCode" name="order_code" class="dth-wizard-input" value="{{ deep_order }}" placeholder="VD: HL260101ABCD" autocomplete="off" autocapitalize="characters" required>
         </div>
 
         <div class="dth-wizard-field">

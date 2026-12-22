@@ -14,13 +14,14 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/gift_3d_pay.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="pfm-body">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>

@@ -48,7 +48,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#F6F7FB">
+  <meta name="theme-color" content="#FBFAFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -170,6 +170,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
   </noscript>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="has-dth-sticky-bar">
   {% from 'partials/public_shell.html' import public_skip_link, public_footer %}
@@ -294,13 +295,13 @@
     {% from 'partials/empty_error_state.html' import ui_state_box %}
     {% set _ts = trust_stats if (trust_stats is defined and trust_stats is mapping) else {} %}
 
-    <!-- B1 + B5. Clean Trust Hero — 2-Column Desktop, Brand Blue Primary CTA, Compact Status Summary -->
-    <section class="dth-ux-hero dth-sakura-card" aria-label="Giới thiệu dịch vụ DTHub">
+    <!-- B1 + B5. Anime Giay Hero Paper — 2-Column Desktop, Single Primary CTA, Night-Block Status Aside -->
+    <section class="dth-ux-hero dth-sakura-card hero-paper" aria-label="Giới thiệu dịch vụ DTHub">
       {{ sakura_corner() }}
       <div class="dth-ux-hero-grid">
         <div class="dth-ux-hero-main">
           <span class="dth-ux-hero-eyebrow">Tự động 24/7 • Không mật khẩu</span>
-          <h1 class="dth-ux-hero-title">Nạp tiền &amp; Dịch vụ số tự động trong vài giây</h1>
+          <h1 class="dth-ux-hero-title">Nạp tiền &amp; <span class="hl">Dịch vụ số</span> tự động trong vài giây</h1>
           <p class="dth-ux-hero-sub">Thanh toán VietQR đối soát tức thì, theo dõi tiến độ đơn theo thời gian thực và hưởng đặc quyền thành viên.</p>
           <div class="dth-ux-hero-actions">
             <a href="#nap" class="dth-btn-primary" id="heroPrimaryCta">Nạp tiền ngay</a>
@@ -322,21 +323,21 @@
             </li>
           </ul>
         </div>
-        <aside class="dth-ux-hero-aside" aria-label="Tình trạng vận hành nhanh">
+        <aside class="dth-ux-hero-aside night-block" aria-label="Tình trạng vận hành nhanh">
           <div class="dth-hero-aside-head">
             <span class="dth-hero-aside-kicker">Trạng thái hệ thống</span>
             <span class="ct-badge ct-badge--completed"><span class="ct-badge__dot" aria-hidden="true"></span>Hoạt động 24/7</span>
           </div>
           <div class="dth-hero-aside-rows">
-            <div class="dth-hero-aside-row">
+            <div class="dth-hero-aside-row glass-card">
               <span class="dth-hero-aside-label">Cổng thanh toán</span>
               <strong class="dth-hero-aside-val">VietQR • ZaloPay</strong>
             </div>
-            <div class="dth-hero-aside-row">
+            <div class="dth-hero-aside-row glass-card">
               <span class="dth-hero-aside-label">Đơn đã xử lý</span>
               <strong class="dth-hero-aside-val num">{{ _ts.get('orders_processed_display', '—') }}</strong>
             </div>
-            <div class="dth-hero-aside-row">
+            <div class="dth-hero-aside-row glass-card">
               <span class="dth-hero-aside-label">Thời gian xử lý TB</span>
               <strong class="dth-hero-aside-val num">{{ _ts.get('avg_processing_display', '—') }}</strong>
             </div>
@@ -510,7 +511,7 @@
           <!-- Step 3: Confirmation Summary -->
           <div data-wizard-pane="3" hidden>
             <div class="dth-wizard-summary" aria-label="Tóm tắt thông tin nạp tiền">
-              <div class="dth-wizard-summary-row"><span>Số tiền nạp</span><strong id="topupSummaryAmount">—</strong></div>
+              <div class="dth-wizard-summary-row"><span>Số tiền nạp</span><strong id="topupSummaryAmount" class="dth-money num">—</strong></div>
               <div class="dth-wizard-summary-row"><span>Phương thức</span><strong id="topupSummaryMethod">—</strong></div>
               <div class="dth-wizard-summary-row"><span>Liên hệ</span><strong id="topupSummaryContact">—</strong></div>
               <div class="dth-wizard-summary-row"><span>Ghi chú</span><strong id="topupSummaryNote">—</strong></div>

@@ -18,7 +18,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ _asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ _asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   {% include 'partials/theme_head.html' %}
@@ -28,6 +28,7 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/bio_builder.js', v=_asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="bio-body" data-edit-username="{{ edit_username }}">
   {% include 'partials/theme_decor.html' %}
@@ -294,7 +295,7 @@
         root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "#FBFAFF"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

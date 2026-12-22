@@ -507,7 +507,7 @@
     const toast = document.createElement("div");
     toast.setAttribute("role", "status");
     toast.style.cssText =
-      "pointer-events:auto;padding:12px 16px;border-radius:14px;background:#161B22;color:#F4F2EC;border:1px solid rgba(216,185,121,0.52);box-shadow:0 16px 36px rgba(0,0,0,0.36);font-size:0.86rem;font-weight:600;display:flex;align-items:center;gap:8px;";
+      "pointer-events:auto;padding:12px 16px;border-radius:16px;background:var(--surface,#FFFFFF);color:var(--text,#14121F);border:2px solid var(--ink,#27253A);box-shadow:var(--sh-card,0 6px 0 -1px rgba(39,37,58,.10));font-size:0.86rem;font-weight:600;display:flex;align-items:center;gap:8px;";
     toast.textContent = String(message || "");
     stack.appendChild(toast);
     setTimeout(() => {
@@ -3137,7 +3137,7 @@
     const isDark = mode === "dark";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", isDark ? "#0F1117" : "#FAF9F6");
+      meta.setAttribute("content", isDark ? "#191640" : "#FBFAFF");
     }
   }
 

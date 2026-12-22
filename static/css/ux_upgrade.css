@@ -225,7 +225,7 @@ html[data-theme="anime-paper"] .dth-ux-hero {
   text-underline-offset: 3px;
 }
 
-/* Primary Filled CTA — Clean Trust Brand Blue (#2C5AF5) */
+/* Primary Filled CTA — Anime Giay Violet Gradient */
 .dth-btn-primary {
   display: inline-flex;
   align-items: center;
@@ -764,9 +764,9 @@ html[data-theme="anime-paper"] .dth-service-group {
 
 .dth-status-badge--paid,
 .dth-status-badge--processing {
-  background: var(--color-brand-soft);
-  border-color: var(--color-brand-border);
-  color: var(--color-brand-ink);
+  background: var(--color-info-soft);
+  border-color: var(--color-info-border);
+  color: var(--color-info-ink);
 }
 
 .dth-status-badge--completed {

@@ -1,10 +1,10 @@
 /* ==========================================================================
-   DTHub Design System Tokens — Clean Trust (Light), Dark & Anime-Paper
-   SINGLE source of truth for ALL hex values, spacing, radii, shadows, motion,
-   z-index, typography, and self-hosted fonts.
+   DTHub Design System Tokens — ANIME GIẤY (Soft Neo-Brutalist Paper)
+   SINGLE source of truth for ALL colors, spacing, radii, borders, hard shadows,
+   gradients, motion, z-index, typography, and self-hosted fonts.
    ========================================================================== */
 
-/* Self-hosted Be Vietnam Pro (400, 500, 600, 700 — Vietnamese + Latin) */
+/* Self-hosted Be Vietnam Pro (400, 500, 600, 700, 800, 900 — Vietnamese + Latin) */
 @font-face {
   font-family: "Be Vietnam Pro";
   font-style: normal;
@@ -77,7 +77,43 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Self-hosted Noto Serif (loaded lazily by browser only when [data-theme="anime-paper"] is active) */
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-800-vn.woff2") format("woff2");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-800-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-900-vn.woff2") format("woff2");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-900-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Lazy optional Noto Serif (only fetched if explicitly referenced) */
 @font-face {
   font-family: "Noto Serif";
   font-style: normal;
@@ -97,128 +133,204 @@
 }
 
 /* ==========================================================================
-   CLEAN TRUST LIGHT THEME (Default)
-   WCAG 2.1 contrast ratios verified:
-     --color-ink #0E1526 / --color-surface #FFFFFF             = 18.20:1 (AAA)
-     --color-ink #0E1526 / --color-bg #F6F7FB                  = 17.00:1 (AAA)
-     --color-ink-2 #47506B / --color-surface #FFFFFF           =  7.99:1 (AAA)
-     --color-ink-2 #47506B / --color-bg #F6F7FB                =  7.47:1 (AAA)
-     --color-brand #2C5AF5 / --color-surface #FFFFFF           =  5.40:1 (AA)
-     --color-ink-inv #FFFFFF / --color-brand #2C5AF5           =  5.40:1 (AA)
-     --color-brand-ink #1B3AAE / --color-brand-soft #EAF0FF    =  8.13:1 (AAA)
-     --color-success-ink #0D6B46 / --color-success-soft #E7F7EF=  5.91:1 (AA)
-     --color-warn-ink #8C5804 / --color-warn-soft #FFF6E4      =  5.57:1 (AA)
-     --color-danger #D0342C / --color-surface #FFFFFF          =  4.99:1 (AA)
-     --color-danger-ink #B3261E / --color-danger-soft #FDECEA  =  5.72:1 (AA)
-     --color-ink-3 #7C849E / --color-surface #FFFFFF           =  3.72:1 (meta/caption/placeholder only)
+   ANIME GIẤY — DEFAULT LIGHT THEME
    ========================================================================== */
 :root,
 html[data-theme="light"],
-[data-theme="light"] {
+[data-theme="light"],
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
   color-scheme: light;
 
-  /* Clean Trust Core Palette */
-  --color-bg: #F6F7FB;
-  --color-bg-subtle: #EFF1F7;
+  /* 1.1 Anime Giay Core Tokens */
+  --paper: #FBFAFF;
+  --paper-2: #F5F3FF;
+  --grid: rgba(35, 32, 56, 0.075);
+
+  --surface: #FFFFFF;
+  --surface-2: #F4F2FB;
+  --ink: #27253A;
+  --ink-soft: #4A4664;
+
+  --text: #14121F;
+  --text-body: #3C3856;
+  --text-muted: #6B6787;
+  --text-faint: #9A96B3;
+
+  --violet: #6459DB;
+  --violet-press: #5246C4;
+  --violet-soft: #ECE9FF;
+  --pink: #FF3D9A;
+  --pink-press: #E22A83;
+  --pink-soft: #FFE3F0;
+  --pink-ink: #D6197E;
+  --blue: #1674E6;
+  --blue-ink: #1069D8;
+  --blue-soft: #E6F0FF;
+  --teal: #2ED3B7;
+
+  --night: #191640;
+  --night-2: #221E4A;
+  --night-line: rgba(255, 255, 255, 0.14);
+  --night-text: #EDEAFF;
+
+  /* Semantic Status Pairs (4 business states) */
+  --success: #157F3C;
+  --success-bg: #E9F8EF;
+  --success-line: #B7E6C7;
+  --warning: #A85B00;
+  --warning-bg: #FEF3E7;
+  --warning-line: #F5D8B0;
+  --danger: #C02424;
+  --danger-bg: #FDECEC;
+  --danger-line: #F3C4C4;
+  --info: #0B6E86;
+  --info-bg: #E7F6FA;
+  --info-line: #BEE4EC;
+
+  /* Radii (5 exact steps) */
+  --r-card: 24px;
+  --r-inner: 16px;
+  --r-input: 14px;
+  --r-pill: 999px;
+  --r-sheet: 28px;
+
+  /* Borders */
+  --bw-card: 2px;
+  --bw-soft: 1.5px;
+  --line-soft: #E5E2F2;
+
+  /* Signature Hard Offset Shadows */
+  --sh-card: 0 6px 0 -1px rgba(39, 37, 58, 0.10);
+  --sh-card-hover: 0 9px 0 -1px rgba(39, 37, 58, 0.12);
+  --sh-btn: 0 3px 0 0 var(--ink);
+  --sh-btn-press: 0 0 0 0 var(--ink);
+  --sh-hero: 0 10px 0 -2px rgba(100, 89, 219, 0.16);
+  --sh-pink: 0 8px 22px -10px rgba(255, 61, 154, 0.60);
+  --sh-admin: 0 2px 0 0 rgba(39, 37, 58, 0.12);
+
+  /* Gradients */
+  --g-hero: linear-gradient(160deg, #EEF4FF 0%, #F4EDFF 46%, #FFEAF4 100%);
+  --g-violet: linear-gradient(180deg, #6E63E4 0%, #5A4ED2 100%);
+  --g-pink: linear-gradient(92deg, #FF3D9A 0%, #7A5CFF 100%);
+  --g-night: radial-gradient(120% 110% at 12% 0%, #2A2360 0%, #191640 56%, #120E2E 100%);
+
+  /* Chart Series Palette (Admin & Analytics — 5.11) */
+  --chart-1: #6459DB;
+  --chart-2: #FF3D9A;
+  --chart-3: #1674E6;
+  --chart-4: #2ED3B7;
+  --chart-5: #A85B00;
+
+  /* Unified Semantic Token Mapping (DIRECT values to guarantee ZERO circular var() cycles with legacy style.css/admin.css) */
+  --color-bg: #FBFAFF;
+  --color-bg-subtle: #F5F3FF;
   --color-surface: #FFFFFF;
-  --color-surface-hover: #FAFBFE;
-  --color-line: #E4E7EF;
-  --color-line-strong: #CED4E3;
-  --color-ink: #0E1526;
-  --color-ink-2: #47506B;
-  --color-ink-3: #7C849E;
+  --color-surface-hover: #F4F2FB;
+  --color-line: #E5E2F2;
+  --color-line-strong: #27253A;
+  --color-ink: #14121F;
+  --color-ink-2: #3C3856;
+  --color-ink-3: #6B6787;
   --color-ink-inv: #FFFFFF;
-  --color-brand: #2C5AF5;
-  --color-brand-hover: #2249D6;
-  --color-brand-press: #1C3CB4;
-  --color-brand-soft: #EAF0FF;
-  --color-brand-ink: #1B3AAE;
-  --color-success: #12885A;
-  --color-success-soft: #E7F7EF;
-  --color-warn: #B5760A;
-  --color-warn-soft: #FFF6E4;
-  --color-danger: #D0342C;
-  --color-danger-soft: #FDECEA;
-  --color-info-soft: #EAF0FF;
 
-  /* Extended Clean Trust Semantic Ink, Border & Utility Tokens (keeps downstream CSS 0-hex/0-rgba) */
-  --color-success-ink: #0D6B46;
-  --color-warn-ink: #8C5804;
-  --color-danger-ink: #B3261E;
-  --color-danger-hover: #B52821;
-  --color-danger-press: #961F19;
-  --color-info: #2C5AF5;
-  --color-info-ink: #1B3AAE;
-  --color-cyan: #0F6A8B;
-  --color-cyan-soft: #E6F4FA;
-  --color-purple: #6B38B8;
-  --color-purple-soft: #F1EAFB;
-  --color-pink: #B81D5B;
-  --color-pink-soft: #FCE8F1;
-  --color-brand-border: rgba(44, 90, 245, 0.28);
-  --color-success-border: rgba(18, 136, 90, 0.28);
-  --color-warn-border: rgba(181, 118, 10, 0.30);
-  --color-danger-border: rgba(208, 52, 44, 0.30);
-  --color-line-subtle: rgba(14, 21, 38, 0.08);
-  --color-grid-line: rgba(14, 21, 38, 0.05);
-  --color-row-selected: rgba(44, 90, 245, 0.08);
-  --color-backdrop: rgba(14, 21, 38, 0.52);
-  --color-skeleton-base: #E4E7EF;
-  --color-skeleton-shine: #F6F7FB;
-  --color-toggle-track: #CED4E3;
-  --color-scrollbar-track: #EFF1F7;
-  --color-scrollbar-thumb: #CED4E3;
-  --color-scrollbar-thumb-hover: #7C849E;
-  --color-toast-bg: #0E1526;
-  --color-toast-ink: #FFFFFF;
+  --color-brand: #6459DB;
+  --color-brand-hover: #5246C4;
+  --color-brand-press: #5246C4;
+  --color-brand-soft: #ECE9FF;
+  --color-brand-ink: #5246C4;
+  --color-brand-border: #CFC8F8;
 
-  /* Backward-Compatibility Legacy Core Tokens */
-  --color-surface-2: var(--color-bg-subtle);
-  --color-text: var(--color-ink);
-  --color-text-muted: var(--color-ink-2);
-  --color-text-secondary: var(--color-ink-2);
-  --color-border: var(--color-line);
-  --color-border-strong: var(--color-line-strong);
-  --color-primary: var(--color-brand);
-  --color-primary-hover: var(--color-brand-hover);
-  --color-primary-contrast: var(--color-ink-inv);
-  --color-accent: var(--color-brand);
-  --color-accent-hover: var(--color-brand-hover);
-  --color-accent-contrast: var(--color-ink-inv);
-  --color-warning: var(--color-warn);
-  --color-cta-blue: var(--color-brand);
-  --color-cta-blue-hover: var(--color-brand-hover);
-  --color-tint-gold-text: var(--color-warn-ink);
-  --color-tint-warning-text: var(--color-warn-ink);
-  --color-tint-emerald-text: var(--color-success-ink);
-  --color-tint-danger-text: var(--color-danger-ink);
-  --color-tint-cta-text: var(--color-brand-ink);
-  --color-tint-gold-bg: var(--color-warn-soft);
-  --color-tint-gold-border: var(--color-warn-border);
-  --color-tint-emerald-bg: var(--color-success-soft);
-  --color-tint-emerald-border: var(--color-success-border);
-  --color-tint-warning-bg: var(--color-warn-soft);
-  --color-tint-warning-border: var(--color-warn-border);
-  --color-tint-danger-bg: var(--color-danger-soft);
-  --color-tint-danger-border: var(--color-danger-border);
+  --color-success: #157F3C;
+  --color-success-soft: #E9F8EF;
+  --color-success-ink: #157F3C;
+  --color-success-border: #B7E6C7;
+
+  --color-warn: #A85B00;
+  --color-warn-soft: #FEF3E7;
+  --color-warn-ink: #A85B00;
+  --color-warn-border: #F5D8B0;
+
+  --color-danger: #C02424;
+  --color-danger-soft: #FDECEC;
+  --color-danger-ink: #C02424;
+  --color-danger-border: #F3C4C4;
+  --color-danger-hover: #A31D1D;
+  --color-danger-press: #891717;
+
+  --color-info: #0B6E86;
+  --color-info-soft: #E7F6FA;
+  --color-info-ink: #0B6E86;
+  --color-info-border: #BEE4EC;
+
+  --color-cyan: #0B6E86;
+  --color-cyan-soft: #E7F6FA;
+  --color-purple: #6459DB;
+  --color-purple-soft: #ECE9FF;
+  --color-pink: #D6197E;
+  --color-pink-soft: #FFE3F0;
+
+  --color-line-subtle: rgba(39, 37, 58, 0.08);
+  --color-grid-line: rgba(35, 32, 56, 0.075);
+  --color-row-selected: rgba(100, 89, 219, 0.09);
+  --color-backdrop: rgba(20, 18, 31, 0.45);
+  --color-skeleton-base: #F4F2FB;
+  --color-skeleton-shine: #FFFFFF;
+  --color-toggle-track: #CFC8F8;
+  --color-scrollbar-track: #F5F3FF;
+  --color-scrollbar-thumb: #CFC8F8;
+  --color-scrollbar-thumb-hover: #4A4664;
+  --color-toast-bg: #FFFFFF;
+  --color-toast-ink: #14121F;
+
+  /* Backward-Compatibility Legacy Aliases */
+  --color-surface-2: #F4F2FB;
+  --color-text: #14121F;
+  --color-text-muted: #6B6787;
+  --color-text-secondary: #3C3856;
+  --color-border: #E5E2F2;
+  --color-border-strong: #27253A;
+  --color-primary: #6459DB;
+  --color-primary-hover: #5246C4;
+  --color-primary-contrast: #FFFFFF;
+  --color-accent: #FF3D9A;
+  --color-accent-hover: #E22A83;
+  --color-accent-contrast: #FFFFFF;
+  --color-warning: #A85B00;
+  --color-cta-blue: #1674E6;
+  --color-cta-blue-hover: #1069D8;
+
+  --color-tint-gold-text: var(--warning);
+  --color-tint-warning-text: var(--warning);
+  --color-tint-emerald-text: var(--success);
+  --color-tint-danger-text: var(--danger);
+  --color-tint-cta-text: var(--violet-press);
+  --color-tint-gold-bg: var(--warning-bg);
+  --color-tint-gold-border: var(--warning-line);
+  --color-tint-emerald-bg: var(--success-bg);
+  --color-tint-emerald-border: var(--success-line);
+  --color-tint-warning-bg: var(--warning-bg);
+  --color-tint-warning-border: var(--warning-line);
+  --color-tint-danger-bg: var(--danger-bg);
+  --color-tint-danger-border: var(--danger-line);
   --texture-opacity: 0;
 
-  /* Legacy Site Surface & Text Aliases */
-  --bg-canvas: var(--color-bg);
-  --bg-surface: var(--color-surface);
-  --bg-surface-1: var(--color-surface);
-  --bg-surface-solid: var(--color-surface);
-  --bg-surface-2: var(--color-surface-2);
-  --bg-elevated: var(--color-surface-2);
-  --bg-input: var(--color-surface);
-  --text-primary: var(--color-ink);
-  --text-secondary: var(--color-ink-2);
-  --text-muted: var(--color-ink-2);
+  --bg-canvas: var(--paper);
+  --bg-surface: var(--surface);
+  --bg-surface-1: var(--surface);
+  --bg-surface-solid: var(--surface);
+  --bg-surface-2: var(--surface-2);
+  --bg-elevated: var(--surface-2);
+  --bg-input: var(--surface);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-body);
+  --ct-header-bg: rgba(255, 255, 255, 0.88);
+  --ct-overlay-bg: rgba(20, 18, 31, 0.45);
 
   /* Typography */
-  --font-sans: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-heading: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-body: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-heading);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
@@ -231,36 +343,36 @@ html[data-theme="light"],
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  --space-9: 48px;
+  --space-9: 56px;
   --space-10: 64px;
-  --space-11: 80px;
+  --space-11: 72px;
   --space-12: 96px;
 
-  /* Radii */
+  /* Radii Aliases (mapped strictly to the 5 Anime Giay steps) */
   --radius-xs: 8px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
-  --radius-pill: 999px;
+  --radius-sm: var(--r-input);
+  --radius-md: var(--r-inner);
+  --radius-lg: var(--r-card);
+  --radius-xl: var(--r-sheet);
+  --radius-pill: var(--r-pill);
 
-  /* Borders & Shadows */
-  --border: 1px solid var(--color-line);
-  --border-strong: 1px solid var(--color-line-strong);
-  --shadow-1: 0 1px 2px rgba(14, 21, 38, .06);
-  --shadow-2: 0 2px 8px -2px rgba(14, 21, 38, .10), 0 1px 2px rgba(14, 21, 38, .05);
-  --shadow-3: 0 16px 40px -16px rgba(14, 21, 38, .22), 0 2px 8px -2px rgba(14, 21, 38, .08);
-  --ring-focus: 0 0 0 3px rgba(44, 90, 245, .28);
-  --ring-danger: 0 0 0 3px rgba(208, 52, 44, .22);
-  --shadow-sm: var(--shadow-1);
-  --shadow-md: var(--shadow-2);
+  /* Borders & Shadow Aliases */
+  --border: var(--bw-soft) solid var(--line-soft);
+  --border-strong: var(--bw-card) solid var(--ink);
+  --shadow-1: var(--sh-card);
+  --shadow-2: var(--sh-card-hover);
+  --shadow-3: 0 12px 0 -2px rgba(39, 37, 58, 0.12);
+  --ring-focus: 0 0 0 3px rgba(100, 89, 219, 0.24);
+  --ring-danger: 0 0 0 3px rgba(192, 36, 36, 0.16);
+  --shadow-sm: var(--sh-card);
+  --shadow-md: var(--sh-card-hover);
   --shadow-lg: var(--shadow-3);
 
   /* Motion */
-  --dur-fast: 120ms;
-  --dur: 180ms;
-  --dur-slow: 280ms;
-  --ease: cubic-bezier(.2, 0, 0, 1);
+  --dur-fast: 90ms;
+  --dur: 140ms;
+  --dur-slow: 220ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.25, 1);
 
   /* Z-index Scale */
   --z-base: 0;
@@ -273,6 +385,9 @@ html[data-theme="light"],
   --z-tooltip: 110;
 }
 
+/* ==========================================================================
+   ANIME GIẤY — NIGHT DARK MODE (A11: mapped strictly to --night / --night-text / --night-line)
+   ========================================================================== */
 html[data-theme="dark"],
 [data-theme="dark"],
 html.dark,
@@ -280,261 +395,150 @@ html.dark,
 body.dark-mode {
   color-scheme: dark;
 
-  /* Clean Trust Dark Tokens (WCAG AA >= 5.01:1 verified across all 30 pairs) */
-  --color-bg: #0F1117;
-  --color-bg-subtle: #1C2128;
-  --color-surface: #161B22;
-  --color-surface-hover: #1E2530;
-  --color-line: #2B323D;
-  --color-line-strong: #3B4453;
-  --color-ink: #F1F5F9;
-  --color-ink-2: #B8C0CE;
-  --color-ink-3: #9BA3B0;
-  --color-ink-inv: #0E1526;
-  --color-brand: #6D96FF;
-  --color-brand-hover: #85A8FF;
-  --color-brand-press: #5C87FA;
-  --color-brand-soft: #1B2A4E;
-  --color-brand-ink: #A5C0FF;
-  --color-success: #34D399;
-  --color-success-soft: rgba(52, 211, 153, 0.15);
-  --color-success-ink: #6EE7B7;
+  --paper: #191640;
+  --paper-2: #141134;
+  --grid: rgba(237, 234, 255, 0.055);
+
+  --surface: #221E4A;
+  --surface-2: #2B265C;
+  --ink: rgba(237, 234, 255, 0.28);
+  --ink-soft: #B9B2E6;
+
+  --text: #EDEAFF;
+  --text-body: #D6D1F7;
+  --text-muted: #ABA4D8;
+  --text-faint: #7E77AC;
+  --line-soft: rgba(255, 255, 255, 0.14);
+
+  --violet: #8D83FF;
+  --violet-press: #A49CFF;
+  --violet-soft: rgba(141, 131, 255, 0.20);
+  --pink-ink: #FF78BA;
+  --pink-soft: rgba(255, 61, 154, 0.18);
+  --blue-ink: #6CB0FF;
+  --blue-soft: rgba(22, 116, 230, 0.22);
+
+  --success: #4ADE80;
+  --success-bg: rgba(21, 127, 60, 0.26);
+  --success-line: rgba(74, 222, 128, 0.34);
+  --warning: #FBBF24;
+  --warning-bg: rgba(168, 91, 0, 0.28);
+  --warning-line: rgba(251, 191, 36, 0.34);
+  --danger: #FCA5A5;
+  --danger-bg: rgba(192, 36, 36, 0.28);
+  --danger-line: rgba(252, 165, 165, 0.36);
+  --info: #38BDF8;
+  --info-bg: rgba(11, 110, 134, 0.28);
+  --info-line: rgba(56, 189, 248, 0.34);
+
+  --sh-card: 0 6px 0 -1px rgba(8, 6, 22, 0.44);
+  --sh-card-hover: 0 9px 0 -1px rgba(8, 6, 22, 0.56);
+  --sh-btn: 0 3px 0 0 rgba(8, 6, 22, 0.65);
+  --sh-btn-press: 0 0 0 0 rgba(8, 6, 22, 0.65);
+  --sh-hero: 0 10px 0 -2px rgba(8, 6, 22, 0.52);
+  --sh-admin: 0 2px 0 0 rgba(8, 6, 22, 0.44);
+  --g-hero: linear-gradient(160deg, #241F54 0%, #1E1A48 52%, #2E1A44 100%);
+
+  --color-bg: #191640;
+  --color-bg-subtle: #141134;
+  --color-surface: #221E4A;
+  --color-surface-hover: #2B265C;
+  --color-line: rgba(255, 255, 255, 0.14);
+  --color-line-strong: rgba(237, 234, 255, 0.28);
+  --color-ink: #EDEAFF;
+  --color-ink-2: #D6D1F7;
+  --color-ink-3: #ABA4D8;
+  --color-ink-inv: #FFFFFF;
+
+  --color-brand: #8D83FF;
+  --color-brand-hover: #A49CFF;
+  --color-brand-press: #7569F5;
+  --color-brand-soft: rgba(141, 131, 255, 0.20);
+  --color-brand-ink: #D8D4FF;
+  --color-brand-border: rgba(141, 131, 255, 0.38);
+
+  --color-success: #4ADE80;
+  --color-success-soft: rgba(21, 127, 60, 0.26);
+  --color-success-ink: #86EFAC;
+  --color-success-border: rgba(74, 222, 128, 0.34);
+
   --color-warn: #FBBF24;
-  --color-warn-soft: rgba(251, 191, 36, 0.15);
+  --color-warn-soft: rgba(168, 91, 0, 0.28);
   --color-warn-ink: #FDE68A;
-  --color-danger: #F87171;
-  --color-danger-soft: rgba(248, 113, 113, 0.16);
-  --color-danger-ink: #FCA5A5;
-  --color-danger-hover: #FCA5A5;
-  --color-danger-press: #F05252;
-  --color-info: #6D96FF;
-  --color-info-soft: #1B2A4E;
-  --color-info-ink: #A5C0FF;
-  --color-cyan: #38BDF8;
-  --color-cyan-soft: rgba(56, 189, 248, 0.16);
-  --color-purple: #A78BFA;
-  --color-purple-soft: rgba(167, 139, 250, 0.16);
-  --color-pink: #F472B6;
-  --color-pink-soft: rgba(244, 114, 182, 0.16);
-  --color-brand-border: rgba(109, 150, 255, 0.36);
-  --color-success-border: rgba(52, 211, 153, 0.34);
   --color-warn-border: rgba(251, 191, 36, 0.34);
-  --color-danger-border: rgba(248, 113, 113, 0.38);
-  --color-line-subtle: rgba(241, 245, 249, 0.10);
-  --color-grid-line: rgba(241, 245, 249, 0.05);
-  --color-row-selected: rgba(109, 150, 255, 0.16);
-  --color-backdrop: rgba(4, 6, 10, 0.76);
-  --color-skeleton-base: #1C2128;
-  --color-skeleton-shine: #27303C;
-  --color-toggle-track: #3B4453;
-  --color-scrollbar-track: #161B22;
-  --color-scrollbar-thumb: #2B323D;
-  --color-scrollbar-thumb-hover: #475569;
-  --color-toast-bg: #1E2530;
-  --color-toast-ink: #F1F5F9;
 
-  /* Backward-Compatibility Legacy Dark Tokens */
-  --color-surface-2: var(--color-bg-subtle);
-  --color-text: var(--color-ink);
-  --color-text-muted: var(--color-ink-2);
-  --color-text-secondary: #D0D7DE;
-  --color-border: var(--color-line);
-  --color-border-strong: var(--color-line-strong);
-  --color-primary: var(--color-brand);
-  --color-primary-hover: var(--color-brand-hover);
-  --color-primary-contrast: var(--color-ink-inv);
-  --color-accent: #D8B979;
-  --color-accent-hover: #E5C98E;
-  --color-accent-contrast: #0F1117;
-  --color-warning: var(--color-warn);
-  --color-cta-blue: var(--color-brand);
-  --color-cta-blue-hover: var(--color-brand-hover);
-  --color-tint-gold-text: #E6CB92;
-  --color-tint-warning-text: var(--color-warn-ink);
-  --color-tint-emerald-text: var(--color-success-ink);
-  --color-tint-danger-text: var(--color-danger-ink);
-  --color-tint-cta-text: var(--color-info-ink);
-  --color-tint-gold-bg: rgba(216, 185, 121, 0.14);
-  --color-tint-gold-border: rgba(216, 185, 121, 0.38);
-  --color-tint-emerald-bg: var(--color-success-soft);
-  --color-tint-emerald-border: var(--color-success-border);
-  --color-tint-warning-bg: var(--color-warn-soft);
-  --color-tint-warning-border: var(--color-warn-border);
-  --color-tint-danger-bg: var(--color-danger-soft);
-  --color-tint-danger-border: var(--color-danger-border);
-  --texture-opacity: 0;
+  --color-danger: #FCA5A5;
+  --color-danger-soft: rgba(192, 36, 36, 0.28);
+  --color-danger-ink: #FECACA;
+  --color-danger-border: rgba(252, 165, 165, 0.36);
+  --color-danger-hover: #F87171;
+  --color-danger-press: #EF4444;
 
-  --bg-canvas: var(--color-bg);
-  --bg-surface: var(--color-surface);
-  --bg-surface-1: var(--color-surface);
-  --bg-surface-solid: var(--color-surface);
-  --bg-surface-2: var(--color-surface-2);
-  --bg-elevated: var(--color-surface-2);
-  --bg-input: var(--color-bg);
-  --text-primary: var(--color-ink);
-  --text-secondary: var(--color-text-secondary);
-  --text-muted: var(--color-ink-2);
+  --color-info: #38BDF8;
+  --color-info-soft: rgba(11, 110, 134, 0.28);
+  --color-info-ink: #7DD3FC;
+  --color-info-border: rgba(56, 189, 248, 0.34);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.36);
-  --shadow-2: 0 8px 22px -6px rgba(0, 0, 0, 0.56);
-  --shadow-3: 0 24px 60px -12px rgba(0, 0, 0, 0.80);
-  --ring-focus: 0 0 0 3px rgba(96, 165, 250, 0.36);
-  --ring-danger: 0 0 0 3px rgba(248, 113, 113, 0.30);
-  --shadow-sm: var(--shadow-1);
-  --shadow-md: var(--shadow-2);
+  --color-cyan: #38BDF8;
+  --color-cyan-soft: rgba(11, 110, 134, 0.28);
+  --color-purple: #8D83FF;
+  --color-purple-soft: rgba(141, 131, 255, 0.20);
+  --color-pink: #FF78BA;
+  --color-pink-soft: rgba(255, 61, 154, 0.18);
+
+  --color-line-subtle: rgba(255, 255, 255, 0.08);
+  --color-grid-line: rgba(237, 234, 255, 0.055);
+  --color-row-selected: rgba(141, 131, 255, 0.16);
+  --color-backdrop: rgba(8, 6, 22, 0.72);
+  --color-skeleton-base: #2B265C;
+  --color-skeleton-shine: #363070;
+  --color-toggle-track: rgba(255, 255, 255, 0.22);
+  --color-scrollbar-track: #141134;
+  --color-scrollbar-thumb: rgba(237, 234, 255, 0.24);
+  --color-scrollbar-thumb-hover: rgba(237, 234, 255, 0.40);
+  --color-toast-bg: #221E4A;
+  --color-toast-ink: #EDEAFF;
+  --ct-header-bg: rgba(25, 22, 64, 0.88);
+  --ct-overlay-bg: rgba(8, 6, 22, 0.72);
+
+  --color-surface-2: #2B265C;
+  --color-text: #EDEAFF;
+  --color-text-muted: #ABA4D8;
+  --color-text-secondary: #D6D1F7;
+  --color-border: rgba(255, 255, 255, 0.14);
+  --color-border-strong: rgba(237, 234, 255, 0.28);
+  --color-primary: #8D83FF;
+  --color-primary-hover: #A49CFF;
+  --color-primary-contrast: #FFFFFF;
+  --color-accent: #FF3D9A;
+  --color-accent-hover: #E22A83;
+  --color-accent-contrast: #FFFFFF;
+  --color-warning: #FBBF24;
+  --color-cta-blue: #1674E6;
+  --color-cta-blue-hover: #6CB0FF;
+
+  --bg-canvas: var(--paper);
+  --bg-surface: var(--surface);
+  --bg-surface-1: var(--surface);
+  --bg-surface-solid: var(--surface);
+  --bg-surface-2: var(--surface-2);
+  --bg-elevated: var(--surface-2);
+  --bg-input: var(--paper-2);
+  --text-primary: var(--night-text);
+  --text-secondary: var(--text-body);
+
+  --shadow-1: var(--sh-card);
+  --shadow-2: var(--sh-card-hover);
+  --shadow-3: 0 12px 0 -2px rgba(8, 6, 22, 0.56);
+  --ring-focus: 0 0 0 3px rgba(141, 131, 255, 0.36);
+  --ring-danger: 0 0 0 3px rgba(252, 165, 165, 0.30);
+  --shadow-sm: var(--sh-card);
+  --shadow-md: var(--sh-card-hover);
   --shadow-lg: var(--shadow-3);
 }
 
 /* ==========================================================================
-   ANIME-PAPER THEME — Washi Paper + Sumi Ink + Vermilion Hanko + Sakura
-   WCAG AA contrast ratios verified:
-     text #2B2118 / bg #F6F0E4         = 13.88:1
-     muted #6B5D4B / bg #F6F0E4        =  5.62:1
-     primary #B93B2F / surface #FFFDF7 =  5.54:1
-     primary #B93B2F / bg #F6F0E4      =  4.96:1
-   ========================================================================== */
-html[data-theme="anime-paper"],
-[data-theme="anime-paper"] {
-  color-scheme: light;
-
-  --color-bg: #F6F0E4;
-  --color-bg-subtle: #EFE6D2;
-  --color-surface: #FFFDF7;
-  --color-surface-hover: #FAF4E8;
-  --color-line: #D8C9A6;
-  --color-line-strong: #B8A47C;
-  --color-ink: #2B2118;
-  --color-ink-2: #6B5D4B;
-  --color-ink-3: #83735E;
-  --color-ink-inv: #FFFDF7;
-  --color-brand: #B93B2F;
-  --color-brand-hover: #9C2F25;
-  --color-brand-press: #84251C;
-  --color-brand-soft: rgba(185, 59, 47, 0.11);
-  --color-brand-ink: #9C2F25;
-  --color-success: #2C6E49;
-  --color-success-soft: rgba(44, 110, 73, 0.10);
-  --color-success-ink: #1F5436;
-  --color-warn: #9A5B13;
-  --color-warn-soft: rgba(154, 91, 19, 0.10);
-  --color-warn-ink: #7A470D;
-  --color-danger: #B42318;
-  --color-danger-soft: rgba(180, 35, 24, 0.10);
-  --color-danger-ink: #911A11;
-  --color-danger-hover: #961D14;
-  --color-danger-press: #7A160E;
-  --color-info: #B93B2F;
-  --color-info-soft: rgba(185, 59, 47, 0.11);
-  --color-info-ink: #9C2F25;
-  --color-brand-border: rgba(185, 59, 47, 0.32);
-  --color-success-border: rgba(44, 110, 73, 0.32);
-  --color-warn-border: rgba(154, 91, 19, 0.32);
-  --color-danger-border: rgba(180, 35, 24, 0.32);
-  --color-line-subtle: rgba(43, 33, 24, 0.12);
-  --color-grid-line: rgba(43, 33, 24, 0.06);
-  --color-row-selected: rgba(185, 59, 47, 0.09);
-  --color-backdrop: rgba(43, 33, 24, 0.56);
-  --color-skeleton-base: #E7DCC4;
-  --color-skeleton-shine: #FAF4E8;
-  --color-toggle-track: #C7B590;
-  --color-scrollbar-track: #EFE6D2;
-  --color-scrollbar-thumb: #C7B590;
-  --color-scrollbar-thumb-hover: #9C2F25;
-  --color-toast-bg: #2B2118;
-  --color-toast-ink: #FFFDF7;
-
-  --color-surface-2: #EFE6D2;
-  --color-text: #2B2118;
-  --color-text-muted: #6B5D4B;
-  --color-border: #D8C9A6;
-  --color-primary: #B93B2F;
-  --color-primary-hover: #9C2F25;
-  --color-primary-contrast: #FFFDF7;
-  --color-accent: #E39BB8;
-  --color-warning: #9A5B13;
-  --shadow-1: 0 1px 0 rgba(43, 33, 24, 0.06), 0 4px 12px -6px rgba(43, 33, 24, 0.18);
-  --shadow-2: 0 1px 0 rgba(43, 33, 24, 0.06), 0 10px 28px -14px rgba(43, 33, 24, 0.28);
-  --shadow-3: 0 2px 0 rgba(43, 33, 24, 0.08), 0 16px 36px -14px rgba(43, 33, 24, 0.34);
-  --ring-focus: 0 0 0 3px rgba(185, 59, 47, 0.28);
-  --ring-danger: 0 0 0 3px rgba(180, 35, 24, 0.24);
-  --shadow-sm: var(--shadow-1);
-  --shadow-md: var(--shadow-2);
-  --shadow-lg: var(--shadow-3);
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --font-heading: "Noto Serif", Georgia, "Times New Roman", serif;
-  --font-body: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --texture-opacity: 0.035;
-
-  --color-border-strong: #B8A47C;
-  --color-text-secondary: #473A2B;
-  --color-accent-hover: #D47FA2;
-  --color-accent-contrast: #2B2118;
-  --color-cta-blue: #B93B2F;
-  --color-cta-blue-hover: #9C2F25;
-  --color-tint-gold-text: #7A4B12;
-  --color-tint-warning-text: #854D0E;
-  --color-tint-emerald-text: #2C6E49;
-  --color-tint-danger-text: #B42318;
-  --color-tint-cta-text: #B93B2F;
-  --color-tint-gold-bg: rgba(227, 155, 184, 0.18);
-  --color-tint-gold-border: rgba(185, 59, 47, 0.32);
-  --color-tint-emerald-bg: rgba(44, 110, 73, 0.10);
-  --color-tint-emerald-border: rgba(44, 110, 73, 0.32);
-  --color-tint-warning-bg: rgba(154, 91, 19, 0.10);
-  --color-tint-warning-border: rgba(154, 91, 19, 0.32);
-  --color-tint-danger-bg: rgba(180, 35, 24, 0.10);
-  --color-tint-danger-border: rgba(180, 35, 24, 0.32);
-
-  /* Legacy alias overrides for full site skinning in anime-paper */
-  --bg-canvas: var(--color-bg);
-  --bg-surface: var(--color-surface);
-  --bg-surface-1: var(--color-surface);
-  --bg-surface-solid: var(--color-surface);
-  --bg-surface-2: var(--color-surface-2);
-  --bg-elevated: var(--color-surface-2);
-  --bg-input: var(--color-surface);
-  --bg: var(--color-bg);
-  --card-bg: var(--color-surface);
-  --surface: var(--color-surface);
-  --surface-2: var(--color-surface-2);
-  --surface-muted: var(--color-surface-2);
-  --panel: var(--color-surface-2);
-  --line: var(--color-border);
-  --border: var(--color-border);
-  --border-subtle: var(--color-border);
-  --border-strong: var(--color-border-strong);
-  --fg: var(--color-text);
-  --text: var(--color-text);
-  --text-primary: var(--color-text);
-  --text-secondary: var(--color-text-secondary);
-  --text-muted: var(--color-text-muted);
-  --muted: var(--color-text-muted);
-  --primary-bg: var(--color-primary);
-  --primary-hover: var(--color-primary-hover);
-  --primary-text: var(--color-primary-contrast);
-  --on-primary: var(--color-primary-contrast);
-  --on-tab-gradient: var(--color-primary-contrast);
-  --brand: var(--color-primary);
-  --brand-hover: var(--color-primary-hover);
-  --on-brand: var(--color-primary-contrast);
-  --tab-accent: var(--color-primary);
-  --tab-accent-2: var(--color-accent);
-  --tab-gradient: var(--color-primary);
-  --success: var(--color-success);
-  --warning: var(--color-warning);
-  --danger: var(--color-danger);
-  --shadow-bento: var(--shadow-md);
-  --shadow-bento-hover: var(--shadow-lg);
-  --card-shadow: var(--shadow-md);
-  --font-display: var(--font-heading);
-  --font-sans: var(--font-body);
-}
-
-/* ==========================================================================
-   MINIMAL SAFE RESET & CLEAN TRUST TYPE SCALE UTILITIES
+   MINIMAL SAFE RESET & TYPE SCALE UTILITIES
    ========================================================================== */
 *,
 *::before,
@@ -543,8 +547,8 @@ html[data-theme="anime-paper"],
 }
 
 body {
-  background-color: var(--color-bg);
-  color: var(--color-ink);
+  background-color: var(--paper);
+  color: var(--text-body);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -552,74 +556,73 @@ body {
 
 .ct-display {
   font-family: var(--font-heading);
-  font-size: clamp(2rem, 4vw, 2.75rem);
-  font-weight: 700;
-  line-height: 1.15;
+  font-size: clamp(1.875rem, 4vw, 2.75rem);
+  font-weight: 900;
+  line-height: 1.06;
   letter-spacing: -0.025em;
-  color: var(--color-ink);
+  color: var(--text);
 }
 
 .ct-h1 {
   font-family: var(--font-heading);
-  font-size: clamp(1.625rem, 3vw, 2.125rem);
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
   letter-spacing: -0.02em;
-  color: var(--color-ink);
+  color: var(--text);
 }
 
 .ct-h2 {
   font-family: var(--font-heading);
   font-size: clamp(1.25rem, 2.2vw, 1.5rem);
-  font-weight: 700;
-  line-height: 1.28;
+  font-weight: 800;
+  line-height: 1.2;
   letter-spacing: -0.015em;
-  color: var(--color-ink);
+  color: var(--text);
 }
 
 .ct-h3 {
   font-family: var(--font-heading);
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: clamp(1rem, 1.4vw, 1.0625rem);
+  font-weight: 700;
   line-height: 1.35;
-  letter-spacing: -0.01em;
-  color: var(--color-ink);
+  color: var(--text);
 }
 
 .ct-h4 {
   font-family: var(--font-heading);
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.4;
-  color: var(--color-ink);
+  color: var(--text);
 }
 
 .ct-body {
   font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.6;
-  color: var(--color-ink);
+  color: var(--text-body);
 }
 
 .ct-body-sm {
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.55;
-  color: var(--color-ink-2);
+  color: var(--text-body);
 }
 
 .ct-label {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-ink);
+  line-height: 1.45;
+  color: var(--ink-soft);
 }
 
 .ct-caption {
   font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--color-ink-3);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 .ct-overline {
@@ -628,7 +631,7 @@ body {
   line-height: 1.3;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--color-ink-3);
+  color: var(--text-muted);
 }
 
 .num {
@@ -651,114 +654,11 @@ body {
 #btnThemeToggle:focus-visible,
 #adminThemeToggle:focus-visible,
 [data-theme-toggle]:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 3px solid rgba(100, 89, 219, 0.45);
   outline-offset: 2px;
 }
 
-/* ==========================================================================
-   ANIME-PAPER SIGNATURE CRAFT — Washi Noise, 2px Ink Borders, Serif Headings,
-   Sakura Corner Ornament, Sumi Brush Dividers, Crisp 150ms Micro-Interactions
-   ========================================================================== */
-html[data-theme="anime-paper"] body {
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--font-body);
-}
-
-html[data-theme="anime-paper"] body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 9998;
-  opacity: var(--texture-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='washi'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23washi)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-}
-
-html[data-theme="anime-paper"] h1,
-html[data-theme="anime-paper"] h2,
-html[data-theme="anime-paper"] h3,
-html[data-theme="anime-paper"] .brand-title,
-html[data-theme="anime-paper"] .order-title,
-html[data-theme="anime-paper"] .dth-section-heading {
-  font-family: var(--font-heading);
-  letter-spacing: -0.015em;
-}
-
-html[data-theme="anime-paper"] .card,
-html[data-theme="anime-paper"] .order-form-card,
-html[data-theme="anime-paper"] .service-card,
-html[data-theme="anime-paper"] .track-card,
-html[data-theme="anime-paper"] .reviews-summary-hero,
-html[data-theme="anime-paper"] .reviews-community-summary,
-html[data-theme="anime-paper"] .review-verified-card,
-html[data-theme="anime-paper"] .lookup-order-card,
-html[data-theme="anime-paper"] .dth-auth-card,
-html[data-theme="anime-paper"] .dth-service-group-card,
-html[data-theme="anime-paper"] .dth-trust-bar,
-html[data-theme="anime-paper"] .dth-topup-wizard,
-html[data-theme="anime-paper"] .form-card,
-html[data-theme="anime-paper"] .pkg-card {
-  background-color: var(--color-surface);
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
-}
-
-html[data-theme="anime-paper"] .card:hover,
-html[data-theme="anime-paper"] .service-card:hover,
-html[data-theme="anime-paper"] .dth-service-group-card:hover,
-html[data-theme="anime-paper"] .pkg-card:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-lg);
-  border-color: var(--color-accent);
-}
-
-html[data-theme="anime-paper"] button,
-html[data-theme="anime-paper"] .action-btn,
-html[data-theme="anime-paper"] .btn-action,
-html[data-theme="anime-paper"] .service-tab-btn,
-html[data-theme="anime-paper"] input,
-html[data-theme="anime-paper"] select,
-html[data-theme="anime-paper"] textarea {
-  border-radius: var(--radius-md);
-  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-
-html[data-theme="anime-paper"] input,
-html[data-theme="anime-paper"] select,
-html[data-theme="anime-paper"] textarea {
-  border-width: 2px;
-  border-color: var(--color-border);
-  background-color: var(--color-surface);
-  color: var(--color-text);
-}
-
-html[data-theme="anime-paper"] .site-header,
-html[data-theme="anime-paper"] .legal-topbar {
-  background-color: var(--color-surface);
-  border-bottom: 2px solid var(--color-border);
-}
-
-html[data-theme="anime-paper"] .btn-primary-gradient,
-html[data-theme="anime-paper"] .dth-btn-primary,
-html[data-theme="anime-paper"] .service-tab-btn.active {
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
-  border: 2px solid var(--color-primary-hover);
-  box-shadow: var(--shadow-sm);
-}
-
-html[data-theme="anime-paper"] .btn-primary-gradient:hover,
-html[data-theme="anime-paper"] .dth-btn-primary:hover {
-  background: var(--color-primary-hover);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
-}
-
-/* Sakura corner ornament & brush-stroke divider (rendered via single SVG symbol sprite) */
+/* Legacy ornament classes kept inert & cleanly positioned for test contract stability */
 .dth-sakura-card {
   position: relative;
 }
@@ -770,46 +670,25 @@ html[data-theme="anime-paper"] .dth-btn-primary:hover {
   right: 6px;
   width: 34px;
   height: 34px;
-  color: var(--color-accent);
+  color: var(--pink);
   pointer-events: none;
 }
 
-html[data-theme="anime-paper"] .dth-sakura-ornament {
-  display: block;
-}
-
-/* Keep top-right sakura motif clear of adjacent headings, status badges, and action controls */
-html[data-theme="anime-paper"] .track-card.dth-sakura-card > .dth-sakura-ornament {
+.track-card.dth-sakura-card > .dth-sakura-ornament {
   top: auto;
   bottom: 8px;
   right: 8px;
 }
 
-html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + h1,
-html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + h2 {
-  margin-right: 34px;
-}
-
-html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + .dth-group-header,
-html[data-theme="anime-paper"] .dth-sakura-card > .dth-sakura-ornament + .dth-profile-row,
-html[data-theme="anime-paper"] #ssrOrderResultCard > .dth-sakura-ornament + div {
-  padding-right: 34px;
+.dth-sakura-card > .dth-sakura-ornament + h1,
+.dth-sakura-card > .dth-sakura-ornament + h2 {
+  margin-right: 0;
 }
 
 .dth-brush-divider {
   display: none;
-  width: 100%;
-  height: 14px;
-  margin: 16px 0;
-  color: var(--color-border);
-  pointer-events: none;
 }
 
-html[data-theme="anime-paper"] .dth-brush-divider {
-  display: block;
-}
-
-/* Respect user reduced-motion preference across all themes */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -818,36 +697,5 @@ html[data-theme="anime-paper"] .dth-brush-divider {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-}
-
-/* Clean print output: hide interactive chrome, nav, sticky bars & CTAs */
-@media print {
-  header,
-  nav,
-  .site-header,
-  .site-nav,
-  .legal-topbar,
-  .dth-mobile-sticky-bar,
-  .ct-skip-link,
-  .ct-btn,
-  .ct-icon-btn,
-  .ct-modal-backdrop,
-  .ct-toast,
-  .ct-toast-stack,
-  [data-theme-toggle],
-  .no-print {
-    display: none !important;
-  }
-
-  body {
-    background: #FFFFFF !important;
-    color: #0E1526 !important;
-  }
-
-  .ct-card,
-  .card {
-    box-shadow: none !important;
-    break-inside: avoid;
   }
 }

@@ -7,7 +7,7 @@
   <title>Hệ thống đang bận (500) • DTHub</title>
   <meta name="description" content="Hệ thống DTHub gặp sự cố tạm thời. Vui lòng thử tải lại trang sau vài giây.">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
@@ -65,6 +65,7 @@
       margin: 0;
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="ct-error-page">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
@@ -76,15 +77,9 @@
   </header>
 
   <main id="main-content" class="ct-error-main">
-    <section class="ct-card ct-card--elevated ct-error-card" aria-labelledby="error500Title">
+    <section class="ct-card ct-card--elevated ct-error-card paper-card" aria-labelledby="error500Title">
       <div class="ct-empty ct-error-empty">
-        <div class="ct-empty__icon ct-error-icon--danger" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-        </div>
+        <div class="dth-error-code-hero num" aria-hidden="true"><span class="hl">500</span></div>
         <span class="ct-badge ct-badge--danger num">Lỗi 500</span>
         <h1 id="error500Title" class="ct-h2 ct-error-title">Hệ thống gặp sự cố tạm thời</h1>
         <p class="ct-empty__desc">Máy chủ không thể xử lý yêu cầu lúc này. Đơn hàng và dữ liệu của bạn vẫn an toàn — vui lòng tải lại trang sau vài giây hoặc quay về trang chủ.</p>

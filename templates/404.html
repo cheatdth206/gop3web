@@ -7,7 +7,7 @@
   <title>Không tìm thấy trang (404) • DTHub</title>
   <meta name="description" content="Trang bạn tìm kiếm không tồn tại hoặc đã được di chuyển trên DTHub.">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
@@ -61,6 +61,7 @@
       margin: 0;
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="ct-error-page">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
@@ -72,15 +73,9 @@
   </header>
 
   <main id="main-content" class="ct-error-main">
-    <section class="ct-card ct-card--elevated ct-error-card" aria-labelledby="error404Title">
+    <section class="ct-card ct-card--elevated ct-error-card paper-card" aria-labelledby="error404Title">
       <div class="ct-empty ct-error-empty">
-        <div class="ct-empty__icon" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            <line x1="8" y1="11" x2="14" y2="11"></line>
-          </svg>
-        </div>
+        <div class="dth-error-code-hero num" aria-hidden="true"><span class="hl">404</span></div>
         <span class="ct-badge ct-badge--pending num">Lỗi 404</span>
         <h1 id="error404Title" class="ct-h2 ct-error-title">Không tìm thấy trang này</h1>
         <p class="ct-empty__desc">Liên kết có thể đã thay đổi, hết hạn hoặc nhập sai địa chỉ. Bạn có thể quay về trang chủ hoặc tra cứu tiến độ đơn hàng ngay.</p>

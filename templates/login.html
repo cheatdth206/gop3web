@@ -6,14 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đăng nhập tài khoản • DTHub</title>
   <meta name="description" content="Đăng nhập nhanh bằng Zalo OAuth v4 an toàn, không cần mật khẩu hay mã OTP SMS tại DTHub.">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
-<body class="dth-auth-page has-dth-sticky-bar">
+<body class="dth-auth-page has-dth-sticky-bar" data-auth-view="login">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
@@ -26,7 +27,7 @@
   <main id="main-content" class="dth-auth-main">
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="loginHeading">
       {{ sakura_corner() }}
-      <h1 id="loginHeading" class="dth-auth-title">Đăng nhập DTHub</h1>
+      <h1 id="loginHeading" class="dth-auth-title">Đăng nhập <span class="hl">DTHub</span></h1>
       <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh chỉ với 1 chạm qua Zalo. Không gửi SMS, không yêu cầu mật khẩu.</p>
 
       {% if error_message %}

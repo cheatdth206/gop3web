@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đang ngoại tuyến • DTHub</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   {% include 'partials/theme_head.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body style="box-sizing:border-box;margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:var(--space-5);background:var(--color-bg);color:var(--color-ink);font-family:var(--font-body);">
   <main style="box-sizing:border-box;max-width:460px;width:100%;" class="ct-card ct-card--elevated">

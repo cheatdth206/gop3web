@@ -199,7 +199,7 @@ body.reviews-page {
   font-family: var(--font-body);
   font-size: 0.9375rem;
   line-height: 1.6;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 :where(body.reviews-page a) {

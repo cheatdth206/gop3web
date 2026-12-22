@@ -50,7 +50,7 @@
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ _asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=_asset_ver) }}">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <meta name="apple-mobile-web-app-title" content="DTHub">
 
   <!-- Open Graph -->
@@ -156,6 +156,7 @@
   }
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body class="vip-body">
   {% include 'partials/theme_decor.html' %}
@@ -222,7 +223,7 @@
         <div class="vip-hero-grid">
           <div class="vip-hero-left">
             <p class="vip-eyebrow">CHƯƠNG TRÌNH KHÁCH HÀNG THÂN THIẾT</p>
-            <h1 id="vipHeroHeading" class="vip-hero-title">Đặc Quyền Tích Lũy Trọn Đời Theo SĐT Zalo</h1>
+            <h1 id="vipHeroHeading" class="vip-hero-title">Đặc Quyền <span class="hl">Tích Lũy</span> Trọn Đời Theo SĐT Zalo</h1>
             <p class="vip-hero-lead">
               Mọi đơn hàng đã thanh toán trên DTHub đều tự động cộng dồn vĩnh viễn vào số điện thoại Zalo của bạn — mở khóa ưu đãi trừ thẳng lên đến <strong class="vip-num js-vip-max-pct">{{ _max_pct }}%</strong> ngay lúc tạo mã VietQR.
             </p>
@@ -271,7 +272,7 @@
           </div>
 
           <div class="vip-hero-right">
-            <article id="vipPassCard" class="vip-pass-card" data-pass-state="idle" aria-live="polite" aria-label="Thẻ Đặc Quyền Cá Nhân DTHub">
+            <article id="vipPassCard" class="vip-pass-card night-block" data-pass-state="idle" aria-live="polite" aria-label="Thẻ Đặc Quyền Cá Nhân DTHub">
               <div class="vip-pass-sheen" aria-hidden="true"></div>
               <div class="vip-pass-top">
                 <div class="vip-pass-issuer">

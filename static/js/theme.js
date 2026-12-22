@@ -48,32 +48,7 @@
   }
 
   function getDefaultTheme() {
-    // Telegram Mini App themeParams / colorScheme acts as default when user has not overridden
-    try {
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg) {
-        if (tg.colorScheme === "dark" || tg.colorScheme === "light") {
-          return tg.colorScheme;
-        }
-        const bg = tg.themeParams && tg.themeParams.bg_color;
-        if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg)) {
-          const r = parseInt(bg.slice(1, 3), 16);
-          const g = parseInt(bg.slice(3, 5), 16);
-          const b = parseInt(bg.slice(5, 7), 16);
-          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          return lum < 0.5 ? "dark" : "light";
-        }
-      }
-    } catch {
-      // Ignore unavailable Telegram bridge
-    }
-    try {
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
-      }
-    } catch {
-      // Ignore matchMedia errors
-    }
+    // Anime Giay is light by default (A11); never auto-switch to dark without explicit user choice.
     return "light";
   }
 
@@ -119,9 +94,8 @@
     } catch {
       // Fallback below
     }
-    if (mode === "dark") return "rgb(15, 17, 23)";
-    if (mode === "anime-paper") return "rgb(246, 240, 228)";
-    return "rgb(250, 249, 246)";
+    if (mode === "dark") return "#191640";
+    return "#FBFAFF";
   }
 
   function cssColorToHex(cssColor) {

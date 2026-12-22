@@ -46,6 +46,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body>
   <a href="#adminMainContent" class="ct-skip-link">Bỏ qua tới nội dung</a>

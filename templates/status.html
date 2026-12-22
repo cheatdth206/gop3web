@@ -27,7 +27,7 @@
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="rgb(246, 247, 251)">
+  <meta name="theme-color" content="#FBFAFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1026,6 +1026,7 @@
     }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
 <body>
   {% include 'partials/theme_decor.html' %}
@@ -1249,7 +1250,7 @@
         document.documentElement.style.colorScheme = theme === "dark" ? "dark" : "light";
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute("content", theme === "dark" ? "rgb(15, 17, 23)" : (theme === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(246, 247, 251)"));
+          meta.setAttribute("content", theme === "dark" ? "rgb(15, 17, 23)" : (theme === "anime-paper" ? "rgb(246, 240, 228)" : "#FBFAFF"));
         }
         const label = document.getElementById("statusThemeLabel");
         if (label) {

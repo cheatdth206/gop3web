@@ -815,10 +815,15 @@
 
 .ct-pill--processing,
 .ct-badge--processing,
-.ct-pill--brand,
-.ct-badge--brand,
 .ct-pill--info,
 .ct-badge--info {
+  background: var(--color-info-soft);
+  color: var(--color-info-ink);
+  border-color: var(--color-info-border);
+}
+
+.ct-pill--brand,
+.ct-badge--brand {
   background: var(--color-brand-soft);
   color: var(--color-brand-ink);
   border-color: var(--color-brand-border);

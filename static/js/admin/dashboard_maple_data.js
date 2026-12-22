@@ -88,7 +88,7 @@
           read: onlineNow,
           unit: "khách",
           pct: onlineGaugePct,
-          color: "#E8A552",
+          color: "#6459DB",
         },
         {
           id: "margin",
@@ -96,7 +96,7 @@
           read: `${marginPct}`,
           unit: "%",
           pct: marginPct,
-          color: "#5B7DB1",
+          color: "#FF3D9A",
         },
         {
           id: "returning",
@@ -104,7 +104,7 @@
           read: `${returningPct}`,
           unit: "%",
           pct: returningPct,
-          color: "#7FB069",
+          color: "#1674E6",
         },
         {
           id: "conversion",
@@ -112,7 +112,7 @@
           read: `${conversionPct}`,
           unit: "%",
           pct: conversionPct,
-          color: "#7FB069",
+          color: "#2ED3B7",
         },
       ],
     };
@@ -138,9 +138,9 @@
       { id: "all_time", label: "Toàn Thời Gian", icon: "fa-infinity" },
     ],
     quickActions: [
-      { id: "scan", label: "Quét Bank", icon: "fa-building-columns", color: "#E8A552", targetId: "btnDashQuickScanBank" },
-      { id: "sync", label: "Đồng Bộ MXH", icon: "fa-arrows-rotate", color: "#5B7DB1", targetId: "btnDashSyncAllMxh" },
-      { id: "reload", label: "Làm Mới", icon: "fa-rotate", color: "#7FB069", targetId: "btnDashReloadAll" },
+      { id: "scan", label: "Quét Bank", icon: "fa-building-columns", color: "#6459DB", targetId: "btnDashQuickScanBank" },
+      { id: "sync", label: "Đồng Bộ MXH", icon: "fa-arrows-rotate", color: "#1674E6", targetId: "btnDashSyncAllMxh" },
+      { id: "reload", label: "Làm Mới", icon: "fa-rotate", color: "#2ED3B7", targetId: "btnDashReloadAll" },
     ],
   };
 })();

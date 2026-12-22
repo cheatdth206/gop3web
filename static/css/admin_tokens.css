@@ -1,183 +1,183 @@
 /* ==========================================================================
-   DTHub Admin — Clean Trust Design Tokens (Light, Dark & Anime-Paper)
-   ZERO hardcoded hex or rgba values: 100% mapped from static/css/tokens.css.
+   DTHub Admin — ANIME GIẤY Dense Mode Tokens (H11 & 5.11)
+   1px ink borders, 0 2px 0 hard shadow, --paper-2 sidebar with 2px ink rail,
+   ZERO hardcoded hex/rgba — 100% mapped from static/css/tokens.css.
    ========================================================================== */
 
 :root,
 html[data-theme="light"],
-[data-theme="light"] {
+[data-theme="light"],
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
   color-scheme: light;
 
-  /* Typography */
   --font-display: var(--font-heading);
   --font-sans: var(--font-body);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
-  /* Core Canvas & Surfaces (Clean Trust Light) */
-  --bg: var(--color-bg);
-  --panel: var(--color-bg-subtle);
-  --line: var(--color-line);
-  --border: var(--color-line);
-  --fg: var(--color-ink);
-  --muted: var(--color-ink-2);
-  --primary: var(--color-brand);
-  --brand: var(--color-brand);
+  /* Core Canvas & Surfaces */
+  --bg: var(--paper);
+  --panel: var(--paper-2);
+  --line: var(--line-soft);
+  --border: var(--ink);
+  --fg: var(--text);
+  --muted: var(--text-muted);
+  --primary: var(--violet);
+  --brand: var(--violet);
   --danger: var(--color-danger);
   --success: var(--color-success);
-  --radius: var(--radius-md);
+  --radius: var(--r-inner);
 
-  --admin-bg: var(--color-bg);
-  --admin-surface: var(--color-surface);
-  --admin-surface-elevated: var(--color-surface-hover);
-  --admin-surface-soft: var(--color-bg-subtle);
-  --admin-card: var(--color-surface);
-  --admin-elevated: var(--color-surface-hover);
-  --admin-border: var(--color-line);
-  --admin-card-border: var(--color-line);
-  --admin-border-strong: var(--color-line-strong);
-  --admin-border-subtle: var(--color-line-subtle);
-  --admin-grid-line: var(--color-grid-line);
+  --admin-bg: var(--paper);
+  --admin-surface: var(--surface);
+  --admin-surface-elevated: var(--surface-2);
+  --admin-surface-soft: var(--paper-2);
+  --admin-card: var(--surface);
+  --admin-elevated: var(--surface-2);
+  --admin-border: var(--ink);
+  --admin-card-border: var(--ink);
+  --admin-border-strong: var(--ink);
+  --admin-border-subtle: var(--line-soft);
+  --admin-grid-line: var(--line-soft);
   --admin-inner-highlight: 0 0 0 0 transparent;
 
-  --admin-topbar-bg: var(--color-surface);
-  --admin-table-head-bg: var(--color-bg-subtle);
-  --admin-table-head-text: var(--color-ink-2);
+  --admin-topbar-bg: var(--surface);
+  --admin-table-head-bg: var(--paper-2);
+  --admin-table-head-text: var(--ink-soft);
   --admin-backdrop-bg: var(--color-backdrop);
 
-  /* Sidebar */
-  --admin-sidebar: var(--color-surface);
-  --admin-sidebar-border: var(--color-line);
-  --admin-sidebar-brand-text: var(--color-ink);
-  --admin-sidebar-text: var(--color-ink);
-  --admin-sidebar-muted: var(--color-ink-2);
-  --admin-sidebar-heading: var(--color-ink-3);
-  --admin-sidebar-hover: var(--color-surface-hover);
-  --admin-sidebar-hover-text: var(--color-ink);
-  --admin-sidebar-active-bg: var(--color-brand-soft);
+  /* Sidebar (--paper-2 + 2px ink right border + --violet-soft active item + 3px left bar) */
+  --admin-sidebar: var(--paper-2);
+  --admin-sidebar-border: var(--ink);
+  --admin-sidebar-brand-text: var(--text);
+  --admin-sidebar-text: var(--text);
+  --admin-sidebar-muted: var(--text-muted);
+  --admin-sidebar-heading: var(--text-muted);
+  --admin-sidebar-hover: var(--surface-2);
+  --admin-sidebar-hover-text: var(--text);
+  --admin-sidebar-active-bg: var(--violet-soft);
   --admin-sidebar-active-border: var(--color-brand-border);
-  --admin-sidebar-active-text: var(--color-brand-ink);
-  --admin-sidebar-active-bar: var(--color-brand);
-  --admin-sidebar-badge-bg: var(--color-bg-subtle);
-  --admin-sidebar-badge-border: var(--color-line);
-  --admin-sidebar-badge-text: var(--color-ink);
-  --admin-sidebar-badge-active-bg: var(--color-brand);
-  --admin-sidebar-badge-active-border: var(--color-brand);
+  --admin-sidebar-active-text: var(--violet-press);
+  --admin-sidebar-active-bar: var(--violet);
+  --admin-sidebar-badge-bg: var(--surface);
+  --admin-sidebar-badge-border: var(--line-soft);
+  --admin-sidebar-badge-text: var(--text);
+  --admin-sidebar-badge-active-bg: var(--violet);
+  --admin-sidebar-badge-active-border: var(--violet);
   --admin-sidebar-badge-active-text: var(--color-ink-inv);
-  --admin-sidebar-danger: var(--color-danger);
-  --admin-sidebar-danger-hover-bg: var(--color-danger-soft);
-  --admin-sidebar-danger-hover-text: var(--color-danger-ink);
+  --admin-sidebar-danger: var(--danger);
+  --admin-sidebar-danger-hover-bg: var(--danger-bg);
+  --admin-sidebar-danger-hover-text: var(--danger);
 
   /* Text */
-  --admin-text: var(--color-ink);
-  --admin-text-secondary: var(--color-ink-2);
-  --admin-muted: var(--color-ink-2);
-  --admin-dim: var(--color-ink-3);
+  --admin-text: var(--text);
+  --admin-text-secondary: var(--text-body);
+  --admin-muted: var(--text-muted);
+  --admin-dim: var(--text-faint);
 
-  /* Interactive & Brand */
-  --admin-primary: var(--color-brand);
-  --admin-primary-hover: var(--color-brand-hover);
-  --admin-primary-btn-bg: var(--color-brand);
-  --admin-primary-btn-hover: var(--color-brand-hover);
-  --admin-primary-gradient: var(--color-brand);
-  --admin-primary-shadow: var(--shadow-1);
-  --admin-primary-shadow-hover: var(--shadow-2);
+  /* Interactive & Brand (no gradient inside admin tables/forms — H11) */
+  --admin-primary: var(--violet);
+  --admin-primary-hover: var(--violet-press);
+  --admin-primary-btn-bg: var(--violet);
+  --admin-primary-btn-hover: var(--violet-press);
+  --admin-primary-gradient: var(--violet);
+  --admin-primary-shadow: var(--sh-admin);
+  --admin-primary-shadow-hover: var(--sh-admin);
   --admin-on-primary: var(--color-ink-inv);
   --admin-focus-ring: var(--ring-focus);
 
-  --admin-brand-bg: var(--color-brand);
-  --admin-brand-border: var(--color-brand-hover);
+  --admin-brand-bg: var(--violet);
+  --admin-brand-border: var(--ink);
   --admin-brand-fg: var(--color-ink-inv);
-  --admin-brand-shadow: var(--shadow-1);
+  --admin-brand-shadow: var(--sh-admin);
 
-  --admin-hover-bg: var(--color-surface-hover);
-  --admin-active-bg: var(--color-brand-soft);
+  --admin-hover-bg: var(--surface-2);
+  --admin-active-bg: var(--violet-soft);
   --admin-active-border: var(--color-brand-border);
-  --admin-active-text: var(--color-brand-ink);
+  --admin-active-text: var(--violet-press);
 
-  --admin-input-bg: var(--color-surface);
-  --admin-input-border: var(--color-line-strong);
-  --admin-row-border: var(--color-line);
-  --admin-row-hover: var(--color-surface-hover);
+  --admin-input-bg: var(--surface);
+  --admin-input-border: var(--line-soft);
+  --admin-row-border: var(--line-soft);
+  --admin-row-hover: var(--surface-2);
   --admin-row-selected-bg: var(--color-row-selected);
 
   --admin-toggle-track: var(--color-toggle-track);
-  --admin-toggle-knob: var(--color-surface);
-  --admin-skeleton-base: var(--color-skeleton-base);
-  --admin-skeleton-shine: var(--color-skeleton-shine);
+  --admin-toggle-knob: var(--surface);
+  --admin-skeleton-base: var(--surface-2);
+  --admin-skeleton-shine: var(--surface);
 
-  /* Soft Elevation Shadows (backward-compatible legacy variable names) */
+  /* Dense Admin Hard Shadows (0 2px 0 — H11) */
   --brut-border-w: 1px;
   --brut-border-lg: 1px;
-  --brut-shadow-sm: var(--shadow-1);
-  --brut-shadow: var(--shadow-1);
-  --brut-shadow-lg: var(--shadow-2);
-  --brut-shadow-hover: var(--shadow-2);
+  --brut-shadow-sm: var(--sh-admin);
+  --brut-shadow: var(--sh-admin);
+  --brut-shadow-lg: var(--sh-admin);
+  --brut-shadow-hover: var(--sh-admin);
 
-  --admin-card-shadow: var(--shadow-1);
-  --admin-card-shadow-hover: var(--shadow-2);
-  --admin-shadow-sm: var(--shadow-1);
+  --admin-card-shadow: var(--sh-admin);
+  --admin-card-shadow-hover: var(--sh-admin);
+  --admin-shadow-sm: var(--sh-admin);
   --admin-modal-shadow: var(--shadow-3);
   --admin-drawer-shadow: var(--shadow-3);
-  --admin-toast-shadow: var(--shadow-3);
+  --admin-toast-shadow: var(--sh-card);
 
-  /* Semantic Status (soft tinted pills — high contrast, never dark solid) */
-  --admin-gold: var(--color-warn);
-  --admin-emerald: var(--color-success);
-  --admin-cyan: var(--color-cyan);
-  --admin-blue: var(--color-brand);
-  --admin-pink: var(--color-pink);
-  --admin-purple: var(--color-purple);
-  --admin-danger: var(--color-danger);
+  /* Semantic Status (4 exact Anime Giay business pairs — R3) */
+  --admin-gold: var(--warning);
+  --admin-emerald: var(--success);
+  --admin-cyan: var(--info);
+  --admin-blue: var(--blue);
+  --admin-pink: var(--pink-ink);
+  --admin-purple: var(--violet);
+  --admin-danger: var(--danger);
   --admin-danger-hover: var(--color-danger-hover);
-  --admin-warning: var(--color-warn);
+  --admin-warning: var(--warning);
 
-  --status-completed: var(--color-success-ink);
-  --status-completed-bg: var(--color-success-soft);
-  --status-completed-border: var(--color-success-border);
+  --status-completed: var(--success);
+  --status-completed-bg: var(--success-bg);
+  --status-completed-border: var(--success-line);
 
-  --status-processing: var(--color-brand-ink);
-  --status-processing-bg: var(--color-brand-soft);
-  --status-processing-border: var(--color-brand-border);
+  --status-processing: var(--info);
+  --status-processing-bg: var(--info-bg);
+  --status-processing-border: var(--info-line);
 
-  --status-pending: var(--color-warn-ink);
-  --status-pending-bg: var(--color-warn-soft);
-  --status-pending-border: var(--color-warn-border);
+  --status-pending: var(--warning);
+  --status-pending-bg: var(--warning-bg);
+  --status-pending-border: var(--warning-line);
 
-  --status-failed: var(--color-danger-ink);
-  --status-failed-bg: var(--color-danger-soft);
-  --status-failed-border: var(--color-danger-border);
+  --status-failed: var(--danger);
+  --status-failed-bg: var(--danger-bg);
+  --status-failed-border: var(--danger-line);
 
-  --status-cyan: var(--color-cyan);
-  --status-cyan-bg: var(--color-cyan-soft);
-  --status-cyan-border: var(--color-line-strong);
+  --status-cyan: var(--info);
+  --status-cyan-bg: var(--info-bg);
+  --status-cyan-border: var(--info-line);
 
-  --status-purple: var(--color-purple);
-  --status-purple-bg: var(--color-purple-soft);
-  --status-purple-border: var(--color-line-strong);
+  --status-purple: var(--violet-press);
+  --status-purple-bg: var(--violet-soft);
+  --status-purple-border: var(--color-brand-border);
 
-  --status-refunded: var(--color-pink);
-  --status-refunded-bg: var(--color-pink-soft);
-  --status-refunded-border: var(--color-line-strong);
+  --status-refunded: var(--pink-ink);
+  --status-refunded-bg: var(--pink-soft);
+  --status-refunded-border: var(--line-soft);
 
-  --status-neutral: var(--color-ink-2);
-  --status-neutral-bg: var(--color-bg-subtle);
-  --status-neutral-border: var(--color-line);
+  --status-neutral: var(--text-muted);
+  --status-neutral-bg: var(--surface-2);
+  --status-neutral-border: var(--line-soft);
 
-  --status-paid: var(--color-brand-ink);
-  --status-cancelled: var(--color-danger-ink);
+  --status-paid: var(--info);
+  --status-cancelled: var(--danger);
 
-  /* Scrollbar */
   --scrollbar-track: var(--color-scrollbar-track);
   --scrollbar-thumb: var(--color-scrollbar-thumb);
   --scrollbar-thumb-hover: var(--color-scrollbar-thumb-hover);
 
-  /* Geometry */
   --sidebar-width: 260px;
   --sidebar-collapsed-width: 72px;
-  --topbar-height: 64px;
-  --radius-badge: var(--radius-pill);
-  --radius-control: var(--radius-sm);
-  --radius-card: var(--radius-md);
+  --topbar-height: 56px;
+  --radius-badge: var(--r-pill);
+  --radius-control: var(--r-input);
+  --radius-card: var(--r-inner);
 }
 
 html[data-theme="dark"],
@@ -187,128 +187,78 @@ html.dark,
 body.dark-mode {
   color-scheme: dark;
 
-  --bg: var(--color-bg);
-  --panel: var(--color-bg-subtle);
-  --line: var(--color-line);
-  --border: var(--color-line);
-  --fg: var(--color-ink);
-  --muted: var(--color-ink-2);
-  --primary: var(--color-brand);
-  --brand: var(--color-brand);
-  --danger: var(--color-danger);
-  --success: var(--color-success);
+  --bg: var(--paper);
+  --panel: var(--paper-2);
+  --line: var(--night-line);
+  --border: var(--night-line);
+  --fg: var(--night-text);
+  --muted: var(--text-muted);
+  --primary: var(--violet);
+  --brand: var(--violet);
 
-  --admin-bg: var(--color-bg);
-  --admin-surface: var(--color-surface);
-  --admin-surface-elevated: var(--color-surface-hover);
-  --admin-surface-soft: var(--color-bg-subtle);
-  --admin-card: var(--color-surface);
-  --admin-elevated: var(--color-surface-hover);
-  --admin-border: var(--color-line);
-  --admin-card-border: var(--color-line);
-  --admin-border-strong: var(--color-line-strong);
-  --admin-border-subtle: var(--color-line-subtle);
-  --admin-grid-line: var(--color-grid-line);
-  --admin-topbar-bg: var(--color-surface);
-  --admin-table-head-bg: var(--color-bg-subtle);
-  --admin-table-head-text: var(--color-ink-2);
+  --admin-bg: var(--paper);
+  --admin-surface: var(--surface);
+  --admin-surface-elevated: var(--surface-2);
+  --admin-surface-soft: var(--paper-2);
+  --admin-card: var(--surface);
+  --admin-elevated: var(--surface-2);
+  --admin-border: var(--night-line);
+  --admin-card-border: var(--night-line);
+  --admin-border-strong: var(--ink);
+  --admin-border-subtle: var(--night-line);
+  --admin-grid-line: var(--night-line);
+  --admin-topbar-bg: var(--surface);
+  --admin-table-head-bg: var(--paper-2);
+  --admin-table-head-text: var(--text-muted);
   --admin-backdrop-bg: var(--color-backdrop);
 
-  --admin-sidebar: var(--color-surface);
-  --admin-sidebar-border: var(--color-line);
-  --admin-sidebar-brand-text: var(--color-ink);
-  --admin-sidebar-text: var(--color-ink);
-  --admin-sidebar-muted: var(--color-ink-2);
-  --admin-sidebar-heading: var(--color-ink-3);
-  --admin-sidebar-hover: var(--color-surface-hover);
-  --admin-sidebar-hover-text: var(--color-ink);
-  --admin-sidebar-active-bg: var(--color-brand-soft);
+  --admin-sidebar: var(--paper-2);
+  --admin-sidebar-border: var(--night-line);
+  --admin-sidebar-brand-text: var(--night-text);
+  --admin-sidebar-text: var(--night-text);
+  --admin-sidebar-muted: var(--text-muted);
+  --admin-sidebar-heading: var(--text-muted);
+  --admin-sidebar-hover: var(--surface-2);
+  --admin-sidebar-hover-text: var(--night-text);
+  --admin-sidebar-active-bg: var(--violet-soft);
   --admin-sidebar-active-border: var(--color-brand-border);
   --admin-sidebar-active-text: var(--color-brand-ink);
-  --admin-sidebar-active-bar: var(--color-brand);
-  --admin-sidebar-badge-bg: var(--color-bg-subtle);
-  --admin-sidebar-badge-border: var(--color-line);
-  --admin-sidebar-badge-text: var(--color-ink);
-  --admin-sidebar-badge-active-bg: var(--color-brand);
-  --admin-sidebar-badge-active-border: var(--color-brand);
+  --admin-sidebar-active-bar: var(--violet);
+  --admin-sidebar-badge-bg: var(--surface-2);
+  --admin-sidebar-badge-border: var(--night-line);
+  --admin-sidebar-badge-text: var(--night-text);
+  --admin-sidebar-badge-active-bg: var(--violet);
+  --admin-sidebar-badge-active-border: var(--violet);
   --admin-sidebar-badge-active-text: var(--color-ink-inv);
-  --admin-sidebar-danger: var(--color-danger-ink);
-  --admin-sidebar-danger-hover-bg: var(--color-danger-soft);
-  --admin-sidebar-danger-hover-text: var(--color-danger-ink);
+  --admin-sidebar-danger: var(--danger);
+  --admin-sidebar-danger-hover-bg: var(--danger-bg);
+  --admin-sidebar-danger-hover-text: var(--danger);
 
-  --admin-text: var(--color-ink);
-  --admin-text-secondary: var(--color-text-secondary);
-  --admin-muted: var(--color-ink-2);
-  --admin-dim: var(--color-ink-3);
+  --admin-text: var(--night-text);
+  --admin-text-secondary: var(--text-body);
+  --admin-muted: var(--text-muted);
+  --admin-dim: var(--text-faint);
 
-  --admin-primary: var(--color-brand);
-  --admin-primary-hover: var(--color-brand-hover);
-  --admin-primary-btn-bg: var(--color-brand);
-  --admin-primary-btn-hover: var(--color-brand-hover);
-  --admin-primary-gradient: var(--color-brand);
+  --admin-primary: var(--violet);
+  --admin-primary-hover: var(--violet-press);
+  --admin-primary-btn-bg: var(--violet);
+  --admin-primary-btn-hover: var(--violet-press);
+  --admin-primary-gradient: var(--violet);
   --admin-on-primary: var(--color-ink-inv);
-  --admin-focus-ring: var(--ring-focus);
 
-  --admin-hover-bg: var(--color-surface-hover);
-  --admin-active-bg: var(--color-brand-soft);
+  --admin-hover-bg: var(--surface-2);
+  --admin-active-bg: var(--violet-soft);
   --admin-active-border: var(--color-brand-border);
   --admin-active-text: var(--color-brand-ink);
 
-  --admin-input-bg: var(--color-bg);
-  --admin-input-border: var(--color-line-strong);
-  --admin-row-border: var(--color-line);
-  --admin-row-hover: var(--color-surface-hover);
+  --admin-input-bg: var(--paper-2);
+  --admin-input-border: var(--night-line);
+  --admin-row-border: var(--night-line);
+  --admin-row-hover: var(--surface-2);
   --admin-row-selected-bg: var(--color-row-selected);
 
   --admin-toggle-track: var(--color-toggle-track);
-  --admin-toggle-knob: var(--color-ink);
+  --admin-toggle-knob: var(--night-text);
   --admin-skeleton-base: var(--color-skeleton-base);
   --admin-skeleton-shine: var(--color-skeleton-shine);
-
-  --scrollbar-track: var(--color-scrollbar-track);
-  --scrollbar-thumb: var(--color-scrollbar-thumb);
-  --scrollbar-thumb-hover: var(--color-scrollbar-thumb-hover);
-}
-
-/* Anime-Paper Admin Theme Override (Washi + Sumi + Vermilion Hanko via tokens.css) */
-html[data-theme="anime-paper"],
-[data-theme="anime-paper"] {
-  color-scheme: light;
-
-  --bg: var(--color-bg);
-  --panel: var(--color-bg-subtle);
-  --line: var(--color-line);
-  --border: var(--color-line);
-  --fg: var(--color-ink);
-  --muted: var(--color-ink-2);
-  --primary: var(--color-brand);
-  --brand: var(--color-brand);
-  --danger: var(--color-danger);
-  --success: var(--color-success);
-  --radius: var(--radius-md);
-
-  --admin-bg: var(--color-bg);
-  --admin-surface: var(--color-surface);
-  --admin-surface-elevated: var(--color-bg-subtle);
-  --admin-surface-soft: var(--color-bg-subtle);
-  --admin-card: var(--color-surface);
-  --admin-elevated: var(--color-bg-subtle);
-  --admin-border: var(--color-line);
-  --admin-card-border: var(--color-line);
-  --admin-border-strong: var(--color-line-strong);
-  --admin-topbar-bg: var(--color-surface);
-  --admin-sidebar: var(--color-bg);
-  --admin-sidebar-border: var(--color-line);
-  --admin-sidebar-active-bg: var(--color-brand);
-  --admin-sidebar-active-text: var(--color-ink-inv);
-  --admin-text: var(--color-ink);
-  --admin-text-secondary: var(--color-text-secondary);
-  --admin-muted: var(--color-ink-2);
-  --admin-primary: var(--color-brand);
-  --admin-primary-hover: var(--color-brand-hover);
-  --admin-primary-btn-bg: var(--color-brand);
-  --admin-primary-btn-hover: var(--color-brand-hover);
-  --admin-on-primary: var(--color-ink-inv);
-  --admin-input-bg: var(--color-surface);
-  --admin-input-border: var(--color-line);
 }

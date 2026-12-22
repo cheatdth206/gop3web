@@ -108,7 +108,8 @@ def test_admin_api_unauthenticated_returns_json_401_and_errors_return_json_500(m
     assert r_err.mimetype == "application/json"
     err_json = r_err.get_json()
     assert err_json["ok"] is False
-    assert "simulated db error" in err_json["error"]
+    assert isinstance(err_json.get("error"), str) and len(err_json["error"]) > 0
+    assert "simulated db error" not in err_json["error"]
 
     # Deterministic fallback secret_key when SECRET_KEY env var is unset
     import app as app_module

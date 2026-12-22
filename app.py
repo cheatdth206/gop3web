@@ -11312,7 +11312,7 @@ def serve_llms_txt():
         services_catalog=services_catalog,
         free_tools_count=free_tools_count,
     )
-    return Response(body, mimetype="text/plain; charset=utf-8")
+    return Response(body, mimetype="text/plain")
 
 
 @app.route("/sitemap.xml", methods=["GET"])
@@ -11346,7 +11346,7 @@ def serve_indexnow_key_txt(key_name):
     if not expected_key or not candidate or not hmac.compare_digest(candidate, expected_key):
         abort(404)
     g._seo_edge_cacheable = True
-    return Response(expected_key, mimetype="text/plain; charset=utf-8")
+    return Response(expected_key, mimetype="text/plain")
 
 
 @app.route("/danh-gia", methods=["GET"])

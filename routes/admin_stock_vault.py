@@ -469,7 +469,7 @@ def api_stock_vault_export_txt(prod_id: int):
         body = "\n".join(str(it.secret_payload or "") for it in items)
         if body:
             body += "\n"
-        resp = Response(body, mimetype="text/plain; charset=utf-8")
+        resp = Response(body, mimetype="text/plain")
         resp.headers["Content-Disposition"] = f'attachment; filename="stock_product_{prod_id}.txt"'
         set_no_store(resp)
         return resp

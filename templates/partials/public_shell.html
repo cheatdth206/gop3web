@@ -94,6 +94,9 @@
       {% if is_feature_enabled is defined and is_feature_enabled('ai_budget_combo_builder') %}
       <a href="/goi-y-combo" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>AI Gợi ý Combo</span></a>
       {% endif %}
+      {% if is_feature_enabled is defined and is_feature_enabled('ai_sales_caption_tool') %}
+      <a href="/viet-caption-ai" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-pen-nib" aria-hidden="true"></i><span>AI Viết Caption Bán Hàng</span></a>
+      {% endif %}
       <a href="/status" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Trạng thái hệ thống</span></a>
       <a href="/danh-gia" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-star" aria-hidden="true"></i><span>Đánh giá khách hàng</span></a>
       <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i><span>Zalo Hỗ Trợ</span></a>
@@ -362,6 +365,9 @@
             {% endif %}
             {% if is_feature_enabled is defined and is_feature_enabled('ai_budget_combo_builder') %}
             <a href="/goi-y-combo">AI Gợi ý Combo theo ngân sách</a>
+            {% endif %}
+            {% if is_feature_enabled is defined and is_feature_enabled('ai_sales_caption_tool') %}
+            <a href="/viet-caption-ai">AI Viết Caption Bán Hàng</a>
             {% endif %}
             <a href="/status">Trạng thái hệ thống</a>
           </div>

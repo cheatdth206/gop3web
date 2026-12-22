@@ -737,6 +737,23 @@ if (typeof window !== "undefined") {
   window.addEventListener("dth:currency-changed", refreshAllCurrencyDisplays);
 }
 
+let gPrivacyDataPurged = false, gPrivacyUnloadGuardBound = false, gTickerItemsMem = null, gTickerTsMem = 0;
+const canPersistPassiveStorage = () => !gPrivacyDataPurged && !window.__dthPrivacyPurged && hasStoredPrivacyConsent();
+const isLandingStep1 = () => Boolean(document.body?.classList.contains("lh-landing-body") && !document.body.classList.contains("lh-step2-open"));
+function clearAllClientCookies() {
+  let n = 0;
+  try {
+    const raw = document.cookie || "", h = location.hostname || "", ds = ["", h, "." + h], ps = ["/", location.pathname || "/"];
+    if (!raw) return 0;
+    raw.split(";").forEach((s) => {
+      const k = s.split("=")[0].trim(); if (!k) return;
+      n += 1;
+      ps.forEach((p) => ds.forEach((d) => { document.cookie = `${k}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;max-age=0;path=${p}${d ? ";domain=" + d : ""}`; }));
+    });
+  } catch (_) {}
+  return n;
+}
+
 // ==========================================
 // ORDER BACKUP & RECENT ORDERS (Chống mất đơn & Tra cứu nhanh)
 // ==========================================
@@ -906,8 +923,13 @@ function showZaloInputError(inputEl, message) {
 }
 
 function syncCustomerZaloInputs(rawVal, sourceEl = null) {
+  if ((gPrivacyDataPurged || window.__dthPrivacyPurged) && !sourceEl) return "";
   const check = validateVnZaloValue(rawVal);
   if (!check.ok) return "";
+  if (sourceEl) {
+    gPrivacyDataPurged = false;
+    window.__dthPrivacyPurged = false;
+  }
   const norm = check.normalized;
   try { localStorage.setItem("dth_last_zalo", norm); } catch (_) {}
   if (window.SmartTargetMemory && typeof window.SmartTargetMemory.remember === "function") {
@@ -1662,13 +1684,15 @@ function switchTab(tabId) {
       Boolean(targetPanel && targetPanel.id === "panel-hotlike")
     );
 
+    const isLandBody = Boolean(document.body?.classList.contains("lh-landing-body"));
     panels.forEach(p => {
       const isTarget = (p === targetPanel);
       if (isTarget) {
         p.hidden = false;
         p.removeAttribute("hidden");
         p.classList.add("active");
-        p.style.setProperty("display", "block", "important");
+        if (isLandBody) p.style.removeProperty("display");
+        else p.style.setProperty("display", "block", "important");
         p.setAttribute("aria-hidden", "false");
       } else {
         p.classList.remove("active");
@@ -1709,9 +1733,10 @@ function switchTab(tabId) {
       btn.classList.toggle("active", isAct);
       btn.setAttribute("aria-selected", isAct ? "true" : "false");
     });
+    const skipLandingStep1Selection = isLandingStep1();
     document.querySelectorAll(".dth-svc-card[data-service-card-tab]").forEach((card) => {
       const cTab = normalizeTabKey(card.getAttribute("data-service-card-tab") || "");
-      card.classList.toggle("is-selected", cTab === tabKey);
+      card.classList.toggle("is-selected", !skipLandingStep1Selection && cTab === tabKey);
     });
     const mobileServicesBtn = document.getElementById("mobile-tab-services");
     if (mobileServicesBtn) {
@@ -1724,7 +1749,7 @@ function switchTab(tabId) {
 
     // 3. Cập nhật URL (?tab=... và history state) mượt mà, không giật trang
     try {
-      if (window.history && window.history.replaceState) {
+      if (!skipLandingStep1Selection && window.history && window.history.replaceState) {
         const u = new URL(window.location.href);
         u.searchParams.set("tab", tabKey);
         if (tabKey !== "guide") {
@@ -1745,13 +1770,15 @@ function switchTab(tabId) {
         window.history.replaceState({ tab: tabKey }, "", u.toString());
       }
     } catch (e) {
-      try {
-        window.location.hash = tabKey;
-      } catch (err) {}
+      if (!skipLandingStep1Selection) {
+        try {
+          window.location.hash = tabKey;
+        } catch (err) {}
+      }
     }
 
     // 4. Cuộn mượt lên đầu trang (chỉ khi người dùng bấm chuyển tab, không flush layout lúc boot)
-    if (!gIsInitialBootSwitch && !gSuppressNextTabScroll) {
+    if (!gIsInitialBootSwitch && !gSuppressNextTabScroll && !window.__dthSuppressTabTopScroll) {
       try {
         window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (e) {
@@ -2094,9 +2121,24 @@ document.addEventListener("click", (e) => {
 // INITIALIZATION BOOTSTRAP (Zero-Freeze & Fault-Tolerant)
 // ==========================================
 function bootstrapApp() {
+  const allowedTabs = "hotlike chungsuc locket mxh premium nap top vip giftcode lookup tools guide".split(" ");
+  const params = new URLSearchParams(window.location.search);
+  const gcParam = (params.get("giftcode") || params.get("gc") || "").trim();
+  const rawPlatHint = (params.get("platform") || params.get("plat") || "").trim();
+  const hasValidMxhPlatHint = Boolean(rawPlatHint && MXH_PLATFORM_KEYS.includes(normalizeMxhPlatformKey(rawPlatHint) || rawPlatHint.toLowerCase()));
+  const rawToolParam = (params.get("tool") || params.get("subtool") || "").trim();
+  const rawHashTool = /^#tool-([a-z0-9_-]+)$/i.test(window.location.hash || "") ? window.location.hash.replace(/^#tool-/i, "") : "";
+  const resolvedSubtool = normalizeSubtoolSlug(rawToolParam || rawHashTool);
+  const rawReq = gcParam ? "giftcode" : (params.get("tab") || (resolvedSubtool ? "tools" : (hasValidMxhPlatHint ? "mxh" : "")) || window.location.hash);
+  const reqTab = rawReq ? normalizeTabKey(rawReq) : "";
+  const hadExplicitUrlTarget = Boolean(reqTab && allowedTabs.includes(reqTab));
+  window.__dthInitialUrlTarget = hadExplicitUrlTarget ? reqTab : "";
+
   // 1. Critical Path đồng bộ: Tabs, Routing, Banner, Giỏ hàng, Thanh toán & Đồng bộ Zalo
   try { initTabs(); } catch (e) { console.error("initTabs error:", e); }
+  gIsInitialBootSwitch = window.__dthBootSwitching = true;
   try { initUrlRouting(); } catch (e) { console.error("initUrlRouting error:", e); }
+  finally { gIsInitialBootSwitch = window.__dthBootSwitching = false; }
   try { checkInAppBrowser(); } catch (e) { console.error("checkInAppBrowser error:", e); }
   try { initPaymentModal(); } catch (e) { console.error("initPaymentModal error:", e); }
   try { initMandatoryZaloSync(); } catch (e) { console.error("initMandatoryZaloSync error:", e); }
@@ -2108,19 +2150,6 @@ function bootstrapApp() {
   // 2. Xác định & khởi tạo ĐÚNG 1 tab đang hiển thị đầu tiên (First Paint tối ưu)
   let resolvedTab = "hotlike";
   try {
-    const params = new URLSearchParams(window.location.search);
-    const gcParam = (params.get("giftcode") || params.get("gc") || "").trim();
-    const rawPlatHint = (params.get("platform") || params.get("plat") || "").trim();
-    const hasValidMxhPlatHint = Boolean(rawPlatHint && MXH_PLATFORM_KEYS.includes(normalizeMxhPlatformKey(rawPlatHint) || rawPlatHint.toLowerCase()));
-    const rawToolParam = (params.get("tool") || params.get("subtool") || "").trim();
-    const rawHashTool = /^#tool-([a-z0-9_-]+)$/i.test(window.location.hash || "")
-      ? window.location.hash.replace(/^#tool-/i, "")
-      : "";
-    const resolvedSubtool = normalizeSubtoolSlug(rawToolParam || rawHashTool);
-    const rawReq = gcParam
-      ? "giftcode"
-      : (params.get("tab") || (resolvedSubtool ? "tools" : (hasValidMxhPlatHint ? "mxh" : "")) || window.location.hash);
-    const reqTab = rawReq ? normalizeTabKey(rawReq) : "";
     const se = window.gServicesEnabled || { hotlike: true, chungsuc: true, locket: true, mxh: true, premium: true };
     const enHotlike = se.hotlike !== false;
     const enChungsuc = se.chungsuc !== false;
@@ -2130,11 +2159,9 @@ function bootstrapApp() {
     const firstEnabledTab = enHotlike
       ? "hotlike"
       : (enChungsuc ? "chungsuc" : (enLocket ? "locket" : (enMxh ? "mxh" : (enPremium ? "premium" : "lookup"))));
-
-    const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "nap", "top", "vip", "giftcode", "lookup", "tools", "guide"];
     const guideTopicParam = (params.get("topic") || "").trim().toLowerCase();
 
-    if (reqTab && allowedTabs.includes(reqTab)) {
+    if (hadExplicitUrlTarget) {
       if (
         (reqTab === "hotlike" && !enHotlike) ||
         (reqTab === "chungsuc" && !enChungsuc) ||
@@ -2147,6 +2174,7 @@ function bootstrapApp() {
       } else {
         resolvedTab = reqTab;
       }
+      window.__dthInitialUrlTarget = resolvedTab;
     } else {
       resolvedTab = firstEnabledTab;
     }
@@ -2162,11 +2190,11 @@ function bootstrapApp() {
     if (resolvedTab === "hotlike") {
       applyHotlikeDeepLinkParams(params, { forceDispatch: true });
     }
-    gIsInitialBootSwitch = true;
+    gIsInitialBootSwitch = window.__dthBootSwitching = true;
     try {
       switchTab(resolvedTab);
     } finally {
-      gIsInitialBootSwitch = false;
+      gIsInitialBootSwitch = window.__dthBootSwitching = false;
     }
 
     if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
@@ -4785,6 +4813,8 @@ function readStoredCatalogCache(key, tsKey, verKey, ttlMs) {
 function writeStoredCatalogCache(key, tsKey, verKey, data) {
   if (!data || !data.success) return;
   const ver = String(data.catalog_version || gKnownCatalogVersion || "").trim();
+  if (ver) gKnownCatalogVersion = ver;
+  if (!canPersistPassiveStorage()) return;
   const payload = ver ? { ...data, catalog_version: ver } : data;
   const serialized = JSON.stringify(payload);
   const nowStr = String(Date.now());
@@ -4794,7 +4824,6 @@ function writeStoredCatalogCache(key, tsKey, verKey, data) {
     if (ver) {
       localStorage.setItem(verKey, ver);
       localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, ver);
-      gKnownCatalogVersion = ver;
     }
   } catch (_) {}
   try {
@@ -4825,7 +4854,9 @@ function applyMxhServicesData(data, options = {}) {
   if (!data || !data.success) return;
   if (data.catalog_version) {
     gKnownCatalogVersion = String(data.catalog_version).trim();
-    try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, gKnownCatalogVersion); } catch (_) {}
+    if (canPersistPassiveStorage()) {
+      try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, gKnownCatalogVersion); } catch (_) {}
+    }
   }
   applyMxhMaintenanceStatus(data.hotlike_service_status);
   gMxhFeatured = data.featured || [];
@@ -6013,9 +6044,11 @@ function syncLiveCatalogVersion(incomingVersion, configPayload = null) {
   );
 
   gKnownCatalogVersion = nextVer;
-  try {
-    localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer);
-  } catch (_) {}
+  if (canPersistPassiveStorage()) {
+    try {
+      localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer);
+    } catch (_) {}
+  }
 
   if (configPayload && typeof configPayload === "object") {
     gConfig = Object.assign({}, gConfig || {}, configPayload);
@@ -6033,9 +6066,11 @@ function syncLiveCatalogVersion(incomingVersion, configPayload = null) {
   if (!versionChanged) return false;
 
   invalidateStoredCatalogCaches();
-  try {
-    localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer);
-  } catch (_) {}
+  if (canPersistPassiveStorage()) {
+    try {
+      localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer);
+    } catch (_) {}
+  }
 
   if (gTabDataLoaded.mxh || isPanelActive("panel-mxh")) {
     ensureMxhServicesLoaded(true, { preserveUserState: true });
@@ -6087,7 +6122,9 @@ async function pollLiveCatalogVersion(options = {}) {
             }
           } else if (nextVer) {
             gKnownCatalogVersion = nextVer;
-            try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer); } catch (_) {}
+            if (canPersistPassiveStorage()) {
+              try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer); } catch (_) {}
+            }
           }
           return changed;
         }
@@ -8219,6 +8256,9 @@ function handlePaymentSuccess(order) {
 // 6. LIVE TICKER (SOCIAL PROOF)
 // ==========================================
 function getCachedRecentTickerItems() {
+  if (Array.isArray(gTickerItemsMem) && gTickerItemsMem.length > 0 && gTickerTsMem > 0 && (Date.now() - gTickerTsMem) < TICKER_CACHE_TTL_MS) {
+    return gTickerItemsMem;
+  }
   try {
     const ts = Number(sessionStorage.getItem(TICKER_CACHE_TS_KEY) || 0);
     if (!Number.isFinite(ts) || ts <= 0 || (Date.now() - ts) >= TICKER_CACHE_TTL_MS) {
@@ -8300,10 +8340,14 @@ function fetchRecentTicker() {
 
   const handleItems = (items) => {
     if (Array.isArray(items) && items.length > 0) {
-      try {
-        sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(items));
-        sessionStorage.setItem(TICKER_CACHE_TS_KEY, String(Date.now()));
-      } catch (_) {}
+      gTickerItemsMem = items;
+      gTickerTsMem = Date.now();
+      if (canPersistPassiveStorage()) {
+        try {
+          sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(items));
+          sessionStorage.setItem(TICKER_CACHE_TS_KEY, String(gTickerTsMem));
+        } catch (_) {}
+      }
       const item = items[Math.floor(Math.random() * items.length)];
       if (item) showLiveTickerToast(item.user, item.desc);
       return true;
@@ -8311,7 +8355,7 @@ function fetchRecentTicker() {
     return false;
   };
 
-  if (window.DthTrendingPackages && typeof window.DthTrendingPackages.fetchHomeFeed === "function") {
+  if (canPersistPassiveStorage() && window.DthTrendingPackages && typeof window.DthTrendingPackages.fetchHomeFeed === "function") {
     window.DthTrendingPackages.fetchHomeFeed()
       .then((feed) => {
         const rhItems = feed && feed.recent_history && Array.isArray(feed.recent_history.items)
@@ -11337,7 +11381,7 @@ function getCachedVipCheckResult(param, value) {
 }
 
 function setCachedVipCheckResult(param, value, data) {
-  if (!data || (!data.ok && !data.success)) return;
+  if (!data || (!data.ok && !data.success) || gPrivacyDataPurged || window.__dthPrivacyPurged) return;
   try {
     const payload = JSON.stringify({ ts: Date.now(), data });
     if (param === "phone") {
@@ -14658,32 +14702,14 @@ function initPayForMeModalControls() {
 
 function initStorefrontBoostKit() {
   if (gStorefrontBoostInited) return;
-  const hasClip = Boolean(window.DthSmartClipboard && typeof window.DthSmartClipboard.mount === "function");
-  const hasTrend = Boolean(window.DthTrendingPackages && typeof window.DthTrendingPackages.mountAll === "function");
-  if (!hasClip && !hasTrend) return;
-  gStorefrontBoostInited = true;
-
-  if (hasClip) {
-    try {
-      const clipMount = document.getElementById("dthSmartClipboardMount");
-      if (clipMount) window.DthSmartClipboard.mount(clipMount);
-    } catch (e) {
-      console.warn("DthSmartClipboard mount error:", e);
-    }
-  }
-  if (hasTrend) {
-    try {
-      const bundlesMount = document.getElementById("dthBundlesShowcaseMount");
-      if (bundlesMount) {
-        window.DthTrendingPackages.mountAll({
-          bundlesContainer: bundlesMount,
-        });
-      }
-    } catch (e) {
-      console.warn("DthTrendingPackages mount error:", e);
-    }
-  }
+  const hc = window.DthSmartClipboard?.mount, ht = window.DthTrendingPackages?.mountAll;
+  if (!hc && !ht) return;
+  if (hc && !window.__dthClipM) { try { const e = document.getElementById("dthSmartClipboardMount"); if (e) { hc(e); window.__dthClipM = 1; } } catch (_) {} }
+  const defer = !canPersistPassiveStorage() && isLandingStep1();
+  if (ht && !defer) { try { const e = document.getElementById("dthBundlesShowcaseMount"); if (e) ht({ bundlesContainer: e }); gStorefrontBoostInited = true; } catch (_) {} }
+  else if (!ht) gStorefrontBoostInited = true;
 }
+window.initStorefrontBoostKit = initStorefrontBoostKit;
 
 function normalizeBrandDisplayName(rawName) {
   const base = String(rawName || "").trim().replace(/\.+$/, "").trim();
@@ -16537,10 +16563,12 @@ async function loadLeaderboardIfNeeded(force = false, options = {}) {
     if (reqSeq !== gLeaderboardFetchSeq) return;
     gLeaderboardCache = data;
     gLeaderboardCacheTs = Date.now();
-    try {
-      sessionStorage.setItem(LEADERBOARD_CACHE_DATA_KEY, JSON.stringify(data));
-      sessionStorage.setItem(LEADERBOARD_CACHE_TS_KEY, String(gLeaderboardCacheTs));
-    } catch (_) {}
+    if (canPersistPassiveStorage()) {
+      try {
+        sessionStorage.setItem(LEADERBOARD_CACHE_DATA_KEY, JSON.stringify(data));
+        sessionStorage.setItem(LEADERBOARD_CACHE_TS_KEY, String(gLeaderboardCacheTs));
+      } catch (_) {}
+    }
     if (podiumEl) {
       renderLeaderboard(data);
     } else {
@@ -17754,6 +17782,7 @@ const TrafficBeacon = (() => {
   const THROTTLE_MS = 180000; // Cờ phiên sessionStorage + mốc 180s bảo đảm mỗi phiên mở web chỉ gửi tối đa 1 lần
   let gVisitInFlight = false;
   let gPageLoadVisitSent = false;
+  const gMem = Object.create(null);
 
   function genUuid() {
     try {
@@ -17766,6 +17795,7 @@ const TrafficBeacon = (() => {
   }
 
   function getOrCreateVid() {
+    if (!canPersistPassiveStorage()) return gMem[VID_KEY] || (gMem[VID_KEY] = genUuid());
     try {
       let vid = String(localStorage.getItem(VID_KEY) || "").trim();
       if (!/^[A-Za-z0-9_-]{8,64}$/.test(vid)) {
@@ -17830,27 +17860,30 @@ const TrafficBeacon = (() => {
   }
 
   function track(explicitTab, isTabSwitch = false) {
-    if (document.hidden || gVisitInFlight || gPageLoadVisitSent) return false;
+    if (document.hidden || gVisitInFlight || gPageLoadVisitSent || gPrivacyDataPurged || window.__dthPrivacyPurged) return false;
     const now = Date.now();
     const currentTab = String(explicitTab || getActiveTabKey() || "hotlike").toLowerCase();
     let isNewSession = false;
+    const persist = canPersistPassiveStorage();
+    const sGet = (k) => (persist ? sessionStorage.getItem(k) : (gMem[k] ?? null));
+    const sSet = (k, v) => (persist ? sessionStorage.setItem(k, v) : (gMem[k] = String(v)));
 
     try {
-      if (sessionStorage.getItem(VISIT_SENT_KEY) === "1") {
+      if (sGet(VISIT_SENT_KEY) === "1") {
         gPageLoadVisitSent = true;
         return false;
       }
-      let sid = sessionStorage.getItem(SID_KEY);
+      let sid = sGet(SID_KEY);
       if (!sid) {
         sid = genUuid();
-        sessionStorage.setItem(SID_KEY, sid);
+        sSet(SID_KEY, sid);
         isNewSession = true;
       }
-      const lastTs = Number(sessionStorage.getItem(LAST_TS_KEY) || 0);
-      const lastTab = String(sessionStorage.getItem(LAST_TAB_KEY) || "").toLowerCase();
+      const lastTs = Number(sGet(LAST_TS_KEY) || 0);
+      const lastTab = String(sGet(LAST_TAB_KEY) || "").toLowerCase();
 
       if (lastTs > 0 && (isTabSwitch || now - lastTs < THROTTLE_MS || currentTab === lastTab)) {
-        sessionStorage.setItem(VISIT_SENT_KEY, "1");
+        sSet(VISIT_SENT_KEY, "1");
         gPageLoadVisitSent = true;
         return false;
       }
@@ -17858,9 +17891,9 @@ const TrafficBeacon = (() => {
       // Khóa đồng bộ & ghi sessionStorage TRƯỚC KHI gọi sendBeacon / fetch để chống bắn đúp
       gVisitInFlight = true;
       gPageLoadVisitSent = true;
-      sessionStorage.setItem(VISIT_SENT_KEY, "1");
-      sessionStorage.setItem(LAST_TS_KEY, String(now));
-      sessionStorage.setItem(LAST_TAB_KEY, currentTab);
+      sSet(VISIT_SENT_KEY, "1");
+      sSet(LAST_TS_KEY, String(now));
+      sSet(LAST_TAB_KEY, currentTab);
     } catch (_) {
       if (gPageLoadVisitSent) return false;
       gVisitInFlight = true;
@@ -18455,6 +18488,8 @@ function syncPrivacyConsentUi(isAccepted = hasStoredPrivacyConsent()) {
 }
 
 function recordPrivacyConsentAccepted() {
+  gPrivacyDataPurged = false;
+  window.__dthPrivacyPurged = false;
   const record = {
     accepted: true,
     version: PRIVACY_CONSENT_VERSION,
@@ -18523,6 +18558,9 @@ function initPrivacyConsentControls() {
       if (!ev || ev.key === PRIVACY_CONSENT_STORAGE_KEY || ev.key === null) {
         syncPrivacyConsentUi();
       }
+      if (!ev || ev.key === null) {
+        resetLocalUiStateAfterPurge();
+      }
     });
   }
 }
@@ -18535,70 +18573,45 @@ function renderLegalInlineFeedback(el, variant, htmlContent) {
   el.hidden = false;
 }
 
-function clearLocalPrivacyDataOnDevice() {
-  const preservedKeys = new Set(["dth_theme"]);
-  const knownKeys = [
-    PRIVACY_CONSENT_STORAGE_KEY,
-    "dth_smart_targets_v1",
-    DTH_CART_STORAGE_KEY,
-    ACTIVE_QR_STORAGE_KEY,
-    "dth_recent_orders",
-    "dth_last_zalo",
-    AFFILIATE_REF_STORAGE_KEY,
-    AFFILIATE_REF_EXP_KEY,
-    "dth_vid",
-    "dth_sid",
-    "dth_last_visit_ts",
-    "dth_last_visit_tab",
-    TICKER_CACHE_ITEMS_KEY,
-    TICKER_CACHE_TS_KEY,
-    LEADERBOARD_CACHE_DATA_KEY,
-    LEADERBOARD_CACHE_TS_KEY,
-  ];
-  let removedCount = 0;
+function resetLocalUiStateAfterPurge() {
+  gCurrentOrder = gCurrentOrderId = gVipPaidOrder = gHomeVipLastCheck = gNotifFetchPromise = gLeaderboardCache = gLocketUser = gExistingCustomerData = gTickerItemsMem = window.__dthAuthUser = null;
+  gPaymentEndTime = gNotifLoadedAt = gLeaderboardCacheTs = gTickerTsMem = window.gHotlikeUidVipPct = window.gHotlikePhoneVipPct = window.gHotlikeVipDiscountPct = window.gMxhVipDiscountPct = 0;
+  gHomeVipActivePhone = gKnownCatalogVersion = gTrackedOrderId = gTrackedOrderStatus = window.__dthAuthPhone = "";
+  gNotifItemsCache = []; gLeaderboardPrevSnapshot.month = gLeaderboardPrevSnapshot.all_time = null;
+  try { gVipCheckInFlight.clear(); window._dthLookupOrderStore?.clear?.(); } catch (_) {}
+  document.querySelectorAll('input[type="tel"],input[type="text"],input[type="email"],textarea').forEach((e) => { if (!e.readOnly) e.value = ""; });
+  document.querySelectorAll("#btnHeaderLogin,[data-auth-header-btn]").forEach((e) => {
+    e.setAttribute("href", "/dang-nhap"); e.classList.remove("is-authenticated");
+    e.setAttribute("aria-label", "Tài khoản"); e.setAttribute("title", "Tài khoản");
+    e.querySelector(".dth-auth-user-dot")?.remove();
+    const l = e.querySelector(".lookup-label-pc,.dth-auth-btn-label"); if (l) l.textContent = "Tài khoản";
+  });
+  try { syncPrivacyConsentUi(false); renderCartBadge(); renderRecentOrdersSuggestion(); window.SmartTargetMemory?.renderAll?.(); renderDrawerVipRank(null); renderNotificationDropdown([]); refreshAllCurrencyDisplays(); window.DTHTheme?.resetTheme?.(); } catch (_) {}
+}
 
-  try {
-    const dynamicKeys = [];
-    if (typeof localStorage.length === "number" && typeof localStorage.key === "function") {
-      for (let i = 0; i < localStorage.length; i += 1) {
-        const k = localStorage.key(i);
-        if (k && !preservedKeys.has(k)) dynamicKeys.push(k);
-      }
-    } else if (typeof Object.keys === "function") {
-      Object.keys(localStorage).forEach((k) => {
-        if (k && !preservedKeys.has(k)) dynamicKeys.push(k);
-      });
-    }
-    const allTargets = new Set([...knownKeys, ...dynamicKeys]);
-    allTargets.forEach((k) => {
-      if (preservedKeys.has(k)) return;
-      try {
-        if (localStorage.getItem(k) !== null) {
-          localStorage.removeItem(k);
-          removedCount += 1;
-        }
-      } catch (_) {}
-    });
-  } catch (_) {}
+async function clearLocalPrivacyDataOnDevice() {
+  gPrivacyDataPurged = window.__dthPrivacyPurged = true;
+  const wipe = () => { let c = 0; [localStorage, sessionStorage].forEach((s) => { try { c += s.length || 0; s.clear(); } catch (_) {} }); return c + clearAllClientCookies(); };
+  if (!gPrivacyUnloadGuardBound && typeof window !== "undefined") {
+    gPrivacyUnloadGuardBound = true;
+    const kc = () => { if (gPrivacyDataPurged || window.__dthPrivacyPurged) wipe(); };
+    window.addEventListener("pagehide", kc); window.addEventListener("beforeunload", kc);
+    window.addEventListener("dth:auth-ready", () => { if (gPrivacyDataPurged || window.__dthPrivacyPurged) { wipe(); resetLocalUiStateAfterPurge(); } });
+  }
+  try { stopPaymentPolling(); stopLeaderboardLiveSync(); } catch (_) {}
+  [gCatalogPollTimer, gLiveTickerTimer, gOrderTrackingTimer, gCountdownTimer, window.paymentCountdown].forEach((t) => { if (t) { clearTimeout(t); clearInterval(t); } });
+  gCatalogPollTimer = gLiveTickerTimer = gOrderTrackingTimer = gCountdownTimer = window.paymentCountdown = null;
+  Object.values(gVipDebounceTimers || {}).forEach(clearTimeout); gVipDebounceTimers = {};
 
-  try {
-    if (typeof sessionStorage !== "undefined" && sessionStorage) {
-      if (typeof sessionStorage.clear === "function") {
-        sessionStorage.clear();
-      }
-    }
-  } catch (_) {}
-
-  const statusEl = document.getElementById("clearLocalPrivacyStatus");
-  const detailText = removedCount > 0
-    ? `Đã xóa sạch ${removedCount} mục dữ liệu lưu tạm trên thiết bị này (giỏ hàng, lịch sử gợi ý, SĐT Zalo, trạng thái đồng ý chính sách). Tùy chọn giao diện Sáng/Tối vẫn được giữ nguyên.`
-    : "Thiết bị này hiện không còn dữ liệu cá nhân lưu tạm nào của DTHub (đã sạch hoàn toàn).";
-  renderLegalInlineFeedback(
-    statusEl,
-    "success",
-    `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>${escapeHtmlSafe(detailText)}</span>`
-  );
-  return removedCount;
+  let n = wipe(); resetLocalUiStateAfterPurge();
+  try { navigator.serviceWorker?.getRegistrations?.().then((rs) => rs.forEach((r) => r.unregister().catch(() => {}))).catch(() => {}); } catch (_) {}
+  const tasks = [window.fetch?.("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" }).catch(() => null)];
+  if (window.caches?.keys) tasks.push(window.caches.keys().then((ks) => Promise.all((ks || []).map((k) => window.caches.delete(k).catch(() => 0)))).catch(() => null));
+  if (window.indexedDB?.databases) tasks.push(window.indexedDB.databases().then((ds) => Promise.all((ds || []).map((d) => new Promise((r) => { if (!d?.name) return r(0); try { const q = window.indexedDB.deleteDatabase(d.name); q.onsuccess = () => { n += 1; r(1); }; q.onerror = q.onblocked = () => r(0); } catch (_) { r(0); } })))).catch(() => null));
+  await Promise.race([Promise.allSettled(tasks), new Promise((r) => setTimeout(r, 800))]);
+  wipe(); resetLocalUiStateAfterPurge();
+  renderLegalInlineFeedback(document.getElementById("clearLocalPrivacyStatus"), "success", `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>${escapeHtmlSafe(n > 0 ? `Đã xóa sạch vĩnh viễn ${n} mục dữ liệu lưu tạm trên thiết bị này.` : "Thiết bị này hiện không còn dữ liệu cá nhân lưu tạm nào của DTHub (đã sạch hoàn toàn).")}</span>`);
+  return n;
 }
 
 async function handleDsarFormSubmit(e) {
@@ -18717,8 +18730,9 @@ function initLegalCenterPage() {
 
   const clearBtn = document.getElementById("btnClearLocalPrivacyData");
   if (clearBtn) {
-    clearBtn.addEventListener("click", () => {
-      clearLocalPrivacyDataOnDevice();
+    clearBtn.addEventListener("click", async () => {
+      clearBtn.disabled = true;
+      try { await clearLocalPrivacyDataOnDevice(); } finally { clearBtn.disabled = false; }
     });
   }
 
@@ -19486,8 +19500,13 @@ function syncMobileStickyCheckout() {
   const bar = document.getElementById("mobileStickyCheckoutBar");
   const labelEl = document.getElementById("mobileStickyLabel");
   const totalEl = document.getElementById("mobileStickyTotal");
-  const snap = getActiveTabCheckoutSnapshot();
   if (!bar) return;
+  if (isLandingStep1() || document.body?.classList.contains("lh-step2-nap")) {
+    bar.hidden = true;
+    document.body.classList.remove("is-order-checkout-context");
+    return;
+  }
+  const snap = getActiveTabCheckoutSnapshot();
   if (!snap) {
     bar.hidden = true;
     try { if (window.DTHAssistant && typeof window.DTHAssistant.reposition === "function") window.DTHAssistant.reposition(); } catch (_) {}

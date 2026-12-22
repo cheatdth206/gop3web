@@ -728,6 +728,13 @@
           link.classList.add('is-active');
         });
       });
+      var initHash = window.location.hash || '';
+      if (initHash.charAt(0) === '#') {
+        var hashTarget = document.getElementById(initHash.slice(1));
+        if (hashTarget && hashTarget.tagName === 'DETAILS') {
+          hashTarget.open = true;
+        }
+      }
     })();
   </script>
 </body>

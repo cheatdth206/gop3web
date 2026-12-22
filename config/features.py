@@ -22,6 +22,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "offline_customer_handbook": False,
     "ai_package_consultant": False,
     "ai_budget_combo_builder": False,
+    "ai_sales_caption_tool": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -37,6 +38,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "offline_customer_handbook": "FEATURE_OFFLINE_CUSTOMER_HANDBOOK",
     "ai_package_consultant": "FEATURE_AI_PACKAGE_CONSULTANT",
     "ai_budget_combo_builder": "FEATURE_AI_BUDGET_COMBO_BUILDER",
+    "ai_sales_caption_tool": "FEATURE_AI_SALES_CAPTION_TOOL",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

@@ -1,314 +1,220 @@
-/* DTHub Landing Refresh — zero-dependency, event-delegated storefront behaviors */
+/* DTHub Landing Refresh */
 (() => {
   "use strict";
   if (location.pathname.startsWith("/admin") || window.__dthLandingRefreshInit) return;
   window.__dthLandingRefreshInit = true;
 
-  const BAN_KEY = "dth_announce_ban_ts";
-  const BAN_TTL = 86400000;
-  const BURST_SEL = "#heroPrimaryCta,.lh-btn--primary,.submit-btn,.btn-primary,#btnTopupNext1,#btnTopupConfirmSubmit";
-  const FOOTER_ACC_SEL = "details.ct-footer-col,details.lh-footer-acc";
-  const NAP_TRIGGER_SEL = '[data-service-card-tab="nap"],[data-tab-target="nap"],[data-tab="nap"],#tab-nap,#drawer-tab-nap,a[href="#nap"]';
-  const doc = document;
-  const $ = (id) => doc.getElementById(id);
-  const mm = window.matchMedia ? (q) => window.matchMedia(q) : null;
-  const mqDesk = mm && mm("(min-width: 768px)");
-  const mqFooterDesk = mm && mm("(min-width: 1024px)");
-  const mqRed = mm && mm("(prefers-reduced-motion: reduce)");
-  const isDesk = () => (mqDesk ? mqDesk.matches : innerWidth >= 768);
-  const isFooterDesk = () => (mqFooterDesk ? mqFooterDesk.matches : innerWidth >= 1024);
-  const obs = (el, fn, attrs, sub) => el && typeof MutationObserver === "function" &&
-    new MutationObserver(fn).observe(el, { attributes: true, subtree: !!sub, attributeFilter: attrs });
-  const tabKey = (el) => (el.getAttribute("data-service-card-tab") || el.getAttribute("data-tab-target") || el.getAttribute("data-tab") || "").trim().toLowerCase();
+  const BAN = "dth_announce_ban_ts", S2 = "lh-step2-open", S2N = "lh-step2-nap", S3 = "lh-step3-active";
+  const BURST = "#heroPrimaryCta,.lh-btn--primary,.submit-btn,.btn-primary,#btnTopupNext1,#btnTopupConfirmSubmit";
+  const TILE = "[data-service-card-tab],[data-tab-target],[data-tab],.dth-svc-card";
+  const NAP = '[data-service-card-tab="nap"],[data-tab-target="nap"],[data-tab="nap"],#tab-nap,#drawer-tab-nap,a[href="#nap"],a[href="/#nap"]';
+  const TAB_RE = /^(hotlike|chungsuc|locket|mxh|premium|nap|top|vip|giftcode|lookup|tools|guide)$/;
+  const doc = document, $ = (id) => doc.getElementById(id);
+  const mqR = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const isD = () => innerWidth >= 768, isFD = () => innerWidth >= 1024;
+  const isLand = () => !!(doc.body?.classList.contains("lh-landing-body") || doc.body?.dataset.lhRefresh === "1");
+  const obs = (el, fn, attrs, sub) => el && typeof MutationObserver === "function" && new MutationObserver(fn).observe(el, { attributes: true, subtree: !!sub, attributeFilter: attrs });
+  const tKey = (el) => (el.getAttribute("data-service-card-tab") || el.getAttribute("data-tab-target") || el.getAttribute("data-tab") || (el.getAttribute("onclick") || "").match(/'(\w+)'/)?.[1] || "").trim().toLowerCase();
+  const nTab = (r) => { const s = String(r || "").trim().toLowerCase().replace(/^#/, ""); if (!s) return ""; const k = typeof window.normalizeTabKey === "function" ? window.normalizeTabKey(s) : s; return TAB_RE.test(k) ? k : ""; };
+  const clearPanels = () => doc.querySelectorAll(".tab-content-panel").forEach((p) => p.style.removeProperty("display"));
+  const resetStep1 = () => { doc.body?.classList.remove(S2, S2N, S3); clearPanels(); syncPicker(); try { window.syncMobileStickyCheckout?.(); } catch (_) {} };
+  const getUrlTab = () => {
+    if (typeof window.__dthInitialUrlTarget === "string") return nTab(window.__dthInitialUrlTarget);
+    const sp = new URLSearchParams(location.search);
+    return (sp.get("giftcode") || sp.get("gc")) ? "giftcode" : (nTab(sp.get("tab")) || nTab(location.hash));
+  };
+  const go = (el) => { if (el) try { el.scrollIntoView({ behavior: mqR?.matches ? "auto" : "smooth", block: "start" }); } catch (_) {} };
+  let lastB = 0, curB = null, bT = 0, inSw = false;
 
-  let lastBurst = 0;
-  let activeBurst = null;
-  let burstTimer = 0;
+  const hideM = (m) => { if (!m) return; m.style.display = "none"; m.classList.remove("active", "lh-modal-open"); m.setAttribute("aria-hidden", "true"); };
+  const closeAnn = () => { try { window.closePopupAnnouncement?.(); } catch (_) {} hideM($("popupAnnouncementModal")); };
+  const openM = () => { const m = $("popupAnnouncementModal"); if (!m) return; try { window.initPopupAnnouncementModalControls?.(); } catch (_) {} m.style.display = "flex"; m.classList.add("active", "lh-modal-open"); m.setAttribute("aria-hidden", "false"); try { m.querySelector(".btn-announcement-close,.modal-close-btn")?.focus(); } catch (_) {} };
+  const closeDr = () => { try { window.closeDthSideDrawer?.(false); } catch (_) {} $("dthSideDrawer")?.classList.remove("is-open"); $("dthSideDrawerBackdrop")?.classList.remove("is-open"); doc.body?.classList.remove("dth-drawer-open"); };
+  const showNap = () => { const n = $("nap"); if (!n) return; n.hidden = false; if (n.style.display === "none") n.style.removeProperty("display"); n.removeAttribute("aria-hidden"); };
 
-  function hideModal(m) {
-    if (!m) return;
-    m.style.display = "none";
-    m.classList.remove("active", "lh-modal-open");
-    m.setAttribute("aria-hidden", "true");
-  }
-
-  function openModal() {
+  function initAnn() {
     const m = $("popupAnnouncementModal");
-    if (!m) return;
-    try { if (typeof window.initPopupAnnouncementModalControls === "function") window.initPopupAnnouncementModalControls(); } catch (_) {}
-    m.style.display = "flex";
-    m.classList.add("active", "lh-modal-open");
-    m.setAttribute("aria-hidden", "false");
-    try { m.querySelector(".btn-announcement-close,.modal-close-btn")?.focus(); } catch (_) {}
-  }
-
-  function initAnnounce() {
-    const m = $("popupAnnouncementModal");
-    if (m) {
-      hideModal(m);
-      obs(m, () => {
-        if (m.style.display === "none") {
-          m.classList.remove("active", "lh-modal-open");
-          m.setAttribute("aria-hidden", "true");
-        }
-      }, ["style"]);
-    }
-    const ban = $("lhAnnounceBanner");
-    if (!ban) return;
-    const c = $("announcementModalContent");
-    const hasText = !!(c && c.textContent && c.textContent.trim());
-    const enabled = !(window.dthPopupAnnouncement && window.dthPopupAnnouncement.enabled === false);
+    if (m) { hideM(m); obs(m, () => { if (m.style.display === "none") hideM(m); }, ["style"]); }
+    const b = $("lhAnnounceBanner");
+    if (!b) return;
     let ts = 0;
-    try { ts = Number(localStorage.getItem(BAN_KEY) || 0) || 0; } catch (_) {}
-    ban.hidden = !(hasText && enabled && !(ts > 0 && Date.now() - ts < BAN_TTL));
+    try { ts = Number(localStorage.getItem(BAN) || 0) || 0; } catch (_) {}
+    b.hidden = !($("announcementModalContent")?.textContent?.trim() && window.dthPopupAnnouncement?.enabled !== false && !(ts > 0 && Date.now() - ts < 86400000));
   }
 
-  function syncPicker() {
-    const picker = $("dthServicePicker");
-    if (!picker) return;
-    const nav = $("mainServiceNav");
-    const t = nav && nav.querySelector('[role="tab"][aria-selected="true"],.service-tab-btn.active');
-    let key = t ? (t.getAttribute("data-tab") || String(t.id || "").replace(/^tab-/, "")).trim().toLowerCase() : "";
-    if (!key) key = (doc.documentElement.getAttribute("data-active-tab") || doc.body?.getAttribute("data-active-tab") || "").trim().toLowerCase();
-    if (!key) {
-      const sel = picker.querySelector(".dth-svc-card.is-selected");
-      if (sel) key = tabKey(sel);
+  function syncPicker(exp) {
+    const p = $("dthServicePicker");
+    if (!p) return;
+    const open = !isLand() || doc.body.classList.contains(S2);
+    let key = open ? (nTab(exp) || (doc.body.classList.contains(S2N) ? "nap" : "")) : "";
+    if (open && !key) {
+      const t = $("mainServiceNav")?.querySelector('[role="tab"][aria-selected="true"],.service-tab-btn.active');
+      key = nTab(t ? (t.getAttribute("data-tab") || String(t.id || "").replace(/^tab-/, "")) : doc.documentElement.getAttribute("data-active-tab"));
     }
-    picker.querySelectorAll("[data-service-card-tab],[data-tab-target],[data-tab],.dth-svc-card").forEach((el) => {
-      const on = !!(key && tabKey(el) === key);
+    p.querySelectorAll(TILE).forEach((el) => {
+      const on = open && !el.classList.contains("is-maintenance") && el.getAttribute("data-service-state") !== "maintenance" && !!(key && nTab(tKey(el)) === key);
       el.classList.toggle("lh-tile--active", on);
-      if (on) { if (el.getAttribute("aria-current") !== "true") el.setAttribute("aria-current", "true"); }
-      else if (el.hasAttribute("aria-current")) el.removeAttribute("aria-current");
+      el.classList.toggle("is-selected", on);
+      if (on) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current");
     });
   }
 
-  function closeDrawer() {
-    try { if (typeof window.closeDthSideDrawer === "function") window.closeDthSideDrawer(false); } catch (_) {}
-    const d = $("dthSideDrawer");
-    if (d && d.classList.contains("is-open")) {
-      d.classList.remove("is-open");
-      d.setAttribute("aria-hidden", "true");
-      $("dthSideDrawerBackdrop")?.classList.remove("is-open");
-      $("dthMenuToggleBtn")?.setAttribute("aria-expanded", "false");
-      doc.body?.classList.remove("dth-drawer-open");
-    }
+  function syncStep3() {
+    const pm = $("paymentModal");
+    const on = !!(pm && !pm.hidden && pm.getAttribute("aria-hidden") !== "true" && pm.style.display !== "none" && (pm.classList.contains("active") || pm.style.display));
+    doc.body?.classList.toggle(S3, on);
+    const s2 = doc.querySelector('#lhStep2Bar [data-lh-flow-step="2"]'), s3 = doc.querySelector('#lhStep2Bar [data-lh-flow-step="3"]');
+    if (s2) { s2.classList.toggle("is-done", on); s2.classList.toggle("is-current", !on); }
+    s3?.classList.toggle("is-current", on);
   }
 
-  function ensureNapVisible() {
-    const nap = $("nap");
-    if (!nap) return;
-    if (nap.hidden) nap.hidden = false;
-    if (nap.style.display === "none") nap.style.removeProperty("display");
-    if (nap.getAttribute("aria-hidden") === "true") nap.removeAttribute("aria-hidden");
-  }
-
-  function ensureOneActivePanel() {
-    const panels = doc.querySelectorAll('.tab-content-panel[role="tabpanel"]');
-    if (!panels.length) return;
-    for (let i = 0; i < panels.length; i += 1) {
-      const p = panels[i];
-      if (p.classList.contains("active") && !p.hidden && p.style.display !== "none") return;
-    }
-    const navTab = $("mainServiceNav")?.querySelector('[role="tab"][data-tab]:not([data-tab="nap"])');
-    const fallbackKey = navTab?.getAttribute("data-tab") || String(panels[0].id || "").replace(/^panel-/, "");
-    if (fallbackKey && typeof window.__dthOrigSwitchTab === "function") {
-      try { window.__dthOrigSwitchTab(fallbackKey); } catch (_) {}
+  function openStep2(tabName, opts) {
+    if (!doc.body) return;
+    const o = opts || {}, key = nTab(tabName) || "hotlike", isNap = key === "nap" && !!$("nap");
+    doc.body.classList.add(S2);
+    doc.body.classList.toggle(S2N, isNap);
+    if (isNap) {
+      showNap();
+      clearPanels();
+      [doc.documentElement, doc.body].forEach((e) => e.setAttribute("data-active-tab", "nap"));
+      $("mainServiceNav")?.querySelectorAll('[role="tab"][data-tab],.service-tab-btn').forEach((b) => {
+        const on = nTab(b.getAttribute("data-tab") || String(b.id || "").replace(/^tab-/, "")) === "nap";
+        b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on));
+      });
+      syncPicker("nap");
+      try { window.syncMobileStickyCheckout?.(); const u = new URL(location.href); u.searchParams.set("tab", "nap"); history?.replaceState?.({}, "", u.toString()); } catch (_) {}
+      if (o.scroll !== false) { go($("lhStep2Bar") || $("nap")); setTimeout(() => $("topupAmountInput")?.focus?.({ preventScroll: true }), 180); }
       return;
     }
-    const first = panels[0];
-    first.hidden = false;
-    first.classList.add("active");
-    first.style.setProperty("display", "block", "important");
-    first.setAttribute("aria-hidden", "false");
-  }
-
-  function scrollToNap() {
-    const nap = $("nap");
-    if (!nap) return;
-    ensureNapVisible();
-    ensureOneActivePanel();
-    try {
-      nap.scrollIntoView({ behavior: mqRed && mqRed.matches ? "auto" : "smooth", block: "start" });
-    } catch (_) {
-      try { nap.scrollIntoView(); } catch (__) {}
+    if (!o.skipSwitch && !inSw && typeof window.__dthOrigSwitchTab === "function") {
+      inSw = true; window.__dthSuppressTabTopScroll = true;
+      try { window.__dthOrigSwitchTab(key); } finally { window.__dthSuppressTabTopScroll = false; inSw = false; }
     }
-    setTimeout(() => {
-      try { $("topupAmountInput")?.focus({ preventScroll: true }); } catch (_) {}
-    }, 180);
+    syncPicker(key);
+    try { window.initStorefrontBoostKit?.(); } catch (_) {}
+    if (o.scroll !== false) go($("lhStep2Bar") || $("mainServiceNav"));
   }
 
-  function wrapSwitchTabForNap() {
+  const toHomeUrl = (st) => {
+    try {
+      const u = new URL(location.href);
+      "tab topic platform action tool subtool giftcode gc".split(" ").forEach((p) => u.searchParams.delete(p));
+      if (u.hash && u.hash !== "#dthServicePicker") u.hash = "";
+      u.pathname = "/home";
+      history?.replaceState?.(st, "", u.pathname + u.search + u.hash);
+    } catch (_) {}
+  };
+
+  function closeStep2() {
+    resetStep1();
+    toHomeUrl({});
+    go($("dthServicePicker"));
+  }
+
+  function wrapSw() {
     if (typeof window.switchTab !== "function" || window.__dthOrigSwitchTab) return;
     const orig = window.switchTab;
     window.__dthOrigSwitchTab = orig;
-    window.switchTab = function (tabId) {
-      if (String(tabId || "").trim().toLowerCase() === "nap" && $("nap")) {
-        scrollToNap();
-        return;
+    window.switchTab = function (id) {
+      if (!isLand() || inSw) return orig.apply(this, arguments);
+      if (window.__dthBootSwitching) {
+        const r = orig.apply(this, arguments);
+        if (!getUrlTab()) resetStep1();
+        return r;
       }
-      const res = orig.apply(this, arguments);
-      ensureNapVisible();
-      return res;
+      const k = nTab(id);
+      return k ? openStep2(k, { scroll: !window.__dthSuppressNextStep2Scroll }) : orig.apply(this, arguments);
     };
   }
 
-  function syncNotifHost() {
-    const wrap = $("headerNotifWrap");
-    const btn = $("headerNotifBtn");
-    const drop = $("headerNotifDropdown");
-    if (!wrap || !drop) return;
-    if (!isDesk() && !drop.hidden) {
-      wrap.style.setProperty("display", "contents", "important");
-      if (btn) btn.style.setProperty("display", "none", "important");
-    } else {
-      wrap.style.removeProperty("display");
-      if (btn) btn.style.removeProperty("display");
-    }
-  }
+  const syncNotif = () => {
+    const w = $("headerNotifWrap"), b = $("headerNotifBtn"), d = $("headerNotifDropdown");
+    if (!w || !d) return;
+    if (!isD() && !d.hidden) { w.style.setProperty("display", "contents", "important"); b?.style.setProperty("display", "none", "important"); }
+    else { w.style.removeProperty("display"); b?.style.removeProperty("display"); }
+  };
+  const syncSheet = () => { const s = $("mobileBottomSheet"); doc.body?.classList.toggle("lh-sheet-open", !!(s && !s.hidden && s.getAttribute("aria-hidden") !== "true" && s.style.display !== "none" && !s.classList.contains("hidden"))); };
+  const syncFoot = () => { const dk = isFD(); doc.querySelectorAll("details.ct-footer-col,details.lh-footer-acc").forEach((d, i) => { d.dataset.ctUserToggled = "1"; if (dk) d.open = true; else if (d.dataset.lhUserToggled !== "1") d.open = i === 0; }); };
 
-  function syncSheet() {
-    if (!doc.body) return;
-    const s = $("mobileBottomSheet");
-    const open = !!(s && !s.hidden && s.getAttribute("aria-hidden") !== "true" && s.style.display !== "none" && !s.classList.contains("hidden"));
-    doc.body.classList.toggle("lh-sheet-open", open);
-  }
-
-  function syncFooter() {
-    const accs = doc.querySelectorAll(FOOTER_ACC_SEL);
-    if (!accs.length) return;
-    const desk = isFooterDesk();
-    accs.forEach((d, i) => {
-      d.dataset.ctUserToggled = "1";
-      if (desk) { if (!d.open) d.open = true; }
-      else if (d.dataset.lhUserToggled !== "1") {
-        const want = i === 0;
-        if (d.open !== want) d.open = want;
-      }
-    });
-  }
-
-  function spawnBurst(btn, ev) {
-    if (!doc.body || btn.disabled || (mqRed && mqRed.matches)) return;
+  function burst(btn, ev) {
+    if (!doc.body || btn.disabled || mqR?.matches) return;
     const now = Date.now();
-    if (now - lastBurst < 120) return;
-    lastBurst = now;
-    if (burstTimer) { clearTimeout(burstTimer); burstTimer = 0; }
-    if (activeBurst && activeBurst.parentNode) activeBurst.parentNode.removeChild(activeBurst);
-
-    let x = ev.clientX || 0;
-    let y = ev.clientY || 0;
-    if (!x && !y && btn.getBoundingClientRect) {
-      const r = btn.getBoundingClientRect();
-      x = r.left + r.width / 2;
-      y = r.top + r.height / 2;
-    }
+    if (now - lastB < 120) return;
+    lastB = now; clearTimeout(bT); curB?.remove();
+    const r = !ev?.clientX && !ev?.clientY ? btn.getBoundingClientRect?.() : null;
+    const x = r ? r.left + r.width / 2 : (ev?.clientX || 0), y = r ? r.top + r.height / 2 : (ev?.clientY || 0);
     const box = doc.createElement("span");
-    box.className = "lh-burst";
-    box.setAttribute("aria-hidden", "true");
+    box.className = "lh-burst"; box.setAttribute("aria-hidden", "true");
     box.style.cssText = `position:fixed;left:${Math.round(x)}px;top:${Math.round(y)}px;pointer-events:none;z-index:90`;
     box.innerHTML = '<span class="lh-burst-ring"></span>' + '<span class="lh-burst-shard"></span>'.repeat(5);
-    doc.body.appendChild(box);
-    activeBurst = box;
-    burstTimer = setTimeout(() => {
-      if (box.parentNode) box.parentNode.removeChild(box);
-      if (activeBurst === box) activeBurst = null;
-      burstTimer = 0;
-    }, 420);
+    doc.body.appendChild(box); curB = box;
+    bT = setTimeout(() => { box.remove(); curB = null; }, 420);
   }
 
-  function onClickCapture(ev) {
+  function onCap(ev) {
     const t = ev.target;
-    if (!t || typeof t.closest !== "function") return;
-    const napTrig = t.closest(NAP_TRIGGER_SEL);
-    if (napTrig && $("nap")) {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      if (napTrig.closest("#dthSideDrawer")) closeDrawer();
-      if (napTrig.closest("#mobileBottomSheet")) {
-        try { if (typeof window.closeMobileBottomSheet === "function") window.closeMobileBottomSheet(); } catch (_) {}
-      }
-      if (napTrig.matches && napTrig.matches(BURST_SEL)) spawnBurst(napTrig, ev);
-      scrollToNap();
+    if (!t?.closest || !isLand()) return;
+    const stop = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+    const cta = t.closest("#heroPrimaryCta");
+    if (cta) {
+      const h = (cta.getAttribute("href") || "").trim();
+      if (h === "#nap" || h === "/#nap") { stop(); burst(cta, ev); openStep2("nap"); return; }
+      if (h === "#dthServicePicker" || h === "/#dthServicePicker") { stop(); burst(cta, ev); go($("dthServicePicker")); return; }
+    }
+    const tile = t.closest(TILE);
+    if (tile && tile.closest("#dthServicePicker")) {
+      if (t.closest("a[href]") || tile.classList.contains("is-maintenance") || tile.getAttribute("data-service-state") === "maintenance") return;
+      const k = nTab(tKey(tile));
+      if (k) { stop(); burst(tile, ev); openStep2(k); return; }
+    }
+    const nt = t.closest(NAP);
+    if (nt && $("nap")) {
+      stop();
+      if (nt.closest("#dthSideDrawer")) closeDr();
+      if (nt.closest("#mobileBottomSheet")) { try { window.closeMobileBottomSheet?.(); } catch (_) {} }
+      if (nt.matches?.(BURST)) burst(nt, ev);
+      openStep2("nap");
     }
   }
 
-  function onClick(ev) {
+  function onClk(ev) {
     const t = ev.target;
-    if (!t || typeof t.closest !== "function") return;
-    if (t.closest("[data-lh-close-announce]")) {
-      ev.preventDefault();
-      const ban = $("lhAnnounceBanner");
-      if (ban) ban.hidden = true;
-      try { localStorage.setItem(BAN_KEY, String(Date.now())); } catch (_) {}
-      return;
-    }
-    if (t.closest("[data-lh-open-announce]")) { ev.preventDefault(); openModal(); return; }
-    const proxy = t.closest("[data-lh-proxy-click]");
-    if (proxy) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      const sel = (proxy.getAttribute("data-lh-proxy-click") || "").trim();
-      closeDrawer();
-      if (sel) setTimeout(() => { try { doc.querySelector(sel)?.click(); } catch (_) {} }, 0);
-      return;
-    }
+    if (!t?.closest) return;
+    if (t.closest("#lhStep2BackBtn")) { ev.preventDefault(); closeStep2(); return; }
+    if (t.closest("[data-lh-close-announce]")) { ev.preventDefault(); const b = $("lhAnnounceBanner"); if (b) b.hidden = true; try { localStorage.setItem(BAN, String(Date.now())); } catch (_) {} return; }
+    if (t.closest("[data-lh-open-announce]")) { ev.preventDefault(); openM(); return; }
+    const px = t.closest("[data-lh-proxy-click]");
+    if (px) { ev.preventDefault(); ev.stopPropagation(); const s = (px.getAttribute("data-lh-proxy-click") || "").trim(); closeDr(); if (s) setTimeout(() => { try { doc.querySelector(s)?.click(); } catch (_) {} }, 0); return; }
     const sum = t.closest("details.ct-footer-col > summary,details.lh-footer-acc > summary");
-    if (sum && sum.parentElement) {
-      const det = sum.parentElement;
-      if (isFooterDesk()) {
-        ev.preventDefault();
-        det.open = true;
-      } else {
-        det.dataset.lhUserToggled = "1";
-        if (ev.defaultPrevented) det.open = !det.open;
-      }
-      return;
-    }
-    if (t.id === "popupAnnouncementModal") {
-      try { if (typeof window.closePopupAnnouncement === "function") window.closePopupAnnouncement(); } catch (_) {}
-      hideModal(t);
-      return;
-    }
-    const btn = t.closest(BURST_SEL);
-    if (btn) spawnBurst(btn, ev);
-  }
-
-  function onKeydown(ev) {
-    if (ev.key !== "Escape") return;
-    const m = $("popupAnnouncementModal");
-    if (m && m.classList.contains("lh-modal-open")) {
-      try { if (typeof window.closePopupAnnouncement === "function") window.closePopupAnnouncement(); } catch (_) {}
-      hideModal(m);
-    }
+    if (sum?.parentElement) { const det = sum.parentElement; if (isFD()) { ev.preventDefault(); det.open = true; } else { det.dataset.lhUserToggled = "1"; if (ev.defaultPrevented) det.open = !det.open; } return; }
+    if (t.id === "popupAnnouncementModal") { closeAnn(); return; }
+    const btn = t.closest(BURST);
+    if (btn) burst(btn, ev);
   }
 
   function init() {
-    initAnnounce();
-    ensureNapVisible();
-    wrapSwitchTabForNap();
-    obs($("nap"), ensureNapVisible, ["style", "hidden", "aria-hidden"]);
+    initAnn(); showNap(); wrapSw();
+    if (isLand()) {
+      const it = getUrlTab();
+      if (it) openStep2(it, { scroll: false });
+      else { resetStep1(); if (location.pathname === "/") toHomeUrl(null); }
+      syncStep3();
+      obs($("paymentModal"), syncStep3, ["style", "class", "aria-hidden", "hidden"]);
+      addEventListener("hashchange", () => { const h = location.hash; if (h === "#dthServicePicker") return; const k = /^#tool-/i.test(h) ? "tools" : nTab(h); if (k) openStep2(k); });
+    }
+    obs($("nap"), showNap, ["style", "hidden", "aria-hidden"]);
     syncPicker();
-    obs($("mainServiceNav"), syncPicker, ["aria-selected", "class"], true);
-    obs(doc.documentElement, syncPicker, ["data-active-tab"]);
-    syncSheet();
-    obs($("mobileBottomSheet"), syncSheet, ["hidden", "class", "style", "aria-hidden"]);
-    syncNotifHost();
-    obs($("headerNotifDropdown"), syncNotifHost, ["hidden"]);
-    syncFooter();
-    const onResize = () => { syncFooter(); syncNotifHost(); };
-    if (mqDesk) (mqDesk.addEventListener ? mqDesk.addEventListener("change", syncNotifHost) : mqDesk.addListener?.(syncNotifHost));
-    if (mqFooterDesk) (mqFooterDesk.addEventListener ? mqFooterDesk.addEventListener("change", syncFooter) : mqFooterDesk.addListener?.(syncFooter));
-    addEventListener("resize", onResize, { passive: true });
-    doc.addEventListener("click", onClickCapture, true);
-    doc.addEventListener("click", onClick);
-    doc.addEventListener("keydown", onKeydown);
+    obs($("mainServiceNav"), () => syncPicker(), ["aria-selected", "class"], true);
+    obs(doc.documentElement, () => syncPicker(), ["data-active-tab"]);
+    syncSheet(); obs($("mobileBottomSheet"), syncSheet, ["hidden", "class", "style", "aria-hidden"]);
+    syncNotif(); obs($("headerNotifDropdown"), syncNotif, ["hidden"]);
+    syncFoot();
+    addEventListener("resize", () => { syncFoot(); syncNotif(); }, { passive: true });
+    doc.addEventListener("click", onCap, true); doc.addEventListener("click", onClk);
+    doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("popupAnnouncementModal")?.classList.contains("lh-modal-open")) closeAnn(); });
   }
 
+  window.openStep2 = openStep2; window.closeStep2 = closeStep2;
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init, { once: true });
-  else {
-    init();
-    if (doc.readyState !== "complete") {
-      doc.addEventListener("DOMContentLoaded", () => { syncFooter(); ensureNapVisible(); ensureOneActivePanel(); wrapSwitchTabForNap(); }, { once: true });
-    }
-  }
+  else { init(); if (doc.readyState !== "complete") doc.addEventListener("DOMContentLoaded", () => { wrapSw(); syncPicker(); syncFoot(); }, { once: true }); }
 })();

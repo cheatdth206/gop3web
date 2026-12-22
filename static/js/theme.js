@@ -254,6 +254,11 @@
     return mode;
   }
 
+  function resetTheme() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    return applyTheme(getDefaultTheme(), { animate: false, emit: false });
+  }
+
   function toggleTheme(options) {
     const opts = options || {};
     const current = getTheme();
@@ -373,7 +378,7 @@
   }
 
   window.addEventListener("storage", (event) => {
-    if (event.key === STORAGE_KEY) {
+    if (event.key === STORAGE_KEY || event.key === null) {
       applyTheme(event.newValue ? normalizeTheme(event.newValue) : getDefaultTheme(), {
         animate: false,
       });
@@ -389,6 +394,7 @@
     getTheme,
     setTheme,
     applyTheme,
+    resetTheme,
     toggleTheme,
     syncToggleButtons,
     initThemeToggle,

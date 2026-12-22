@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>AI Viết Caption Bán Hàng • DTHub</title>
+  <meta name="description" content="Tạo ngay 3 phương án caption bán hàng khác biệt hoàn toàn cho TikTok, Shopee, Facebook, Instagram kèm bộ hashtag chuẩn và sổ tay lưu cục bộ.">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-caption-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main id="main-content" class="dth-cap-main" data-ai-caption-root="1">
+    {{ public_subnav(crumbs=[{'label': 'Công cụ', 'href': '/blog'}, {'label': 'AI Viết Caption Bán Hàng'}], back_href='/blog', back_label='Kho công cụ') }}
+
+    <section class="dth-cap-hero" aria-labelledby="capHeroTitle">
+      <div class="dth-cap-hero-top">
+        <span class="dth-cap-kicker">3 phương án khác biệt • Dán sạch không Markdown</span>
+        <span id="capQuotaPill" class="dth-cap-quota{% if quota.is_vip %} is-vip{% endif %}" role="status" aria-live="polite">
+          {% if quota.is_vip %}
+          {{ quota.tier_name }} • Không giới hạn lượt/ngày
+          {% else %}
+          Miễn phí: còn {{ quota.remaining_today }}/{{ quota.limit_per_day }} lượt hôm nay
+          {% endif %}
+        </span>
+      </div>
+
+      <h1 id="capHeroTitle" class="dth-cap-title">AI Viết Caption Bán Hàng</h1>
+      <p class="dth-cap-subtitle">Nhập mô tả sản phẩm hoặc dịch vụ, chọn nền tảng và giọng điệu để nhận ngay 3 phương án khác biệt về mở bài + CTA cùng 1 dòng hashtag tách riêng.</p>
+
+      <form id="aiCaptionForm" class="dth-cap-form" novalidate>
+        <div class="dth-cap-field dth-cap-field--full">
+          <div class="dth-cap-label-row">
+            <label for="capDescription" class="dth-cap-label">Mô tả sản phẩm / dịch vụ (tối thiểu 10 ký tự)</label>
+            <span id="capCharCounter" class="dth-cap-counter">0 / 1000</span>
+          </div>
+          <textarea
+            id="capDescription"
+            name="description"
+            class="dth-cap-textarea"
+            rows="4"
+            minlength="10"
+            maxlength="1000"
+            placeholder="VD: Áo thun cotton 250gsm form boxy co giãn nhẹ, không xù lông, giá 159k freeship toàn quốc cho học sinh sinh viên..."
+            required
+          ></textarea>
+        </div>
+
+        <div class="dth-cap-field">
+          <label for="capPlatform" class="dth-cap-label">Nền tảng đăng bài</label>
+          <select id="capPlatform" name="platform" class="dth-cap-select">
+            {% for key, label in platforms.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cap-field">
+          <label for="capTone" class="dth-cap-label">Giọng điệu</label>
+          <select id="capTone" name="tone" class="dth-cap-select">
+            {% for key, label in tones.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cap-field">
+          <label for="capLength" class="dth-cap-label">Độ dài mong muốn</label>
+          <select id="capLength" name="length" class="dth-cap-select">
+            {% for key, label in lengths.items() %}
+            <option value="{{ key }}"{% if key == 'medium' %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cap-field dth-cap-toggle-wrap">
+          <span class="dth-cap-label">Biểu tượng cảm xúc</span>
+          <label class="dth-cap-switch" for="capUseEmoji">
+            <input id="capUseEmoji" name="use_emoji" type="checkbox" checked>
+            <span>Chèn emoji tự nhiên vào caption</span>
+          </label>
+        </div>
+
+        <div class="dth-cap-submit-row">
+          <button type="submit" id="btnGenerateCaption" class="dth-cap-submit-btn">Viết 3 phương án caption</button>
+          <button type="button" id="btnRegenerateCaption" class="dth-cap-regen-btn" hidden>Tạo lại 3 phương án khác</button>
+        </div>
+      </form>
+      <p id="capErrorBox" class="dth-cap-error" role="alert" hidden></p>
+    </section>
+
+    <section id="capResultsSection" class="dth-cap-results" aria-label="Kết quả caption gợi ý" hidden>
+      <div id="capCardsGrid" class="dth-cap-grid"></div>
+      <div id="capHashtagBox" class="dth-cap-hashtag-box" hidden>
+        <div class="dth-cap-hashtag-head">
+          <strong>Bộ hashtag gợi ý riêng</strong>
+          <button type="button" id="btnCopyHashtags" class="dth-cap-copy-btn">Sao chép hashtag</button>
+        </div>
+        <p id="capHashtagText" class="dth-cap-hashtag-text"></p>
+      </div>
+    </section>
+
+    <section id="capNotebookSection" class="dth-cap-notebook" aria-labelledby="capNotebookHeading">
+      <div class="dth-cap-notebook-head">
+        <h2 id="capNotebookHeading" class="dth-cap-notebook-title">Sổ tay caption đã lưu (<span id="capSavedCount">0</span>)</h2>
+        <button type="button" id="btnClearSavedCaptions" class="dth-cap-link-btn" hidden>Xoá tất cả</button>
+      </div>
+      <p id="capNotebookEmpty" class="dth-cap-notebook-empty">Chưa có caption nào được lưu. Bấm "Lưu vào sổ tay caption" trên phương án bạn ưng ý để dùng lại bất cứ lúc nào.</p>
+      <div id="capSavedList" class="dth-cap-saved-list"></div>
+    </section>
+  </main>
+
+  <div id="capToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ai_caption.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

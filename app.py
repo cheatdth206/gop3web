@@ -606,6 +606,7 @@ _register_blueprint_if_available("routes.og_image", "og_image_bp")
 _register_blueprint_if_available("routes.customer_handbook", "customer_handbook_bp")
 _register_blueprint_if_available("routes.ai_consult", "ai_consult_bp")
 _register_blueprint_if_available("routes.ai_combo_builder", "ai_combo_bp")
+_register_blueprint_if_available("routes.ai_caption", "ai_caption_bp")
 
 from routes.seo import seo_bp
 
@@ -714,9 +715,9 @@ _PUBLIC_NO_CSRF_PREFIXES = (
 
 @app.before_request
 def require_admin_authentication():
-    # Trang chủ khách hàng "/", công cụ miễn phí công khai & Telegram Webhooks tuyệt đối không bị chặn bởi Admin/Browser CSRF
+    # Trang chủ khách hàng "/" & "/home", công cụ miễn phí công khai & Telegram Webhooks tuyệt đối không bị chặn bởi Admin/Browser CSRF
     if (
-        request.path == "/"
+        request.path in ("/", "/home")
         or request.path in _TELEGRAM_WEBHOOK_PATHS
         or request.path.startswith(_PUBLIC_NO_CSRF_PREFIXES)
     ):
@@ -971,7 +972,7 @@ def _is_home_edge_cacheable_response(response, sess=None) -> bool:
         return False
     return (
         request.method == "GET"
-        and request.path == "/"
+        and request.path in ("/", "/home")
         and request.endpoint == "index"
         and response.status_code == 200
         and not _has_nocache_query()
@@ -4710,6 +4711,7 @@ def fmt_date_vn_filter(value):
 
 
 @app.route("/")
+@app.route("/home")
 def index():
     from services.catalog_registry import (
         get_free_tools_catalog,
@@ -10991,7 +10993,7 @@ _REVIEW_SERVICE_LABELS = {
 }
 
 _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
-    "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
+    "home", "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
     "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
     "blog", "danh-gia", "uy-tin", "dac-quyen-vip", "moc-vip", "status", "track", "gift", "pay",
     "u", "dich-vu", "kiem-tra-shadowban-tiktok", "tinh-thu-nhap-kenh",

@@ -192,7 +192,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(section[id], [id^="panel-"], #nap, #tra-cuu, #khac, #dthServicePicker, #lhStep2Bar) {
-  scroll-margin-top: 120px;
+  scroll-margin-top: 76px;
 }
 
 /* Container width & spacing (z-index:auto prevents trapping modal/sticky layers below bottom bar) */
@@ -1326,22 +1326,15 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
   }
 }
 
-/* ---------- 9. STICKY TAB BAR (CRITICAL FIX: content-visibility visible, EXACT 48px mobile / 56px desktop tabs) ---------- */
+/* ---------- 9. SERVICE TAB BAR (hidden on 3-step landing: shelf + #lhStep2Bar replace duplicate tab strip, DOM & IDs preserved) ---------- */
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) nav.service-tabs-nav-shell {
+  display: none !important;
   content-visibility: visible !important;
   contain-intrinsic-size: none !important;
   height: auto !important;
   min-height: 0 !important;
-  position: sticky !important;
-  top: var(--lh-header-h) !important;
-  z-index: var(--lh-z-tabbar) !important;
-  margin: 0 0 10px !important;
+  margin: 0 !important;
   padding: 0 !important;
-  background: #FFFFFF !important;
-  border-top: 0 !important;
-  border-bottom: var(--lh-bw) solid var(--lh-ink) !important;
-  box-shadow: inset 0 1.5px 0 var(--lh-hair), 0 4px 0 var(--lh-shadow-lav) !important;
-  border-radius: 12px 12px 0 0;
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) nav.service-tabs-nav-shell::after {
@@ -1581,7 +1574,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
   }
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(.order-info-column, .hotlike-info-column).dth-sticky-summary {
     position: sticky !important;
-    top: 136px !important;
+    top: 84px !important;
     z-index: var(--lh-z-summary) !important;
   }
 }

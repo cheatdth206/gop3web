@@ -5817,3 +5817,31 @@ html.dark .dth-prem-cred-pre {
   border-color: rgba(255, 255, 255, 0.14);
   color: #F8FAFC;
 }
+
+
+/* ===== HOTFIX 2026-12-23: STREAMLINE DESKTOP HEADER ===== */
+@media (min-width: 1024px) {
+  .site-header #dthMenuToggleBtn,
+  .site-header .dth-menu-toggle-btn {
+    display: none !important;
+  }
+  .site-header .header-actions #btnHeaderCmdPalette,
+  .site-header .header-actions .dth-cmdk-trigger-btn,
+  .site-header .header-actions .dth-pc-currency-wrap,
+  .site-header .header-actions #btnHeaderFontScale {
+    display: none !important;
+  }
+}
+:is(html[data-theme="dark"], html.dark) .site-header {
+  background: rgba(11, 15, 25, 0.92) !important;
+  border-bottom-color: #1E293B !important;
+}
+:is(html[data-theme="dark"], html.dark) .site-header .header-actions .lookup-header-btn,
+:is(html[data-theme="dark"], html.dark) .site-header .header-actions .dth-header-cart-btn,
+:is(html[data-theme="dark"], html.dark) .site-header .header-actions .dth-notif-bell-btn,
+:is(html[data-theme="dark"], html.dark) .site-header .header-actions .theme-toggle-btn,
+:is(html[data-theme="dark"], html.dark) .site-header .header-actions #btnHeaderLogin {
+  background: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}

@@ -198,19 +198,8 @@
       const it = getUrlTab();
       const isDesktopBento = window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
       if (it) {
-        const maintCard = doc.querySelector(`#dthServicePicker .dth-svc-card.is-maintenance[data-tab-target="${it}"]`);
-        if (maintCard) {
-          const activeCard = doc.querySelector("#dthServicePicker .dth-svc-card:not(.is-maintenance)[data-service-card-tab]");
-          const fallbackTab = (activeCard && activeCard.getAttribute("data-service-card-tab")) || "locket";
-          try {
-            const u = new URL(location.href);
-            u.searchParams.set("tab", fallbackTab);
-            history?.replaceState?.({}, "", u.pathname + u.search + u.hash);
-          } catch (_) {}
-          openStep2(fallbackTab, { scroll: false });
-        } else {
-          openStep2(it, { scroll: false });
-        }
+        // Respect explicit ?tab=... (including maintenance services so user sees maintenance card + notify form)
+        openStep2(it, { scroll: false });
       }
       else if (isDesktopBento) {
         // Desktop Bento 2-column station: always open first active (non-maintenance) service on right pane

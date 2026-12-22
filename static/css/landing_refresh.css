@@ -221,7 +221,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar,
 }
 html:has(body.lh-landing-body)::-webkit-scrollbar-track,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) ::-webkit-scrollbar-track {
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
 }
 html:has(body.lh-landing-body)::-webkit-scrollbar-thumb,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) ::-webkit-scrollbar-thumb {
@@ -330,7 +330,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(.dth-btn-outline, .dth-btn-ghost, .dth-btn-cart-add, .btn-paste, .btn-hotlike-secondary, .lh-btn--secondary) {
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   color: var(--lh-ink) !important;
   border: 2px solid var(--lh-ink) !important;
   border-radius: 13px !important;
@@ -354,7 +354,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
   position: sticky !important;
   top: 0;
   z-index: var(--lh-z-header) !important;
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-bottom: var(--lh-bw) solid var(--lh-ink) !important;
@@ -420,7 +420,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header :is(.dth-menu-toggle-btn, .header-actions .action-btn, .header-actions .dth-header-cart-btn, .header-actions .dth-notif-bell-btn) {
   border: 2px solid var(--lh-ink) !important;
   border-radius: 12px !important;
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   color: var(--lh-ink) !important;
   box-shadow: 2px 3px 0 var(--lh-shadow-lav);
 }
@@ -609,7 +609,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 
 /* ---------- 5. HERO PAPER (Mobile <= 440px, Desktop <= 400px) ---------- */
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section.dth-ux-hero {
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   border: var(--lh-bw) solid var(--lh-ink) !important;
   border-radius: var(--lh-radius-card) !important;
   box-shadow: var(--lh-shadow-card) !important;
@@ -950,7 +950,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]).lh-step2-open #dthServicePicker .dth-svc-card:is([aria-current="true"], .lh-tile--active, .is-selected) {
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border: 2px solid var(--lh-pri);
   box-shadow: 3px 4px 0 var(--lh-shadow-lav);
 }
@@ -970,7 +970,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   height: 32px;
   border-radius: 9px;
   font-size: 14px;
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   color: var(--lh-pri);
   border: 1.5px solid var(--lh-ink);
 }
@@ -1027,7 +1027,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 @media (hover: hover) and (pointer: fine) {
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthServicePicker .dth-svc-card:hover {
     transform: translate(-2px, -3px);
-    background: #FFFFFF;
+    background: var(--bg-card, #FFFFFF);
     border-color: var(--lh-ink);
     box-shadow: 7px 8px 0 var(--lh-pri-light);
   }
@@ -1097,7 +1097,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   gap: 8px 12px;
   margin: 14px 0 10px;
   padding: 8px 12px;
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border: var(--lh-bw) solid var(--lh-ink);
   border-radius: 16px;
   box-shadow: var(--lh-shadow-card);
@@ -1137,7 +1137,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border: 1.5px solid var(--lh-hair);
   color: var(--lh-ink-muted);
   font-family: var(--font-mono), monospace;
@@ -1173,7 +1173,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #lhStep2Bar .lh-flow-step.is-current .lh-flow-num {
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border-color: var(--lh-ink);
   color: var(--lh-pri);
 }
@@ -1207,7 +1207,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]).lh-step3-active #lhStep2Bar [data-lh-flow-step="3"] .lh-flow-num {
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border-color: var(--lh-ink);
   color: var(--lh-pink-ink);
 }
@@ -1222,7 +1222,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   padding: 0 14px;
   border-radius: 12px;
   border: 2px solid var(--lh-ink);
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   color: var(--lh-ink);
   font-family: inherit;
   font-size: 13px;
@@ -1269,7 +1269,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section#nap,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section#nap.lh-standalone-nap,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section#nap.dth-service-group {
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   border: var(--lh-bw) solid var(--lh-ink) !important;
   border-radius: var(--lh-radius-card) !important;
   box-shadow: var(--lh-shadow-card) !important;
@@ -1323,7 +1323,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   padding: 0 4px;
   border-radius: 12px;
   border: 2px solid var(--lh-ink);
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   color: var(--lh-ink);
   font-family: var(--font-mono), monospace;
   font-size: 13px;
@@ -1376,7 +1376,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   border: var(--lh-bw) solid var(--lh-ink);
   border-style: solid;
   border-radius: 14px;
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   box-shadow: 3px 4px 0 var(--lh-shadow-lav);
 }
 
@@ -1488,7 +1488,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #mainServiceNav [role="tab"].service-tab-btn:is(.active, [aria-selected="true"]) {
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   color: var(--lh-pri) !important;
   font-weight: 800 !important;
 }
@@ -1551,7 +1551,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #utilityStripShell .dth-utility-strip-badge {
   flex-shrink: 0;
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border: 1.5px solid var(--lh-ink);
   color: var(--lh-ink);
   font-size: 11px;
@@ -1597,7 +1597,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   text-align: left;
   padding: 8px 12px;
   margin-bottom: 8px;
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   border: var(--lh-bw) solid var(--lh-ink) !important;
   border-radius: 16px !important;
   box-shadow: var(--lh-shadow-card) !important;
@@ -1689,7 +1689,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(.order-form-card, .info-card, .lookup-search-box, .gc-inspect-card, .gc-reward-card) {
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   border: var(--lh-bw) solid var(--lh-ink) !important;
   border-radius: var(--lh-radius-card) !important;
   padding: 10px var(--lh-card-pad) !important;
@@ -1757,7 +1757,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   border-radius: 12px !important;
   border: 2px solid var(--lh-ink) !important;
   font-size: 16px !important;
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   color: var(--lh-ink) !important;
 }
 
@@ -1800,7 +1800,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   width: 20px;
   height: 20px;
   border: 2px solid var(--lh-ink);
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border-radius: 6px;
 }
 
@@ -1975,7 +1975,7 @@ html.dark .dth-currency-pill {
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(.pkg-card, .locket-pkg-item, .prem-pkg-card).active {
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   border: 2px solid var(--lh-pri) !important;
   box-shadow: 3px 4px 0 var(--lh-shadow-lav) !important;
 }
@@ -2087,7 +2087,7 @@ html.dark .dth-currency-pill {
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #panel-hotlike .hotlike-service-option.is-selected {
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border: 2px solid var(--lh-pri);
   box-shadow: 3px 4px 0 var(--lh-shadow-lav);
 }
@@ -2355,7 +2355,7 @@ html.dark .dth-currency-pill {
 @media (hover: hover) and (pointer: fine) {
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(#khac .dth-teaser-row, .dth-service-groups .dth-group-link-card):hover {
     transform: translate(-2px, -3px);
-    background: #FFFFFF !important;
+    background: var(--bg-card, #FFFFFF) !important;
     border-color: var(--lh-ink) !important;
     box-shadow: 7px 8px 0 var(--lh-pri-light) !important;
   }
@@ -2378,7 +2378,7 @@ html.dark .dth-currency-pill {
   position: relative;
   padding: 10px 12px;
   border-radius: 14px;
-  background: #FFFFFF;
+  background: var(--bg-card, #FFFFFF);
   border: 1.5px solid var(--lh-hair);
   display: flex;
   align-items: center;
@@ -2485,7 +2485,7 @@ html.dark .dth-currency-pill {
 @media (hover: hover) and (pointer: fine) {
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-tool-mini-card:hover {
     transform: translate(-2px, -3px);
-    background: #FFFFFF;
+    background: var(--bg-card, #FFFFFF);
     border-color: var(--lh-ink);
     box-shadow: 7px 8px 0 var(--lh-pri-light);
   }
@@ -2821,7 +2821,7 @@ html.dark .dth-currency-pill {
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) nav#dthMobileStickyBar.dth-mobile-sticky-bar {
     min-height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
-    background: #FFFFFF !important;
+    background: var(--bg-card, #FFFFFF) !important;
     border-top: 2px solid var(--lh-ink) !important;
     box-shadow: 0 -3px 0 var(--lh-shadow-lav) !important;
     z-index: var(--lh-z-bottombar) !important;
@@ -2881,7 +2881,7 @@ body.lh-sheet-open #liveTickerToast {
   border-radius: 24px 24px 0 0 !important;
   max-height: 86dvh !important;
   border-top: 2.5px solid var(--lh-ink) !important;
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
 }
 
 /* Side Drawer (z: 60) & Quick Proxy Actions */
@@ -2891,7 +2891,7 @@ body.lh-sheet-open #liveTickerToast {
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthSideDrawer {
   z-index: calc(var(--lh-z-drawer) + 1) !important;
-  background: #FFFFFF !important;
+  background: var(--bg-card, #FFFFFF) !important;
   border-right: 2.5px solid var(--lh-ink) !important;
 }
 
@@ -3215,4 +3215,190 @@ html.dark .dth-order-ticker__badge { color: #34D399; }
   background: #6366F1;
   border-color: #6366F1;
   color: #FFFFFF;
+}
+
+
+/* ===== HOTFIX 2026-12-23: DARK/LIGHT THEME PARITY & 6 WHITE-ON-WHITE FIXES ===== */
+:root,
+html[data-theme="light"],
+html[data-theme="anime-paper"] {
+  --bg-page: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F1F5F9;
+  --border-subtle: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+}
+
+html[data-theme="dark"],
+html.dark,
+body.dark-mode {
+  --bg-page: #0B0F19;
+  --bg-card: #111827;
+  --bg-elevated: #1E293B;
+  --border-subtle: #334155;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #94A3B8;
+  --lh-paper: #0B0F19;
+  --lh-soft: #1E293B;
+  --lh-ink: #E2E8F0;
+  --lh-ink-muted: #94A3B8;
+}
+
+/* 1. Hero Card: Light & Dark */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) section.dth-ux-hero {
+  background: #FFFFFF !important;
+  border: 1px solid var(--border-subtle, #E2E8F0) !important;
+  color: var(--text-primary, #0F172A) !important;
+}
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) section.dth-ux-hero {
+  background: linear-gradient(135deg, #111827 0%, #171F32 100%) !important;
+  border: 1px solid rgba(99, 102, 241, 0.25) !important;
+  color: #F8FAFC !important;
+}
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) section.dth-ux-hero .dth-ux-hero-title {
+  color: var(--text-primary, #0F172A) !important;
+}
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) section.dth-ux-hero .dth-ux-hero-sub {
+  color: var(--text-secondary, #475569) !important;
+}
+
+/* 2. Hero Search Bar & Transparent Input */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-hero-search {
+  background: #F8FAFC !important;
+  border: 1px solid #E2E8F0 !important;
+}
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-hero-search {
+  background: #1E293B !important;
+  border: 1px solid #334155 !important;
+}
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-hero-search__input,
+#heroQuickSearchInput {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--text-primary, #0F172A) !important;
+}
+#heroQuickSearchInput::placeholder {
+  color: var(--text-secondary, #64748B) !important;
+  opacity: 1;
+}
+
+/* 3. Secondary Ghost Button in Hero (Tra cứu đơn hàng) */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-ux-hero-actions .dth-btn-ghost {
+  background: #F1F5F9 !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #0F172A !important;
+}
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-ux-hero-actions .dth-btn-ghost:hover {
+  background: #E2E8F0 !important;
+}
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-ux-hero-actions .dth-btn-ghost {
+  background: #1E293B !important;
+  border: 1px solid #334155 !important;
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-ux-hero-actions .dth-btn-ghost:hover {
+  background: #334155 !important;
+}
+
+/* 4. Tonal Badge/Button next to "Chọn dịch vụ" */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthServicePicker .dth-sec-head .dth-btn-outline {
+  background: rgba(99, 102, 241, 0.15) !important;
+  border: 1px solid rgba(99, 102, 241, 0.35) !important;
+  color: #4F46E5 !important;
+}
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthServicePicker .dth-sec-head .dth-btn-outline {
+  background: rgba(99, 102, 241, 0.18) !important;
+  border: 1px solid rgba(99, 102, 241, 0.4) !important;
+  color: #A5B4FC !important;
+}
+
+/* 5. High-Contrast Badge on Utility Strip (Tiện ích nhanh) */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) #utilityStripShell .dth-utility-strip-badge {
+  background: #6366F1 !important;
+  border: 1px solid #6366F1 !important;
+  color: #FFFFFF !important;
+}
+:is(html[data-theme="dark"], html.dark) #utilityStripShell {
+  background: #111827 !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) #utilityStripShell .dth-utility-strip-summary,
+:is(html[data-theme="dark"], html.dark) #utilityStripShell .dth-utility-toggle {
+  color: #E2E8F0 !important;
+}
+
+/* 6. Service Intro Cards (.hero-section) across ALL tabs */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) .tab-content-panel .hero-section,
+.tab-content-panel .hero-section {
+  background: var(--bg-card, #FFFFFF) !important;
+  border: 1px solid var(--border-subtle, #E2E8F0) !important;
+  color: var(--text-primary, #0F172A) !important;
+}
+:is(html[data-theme="dark"], html.dark) .tab-content-panel .hero-section {
+  background: #111827 !important;
+  border: 1px solid #334155 !important;
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) .tab-content-panel .hero-section .hero-title {
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) .tab-content-panel .hero-section .hero-desc {
+  color: #94A3B8 !important;
+}
+:is(html[data-theme="dark"], html.dark) .tab-content-panel .hero-section .hero-badge {
+  background: rgba(251, 191, 36, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.42) !important;
+  color: #FBBF24 !important;
+}
+
+/* Dark Mode surface consistency for secondary buttons, inputs, trust bar, and ticker pills */
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(.dth-btn-outline, .dth-btn-ghost, .dth-btn-cart-add, .btn-paste, .btn-hotlike-secondary, .lh-btn--secondary) {
+  background: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(input.form-input, select.form-input, textarea.form-input, .dth-wizard-input) {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) .dth-ticker-pill {
+  background: #1E293B !important;
+  border-color: #334155 !important;
+  color: #E2E8F0 !important;
+}
+:is(html[data-theme="dark"], html.dark) #dthTrustBar,
+:is(html[data-theme="dark"], html.dark) #dthTrustBar .dth-trust-item {
+  background: #111827 !important;
+  border-color: #334155 !important;
+}
+:is(html[data-theme="dark"], html.dark) #dthTrustBar .dth-trust-value {
+  color: #F8FAFC !important;
+}
+
+/* Fix 3.2: Vietnamese diacritics on Trust Bar labels (no top clipping) */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthTrustBar .dth-trust-label,
+#dthTrustBar .dth-trust-label {
+  line-height: 1.55 !important;
+  padding-top: 2px !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+}
+#dthTrustBar .dth-trust-value {
+  line-height: 1.45 !important;
+}
+
+/* Fix 3.4: Smooth Edge Fade on Live Order Ticker */
+.dth-order-ticker {
+  overflow: hidden;
+}
+.dth-order-ticker__track {
+  overflow: hidden !important;
+  -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 92%, transparent 100%);
 }

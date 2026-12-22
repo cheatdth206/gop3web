@@ -231,7 +231,7 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ hoặc mã đơn..." autocomplete="off">
+            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ hoặc dán link/UID..." autocomplete="off">
             <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
           </form>
           <div class="dth-ux-hero-actions">
@@ -318,7 +318,9 @@
     {% set _lk_ok = en_locket and not _svc_map.get('locket', {}).get('is_maintenance') %}
     {% set _mxh_ok = en_mxh and not _svc_map.get('mxh', {}).get('is_maintenance') %}
     {% set _prem_ok = en_premium and not _svc_map.get('premium', {}).get('is_maintenance') %}
-    {% set first_tab = 'hotlike' if _hl_ok else ('chungsuc' if _cs_ok else ('locket' if _lk_ok else ('mxh' if _mxh_ok else ('premium' if _prem_ok else ('locket' if en_locket else 'nap'))))) %}
+    {% set _req_tab = (request.args.get('tab') or '')|trim|lower %}
+    {% set _valid_req_tabs = ['hotlike', 'chungsuc', 'locket', 'mxh', 'premium', 'nap', 'giftcode', 'top', 'tools', 'lookup', 'guide'] %}
+    {% set first_tab = _req_tab if _req_tab in _valid_req_tabs else ('hotlike' if _hl_ok else ('chungsuc' if _cs_ok else ('locket' if _lk_ok else ('mxh' if _mxh_ok else ('premium' if _prem_ok else ('locket' if en_locket else 'nap')))))) %}
 
     <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
     {% from 'partials/service_card.html' import render_service_card %}

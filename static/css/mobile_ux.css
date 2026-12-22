@@ -301,7 +301,9 @@ body:not(.admin-page):not(.admin-login-page) #toolQrPreview img {
 @media (max-width: 767px) {
   .sc-action-row button,
   .vip-export-actions button,
-  .vip-sim-presets button {
+  .vip-sim-presets button,
+  .dth-currency-pill .dth-currency-opt,
+  #headerCurrencySwitch .dth-currency-opt {
     min-height: 44px;
     min-width: 44px;
   }

@@ -4991,6 +4991,19 @@ textarea.admin-input {
   .admin-input,
   .inbox-filters .admin-input {
     min-height: 44px;
+    font-size: 16px;
+  }
+
+  .btn-toggle-pw,
+  .btn-toggle-secret {
+    width: 44px;
+    height: 44px;
+    right: 2px;
+  }
+
+  .password-toggle-wrap .admin-input,
+  .password-field-wrap .admin-input {
+    padding-right: 48px;
   }
 
   textarea.admin-input {
@@ -9446,6 +9459,19 @@ body.dark-mode .inbox-filters .admin-select option {
   .admin-input,
   .inbox-filters .admin-input {
     min-height: 44px;
+    font-size: 16px;
+  }
+
+  .btn-toggle-pw,
+  .btn-toggle-secret {
+    width: 44px;
+    height: 44px;
+    right: 2px;
+  }
+
+  .password-toggle-wrap .admin-input,
+  .password-field-wrap .admin-input {
+    padding-right: 48px;
   }
 
   .btn-admin-primary,

@@ -371,3 +371,72 @@ def test_auth_css_prevents_horizontal_overflow_for_long_emails_and_orders():
 
     order_item = re.search(r"\.dth-order-item\s*\{([^}]+)\}", css)
     assert order_item is not None and "overflow-wrap: anywhere;" in order_item.group(1)
+
+
+def test_zalo_exchange_code_sends_appsecret_proof_and_pkce_43_alnum(monkeypatch):
+    import hmac as _hmac
+    from routes.auth import _generate_pkce_pair
+    import services.auth_providers as ap
+
+    verifier, challenge = _generate_pkce_pair()
+    assert len(verifier) == 43
+    assert re.fullmatch(r"[A-Za-z0-9]{43}", verifier) is not None
+    assert len(challenge) == 43
+    assert "=" not in challenge
+
+    captured = {}
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    def fake_post(url, *, headers=None, data=None, timeout=None):
+        captured["post_url"] = url
+        captured["post_headers"] = dict(headers or {})
+        captured["post_data"] = dict(data or {})
+        return _FakeResp(200, {"access_token": "zalo_tok_test_123", "expires_in": 90000})
+
+    def fake_get(url, *, params=None, headers=None, timeout=None):
+        captured["get_url"] = url
+        captured["get_params"] = dict(params or {})
+        captured["get_headers"] = dict(headers or {})
+        return _FakeResp(
+            200,
+            {
+                "error": 0,
+                "id": "3398422790171357999",
+                "name": "Zalo Live User",
+                "picture": {"data": {"url": "https://s120-ava-talk.zadn.vn/u.jpg"}},
+            },
+        )
+
+    monkeypatch.setattr(ap.requests, "post", fake_post)
+    monkeypatch.setattr(ap.requests, "get", fake_get)
+
+    provider = ZaloAuthProvider(
+        app_id="3398422790171357923",
+        app_secret="test_app_secret_xyz",
+        redirect_uri="https://dth206.vercel.app/api/auth/zalo/callback",
+    )
+    ident = provider.exchange_code(code="code_abc", code_verifier=verifier)
+    assert ident.provider == "zalo"
+    assert ident.external_id == "3398422790171357999"
+    assert ident.display_name == "Zalo Live User"
+    assert ident.avatar_url == "https://s120-ava-talk.zadn.vn/u.jpg"
+
+    assert captured["post_url"] == ap.ZALO_TOKEN_URL
+    assert captured["post_headers"]["secret_key"] == "test_app_secret_xyz"
+    assert captured["post_data"]["code_verifier"] == verifier
+    assert captured["post_data"]["grant_type"] == "authorization_code"
+
+    expected_proof = _hmac.new(
+        b"test_app_secret_xyz", b"zalo_tok_test_123", hashlib.sha256
+    ).hexdigest()
+    assert captured["get_url"] == ap.ZALO_PROFILE_URL
+    assert captured["get_headers"]["access_token"] == "zalo_tok_test_123"
+    assert captured["get_headers"]["appsecret_proof"] == expected_proof
+

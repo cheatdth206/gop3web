@@ -310,7 +310,7 @@ def api_auth_zalo_callback():
 
     # User cancelled or denied consent on Zalo -> graceful redirect, never 500
     oauth_error = str(request.args.get("error") or request.args.get("error_reason") or "").strip()
-    if oauth_error:
+    if oauth_error and oauth_error != "0":
         logger.info("zalo_callback_user_denied req_id=%s", req_id)
         resp = redirect("/dang-nhap?error=cancelled", code=302)
         _delete_pkce_cookie(resp)
@@ -321,8 +321,10 @@ def api_auth_zalo_callback():
     state = str(request.args.get("state") or "").strip()
 
     def _fail(status_code: int, err_code: str):
-        logger.warning("zalo_callback_error req_id=%s code=%s", req_id, err_code)
-        return _render_auth_error(status_code, clear_pkce=True)
+        logger.warning("zalo_callback_error req_id=%s status=%s code=%s", req_id, status_code, err_code)
+        resp, out_status = _render_auth_error(status_code, clear_pkce=True)
+        resp.headers["X-Auth-Req-Id"] = req_id
+        return resp, out_status
 
     if not code or not state:
         return _fail(400, "missing_code_or_state")
@@ -401,8 +403,9 @@ def api_auth_zalo_callback():
         _delete_pkce_cookie(resp)
         resp.headers["Cache-Control"] = "no-store"
         return resp
-    except Exception:
+    except Exception as exc:
         db.rollback()
+        logger.warning("zalo_callback_exception req_id=%s exc=%s", req_id, type(exc).__name__)
         return _fail(503, "callback_unexpected_error")
     finally:
         db.close()

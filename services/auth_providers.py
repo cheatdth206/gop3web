@@ -6,6 +6,8 @@ upstream OAuth or mail APIs directly. Secrets are read exclusively from ENV.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import os
 from abc import ABC, abstractmethod
@@ -117,13 +119,29 @@ class ZaloAuthProvider(AuthProvider):
                 },
                 timeout=self._timeout_sec,
             )
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            logger.warning("zalo_token_network_error exc=%s", type(exc).__name__)
             raise AuthProviderError("zalo_token_network_error", status_code=503)
 
         if token_resp.status_code >= 500:
+            logger.warning("zalo_token_upstream_5xx http_status=%s", token_resp.status_code)
             raise AuthProviderError("zalo_token_upstream_5xx", status_code=503)
         if token_resp.status_code != 200:
-            logger.warning("zalo_token_rejected http_status=%s", token_resp.status_code)
+            err_code = None
+            err_name = ""
+            try:
+                err_body = token_resp.json()
+                if isinstance(err_body, dict):
+                    err_code = err_body.get("error")
+                    err_name = str(err_body.get("error_name") or "")[:64]
+            except ValueError:
+                pass
+            logger.warning(
+                "zalo_token_rejected http_status=%s zalo_error=%s error_name=%s",
+                token_resp.status_code,
+                err_code,
+                err_name,
+            )
             raise AuthProviderError("zalo_token_rejected", status_code=400)
 
         try:
@@ -140,20 +158,38 @@ class ZaloAuthProvider(AuthProvider):
             logger.warning("zalo_access_token_missing zalo_error=%s error_name=%s", zalo_err, zalo_err_name)
             raise AuthProviderError("zalo_access_token_missing", status_code=400)
 
-        # Fetch verified profile from Graph API using server-held access_token
+        # Fetch verified profile from Graph API using server-held access_token + HMAC-SHA256 appsecret_proof
+        appsecret_proof = hmac.new(
+            self._app_secret.encode("utf-8"),
+            access_token.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
         try:
             me_resp = requests.get(
                 ZALO_PROFILE_URL,
                 params={"fields": "id,name,picture"},
-                headers={"access_token": access_token},
+                headers={
+                    "access_token": access_token,
+                    "appsecret_proof": appsecret_proof,
+                },
                 timeout=self._timeout_sec,
             )
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            logger.warning("zalo_profile_network_error exc=%s", type(exc).__name__)
             raise AuthProviderError("zalo_profile_network_error", status_code=503)
 
         if me_resp.status_code >= 500:
+            logger.warning("zalo_profile_upstream_5xx http_status=%s", me_resp.status_code)
             raise AuthProviderError("zalo_profile_upstream_5xx", status_code=503)
         if me_resp.status_code != 200:
+            me_err = None
+            try:
+                me_err_body = me_resp.json()
+                if isinstance(me_err_body, dict):
+                    me_err = me_err_body.get("error")
+            except ValueError:
+                pass
+            logger.warning("zalo_profile_rejected http_status=%s zalo_error=%s", me_resp.status_code, me_err)
             raise AuthProviderError("zalo_profile_rejected", status_code=503)
 
         try:
@@ -164,8 +200,8 @@ class ZaloAuthProvider(AuthProvider):
             raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
 
         zalo_id = str(me.get("id") or "").strip()
-        if not zalo_id or me.get("error") not in (None, 0):
-            logger.warning("zalo_profile_incomplete zalo_error=%s", me.get("error"))
+        if not zalo_id or me.get("error") not in (None, 0, "0"):
+            logger.warning("zalo_profile_incomplete zalo_error=%s has_id=%s", me.get("error"), bool(zalo_id))
             raise AuthProviderError("zalo_profile_incomplete", status_code=503)
 
         display_name = str(me.get("name") or "Thành viên Zalo").strip()[:160]

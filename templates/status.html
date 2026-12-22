@@ -1417,7 +1417,7 @@
         const avgValues = [];
         const enabledMap = resolveEnabledMap(payload);
 
-        const resolvedToolsCount = payload ? (payload.studio_tools_count ?? payload.free_tools_count) : null;
+        const resolvedToolsCount = payload ? (payload.free_tools_count ?? payload.studio_tools_count) : null;
         if (resolvedToolsCount !== null && resolvedToolsCount !== undefined && Number.isFinite(Number(resolvedToolsCount)) && freeToolsEl) {
           freeToolsEl.textContent = String(resolvedToolsCount);
         }

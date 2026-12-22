@@ -4689,7 +4689,7 @@ def index():
     services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True)
     free_tools = get_free_tools_catalog(active_only=True)
     free_tools_count = get_free_tools_count(active_only=True)
-    studio_tools_count = get_free_tools_count(active_only=True, studio_only=True)
+    studio_tools_count = free_tools_count
     core_tools_count = get_free_tools_count(active_only=True, core_only=True)
 
     from services.trust_stats import get_trust_stats

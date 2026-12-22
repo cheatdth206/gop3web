@@ -9260,3 +9260,21 @@ body.dark-mode .inbox-filters .admin-select option {
     min-height: 80px;
   }
 }
+
+
+/* ===== UI/UX patch 2026-12 : admin polish ===== */
+#bankApiStatusBadge::before { display: none !important; content: none !important; }
+#bankApiStatusBadge { display: inline-flex; align-items: center; gap: 6px; }
+@media (min-width: 769px) { .dbh-cleanup-btn { flex-wrap: nowrap; white-space: nowrap; width: auto; } }
+#btnRunSafeCleanup { display: inline-flex; align-items: center; gap: 8px; }
+.admin-select { padding-right: 36px; text-overflow: ellipsis; }
+#giftOrdersTable, #hlOrdersTable { min-width: 960px; }
+#giftOrdersTable th:last-child, #giftOrdersTable td:last-child,
+#hlOrdersTable th:last-child, #hlOrdersTable td:last-child {
+  position: sticky; right: 0; z-index: 2; white-space: nowrap;
+  background: var(--admin-card-bg, var(--bg-card, #fff));
+  box-shadow: -6px 0 8px -6px rgba(15, 23, 42, .18);
+}
+#seoLinkLlms, #seoLinkSitemap, #seoLinkIndexNow { overflow-wrap: anywhere; }
+.seo-admin-card .adm-flex-row-sm { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
+.admin-sidebar .sidebar-group-title, .sidebar-group-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

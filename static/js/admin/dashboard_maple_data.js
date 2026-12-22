@@ -42,11 +42,21 @@
     const ttStatus = readElText("ttWalletStatusPill", "Chưa kiểm tra");
 
     const unmatchedCount = readElText("unmatchedCountBadge", "0 chờ gán");
-    const lastScanText = readElText("unmatchedLastScanText", "Quét lần cuối: —");
+    const rawScanText = readElText("unmatchedLastScanText", "Quét lần cuối: —");
     const scanBanner = document.getElementById("unmatchedScanStatusBanner");
-    const hasBankErr = Boolean(
+    let hasBankErr = Boolean(
       scanBanner && !scanBanner.hidden && scanBanner.classList.contains("is-error")
     );
+    // Không báo "ỔN ĐỊNH" khi chưa có nhịp quét hoặc đã quá 10 phút không quét.
+    let lastScanText = rawScanText;
+    const scanMinMatch = rawScanText.match(/(\d+)\s*p\b/);
+    if (/—\s*$/.test(rawScanText)) {
+      hasBankErr = true;
+      lastScanText = "CHƯA CÓ NHỊP QUÉT";
+    } else if (scanMinMatch && Number(scanMinMatch[1]) >= 10) {
+      hasBankErr = true;
+      lastScanText = "NGỪNG QUÉT (>10P) — " + rawScanText.replace(/^Quét lần cuối:\s*/, "");
+    }
     const lowBalBanner = document.getElementById("dashLowBalanceBanner");
     const hasLowBalAlert = Boolean(lowBalBanner && !lowBalBanner.hidden);
 

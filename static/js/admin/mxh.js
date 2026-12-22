@@ -166,13 +166,21 @@
         const qty = o.quantity ? Number(o.quantity).toLocaleString("vi-VN") : String(o.count || "-");
         const ttId = String(o.tangtim_order_id || o.partner_order_id || "");
         const partnerSid = String(o.tangtim_service_id || o.package_id || o.service_id || "").trim();
-        const isSidInvalid =
+        const isDoneOrder = st === "COMPLETED" || st === "SUCCESS" || st === "DONE";
+        const isSidInvalidRaw =
           !/^[1-9]\d*$/.test(partnerSid) ||
           /invalid service/i.test(String(o.tangtim_error || o.error_msg || o.cancel_reason || ""));
+        // Đơn đã hoàn thành: chỉ hiện nhãn lịch sử trung tính, không báo đỏ.
+        const isSidInvalid = isSidInvalidRaw && !isDoneOrder;
+        const sidHistoryNote = isSidInvalidRaw && isDoneOrder;
         const partnerSidHtml = `<div style="margin-top:3px;"><small class="text-dim">Service ID đối tác: <code class="${
           isSidInvalid ? "text-red" : "text-cyan"
         }">${partnerSid ? "#" + C.escapeHtml(partnerSid) : "CHƯA CÓ"}</code>${
-          isSidInvalid ? ' <span class="admin-badge badge-red">Lỗi Service ID</span>' : ""
+          isSidInvalid
+            ? ' <span class="admin-badge badge-red">Lỗi Service ID</span>'
+            : sidHistoryNote
+              ? ' <span class="admin-badge badge-gray" title="Đơn hoàn thành trước khi đổi danh mục gói">Lịch sử</span>'
+              : ""
         }</small></div>`;
         const rawLog = buildOrderLogText(o);
         const isPendingGiftTarget = link.toUpperCase() === "GIFT_PENDING";

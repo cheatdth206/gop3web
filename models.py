@@ -17,7 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError, ProgrammingError
-from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session, validates
+from sqlalchemy.orm import Session, declarative_base, sessionmaker, scoped_session, validates
 from sqlalchemy.pool import NullPool, QueuePool
 from utils import format_currency_vnd, format_datetime_vn, to_unix_ms, now_utc_ms
 
@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_22_pwa_push_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_22_pwa_push_v2"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2284,7 +2284,7 @@ class AuthTelegramReplay(Base):
 
 
 class PushSubscription(Base):
-    """Web Push subscriptions with unique endpoint index and dead-endpoint cleanup (Item G5)."""
+    """Web Push subscriptions with unique endpoint index and dead-endpoint cleanup (Item G5 / Feature 81)."""
     __tablename__ = "push_subscriptions"
 
     endpoint_hash = Column(String(64), primary_key=True)
@@ -2292,9 +2292,20 @@ class PushSubscription(Base):
     p256dh = Column(String(255), nullable=False)
     auth_key = Column(String(255), nullable=False)
     user_id = Column(String(64), index=True, nullable=True)
+    order_contact = Column(String(128), index=True, nullable=True)
+    order_id = Column(String(32), index=True, nullable=True)
     user_agent = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     last_used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    last_seen = Column(DateTime(timezone=True), default=now_gmt7, nullable=True)
+
+    @property
+    def id(self) -> str:
+        return self.endpoint_hash
+
+    @property
+    def auth(self) -> str:
+        return self.auth_key
 
 
 def seed_default_digital_stock_categories(session=None, *, db=None) -> int:
@@ -2526,6 +2537,33 @@ SessionLocal = scoped_session(
 
 _DEFAULT_ENGINE = engine
 _DEFAULT_SESSION_LOCAL = SessionLocal
+
+
+@event.listens_for(Session, "after_flush")
+def _dth_after_flush_order_push(session, flush_context):
+    try:
+        from services.order_push_hook import collect_completed_orders_on_flush
+        collect_completed_orders_on_flush(session, Order)
+    except Exception:
+        pass
+
+
+@event.listens_for(Session, "after_rollback")
+def _dth_after_rollback_order_push(session):
+    try:
+        from services.order_push_hook import clear_pending_completed_orders
+        clear_pending_completed_orders(session)
+    except Exception:
+        pass
+
+
+@event.listens_for(Session, "after_commit")
+def _dth_after_commit_order_push(session):
+    try:
+        from services.order_push_hook import dispatch_completed_orders_on_commit
+        dispatch_completed_orders_on_commit(session)
+    except Exception:
+        pass
 
 
 def dispose_stale_engine(target_engine=None) -> None:
@@ -3922,6 +3960,11 @@ def init_db(force: bool = False):
             "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
             "ALTER TABLE unmatched_transactions ADD COLUMN reason_code VARCHAR(48)",
             "ALTER TABLE unmatched_transactions ADD COLUMN mismatch_reason TEXT",
+            "ALTER TABLE push_subscriptions ADD COLUMN order_contact VARCHAR(128)",
+            "ALTER TABLE push_subscriptions ADD COLUMN order_id VARCHAR(32)",
+            "ALTER TABLE push_subscriptions ADD COLUMN last_seen TIMESTAMP",
+            "CREATE INDEX IF NOT EXISTS ix_push_subscriptions_order_contact ON push_subscriptions (order_contact)",
+            "CREATE INDEX IF NOT EXISTS ix_push_subscriptions_order_id ON push_subscriptions (order_id)",
             "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
             "CREATE INDEX IF NOT EXISTS ix_monthly_visitor_dedup_last_date ON monthly_visitor_dedup (last_visit_date)",
             "CREATE INDEX IF NOT EXISTS ix_visitor_presences_last_seen ON visitor_presences (last_seen_at)",

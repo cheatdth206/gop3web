@@ -948,6 +948,49 @@ html[data-theme="anime-paper"] .dth-service-group {
     font-weight: 700;
   }
 
+  /* Feature 82: App-style 64px mobile bottom nav + safe-area + <main> bottom clearance + scale(0.96) */
+  body.has-dth-app-bottom-nav:not(.admin-page):not(.admin-login-page) {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.has-dth-app-bottom-nav:not(.admin-page):not(.admin-login-page) main {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dth-mobile-sticky-bar--app {
+    gap: 4px;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    min-height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn {
+    min-height: 52px;
+    gap: 3px;
+    padding: 4px 2px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn:active {
+    transform: scale(0.96);
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn.is-active,
+  .dth-mobile-sticky-bar--app .dth-sticky-btn[aria-current="page"] {
+    color: var(--color-brand);
+    background: var(--color-brand-soft);
+    font-weight: 700;
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn.is-active .dth-sticky-label,
+  .dth-mobile-sticky-bar--app .dth-sticky-btn[aria-current="page"] .dth-sticky-label {
+    font-weight: 700;
+  }
+
   /* Keep legacy #mobileBottomNav hidden on pages using the single Clean Trust bottom tab bar */
   body.has-dth-sticky-bar #mobileBottomNav {
     display: none !important;

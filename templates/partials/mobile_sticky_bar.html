@@ -1,10 +1,73 @@
-{# Clean Trust Mobile Bottom Tab Bar (< 768px only, shown on ALL public pages, never on /admin) — B3 + B6 #}
+{# Mobile Bottom Tab Bar (< 768px only, hidden on /admin/*)
+   - Default (FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE=false): preserves existing 5-tab bar.
+   - App Style (FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE=true): 64px + safe-area-inset-bottom,
+     5 items (Trang chủ, Dịch vụ, Đơn hàng, Tra cứu, Tài khoản), Lucide icons, active brand color,
+     press scale(0.96), visualViewport keyboard hide (>150px drop), and route prefetching. #}
 {% if not request.path.startswith('/admin') %}
 {% set _p = request.path or '/' %}
+{% set _app_nav = (is_feature_enabled is defined and is_feature_enabled('mobile_bottom_nav_app_style')) %}
+{% if _app_nav %}
+{% set _is_home = (_p == '/') %}
+{% set _is_services = _p.startswith('/dich-vu') %}
+{% set _is_orders = (_p.startswith('/track') or _p.startswith('/don-hang')) %}
+{% set _is_lookup = _p.startswith('/tra-cuu') %}
+{% set _is_account = (_p.startswith('/tai-khoan') or _p.startswith('/dang-nhap') or _p.startswith('/dac-quyen-vip')) %}
+<nav
+  id="dthMobileStickyBar"
+  class="dth-mobile-sticky-bar dth-mobile-sticky-bar--app"
+  data-app-bottom-nav="1"
+  aria-label="Điều hướng chính trên di động"
+>
+  <a href="/" data-prefetch="1" class="dth-sticky-btn{% if _is_home %} is-active{% endif %}"{% if _is_home %} aria-current="page"{% endif %} aria-label="Trang chủ">
+    {# Lucide: home #}
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path>
+      <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+    </svg>
+    <span class="dth-sticky-label">Trang chủ</span>
+  </a>
+  <a href="/#dthServicePicker" data-prefetch="1" class="dth-sticky-btn dth-sticky-btn--primary{% if _is_services %} is-active{% endif %}"{% if _is_services %} aria-current="page"{% endif %} aria-label="Dịch vụ">
+    {# Lucide: layout-grid #}
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+      <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+      <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+      <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+    </svg>
+    <span class="dth-sticky-label">Dịch vụ</span>
+  </a>
+  <a href="/track" data-prefetch="1" class="dth-sticky-btn{% if _is_orders %} is-active{% endif %}"{% if _is_orders %} aria-current="page"{% endif %} aria-label="Đơn hàng">
+    {# Lucide: package #}
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path>
+      <path d="M12 22V12"></path>
+      <polyline points="3.29 7 12 12 20.71 7"></polyline>
+      <path d="m7.5 4.27 9 5.15"></path>
+    </svg>
+    <span class="dth-sticky-label">Đơn hàng</span>
+  </a>
+  <a href="/tra-cuu" data-prefetch="1" class="dth-sticky-btn dth-sticky-btn--secondary{% if _is_lookup %} is-active{% endif %}"{% if _is_lookup %} aria-current="page"{% endif %} aria-label="Tra cứu">
+    {# Lucide: search #}
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"></circle>
+      <path d="m21 21-4.3-4.3"></path>
+    </svg>
+    <span class="dth-sticky-label">Tra cứu</span>
+  </a>
+  <a href="/tai-khoan" data-prefetch="1" class="dth-sticky-btn{% if _is_account %} is-active{% endif %}"{% if _is_account %} aria-current="page"{% endif %} aria-label="Tài khoản">
+    {# Lucide: user #}
+    <svg class="dth-sticky-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+      <circle cx="12" cy="7" r="4"></circle>
+    </svg>
+    <span class="dth-sticky-label">Tài khoản</span>
+  </a>
+</nav>
+{% else %}
 {% set _is_home = (_p == '/') %}
 {% set _is_services = _p.startswith('/dich-vu') %}
 {% set _is_tools = (_p.startswith('/blog') or _p.startswith('/mod-aov') or _p.startswith('/tao-') or _p.startswith('/cham-diem') or _p.startswith('/kiem-tra') or _p.startswith('/tinh-thu') or _p.startswith('/pk-') or _p.startswith('/hashtag')) %}
-{% set _is_orders = (_p.startswith('/tra-cuu') or _p.startswith('/track')) %}
+{% set _is_orders = (_p.startswith('/tra-cuu') or _p.startswith('/track') or _p.startswith('/don-hang')) %}
 {% set _is_me = (_p.startswith('/tai-khoan') or _p.startswith('/dac-quyen-vip')) %}
 <nav id="dthMobileStickyBar" class="dth-mobile-sticky-bar" aria-label="Điều hướng chính trên di động">
   <a href="/" class="dth-sticky-btn{% if _is_home %} is-active{% endif %}"{% if _is_home %} aria-current="page"{% endif %} aria-label="Trang chủ">
@@ -46,4 +109,5 @@
     <span class="dth-sticky-label">Tôi</span>
   </a>
 </nav>
+{% endif %}
 {% endif %}

@@ -1,0 +1,77 @@
+"""Tests for Feature 82: App-style Mobile Bottom Navigation (<768px)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import app as app_mod
+from config.features import DEFAULT_FEATURES, is_feature_enabled
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_mobile_bottom_nav_feature_flag_defaults_false(monkeypatch):
+    assert DEFAULT_FEATURES["mobile_bottom_nav_app_style"] is False
+    monkeypatch.delenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", raising=False)
+    assert is_feature_enabled("mobile_bottom_nav_app_style") is False
+
+    monkeypatch.setenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", "true")
+    assert is_feature_enabled("mobile_bottom_nav_app_style") is True
+
+
+def test_bottom_nav_renders_exact_5_app_items_and_active_states(monkeypatch):
+    client = app_mod.app.test_client()
+
+    # Flag False -> preserves legacy bar (no data-app-bottom-nav)
+    monkeypatch.delenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", raising=False)
+    r_off = client.get("/")
+    assert r_off.status_code == 200
+    assert 'data-app-bottom-nav="1"' not in r_off.get_data(as_text=True)
+
+    # Flag True -> renders exact 5 app items with Lucide SVG + prefetch + correct active item
+    monkeypatch.setenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", "true")
+
+    route_expected_active = [
+        ("/", "Trang chủ"),
+        ("/track", "Đơn hàng"),
+        ("/tra-cuu", "Tra cứu"),
+        ("/dang-nhap", "Tài khoản"),
+    ]
+    for path, active_label in route_expected_active:
+        resp = client.get(path)
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        m = re.search(r'<nav[^>]*id="dthMobileStickyBar"[^>]*>(.*?)</nav>', html, re.S)
+        assert m is not None, f"Missing #dthMobileStickyBar on {path}"
+        nav_html = m.group(0)
+        assert 'data-app-bottom-nav="1"' in nav_html
+        assert "dth-mobile-sticky-bar--app" in nav_html
+        for label in ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tra cứu", "Tài khoản"):
+            assert f">{label}</span>" in nav_html, f"Missing item {label} on {path}"
+        assert nav_html.count('data-prefetch="1"') == 5
+        assert re.search(
+            rf'aria-current="page"[^>]*aria-label="{re.escape(active_label)}"',
+            nav_html,
+        ), f"Expected active tab '{active_label}' on {path}"
+
+    # Always hidden on /admin/*
+    r_admin = client.get("/admin/login")
+    assert r_admin.status_code == 200
+    assert 'id="dthMobileStickyBar"' not in r_admin.get_data(as_text=True)
+
+
+def test_bottom_nav_css_height_safe_area_main_padding_scale_and_desktop_hide():
+    ux_css = (PROJECT_ROOT / "static" / "css" / "ux_upgrade.css").read_text(encoding="utf-8")
+    shell_css = (PROJECT_ROOT / "static" / "css" / "layout_shell.css").read_text(encoding="utf-8")
+
+    for css in (ux_css, shell_css):
+        assert "calc(64px + env(safe-area-inset-bottom, 0px))" in css
+        assert "body.has-dth-app-bottom-nav:not(.admin-page):not(.admin-login-page) main" in css
+        assert "transform: scale(0.96);" in css
+        assert "@media (max-width: 767px)" in css
+
+    ux_js = (PROJECT_ROOT / "static" / "js" / "ux_upgrade.js").read_text(encoding="utf-8")
+    assert "KEYBOARD_HEIGHT_DROP_PX = 150" in ux_js
+    assert "heightDrop > KEYBOARD_HEIGHT_DROP_PX" in ux_js
+    assert 'rel = "prefetch"' in ux_js

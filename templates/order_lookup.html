@@ -74,12 +74,25 @@
         </div>
         <div class="dth-state-actions dth-order-actions--spaced">
           <button type="button" class="dth-btn-outline" onclick="window.location.reload()">Tải lại</button>
+          {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') and order_data.status not in ('COMPLETED', 'SUCCESS', 'DONE', 'CANCELLED', 'CANCELED', 'EXPIRED', 'REFUNDED') %}
+          <button
+            type="button"
+            class="dth-btn-outline dth-order-push-btn"
+            data-order-push-btn="1"
+            data-order-id="{{ order_data.order_id }}"
+            data-order-contact="{{ (current_user.phone if current_user else '') or '' }}"
+            aria-pressed="false"
+          >Bật thông báo khi đơn xong</button>
+          {% endif %}
           {% if order_data.can_review %}
           <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
           {% endif %}
           {% set _sup_url = support_url|default('/track', true) %}
           <a href="{{ _sup_url }}" {% if _sup_url.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %} class="dth-btn-ghost">Liên hệ hỗ trợ</a>
         </div>
+        {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
+        <p class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>
+        {% endif %}
       </article>
       {% elif ui_state == 'expired' %}
       {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập qua Email', '/dang-nhap?next=/tra-cuu', heading_tag='h2') }}
@@ -100,6 +113,9 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
+  {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
+  <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
+  {% endif %}
   <script>
     (function () {
       var form = document.getElementById("strictLookupForm");
@@ -108,6 +124,7 @@
       var mount = document.getElementById("lookupResultMount");
       var submitBtn = document.getElementById("btnLookupSubmit");
       var isLoggedIn = {{ 'true' if current_user else 'false' }};
+      var webPushOrderCompleted = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_push_order_completed')) else 'false' }};
       var supportUrl = {{ support_url|default('/track', true) | tojson }};
       var expireTimer = null;
 
@@ -126,6 +143,15 @@
           ? '<a href="/danh-gia?order=' + encodeURIComponent(o.order_id) + '" class="dth-btn-primary">Đánh giá đơn hàng</a>'
           : "";
         var supTarget = /^https?:\/\//i.test(supportUrl) ? ' target="_blank" rel="noopener noreferrer"' : "";
+        var upStatus = String(o.status || "").toUpperCase();
+        var isTerminal = ["COMPLETED", "SUCCESS", "DONE", "CANCELLED", "CANCELED", "EXPIRED", "REFUNDED"].indexOf(upStatus) !== -1;
+        var pushContact = phoneInput && phoneInput.value ? phoneInput.value.trim() : "";
+        var pushCta = webPushOrderCompleted && !isTerminal
+          ? '<button type="button" class="dth-btn-outline dth-order-push-btn" data-order-push-btn="1" data-order-id="' + esc(o.order_id) + '" data-order-contact="' + esc(pushContact) + '" aria-pressed="false">Bật thông báo khi đơn xong</button>'
+          : "";
+        var pushFb = webPushOrderCompleted
+          ? '<p class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>'
+          : "";
         mount.innerHTML =
           '<article class="dth-auth-card">' +
             '<div class="dth-order-head">' +
@@ -140,10 +166,15 @@
             '</div>' +
             '<div class="dth-state-actions dth-order-actions--spaced">' +
               '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
+              pushCta +
               reviewCta +
               '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
             '</div>' +
+            pushFb +
           '</article>';
+        if (window.DTHPwa && typeof window.DTHPwa.syncOrderPushButtons === "function") {
+          window.DTHPwa.syncOrderPushButtons();
+        }
         var reloadBtn = document.getElementById("btnReloadOrder");
         if (reloadBtn) {
           reloadBtn.addEventListener("click", function () {

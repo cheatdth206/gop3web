@@ -11,10 +11,14 @@ from typing import Mapping
 
 DEFAULT_FEATURES: dict[str, bool] = {
     "pwa_complete": False,
+    "web_push_order_completed": False,
+    "mobile_bottom_nav_app_style": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
     "pwa_complete": "FEATURE_PWA_COMPLETE",
+    "web_push_order_completed": "FEATURE_WEB_PUSH_ORDER_COMPLETED",
+    "mobile_bottom_nav_app_style": "FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

@@ -36,9 +36,10 @@ def _canonical_origin() -> str:
 
 
 @order_lookup_bp.route("/tra-cuu", methods=["GET"])
-def order_lookup_page():
-    """D2: SSR Order Lookup supporting ?order=XXXX deep link + dynamic SEO metadata + noindex when not found."""
-    deep_order = str(request.args.get("order") or request.args.get("code") or "").strip().lstrip("#").upper()
+@order_lookup_bp.route("/don-hang/<order_id>", methods=["GET"])
+def order_lookup_page(order_id: str | None = None):
+    """D2: SSR Order Lookup supporting ?order=XXXX and /don-hang/<id> deep links + dynamic SEO metadata."""
+    deep_order = str(order_id or request.args.get("order") or request.args.get("code") or "").strip().lstrip("#").upper()
     current_user = get_current_user()
     order_data = None
     ui_state = "empty"

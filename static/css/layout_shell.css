@@ -1807,3 +1807,111 @@ body.is-order-checkout-context .dth-install-banner {
     margin: 0;
   }
 }
+
+/* Order Completed Web Push button & status feedback (Feature 81) */
+.dth-order-push-row,
+.dth-order-push-box {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dth-order-push-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 700;
+}
+
+.dth-order-push-btn.is-subscribed {
+  background: var(--color-success-soft, #E9F8EF);
+  color: var(--color-success-ink, #116932);
+  border-color: var(--color-success-border, #86D4A3);
+}
+
+.dth-order-push-feedback {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-ink-2, #3C3856);
+}
+
+.dth-order-push-feedback[data-state="ok"] {
+  color: var(--color-success-ink, #116932);
+}
+
+.dth-order-push-feedback[data-state="error"] {
+  color: var(--color-danger-ink, #991B1B);
+}
+
+/* Feature 82: App-style Mobile Bottom Nav baseline (loaded across all public templates) */
+.dth-mobile-sticky-bar--app {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  body.has-dth-app-bottom-nav:not(.admin-page):not(.admin-login-page) {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.has-dth-app-bottom-nav:not(.admin-page):not(.admin-login-page) main {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dth-mobile-sticky-bar--app {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-header, 40);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 4px;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    min-height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    background: var(--color-surface, #FFFFFF);
+    border-top: 1px solid var(--color-line, #E5E2F2);
+    box-shadow: var(--shadow-2);
+    box-sizing: border-box;
+    transition: transform var(--dur-fast, 90ms) var(--ease, ease), opacity var(--dur-fast, 90ms) var(--ease, ease);
+  }
+
+  .dth-mobile-sticky-bar--app.is-keyboard-open,
+  body.is-order-checkout-context .dth-mobile-sticky-bar--app {
+    transform: translateY(115%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 4px 2px;
+    border-radius: var(--radius-xs, 8px);
+    color: var(--color-ink-2, #3C3856);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.15;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--dur-fast, 90ms) var(--ease, ease), color var(--dur-fast, 90ms) var(--ease, ease), background-color var(--dur-fast, 90ms) var(--ease, ease);
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn:active {
+    transform: scale(0.96);
+  }
+
+  .dth-mobile-sticky-bar--app .dth-sticky-btn.is-active,
+  .dth-mobile-sticky-bar--app .dth-sticky-btn[aria-current="page"] {
+    color: var(--color-brand, #6459DB);
+    background: var(--color-brand-soft, #ECE9FF);
+    font-weight: 700;
+  }
+}

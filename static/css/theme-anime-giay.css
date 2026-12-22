@@ -1504,27 +1504,111 @@ body:not(.admin-page) .vip-tier-table thead th {
   color: var(--violet-press);
 }
 
-/* 5.1 Dark-ink Anime/Comic Giấy Footer (high contrast >= 4.5:1) */
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer {
+/* 5.1 Dark-ink Anime/Comic Giấy Footer (high contrast >= 4.5:1, zero white-pill hover) */
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer {
   background: #1D1A4A;
   color: #E6E4FA;
   border-top: 4px solid #FF5FA8;
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer :is(.footer-title, .ct-footer-col-title) {
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(.footer-title, .ct-footer-col-title) {
   color: #FFFFFF;
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer :is(.footer-desc, .site-legal-meta, .footer-bottom) {
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(.footer-desc, .site-legal-meta, .footer-bottom) {
   color: #D8D5F8;
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer a {
-  color: #D8D5F8;
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .footer-bottom {
+  background: transparent;
+  border-top-color: rgba(220, 218, 240, 0.14);
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-footer a:hover {
-  color: #FF5FA8;
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited, .ct-footer-link-list a, .ct-footer-link-list a:visited) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 8px !important;
+  color: #D8D5F8 !important;
+  padding: 0 6px !important;
+  text-decoration: none !important;
+  transition: color 140ms ease, background-color 140ms ease, text-decoration-color 140ms ease;
+}
+
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer a :is(i, svg) {
+  color: currentColor !important;
+}
+
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a:hover, a.site-legal-link:hover, .ct-footer-link-list a:hover) {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a:hover, a.site-legal-link:hover, .ct-footer-link-list a:hover) {
+    background: rgba(255, 255, 255, 0.10) !important;
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    color: #FFFFFF !important;
+    text-decoration: underline !important;
+    text-decoration-color: #FF5FA8 !important;
+    text-decoration-thickness: 2px !important;
+    text-underline-offset: 4px !important;
+    box-shadow: none !important;
+  }
+}
+
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a.is-active, a[aria-current="page"], a.site-legal-link.is-active, a.site-legal-link[aria-current="page"], .ct-footer-link-list a.is-active, .ct-footer-link-list a[aria-current="page"]) {
+  background: rgba(255, 95, 168, 0.18) !important;
+  background-color: rgba(255, 95, 168, 0.18) !important;
+  color: #FFFFFF !important;
+  text-decoration: underline !important;
+  text-decoration-color: #FF5FA8 !important;
+  text-decoration-thickness: 2px !important;
+  text-underline-offset: 4px !important;
+  box-shadow: none !important;
+}
+
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a:focus-visible, a.site-legal-link:focus-visible, .ct-footer-link-list a:focus-visible) {
+  outline: 2px solid #FF5FA8 !important;
+  outline-offset: 2px !important;
+  background: rgba(255, 255, 255, 0.10) !important;
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
+  border: 1.5px solid rgba(230, 228, 250, 0.45) !important;
+  color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline:hover:not(:disabled) {
+    background: #5A4FD8 !important;
+    border-color: #FF5FA8 !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-link-list {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0 !important;
+  }
+
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-link-list :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited) {
+    min-height: 26px;
+    height: auto;
+    padding: 2px 6px !important;
+    line-height: 1.3;
+  }
 }
 
 /* ---------- H11 & 5.11 ADMIN DENSE MODE (1px ink border, 0 2px 0 shadow, NO gradients in tables/forms) ---------- */

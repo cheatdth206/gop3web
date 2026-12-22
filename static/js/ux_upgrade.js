@@ -376,7 +376,7 @@
     renderStep();
   }
 
-  // B6. Keyboard-Aware Mobile Sticky Bottom Bar
+  // B6 + Feature 82. Keyboard-Aware App-Style Mobile Bottom Bar + Route Prefetching
   function initMobileStickyBar() {
     const bar = document.getElementById("dthMobileStickyBar");
     if (!bar) return;
@@ -388,9 +388,17 @@
     if (!document.body.classList.contains("has-dth-sticky-bar")) {
       document.body.classList.add("has-dth-sticky-bar");
     }
+    const isAppStyle = bar.dataset.appBottomNav === "1";
+    if (isAppStyle && !document.body.classList.contains("has-dth-app-bottom-nav")) {
+      document.body.classList.add("has-dth-app-bottom-nav");
+    }
+
+    // Hide mobile bottom nav when visualViewport height drops > 150px (virtual keyboard open)
+    const KEYBOARD_HEIGHT_DROP_PX = 150;
     let baselineHeight = 0;
     const captureBaseline = () => {
-      baselineHeight = window.innerHeight || 0;
+      const vv = window.visualViewport;
+      baselineHeight = Math.max(window.innerHeight || 0, vv && vv.height ? vv.height : 0);
     };
     if (typeof window.requestAnimationFrame === "function") {
       window.requestAnimationFrame(captureBaseline);
@@ -409,20 +417,63 @@
             activeEl.isContentEditable)
       );
       let keyboardOpen = false;
-      if (vv && baselineHeight > 0) {
+      if (vv && typeof vv.height === "number" && baselineHeight > 0) {
         if (vv.height > baselineHeight) baselineHeight = vv.height;
-        keyboardOpen = vv.height < baselineHeight * 0.78;
+        const heightDrop = baselineHeight - vv.height;
+        keyboardOpen = heightDrop > KEYBOARD_HEIGHT_DROP_PX;
       } else if (inputFocused && window.innerWidth < 768) {
         keyboardOpen = true;
       }
       bar.classList.toggle("is-keyboard-open", keyboardOpen);
+      bar.setAttribute("aria-hidden", keyboardOpen ? "true" : "false");
     }
 
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", updateKeyboardState);
     }
+    window.addEventListener("orientationchange", () => setTimeout(captureBaseline, 250));
     window.addEventListener("focusin", updateKeyboardState);
     window.addEventListener("focusout", () => setTimeout(updateKeyboardState, 120));
+
+    // Lightweight route prefetch for app bottom nav links (respects Save-Data & slow 2G)
+    const prefetched = new Set();
+    const canPrefetch = () => {
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      return !(conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g"));
+    };
+    const prefetchHref = (rawHref) => {
+      if (!canPrefetch() || !rawHref) return;
+      const cleanPath = String(rawHref).split("#")[0] || "/";
+      if (!cleanPath.startsWith("/") || cleanPath.startsWith("//") || cleanPath.startsWith("/admin") || cleanPath.startsWith("/api/")) return;
+      if (cleanPath === window.location.pathname || prefetched.has(cleanPath)) return;
+      prefetched.add(cleanPath);
+      if (window.DTHLazy && typeof window.DTHLazy.prefetchRoute === "function") {
+        window.DTHLazy.prefetchRoute(cleanPath);
+        return;
+      }
+      const link = document.createElement("link");
+      link.rel = "prefetch";
+      link.as = "document";
+      link.href = cleanPath;
+      document.head.appendChild(link);
+    };
+
+    const navLinks = Array.from(bar.querySelectorAll('a[data-prefetch="1"]'));
+    navLinks.forEach((a) => {
+      const trigger = () => prefetchHref(a.getAttribute("href"));
+      a.addEventListener("touchstart", trigger, { once: true, passive: true });
+      a.addEventListener("pointerenter", trigger, { once: true, passive: true });
+      a.addEventListener("focusin", trigger, { once: true, passive: true });
+    });
+
+    if (isAppStyle && navLinks.length && window.innerWidth < 768) {
+      const idlePrefetchAll = () => navLinks.forEach((a) => prefetchHref(a.getAttribute("href")));
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(idlePrefetchAll, { timeout: 2500 });
+      } else {
+        setTimeout(idlePrefetchAll, 1200);
+      }
+    }
   }
 
   // B9. Handle data-state-action buttons inside structured state boxes (focus / retry)

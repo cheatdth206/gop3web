@@ -321,14 +321,26 @@
         <a href="/status" class="dth-btn-outline">Trạng thái dịch vụ</a>
       </div>
       <div class="dth-svc-grid">
-        {{ render_service_card('Tăng Hot Liên Quân', 'Từ 10.000đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'hotlike') }}
-        {{ render_service_card('Locket Gold', 'Từ 25.000đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'locket') }}
-        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'mxh') }}
-        {{ render_service_card('Chợ Premium', 'Từ 15.000đ', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", first_tab == 'premium') }}
-        {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", first_tab == 'nap') }}
-        {{ render_service_card('GiftCode', 'Từ 0đ', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); document.getElementById('mainServiceNav')?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Tăng Hot Liên Quân', 'Từ 10.000đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Locket Gold', 'Từ 25.000đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Chợ Premium', 'Từ 15.000đ', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False) }}
+        {{ render_service_card('GiftCode', 'Từ 0đ', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
       </div>
     </section>
+
+    <div id="lhStep2Bar" class="lh-step2-bar" role="region" aria-label="Tiến trình đặt dịch vụ">
+      <ol class="lh-flow-steps" aria-label="3 bước đặt hàng">
+        <li class="lh-flow-step is-done" data-lh-flow-step="1"><span class="lh-flow-num" aria-hidden="true">1</span><span>Chọn dịch vụ</span></li>
+        <li class="lh-flow-step is-current" data-lh-flow-step="2"><span class="lh-flow-num" aria-hidden="true">2</span><span>Nhập thông tin</span></li>
+        <li class="lh-flow-step" data-lh-flow-step="3"><span class="lh-flow-num" aria-hidden="true">3</span><span>Thanh toán</span></li>
+      </ol>
+      <button type="button" id="lhStep2BackBtn" class="lh-step2-back-btn">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Đổi dịch vụ</span>
+      </button>
+    </div>
 
     <!-- STANDALONE CHAPTER 02: 3-Step Top-Up Wizard (preserves #nap deep link; outside .tab-content-panel so visible on load) -->
     <section id="nap" class="dth-service-group dth-sakura-card lh-standalone-nap" data-brand-theme="nap" aria-labelledby="heading-nap">

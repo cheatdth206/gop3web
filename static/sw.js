@@ -45,6 +45,7 @@ const NEVER_CACHE_PREFIXES = [
   '/dang-nhap',
   '/tai-khoan',
   '/tra-cuu',
+  '/don-hang',
   '/track',
   '/pay',
   '/gift',
@@ -353,7 +354,13 @@ self.addEventListener('fetch', (event) => {
 
 // Web Push display & click handler
 self.addEventListener('push', (event) => {
-  let payload = { title: 'Thông báo từ DTHub', body: 'Bạn có cập nhật mới.', url: '/' };
+  let payload = {
+    title: 'Thông báo từ DTHub',
+    body: 'Bạn có cập nhật mới.',
+    icon: '/static/icons/icon-192.png',
+    badge: '/static/icons/icon-192.png',
+    url: '/',
+  };
   try {
     if (event.data) {
       const parsed = event.data.json();
@@ -366,29 +373,56 @@ self.addEventListener('push', (event) => {
       payload.body = event.data.text();
     }
   }
+  const targetUrl = (payload.data && payload.data.url) || payload.url || '/';
+  const options = {
+    body: payload.body || '',
+    icon: payload.icon || '/static/icons/icon-192.png',
+    badge: payload.badge || '/static/icons/icon-192.png',
+    data: {
+      url: targetUrl,
+      order_id: (payload.data && payload.data.order_id) || payload.order_id || '',
+    },
+  };
+  if (payload.tag) {
+    options.tag = String(payload.tag);
+    options.renotify = true;
+  }
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'Thông báo từ DTHub', {
-      body: payload.body || '',
-      icon: '/static/icons/icon-192.png',
-      badge: '/static/icons/icon-192.png',
-      data: { url: payload.url || '/' },
-    })
+    self.registration.showNotification(payload.title || 'Thông báo từ DTHub', options)
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/';
+  const rawTarget = (event.notification && event.notification.data && event.notification.data.url) || '/';
+  let resolvedUrl = rawTarget;
+  let targetPath = rawTarget;
+  try {
+    const parsedTarget = new URL(rawTarget, self.location.origin);
+    if (parsedTarget.origin === self.location.origin) {
+      resolvedUrl = parsedTarget.href;
+      targetPath = parsedTarget.pathname + parsedTarget.search;
+    } else {
+      resolvedUrl = self.location.origin + '/';
+      targetPath = '/';
+    }
+  } catch {
+    resolvedUrl = self.location.origin + '/';
+    targetPath = '/';
+  }
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
       for (let i = 0; i < clientsArr.length; i += 1) {
         const c = clientsArr[i];
-        if (c.url && c.url.includes(targetUrl) && 'focus' in c) {
-          return c.focus();
-        }
+        try {
+          const cUrl = new URL(c.url);
+          if (cUrl.origin === self.location.origin && (cUrl.pathname + cUrl.search) === targetPath && 'focus' in c) {
+            return c.focus();
+          }
+        } catch {}
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(resolvedUrl);
       }
       return undefined;
     })

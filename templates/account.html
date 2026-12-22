@@ -101,6 +101,25 @@
     </section>
     {% endif %}
 
+    {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
+    <section class="dth-auth-card" aria-labelledby="pushNotifHeading">
+      <h2 id="pushNotifHeading" class="dth-group-title dth-section-title">Thông báo khi đơn hoàn tất</h2>
+      <p class="dth-auth-sub dth-section-sub">Nhận thông báo tức thì ngay cả khi đã đóng trình duyệt mỗi khi đơn hàng của bạn xử lý xong.</p>
+      <div class="dth-order-push-row">
+        <button
+          type="button"
+          id="btnAccountOrderPush"
+          class="dth-btn-outline dth-order-push-btn"
+          data-order-push-btn="1"
+          data-order-contact="{{ user.phone or '' }}"
+          data-feedback-target="accountPushFeedback"
+          aria-pressed="false"
+        >Bật thông báo khi đơn xong</button>
+      </div>
+      <p id="accountPushFeedback" class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>
+    </section>
+    {% endif %}
+
     <section class="dth-auth-card" aria-label="Phiên đăng nhập">
       <div class="dth-profile-row">
         <div>
@@ -117,6 +136,9 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
+  {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
+  <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
+  {% endif %}
   <script>
     (function () {
       var btnLogout = document.getElementById("btnLogout");

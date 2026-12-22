@@ -251,8 +251,7 @@ class OnboardingQueue(Base):
 class ServiceStock(Base):
     __tablename__ = "service_stock"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    slug = Column(String(120), nullable=False, unique=True, index=True)
+    slug = Column(String(120), primary_key=True)
     total_slots = Column(Integer, nullable=False, default=0)
     sold_slots = Column(Integer, nullable=False, default=0)
     reset_at = Column(DateTime, nullable=True)

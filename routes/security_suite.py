@@ -51,13 +51,9 @@ def _base_url() -> str:
 
 def _current_uid() -> str | None:
     try:
-        db = models.SessionLocal()
-        try:
-            u = get_current_user(db, request)
-            if u is not None:
-                return str(u.id)
-        finally:
-            db.close()
+        u = get_current_user(request)
+        if isinstance(u, dict) and u.get("id"):
+            return str(u["id"])
     except Exception:
         pass
     return None

@@ -1,0 +1,57 @@
+{# #143 ShareButtons component (Facebook, Zalo, Telegram, Copy Link, Native Share + share_events logging) #}
+{% set _s_slug = share_slug|default('dthub', true) %}
+{% set _s_title = share_title|default('Dịch vụ tự động tại DTHub', true) %}
+{% set _s_price = share_price|default('', true) %}
+{% set _s_url = share_url|default(canonical_url|default('https://dth206.vercel.app/', true), true) %}
+{% set _s_text = _s_title ~ (' — ' ~ _s_price if _s_price else '') ~ ' tại DTHub' %}
+{% set _sep = '&' if '?' in _s_url else '?' %}
+{% set _fb_url = _s_url ~ _sep ~ 'utm_source=facebook&utm_medium=share&utm_campaign=' ~ _s_slug %}
+{% set _zl_url = _s_url ~ _sep ~ 'utm_source=zalo&utm_medium=share&utm_campaign=' ~ _s_slug %}
+{% set _tg_url = _s_url ~ _sep ~ 'utm_source=telegram&utm_medium=share&utm_campaign=' ~ _s_slug %}
+<div class="dth-share-bar" data-share-slug="{{ _s_slug }}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0">
+  <span style="font-size:.875rem;font-weight:600;color:#475569">Chia sẻ:</span>
+  <a class="dth-sh-btn" data-channel="facebook" target="_blank" rel="noopener noreferrer"
+     href="https://www.facebook.com/sharer/sharer.php?u={{ _fb_url|urlencode }}&quote={{ _s_text|urlencode }}"
+     style="padding:7px 12px;border-radius:8px;background:#1877f2;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Facebook</a>
+  <a class="dth-sh-btn" data-channel="zalo" target="_blank" rel="noopener noreferrer"
+     href="https://share.zalo.me/?url={{ _zl_url|urlencode }}&title={{ _s_text|urlencode }}"
+     style="padding:7px 12px;border-radius:8px;background:#0068ff;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Zalo</a>
+  <a class="dth-sh-btn" data-channel="telegram" target="_blank" rel="noopener noreferrer"
+     href="https://t.me/share/url?url={{ _tg_url|urlencode }}&text={{ _s_text|urlencode }}"
+     style="padding:7px 12px;border-radius:8px;background:#0369a1;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Telegram</a>
+  <button type="button" class="dth-sh-btn dth-sh-copy" data-channel="copy" data-copy-url="{{ _s_url }}"
+          style="padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:.85rem;font-weight:600;cursor:pointer">Sao chép link</button>
+  <button type="button" class="dth-sh-btn dth-sh-native" data-channel="native" data-share-title="{{ _s_title }}" data-share-text="{{ _s_text }}" data-share-url="{{ _s_url }}"
+          style="display:none;padding:7px 12px;border-radius:8px;border:1px solid #4f46e5;background:#eef2ff;color:#4f46e5;font-size:.85rem;font-weight:600;cursor:pointer">Chia sẻ nhanh</button>
+</div>
+<script>
+(function(){
+  var bars = document.querySelectorAll('.dth-share-bar:not([data-bound])');
+  bars.forEach(function(bar){
+    bar.dataset.bound = '1';
+    var slug = bar.dataset.shareSlug || 'dthub';
+    function logShare(ch){
+      fetch('/api/share-events', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({slug: slug, channel: ch})
+      }).catch(function(){});
+    }
+    var nativeBtn = bar.querySelector('.dth-sh-native');
+    if (nativeBtn && navigator.share) { nativeBtn.style.display = 'inline-block'; }
+    bar.querySelectorAll('.dth-sh-btn').forEach(function(el){
+      el.addEventListener('click', function(){
+        var ch = el.dataset.channel || 'copy';
+        logShare(ch);
+        if (el.classList.contains('dth-sh-copy')) {
+          var u = el.dataset.copyUrl || window.location.href;
+          if (navigator.clipboard) navigator.clipboard.writeText(u).catch(function(){});
+          var orig = el.textContent; el.textContent = 'Đã sao chép!';
+          setTimeout(function(){ el.textContent = orig; }, 1600);
+        } else if (el.classList.contains('dth-sh-native') && navigator.share) {
+          navigator.share({title: el.dataset.shareTitle, text: el.dataset.shareText, url: el.dataset.shareUrl}).catch(function(){});
+        }
+      });
+    });
+  });
+})();
+</script>

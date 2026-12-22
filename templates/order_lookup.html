@@ -69,6 +69,47 @@
           <button type="submit" id="btnLookupSubmit" class="dth-btn-primary dth-btn-full">Tra cứu ngay</button>
         </div>
       </form>
+
+      {% if is_feature_enabled is defined and is_feature_enabled('payment_self_claim') %}
+      <div class="dth-self-claim-trigger-row">
+        <span style="font-size:0.85rem;color:var(--text-muted,#64748B);">Đã chuyển khoản nhưng đơn chưa tự duyệt?</span>
+        <button type="button" id="btnToggleSelfClaim" class="dth-btn-outline" style="min-height:38px;font-size:0.84rem;" aria-expanded="false" aria-controls="selfClaimPanel">
+          💸 Chuyển khoản quên ghi mã đơn?
+        </button>
+      </div>
+      <div id="selfClaimPanel" class="dth-self-claim-panel" hidden>
+        <h2 style="margin:0 0 6px;font-size:1rem;font-weight:800;">Tự nhận tiền chuyển khoản sai / thiếu nội dung</h2>
+        <p style="margin:0 0 12px;font-size:0.83rem;color:var(--text-muted,#64748B);line-height:1.45;">
+          Nhập đúng <strong>Số tiền</strong> + <strong>Mã giao dịch ngân hàng (FT)</strong> kèm ảnh biên lai (tùy chọn). Hệ thống sẽ đối chiếu tự động hoặc ghép sẵn cho Admin duyệt 1 chạm.
+        </p>
+        <form id="selfClaimForm" novalidate>
+          <div class="dth-wizard-field">
+            <label for="scClaimAmount">Số tiền đã chuyển (VNĐ) *</label>
+            <input type="number" id="scClaimAmount" class="dth-wizard-input" min="1000" step="100" inputmode="numeric" placeholder="VD: 50000" required>
+          </div>
+          <div class="dth-wizard-field">
+            <label for="scBankFtCode">Mã giao dịch ngân hàng (FT / Mã tham chiếu) *</label>
+            <input type="text" id="scBankFtCode" class="dth-wizard-input" maxlength="64" placeholder="VD: FT2635812345678" autocomplete="off" required>
+          </div>
+          <div class="dth-wizard-field">
+            <label for="scZaloPhone">SĐT Zalo đặt đơn *</label>
+            <input type="tel" id="scZaloPhone" class="dth-wizard-input" inputmode="tel" placeholder="VD: 0912345678" required>
+          </div>
+          <div class="dth-wizard-field">
+            <label for="scOrderCode">Mã đơn hàng cần khớp (nếu nhớ)</label>
+            <input type="text" id="scOrderCode" class="dth-wizard-input" maxlength="32" placeholder="VD: HL260101ABCD hoặc PR..." autocapitalize="characters">
+          </div>
+          <div class="dth-wizard-field">
+            <label for="scReceiptFile">Ảnh biên lai chuyển khoản (tùy chọn)</label>
+            <input type="file" id="scReceiptFile" class="dth-wizard-input" accept="image/*" style="padding:8px;">
+          </div>
+          <div class="dth-wizard-actions">
+            <button type="submit" id="btnSubmitSelfClaim" class="dth-btn-primary dth-btn-full">Đối chiếu &amp; Nhận tiền ngay</button>
+          </div>
+        </form>
+        <div id="selfClaimFeedback" class="dth-restock-feedback" role="status" aria-live="polite" hidden></div>
+      </div>
+      {% endif %}
     </section>
 
     {{ brush_divider() }}
@@ -87,6 +128,30 @@
           <div class="dth-wizard-summary-row"><span>Số tiền</span><strong class="num">{{ order_data.amount_formatted }}</strong></div>
           <div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong class="num">{{ order_data.created_at }}</strong></div>
         </div>
+        {% if premium_delivery and (premium_delivery.has_delivery or premium_delivery.can_claim_warranty) %}
+        <div class="dth-prem-delivery-box" id="ssrPremiumDeliveryBox" data-order-id="{{ order_data.order_id }}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:0.94rem;">👑 Tài khoản / Link kích hoạt Premium</strong>
+            <span style="font-size:0.78rem;font-weight:700;color:var(--text-muted,#64748B);">Bảo hành tự động: {{ premium_delivery.warranty_used }}/{{ premium_delivery.warranty_max }} lượt</span>
+          </div>
+          {% if premium_delivery.has_delivery %}
+          <pre class="dth-prem-cred-pre" data-prem-cred-text>{{ premium_delivery.delivery_info }}</pre>
+          {% endif %}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            {% if premium_delivery.has_delivery %}
+            <button type="button" class="dth-btn-outline" style="min-height:36px;font-size:0.82rem;" data-copy-prem-cred="1">📋 Sao chép tài khoản</button>
+            {% endif %}
+            {% if premium_delivery.can_claim_warranty %}
+            <button type="button" class="dth-btn-outline" style="min-height:36px;font-size:0.82rem;" data-toggle-warranty-form="1" data-order-id="{{ order_data.order_id }}">🛡️ Báo lỗi đăng nhập / Đổi bảo hành</button>
+            {% endif %}
+          </div>
+          <div data-warranty-form-box hidden style="margin-top:10px;">
+            <input type="text" class="dth-wizard-input" data-warranty-reason-inp maxlength="300" placeholder="Mô tả lỗi gặp phải (VD: Sai mật khẩu, bị văng tài khoản...)" style="margin-bottom:8px;">
+            <button type="button" class="dth-btn-primary" style="min-height:38px;font-size:0.84rem;" data-submit-warranty-claim="1" data-order-id="{{ order_data.order_id }}">Gửi yêu cầu đổi bảo hành ngay</button>
+          </div>
+          <div data-warranty-feedback class="dth-restock-feedback" role="status" aria-live="polite" hidden></div>
+        </div>
+        {% endif %}
         <div class="dth-state-actions dth-order-actions--spaced">
           <button type="button" class="dth-btn-outline" onclick="window.location.reload()">Tải lại</button>
           {% if is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks') %}
@@ -203,6 +268,27 @@
             compact: true
           });
         }
+        var premBoxHtml = "";
+        var pd = meta.premium_delivery || null;
+        if (pd && (pd.has_delivery || pd.can_claim_warranty)) {
+          premBoxHtml =
+            '<div class="dth-prem-delivery-box" data-order-id="' + esc(o.order_id) + '">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+                '<strong style="font-size:0.94rem;">👑 Tài khoản / Link kích hoạt Premium</strong>' +
+                '<span style="font-size:0.78rem;font-weight:700;color:var(--text-muted,#64748B);" data-warranty-quota-text>Bảo hành tự động: ' + Number(pd.warranty_used || 0) + '/' + Number(pd.warranty_max || 1) + ' lượt</span>' +
+              '</div>' +
+              (pd.has_delivery ? '<pre class="dth-prem-cred-pre" data-prem-cred-text>' + esc(pd.delivery_info) + '</pre>' : '') +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+                (pd.has_delivery ? '<button type="button" class="dth-btn-outline" style="min-height:36px;font-size:0.82rem;" data-copy-prem-cred="1">📋 Sao chép tài khoản</button>' : '') +
+                (pd.can_claim_warranty ? '<button type="button" class="dth-btn-outline" style="min-height:36px;font-size:0.82rem;" data-toggle-warranty-form="1" data-order-id="' + esc(o.order_id) + '">🛡️ Báo lỗi đăng nhập / Đổi bảo hành</button>' : '') +
+              '</div>' +
+              '<div data-warranty-form-box hidden style="margin-top:10px;">' +
+                '<input type="text" class="dth-wizard-input" data-warranty-reason-inp maxlength="300" placeholder="Mô tả lỗi gặp phải (VD: Sai mật khẩu, bị văng tài khoản...)" style="margin-bottom:8px;">' +
+                '<button type="button" class="dth-btn-primary" style="min-height:38px;font-size:0.84rem;" data-submit-warranty-claim="1" data-order-id="' + esc(o.order_id) + '">Gửi yêu cầu đổi bảo hành ngay</button>' +
+              '</div>' +
+              '<div data-warranty-feedback class="dth-restock-feedback" role="status" aria-live="polite" hidden></div>' +
+            '</div>';
+        }
         mount.innerHTML =
           '<article class="dth-auth-card">' +
             '<div class="dth-order-head">' +
@@ -215,6 +301,7 @@
               '<div class="dth-wizard-summary-row"><span>Số tiền</span><strong class="num">' + esc(o.amount_formatted) + '</strong></div>' +
               '<div class="dth-wizard-summary-row"><span>Thời gian tạo</span><strong class="num">' + esc(o.created_at) + '</strong></div>' +
             '</div>' +
+            premBoxHtml +
             '<div class="dth-state-actions dth-order-actions--spaced">' +
               '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
               deepLinkBtns +
@@ -307,7 +394,7 @@
               return;
             }
             // Never store order payload in localStorage (Item D4)
-            renderOrderCard(data.order, { qr_url: data.qr_url, share_url: data.share_url });
+            renderOrderCard(data.order, { qr_url: data.qr_url, share_url: data.share_url, premium_delivery: data.premium_delivery });
             armSessionExpiry(data.expires_in_seconds);
           } catch (err) {
             if (mount && window.DTHStateUI) {
@@ -322,6 +409,207 @@
             }
           } finally {
             if (submitBtn) submitBtn.disabled = false;
+          }
+        });
+      }
+
+      /* Self-Claim & Automated Premium Warranty Handlers */
+      var btnScToggle = document.getElementById("btnToggleSelfClaim");
+      var scPanel = document.getElementById("selfClaimPanel");
+      var scForm = document.getElementById("selfClaimForm");
+
+      function compressReceiptFile(file) {
+        return new Promise(function (resolve) {
+          if (!file) { resolve(""); return; }
+          var reader = new FileReader();
+          reader.onload = function () {
+            var img = new Image();
+            img.onload = function () {
+              try {
+                var maxDim = 880;
+                var w = img.width || 600;
+                var h = img.height || 800;
+                if (w > maxDim || h > maxDim) {
+                  var ratio = Math.min(maxDim / w, maxDim / h);
+                  w = Math.round(w * ratio);
+                  h = Math.round(h * ratio);
+                }
+                var canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                var ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL("image/jpeg", 0.7) || "");
+              } catch (_) {
+                resolve("");
+              }
+            };
+            img.onerror = function () { resolve(""); };
+            img.src = String(reader.result || "");
+          };
+          reader.onerror = function () { resolve(""); };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      if (btnScToggle && scPanel) {
+        btnScToggle.addEventListener("click", function () {
+          var willOpen = scPanel.hidden;
+          scPanel.hidden = !willOpen;
+          btnScToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          if (willOpen) {
+            var scOrd = document.getElementById("scOrderCode");
+            var scPh = document.getElementById("scZaloPhone");
+            if (scOrd && !scOrd.value && codeInput && codeInput.value) scOrd.value = codeInput.value.trim();
+            if (scPh && !scPh.value && phoneInput && phoneInput.value) scPh.value = phoneInput.value.trim();
+          }
+        });
+        if (window.location.search.indexOf("self_claim=1") !== -1) {
+          btnScToggle.click();
+        }
+      }
+
+      if (scForm) {
+        scForm.addEventListener("submit", async function (ev) {
+          ev.preventDefault();
+          var amt = Number((document.getElementById("scClaimAmount")?.value || "").trim());
+          var ft = (document.getElementById("scBankFtCode")?.value || "").trim();
+          var zl = (document.getElementById("scZaloPhone")?.value || "").trim();
+          var ord = (document.getElementById("scOrderCode")?.value || "").trim();
+          var fileInp = document.getElementById("scReceiptFile");
+          var fileObj = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
+          var fb = document.getElementById("selfClaimFeedback");
+          var sBtn = document.getElementById("btnSubmitSelfClaim");
+
+          if (!amt || amt < 1000 || !ft || !zl) {
+            fb.hidden = false;
+            fb.className = "dth-restock-feedback is-err";
+            fb.textContent = "Vui lòng nhập đủ Số tiền (≥ 1.000đ), Mã giao dịch FT và SĐT Zalo đặt đơn.";
+            return;
+          }
+          if (sBtn) sBtn.disabled = true;
+          fb.hidden = false;
+          fb.className = "dth-restock-feedback";
+          fb.textContent = "Đang nén ảnh biên lai & đối chiếu dòng tiền ngân hàng...";
+
+          try {
+            var imgData = await compressReceiptFile(fileObj);
+            var res = await fetch("/api/public/payment-self-claim", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({
+                amount: amt,
+                bank_ft_code: ft,
+                zalo_phone: zl,
+                order_code: ord,
+                receipt_image_data: imgData
+              })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok || !data.ok) {
+              fb.className = "dth-restock-feedback is-err";
+              fb.textContent = data.error || "Không thể gửi yêu cầu nhận tiền lúc này.";
+              return;
+            }
+            fb.className = "dth-restock-feedback is-ok";
+            fb.textContent = data.msg || ("Đã ghi nhận yêu cầu #" + (data.claim && data.claim.claim_code || ""));
+            if (data.auto_matched && data.claim && data.claim.order_code && codeInput) {
+              codeInput.value = data.claim.order_code;
+              if (phoneInput && !phoneInput.value) phoneInput.value = zl;
+              form.dispatchEvent(new Event("submit", { cancelable: true }));
+            }
+          } catch (_) {
+            fb.className = "dth-restock-feedback is-err";
+            fb.textContent = "Lỗi kết nối mạng. Vui lòng thử lại.";
+          } finally {
+            if (sBtn) sBtn.disabled = false;
+          }
+        });
+      }
+
+      if (mount) {
+        mount.addEventListener("click", async function (ev) {
+          var copyBtn = ev.target.closest && ev.target.closest("[data-copy-prem-cred]");
+          if (copyBtn) {
+            var box = copyBtn.closest(".dth-prem-delivery-box");
+            var pre = box && box.querySelector("[data-prem-cred-text]");
+            var txt = pre ? pre.textContent : "";
+            if (txt && navigator.clipboard) {
+              navigator.clipboard.writeText(txt).then(function () {
+                copyBtn.textContent = "✅ Đã sao chép";
+                setTimeout(function () { copyBtn.textContent = "📋 Sao chép tài khoản"; }, 1800);
+              }).catch(function () {});
+            }
+            return;
+          }
+
+          var togBtn = ev.target.closest && ev.target.closest("[data-toggle-warranty-form]");
+          if (togBtn) {
+            var wBox = togBtn.closest(".dth-prem-delivery-box")?.querySelector("[data-warranty-form-box]");
+            if (wBox) {
+              wBox.hidden = !wBox.hidden;
+              if (!wBox.hidden) wBox.querySelector("[data-warranty-reason-inp]")?.focus();
+            }
+            return;
+          }
+
+          var subBtn = ev.target.closest && ev.target.closest("[data-submit-warranty-claim]");
+          if (subBtn) {
+            var dBox = subBtn.closest(".dth-prem-delivery-box");
+            var reasonInp = dBox && dBox.querySelector("[data-warranty-reason-inp]");
+            var wFb = dBox && dBox.querySelector("[data-warranty-feedback]");
+            var ordId = subBtn.getAttribute("data-order-id") || (codeInput ? codeInput.value.trim() : "");
+            var reason = (reasonInp && reasonInp.value || "").trim();
+            if (reason.length < 4) {
+              if (wFb) {
+                wFb.hidden = false;
+                wFb.className = "dth-restock-feedback is-err";
+                wFb.textContent = "Vui lòng nhập mô tả lỗi tối thiểu 4 ký tự (VD: Sai mật khẩu đăng nhập).";
+              }
+              return;
+            }
+            subBtn.disabled = true;
+            if (wFb) {
+              wFb.hidden = false;
+              wFb.className = "dth-restock-feedback";
+              wFb.textContent = "Đang kiểm tra kho bảo hành tự động...";
+            }
+            try {
+              var wRes = await fetch("/api/public/orders/warranty-claim", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                body: JSON.stringify({
+                  order_code: ordId,
+                  phone: phoneInput ? phoneInput.value.trim() : "",
+                  reason: reason
+                })
+              });
+              var wData = await wRes.json().catch(function () { return {}; });
+              if (!wRes.ok || !wData.ok) {
+                if (wFb) {
+                  wFb.className = "dth-restock-feedback is-err";
+                  wFb.textContent = wData.error || "Không thể xử lý đổi bảo hành lúc này.";
+                }
+                return;
+              }
+              if (wFb) {
+                wFb.className = "dth-restock-feedback is-ok";
+                wFb.textContent = wData.msg || "Đã xử lý yêu cầu bảo hành.";
+              }
+              if (wData.resolution === "auto_replaced" && wData.new_delivery_info) {
+                var credEl = dBox.querySelector("[data-prem-cred-text]");
+                if (credEl) credEl.textContent = wData.new_delivery_info;
+                var qEl = dBox.querySelector("[data-warranty-quota-text]");
+                if (qEl) qEl.textContent = "Bảo hành tự động: " + wData.warranty_used + "/" + wData.warranty_max + " lượt";
+              }
+            } catch (_) {
+              if (wFb) {
+                wFb.className = "dth-restock-feedback is-err";
+                wFb.textContent = "Lỗi kết nối máy chủ khi gửi bảo hành.";
+              }
+            } finally {
+              subBtn.disabled = false;
+            }
           }
         });
       }

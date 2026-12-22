@@ -319,6 +319,34 @@ def service_landing_page(slug: str):
     if faq_schema:
         blocks.append(faq_schema)
 
+    # #133, #141, #142, #144 Growth enrichments (zero outbound HTTP, independently fail-safe)
+    related_blog_posts: list[dict[str, Any]] = []
+    bestseller_rank: int | None = None
+    service_stock: dict[str, Any] | None = None
+    service_reviews: dict[str, Any] = {"count": 0, "avg_rating": 0.0, "reviews": [], "aggregate_rating_schema": None}
+    try:
+        from services.marketing_blog import list_published_blog_posts
+        related_blog_posts = list_published_blog_posts(service_slug=clean_slug, limit=4)
+    except Exception:
+        pass
+    try:
+        from services.marketing_growth import get_service_bestseller_rank
+        bestseller_rank = get_service_bestseller_rank(clean_slug)
+    except Exception:
+        pass
+    try:
+        from services.marketing_growth import get_service_stock_status
+        service_stock = get_service_stock_status(clean_slug)
+    except Exception:
+        pass
+    try:
+        from services.marketing_growth import get_approved_service_reviews
+        service_reviews = get_approved_service_reviews(clean_slug, limit=10)
+        if service_reviews.get("aggregate_rating_schema"):
+            product_schema["aggregateRating"] = service_reviews["aggregate_rating_schema"]
+    except Exception:
+        pass
+
     schema_blocks = [_safe_json_ld(b) for b in blocks]
     schema_json = _safe_json_ld({"@context": "https://schema.org", "@graph": blocks})
 
@@ -334,6 +362,10 @@ def service_landing_page(slug: str):
         page=landing,
         all_landings=all_landings,
         related_landings=related_landings,
+        related_blog_posts=related_blog_posts,
+        bestseller_rank=bestseller_rank,
+        service_stock=service_stock,
+        service_reviews=service_reviews,
         services_catalog=services_catalog,
         free_tools=free_tools,
         json_ld_blocks=blocks,

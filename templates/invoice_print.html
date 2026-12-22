@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Hoá Đơn {{ sig.public_code }} — DTHub</title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm; }
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f1f5f9;color:#0f172a}
+    .sheet{max-width:740px;margin:24px auto;background:#fff;padding:28px;border:1px solid #cbd5e1;border-radius:12px}
+    .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #e2e8f0;padding-bottom:16px}
+    table{width:100%;border-collapse:collapse;margin:20px 0}
+    th,td{padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:left}
+    .verify-box{display:flex;gap:18px;align-items:center;padding:16px;background:#f8fafc;border:1px dashed #94a3b8;border-radius:10px}
+    .no-print{margin-top:16px;text-align:right}
+    .no-print button{padding:10px 18px;border-radius:8px;border:0;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer}
+    @media print { body{background:#fff} .sheet{margin:0;border:0;padding:0;max-width:none} .no-print{display:none !important} }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <h1 style="margin:0;color:#4f46e5">DTHUB.VN</h1>
+        <div>Hoá đơn dịch vụ số có chữ ký xác thực</div>
+      </div>
+      <div style="text-align:right">
+        <div><strong>Mã hoá đơn:</strong> {{ sig.public_code }}</div>
+        <div><strong>Mã đơn:</strong> {{ order.order_id }}</div>
+        <div><strong>Ngày tạo:</strong> {{ order.created_at }}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead><tr><th>Dịch vụ / Gói</th><th>Trạng thái</th><th style="text-align:right">Thành tiền</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>{{ order.package_name }}</td>
+          <td>{{ order.status }}</td>
+          <td style="text-align:right"><strong>{{ order.amount_formatted }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="verify-box">
+      <img src="{{ qr_url }}" alt="QR xác thực hoá đơn" width="120" height="120">
+      <div>
+        <div><strong>Mã xác thực (Chữ ký số):</strong> <code>{{ sig.sig }}</code></div>
+        <div style="font-size:.9rem;color:#475569;margin-top:6px">Quét mã QR hoặc truy cập <strong>{{ verify_url }}</strong> để kiểm tra tính toàn vẹn dữ liệu hoá đơn.</div>
+      </div>
+    </div>
+
+    <div class="no-print"><button type="button" onclick="window.print()">In hoá đơn A4</button></div>
+  </div>
+</body>
+</html>

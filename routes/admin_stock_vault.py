@@ -446,6 +446,12 @@ def api_stock_vault_bulk_import(prod_id: int):
     res = bulk_import_stock_items(prod_id, combined_text, trigger_fifo=True)
     if not res.get("ok"):
         return jsonify(res), 400
+    try:
+        import app as _app_mod
+        if hasattr(_app_mod, "invalidate_runtime_caches"):
+            _app_mod.invalidate_runtime_caches()
+    except Exception:
+        pass
     return jsonify(res), 200
 
 

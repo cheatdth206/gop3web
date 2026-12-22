@@ -102,6 +102,13 @@ def order_lookup_page(order_id: str | None = None):
     support_url = str((get_trust_stats(cfg) or {}).get("support_url") or "/track").strip() or "/track"
     order_qr_url = resolve_order_vietqr_url(verified_order_obj, cfg=cfg) if (deeplinks_enabled and verified_order_obj is not None) else ""
     order_share_url = build_order_share_url(verified_order_obj, origin) if (deeplinks_enabled and verified_order_obj is not None) else ""
+    premium_delivery = None
+    if verified_order_obj is not None:
+        try:
+            from services.revenue_automation import get_order_premium_delivery_view
+            premium_delivery = get_order_premium_delivery_view(verified_order_obj)
+        except Exception:
+            premium_delivery = None
 
     resp = make_response(
         render_template(
@@ -109,6 +116,8 @@ def order_lookup_page(order_id: str | None = None):
             deep_order=deep_order,
             current_user=current_user,
             order_data=order_data,
+            premium_delivery=premium_delivery,
+            share_token=share_token,
             ui_state=ui_state,
             page_title=page_title,
             page_desc=page_desc,
@@ -188,6 +197,13 @@ def api_order_lookup_strict():
                 cfg_for_qr = {}
             resp_body["qr_url"] = resolve_order_vietqr_url(order, cfg=cfg_for_qr)
             resp_body["share_url"] = build_order_share_url(order, _canonical_origin())
+        try:
+            from services.revenue_automation import get_order_premium_delivery_view
+            prem_view = get_order_premium_delivery_view(order)
+            if prem_view is not None:
+                resp_body["premium_delivery"] = prem_view
+        except Exception:
+            pass
         resp = jsonify(resp_body)
         set_lookup_session_cookie(resp, safe_order["order_id"], request)
         resp.headers["Cache-Control"] = "private, no-store, max-age=0"

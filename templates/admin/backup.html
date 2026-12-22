@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Sao Lưu & Xuất Dữ Liệu (#152)</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:1040px;margin:0 auto;padding:24px 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.9rem}
+    button,.btn{padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer;text-decoration:none;color:#0f172a;background:#fff;display:inline-block}
+    .primary{background:#4f46e5;color:#fff;border-color:#4f46e5;font-weight:600}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Sao Lưu Tự Động & Xuất Dữ Liệu 1 Click</h1>
+    <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button type="button" class="primary" id="btnBackup">Tạo bản sao lưu ngay</button>
+      <a class="btn" href="/api/admin/export/orders?format=csv">Xuất Đơn (CSV)</a>
+      <a class="btn" href="/api/admin/export/users?format=csv">Xuất User (CSV)</a>
+      <a class="btn" href="/api/admin/export/leads?format=csv">Xuất Lead (CSV)</a>
+      <a class="btn" href="/api/admin/export/reviews?format=csv">Xuất Review (CSV)</a>
+      <span id="bkMsg" style="font-size:.9rem;color:#475569"></span>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Thời gian</th><th>File</th><th>Loại</th><th>Dung lượng</th><th>Tình trạng</th><th>Tải về</th></tr></thead>
+        <tbody>
+          {% for b in backups %}
+          <tr>
+            <td>{{ b.created_at }}</td><td>{{ b.filename }}</td><td>{{ b.tier }}</td>
+            <td>{{ b.size_bytes }} bytes</td><td><strong>{{ b.status }}</strong></td>
+            <td><a class="btn" href="/api/admin/backup/{{ b.id }}/download">Tải xuống</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">Chưa có bản sao lưu nào.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    document.getElementById('btnBackup').addEventListener('click', function(){
+      var m = document.getElementById('bkMsg');
+      m.textContent = 'Đang tạo và kiểm tra bản sao lưu...';
+      fetch('/api/admin/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier:'manual'})})
+        .then(function(r){return r.json();})
+        .then(function(d){ m.textContent = d.ok ? 'Tạo bản sao lưu thành công!' : (d.error || 'Lỗi sao lưu'); if(d.ok) location.reload(); });
+    });
+  </script>
+</body>
+</html>

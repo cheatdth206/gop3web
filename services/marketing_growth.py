@@ -667,14 +667,6 @@ def submit_verified_order_review(
     if len(clean_content) < 20 or len(clean_content) > 500:
         return {"ok": False, "error": "Nội dung đánh giá phải từ 20 đến 500 ký tự."}, 400
 
-    allowed, retry_after = REVIEW_RATE_LIMITER.check_and_consume(f"review:{uid}")
-    if not allowed:
-        return {
-            "ok": False,
-            "error": "Bạn đã đạt giới hạn 3 đánh giá/ngày. Vui lòng thử lại vào ngày mai.",
-            "retry_after": retry_after,
-        }, 429
-
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == oid).first()
@@ -685,6 +677,14 @@ def submit_verified_order_review(
 
         if db.query(ServiceOrderReview.id).filter(ServiceOrderReview.order_id == oid).first() is not None:
             return {"ok": False, "error": "Đơn hàng này đã được đánh giá trước đó."}, 409
+
+        allowed, retry_after = REVIEW_RATE_LIMITER.check_and_consume(f"review:{uid}")
+        if not allowed:
+            return {
+                "ok": False,
+                "error": "Bạn đã đạt giới hạn 3 đánh giá/ngày. Vui lòng thử lại vào ngày mai.",
+                "retry_after": retry_after,
+            }, 429
 
         # Anti-spam: max 2 reward coupons per user per calendar month
         now_utc = datetime.now(timezone.utc)

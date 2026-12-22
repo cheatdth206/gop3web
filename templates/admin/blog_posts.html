@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Blog SEO Tự Sinh (#133)</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:1080px;margin:0 auto;padding:24px 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.9rem}
+    button,select{padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer}
+    .btn-primary{background:#4f46e5;color:#fff;border-color:#4f46e5;font-weight:600}
+    .btn-ok{background:#15803d;color:#fff;border-color:#15803d}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Quản Lý Blog SEO Tự Sinh (AI Nháp & Duyệt)</h1>
+    <div class="card">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <select id="svcSlug">
+          {% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}
+        </select>
+        <button type="button" class="btn-primary" id="genBtn">Tạo bài blog</button>
+        <span id="genStatus" style="font-size:.9rem;color:#475569">{% if not ai_enabled %}(Đang tắt cờ FEATURE_AI_SEO_BLOG_GENERATOR){% endif %}</span>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>ID</th><th>Dịch vụ</th><th>Tiêu đề</th><th>Slug</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+          {% for p in posts %}
+          <tr>
+            <td>{{ p.id }}</td>
+            <td>{{ p.service_slug }}</td>
+            <td>{{ p.title }}</td>
+            <td><a href="/blog/{{ p.slug }}" target="_blank">/blog/{{ p.slug }}</a></td>
+            <td><strong>{{ p.status }}</strong></td>
+            <td>
+              {% if p.status != 'published' %}
+              <button type="button" class="btn-ok" onclick="publishPost({{ p.id }})">Duyệt đăng</button>
+              {% endif %}
+              <button type="button" onclick="delPost({{ p.id }})">Xoá</button>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">Chưa có bài blog nào.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    document.getElementById('genBtn').addEventListener('click', function(){
+      var slug = document.getElementById('svcSlug').value;
+      var st = document.getElementById('genStatus');
+      st.textContent = 'Đang tạo bài nháp bằng AI...';
+      fetch('/api/admin/blog/generate', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({slug: slug})
+      }).then(function(r){ return r.json(); }).then(function(d){
+        st.textContent = d.ok ? 'Đã tạo bài nháp! Đang tải lại...' : (d.error || 'Chưa tạo được, thử lại sau.');
+        if (d.ok) location.reload();
+      }).catch(function(){ st.textContent = 'Chưa tạo được, thử lại sau.'; });
+    });
+    function publishPost(id){
+      fetch('/api/admin/blog/posts/' + id + '/publish', {method:'POST'}).then(function(){ location.reload(); });
+    }
+    function delPost(id){
+      if (!confirm('Xoá bài viết này?')) return;
+      fetch('/api/admin/blog/posts/' + id, {method:'DELETE'}).then(function(){ location.reload(); });
+    }
+  </script>
+</body>
+</html>

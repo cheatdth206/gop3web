@@ -177,7 +177,7 @@
         <span class="lookup-label-pc">Tra cứu</span>
       </button>
       {% else %}
-      <a href="/tra-cuu" id="btnHeaderLookup" class="action-btn lookup-header-btn" aria-label="Tra cứu đơn hàng">
+      <a href="/tra-cuu" id="btnHeaderLookup" class="action-btn lookup-header-btn{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %} aria-label="Tra cứu đơn hàng">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -422,6 +422,9 @@
 {% endif %}
 {% if is_feature_enabled is defined and is_feature_enabled('ai_package_consultant') %}
 {% include 'partials/ai_consult_widget.html' %}
+{% endif %}
+{% if is_feature_enabled is defined and (is_feature_enabled('contextual_tool_upsell') or is_feature_enabled('restock_reopen_alerts')) %}
+<script src="{{ url_for('static', filename='js/revenue_automation_ui.js', v=app_asset_ver|default('20261223_v1', true)) }}" defer></script>
 {% endif %}
 <script>
   (function () {

@@ -836,6 +836,31 @@
     });
     C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadPremiumConfig()]));
+
+    // Skeleton chuyển tab ngắn tránh nháy khung trống trên /admin/premium
+    const tabNav = document.querySelector('[data-adm-tabs="premium"]');
+    if (tabNav) {
+      tabNav.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest("[data-adm-tab]");
+        if (!btn) return;
+        const targetTab = btn.getAttribute("data-adm-tab");
+        const panel = targetTab ? document.querySelector(`[data-adm-tab-panel="${targetTab}"]`) : null;
+        if (!panel || panel.dataset.skeletonReady === "1") return;
+        const skel = document.createElement("div");
+        skel.className = "adm-premium-skeleton";
+        skel.setAttribute("aria-hidden", "true");
+        skel.innerHTML =
+          '<div class="adm-premium-skeleton-bar" style="width:42%"></div>' +
+          '<div class="adm-premium-skeleton-bar" style="width:88%"></div>' +
+          '<div class="adm-premium-skeleton-bar" style="width:68%"></div>';
+        panel.prepend(skel);
+        setTimeout(() => {
+          skel.remove();
+          panel.dataset.skeletonReady = "1";
+        }, 160);
+      });
+    }
+
     Promise.all([loadOrders(), loadPremiumConfig()]);
   }
 

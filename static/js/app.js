@@ -8877,6 +8877,7 @@ function applyPremiumData(data, saveCache = true) {
     );
   }
   const isMarketEnabled = (data.market_enabled !== false);
+  window.gPremiumStockVault = (data && data.stock_vault) || window.gPremiumStockVault || null;
   applyMarketEnabledState(isMarketEnabled);
   if (isMarketEnabled && data.services) {
     gPremiumServices = data.services;
@@ -9129,6 +9130,24 @@ function selectPremiumPlatform(sid) {
       ? formatDthPrice(pkgPriceNum)
       : (p.price_formatted || "0đ");
 
+    let stockRowHtml = "";
+    const svMap = (window.gPremiumStockVault && window.gPremiumStockVault.by_premium_key) || null;
+    if (svMap) {
+      const sidLow = String(sid || "").toLowerCase();
+      const kLow = String(k || "").toLowerCase();
+      const svEntry = svMap[`${sidLow}:${kLow}`] || svMap[`${sidLow}_${kLow}`] || svMap[kLow] || svMap[sidLow] || null;
+      if (svEntry) {
+        const availCnt = Number(svEntry.available_stock || 0);
+        if (availCnt > 0) {
+          stockRowHtml = `<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-in">⚡ Giao tự động ngay (${availCnt} sẵn kho)</span></div>`;
+        } else {
+          const alertKey = escapeHtmlSafe(svEntry.alert_key || `premium:${sidLow}:${kLow}`);
+          const alertLbl = escapeHtmlSafe(`${svc.name} - ${p.name || p.duration || k}`);
+          stockRowHtml = `<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-out">Tạm hết kho tự động</span><button type="button" class="dth-prem-restock-btn" data-restock-alert-key="${alertKey}" data-restock-label="${alertLbl}">🔔 Báo có hàng lại</button></div>`;
+        }
+      }
+    }
+
     card.innerHTML = `
       <div class="pkg-header">
         <span class="pkg-duration">${escapeHtmlSafe(p.duration || p.name)}</span>
@@ -9137,6 +9156,7 @@ function selectPremiumPlatform(sid) {
       <div class="pkg-price" ${pkgPriceNum > 0 ? `data-vnd="${pkgPriceNum}"` : ""}>${escapeHtmlSafe(formattedPrice)}</div>
       <div class="pkg-name">${escapeHtmlSafe(p.name || "")}</div>
       ${p.desc ? `<div class="pkg-desc" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; line-height: 1.3;">${escapeHtmlSafe(p.desc)}</div>` : ""}
+      ${stockRowHtml}
     `;
     card.addEventListener("click", () => selectPremiumPackage(k));
     pkgGrid.appendChild(card);

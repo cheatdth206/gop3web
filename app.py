@@ -614,6 +614,13 @@ _register_blueprint_if_available("routes.ai_classify", "ai_classify_bp")
 _register_blueprint_if_available("routes.ai_admin_digest", "ai_admin_digest_bp")
 _register_blueprint_if_available("routes.ai_moderation", "ai_moderation_bp")
 _register_blueprint_if_available("routes.ai_comment_suggester", "ai_comment_suggester_bp")
+_register_blueprint_if_available("routes.revenue_automation", "revenue_automation_bp")
+_register_blueprint_if_available("routes.marketing_blog", "marketing_blog_bp")
+_register_blueprint_if_available("routes.marketing_landing", "marketing_landing_bp")
+_register_blueprint_if_available("routes.marketing_share", "marketing_share_bp")
+_register_blueprint_if_available("routes.affiliate_v2", "affiliate_v2_bp")
+_register_blueprint_if_available("routes.marketing_growth", "marketing_growth_bp")
+_register_blueprint_if_available("routes.security_suite", "security_suite_bp")
 
 from routes.seo import seo_bp
 
@@ -741,6 +748,9 @@ def require_admin_authentication():
             "/api/admin/digest",
             "/api/admin/digest/history",
             "/api/admin/moderation/logs",
+            "/api/admin/premium-renewals/run",
+            "/api/admin/2fa/verify",
+            "/api/admin/audit",
         } and not is_admin_authenticated():
             return jsonify({
                 "ok": False,
@@ -1073,13 +1083,31 @@ _tg_webhook_heal_lock = threading.Lock()
 
 
 def _has_nocache_query():
-    if "t" in request.args or "phone" in request.args or "zalo" in request.args:
+    if "t" in request.args or "phone" in request.args or "zalo" in request.args or "ref" in request.args:
         return True
     for key in ("fresh", "nocache"):
         val = str(request.args.get(key) or "").strip().lower()
         if val in ("1", "true", "yes"):
             return True
     return False
+
+
+@app.after_request
+def _capture_first_touch_ref_cookie(response):
+    """#136 First-touch 30-day ref cookie when visitor lands with ?ref=CODE (never overwrites existing cookie)."""
+    try:
+        ref_param = str(request.args.get("ref") or "").strip().upper()
+        if ref_param and len(ref_param) <= 16 and ref_param.isalnum():
+            from services.affiliate_v2 import record_ctv_click
+
+            xff = str(request.headers.get("X-Forwarded-For") or "").strip()
+            cip = xff.split(",")[0].strip()[:64] if xff else str(request.remote_addr or "127.0.0.1")[:64]
+            record_ctv_click(ref_param, client_ip=cip)
+            if not request.cookies.get("dth_ref"):
+                response.set_cookie("dth_ref", ref_param, max_age=30 * 86400, httponly=False, samesite="Lax", path="/")
+    except Exception:
+        pass
+    return response
 
 
 def ram_cache_get(key):
@@ -1319,6 +1347,10 @@ def add_cache_headers(response):
         set_no_store_fn(response)
     elif req_path == "/api/og" and response.status_code == 200:
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+    elif req_path.startswith("/api/share-card/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800"
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers.pop("Pragma", None)
@@ -7830,12 +7862,19 @@ def get_premium_services():
         services_enabled=services_enabled,
         premium_services=raw_premium,
     )
+    stock_vault_info = {"by_premium_key": {}, "products": []}
+    try:
+        from services.revenue_automation import get_public_stock_availability
+        stock_vault_info = get_public_stock_availability()
+    except Exception:
+        pass
     payload = {
         "success": True,
         "catalog_version": catalog_version,
         "market_enabled": market_enabled,
         "enabled": market_enabled,
-        "services": services
+        "services": services,
+        "stock_vault": stock_vault_info,
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:premium_services", payload, ttl=60.0)
@@ -11635,6 +11674,23 @@ def _collect_sitemap_entries(base_url=None) -> list:
     except Exception as exc:
         logger.debug("catalog_registry sitemap entries skipped: %s", exc)
 
+    # #133 Include published AI SEO blog posts in /sitemap.xml
+    try:
+        from services.marketing_blog import list_published_blog_posts
+
+        for bp_post in list_published_blog_posts(limit=200):
+            loc = f"{base}/blog/{bp_post['slug']}"
+            if loc not in seen:
+                seen.add(loc)
+                entries.append({
+                    "loc": loc,
+                    "lastmod": _pick_lastmod(bp_post),
+                    "changefreq": "weekly",
+                    "priority": "0.8",
+                })
+    except Exception as exc:
+        logger.debug("marketing_blog sitemap entries skipped: %s", exc)
+
     return entries
 
 
@@ -12197,6 +12253,23 @@ def public_blog_index():
     dynamic_articles = [
         a for a in raw_dynamic_articles if _is_blog_article_enabled_by_services(a, services_enabled)
     ]
+    # #133 Append published AI SEO blog posts to /blog index
+    try:
+        from services.marketing_blog import list_published_blog_posts
+
+        for bp_post in list_published_blog_posts(limit=50):
+            dynamic_articles.append({
+                "slug": f"blog/{bp_post['slug']}",
+                "url": f"/blog/{bp_post['slug']}",
+                "h1_title": bp_post["title"],
+                "meta_title": bp_post["title"],
+                "meta_description": bp_post.get("meta_description") or "",
+                "excerpt": bp_post.get("meta_description") or "",
+                "category": "mxh",
+                "updated_at": bp_post.get("updated_at") or "",
+            })
+    except Exception as exc:
+        logger.debug("marketing_blog index merge skipped: %s", exc)
 
     free_tools = _build_blog_free_tools_list()
     free_tools_count = get_free_tools_count(active_only=True)

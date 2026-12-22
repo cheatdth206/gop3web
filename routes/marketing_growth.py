@@ -44,13 +44,9 @@ def _client_ip() -> str:
 
 def _resolve_user_id(data: dict | None = None) -> str:
     try:
-        db = models.SessionLocal()
-        try:
-            u = get_current_user(db, request)
-            if u is not None:
-                return str(u.id)
-        finally:
-            db.close()
+        u = get_current_user(request)
+        if isinstance(u, dict) and u.get("id"):
+            return str(u["id"])
     except Exception:
         pass
     if isinstance(data, dict):

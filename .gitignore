@@ -43,6 +43,7 @@ services/telegram_bridge.py
 *.bak
 *.swp
 .backup/
+private_assets/backups/
 .audit/
 .pytest_tmp/
 screenshots/

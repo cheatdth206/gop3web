@@ -135,6 +135,7 @@
             <td class="font-mono">#${p.id}</td>
             <td>
               <strong>${esc(p.name_vi)}</strong>
+              ${p.premium_service_key ? `<div><span class="admin-badge badge-completed font-mono" title="Tự động nhả tài khoản cho Chợ Premium">🔗 Premium: ${esc(p.premium_service_key)}</span></div>` : ""}
               <small class="sv-sub-note">${esc(p.warranty_desc || "")}</small>
             </td>
             <td>${esc(catMap[p.category_id] || `#${p.category_id}`)}</td>
@@ -376,6 +377,7 @@
     $("svProdNameZh").value = prod ? prod.name_zh || "" : "";
     $("svProdPrice").value = prod ? String(prod.price_vnd ?? 0) : "";
     $("svProdSort").value = prod ? String(prod.sort_order ?? 10) : "10";
+    if ($("svProdPremKey")) $("svProdPremKey").value = prod ? prod.premium_service_key || "" : "";
     $("svProdWarranty").value = prod ? prod.warranty_desc || "" : "Bảo hành theo quy định DTHub";
     $("svProdActive").checked = prod ? Boolean(prod.is_active) : true;
     global.openModal("svProductModal");
@@ -410,6 +412,7 @@
       name_zh: $("svProdNameZh").value.trim(),
       price_vnd: Number($("svProdPrice").value || 0),
       sort_order: Number($("svProdSort").value || 10),
+      premium_service_key: ($("svProdPremKey")?.value || "").trim().toLowerCase(),
       warranty_desc: $("svProdWarranty").value.trim(),
       is_active: $("svProdActive").checked,
     };

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Xác Thực Hoá Đơn Điện Tử — DTHub</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:560px;margin:40px auto;padding:0 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px}
+    input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;font-size:1rem}
+    button{width:100%;padding:12px;border-radius:10px;border:0;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer}
+    .res{margin-top:16px;padding:16px;border-radius:12px}
+    .valid{background:#dcfce7;color:#166534;border:1px solid #86efac}
+    .invalid{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="card">
+      <h1 style="margin:0 0 8px;font-size:1.4rem">Xác Thực Chữ Ký Hoá Đơn DTHub</h1>
+      <p style="margin:0 0 16px;color:#475569">Nhập mã hoá đơn hoặc quét mã QR trên hoá đơn để kiểm tra tính toàn vẹn dữ liệu.</p>
+      <form method="get" action="/verify">
+        <input type="text" name="code" value="{{ code }}" placeholder="Ví dụ: 1A2B3C-9F0E hoặc mã đơn" required>
+        <button type="submit">Kiểm tra xác thực</button>
+      </form>
+      {% if result %}
+      <div class="res {{ 'valid' if result.valid else 'invalid' }}">
+        <strong>{{ '✓ HỢP LỆ' if result.valid else '✕ KHÔNG HỢP LỆ' }}</strong>
+        <p style="margin:6px 0 0">{{ result.message }}</p>
+        {% if result.public_code %}
+        <div style="margin-top:10px;font-size:.9rem">
+          <div>Mã hoá đơn: <strong>{{ result.public_code }}</strong></div>
+          {% if result.order_id %}<div>Mã đơn: {{ result.order_id }}</div>{% endif %}
+          {% if result.amount is defined %}<div>Số tiền: {{ "{:,}".format(result.amount) }}đ</div>{% endif %}
+          {% if result.sig_short %}<div>Mã xác thực: <code>{{ result.sig_short }}</code></div>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

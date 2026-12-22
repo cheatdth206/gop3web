@@ -70,6 +70,7 @@
     </div>
 
     <div id="unmatchedScanStatusBanner" class="status-banner status-banner-compact unmatched-scan-banner" role="status" aria-live="polite" hidden></div>
+    <div id="adminSelfClaimsMount" hidden></div>
 
     <div class="unmatched-toolbar-wrap cashflow-filter-bar">
       <div class="status-pills-row" id="unmatchedStatusPills" role="tablist" aria-label="Lọc trạng thái giao dịch">
@@ -159,4 +160,5 @@
 
 {% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin/dashboard.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/self_claims_queue.js', v=asset_ver) }}" defer></script>
 {% endblock %}

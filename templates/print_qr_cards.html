@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>In Thẻ Mã QR Khổ A4 (4 Thẻ/Trang) — DTHub</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f1f5f9;color:#0f172a}
+    .toolbar{padding:14px 20px;background:#1e1b4b;color:#fff;display:flex;justify-content:space-between;align-items:center}
+    .toolbar button,.toolbar a{padding:8px 14px;border-radius:8px;border:0;background:#facc15;color:#0f172a;font-weight:700;cursor:pointer;text-decoration:none}
+    .sheet{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:10mm;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:0}
+    .qr-card{border:1.5px dashed #94a3b8;padding:10mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center}
+    .brand{font-weight:800;color:#4f46e5;letter-spacing:.04em;font-size:14pt}
+    .title{font-weight:800;font-size:16pt;line-height:1.25;margin:6px 0}
+    .price{font-weight:800;font-size:18pt;color:#2563eb;margin:4px 0}
+    .qr-card img{width:54mm;height:54mm;object-fit:contain;margin:8px 0}
+    .link{font-size:12pt;font-weight:600;word-break:break-all}
+    @media print {
+      body{background:#fff}
+      .toolbar{display:none !important}
+      .sheet{margin:0;width:auto;min-height:277mm;padding:0;page-break-after:always}
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <strong>Trang In Thẻ QR Khổ A4 (4 thẻ / trang có đường cắt)</strong>
+    <div style="display:flex;gap:8px">
+      <button type="button" onclick="window.print()">In / Lưu PDF</button>
+      <a href="/api/admin/short-links/print.pdf">Tải PDF trực tiếp</a>
+    </div>
+  </div>
+  {% for page_cards in cards|batch(4) %}
+  <section class="sheet">
+    {% for c in page_cards %}
+    <div class="qr-card">
+      <div class="brand">DTHUB.VN</div>
+      <div class="title">{{ c.title }}</div>
+      <div class="price">{{ c.price }}</div>
+      <img src="{{ c.qr_url }}" alt="QR {{ c.code }}">
+      <div class="link">{{ c.short_url }}</div>
+    </div>
+    {% endfor %}
+  </section>
+  {% else %}
+  <p style="text-align:center;padding:32px">Chưa có link rút gọn nào để in. Hãy tạo tại /admin/short-links.</p>
+  {% endfor %}
+</body>
+</html>

@@ -392,6 +392,14 @@ def is_admin_authenticated():
     if has_session_flag:
         expires_at = session.get("admin_expires_at")
         if isinstance(expires_at, (int, float)) and now_ts < expires_at:
+            # #146 Enforce 2FA session flag when Admin 2FA is explicitly enabled in DB
+            try:
+                from services.security_auth import is_admin_2fa_enabled
+
+                if is_admin_2fa_enabled("admin") and not session.get("admin_2fa_passed"):
+                    return False
+            except Exception:
+                pass
             has_rev_meta = ("admin_tv" in session) or ("admin_iat" in session)
             if not has_rev_meta:
                 return True
@@ -593,6 +601,27 @@ def admin_login():
         with _ADMIN_LOGIN_FAIL_LOCK:
             _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
         _clear_admin_login_fail_db(ip_key)
+        # #145 Login log + #153 Audit log
+        try:
+            from services.security_auth import is_admin_2fa_enabled, issue_admin_otp, record_login_event
+            from services.security_ops import log_admin_action
+
+            ua = str(request.headers.get("User-Agent") or "")[:280]
+            record_login_event(user_id="admin", ip=client_ip, user_agent=ua, method="password", success=True)
+            log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"success": True})
+            # #146 If Admin 2FA is enabled, require 6-digit Telegram OTP step
+            if is_admin_2fa_enabled("admin"):
+                session["admin_2fa_pending"] = True
+                session["admin_2fa_passed"] = False
+                issue_admin_otp(admin_id="admin", purpose="login")
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "requires_2fa": True,
+                    "msg": "Đã gửi mã xác thực 2FA 6 số qua Telegram. Vui lòng nhập mã để hoàn tất đăng nhập.",
+                }), 202
+        except Exception:
+            pass
         expires_at = _establish_admin_session()
         admin_token = issue_admin_auth_token()
         return jsonify({
@@ -615,6 +644,20 @@ def admin_login():
         fails.append(now_t)
         _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
     db_fails_after = _record_admin_login_fail_db(ip_key, time.time())
+    try:
+        from services.security_auth import record_login_event
+        from services.security_ops import log_admin_action
+
+        record_login_event(
+            user_id="admin",
+            ip=client_ip,
+            user_agent=str(request.headers.get("User-Agent") or "")[:280],
+            method="password",
+            success=False,
+        )
+        log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"success": False})
+    except Exception:
+        pass
     db_fail_count = len(db_fails_after) if db_fails_after else (len(db_fails) + 1)
     remaining = max(0, _ADMIN_LOGIN_MAX_FAILS - max(len(fails), db_fail_count))
     msg = "Mật khẩu quản trị viên không chính xác."

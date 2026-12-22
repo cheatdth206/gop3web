@@ -172,7 +172,9 @@ def upsert_auth_user(db, identity: AuthIdentity) -> models.AuthUser:
             .first()
         )
 
+    created_new = False
     if user is None:
+        created_new = True
         user = models.AuthUser(
             id=f"usr_{secrets.token_hex(12)}",
             provider=identity.provider,
@@ -200,6 +202,23 @@ def upsert_auth_user(db, identity: AuthIdentity) -> models.AuthUser:
             user.email = identity.email.lower()
 
     db.flush()
+    if created_new:
+        _uid = str(user.id)
+        _cid = str(user.telegram_id) if user.telegram_id else None
+        try:
+            from sqlalchemy import event as _sa_event
+
+            def _after_user_commit(_sess):
+                try:
+                    from services.marketing_growth import enqueue_onboarding_for_user
+
+                    enqueue_onboarding_for_user(user_id=_uid, chat_id=_cid)
+                except Exception:
+                    pass
+
+            _sa_event.listen(db, "after_commit", _after_user_commit, once=True)
+        except Exception:
+            pass
     return user
 
 
@@ -250,6 +269,30 @@ def issue_session(
         samesite="Lax",
         path="/",
     )
+    _uid_s = str(user.id)
+    _ip_s = client_ip or "127.0.0.1"
+    _ua_s = ua
+    _prov_s = str(provider or "password")
+    try:
+        from sqlalchemy import event as _sa_event
+
+        def _after_login_commit(_sess):
+            try:
+                from services.security_auth import record_login_event
+
+                record_login_event(
+                    user_id=_uid_s,
+                    ip=_ip_s,
+                    user_agent=_ua_s,
+                    method=_prov_s,
+                    success=True,
+                )
+            except Exception:
+                pass
+
+        _sa_event.listen(db, "after_commit", _after_login_commit, once=True)
+    except Exception:
+        pass
     return sess_hash
 
 

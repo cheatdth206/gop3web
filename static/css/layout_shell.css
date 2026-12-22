@@ -5526,3 +5526,294 @@ html.dark .dth-cs-kicker {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   REVENUE & AUTOMATION SUITE (Contextual Upsell, Self-Claim, Restock, Warranty)
+   ========================================================================== */
+.dth-ctx-upsell-mount {
+  margin-top: 14px;
+}
+
+.dth-ctx-upsell-mount--standalone {
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+
+.dth-ctx-upsell-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--color-brand-soft, #F2EFFF) 0%, var(--surface, #FFFFFF) 100%);
+  border: 1.5px solid var(--color-brand-border, #C7BFFA);
+  box-shadow: 0 4px 14px rgba(100, 89, 219, 0.08);
+}
+
+.dth-ctx-upsell-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dth-ctx-upsell-kicker {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--violet-press, #5246C4);
+}
+
+.dth-ctx-upsell-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text, #1D1A2F);
+  line-height: 1.35;
+}
+
+.dth-ctx-upsell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dth-ctx-upsell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 15px;
+  border-radius: 11px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.dth-ctx-upsell-btn:active {
+  transform: scale(0.97);
+}
+
+.dth-ctx-upsell-btn.is-primary {
+  background: var(--violet, #6459DB);
+  color: #FFFFFF;
+  border: 1px solid var(--violet, #6459DB);
+  box-shadow: 0 3px 10px rgba(100, 89, 219, 0.22);
+}
+
+.dth-ctx-upsell-btn.is-secondary {
+  background: var(--surface, #FFFFFF);
+  color: var(--text, #1D1A2F);
+  border: 1px solid var(--color-line-strong, #CFC9E6);
+}
+
+@media (min-width: 768px) {
+  .dth-ctx-upsell-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* Restock / Reopen Alert Modal */
+.dth-restock-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.dth-restock-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+.dth-restock-modal-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--surface, #FFFFFF);
+  color: var(--text, #1D1A2F);
+  border: 1px solid var(--color-line, #E2E8F0);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.24);
+}
+
+.dth-restock-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.dth-restock-modal-head h3 {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 800;
+}
+
+.dth-restock-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line, #E2E8F0);
+  background: transparent;
+  color: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.dth-restock-modal-desc {
+  margin: 0 0 14px;
+  font-size: 0.85rem;
+  color: var(--text-muted, #64748B);
+  line-height: 1.45;
+}
+
+.dth-restock-field {
+  margin-bottom: 12px;
+}
+
+.dth-restock-field label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.dth-restock-feedback {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  background: var(--color-brand-soft, #F2EFFF);
+}
+
+.dth-restock-feedback.is-ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: #065F46;
+}
+
+.dth-restock-feedback.is-err {
+  background: rgba(239, 68, 68, 0.12);
+  color: #991B1B;
+}
+
+.dth-restock-bot-cta {
+  display: block;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 0.83rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: rgba(14, 165, 233, 0.12);
+  color: #0369A1;
+}
+
+/* Chợ Premium Stock Pill & Out-of-Stock Restock Trigger */
+.dth-prem-stock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.dth-prem-stock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.dth-prem-stock-pill.is-in {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.dth-prem-stock-pill.is-out {
+  background: rgba(239, 68, 68, 0.13);
+  color: #B91C1C;
+}
+
+.dth-prem-restock-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--color-brand-border, #C7BFFA);
+  background: var(--color-brand-soft, #F2EFFF);
+  color: var(--violet-press, #5246C4);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* /tra-cuu Self-Claim & Instant Premium Delivery / Warranty */
+.dth-self-claim-trigger-row {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--color-line, #E2E8F0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dth-self-claim-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-surface-2, #F8FAFC);
+  border: 1px solid var(--color-line, #E2E8F0);
+}
+
+.dth-prem-delivery-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(100, 89, 219, 0.06));
+  border: 1.5px solid rgba(245, 158, 11, 0.35);
+}
+
+.dth-prem-cred-pre {
+  margin: 8px 0;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--color-line, #CBD5E1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  font-weight: 700;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+html[data-theme="dark"] .dth-ctx-upsell-card,
+html.dark .dth-ctx-upsell-card {
+  background: linear-gradient(135deg, rgba(100, 89, 219, 0.22) 0%, rgba(30, 27, 54, 0.94) 100%);
+  border-color: rgba(139, 128, 249, 0.4);
+}
+
+html[data-theme="dark"] .dth-restock-modal-card,
+html.dark .dth-restock-modal-card,
+html[data-theme="dark"] .dth-self-claim-panel,
+html.dark .dth-self-claim-panel,
+html[data-theme="dark"] .dth-prem-cred-pre,
+html.dark .dth-prem-cred-pre {
+  background: #1B1830;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #F8FAFC;
+}

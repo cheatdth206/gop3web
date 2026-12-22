@@ -1091,6 +1091,30 @@
 
     document.getElementById("btnClearVoucherFilter")?.addEventListener("click", clearFilters);
     document.getElementById("btnReloadVouchers")?.addEventListener("click", loadVouchers);
+    document.getElementById("btnRunPremiumRenewals")?.addEventListener("click", async function () {
+      const btn = document.getElementById("btnRunPremiumRenewals");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/premium-renewals/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+          body: JSON.stringify({ days_before: 3 })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || "Không thể chạy quét nhắc gia hạn Premium.");
+        }
+        const msg = `Đã quét đơn Premium sắp hết hạn: gửi ${data.sent_count || 0} thông báo & sinh ${(data.vouchers_created || []).length} mã GH (-10%)!`;
+        if (window.showToast) window.showToast(msg, "success");
+        else alert(msg);
+        await loadVouchers();
+      } catch (err) {
+        if (window.showToast) window.showToast(err.message || "Lỗi quét gia hạn Premium", "error");
+        else alert(err.message || "Lỗi quét gia hạn Premium");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
     document.getElementById("btnCleanupInactiveVouchers")?.addEventListener("click", handleOpenCleanupInactive);
     document.getElementById("btnBulkDeleteVouchers")?.addEventListener("click", handleOpenBulkDelete);
     document.getElementById("btnClearVoucherSelection")?.addEventListener("click", clearVoucherSelection);

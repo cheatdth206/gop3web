@@ -767,10 +767,81 @@
           {% endfor %}
         </section>
         {% endif %}
+
+        {# #137 Share Card PNG Download + #143 Social Share Buttons #}
+        <section style="margin-top:20px;padding:16px;border-radius:14px;background:var(--bg-card,#fff);border:1px solid var(--border-subtle,#e2e8f0)">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+            <div>
+              <strong>Chia sẻ dịch vụ &amp; Ảnh đăng bài</strong>
+              {% if bestseller_rank %}
+              <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:.78rem;font-weight:700">Bán chạy #{{ bestseller_rank }} tháng này</span>
+              {% endif %}
+            </div>
+            <a href="/api/share-card/{{ ld_slug }}?style=brand&download=1" download="dthub-{{ ld_slug }}-card.png"
+               style="padding:8px 14px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-size:.85rem;font-weight:700">
+              Tải ảnh đăng bài (.png)
+            </a>
+          </div>
+          {% set share_slug = ld_slug %}
+          {% set share_title = ld.h1_title|default(p_title, true) %}
+          {% set share_price = _og_price %}
+          {% set share_url = canon_url %}
+          {% include 'partials/social_share_bar.html' %}
+        </section>
+
+        {# #144 Approved Customer Reviews #}
+        {% if service_reviews and service_reviews.count > 0 %}
+        <section style="margin-top:20px;padding:18px;border-radius:14px;background:var(--bg-card,#fff);border:1px solid var(--border-subtle,#e2e8f0)" aria-label="Đánh giá khách hàng">
+          <h2 class="sl-sec-title">Đánh Giá Thực Tế ({{ service_reviews.avg_rating }}/5 ★ • {{ service_reviews.count }} lượt)</h2>
+          {% for rv in service_reviews.reviews %}
+          <div style="padding:10px 0;border-bottom:1px solid #f1f5f9">
+            <div style="color:#b45309;font-weight:700">{{ "★" * rv.rating }}{{ "☆" * (5 - rv.rating) }}</div>
+            <p style="margin:4px 0 0">{{ rv.content }}</p>
+          </div>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        {# #133 Related AI SEO Blog Posts #}
+        {% if related_blog_posts %}
+        <section style="margin-top:20px;padding:18px;border-radius:14px;background:var(--bg-card,#fff);border:1px solid var(--border-subtle,#e2e8f0)" aria-label="Bài viết liên quan">
+          <h2 class="sl-sec-title">Bài Viết Liên Quan</h2>
+          {% for bp in related_blog_posts %}
+          <div style="padding:8px 0;border-bottom:1px solid #f1f5f9">
+            <a href="/blog/{{ bp.slug }}" style="font-weight:600;color:#4f46e5;text-decoration:none">{{ bp.title }}</a>
+            {% if bp.meta_description %}<div style="font-size:.85rem;color:#475569">{{ bp.meta_description }}</div>{% endif %}
+          </div>
+          {% endfor %}
+        </section>
+        {% endif %}
       </div>
 
       <!-- Sticky Right Rail (PC >=1100px) / Top Quick Order Card right below Hero (Mobile) -->
       <aside class="sl-t2-side" id="slQuickOrderCard" aria-label="Đặt nhanh dịch vụ">
+        {# #142 Real Service Stock Countdown (hidden completely when unconfigured) #}
+        {% if service_stock %}
+        <div id="dthStockBanner" data-reset-at="{{ service_stock.reset_at }}" style="margin-bottom:12px;padding:12px 14px;border-radius:12px;background:{{ '#fee2e2' if service_stock.sold_out else '#fef3c7' }};color:{{ '#991b1b' if service_stock.sold_out else '#92400e' }};font-weight:700;font-size:.9rem">
+          <div>{{ service_stock.message }}</div>
+          <div style="font-size:.82rem;font-weight:600;margin-top:3px">Làm mới sau: <span id="dthStockCountdown">--:--:--</span></div>
+        </div>
+        <script>
+          (function(){
+            var el = document.getElementById('dthStockBanner');
+            var cd = document.getElementById('dthStockCountdown');
+            if (!el || !cd) return;
+            var target = Date.parse(el.dataset.resetAt || '');
+            if (!target) return;
+            function tick(){
+              var diff = Math.max(0, Math.floor((target - Date.now()) / 1000));
+              var h = String(Math.floor(diff / 3600)).padStart(2,'0');
+              var m = String(Math.floor((diff % 3600) / 60)).padStart(2,'0');
+              var s = String(diff % 60).padStart(2,'0');
+              cd.textContent = h + ':' + m + ':' + s;
+            }
+            tick(); setInterval(tick, 1000);
+          })();
+        </script>
+        {% endif %}
         <section class="dth-calc-card{% if ld.is_maintenance %} is-maintenance{% endif %}" aria-label="Đặt nhanh dịch vụ">
           <div>
             <h2 class="sl-calc-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Đặt Nhanh &amp; Tính Giá Tức Thì</h2>
@@ -814,8 +885,8 @@
               </strong>
             </div>
             {% if ld.is_maintenance %}
-            <a id="slQuickOrderBtn" href="/status" class="dth-maint-alert-btn sl-btn-full" style="justify-content:center;min-height:48px;">
-              🔔 Nhắn tôi qua Telegram khi mở lại
+            <a id="slQuickOrderBtn" href="/status" data-restock-alert-key="{{ ld.service_key|default('hotlike', true) }}" data-restock-label="{{ ld.h1_title|default('Dịch vụ DTHub', true) }}" class="dth-maint-alert-btn sl-btn-full" style="justify-content:center;min-height:48px;">
+              🔔 Báo mở lại qua Telegram &amp; Email
             </a>
             {% else %}
             <a id="slQuickOrderBtn" href="{{ ld.cta_url|default('/', true) }}" class="dth-cta-champagne sl-btn-full">
@@ -861,7 +932,7 @@
   <!-- Mobile Sticky Bottom CTA above Mobile Nav Bar (hidden when Quick Order Card is visible) -->
   <div id="slStickyMobileCta" class="sl-sticky-mobile-cta" hidden>
     {% if ld.is_maintenance %}
-    <a href="/status" class="dth-maint-alert-btn" style="width:100%;min-height:44px;justify-content:center;">🔔 Nhắn tôi qua Telegram khi mở lại</a>
+    <a href="/status" data-restock-alert-key="{{ ld.service_key|default('hotlike', true) }}" data-restock-label="{{ ld.h1_title|default('Dịch vụ DTHub', true) }}" class="dth-maint-alert-btn" style="width:100%;min-height:44px;justify-content:center;">🔔 Báo mở lại qua Telegram &amp; Email</a>
     {% else %}
     <a href="#slQuickOrderCard" class="dth-cta-champagne" style="width:100%;min-height:44px;justify-content:center;">
       <span>Từ <strong class="sl-num" data-vnd="{{ ld.min_price|default(0, true)|int }}">{{ ld.min_price_formatted|default(ld.price_range_label, true) }}</strong> • Đặt ngay</span>

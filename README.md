@@ -579,3 +579,33 @@ python -m pytest -q --tb=short --basetemp="D:\tmp\pytest_gop3web"
 - [ ] **Tương thích Vercel Hobby:** Xác nhận `tests/test_vercel_bundle_and_cpu_optimization.py` và `tests/test_vercel_hobby_max_optimization.py` PASS 100% (`excludeFiles <= 256` chars, giữ `private_assets/**`, 0 outbound HTTP trong `GET /` và `GET /api/admin/config`).
 - [ ] **Bảo mật & Paywall:** Không rò tên đối tác (`autonhanh`, `tangtim`, `tikwm`, `thueapibank`) ra giao diện/API công khai; không đưa tài sản Locket VIP vào `static/`; mọi route Admin mới đều có `@admin_required`.
 - [ ] **Giao diện Light & Dark Mode:** Nếu sửa HTML/CSS/JS, kiểm tra cả **Light Mode** và **Dark Mode** trên mobile `375px`/`390px` (0 tràn ngang) và desktop `1440px` (chữ rõ chuẩn WCAG AA, nút bấm không bị che).
+
+---
+
+## 10. Sao Lưu Khôi Phục DB (#152) & Mã Hoá Dữ Liệu Nhạy Cảm (#154)
+
+### 10.1. Khôi phục bản sao lưu (Restore Backup)
+Các bản sao lưu gzip được lưu ngoài thư mục public tại `private_assets/backups/` (hoặc `BACKUP_DIR`), giữ 7 bản ngày + 4 bản tuần:
+
+```bash
+# Khôi phục SQLite từ file .sql.gz
+gunzip -c private_assets/backups/dthub-backup-daily-YYYYMMDD-HHMMSS.sql.gz | sqlite3 dth_services_restored.db
+
+# Kiểm tra tính toàn vẹn file backup .gz trước khi khôi phục
+gzip -t private_assets/backups/dthub-backup-daily-YYYYMMDD-HHMMSS.sql.gz && echo "OK"
+```
+
+### 10.2. Mã hoá & Xoay khoá AES-256-GCM (`DATA_ENC_KEY`)
+Cấu hình biến môi trường `DATA_ENC_KEY` (32 bytes mã hoá base64). Khi thiếu key, hệ thống tự động tắt mã hoá an toàn và không trả lỗi 500.
+
+```bash
+# 1. Mã hoá dữ liệu cũ theo batch 500 dòng (kèm bước giải mã kiểm chứng)
+python scripts/migrate_encrypt_sensitive.py
+
+# 2. Rollback giải mã về plaintext nếu cần
+python scripts/migrate_encrypt_sensitive.py --rollback
+
+# 3. Xoay khoá (đặt DATA_ENC_KEY_OLD = key cũ, DATA_ENC_KEY = key mới)
+python scripts/rotate_enc_key.py
+```
+

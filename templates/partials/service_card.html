@@ -1,7 +1,8 @@
 {# Shared service card for homepage picker & related service grids #}
 {% from 'partials/status_chip.html' import render_status_chip %}
-{% macro render_service_card(title, price_text, icon_class='fa-solid fa-bolt', status='active', status_label=None, href=None, data_tab=None, onclick_js=None, is_selected=False, maint_url='/status') -%}
+{% macro render_service_card(title, price_text, icon_class='fa-solid fa-bolt', status='active', status_label=None, href=None, data_tab=None, onclick_js=None, is_selected=False, maint_url='/status', min_price_vnd=None) -%}
 {%- set _is_maint = (status in ['maintenance', 'maint', 'paused']) -%}
+{%- set _has_vnd = (min_price_vnd is not none and (min_price_vnd|string)|length > 0) -%}
 {%- if _is_maint -%}
 <div class="dth-svc-card is-maintenance" data-service-state="maintenance"{% if data_tab %} data-tab-target="{{ data_tab }}"{% endif %}>
   <div class="dth-svc-card__top">
@@ -10,7 +11,7 @@
   </div>
   <div>
     <h3 class="dth-svc-card__title">{{ title }}</h3>
-    <div class="dth-svc-card__price num">{{ price_text }}</div>
+    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="Từ "{% endif %}>{{ price_text }}</div>
   </div>
   <a href="{{ maint_url }}" class="dth-svc-card__maint-link">🔔 Nhắn tôi qua Telegram khi mở lại</a>
 </div>
@@ -22,7 +23,7 @@
   </div>
   <div>
     <h3 class="dth-svc-card__title">{{ title }}</h3>
-    <div class="dth-svc-card__price num">{{ price_text }}</div>
+    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="Từ "{% endif %}>{{ price_text }}</div>
   </div>
 </a>
 {%- else -%}
@@ -33,7 +34,7 @@
   </div>
   <div>
     <h3 class="dth-svc-card__title">{{ title }}</h3>
-    <div class="dth-svc-card__price num">{{ price_text }}</div>
+    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="Từ "{% endif %}>{{ price_text }}</div>
   </div>
 </button>
 {%- endif -%}

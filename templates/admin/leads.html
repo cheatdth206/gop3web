@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Danh Sách Liên Hệ Chăm Sóc (#139)</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:1100px;margin:0 auto;padding:24px 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.88rem}
+    select,input,button,.btn{padding:7px 11px;border-radius:8px;border:1px solid #cbd5e1;text-decoration:none;color:#0f172a;background:#fff}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Khách Để Lại Liên Hệ (Zalo / Telegram / Email)</h1>
+    <form class="card" method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select name="contact_type">
+        <option value="">Tất cả kênh</option>
+        <option value="zalo" {{ 'selected' if ctype=='zalo' else '' }}>Zalo</option>
+        <option value="telegram" {{ 'selected' if ctype=='telegram' else '' }}>Telegram</option>
+        <option value="email" {{ 'selected' if ctype=='email' else '' }}>Email</option>
+      </select>
+      <input name="source" value="{{ source }}" placeholder="Lọc theo trang nguồn">
+      <button type="submit">Lọc</button>
+      <a class="btn" href="/api/admin/leads?format=csv">Xuất CSV</a>
+    </form>
+    <div class="card">
+      <table>
+        <thead><tr><th>ID</th><th>Kênh</th><th>Liên hệ</th><th>Tên</th><th>Nguồn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+          {% for l in leads %}
+          <tr>
+            <td>{{ l.id }}</td><td>{{ l.contact_type }}</td>
+            <td>{{ l.contact }} {% if l.quick_url %}<a href="{{ l.quick_url }}" target="_blank" rel="noopener">Mở nhanh</a>{% endif %}</td>
+            <td>{{ l.name }}</td><td>{{ l.source_page }}</td><td><strong>{{ l.status }}</strong></td>
+            <td>
+              <button type="button" onclick="updLead({{ l.id }},'contacted')">Đã liên hệ</button>
+              <button type="button" onclick="updLead({{ l.id }},'closed')">Đóng</button>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7">Chưa có liên hệ nào.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    function updLead(id, st){
+      fetch('/api/admin/leads/'+id,{
+        method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:st})
+      }).then(function(){location.reload();});
+    }
+  </script>
+</body>
+</html>

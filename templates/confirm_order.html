@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Xác Nhận Đơn Hàng — DTHub</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}
+    .card{max-width:460px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:26px;text-align:center}
+    .ok{color:#166534}
+    .err{color:#b91c1c}
+    a.btn{display:inline-block;margin-top:16px;padding:10px 20px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 class="{{ 'ok' if result.ok else 'err' }}">{{ 'Đã xác nhận đơn hàng' if result.ok else 'Không thể xác nhận' }}</h1>
+    <p>{{ result.msg or result.error }}</p>
+    {% if result.order_id %}<p>Mã đơn: <strong>{{ result.order_id }}</strong></p>{% endif %}
+    <a class="btn" href="/">Quay về trang chủ</a>
+  </div>
+</body>
+</html>

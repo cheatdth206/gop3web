@@ -1111,7 +1111,11 @@
             </select>
           </div>
           <div class="maint-field">
-            <label for="maintAlertZaloInput">SĐT Zalo đặt đơn (hoặc để trống nếu điền @Telegram)</label>
+            <label for="maintAlertEmailInput">Email nhận thông báo (tùy chọn)</label>
+            <input type="email" id="maintAlertEmailInput" maxlength="254" placeholder="VD: ban@gmail.com">
+          </div>
+          <div class="maint-field">
+            <label for="maintAlertZaloInput">SĐT Zalo đặt đơn (hoặc để trống nếu điền Email / @Telegram)</label>
             <input type="tel" id="maintAlertZaloInput" inputmode="tel" maxlength="20" placeholder="VD: 0912345678">
           </div>
           <div class="maint-field">
@@ -1547,6 +1551,7 @@
       const maintAccordion = document.getElementById("statusMaintAccordion");
       const maintTitle = document.getElementById("maintModalTitle");
       const maintSvcInp = document.getElementById("maintAlertServiceKey");
+      const maintEmailInp = document.getElementById("maintAlertEmailInput");
       const maintZaloInp = document.getElementById("maintAlertZaloInput");
       const maintTgInp = document.getElementById("maintAlertTelegramInput");
       const maintForm = document.getElementById("maintAlertForm");
@@ -1590,12 +1595,13 @@
         maintForm.addEventListener("submit", async (ev) => {
           ev.preventDefault();
           const serviceKey = (maintSvcInp && maintSvcInp.value || "").trim();
+          const emailVal = (maintEmailInp && maintEmailInp.value || "").trim();
           const zaloPhone = (maintZaloInp && maintZaloInp.value || "").trim();
           const tgUser = (maintTgInp && maintTgInp.value || "").trim();
-          if (!zaloPhone && !tgUser) {
+          if (!emailVal && !zaloPhone && !tgUser) {
             maintFeedback.hidden = false;
             maintFeedback.className = "maint-feedback is-err";
-            maintFeedback.textContent = "Vui lòng nhập SĐT Zalo hoặc @username Telegram của bạn.";
+            maintFeedback.textContent = "Vui lòng nhập Email, SĐT Zalo hoặc @username Telegram của bạn.";
             return;
           }
           if (maintSubmitBtn) maintSubmitBtn.disabled = true;
@@ -1608,6 +1614,7 @@
               headers: { "Content-Type": "application/json", "Accept": "application/json" },
               body: JSON.stringify({
                 service_key: serviceKey,
+                email: emailVal,
                 zalo_phone: zaloPhone,
                 telegram_username: tgUser
               })

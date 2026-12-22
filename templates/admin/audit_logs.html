@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Nhật Ký Hành Động Quản Trị (#153)</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:1160px;margin:0 auto;padding:24px 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.86rem;vertical-align:top}
+    .diff-line{font-family:monospace;font-size:.8rem;background:#f1f5f9;padding:3px 6px;border-radius:4px;margin:2px 0}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Nhật Ký Hành Động Admin (Append-Only Audit Log)</h1>
+    <div class="card">
+      <table>
+        <thead><tr><th>Thời gian</th><th>Admin</th><th>Hành động</th><th>Đối tượng</th><th>Thay đổi (Before → After)</th><th>IP</th></tr></thead>
+        <tbody>
+          {% for log in logs %}
+          <tr>
+            <td>{{ log.created_at }}</td>
+            <td>{{ log.admin_name }} ({{ log.admin_id }})</td>
+            <td><strong>{{ log.action }}</strong></td>
+            <td>{{ log.entity }} #{{ log.entity_id }}</td>
+            <td>
+              {% if log.diff %}
+                {% for d in log.diff %}
+                <div class="diff-line">{{ d.field }}: {{ d.before }} → {{ d.after }}</div>
+                {% endfor %}
+              {% else %}
+                <small>{{ log.after or log.before or '—' }}</small>
+              {% endif %}
+            </td>
+            <td>{{ log.ip }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">Chưa có nhật ký hành động nào.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Link Rút Gọn & In QR (#138)</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:1080px;margin:0 auto;padding:24px 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
+    input,select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.9rem}
+    button,.btn{padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer;text-decoration:none;color:#0f172a;background:#fff}
+    .primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Link Rút Gọn & Mã QR In Dán (/r/[code])</h1>
+    <form class="card" id="slForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select name="service_slug">{% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}</select>
+      <input name="target_path" placeholder="Đường dẫn đích (mặc định /dich-vu/<slug>)">
+      <button type="submit" class="primary">Tạo link ngắn</button>
+      <a class="btn" href="/in-ma" target="_blank">Trang in A4 (4 thẻ)</a>
+      <a class="btn" href="/api/admin/short-links/print.pdf">Tải PDF A4</a>
+    </form>
+    <div class="card">
+      <table>
+        <thead><tr><th>Mã</th><th>Link ngắn</th><th>Đích</th><th>Click</th><th>QR</th><th>Thao tác</th></tr></thead>
+        <tbody>
+          {% for l in links %}
+          <tr>
+            <td><strong>{{ l.code }}</strong></td>
+            <td>{{ l.short_url }}</td>
+            <td>{{ l.target_path }}</td>
+            <td>{{ l.clicks }}</td>
+            <td><a href="{{ l.qr_url }}" download="qr-{{ l.code }}.png">Tải QR PNG</a></td>
+            <td>
+              <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('{{ l.short_url }}')">Copy</button>
+              <button type="button" onclick="delSl({{ l.id }})">Xoá</button>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">Chưa có link rút gọn nào.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    document.getElementById('slForm').addEventListener('submit', function(e){
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      fetch('/api/admin/short-links',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({service_slug:fd.get('service_slug'),target_path:fd.get('target_path')})
+      }).then(function(){location.reload();});
+    });
+    function delSl(id){ if(!confirm('Xoá?'))return; fetch('/api/admin/short-links/'+id,{method:'DELETE'}).then(function(){location.reload();}); }
+  </script>
+</body>
+</html>

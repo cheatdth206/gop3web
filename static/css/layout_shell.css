@@ -1465,6 +1465,29 @@ body:not(.admin-page):not(.admin-login-page) main select {
   color: var(--color-brand, #6459DB);
 }
 
+.ct-footer-bottom-bar {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--color-ink-3, #6F6887);
+  border-top: 1px solid var(--color-line, #E6E3F1);
+}
+
+@media (min-width: 1024px) {
+  .ct-footer-bottom-bar {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+}
+
 .footer-bottom {
   text-align: center;
   padding: 16px;
@@ -3229,10 +3252,18 @@ html.dark .dth-hb-checklist-progress {
   cursor: wait;
 }
 
+/* Prevent AI Consult FAB from overlapping the legacy assistant circle FAB */
+body:has(#dthAssistantLauncher) .dth-ai-fab {
+  bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+}
+
 @media (min-width: 768px) {
   .dth-ai-fab {
     right: 22px;
     bottom: 22px;
+  }
+  body:has(#dthAssistantLauncher) .dth-ai-fab {
+    bottom: 82px;
   }
   .dth-ai-panel {
     inset: auto 22px 84px auto;
@@ -3243,6 +3274,9 @@ html.dark .dth-hb-checklist-progress {
     border: 2px solid var(--ink, #27253A);
     box-shadow: 0 18px 42px rgba(25, 22, 64, 0.24);
     overflow: hidden;
+  }
+  body:has(#dthAssistantLauncher) .dth-ai-panel {
+    bottom: 142px;
   }
   .dth-ai-head {
     padding: 12px 14px;

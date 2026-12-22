@@ -106,6 +106,9 @@
       {% if is_feature_enabled is defined and is_feature_enabled('ai_link_buff_analyzer') %}
       <a href="/phan-tich-link" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i><span>AI Phân Tích Link Buff</span></a>
       {% endif %}
+      {% if is_feature_enabled is defined and is_feature_enabled('ai_trending_comment_suggester') %}
+      <a href="/goi-y-comment" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-comments" aria-hidden="true"></i><span>AI Gợi Ý Comment</span></a>
+      {% endif %}
       <a href="/status" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Trạng thái hệ thống</span></a>
       <a href="/danh-gia" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-star" aria-hidden="true"></i><span>Đánh giá khách hàng</span></a>
       <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i><span>Zalo Hỗ Trợ</span></a>
@@ -308,7 +311,7 @@
       <div class="ct-footer-brand-row">
         <div class="ct-footer-brand-col">
           <div class="footer-title dthub-brand-wordmark"><span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span></div>
-          <p class="footer-desc">Hệ thống dịch vụ nạp tự động 24/7 uy tín, tốc độ và bảo mật hàng đầu Việt Nam.</p>
+          <p class="footer-desc">Hệ thống nạp tự động 24/7 — uy tín, tốc độ và bảo mật.</p>
         </div>
         {% if show_pwa_controls %}
         <div class="dth-pwa-footer-bar">
@@ -331,10 +334,9 @@
           <div class="ct-footer-link-list site-legal-links">
             <a href="/#nap">Nạp tiền tự động</a>
             <a href="/dich-vu/tang-hot-lien-quan">Tăng Hot Liên Quân</a>
-            <a href="/dich-vu/locket-gold">Nâng Cấp Locket Gold</a>
+            <a href="/dich-vu/locket-gold">Nâng cấp Locket Gold</a>
             <a href="/dich-vu/tang-follow-tiktok">Dịch vụ Mạng Xã Hội</a>
-            <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc Quyền VIP</a>
-            <a href="/danh-gia" class="site-legal-link">Đánh giá thật</a>
+            <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc quyền VIP</a>
           </div>
         </details>
 
@@ -346,13 +348,19 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="/blog" class="site-legal-link">Cẩm nang &amp; Công cụ</a>
-            <a href="/tao-bio-mien-phi" class="site-legal-link">Tạo Bio Miễn Phí</a>
+            <a href="/blog" class="site-legal-link">Kho công cụ &amp; Cẩm nang</a>
+            <a href="/tao-bio-mien-phi" class="site-legal-link">Tạo Bio miễn phí</a>
+            <a href="/cham-diem-kenh-tiktok" class="site-legal-link">Chấm điểm TikTok</a>
+            {% if is_feature_enabled is defined and is_feature_enabled('ai_budget_combo_builder') %}
+            <a href="/goi-y-combo" class="site-legal-link">AI Gợi ý Combo</a>
+            {% else %}
             <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="site-legal-link">Tên Kí Tự Liên Quân</a>
-            <a href="/pk-do-hot-lien-quan" class="site-legal-link">PK Độ Hot 1v1</a>
-            <a href="/cham-diem-kenh-tiktok" class="site-legal-link">Chấm Điểm TikTok</a>
+            {% endif %}
+            {% if is_feature_enabled is defined and is_feature_enabled('ai_sales_caption_tool') %}
+            <a href="/viet-caption-ai" class="site-legal-link">AI Viết Caption</a>
+            {% else %}
             <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link">Check Shadowban TikTok</a>
-            <a href="/tinh-thu-nhap-kenh" class="site-legal-link">Tính Thu Nhập Kênh</a>
+            {% endif %}
           </div>
         </details>
 
@@ -364,30 +372,13 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer">Zalo: {{ _zalo_phone }}</a>
-            <a href="{{ _tg_url }}" target="_blank" rel="noopener noreferrer">Chủ shop: @dth260106</a>
-            <a href="https://t.me/{{ _bot_user }}?start=web" target="_blank" rel="noopener noreferrer">Bot tự động: @{{ _bot_user }}</a>
-            <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer">Locket: locket.cam/dth206</a>
             <a href="/tra-cuu">Tra cứu đơn hàng</a>
             {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
-            <a href="/so-tay">Sổ tay khách hàng (Offline)</a>
+            <a href="/so-tay">Sổ tay khách hàng</a>
             {% endif %}
-            {% if is_feature_enabled is defined and is_feature_enabled('ai_budget_combo_builder') %}
-            <a href="/goi-y-combo">AI Gợi ý Combo theo ngân sách</a>
-            {% endif %}
-            {% if is_feature_enabled is defined and is_feature_enabled('ai_sales_caption_tool') %}
-            <a href="/viet-caption-ai">AI Viết Caption Bán Hàng</a>
-            {% endif %}
-            {% if is_feature_enabled is defined and is_feature_enabled('ai_video_script_15s') %}
-            <a href="/kich-ban-video-15s">AI Kịch Bản Video 15s</a>
-            {% endif %}
-            {% if is_feature_enabled is defined and is_feature_enabled('ai_channel_naming_tool') %}
-            <a href="/dat-ten-kenh-ai">AI Đặt Tên Kênh &amp; Bio</a>
-            {% endif %}
-            {% if is_feature_enabled is defined and is_feature_enabled('ai_link_buff_analyzer') %}
-            <a href="/phan-tich-link">AI Phân Tích Link Buff</a>
-            {% endif %}
-            <a href="/status">Trạng thái hệ thống</a>
+            <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer">Zalo: {{ _zalo_phone }}</a>
+            <a href="{{ _tg_url }}" target="_blank" rel="noopener noreferrer">Telegram: @dth260106</a>
+            <a href="https://t.me/{{ _bot_user }}?start=web" target="_blank" rel="noopener noreferrer">Bot: @{{ _bot_user }}</a>
           </div>
         </details>
 
@@ -399,22 +390,22 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="/privacy" class="site-legal-link">Chính sách Quyền riêng tư</a>
-            <a href="/terms" class="site-legal-link">Điều khoản Dịch vụ</a>
-            <a href="/refund-policy" class="site-legal-link">Chính sách Bảo hành &amp; Hoàn tiền</a>
+            <a href="/danh-gia" class="site-legal-link">Đánh giá khách hàng</a>
+            <a href="/status" class="site-legal-link">Trạng thái hệ thống</a>
+            <a href="/privacy" class="site-legal-link">Quyền riêng tư</a>
+            <a href="/terms" class="site-legal-link">Điều khoản dịch vụ</a>
+            <a href="/refund-policy" class="site-legal-link">Bảo hành &amp; Hoàn tiền</a>
           </div>
         </details>
       </div>
     </div>
   </div>
 
-  <div class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+  <div class="site-legal-footer" role="navigation" aria-label="Thông tin bản quyền và bảo mật">
+    <div class="site-legal-footer-inner ct-footer-bottom-bar">
+      <span class="ct-footer-copy">&copy; 2026 {{ brand_name }}. All rights reserved.</span>
+      <span class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP • Không bao giờ yêu cầu mật khẩu hay mã OTP</span>
     </div>
-  </div>
-  <div class="footer-bottom">
-    &copy; 2026 {{ brand_name }}. All rights reserved.
   </div>
 </footer>
 {% if is_feature_enabled is defined and is_feature_enabled('pwa_complete') %}

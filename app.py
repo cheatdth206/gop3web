@@ -932,6 +932,18 @@ def _is_seo_redirect_edge_cacheable_response(response) -> bool:
     )
 
 
+def _strip_session_vary(response) -> None:
+    """Remove session-induced Vary: Cookie while preserving Vary: Accept-Encoding on gzip responses."""
+    if response.headers.get("Content-Encoding"):
+        raw_vary = str(response.headers.get("Vary") or "")
+        kept = [p.strip() for p in raw_vary.split(",") if p.strip() and p.strip().lower() != "cookie"]
+        if not any(p.lower() == "accept-encoding" for p in kept):
+            kept.append("Accept-Encoding")
+        response.headers["Vary"] = ", ".join(kept)
+    else:
+        response.headers.pop("Vary", None)
+
+
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
     """Edge-safe session interface with CHIPS (SameSite=None; Secure; HttpOnly; Partitioned) support on HTTPS."""
 
@@ -946,7 +958,7 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
 
     def save_session(self, app_obj, sess, response):
         if _is_home_edge_cacheable_response(response, sess=sess):
-            response.headers.pop("Vary", None)
+            _strip_session_vary(response)
             response.headers.pop("Set-Cookie", None)
             return
         if (
@@ -954,11 +966,11 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             and request.path in _LEGAL_CACHEABLE_PATHS
             and response.status_code == 200
         ):
-            response.headers.pop("Vary", None)
+            _strip_session_vary(response)
             response.headers.pop("Set-Cookie", None)
             return
         if _is_seo_edge_cacheable_response(response) or _is_seo_redirect_edge_cacheable_response(response):
-            response.headers.pop("Vary", None)
+            _strip_session_vary(response)
             response.headers.pop("Set-Cookie", None)
             return
         if (
@@ -968,7 +980,7 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             and not _has_nocache_query()
             and "no-store" not in response.headers.get("Cache-Control", "")
         ):
-            response.headers.pop("Vary", None)
+            _strip_session_vary(response)
             response.headers.pop("Set-Cookie", None)
             return
         super().save_session(app_obj, sess, response)
@@ -1114,7 +1126,7 @@ def _maybe_gzip_response(response):
         return response
     if "Content-Encoding" in response.headers:
         return response
-    if response.is_streamed:
+    if response.is_streamed and not response.direct_passthrough:
         return response
 
     accept_encoding = str(request.headers.get("Accept-Encoding") or "").lower()

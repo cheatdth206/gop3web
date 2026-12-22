@@ -53,16 +53,25 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=optional" rel="stylesheet" media="print" data-dth-async-css>
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" data-dth-async-css>
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
 
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}" media="print" data-dth-async-css>
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}"></noscript>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" data-dth-async-css>
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}"></noscript>
+  <script>
+    window.addEventListener("load", function () {
+      var activate = function () {
+        document.querySelectorAll("link[data-dth-async-css]").forEach(function (l) { l.media = "all"; });
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
+      else setTimeout(activate, 0);
+    }, { once: true });
+  </script>
   <style>
     /* Critical above-the-fold layout styles (100% token-driven, zero hex, zero CLS while style.css loads async) */
     *, *::before, *::after { box-sizing: border-box; }
@@ -224,7 +233,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/review_photos.css', v=asset_ver) }}">
 </head>
-<body class="reviews-page seo-page" data-page="reviews">
+<body class="reviews-page seo-page has-dth-sticky-bar" data-page="reviews">
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   <div class="neo-aurora-bg" aria-hidden="true"></div>

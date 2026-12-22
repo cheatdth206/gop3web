@@ -14246,9 +14246,16 @@ async function checkAndShowAnnouncement(options = {}) {
           .map((line) => line.trim())
           .join("\n")
           .trim();
-        titleEl.textContent = ann.title || "🎉 THÔNG BÁO TỪ HỆ THỐNG";
-        contentEl.textContent = cleanedContent;
-        modal.style.display = "flex";
+        const nextTitle = ann.title || "🎉 THÔNG BÁO TỪ HỆ THỐNG";
+        if (String(titleEl.textContent || "").trim() !== nextTitle.trim()) {
+          titleEl.textContent = nextTitle;
+        }
+        if (String(contentEl.textContent || "").trim() !== cleanedContent) {
+          contentEl.textContent = cleanedContent;
+        }
+        if (modal.style.display !== "flex") {
+          modal.style.display = "flex";
+        }
         persistPopupSessionSeenStamp(currentVersion);
       }
     } catch (err) {

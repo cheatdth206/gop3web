@@ -108,3 +108,16 @@ def test_tma_rejects_non_ascii_64_char_hash_with_401_not_500(monkeypatch):
     )
     assert r.status_code == 401
     assert r.get_json()["ok"] is False
+
+
+def test_tma_hides_all_data_zalo_only_triggers_across_pages():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    bridge = (root / "static" / "js" / "tma_bridge.js").read_text(encoding="utf-8")
+    assert "[data-zalo-only]" in bridge
+
+    client = app_mod.app.test_client()
+    for path in ("/", "/tra-cuu", "/dang-nhap"):
+        html = client.get(path).get_data(as_text=True)
+        assert "data-zalo-only" in html, f"Missing data-zalo-only tag on {path}"

@@ -371,8 +371,18 @@
       return;
     }
 
-    document.body.classList.add("has-dth-sticky-bar");
-    let baselineHeight = window.innerHeight || 0;
+    if (!document.body.classList.contains("has-dth-sticky-bar")) {
+      document.body.classList.add("has-dth-sticky-bar");
+    }
+    let baselineHeight = 0;
+    const captureBaseline = () => {
+      baselineHeight = window.innerHeight || 0;
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(captureBaseline);
+    } else {
+      captureBaseline();
+    }
 
     function updateKeyboardState() {
       const vv = window.visualViewport;

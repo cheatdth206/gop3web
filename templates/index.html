@@ -101,8 +101,18 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
-    .neo-aurora-bg, .in-app-banner:not(.show-banner), .hidden, [hidden], .modal-backdrop, .modal-overlay, .receipt-modal-backdrop, .gift-video-backdrop { display: none; }
+    .neo-aurora-bg, .in-app-banner:not(.show-banner), .hidden, [hidden], .modal-overlay, .receipt-modal-backdrop, .gift-video-backdrop, .tab-content-panel:not(.active), .dth-utility-strip.is-collapsed .dth-utility-collapsible { display: none; }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 10010; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 19, 16, 0.72); }
+    .announcement-backdrop { z-index: 10020; }
+    .modal-card { position: relative; width: 100%; max-width: 720px; max-height: 90dvh; overflow-y: auto; background: var(--color-surface); color: var(--color-text); border-radius: 24px; }
+    .announcement-card { max-width: 480px; width: 100%; padding: 28px 24px 24px; border-radius: 24px; border: 1.5px solid var(--color-border); }
+    .announcement-header { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; margin-bottom: 14px; }
+    .announcement-title { margin: 0; font-family: var(--font-heading); font-size: 1.15rem; font-weight: 800; color: var(--color-text); }
+    .announcement-body { margin-bottom: 18px; }
+    .announcement-content-box { background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: 16px; padding: 16px 18px; font-size: 0.94rem; line-height: 1.65; color: var(--color-text); text-align: left; white-space: pre-wrap; word-break: break-word; }
+    .announcement-footer { display: flex; justify-content: center; }
     .dth-side-drawer:not(.is-open), .dth-drawer-backdrop:not(.is-open) { position: fixed; visibility: hidden; opacity: 0; pointer-events: none; transform: translateX(-100%); }
+    .service-tabs-nav-shell, .tab-content-panel.active, .site-footer { content-visibility: auto; contain-intrinsic-size: auto 700px; }
     .container, .main-content.container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 20px; }
     .main-content.container { padding-bottom: 104px; }
     .site-header { position: sticky; top: 0; z-index: 999; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
@@ -118,26 +128,35 @@
     .dth-notif-wrap { position: relative; }
     .dth-notif-bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); cursor: pointer; }
     .lookup-label-mobile { display: none; }
-    .tab-pane:not(.active) { display: none; }
     @media (max-width: 767px) {
       .header-container { padding: 8px 12px; gap: 8px; }
       .site-header .lookup-label-pc, .site-header .lookup-label-mobile, .site-header .dth-cart-label { display: none; }
       .container, .main-content.container { padding: 0 12px; }
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal-backdrop .modal-card { max-width: 100%; border-radius: 24px 24px 0 0; }
     }
   </style>
-  <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026 — loaded non-blocking to eliminate 3.1s render block) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}"></noscript>
+  <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026 — gzip compressed ~77KB) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <!-- Below-the-fold & secondary modal/tab stylesheets loaded non-blocking -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <script>
+    window.addEventListener("load", function () {
+      var activate = function () {
+        document.querySelectorAll("link[data-dth-async-css]").forEach(function (l) { l.media = "all"; });
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
+      else setTimeout(activate, 0);
+    }, { once: true });
+  </script>
   <noscript>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
@@ -148,7 +167,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
   </noscript>
 </head>
-<body>
+<body class="has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -277,6 +296,74 @@
         <a href="#khac" class="dth-btn-ghost">Xem dịch vụ khác</a>
       </div>
     </section>
+
+    <!-- Popup Announcement Modal (early DOM placement for instant LCP paint; position:fixed) -->
+    <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
+      <div class="modal-card announcement-card">
+        <button type="button" class="modal-close-btn" onclick="closePopupAnnouncement()" aria-label="Đóng thông báo">&times;</button>
+        <div class="announcement-header">
+          <div class="announcement-icon-badge">
+            <i class="fa-solid fa-bullhorn announcement-bell-icon" aria-hidden="true"></i>
+          </div>
+          <div class="announcement-pill-tag">
+            <span class="pulse-dot" aria-hidden="true"></span> BẢN TIN DTH
+          </div>
+          <h2 class="announcement-title" id="announcementModalTitle">
+            {{ popup_announcement.title or '🎉 THÔNG BÁO TỪ HỆ THỐNG' }}
+          </h2>
+        </div>
+        <div class="announcement-body">
+          <div class="announcement-content-box" id="announcementModalContent">
+            {{ popup_announcement.content }}
+          </div>
+        </div>
+        <div class="announcement-footer">
+          <button type="button" class="btn-announcement-close" onclick="closePopupAnnouncement()">
+            <i class="fa-solid fa-check" aria-hidden="true"></i> Đã Hiểu / Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        const announcement = {{ popup_announcement | tojson }};
+        const modal = document.getElementById("popupAnnouncementModal");
+        if (!modal) return;
+        function getVersionStamp(ann) {
+          const rawUpdated = ann && ann.updated_at !== undefined && ann.updated_at !== null
+            ? String(ann.updated_at).trim()
+            : "";
+          if (rawUpdated && rawUpdated !== "0") return rawUpdated;
+          const basis = String((ann && ann.title) || "") + "\n" + String((ann && ann.content) || "");
+          let hash = 0x811c9dc5;
+          for (let i = 0; i < basis.length; i += 1) {
+            hash ^= basis.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193);
+          }
+          return "hash:" + (hash >>> 0).toString(16).padStart(8, "0");
+        }
+        if (typeof window.closePopupAnnouncement !== "function") {
+          window.closePopupAnnouncement = function () {
+            modal.style.display = "none";
+            try {
+              const stamp = getVersionStamp(announcement);
+              if (stamp) localStorage.setItem("dth_announcement_seen_version", stamp);
+            } catch (_) {}
+          };
+        }
+        if (!announcement || !announcement.enabled || !String(announcement.content || "").trim()) {
+          modal.style.display = "none";
+          return;
+        }
+        try {
+          const currentVersion = getVersionStamp(announcement);
+          const seenVersion = localStorage.getItem("dth_announcement_seen_version");
+          if (seenVersion && currentVersion && seenVersion === currentVersion) {
+            modal.style.display = "none";
+          }
+        } catch (_) {}
+      })();
+    </script>
 
     <!-- B5. Live Trust Bar (DB / Config / ENV via get_trust_stats, falls back to "—") -->
     {% set _ts = trust_stats if (trust_stats is defined and trust_stats is mapping) else {} %}
@@ -3598,86 +3685,6 @@
   <!-- ========================================== -->
   <!-- SMART PAYMENT MODAL (VIETQR STANDARD)      -->
   <!-- ========================================== -->
-      <!-- ======================================================= -->
-  <!-- 📢 TECH-CUTE CYBER-KAWAII POPUP ANNOUNCEMENT MODAL      -->
-  <!-- ======================================================= -->
-  <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
-    <div class="modal-card announcement-card">
-      <button type="button" class="modal-close-btn" onclick="closePopupAnnouncement()" aria-label="Đóng thông báo">&times;</button>
-      
-      <!-- Tech-Cute Cyber-Kawaii Glowing Header -->
-      <div class="announcement-header">
-        <div class="announcement-icon-badge">
-          <i class="fa-solid fa-bullhorn announcement-bell-icon" aria-hidden="true"></i>
-        </div>
-        <div class="announcement-pill-tag">
-          <span class="pulse-dot" aria-hidden="true"></span> BẢN TIN DTH
-        </div>
-        <h3 class="announcement-title" id="announcementModalTitle">
-          {{ popup_announcement.title or '🎉 THÔNG BÁO TỪ HỆ THỐNG' }}
-        </h3>
-      </div>
-
-      <!-- Content Area with Cyber Kawaii Glass Styling -->
-      <div class="announcement-body">
-        <div class="announcement-content-box" id="announcementModalContent">
-          {{ popup_announcement.content }}
-        </div>
-      </div>
-
-      <!-- Footer Button: Pill Shaped "✕ Đã Hiểu / Đóng" -->
-      <div class="announcement-footer">
-        <button type="button" class="btn-announcement-close" onclick="closePopupAnnouncement()">
-          <i class="fa-solid fa-check" aria-hidden="true"></i> Đã Hiểu / Đóng
-        </button>
-      </div>
-    </div>
-  </div>
-  <script>
-    (function () {
-      const announcement = {{ popup_announcement | tojson }};
-      const modal = document.getElementById("popupAnnouncementModal");
-      if (!modal) return;
-      function getVersionStamp(ann) {
-        const rawUpdated = ann && ann.updated_at !== undefined && ann.updated_at !== null
-          ? String(ann.updated_at).trim()
-          : "";
-        if (rawUpdated && rawUpdated !== "0") return rawUpdated;
-        const basis = String((ann && ann.title) || "") + "\n" + String((ann && ann.content) || "");
-        let hash = 0x811c9dc5;
-        for (let i = 0; i < basis.length; i += 1) {
-          hash ^= basis.charCodeAt(i);
-          hash = Math.imul(hash, 0x01000193);
-        }
-        return "hash:" + (hash >>> 0).toString(16).padStart(8, "0");
-      }
-      if (typeof window.closePopupAnnouncement !== "function") {
-        window.closePopupAnnouncement = function () {
-          modal.style.display = "none";
-          try {
-            const stamp = getVersionStamp(announcement);
-            if (stamp) localStorage.setItem("dth_announcement_seen_version", stamp);
-          } catch (_) {
-            // Private browsing / restricted storage fallback
-          }
-        };
-      }
-      if (!announcement || !announcement.enabled || !String(announcement.content || "").trim()) {
-        modal.style.display = "none";
-        return;
-      }
-      try {
-        const currentVersion = getVersionStamp(announcement);
-        const seenVersion = localStorage.getItem("dth_announcement_seen_version");
-        if (seenVersion && currentVersion && seenVersion === currentVersion) {
-          modal.style.display = "none";
-        }
-      } catch (_) {
-        // Private browsing / restricted storage fallback
-      }
-    })();
-  </script>
-
   <!-- Modal Thông Báo Khách Cũ Locket Gold -->
   <div class="modal-backdrop" id="modalExistingCustomerLocket" data-screen-label="Modal Thông Báo Khách Cũ Locket" style="display: none;">
     <div class="modal-card" style="max-width: 480px; text-align: center; border-radius: 20px; padding: 28px 22px;">

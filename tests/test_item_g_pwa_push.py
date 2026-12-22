@@ -96,3 +96,43 @@ def test_web_push_subscribe_dedup_and_dead_endpoint_pruning(monkeypatch):
     # Unsubscribe live endpoint cleanly
     r_unsub = client.post("/api/push/unsubscribe", json={"endpoint": ep_live})
     assert r_unsub.status_code == 200
+
+
+def test_sw_registration_in_shared_ux_script_and_local_gzip_compression(monkeypatch):
+    import gzip
+
+    ux_js = (PROJECT_ROOT / "static" / "js" / "ux_upgrade.js").read_text(encoding="utf-8")
+    assert "navigator.serviceWorker.register" in ux_js
+    assert "/static/sw.js" in ux_js
+
+    # Public routes /tra-cuu, /danh-gia, /dang-nhap all include ux_upgrade.js (activating SW on direct landing)
+    client = app_mod.app.test_client()
+    for path in ("/tra-cuu", "/danh-gia", "/dang-nhap"):
+        html = client.get(path).get_data(as_text=True)
+        assert "js/ux_upgrade.js" in html
+
+    # Gzip compression active locally when Accept-Encoding: gzip is advertised, and skipped without it or on Vercel
+    monkeypatch.delenv("VERCEL", raising=False)
+    r_plain = client.get("/danh-gia")
+    assert r_plain.status_code == 200
+    assert "Content-Encoding" not in r_plain.headers
+    assert "Vary" not in r_plain.headers
+
+    r_gz = client.get("/danh-gia", headers={"Accept-Encoding": "gzip, deflate"})
+    assert r_gz.status_code == 200
+    assert r_gz.headers.get("Content-Encoding") == "gzip"
+    assert "Accept-Encoding" in (r_gz.headers.get("Vary") or "")
+    assert len(r_gz.data) < len(r_plain.data)
+    assert "Đánh Giá" in gzip.decompress(r_gz.data).decode("utf-8")
+
+    # Static CSS also compresses locally when Accept-Encoding: gzip is sent
+    r_css_gz = client.get("/static/css/style.css", headers={"Accept-Encoding": "gzip"})
+    assert r_css_gz.status_code == 200
+    assert r_css_gz.headers.get("Content-Encoding") == "gzip"
+    assert len(r_css_gz.data) < 120_000
+
+    # On Vercel, Flask skips app-level gzip so Edge CDN handles Brotli/gzip with 0 Vary
+    monkeypatch.setenv("VERCEL", "1")
+    r_vercel = client.get("/danh-gia", headers={"Accept-Encoding": "gzip"})
+    assert r_vercel.status_code == 200
+    assert "Content-Encoding" not in r_vercel.headers

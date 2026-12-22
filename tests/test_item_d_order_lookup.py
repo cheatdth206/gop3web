@@ -189,3 +189,20 @@ def test_ssr_order_lookup_has_no_existence_oracle():
             db.commit()
         finally:
             db.close()
+
+
+def test_order_lookup_wires_real_support_url_from_trust_stats(monkeypatch):
+    from services.trust_stats import clear_trust_stats_cache
+
+    clear_trust_stats_cache()
+    monkeypatch.setenv("TRUST_SUPPORT_CHANNEL", "Zalo Hỗ Trợ")
+    monkeypatch.setenv("TRUST_SUPPORT_URL", "https://zalo.me/0999111222")
+    try:
+        client = app_mod.app.test_client()
+        resp = client.get("/tra-cuu")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "https://zalo.me/0999111222" in html
+        assert "data-zalo-only" in html
+    finally:
+        clear_trust_stats_cache()

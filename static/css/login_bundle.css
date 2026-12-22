@@ -450,18 +450,16 @@ html[data-theme="dark"] .dth-btn-outline:hover:not(:disabled) {
   width: 100%;
 }
 
-/* Primary Zalo CTA — #1366CC with #FFFFFF = 5.53:1 WCAG AA */
-.dth-zalo-btn {
+.dth-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  width: 100%;
+  gap: 8px;
   min-height: 48px;
   padding: 0 20px;
   border-radius: var(--r-pill);
   border: var(--bw-card) solid var(--ink);
-  background: var(--blue);
+  background: var(--color-brand);
   color: #FFFFFF;
   font-family: var(--font-body);
   font-size: 0.96875rem;
@@ -473,26 +471,25 @@ html[data-theme="dark"] .dth-btn-outline:hover:not(:disabled) {
   transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), background-color 140ms var(--ease);
 }
 
-.dth-zalo-btn:hover:not([aria-disabled="true"]) {
-  background: var(--blue-ink);
+.dth-btn-primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
   color: #FFFFFF;
   transform: translateY(-1px);
   text-decoration: none;
 }
 
-.dth-zalo-btn:active:not([aria-disabled="true"]) {
-  background: var(--blue-press);
+.dth-btn-primary:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow: var(--sh-btn-press);
 }
 
-.dth-zalo-btn[aria-busy="true"],
-.dth-zalo-btn[aria-disabled="true"] {
-  background: var(--blue-ink);
+.dth-btn-primary:disabled {
+  background: var(--color-brand);
   color: #FFFFFF;
-  opacity: 0.88;
-  pointer-events: none;
+  opacity: 0.85;
+  box-shadow: none;
   transform: none;
+  cursor: not-allowed;
 }
 
 .dth-zalo-spinner {

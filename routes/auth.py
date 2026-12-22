@@ -142,17 +142,13 @@ def _render_auth_error(
 ):
     if _wants_html():
         email_provider = get_email_magic_provider()
-        zalo_provider = ZaloAuthProvider()
-        is_prod = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV") == "production")
         resp = make_response(
             render_template(
                 "login.html",
                 next_path=sanitize_next_path(next_path, "/tai-khoan"),
                 error_message=UNIFIED_LOGIN_ERROR,
                 error_req_id=req_id,
-                is_email_dev_mode=(isinstance(email_provider, DevConsoleProvider) and not is_prod),
                 email_magic_enabled=bool(getattr(email_provider, "is_configured", False)),
-                zalo_configured=zalo_provider.is_configured,
             )
         )
     else:
@@ -177,23 +173,17 @@ def login_page():
 
     err_flag = str(request.args.get("error") or "").strip().lower()
     error_message = ""
-    if err_flag == "cancelled":
-        error_message = "Bạn đã hủy cấp quyền đăng nhập Zalo. Bạn có thể thử lại bất kỳ lúc nào."
-    elif err_flag:
+    if err_flag:
         error_message = UNIFIED_LOGIN_ERROR
 
     email_provider = get_email_magic_provider()
-    zalo_provider = ZaloAuthProvider()
 
-    is_prod = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV") == "production")
     resp = make_response(
         render_template(
             "login.html",
             next_path=next_path,
             error_message=error_message,
-            is_email_dev_mode=(isinstance(email_provider, DevConsoleProvider) and not is_prod),
             email_magic_enabled=bool(getattr(email_provider, "is_configured", False)),
-            zalo_configured=zalo_provider.is_configured,
         )
     )
     resp.headers["Cache-Control"] = "private, no-store, max-age=0"
@@ -278,173 +268,29 @@ def account_page():
 
 @auth_bp.route("/api/auth/zalo", methods=["GET"])
 def api_auth_zalo_start():
-    """C1(a): Generate state + PKCE S256, set httpOnly cookie + DB TTL, 302 to Zalo OAuth v4."""
-    req_id = secrets.token_hex(6)
+    """Zalo login has been removed; redirect gracefully to Email login."""
     next_path = sanitize_next_path(request.args.get("next"), "/tai-khoan")
-    if not _check_rate_limit("auth_zalo_start", 20):
-        return _render_auth_error(429, next_path=next_path)
-
-    provider = ZaloAuthProvider()
-    state = secrets.token_hex(32)  # 32 random bytes -> 64 hex chars
-    code_verifier, code_challenge = _generate_pkce_pair()
-
-    try:
-        authorize_url = provider.get_authorize_url(state=state, code_challenge=code_challenge)
-    except AuthProviderError as exc:
-        logger.warning("zalo_start_failed req_id=%s code=%s", req_id, exc.code)
-        return _render_auth_error(503, next_path=next_path)
-
-    db = models.SessionLocal()
-    try:
-        now = _utc_now()
-        db.add(
-            models.AuthOAuthPkce(
-                state=state,
-                code_verifier=code_verifier,
-                next_path=next_path,
-                created_at=now,
-                expires_at=now + timedelta(seconds=PKCE_TTL_SECONDS),
-                consumed_at=None,
-            )
-        )
-        db.commit()
-    except Exception:
-        db.rollback()
-        logger.warning("zalo_pkce_store_failed req_id=%s", req_id)
-        return _render_auth_error(503, next_path=next_path)
-    finally:
-        db.close()
-
-    resp = redirect(authorize_url, code=302)
-    resp.set_cookie(
-        PKCE_COOKIE_NAME,
-        sign_pkce_cookie(state, code_verifier, next_path),
-        max_age=PKCE_TTL_SECONDS,
-        httponly=True,
-        secure=is_secure_request(request),
-        samesite="Lax",
-        path="/",
-    )
+    if _wants_json():
+        resp = jsonify({"ok": False, "error": "Đăng nhập bằng Zalo đã ngừng hỗ trợ. Vui lòng đăng nhập qua Email."})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 410
+    resp = redirect(f"/dang-nhap?{urlencode({'next': next_path})}", code=302)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
 @auth_bp.route("/api/auth/zalo/callback", methods=["GET"])
 def api_auth_zalo_callback():
-    """C1(b): Verify state (timing-safe), enforce 1-time code/state, exchange server-side, issue session."""
-    req_id = secrets.token_hex(6)
-    if not _check_rate_limit("auth_zalo_callback", 30):
-        return _render_auth_error(429, clear_pkce=True)
-
-    # User cancelled or denied consent on Zalo -> graceful redirect, never 500
-    oauth_error = str(request.args.get("error") or request.args.get("error_reason") or "").strip()
-    if oauth_error and oauth_error != "0":
-        logger.info("zalo_callback_user_denied req_id=%s", req_id)
-        resp = redirect("/dang-nhap?error=cancelled", code=302)
+    """Zalo login has been removed; redirect gracefully to Email login."""
+    if _wants_json():
+        resp = jsonify({"ok": False, "error": "Đăng nhập bằng Zalo đã ngừng hỗ trợ. Vui lòng đăng nhập qua Email."})
         _delete_pkce_cookie(resp)
         resp.headers["Cache-Control"] = "no-store"
-        return resp
-
-    code = str(request.args.get("code") or "").strip()
-    state = str(request.args.get("state") or "").strip()
-
-    def _fail(status_code: int, err_code: str):
-        _emit_route_warn(f"zalo_callback_error req_id={req_id} status={status_code} code={err_code}")
-        resp, out_status = _render_auth_error(status_code, clear_pkce=True, req_id=req_id)
-        resp.headers["X-Auth-Req-Id"] = req_id
-        return resp, out_status
-
-    if not code or not state:
-        return _fail(400, "missing_code_or_state")
-
-    # Timing-safe compare across all PKCE cookies (handles Opera/Chromium CHIPS Partitioned + Lax dual-jar collisions)
-    raw_pkce_cookies = get_cookie_values(request, PKCE_COOKIE_NAME)
-    parsed_cookies = [p for p in (verify_pkce_cookie(v) for v in raw_pkce_cookies) if p is not None]
-    if not parsed_cookies:
-        return _fail(400, "missing_or_invalid_pkce_cookie")
-
-    matched_cookie = None
-    state_bytes = state.encode("utf-8")
-    for candidate in reversed(parsed_cookies):
-        if hmac.compare_digest(state_bytes, candidate[0].encode("utf-8")):
-            matched_cookie = candidate
-            break
-    if matched_cookie is None:
-        return _fail(400, "state_mismatch")
-
-    cookie_state, cookie_verifier, cookie_next = matched_cookie
-
-    db = models.SessionLocal()
-    try:
-        now = _utc_now()
-        pkce_row = db.get(models.AuthOAuthPkce, cookie_state)
-        if pkce_row is None or pkce_row.consumed_at is not None:
-            return _fail(400, "pkce_state_replayed_or_missing")
-
-        exp = _ensure_aware(pkce_row.expires_at)
-        if exp is None or exp <= now:
-            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.state == cookie_state).delete(synchronize_session=False)
-            db.commit()
-            return _fail(400, "pkce_state_expired")
-
-        if not hmac.compare_digest(pkce_row.code_verifier.encode("utf-8"), cookie_verifier.encode("utf-8")):
-            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.state == cookie_state).delete(synchronize_session=False)
-            db.commit()
-            return _fail(400, "pkce_verifier_mismatch")
-
-        saved_next_path = pkce_row.next_path or cookie_next
-
-        # Atomically delete temporary PKCE row (Item C1b) AND guard authorization code against replay/concurrency
-        code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-        deleted_pkce = (
-            db.query(models.AuthOAuthPkce)
-            .filter(
-                models.AuthOAuthPkce.state == cookie_state,
-                models.AuthOAuthPkce.consumed_at.is_(None),
-            )
-            .delete(synchronize_session=False)
-        )
-        if deleted_pkce != 1:
-            db.rollback()
-            return _fail(400, "pkce_state_replayed_or_missing")
-
-        db.add(models.AuthUsedCode(code_hash=code_hash, provider="zalo", used_at=now))
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.state == cookie_state).delete(synchronize_session=False)
-            db.commit()
-            return _fail(400, "code_replay_detected")
-
-        # Opportunistically prune expired temporary PKCE rows
-        try:
-            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.expires_at < now).delete(synchronize_session=False)
-            db.commit()
-        except Exception:
-            db.rollback()
-
-        # Server-side token exchange + profile fetch through AuthProvider interface
-        provider = ZaloAuthProvider()
-        try:
-            identity = provider.exchange_code(code=code, code_verifier=cookie_verifier)
-        except AuthProviderError as exc:
-            return _fail(exc.status_code, exc.code)
-
-        user = upsert_auth_user(db, identity)
-        next_target = sanitize_next_path(saved_next_path, "/tai-khoan")
-        resp = redirect(next_target, code=302)
-        issue_session(db, resp, user, provider="zalo", req=request)
-        db.commit()
-        _delete_pkce_cookie(resp)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-    except Exception as exc:
-        db.rollback()
-        _emit_route_warn(f"zalo_callback_exception req_id={req_id} exc={type(exc).__name__}")
-        return _fail(503, "callback_unexpected_error")
-    finally:
-        db.close()
+        return resp, 410
+    resp = redirect("/dang-nhap", code=302)
+    _delete_pkce_cookie(resp)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @auth_bp.route("/api/auth/magic-link/request", methods=["POST"])
@@ -465,7 +311,7 @@ def api_magic_link_request():
     if isinstance(provider, DevConsoleProvider) and is_production_runtime():
         resp = jsonify({
             "ok": False,
-            "error": "Đăng nhập qua Email tạm thời chưa khả dụng. Vui lòng đăng nhập bằng Zalo.",
+            "error": "Đăng nhập qua Email hiện đang tạm thời bảo trì. Vui lòng thử lại sau.",
         })
         resp.headers["Cache-Control"] = "no-store"
         return resp, 503

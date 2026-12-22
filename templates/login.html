@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đăng nhập tài khoản • DTHub</title>
-  <meta name="description" content="Đăng nhập nhanh bằng Zalo OAuth v4 an toàn, không cần mật khẩu hay mã OTP SMS tại DTHub.">
+  <meta name="description" content="Đăng nhập nhanh bằng liên kết Email 1 lần an toàn, không cần mật khẩu hay mã OTP SMS tại DTHub.">
   <meta name="theme-color" content="#FBFAFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
@@ -62,7 +62,7 @@
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="loginHeading">
       {{ sakura_corner() }}
       <h1 id="loginHeading" class="dth-auth-title">Đăng nhập <span class="hl">DTHub</span></h1>
-      <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh chỉ với 1 chạm qua Zalo. Không gửi SMS, không yêu cầu mật khẩu.</p>
+      <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh qua Email. Không gửi SMS, không yêu cầu mật khẩu.</p>
 
       {% if error_message %}
       <div id="loginErrorBox" class="dth-auth-alert" role="alert">
@@ -80,31 +80,7 @@
         <span>Đang xác thực tự động từ Telegram Mini App...</span>
       </div>
 
-      <!-- Single primary CTA in Zalo login block (hidden automatically only when truly inside Telegram Mini App) -->
-      <div id="zaloLoginBlock" data-zalo-only>
-        <a
-          id="btnZaloLogin"
-          data-zalo-only
-          href="/api/auth/zalo?next={{ next_path }}"
-          class="dth-zalo-btn"
-          aria-label="Đăng nhập bằng Zalo"
-        >
-          <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-            <rect width="48" height="48" rx="12" fill="#FFFFFF"/>
-            <text x="24" y="30" text-anchor="middle" font-family="Be Vietnam Pro, system-ui, Arial, sans-serif" font-weight="700" font-size="16" fill="#1366CC">Zalo</text>
-          </svg>
-          <span id="zaloBtnLabel">Đăng nhập bằng Zalo</span>
-        </a>
-        {% if not zalo_configured %}
-        <p class="dth-auth-note">Đăng nhập bằng Zalo đang tạm thời bảo trì trên máy chủ hiện tại.</p>
-        {% endif %}
-      </div>
-
       {% if email_magic_enabled %}
-      <div class="dth-auth-divider">
-        <span>Hoặc đăng nhập qua Email</span>
-      </div>
-
       <form id="magicLinkForm" novalidate>
         <div class="dth-wizard-field">
           <label for="magicEmailInput">Email nhận liên kết đăng nhập (1 lần, hiệu lực 15 phút)</label>
@@ -121,11 +97,11 @@
             required
           >
         </div>
-        <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-outline dth-btn-full">Gửi liên kết đăng nhập</button>
+        <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-primary dth-btn-full">Gửi liên kết đăng nhập</button>
         <div id="magicLinkFeedback" class="dth-auth-feedback" role="status" aria-live="polite" tabindex="-1" hidden></div>
       </form>
       {% else %}
-      <p class="dth-auth-note dth-auth-email-fallback">Tạm thời đăng nhập nhanh bằng Zalo ở trên.</p>
+      <p class="dth-auth-note dth-auth-email-fallback">Đăng nhập qua Email hiện đang tạm bảo trì. Vui lòng thử lại sau hoặc tra cứu trực tiếp bằng mã đơn.</p>
       {% endif %}
     </section>
   </main>
@@ -143,43 +119,16 @@
   <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {
-      var zaloBtn = document.getElementById("btnZaloLogin");
-      var zaloBlock = document.getElementById("zaloLoginBlock");
       var tmaBox = document.getElementById("tmaAutoLoginBox");
 
-      // Only hide Zalo CTA when truly inside Telegram Mini App with valid initData (never editable query/hash)
+      // Show TMA status box only when truly inside Telegram Mini App with valid initData
       try {
         var tg = window.Telegram && window.Telegram.WebApp;
         var isVerifiedTma = Boolean(tg && typeof tg.initData === "string" && tg.initData.length > 10);
-        if (isVerifiedTma) {
-          if (zaloBlock) zaloBlock.hidden = true;
-          if (tmaBox) tmaBox.hidden = false;
+        if (isVerifiedTma && tmaBox) {
+          tmaBox.hidden = false;
         }
       } catch (e) {}
-
-      if (zaloBtn) {
-        var resetZaloBtn = function () {
-          zaloBtn.removeAttribute("aria-busy");
-          zaloBtn.removeAttribute("aria-disabled");
-          zaloBtn.style.pointerEvents = "";
-          var lbl = document.getElementById("zaloBtnLabel");
-          if (lbl) lbl.textContent = "Đăng nhập bằng Zalo";
-        };
-        window.addEventListener("pageshow", resetZaloBtn);
-        zaloBtn.addEventListener("click", function (e) {
-          if (zaloBtn.getAttribute("aria-busy") === "true") {
-            e.preventDefault();
-            return;
-          }
-          zaloBtn.setAttribute("aria-busy", "true");
-          zaloBtn.setAttribute("aria-disabled", "true");
-          zaloBtn.style.pointerEvents = "none";
-          var lbl = document.getElementById("zaloBtnLabel");
-          if (lbl) {
-            lbl.innerHTML = '<span class="dth-zalo-spinner" aria-hidden="true"></span> Đang chuyển tới Zalo...';
-          }
-        });
-      }
 
       var form = document.getElementById("magicLinkForm");
       var emailInput = document.getElementById("magicEmailInput");

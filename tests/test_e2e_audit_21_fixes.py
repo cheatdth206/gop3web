@@ -581,7 +581,7 @@ def test_a5_b12_home_cart_badge_viewport_and_14_studio_tools(audit_env):
 
     m_tabs = re.search(r'<div[^>]*id="toolsStudioTabs"[^>]*>([\s\S]*?)</div>', html)
     assert m_tabs, "#toolsStudioTabs missing"
-    assert 'data-tools-count="15"' in m_tabs.group(0)
+    assert 'data-tools-count="17"' in m_tabs.group(0)
     studio_links = re.findall(r'<a\b[^>]*class="[^"]*\btool-tab-pill\b[^"]*"', m_tabs.group(1))
     assert len(studio_links) == 15, f"Expected 15 studio tool buttons, got {len(studio_links)}"
 

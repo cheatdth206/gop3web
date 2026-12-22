@@ -124,8 +124,8 @@ def test_home_entry_and_vercel_bundle_limits():
     home_html = client.get("/").get_data(as_text=True)
     assert 'id="drawerLinkModAov"' in home_html
     assert 'href="/mod-aov"' in home_html
-    assert 'data-tools-count="15"' in home_html
-    assert "Free Tools (15)" in home_html
+    assert 'data-tools-count="17"' in home_html
+    assert "Free Tools (17)" in home_html
 
     vcfg = json.loads((ROOT_DIR / "vercel.json").read_text(encoding="utf-8"))
     excl = str(vcfg["functions"]["api/index.py"]["excludeFiles"])

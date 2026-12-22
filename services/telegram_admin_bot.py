@@ -413,6 +413,7 @@ def build_support_ticket_alert_keyboard(ticket_code: str, site_base_url: str = "
     """Build Admin Bot inline keyboard for a customer support ticket alert (callback_data <= 64 bytes)."""
     tcode = str(ticket_code or "").strip().lstrip("#").upper()
     reply_cb = _safe_cb("adm:tkr:", tcode)
+    done_cb = _safe_cb("adm:tkd:", tcode)
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
     inbox_base = _resolve_site_base_url(site_base_url, cfg=active_cfg) or "https://dth206.vercel.app"
     row = [{"text": "💬 Trả lời khách ngay", "callback_data": reply_cb}]
@@ -421,7 +422,71 @@ def build_support_ticket_alert_keyboard(ticket_code: str, site_base_url: str = "
         row.append({"text": "📥 Mở Hộp Thư Web", "url": inbox_url})
     else:
         row.append({"text": "📥 Mở Hộp Thư Web", "callback_data": reply_cb})
-    return {"inline_keyboard": [row]}
+    row_done = [{"text": "✅ Đã xử lý", "callback_data": done_cb}]
+    return {"inline_keyboard": [row, row_done]}
+
+
+def handle_admin_ticket_done_callback(cb: dict, cfg: dict = None) -> dict:
+    """Handle Admin Bot inline callback `adm:tkd:<ticket_code>` marking SupportTicket as CLOSED."""
+    if not isinstance(cb, dict):
+        return {"ok": False, "text": "Invalid callback"}
+
+    cb_id = cb.get("id")
+    cb_data = str(cb.get("data") or "").strip()
+    from_id = str((cb.get("from") or {}).get("id") or "").strip()
+    msg_obj = cb.get("message") or {}
+    chat_id = (msg_obj.get("chat") or {}).get("id") or from_id
+    msg_id = msg_obj.get("message_id")
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+
+    if not _is_admin(from_id, active_cfg) or (
+        chat_id is not None and str(chat_id).strip() and not _is_admin(chat_id, active_cfg)
+    ):
+        if cb_id:
+            tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
+        return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
+
+    ticket_code = cb_data.split("adm:tkd:", 1)[1].strip().lstrip("#").upper() if "adm:tkd:" in cb_data else ""
+    if not ticket_code:
+        if cb_id:
+            tg_answer_callback(cb_id, "❌ Thiếu mã phiếu hỗ trợ.", show_alert=True)
+        return {"ok": False, "text": "Thiếu mã phiếu hỗ trợ."}
+
+    import models
+    from sqlalchemy import func
+
+    db = models.SessionLocal()
+    try:
+        ticket = (
+            db.query(models.SupportTicket)
+            .filter(func.upper(models.SupportTicket.ticket_code) == ticket_code)
+            .first()
+        )
+        if ticket is None:
+            if cb_id:
+                tg_answer_callback(cb_id, f"❌ Không tìm thấy phiếu #{ticket_code}.", show_alert=True)
+            return {"ok": False, "text": f"Không tìm thấy phiếu #{ticket_code}."}
+
+        ticket.status = "CLOSED"
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        if cb_id:
+            tg_answer_callback(cb_id, f"❌ Lỗi cập nhật phiếu: {exc}", show_alert=True)
+        return {"ok": False, "text": str(exc)}
+    finally:
+        db.close()
+
+    if cb_id:
+        tg_answer_callback(cb_id, f"✅ Đã đánh dấu xử lý xong phiếu #{ticket_code}!", show_alert=False)
+    if chat_id and msg_id:
+        orig_txt = str(msg_obj.get("text") or f"Phiếu hỗ trợ #{ticket_code}")
+        updated_txt = f"{_esc(orig_txt)}\n\n✅ <b>ĐÃ XỬ LÝ XONG (#{_esc(ticket_code)})</b>"
+        try:
+            tg_edit_message(chat_id, msg_id, updated_txt, reply_markup={"inline_keyboard": []})
+        except Exception:
+            pass
+    return {"ok": True, "ticket_code": ticket_code, "status": "CLOSED"}
 
 
 def notify_admin_support_ticket(
@@ -4601,6 +4666,9 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
 
     if cb_data.startswith("adm:tkr:"):
         return handle_admin_ticket_reply_callback(cb, cfg=active_cfg, site_base_url=site_base_url)
+
+    if cb_data.startswith("adm:tkd:"):
+        return handle_admin_ticket_done_callback(cb, cfg=active_cfg)
 
     if cb_data.startswith("adm:"):
         from services.telegram_bot import handle_admin_callback

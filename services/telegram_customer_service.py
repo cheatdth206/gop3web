@@ -5462,13 +5462,30 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": True, **res}
 
         # Normal/default state anti-drop: free text (not /command, not URL, not menu button)
-        # automatically creates or appends to the customer's active 24h SupportTicket!
+        # When Feature 76 (ai_telegram_complaint_router) is enabled, classify intent via AI
+        # (khieu_nai -> ticket + admin alert, hoi_don -> live order status, hoi_gia -> real pricing).
         if (
             cur_state == STATE_IDLE
             and text
             and not text.startswith("/")
             and not re.search(r"https?://", text, re.IGNORECASE)
         ):
+            try:
+                from config.features import is_feature_enabled as _is_feat_enabled
+                if _is_feat_enabled("ai_telegram_complaint_router"):
+                    from services.ai_telegram_classifier import handle_classified_telegram_message
+                    res = handle_classified_telegram_message(
+                        sess,
+                        sess_row,
+                        chat_id,
+                        text,
+                        username=msg_username,
+                        first_name=msg_first_name,
+                    )
+                    return {"handled": True, **res}
+            except Exception as exc:
+                logger.warning("[ai_telegram_complaint_router fallback] %s", exc)
+
             res = _handle_support_ticket_message(
                 sess,
                 sess_row,

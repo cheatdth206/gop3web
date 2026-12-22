@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import hmac
 import logging
+import threading
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
+from config.features import is_feature_enabled
 from services import telegram_customer_service as cust_bot_svc
 from validation import safe_json_dict
 
@@ -84,6 +86,28 @@ def customer_telegram_webhook_receive():
             "success": False,
             "msg": "Invalid Telegram update payload.",
         }, 400)
+
+    if (
+        is_feature_enabled("ai_telegram_complaint_router")
+        and str(request.args.get("sync") or "").strip() != "1"
+    ):
+        # Return HTTP 200 immediately so Telegram webhook never hangs while AI classifies asynchronously
+        app_obj = current_app._get_current_object()
+
+        def _bg_worker(upd: dict) -> None:
+            try:
+                with app_obj.app_context():
+                    cust_bot_svc.process_customer_telegram_update(upd)
+            except Exception as exc:
+                logger.warning("[customer_telegram_webhook async error] %s", exc)
+
+        t = threading.Thread(target=_bg_worker, args=(dict(update),), daemon=True, name="tg-ai-webhook")
+        t.start()
+        return _no_store_json({
+            "ok": True,
+            "success": True,
+            "queued": True,
+        }, 200)
 
     result = cust_bot_svc.process_customer_telegram_update(update)
     return _no_store_json({

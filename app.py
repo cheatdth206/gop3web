@@ -610,6 +610,7 @@ _register_blueprint_if_available("routes.ai_caption", "ai_caption_bp")
 _register_blueprint_if_available("routes.ai_video_script", "ai_video_script_bp")
 _register_blueprint_if_available("routes.ai_channel_naming", "ai_channel_naming_bp")
 _register_blueprint_if_available("routes.ai_link_analyzer", "ai_link_analyzer_bp")
+_register_blueprint_if_available("routes.ai_classify", "ai_classify_bp")
 
 from routes.seo import seo_bp
 

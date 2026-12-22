@@ -13,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 HANDBOOK_JSON_PATH = PROJECT_ROOT / "content" / "customer_handbook.json"
 
 # Must stay aligned with HANDBOOK_BUILD_REV in static/sw.js
-HANDBOOK_BUILD_REV = "20261222-r1"
+HANDBOOK_BUILD_REV = "20261223-r2"
 HANDBOOK_CACHE_NAME = f"dthub-handbook-{HANDBOOK_BUILD_REV}"
 
 

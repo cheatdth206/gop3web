@@ -1,4 +1,11 @@
 {# Floating AI Package Consultant Widget (Feature 70) #}
+<style>
+  #aiConsultPanel[hidden]{display:none!important}
+  .dth-ai-fab{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:95;display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-radius:999px;border:2px solid #27253A;background:#6459DB;color:#FFF;font-family:inherit;font-size:.875rem;font-weight:800;box-shadow:0 6px 18px rgba(25,22,64,.25);cursor:pointer}
+  body:has(#dthAssistantLauncher) .dth-ai-fab{bottom:calc(128px + env(safe-area-inset-bottom,0px))}
+  .dth-ai-panel{position:fixed;inset:0;z-index:10050;display:flex;flex-direction:column;background:var(--paper,#FBFAFF);color:var(--text,#14121F)}
+  @media(min-width:768px){.dth-ai-fab{right:22px;bottom:22px}body:has(#dthAssistantLauncher) .dth-ai-fab{bottom:82px}.dth-ai-panel{inset:auto 22px 84px auto;width:390px;max-width:calc(100vw - 32px);height:min(600px,78vh);border-radius:22px;border:2px solid #27253A;box-shadow:0 18px 42px rgba(25,22,64,.24);overflow:hidden}body:has(#dthAssistantLauncher) .dth-ai-panel{bottom:142px}}
+</style>
 <div id="dthAiConsultRoot" class="dth-ai-root" data-ai-consult-root="1">
   <button
     type="button"

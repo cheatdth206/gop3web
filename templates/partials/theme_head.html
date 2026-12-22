@@ -46,9 +46,21 @@
         fl.href = "{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}";
         document.head.appendChild(fl);
       }
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.getRegistration('/').then(function (r) { if (r) r.update(); }).catch(function () {});
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          try {
+            if (!sessionStorage.getItem('dth:sw-v4')) {
+              sessionStorage.setItem('dth:sw-v4', '1');
+              window.location.reload();
+            }
+          } catch (e) {}
+        });
+      }
     } catch (e) {}
   })();
 </script>
+<style>[hidden]{display:none!important}</style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=_tv) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/ui_primitives.css', v=_tv) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=_tv) }}">

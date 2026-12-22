@@ -8,12 +8,12 @@
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v3';
-const PAGES_CACHE = 'dthub-pages-v3';
-const IMAGE_CACHE = 'dthub-img-v3';
-const FONT_CACHE = 'dthub-fonts-v3';
-const API_CACHE = 'dthub-api-v3';
-const HANDBOOK_BUILD_REV = '20261222-r1';
+const SHELL_CACHE = 'dthub-shell-v4';
+const PAGES_CACHE = 'dthub-pages-v4';
+const IMAGE_CACHE = 'dthub-img-v4';
+const FONT_CACHE = 'dthub-fonts-v4';
+const API_CACHE = 'dthub-api-v4';
+const HANDBOOK_BUILD_REV = '20261223-r2';
 const HANDBOOK_CACHE = `dthub-handbook-${HANDBOOK_BUILD_REV}`;
 const VALID_CACHES = new Set([SHELL_CACHE, PAGES_CACHE, IMAGE_CACHE, FONT_CACHE, API_CACHE, HANDBOOK_CACHE]);
 
@@ -318,21 +318,53 @@ async function pageStaleWhileRevalidate(event, request) {
 
 async function shellStaleWhileRevalidate(event, request) {
   const cache = await caches.open(SHELL_CACHE);
-  const cached =
-    (await cache.match(request)) ||
-    (await cache.match(request, { ignoreSearch: true })) ||
-    (await caches.open(HANDBOOK_CACHE).then(async (hc) => (await hc.match(request)) || hc.match(request, { ignoreSearch: true })));
-  const netPromise = fetch(request).then((response) => {
+  // Match ONLY the exact versioned URL (?v=...) first so new deploys never get stale CSS/JS
+  const exactCached = await cache.match(request);
+  const reqPathname = (() => {
+    try {
+      return new URL(request.url).pathname;
+    } catch {
+      return '';
+    }
+  })();
+
+  const netPromise = fetch(request).then(async (response) => {
     if (isResponseCacheable(response)) {
-      return cache.put(request, response.clone()).then(() => response).catch(() => response);
+      try {
+        if (reqPathname) {
+          const keys = await cache.keys();
+          await Promise.all(
+            keys
+              .filter((k) => {
+                try {
+                  return k.url !== request.url && new URL(k.url).pathname === reqPathname;
+                } catch {
+                  return false;
+                }
+              })
+              .map((k) => cache.delete(k))
+          );
+        }
+        await cache.put(request, response.clone());
+      } catch {}
     }
     return response;
   });
-  if (cached) {
+
+  if (exactCached) {
     event.waitUntil(netPromise.catch(() => {}));
-    return cached;
+    return exactCached;
   }
-  return netPromise;
+
+  try {
+    return await netPromise;
+  } catch {
+    const fallback =
+      (await cache.match(request, { ignoreSearch: true })) ||
+      (await caches.open(HANDBOOK_CACHE).then(async (hc) => (await hc.match(request)) || hc.match(request, { ignoreSearch: true })));
+    if (fallback) return fallback;
+    throw new Error('Network and cache miss for static asset');
+  }
 }
 
 self.addEventListener('fetch', (event) => {

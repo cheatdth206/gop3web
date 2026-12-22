@@ -1640,21 +1640,21 @@ body:not(.admin-page) .vip-tier-table thead th {
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 767px) {
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-inner {
-    padding: 8px 16px 4px !important;
+    padding: 10px 16px 6px !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-top {
-    gap: 4px !important;
+    gap: 6px !important;
     padding-bottom: 4px !important;
     border-bottom: 0 !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-row {
     display: flex !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
     justify-content: space-between !important;
-    gap: 8px !important;
+    gap: 8px 12px !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-col {
     flex: 1 1 0;
@@ -1717,24 +1717,26 @@ body:not(.admin-page) .vip-tier-table thead th {
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-inner {
-    width: min(100% - 48px, 1160px);
+    width: min(100% - 36px, 1160px);
     max-width: 1160px;
-    padding: 20px 0 14px !important;
+    padding: 18px 0 12px !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-top {
-    display: grid !important;
-    grid-template-columns: 220px minmax(0, 1fr) !important;
-    gap: 28px !important;
-    align-items: start;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 16px !important;
     padding-bottom: 6px !important;
     border-bottom: 0 !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-row {
     display: flex !important;
-    flex-direction: column !important;
-    gap: 10px !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px 20px !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
     min-height: 36px;
@@ -1743,7 +1745,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-grid {
     margin-top: 0 !important;
-    gap: 20px !important;
+    gap: 16px !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-col-title {
@@ -1778,7 +1780,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     line-height: 1.35;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-bottom-bar {
-    width: min(100% - 48px, 1160px);
+    width: min(100% - 36px, 1160px);
     max-width: 1160px;
     margin: 0 auto;
     display: flex !important;
@@ -1792,6 +1794,27 @@ body:not(.admin-page) .vip-tier-table thead th {
     font-size: 11.5px;
     color: #C8C4EE;
     white-space: nowrap;
+  }
+}
+
+@media (min-width: 1024px) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-inner,
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-bottom-bar {
+    width: min(100% - 48px, 1160px);
+  }
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-top {
+    display: grid !important;
+    grid-template-columns: 220px minmax(0, 1fr) !important;
+    gap: 28px !important;
+    align-items: start;
+  }
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-grid {
+    gap: 20px !important;
   }
 }
 

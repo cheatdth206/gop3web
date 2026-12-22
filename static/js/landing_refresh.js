@@ -11,7 +11,7 @@
   const TAB_RE = /^(hotlike|chungsuc|locket|mxh|premium|nap|top|vip|giftcode|lookup|tools|guide)$/;
   const doc = document, $ = (id) => doc.getElementById(id);
   const mqR = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const isD = () => innerWidth >= 768, isFD = () => innerWidth >= 1024;
+  const isD = () => innerWidth >= 768, isFD = () => innerWidth >= 768;
   const isLand = () => !!(doc.body?.classList.contains("lh-landing-body") || doc.body?.dataset.lhRefresh === "1");
   const obs = (el, fn, attrs, sub) => el && typeof MutationObserver === "function" && new MutationObserver(fn).observe(el, { attributes: true, subtree: !!sub, attributeFilter: attrs });
   const tKey = (el) => (el.getAttribute("data-service-card-tab") || el.getAttribute("data-tab-target") || el.getAttribute("data-tab") || (el.getAttribute("onclick") || "").match(/'(\w+)'/)?.[1] || "").trim().toLowerCase();

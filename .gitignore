@@ -42,6 +42,8 @@ services/telegram_bridge.py
 *.tmp
 *.bak
 *.swp
+.backup/
+.audit/
 .pytest_tmp/
 screenshots/
 test_screenshots/

@@ -102,9 +102,11 @@ def test_review_lifecycle_gates_duplicate_block_and_moderation(monkeypatch):
     )
     assert r_pend.status_code == 403
 
-    # 2. Direct upload token without BLOB_READ_WRITE_TOKEN -> 503 naming missing ENV
+    # 2. Missing magic_prefix_b64 MUST return 400 even when BLOB_READ_WRITE_TOKEN & S3 vars are unset
     monkeypatch.delenv("BLOB_READ_WRITE_TOKEN", raising=False)
-    r_notok = client.post(
+    for k in ("REVIEW_S3_ENDPOINT", "REVIEW_S3_BUCKET", "REVIEW_S3_ACCESS_KEY_ID", "REVIEW_S3_SECRET_ACCESS_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    r_missing_magic_unconfigured = client.post(
         "/api/reviews/upload-token",
         json={
             "order_id": oid_done,
@@ -112,6 +114,21 @@ def test_review_lifecycle_gates_duplicate_block_and_moderation(monkeypatch):
             "filename": "proof.jpg",
             "content_type": "image/jpeg",
             "size_bytes": 12000,
+        },
+    )
+    assert r_missing_magic_unconfigured.status_code == 400
+
+    # 2b. Direct upload token with valid JPEG magic bytes but unset credentials -> 503 naming missing ENV
+    jpg_bytes = _make_jpeg_with_exif()
+    r_notok = client.post(
+        "/api/reviews/upload-token",
+        json={
+            "order_id": oid_done,
+            "phone": "0912345678",
+            "filename": "proof.jpg",
+            "content_type": "image/jpeg",
+            "size_bytes": len(jpg_bytes),
+            "magic_prefix_b64": base64.b64encode(jpg_bytes[:16]).decode("ascii"),
         },
     )
     assert r_notok.status_code == 503
@@ -133,7 +150,6 @@ def test_review_lifecycle_gates_duplicate_block_and_moderation(monkeypatch):
     assert r_bad_magic.status_code == 400
 
     # 4. Direct upload token with valid JPEG magic prefix -> 200 signed grant
-    jpg_bytes = _make_jpeg_with_exif()
     r_grant = client.post(
         "/api/reviews/upload-token",
         json={
@@ -279,6 +295,138 @@ def test_reviews_v2_hardened_validation_and_admin_moderation_ui(monkeypatch):
         db_clean = models.SessionLocal()
         try:
             db_clean.query(models.Order).filter(models.Order.order_id == oid_done).delete(synchronize_session=False)
+            db_clean.commit()
+        finally:
+            db_clean.close()
+
+
+def test_s3_sigv4_presigned_put_provider_and_route_integration(monkeypatch):
+    import hashlib
+    import hmac
+    from datetime import datetime, timezone
+    from urllib.parse import parse_qs, quote, urlparse
+
+    from services.review_media import S3PresignedUploadProvider, is_allowed_review_photo_url
+
+    secret_val = "SENTINEL_S3_SECRET_KEY_NEVER_LEAK"
+    provider = S3PresignedUploadProvider(
+        endpoint="https://acct123.r2.cloudflarestorage.com",
+        bucket="dth-reviews",
+        region="auto",
+        access_key_id="AKIA_TEST_KEY_123",
+        secret_access_key=secret_val,
+        public_base_url="https://media.dth206.vercel.app",
+    )
+    assert provider.is_configured is True
+
+    fixed_dt = datetime(2026, 12, 22, 10, 0, 0, tzinfo=timezone.utc)
+    grant = provider.create_direct_upload_grant(
+        order_id="HL261222SIG4",
+        filename="proof.webp",
+        content_type="image/webp",
+        size_bytes=4096,
+        now_dt=fixed_dt,
+    )
+    assert grant["provider"] == "s3_sigv4"
+    assert grant["method"] == "PUT"
+    assert grant["headers"] == {"Content-Type": "image/webp"}
+    assert secret_val not in str(grant)
+    assert grant["public_url"].startswith("https://media.dth206.vercel.app/reviews/HL261222SIG4/")
+    assert "?" not in grant["public_url"]
+
+    parsed = urlparse(grant["upload_url"])
+    assert parsed.scheme == "https"
+    assert parsed.netloc == "acct123.r2.cloudflarestorage.com"
+    assert parsed.path == f"/dth-reviews/{grant['pathname']}"
+    qs = parse_qs(parsed.query)
+    assert qs["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
+    assert qs["X-Amz-Credential"] == ["AKIA_TEST_KEY_123/20261222/auto/s3/aws4_request"]
+    assert qs["X-Amz-Date"] == ["20261222T100000Z"]
+    assert qs["X-Amz-Expires"] == ["300"]
+    assert qs["X-Amz-SignedHeaders"] == ["content-type;host"]
+    sig = qs["X-Amz-Signature"][0]
+    assert re.fullmatch(r"[0-9a-f]{64}", sig)
+
+    # Independently recompute canonical AWS SigV4 signature and confirm exact cryptographic match
+    canonical_qs = "&".join(
+        f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}"
+        for k, v in sorted(
+            [
+                ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
+                ("X-Amz-Credential", "AKIA_TEST_KEY_123/20261222/auto/s3/aws4_request"),
+                ("X-Amz-Date", "20261222T100000Z"),
+                ("X-Amz-Expires", "300"),
+                ("X-Amz-SignedHeaders", "content-type;host"),
+            ]
+        )
+    )
+    canonical_req = "\n".join(
+        [
+            "PUT",
+            parsed.path,
+            canonical_qs,
+            "content-type:image/webp\nhost:acct123.r2.cloudflarestorage.com\n",
+            "content-type;host",
+            "UNSIGNED-PAYLOAD",
+        ]
+    )
+    sts = "\n".join(
+        [
+            "AWS4-HMAC-SHA256",
+            "20261222T100000Z",
+            "20261222/auto/s3/aws4_request",
+            hashlib.sha256(canonical_req.encode("utf-8")).hexdigest(),
+        ]
+    )
+    kd = hmac.new(f"AWS4{secret_val}".encode("utf-8"), b"20261222", hashlib.sha256).digest()
+    kr = hmac.new(kd, b"auto", hashlib.sha256).digest()
+    ks = hmac.new(kr, b"s3", hashlib.sha256).digest()
+    kk = hmac.new(ks, b"aws4_request", hashlib.sha256).digest()
+    expected_sig = hmac.new(kk, sts.encode("utf-8"), hashlib.sha256).hexdigest()
+    assert sig == expected_sig
+
+    # Route /api/reviews/upload-token selects S3PresignedUploadProvider when REVIEW_S3_* is configured
+    reset_review_rate_limits()
+    oid_s3 = f"ES3V4{secrets.token_hex(3).upper()}"
+    _seed_order(oid_s3, "0988776655", "COMPLETED")
+    try:
+        monkeypatch.setenv("REVIEW_S3_ENDPOINT", "https://acct123.r2.cloudflarestorage.com")
+        monkeypatch.setenv("REVIEW_S3_BUCKET", "dth-reviews")
+        monkeypatch.setenv("REVIEW_S3_REGION", "auto")
+        monkeypatch.setenv("REVIEW_S3_ACCESS_KEY_ID", "AKIA_TEST_KEY_123")
+        monkeypatch.setenv("REVIEW_S3_SECRET_ACCESS_KEY", secret_val)
+        monkeypatch.setenv("REVIEW_S3_PUBLIC_BASE_URL", "https://media.dth206.vercel.app")
+        monkeypatch.delenv("BLOB_READ_WRITE_TOKEN", raising=False)
+
+        assert is_allowed_review_photo_url(grant["public_url"]) is True
+        jpg_bytes = _make_jpeg_with_exif()
+        client = app_mod.app.test_client()
+        r = client.post(
+            "/api/reviews/upload-token",
+            json={
+                "order_id": oid_s3,
+                "phone": "0988776655",
+                "filename": "proof.jpg",
+                "content_type": "image/jpeg",
+                "size_bytes": len(jpg_bytes),
+                "magic_prefix_b64": base64.b64encode(jpg_bytes[:16]).decode("ascii"),
+            },
+        )
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["ok"] is True
+        assert body["grant"]["provider"] == "s3_sigv4"
+        assert "X-Amz-Signature=" in body["grant"]["upload_url"]
+        assert secret_val not in r.get_data(as_text=True)
+
+        # Verify reviews.html routes full-phone & >500-char reviews to /api/reviews/v2
+        rev_html = (PROJECT_ROOT / "templates" / "reviews.html").read_text(encoding="utf-8")
+        assert "isFullPhone" in rev_html and "isLongComment" in rev_html
+        assert 'role="img" aria-label="Số sao trung bình"' in rev_html
+    finally:
+        db_clean = models.SessionLocal()
+        try:
+            db_clean.query(models.Order).filter(models.Order.order_id == oid_s3).delete(synchronize_session=False)
             db_clean.commit()
         finally:
             db_clean.close()

@@ -101,6 +101,7 @@
     return new Promise((resolve, reject) => {
       const isObj = grantOrUrl && typeof grantOrUrl === "object";
       const uploadUrl = isObj ? String(grantOrUrl.upload_url || "") : String(grantOrUrl || "");
+      const publicUrl = isObj && grantOrUrl.public_url ? String(grantOrUrl.public_url) : "";
       const method = isObj && grantOrUrl.method ? String(grantOrUrl.method).toUpperCase() : "PUT";
       const extraHeaders = isObj && grantOrUrl.headers && typeof grantOrUrl.headers === "object" ? grantOrUrl.headers : {};
       if (!uploadUrl) {
@@ -124,11 +125,12 @@
       };
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
+          const cleanFallback = publicUrl || uploadUrl.split("?")[0];
           try {
             const parsed = JSON.parse(xhr.responseText || "{}");
-            resolve(parsed.url || uploadUrl);
+            resolve(parsed.url || cleanFallback);
           } catch {
-            resolve(uploadUrl);
+            resolve(cleanFallback);
           }
         } else {
           reject(new Error("Tải ảnh lên kho lưu trữ thất bại."));

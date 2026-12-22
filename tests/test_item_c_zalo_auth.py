@@ -232,3 +232,92 @@ def test_pkce_row_deleted_after_callback_control_chars_sanitized_and_logout_clea
     assert logout.status_code == 200
     sc = "\n".join(logout.headers.getlist("Set-Cookie"))
     assert "dth_lookup_sess=" in sc
+
+
+def test_zalo_callback_browser_html_error_and_19_digit_string_preservation(monkeypatch):
+    _reset_auth_rate_limits()
+    real_app_id = "3398422790171357923"  # 19 digits (> JS Number.MAX_SAFE_INTEGER)
+    monkeypatch.setenv("ZALO_APP_ID", real_app_id)
+    monkeypatch.setenv("ZALO_APP_SECRET", "sentinel_secret_z6_never_leak")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+
+    client = app_mod.app.test_client()
+
+    # 1. Start endpoint preserves exact 19-digit string app_id
+    r_start = client.get("/api/auth/zalo")
+    assert r_start.status_code == 302
+    qs = parse_qs(urlparse(r_start.headers["Location"]).query)
+    assert qs["app_id"] == [real_app_id]
+
+    # 2. Browser Accept: text/html on wrong state renders login.html with unified error & retry CTA (exact HTTP 400)
+    r_html_400 = client.get(
+        "/api/auth/zalo/callback?code=fake&state=wrong",
+        headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
+    )
+    assert r_html_400.status_code == 400
+    assert "text/html" in (r_html_400.content_type or "")
+    html_400 = r_html_400.get_data(as_text=True)
+    assert UNIFIED_LOGIN_ERROR in html_400
+    assert "Thử lại" in html_400
+    assert "sentinel_secret_z6_never_leak" not in html_400
+
+    # 3. Two 19-digit zalo_ids differing only in the last digit MUST stay distinct (no float rounding overwrite)
+    uid_a = "3398422790171357923"
+    uid_b = "3398422790171357924"
+    created_ids = []
+    try:
+        for uid, name in ((uid_a, "Tester A"), (uid_b, "Tester B")):
+            def _mk_exchange(_uid=uid, _name=name):
+                def _fn(self, code: str, code_verifier: str) -> AuthIdentity:
+                    return AuthIdentity(provider="zalo", external_id=_uid, display_name=_name)
+                return _fn
+
+            monkeypatch.setattr(ZaloAuthProvider, "exchange_code", _mk_exchange())
+            c = app_mod.app.test_client()
+            st_r = c.get("/api/auth/zalo")
+            st = parse_qs(urlparse(st_r.headers["Location"]).query)["state"][0]
+            cb = c.get(f"/api/auth/zalo/callback?code=code19_{secrets.token_hex(6)}&state={st}")
+            assert cb.status_code == 302
+            me = c.get("/api/auth/me").get_json()
+            assert me["authenticated"] is True
+            assert me["user"]["display_name"] == name
+            created_ids.append(me["user"]["id"])
+
+        assert len(set(created_ids)) == 2
+        db = models.SessionLocal()
+        try:
+            row_a = db.query(models.AuthUser).filter(models.AuthUser.zalo_id == uid_a).first()
+            row_b = db.query(models.AuthUser).filter(models.AuthUser.zalo_id == uid_b).first()
+            assert row_a is not None and row_b is not None
+            assert row_a.id != row_b.id
+            assert row_a.zalo_id == uid_a and row_b.zalo_id == uid_b
+        finally:
+            db.close()
+    finally:
+        db_clean = models.SessionLocal()
+        try:
+            db_clean.query(models.AuthSession).filter(models.AuthSession.user_id.in_(created_ids)).delete(synchronize_session=False)
+            db_clean.query(models.AuthUser).filter(models.AuthUser.zalo_id.in_([uid_a, uid_b])).delete(synchronize_session=False)
+            db_clean.commit()
+        finally:
+            db_clean.close()
+
+
+def test_load_local_env_file_loads_env_local_without_overriding_environ(tmp_path, monkeypatch):
+    import config_manager as cm
+
+    fake_mod_file = tmp_path / "config_manager.py"
+    fake_mod_file.write_text("# stub", encoding="utf-8")
+    (tmp_path / ".env.local").write_text("TEST_LOCAL_KEY=from_local\nTEST_SHARED_KEY=local_wins\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("TEST_ENV_KEY=from_env\nTEST_SHARED_KEY=env_loses\n", encoding="utf-8")
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.setenv("TEST_LOCAL_KEY", "already_set")
+    monkeypatch.delenv("TEST_SHARED_KEY", raising=False)
+    monkeypatch.delenv("TEST_ENV_KEY", raising=False)
+    monkeypatch.setattr(cm, "__file__", str(fake_mod_file))
+
+    assert cm.load_local_env_file() is True
+    assert cm.os.environ["TEST_LOCAL_KEY"] == "already_set"
+    assert cm.os.environ["TEST_SHARED_KEY"] == "local_wins"
+    assert cm.os.environ["TEST_ENV_KEY"] == "from_env"

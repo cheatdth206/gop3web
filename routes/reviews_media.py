@@ -22,8 +22,9 @@ from services.review_media import (
     MAX_COMMENT_LENGTH,
     MAX_PHOTO_BYTES,
     MAX_PHOTOS_PER_REVIEW,
-    DirectBlobUploadProvider,
     ReviewMediaError,
+    detect_image_magic,
+    get_review_upload_provider,
     is_allowed_review_photo_url,
     validate_and_strip_exif,
 )
@@ -134,22 +135,21 @@ def api_reviews_upload_token():
     except (TypeError, ValueError):
         size_bytes = 0
 
-    # Server-side magic-byte validation (E4: never blindly trust client extension/MIME)
+    # Server-side magic-byte validation is ALWAYS mandatory before provider credential checks (Item E4)
     magic_b64 = str(data.get("magic_prefix_b64") or "").strip()
-    provider = DirectBlobUploadProvider()
-    if magic_b64:
-        try:
-            prefix = base64.b64decode(magic_b64, validate=True)
-        except Exception:
-            return jsonify({"ok": False, "error": "Dữ liệu kiểm tra định dạng ảnh không hợp lệ."}), 400
-        from services.review_media import detect_image_magic
-
-        detected = detect_image_magic(prefix)
-        if not detected:
-            return jsonify({"ok": False, "error": "Định dạng ảnh không hợp lệ (magic bytes không khớp JPG/PNG/WebP)."}), 400
-        content_type = detected
-    elif provider.is_configured:
+    if not magic_b64:
         return jsonify({"ok": False, "error": "Thiếu dữ liệu kiểm định magic bytes cho ảnh tải lên."}), 400
+    try:
+        prefix = base64.b64decode(magic_b64, validate=True)
+    except Exception:
+        return jsonify({"ok": False, "error": "Dữ liệu kiểm tra định dạng ảnh không hợp lệ."}), 400
+
+    detected = detect_image_magic(prefix)
+    if not detected:
+        return jsonify({"ok": False, "error": "Định dạng ảnh không hợp lệ (magic bytes không khớp JPG/PNG/WebP)."}), 400
+    content_type = detected
+
+    provider = get_review_upload_provider()
 
     db = models.SessionLocal()
     try:

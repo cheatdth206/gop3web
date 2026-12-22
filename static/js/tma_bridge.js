@@ -89,15 +89,21 @@
   }
 
   function toggleZaloVisibility(inTma) {
-    const zaloOnlySelectors = ["#zaloLoginBlock", "#btnZaloLogin"];
+    const zaloOnlySelectors = ["#zaloLoginBlock", "#btnZaloLogin", "[data-zalo-only]"];
+    const hide = Boolean(inTma);
     zaloOnlySelectors.forEach((sel) => {
       document.querySelectorAll(sel).forEach((el) => {
-        el.hidden = Boolean(inTma);
+        el.hidden = hide;
+        if (hide) {
+          el.style.display = "none";
+        } else {
+          el.style.removeProperty("display");
+        }
       });
     });
     const tmaBox = document.getElementById("tmaAutoLoginBox");
-    if (tmaBox && inTma) tmaBox.hidden = false;
-    document.documentElement.dataset.tma = inTma ? "1" : "0";
+    if (tmaBox && hide) tmaBox.hidden = false;
+    document.documentElement.dataset.tma = hide ? "1" : "0";
   }
 
   async function autoLoginTma(tg) {

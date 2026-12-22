@@ -426,10 +426,29 @@
     });
   }
 
+  // G2. Idempotent Service Worker registration on all non-/admin public pages
+  function initServiceWorkerRegistration() {
+    if (window.location.pathname.startsWith("/admin")) return;
+    if (!("serviceWorker" in navigator)) return;
+    if (window.__dthSwRegistering) return;
+    window.__dthSwRegistering = true;
+    const registerSw = () => {
+      try {
+        navigator.serviceWorker.register("/static/sw.js", { scope: "/" }).catch(() => {});
+      } catch {}
+    };
+    if (document.readyState === "complete") {
+      registerSw();
+    } else {
+      window.addEventListener("load", registerSw, { once: true });
+    }
+  }
+
   function init() {
     initTopupWizard();
     initMobileStickyBar();
     initStateBoxActions();
+    initServiceWorkerRegistration();
   }
 
   if (document.readyState === "loading") {

@@ -41,9 +41,10 @@
       </div>
 
       <!-- Single primary CTA in Zalo login block (hidden automatically inside Telegram Mini App) -->
-      <div id="zaloLoginBlock">
+      <div id="zaloLoginBlock" data-zalo-only>
         <a
           id="btnZaloLogin"
+          data-zalo-only
           href="/api/auth/zalo?next={{ next_path|urlencode }}"
           class="dth-zalo-btn"
           aria-label="Đăng nhập bằng Zalo"

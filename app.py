@@ -22,6 +22,7 @@ import re
 import html as html_lib
 import unicodedata
 import base64
+import gzip
 import threading
 import logging
 import importlib
@@ -1082,6 +1083,99 @@ def _is_mxh_service_publicly_available(s, cfg=None) -> bool:
     return True
 
 
+_GZIP_COMPRESSIBLE_MIMES = frozenset({
+    "text/html",
+    "text/css",
+    "text/javascript",
+    "text/plain",
+    "text/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/json",
+    "application/manifest+json",
+    "application/xml",
+    "image/svg+xml",
+})
+_GZIP_STATIC_CACHE: dict[tuple[str, str], bytes] = {}
+_GZIP_CACHE_LOCK = threading.Lock()
+
+
+def _maybe_gzip_response(response):
+    """Compress eligible local responses with stdlib gzip when client advertises Accept-Encoding: gzip.
+
+    Skipped on Vercel (Vercel Edge handles Brotli/gzip natively) and skipped when client omits
+    Accept-Encoding: gzip (keeps test_client() Vary-free assertions intact).
+    """
+    if os.environ.get("VERCEL") == "1":
+        return response
+    if request.method == "HEAD":
+        return response
+    if response.status_code < 200 or response.status_code >= 300:
+        return response
+    if "Content-Encoding" in response.headers:
+        return response
+    if response.is_streamed:
+        return response
+
+    accept_encoding = str(request.headers.get("Accept-Encoding") or "").lower()
+    if "gzip" not in accept_encoding:
+        return response
+
+    mime = (response.mimetype or "").split(";", 1)[0].strip().lower()
+    if mime not in _GZIP_COMPRESSIBLE_MIMES:
+        return response
+
+    cl = response.content_length
+    if cl is not None and (cl < 512 or cl > 5 * 1024 * 1024):
+        return response
+
+    try:
+        if response.direct_passthrough:
+            response.direct_passthrough = False
+        raw = response.get_data()
+    except Exception:
+        return response
+
+    if not raw or len(raw) < 512:
+        return response
+
+    req_path = request.path or ""
+    gz = None
+    cache_key = None
+    if req_path.startswith("/static/"):
+        etag_or_len = str(response.headers.get("ETag") or len(raw))
+        cache_key = (req_path, etag_or_len)
+        with _GZIP_CACHE_LOCK:
+            gz = _GZIP_STATIC_CACHE.get(cache_key)
+
+    if gz is None:
+        gz = gzip.compress(raw, compresslevel=5)
+        if cache_key is not None:
+            with _GZIP_CACHE_LOCK:
+                if len(_GZIP_STATIC_CACHE) >= 96:
+                    _GZIP_STATIC_CACHE.clear()
+                _GZIP_STATIC_CACHE[cache_key] = gz
+
+    if len(gz) >= len(raw):
+        return response
+
+    response.set_data(gz)
+    response.headers["Content-Encoding"] = "gzip"
+    response.headers["Content-Length"] = str(len(gz))
+    existing_vary = response.headers.get("Vary")
+    if existing_vary:
+        parts = [p.strip() for p in existing_vary.split(",") if p.strip()]
+        if not any(p.lower() == "accept-encoding" for p in parts):
+            parts.append("Accept-Encoding")
+            response.headers["Vary"] = ", ".join(parts)
+    else:
+        response.headers["Vary"] = "Accept-Encoding"
+    etag = response.headers.get("ETag")
+    if etag and not etag.startswith("W/"):
+        response.headers["ETag"] = f"W/{etag}"
+    return response
+
+
 @app.after_request
 def add_cache_headers(response):
     if (
@@ -1191,7 +1285,7 @@ def add_cache_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     _append_partitioned_to_set_cookie_headers(response)
-    return response
+    return _maybe_gzip_response(response)
 
 # Rate limit cooldown globals
 _last_cron_time = 0

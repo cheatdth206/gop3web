@@ -97,8 +97,37 @@
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   
-  <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <!-- Critical Above-the-Fold Shell CSS (zero hex, zero CLS while full style.css loads non-blocking) -->
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+    .neo-aurora-bg, .in-app-banner:not(.show-banner), .hidden, [hidden], .modal-backdrop, .modal-overlay, .receipt-modal-backdrop, .gift-video-backdrop { display: none; }
+    .dth-side-drawer:not(.is-open), .dth-drawer-backdrop:not(.is-open) { position: fixed; visibility: hidden; opacity: 0; pointer-events: none; transform: translateX(-100%); }
+    .container, .main-content.container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 20px; }
+    .main-content.container { padding-bottom: 104px; }
+    .site-header { position: sticky; top: 0; z-index: 999; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+    .header-container { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 10px 20px; flex-wrap: nowrap; }
+    .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
+    .dth-menu-toggle-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-surface-2); color: var(--color-text); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
+    .brand-link { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--color-text); white-space: nowrap; }
+    .brand-icon { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand-title { font-family: var(--font-heading); font-size: 1.15rem; font-weight: 800; color: var(--color-text); line-height: 1.2; }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+    .header-actions .action-btn, .dth-header-cart-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 11px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.81rem; font-weight: 700; text-decoration: none; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+    .header-actions .lookup-header-btn { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-primary-contrast); }
+    .dth-notif-wrap { position: relative; }
+    .dth-notif-bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); cursor: pointer; }
+    .lookup-label-mobile { display: none; }
+    .tab-pane:not(.active) { display: none; }
+    @media (max-width: 767px) {
+      .header-container { padding: 8px 12px; gap: 8px; }
+      .site-header .lookup-label-pc, .site-header .lookup-label-mobile, .site-header .dth-cart-label { display: none; }
+      .container, .main-content.container { padding: 0 12px; }
+    }
+  </style>
+  <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026 — loaded non-blocking to eliminate 3.1s render block) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}"></noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <!-- Below-the-fold & secondary modal/tab stylesheets loaded non-blocking -->
@@ -207,7 +236,7 @@
           </div>
         </div>
 
-        <a href="/dang-nhap" id="btnHeaderLogin" class="action-btn" aria-label="Đăng nhập tài khoản bằng Zalo">
+        <a href="/dang-nhap" id="btnHeaderLogin" data-zalo-only class="action-btn" aria-label="Đăng nhập tài khoản bằng Zalo">
           <i class="fa-regular fa-user" aria-hidden="true"></i>
           <span class="lookup-label-pc">Đăng nhập</span>
         </a>
@@ -5078,7 +5107,8 @@
   </div>
   <script>
     (function () {
-      if (!('serviceWorker' in navigator)) return;
+      if (!('serviceWorker' in navigator) || window.__dthSwRegistering) return;
+      window.__dthSwRegistering = true;
       window.addEventListener('load', function () {
         try {
           navigator.serviceWorker.register('/static/sw.js', { scope: '/' }).catch(function () {});

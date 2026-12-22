@@ -13,12 +13,8 @@ from validation import redact_config_secrets_for_backup
 logger = logging.getLogger(__name__)
 
 
-def load_local_env_file(env_path=None):
-    """Load KEY=VALUE pairs from local .env using pure stdlib when not running on Vercel."""
-    if os.getenv("VERCEL") == "1":
-        return False
-    target = env_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-    if not os.path.isfile(target):
+def _parse_and_load_env_path(target):
+    if not target or not os.path.isfile(target):
         return False
     try:
         with open(target, "r", encoding="utf-8-sig") as f:
@@ -40,6 +36,21 @@ def load_local_env_file(env_path=None):
     except OSError as exc:
         logger.debug("[load_local_env_file] Could not read %s: %s", target, exc)
         return False
+
+
+def load_local_env_file(env_path=None):
+    """Load KEY=VALUE pairs from local .env.local and .env using pure stdlib when not on Vercel.
+
+    Precedence: pre-set os.environ > .env.local > .env (never overrides pre-set env vars).
+    """
+    if os.getenv("VERCEL") == "1":
+        return False
+    if env_path is not None:
+        return _parse_and_load_env_path(env_path)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    loaded_local = _parse_and_load_env_path(os.path.join(base_dir, ".env.local"))
+    loaded_env = _parse_and_load_env_path(os.path.join(base_dir, ".env"))
+    return bool(loaded_local or loaded_env)
 
 
 load_local_env_file()

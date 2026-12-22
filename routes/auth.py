@@ -299,7 +299,22 @@ def api_auth_zalo_callback():
 
     def _fail(status_code: int, err_code: str):
         logger.warning("zalo_callback_error req_id=%s code=%s", req_id, err_code)
-        resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
+        accept = str(request.headers.get("Accept") or "").lower()
+        wants_html = "text/html" in accept and "application/json" not in accept
+        if wants_html:
+            email_provider = get_email_magic_provider()
+            zalo_provider = ZaloAuthProvider()
+            resp = make_response(
+                render_template(
+                    "login.html",
+                    next_path="/tai-khoan",
+                    error_message=UNIFIED_LOGIN_ERROR,
+                    is_email_dev_mode=isinstance(email_provider, DevConsoleProvider),
+                    zalo_configured=zalo_provider.is_configured,
+                )
+            )
+        else:
+            resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
         _delete_pkce_cookie(resp)
         resp.headers["Cache-Control"] = "no-store"
         return resp, status_code

@@ -59,13 +59,50 @@
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
 
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}"></noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}"></noscript>
   <style>
+    /* Critical above-the-fold layout styles (100% token-driven, zero hex, zero CLS while style.css loads async) */
+    *, *::before, *::after { box-sizing: border-box; }
     body {
+      margin: 0;
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: var(--font-body);
       font-size: 0.9375rem;
       line-height: 1.65;
+    }
+    a { color: inherit; }
+    .neo-aurora-bg { display: none; }
+    .container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 20px; }
+    .legal-topbar { position: sticky; top: 0; z-index: 950; width: 100%; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+    .legal-topbar-inner { max-width: 1180px; width: 100%; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+    .legal-back-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 15px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.86rem; font-weight: 700; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
+    .legal-brand { display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: 1 1 auto; min-width: 0; font-family: var(--font-heading); font-size: 0.98rem; font-weight: 800; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .legal-topbar-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.84rem; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
+    .dth-currency-pill { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); }
+    .dth-currency-opt { border: 0; background: transparent; color: var(--color-text-muted); font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+    .dth-currency-opt.is-active { background: var(--color-primary); color: var(--color-primary-contrast); }
+    .seo-page-main { display: flex; flex-direction: column; gap: 20px; padding-top: 16px; padding-bottom: 48px; }
+    .seo-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--color-text-muted); }
+    .seo-breadcrumb a { color: var(--color-text-muted); text-decoration: none; }
+    .seo-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text); font-size: 0.75rem; font-weight: 700; }
+    .seo-tool-btn.btn-primary-gradient { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-contrast); border: 1px solid transparent; font-weight: 700; font-size: 0.9rem; text-decoration: none; cursor: pointer; }
+    .reviews-summary-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.95fr); gap: 24px; align-items: center; padding: 28px 30px; border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-md); min-width: 0; }
+    .reviews-score-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; color: var(--color-text-muted); }
+    .reviews-dist-bars { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border-radius: var(--radius-lg); background: var(--color-surface-2); border: 1px solid var(--color-border); }
+    .reviews-dist-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 42px; align-items: center; gap: 10px; font-size: 0.84rem; font-weight: 700; }
+    .reviews-dist-track { width: 100%; height: 10px; border-radius: 999px; background: var(--color-border); overflow: hidden; }
+    .reviews-dist-fill { height: 100%; background: var(--color-primary); border-radius: 999px; }
+    .reviews-dist-count { text-align: right; color: var(--color-text-muted); }
+    .review-stars { display: inline-flex; align-items: center; gap: 4px; color: var(--color-accent); }
+    @media (max-width: 820px) {
+      .legal-brand { display: none; }
+      .reviews-summary-hero { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 20px 18px; }
+      .seo-page-main { padding: 12px 12px 34px; gap: 16px; }
     }
     h1 {
       font-size: 1.875rem;
@@ -238,7 +275,7 @@
           <strong id="reviewsAvgValue" class="rev-lux-num" style="font-size:2.6rem;line-height:1;font-weight:900;">
             {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}
           </strong>
-          <div class="review-stars" aria-label="Số sao trung bình">
+          <div class="review-stars" role="img" aria-label="Số sao trung bình">
             {% set rounded_avg = (rev_avg|float)|round(0, 'common')|int %}
             {% for i in range(1, 6) %}
             <i class="{% if rev_count > 0 and i <= rounded_avg %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i>
@@ -401,7 +438,7 @@
                 <span class="seo-badge rev-lux-num" style="margin-left:6px;">Đơn {{ rv.order_id_masked }}</span>
                 {% endif %}
               </div>
-              <div class="review-stars" aria-label="{{ rv.rating|default(5, true) }} trên 5 sao">
+              <div class="review-stars" role="img" aria-label="{{ rv.rating|default(5, true) }} trên 5 sao">
                 {% set st = rv.rating|default(5, true)|int %}
                 {% for i in range(1, 6) %}
                 <i class="{% if i <= st %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i>
@@ -628,7 +665,10 @@
           var selectedPhotos = window.DTHReviewPhotos && typeof window.DTHReviewPhotos.getItems === "function"
             ? window.DTHReviewPhotos.getItems()
             : [];
-          var usePhotoV2 = selectedPhotos.length > 0 || !zaloLast4;
+          var phoneDigits = zaloLast4.replace(/[^\d]/g, "");
+          var isFullPhone = phoneDigits.length >= 9;
+          var isLongComment = comment.length > 500;
+          var usePhotoV2 = selectedPhotos.length > 0 || !zaloLast4 || isFullPhone || isLongComment;
 
           if (!orderId || (!usePhotoV2 && !zaloLast4)) {
             fb.hidden = false;

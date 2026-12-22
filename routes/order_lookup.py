@@ -7,7 +7,9 @@ import os
 from flask import Blueprint, jsonify, make_response, render_template, request
 
 import models
+from config_manager import config_manager
 from services.auth_session import get_current_user
+from services.trust_stats import get_trust_stats
 from services.order_lookup_service import (
     LOOKUP_COOKIE_NAME,
     LOOKUP_SESSION_TTL_SECONDS,
@@ -77,6 +79,12 @@ def order_lookup_page():
         page_desc = "Tra cứu tiến độ đơn hàng DTHub an toàn bằng đăng nhập Zalo hoặc mã đơn kết hợp số điện thoại đặt hàng."
         canonical_url = f"{origin}/tra-cuu"
 
+    try:
+        cfg = config_manager.load_config()
+    except Exception:
+        cfg = {}
+    support_url = str((get_trust_stats(cfg) or {}).get("support_url") or "/track").strip() or "/track"
+
     resp = make_response(
         render_template(
             "order_lookup.html",
@@ -89,6 +97,7 @@ def order_lookup_page():
             canonical_url=canonical_url,
             noindex=noindex,
             session_ttl_minutes=LOOKUP_SESSION_TTL_SECONDS // 60,
+            support_url=support_url,
         )
     )
     resp.headers["Cache-Control"] = "private, no-store, max-age=0"

@@ -50,7 +50,11 @@
       try {
         var res = await fetch("/api/admin/reviews/v2/" + encodeURIComponent(id) + "/moderate", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+          },
           body: JSON.stringify({ action: action })
         });
         var data = await res.json().catch(function () { return {}; });

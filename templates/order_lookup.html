@@ -27,7 +27,7 @@
       {% if current_user %}
       <a href="/tai-khoan" class="dth-btn-outline">{{ current_user.display_name }}</a>
       {% else %}
-      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" class="dth-btn-outline">Đăng nhập Zalo</a>
+      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" class="dth-btn-outline" data-zalo-only>Đăng nhập Zalo</a>
       {% endif %}
       <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
     </div>
@@ -40,7 +40,7 @@
       {% if current_user %}
       <p class="dth-auth-sub">Bạn đã đăng nhập (<strong>{{ current_user.display_name }}</strong>). Nhập mã đơn của bạn để xem tiến độ ngay; với đơn đặt trước khi đăng nhập, nhập thêm SĐT đầy đủ.</p>
       {% else %}
-      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập bằng Zalo</a> để tra nhanh đơn của tài khoản.</p>
+      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng<span data-zalo-only>, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập bằng Zalo</a> để tra nhanh đơn của tài khoản</span>.</p>
       {% endif %}
 
       <form id="strictLookupForm" novalidate>
@@ -81,7 +81,8 @@
           {% if order_data.can_review %}
           <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
           {% endif %}
-          <a href="/track" class="dth-btn-ghost">Liên hệ hỗ trợ</a>
+          {% set _sup_url = support_url|default('/track', true) %}
+          <a href="{{ _sup_url }}" {% if _sup_url.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %} class="dth-btn-ghost">Liên hệ hỗ trợ</a>
         </div>
       </article>
       {% elif ui_state == 'expired' %}
@@ -108,6 +109,7 @@
       var mount = document.getElementById("lookupResultMount");
       var submitBtn = document.getElementById("btnLookupSubmit");
       var isLoggedIn = {{ 'true' if current_user else 'false' }};
+      var supportUrl = {{ support_url|default('/track', true) | tojson }};
       var expireTimer = null;
 
       function esc(s) {
@@ -124,6 +126,7 @@
         var reviewCta = o.can_review
           ? '<a href="/danh-gia?order=' + encodeURIComponent(o.order_id) + '" class="dth-btn-primary">Đánh giá đơn hàng</a>'
           : "";
+        var supTarget = /^https?:\/\//i.test(supportUrl) ? ' target="_blank" rel="noopener noreferrer"' : "";
         mount.innerHTML =
           '<article class="dth-auth-card">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">' +
@@ -139,7 +142,7 @@
             '<div class="dth-state-actions" style="margin-top:12px;">' +
               '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
               reviewCta +
-              '<a href="/track" class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
+              '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
             '</div>' +
           '</article>';
         var reloadBtn = document.getElementById("btnReloadOrder");
@@ -201,6 +204,7 @@
             var data = await res.json().catch(function () { return {}; });
             if (!res.ok || !data.ok || !data.order) {
               var isRate = res.status === 429;
+              var inTma = document.documentElement.dataset.tma === "1";
               if (mount && window.DTHStateUI) {
                 mount.innerHTML = window.DTHStateUI.render({
                   kind: isRate ? "error" : "not_found",
@@ -210,8 +214,8 @@
                     : "Kiểm tra lại mã đơn và số điện thoại đầy đủ, hoặc liên hệ hỗ trợ để được kiểm tra.",
                   ctaLabel: "Nhập lại mã đơn",
                   ctaHref: "/tra-cuu",
-                  secondaryLabel: "Đăng nhập Zalo",
-                  secondaryHref: "/dang-nhap?next=/tra-cuu"
+                  secondaryLabel: inTma ? "Liên hệ hỗ trợ" : "Đăng nhập Zalo",
+                  secondaryHref: inTma ? supportUrl : "/dang-nhap?next=/tra-cuu"
                 });
               }
               return;

@@ -9781,7 +9781,8 @@ def admin_locket_login():
             "msg": "Đăng nhập thành công! Đã tự động cập nhật Locket Bearer Token.",
         })
     except Exception as e:
-        return jsonify({"success": False, "msg": f"Lỗi kết nối: {str(e)}"}), 500
+        app.logger.exception("Locket login upstream error: %s", e)
+        return jsonify({"success": False, "msg": "Lỗi kết nối máy chủ, vui lòng thử lại sau."}), 500
 
 
 @app.route("/api/admin/tokens/import-locket-raw", methods=["POST"])

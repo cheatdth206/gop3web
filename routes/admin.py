@@ -779,7 +779,8 @@ def system_health_status():
         })
     except Exception as exc:
         _safe_rollback(db)
-        return jsonify({"success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -1535,7 +1536,8 @@ def admin_get_stats():
         })
     except Exception as e:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", e)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -2545,7 +2547,8 @@ def get_unmatched_transactions():
         return res
     except Exception as e:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", e)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -2703,7 +2706,8 @@ def admin_get_all_bank_transactions():
         return res
     except Exception as exc:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -2803,7 +2807,8 @@ def admin_ignore_unmatched_transaction(trans_id):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -2837,7 +2842,8 @@ def admin_unignore_unmatched_transaction(trans_id):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -2868,7 +2874,8 @@ def admin_delete_unmatched_transaction(trans_id):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -2901,7 +2908,8 @@ def admin_cleanup_noise_unmatched_transactions():
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -3018,7 +3026,8 @@ def admin_convert_unmatched_transaction_to_voucher(trans_id):
         return jsonify({"ok": False, "success": False, "msg": str(ve)}), 400
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -3276,7 +3285,8 @@ def admin_get_orders():
         return res
     except Exception as e:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", e)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -3338,7 +3348,8 @@ def admin_sync_all_orders():
         return res
     except Exception as e:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", e)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -3765,7 +3776,8 @@ def admin_update_order_target_bp():
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -5080,7 +5092,8 @@ def admin_list_customers():
         }), 200
     except Exception as exc:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -5171,7 +5184,8 @@ def admin_customer_detail(phone):
         }), 200
     except Exception as exc:
         _safe_rollback(db)
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -5235,7 +5249,8 @@ def admin_customer_vip_override(phone):
         profile_dict = row.to_dict()
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -5370,7 +5385,8 @@ def admin_blacklist(entry_id=None):
         })
     except Exception as e:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", e)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau.", "msg": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6277,7 +6293,8 @@ def admin_create_giftcodes():
         }), 201
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6348,7 +6365,8 @@ def admin_update_giftcode(gc_id):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6406,7 +6424,8 @@ def admin_toggle_giftcode(gc_id):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6464,7 +6483,8 @@ def admin_update_giftcode_allowed_targets(gc_id):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6534,7 +6554,8 @@ def admin_delete_giftcode_redemption(gc_id, rid):
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6557,7 +6578,8 @@ def admin_delete_giftcode(gc_id):
         return jsonify({"ok": True, "success": True, "deleted_code": code_str, "msg": f"Đã xóa GiftCode {code_str}!"}), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -6597,7 +6619,8 @@ def admin_batch_delete_giftcodes():
         }), 200
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+        current_app.logger.exception("Internal error in admin route: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 

@@ -158,7 +158,8 @@ def api_stock_vault_overview():
     except Exception as exc:
         db.rollback()
         logger.error("[api_stock_vault_overview error] %s", exc)
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -202,7 +203,8 @@ def api_stock_vault_create_category():
         return jsonify({"ok": True, "category": cat.to_dict()}), 201
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -234,7 +236,8 @@ def api_stock_vault_update_category(cat_id: int):
         return jsonify({"ok": True, "category": cat.to_dict()})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -255,7 +258,8 @@ def api_stock_vault_delete_category(cat_id: int):
         return jsonify({"ok": True, "deleted_id": cat_id})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -318,7 +322,8 @@ def api_stock_vault_create_product():
         return jsonify({"ok": True, "product": d}), 201
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -364,7 +369,8 @@ def api_stock_vault_update_product(prod_id: int):
         return jsonify({"ok": True, "product": prod.to_dict()})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -402,7 +408,8 @@ def api_stock_vault_delete_product(prod_id: int):
         return jsonify({"ok": True, "deleted_id": prod_id})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -466,7 +473,8 @@ def api_stock_vault_export_txt(prod_id: int):
         return resp
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -485,7 +493,8 @@ def api_stock_vault_list_items(prod_id: int):
         return jsonify({"ok": True, "items": [r.to_dict(include_secret=True) for r in rows]})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -505,7 +514,8 @@ def api_stock_vault_delete_item(item_id: int):
         return jsonify({"ok": True, "deleted_id": item_id})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -537,7 +547,8 @@ def api_stock_vault_list_users():
         return jsonify({"ok": True, "users": [u.to_dict() for u in rows]})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -573,7 +584,8 @@ def api_stock_vault_set_partner(chat_id: str):
         return jsonify({"ok": True, "user": u.to_dict()})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -592,7 +604,8 @@ def api_stock_vault_set_ban(chat_id: str):
         return jsonify({"ok": True, "user": u.to_dict()})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -626,7 +639,8 @@ def api_stock_vault_list_preorders():
         return jsonify({"ok": True, "preorders": out})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -654,7 +668,8 @@ def api_stock_vault_list_usdt_deposits():
         return jsonify({"ok": True, "deposits": [r.to_dict() for r in rows]})
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": str(exc)}), 500
+        logger.exception("Internal error in stock_vault route: %s", exc)
+        return jsonify({"ok": False, "error": "Lỗi hệ thống nội bộ, vui lòng thử lại sau."}), 500
     finally:
         db.close()
 

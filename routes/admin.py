@@ -738,7 +738,12 @@ def system_health_status():
                 }
 
         cfg = config_manager.load_config() or {}
-        thueapi_cfg = cfg.get("thueapibank") if isinstance(cfg.get("thueapibank"), dict) else {}
+        pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+        thueapi_cfg = (
+            pay_cfg.get("thueapibank")
+            if isinstance(pay_cfg.get("thueapibank"), dict)
+            else (cfg.get("thueapibank") if isinstance(cfg.get("thueapibank"), dict) else {})
+        )
         if thueapi_cfg.get("enabled", True) is False:
             bank_gateway = "MAINTENANCE"
         else:

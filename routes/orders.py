@@ -7333,8 +7333,8 @@ def system_status_page():
     finally:
         db.close()
 
-    expected_service_count = 1  # Auto Bank is always shown on /status
-    for svc_key in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+    expected_service_count = 4  # Hotlike, Locket, MXH, Auto Bank stay visible on /status (even in maintenance)
+    for svc_key in ("chungsuc", "premium"):
         if bool(services_enabled.get(svc_key, True)):
             expected_service_count += 1
 

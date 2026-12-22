@@ -1323,7 +1323,12 @@
           if (key === "premium" && !entry && !(payload && payload.premium && typeof payload.premium === "object")) {
             return false;
           }
-        } else if (enabledMap[key] === false) {
+          return true;
+        }
+        if (entry && typeof entry === "object") {
+          return true;
+        }
+        if (enabledMap[key] === false) {
           return false;
         }
         return true;

@@ -25,6 +25,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "ai_sales_caption_tool": False,
     "ai_video_script_15s": False,
     "ai_channel_naming_tool": False,
+    "ai_link_buff_analyzer": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -43,6 +44,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "ai_sales_caption_tool": "FEATURE_AI_SALES_CAPTION_TOOL",
     "ai_video_script_15s": "FEATURE_AI_VIDEO_SCRIPT_15S",
     "ai_channel_naming_tool": "FEATURE_AI_CHANNEL_NAMING_TOOL",
+    "ai_link_buff_analyzer": "FEATURE_AI_LINK_BUFF_ANALYZER",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

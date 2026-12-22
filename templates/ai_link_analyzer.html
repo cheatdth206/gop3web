@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>AI Phân Tích Link &amp; Đề Xuất Gói Buff • DTHub</title>
+  <meta name="description" content="Dán 1 link TikTok, YouTube, Instagram hoặc Facebook công khai để xem preview metadata và nhận 3 gợi ý gói buff an toàn kèm cảnh báo tỷ lệ từ AI.">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-la-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main id="main-content" class="dth-la-main" data-link-analyzer-root="1">
+    {{ public_subnav(crumbs=[{'label': 'Công cụ', 'href': '/blog'}, {'label': 'AI Phân tích link'}], back_href='/blog', back_label='Kho công cụ') }}
+
+    <section class="dth-la-hero" aria-labelledby="laHeroTitle">
+      <span class="dth-la-kicker">oEmbed chính thức • Cache 24h • Không cần mật khẩu</span>
+      <h1 id="laHeroTitle" class="dth-la-title">Dán 1 Link → AI Gợi Ý Nên Buff Gì</h1>
+      <p class="dth-la-subtitle">Hỗ trợ link công khai từ TikTok, YouTube, Instagram và Facebook. Hệ thống chỉ đọc metadata công khai, đoán lĩnh vực, gợi ý 3 gói phù hợp và cảnh báo rủi ro tỷ lệ.</p>
+
+      <form id="linkAnalyzerForm" class="dth-la-form" novalidate>
+        <label for="laUrlInput" class="sr-only">Dán đường dẫn kênh hoặc video công khai</label>
+        <input
+          id="laUrlInput"
+          name="url"
+          type="url"
+          class="dth-la-input"
+          maxlength="500"
+          placeholder="Dán link công khai: https://www.tiktok.com/@username/video/..."
+          required
+        >
+        <button type="submit" id="btnAnalyzeLink" class="dth-la-submit-btn">Phân tích ngay</button>
+      </form>
+      <p id="laErrorBox" class="dth-cap-error" role="alert" hidden></p>
+    </section>
+
+    <section id="laResultLayout" class="dth-la-layout" aria-label="Kết quả phân tích link" hidden>
+      <!-- Left: Preview Card -->
+      <article class="dth-la-preview-card" aria-label="Xem trước thông tin công khai của link">
+        <div class="dth-la-thumb-wrap" id="laThumbWrap" hidden>
+          <img id="laThumbImg" class="dth-la-thumb" src="" alt="Ảnh thu nhỏ nội dung" loading="lazy" referrerpolicy="no-referrer">
+        </div>
+        <div class="dth-la-badges">
+          <span id="laPlatformBadge" class="dth-la-pill"></span>
+          <span id="laSourceBadge" class="dth-la-pill is-soft"></span>
+          <span id="laCacheBadge" class="dth-la-pill is-cache" hidden>Cache 24h</span>
+        </div>
+        <h2 id="laPreviewTitle" class="dth-la-preview-title"></h2>
+        <p id="laPreviewAuthor" class="dth-la-preview-author"></p>
+        <p id="laPreviewNiche" class="dth-la-preview-niche"></p>
+        <div id="laPreviewStats" class="dth-la-stats" hidden></div>
+        <a id="laOriginalLink" class="dth-la-orig-link" href="#" target="_blank" rel="noopener noreferrer">Mở link gốc →</a>
+      </article>
+
+      <!-- Right: 3 AI Recommendations + Risk Warning + Copy -->
+      <div class="dth-la-recs-col">
+        <div class="dth-la-recs-head">
+          <h2 class="dth-la-recs-title">3 Gợi ý gói buff phù hợp</h2>
+          <button type="button" id="btnCopyAnalysis" class="dth-la-copy-btn">Sao chép phân tích</button>
+        </div>
+        <div id="laRecsList" class="dth-la-recs-list"></div>
+        <div id="laRiskWarning" class="dth-la-risk" role="note" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="laToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ai_link_analyzer.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

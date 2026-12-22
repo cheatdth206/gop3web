@@ -182,6 +182,32 @@ def _default_http_post_json(url: str, headers: dict[str, str], body: dict[str, A
         return parsed
 
 
+def _gemini_schema_to_openai_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Convert a Gemini responseSchema dict to an OpenAI strict json_schema dict."""
+    t_raw = str(schema.get("type") or "OBJECT").lower()
+    nullable = bool(schema.get("nullable"))
+    out: dict[str, Any] = {}
+
+    if t_raw == "object":
+        props = {
+            k: _gemini_schema_to_openai_schema(v)
+            for k, v in (schema.get("properties") or {}).items()
+            if isinstance(v, dict)
+        }
+        out["type"] = ["object", "null"] if nullable else "object"
+        out["properties"] = props
+        out["required"] = list(schema.get("required") or props.keys())
+        out["additionalProperties"] = False
+    elif t_raw == "array":
+        out["type"] = ["array", "null"] if nullable else "array"
+        items = schema.get("items")
+        if isinstance(items, dict):
+            out["items"] = _gemini_schema_to_openai_schema(items)
+    else:
+        out["type"] = [t_raw, "null"] if nullable else t_raw
+    return out
+
+
 def call_llm_structured_json(
     *,
     provider: str,
@@ -207,7 +233,7 @@ def call_llm_structured_json(
             "contents": contents,
             "generationConfig": {
                 "temperature": 0.2,
-                "maxOutputTokens": 320,
+                "maxOutputTokens": 480,
                 "responseMimeType": "application/json",
                 "responseSchema": json_schema,
             },
@@ -234,22 +260,14 @@ def call_llm_structured_json(
         body = {
             "model": model,
             "temperature": 0.2,
-            "max_tokens": 320,
+            "max_tokens": 480,
             "messages": oa_messages,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {
-                    "name": "dthub_consult_reply",
+                    "name": "dthub_structured_output",
                     "strict": True,
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "reply": {"type": "string"},
-                            "suggestSlug": {"type": ["string", "null"]},
-                        },
-                        "required": ["reply", "suggestSlug"],
-                        "additionalProperties": False,
-                    },
+                    "schema": _gemini_schema_to_openai_schema(json_schema),
                 },
             },
         }

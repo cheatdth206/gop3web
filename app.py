@@ -605,6 +605,7 @@ _register_blueprint_if_available("routes.admin_qr_cards", "admin_qr_cards_bp")
 _register_blueprint_if_available("routes.og_image", "og_image_bp")
 _register_blueprint_if_available("routes.customer_handbook", "customer_handbook_bp")
 _register_blueprint_if_available("routes.ai_consult", "ai_consult_bp")
+_register_blueprint_if_available("routes.ai_combo_builder", "ai_combo_bp")
 
 from routes.seo import seo_bp
 

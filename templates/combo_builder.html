@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>AI Gợi Ý Combo Theo Ngân Sách • DTHub</title>
+  <meta name="description" content="Chọn ngân sách 50k–5 triệu, nền tảng và mục tiêu để nhận ngay 2–3 combo tối ưu không vượt ngân sách kèm thứ tự chạy tự nhiên tại DTHub.">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-combo-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='services', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main id="main-content" class="dth-cb-main" data-combo-builder-root="1">
+    {{ public_subnav(crumbs=[{'label': 'AI Gợi ý Combo'}], back_href='/', back_label='Trang chủ') }}
+
+    <section class="dth-cb-hero" aria-labelledby="cbHeroTitle">
+      <span class="dth-cb-kicker">Tối ưu ngân sách • 100% giá thật</span>
+      <h1 id="cbHeroTitle" class="dth-cb-title">AI Gợi Ý Combo Theo Ngân Sách</h1>
+      <p class="dth-cb-subtitle">Kéo thanh ngân sách từ 50.000đ đến 5.000.000đ, chọn nền tảng và mục tiêu. Hệ thống tối ưu tổ hợp gói không bao giờ vượt ngân sách, kèm lời khuyên thứ tự chạy từ AI.</p>
+
+      <form id="comboBuilderForm" class="dth-cb-form">
+        <div class="dth-cb-field dth-cb-field--full">
+          <div class="dth-cb-budget-head">
+            <label for="cbBudgetRange" class="dth-cb-label">Ngân sách tối đa</label>
+            <strong id="cbBudgetDisplay" class="dth-cb-budget-val">200.000đ</strong>
+          </div>
+          <input
+            id="cbBudgetRange"
+            name="budget"
+            type="range"
+            class="dth-cb-range"
+            min="{{ min_budget }}"
+            max="{{ max_budget }}"
+            step="10000"
+            value="200000"
+            aria-label="Chọn ngân sách từ 50.000đ đến 5.000.000đ"
+          >
+          <div class="dth-cb-presets" role="group" aria-label="Mức ngân sách nhanh">
+            <button type="button" class="dth-cb-preset-btn" data-budget-preset="50000">50k</button>
+            <button type="button" class="dth-cb-preset-btn is-active" data-budget-preset="200000">200k</button>
+            <button type="button" class="dth-cb-preset-btn" data-budget-preset="500000">500k</button>
+            <button type="button" class="dth-cb-preset-btn" data-budget-preset="1000000">1tr</button>
+            <button type="button" class="dth-cb-preset-btn" data-budget-preset="2000000">2tr</button>
+            <button type="button" class="dth-cb-preset-btn" data-budget-preset="5000000">5tr</button>
+          </div>
+        </div>
+
+        <div class="dth-cb-field">
+          <label for="cbPlatform" class="dth-cb-label">Nền tảng</label>
+          <select id="cbPlatform" name="platform" class="dth-cb-select">
+            {% for key, meta in platforms.items() %}
+            <option value="{{ key }}">{{ meta.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cb-field">
+          <label for="cbGoal" class="dth-cb-label">Mục tiêu ưu tiên</label>
+          <select id="cbGoal" name="goal" class="dth-cb-select">
+            {% for key, meta in goals.items() %}
+            <option value="{{ key }}">{{ meta.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cb-field">
+          <label for="cbTimeframe" class="dth-cb-label">Thời gian mong muốn</label>
+          <select id="cbTimeframe" name="timeframe" class="dth-cb-select">
+            {% for key, label in timeframes.items() %}
+            <option value="{{ key }}"{% if key == 'natural' %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-cb-field">
+          <label for="cbTargetLink" class="dth-cb-label">Link kênh / bài viết (tùy chọn)</label>
+          <input
+            id="cbTargetLink"
+            name="target_link"
+            type="url"
+            class="dth-cb-input"
+            placeholder="https://www.tiktok.com/@tenkenh..."
+          >
+        </div>
+
+        <div class="dth-cb-submit-row">
+          <button type="submit" id="btnBuildCombo" class="dth-cb-submit-btn">Gợi ý 3 combo tối ưu</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="cbStatusBanner" class="dth-cb-status" role="status" aria-live="polite" hidden></div>
+    <section id="cbResultsGrid" class="dth-cb-grid" aria-label="Danh sách combo gợi ý"></section>
+  </main>
+
+  <div id="cbToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ai_combo_builder.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

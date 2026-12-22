@@ -21,6 +21,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "a11y_theme_and_font_scale": False,
     "offline_customer_handbook": False,
     "ai_package_consultant": False,
+    "ai_budget_combo_builder": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -35,6 +36,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "a11y_theme_and_font_scale": "FEATURE_A11Y_THEME_AND_FONT_SCALE",
     "offline_customer_handbook": "FEATURE_OFFLINE_CUSTOMER_HANDBOOK",
     "ai_package_consultant": "FEATURE_AI_PACKAGE_CONSULTANT",
+    "ai_budget_combo_builder": "FEATURE_AI_BUDGET_COMBO_BUILDER",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

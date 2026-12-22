@@ -1461,8 +1461,12 @@
       }
     }
 
-    if (pills.length > 0 && dom.pricePills) {
-      dom.pricePills.innerHTML = pills.join("");
+    if (dom.pricePills) {
+      if (pills.length > 0) {
+        dom.pricePills.innerHTML = pills.join("");
+      } else {
+        dom.pricePills.innerHTML = '<span class="dth-asst-price-pill">Chọn "Bảng giá dịch vụ" để xem giá mới nhất</span>';
+      }
     }
 
     const faqs = Array.isArray(data.faqs) ? data.faqs : [];
@@ -1495,9 +1499,14 @@
         state.faqData = res.data;
         state.faqLoadedAt = Date.now();
         renderFaqData(res.data);
+      } else if (dom && dom.pricePills && !state.faqData) {
+        dom.pricePills.innerHTML = '<span class="dth-asst-price-pill">Chọn "Bảng giá dịch vụ" để xem giá mới nhất</span>';
       }
     } catch (_) {
-      // Non-fatal: keep static chips operational
+      // Non-fatal: replace stuck loading pill and keep static chips operational
+      if (dom && dom.pricePills && !state.faqData) {
+        dom.pricePills.innerHTML = '<span class="dth-asst-price-pill">Chọn "Bảng giá dịch vụ" để xem giá mới nhất</span>';
+      }
     } finally {
       state.faqLoading = false;
     }

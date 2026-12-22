@@ -3372,9 +3372,15 @@
         try {
           const currentVersion = getVersionStamp(announcement);
           const seenVersion = localStorage.getItem("dth_announcement_seen_version");
-          const seenSession = sessionStorage.getItem("dth_announcement_seen_session");
-          if (currentVersion && seenVersion !== currentVersion && seenSession !== currentVersion) {
-            sessionStorage.setItem("dth_announcement_seen_session", currentVersion);
+          const suppressedToBanner = Boolean(
+            document.getElementById("lhAnnounceBanner") ||
+            (document.body && document.body.classList.contains("lh-landing-body"))
+          );
+          if (!suppressedToBanner && currentVersion && seenVersion !== currentVersion) {
+            const seenSession = sessionStorage.getItem("dth_announcement_seen_session");
+            if (seenSession !== currentVersion) {
+              sessionStorage.setItem("dth_announcement_seen_session", currentVersion);
+            }
           }
         } catch (_) {}
       })();
@@ -3500,6 +3506,24 @@
             <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
           </div>
         </div>
+        {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+        <div class="dth-drawer-setting-row">
+          <span class="dth-drawer-setting-label">Giao diện</span>
+          <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng hoặc tối">
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="system" aria-label="Giao diện theo hệ thống" aria-pressed="false">Tự động</button>
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="light" aria-label="Chế độ sáng" aria-pressed="false">Sáng</button>
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="dark" aria-label="Chế độ tối" aria-pressed="false">Tối</button>
+          </div>
+        </div>
+        <div class="dth-drawer-setting-row">
+          <span class="dth-drawer-setting-label">Cỡ chữ lớn</span>
+          <div class="dth-a11y-seg" role="group" aria-label="Chọn cỡ chữ 100%, 115% hoặc 130%">
+            <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1" aria-label="Cỡ chữ mặc định 100%" aria-pressed="true">100%</button>
+            <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.15" aria-label="Cỡ chữ lớn 115%" aria-pressed="false">115%</button>
+            <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.3" aria-label="Cỡ chữ rất lớn 130%" aria-pressed="false">130%</button>
+          </div>
+        </div>
+        {% endif %}
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link">
           <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
           <span>Zalo Hỗ Trợ</span>

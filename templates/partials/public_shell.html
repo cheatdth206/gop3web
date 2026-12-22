@@ -70,6 +70,24 @@
           <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
         </div>
       </div>
+      {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+      <div class="dth-drawer-setting-row">
+        <span class="dth-drawer-setting-label">Giao diện</span>
+        <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng hoặc tối">
+          <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="system" aria-label="Giao diện theo hệ thống" aria-pressed="false">Tự động</button>
+          <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="light" aria-label="Chế độ sáng" aria-pressed="false">Sáng</button>
+          <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="dark" aria-label="Chế độ tối" aria-pressed="false">Tối</button>
+        </div>
+      </div>
+      <div class="dth-drawer-setting-row">
+        <span class="dth-drawer-setting-label">Cỡ chữ lớn</span>
+        <div class="dth-a11y-seg" role="group" aria-label="Chọn cỡ chữ 100%, 115% hoặc 130%">
+          <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1" aria-label="Cỡ chữ mặc định 100%" aria-pressed="true">100%</button>
+          <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.15" aria-label="Cỡ chữ lớn 115%" aria-pressed="false">115%</button>
+          <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.3" aria-label="Cỡ chữ rất lớn 130%" aria-pressed="false">130%</button>
+        </div>
+      </div>
+      {% endif %}
       <a href="/status" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Trạng thái hệ thống</span></a>
       <a href="/danh-gia" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-star" aria-hidden="true"></i><span>Đánh giá khách hàng</span></a>
       <a href="{{ _zalo_url }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i><span>Zalo Hỗ Trợ</span></a>
@@ -204,6 +222,11 @@
         </div>
       </div>
 
+      {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+      <button type="button" class="action-btn dth-a11y-font-btn" id="btnHeaderFontScale" aria-label="Đổi cỡ chữ lớn (100% / 115% / 130%)" title="Chữ lớn: 100% / 115% / 130%">
+        <span data-font-scale-badge>A+</span>
+      </button>
+      {% endif %}
       <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
@@ -366,6 +389,9 @@
 {% endif %}
 {% if is_feature_enabled is defined and is_feature_enabled('command_palette_search') %}
 {% include 'partials/command_palette.html' %}
+{% endif %}
+{% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+<script src="{{ url_for('static', filename='js/a11y_display.js', v=app_asset_ver|default('20261222_v2', true)) }}" defer></script>
 {% endif %}
 <script>
   (function () {

@@ -18,6 +18,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "dynamic_og_image": False,
     "web_share_api": False,
     "command_palette_search": False,
+    "a11y_theme_and_font_scale": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -29,6 +30,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "dynamic_og_image": "FEATURE_DYNAMIC_OG_IMAGE",
     "web_share_api": "FEATURE_WEB_SHARE_API",
     "command_palette_search": "FEATURE_COMMAND_PALETTE_SEARCH",
+    "a11y_theme_and_font_scale": "FEATURE_A11Y_THEME_AND_FONT_SCALE",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

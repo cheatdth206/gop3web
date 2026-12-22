@@ -120,6 +120,32 @@
     </section>
     {% endif %}
 
+    {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+    <section class="dth-auth-card" aria-labelledby="a11yDisplayHeading">
+      <h2 id="a11yDisplayHeading" class="dth-group-title dth-section-title">Giao diện &amp; Chữ lớn cho người lớn tuổi</h2>
+      <p class="dth-auth-sub dth-section-sub">Tùy chỉnh chế độ Sáng/Tối theo hệ thống và phóng to cỡ chữ toàn trang (100% / 115% / 130%) dễ đọc hơn.</p>
+      <div class="dth-a11y-account-grid">
+        <div class="dth-a11y-account-group">
+          <span class="dth-a11y-account-label">Chế độ màu</span>
+          <div class="dth-a11y-seg" role="group" aria-label="Chọn chế độ màu hiển thị">
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="system" aria-label="Theo hệ thống" aria-pressed="false">Hệ thống</button>
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="light" aria-label="Giao diện sáng" aria-pressed="false">Sáng</button>
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="dark" aria-label="Giao diện tối" aria-pressed="false">Tối</button>
+          </div>
+        </div>
+        <div class="dth-a11y-account-group">
+          <span class="dth-a11y-account-label">Cỡ chữ hiển thị</span>
+          <div class="dth-a11y-seg" role="group" aria-label="Chọn cỡ chữ lớn 100%, 115% hoặc 130%">
+            <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1" aria-label="Cỡ chữ 100% mặc định" aria-pressed="true">100%</button>
+            <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.15" aria-label="Cỡ chữ 115% lớn" aria-pressed="false">115%</button>
+            <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.3" aria-label="Cỡ chữ 130% rất lớn" aria-pressed="false">130%</button>
+          </div>
+        </div>
+      </div>
+      <p id="a11yDisplayFeedback" class="dth-order-push-feedback" role="status" aria-live="polite" hidden></p>
+    </section>
+    {% endif %}
+
     <section class="dth-auth-card" aria-label="Phiên đăng nhập">
       <div class="dth-profile-row">
         <div>

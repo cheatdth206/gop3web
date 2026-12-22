@@ -155,7 +155,8 @@ html[data-theme="anime-paper"],
   --text: #14121F;
   --text-body: #3C3856;
   --text-muted: #6B6787;
-  --text-faint: #9A96B3;
+  --text-faint: #646080;
+  --font-scale: 1;
 
   --violet: #6459DB;
   --violet-press: #5246C4;
@@ -407,7 +408,7 @@ body.dark-mode {
   --text: #EDEAFF;
   --text-body: #D6D1F7;
   --text-muted: #ABA4D8;
-  --text-faint: #7E77AC;
+  --text-faint: #A49DD1;
   --line-soft: rgba(255, 255, 255, 0.14);
 
   --violet: #8D83FF;
@@ -548,6 +549,10 @@ body.dark-mode {
 
 [hidden] {
   display: none !important;
+}
+
+html[data-font-scale] {
+  font-size: calc(16px * var(--font-scale, 1));
 }
 
 body {

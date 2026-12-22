@@ -2411,3 +2411,91 @@ body.dth-cmdk-open {
     display: flex;
   }
 }
+
+/* Feature 89: Accessible Theme + Large Text (100% / 115% / 130%) Controls & Card Flow Guards */
+.dth-a11y-font-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px !important;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.dth-a11y-font-btn:focus-visible,
+.dth-a11y-seg-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus, 0 0 0 2px #FFFFFF, 0 0 0 5px #5246C4);
+}
+
+.dth-a11y-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--color-bg-subtle, #F5F3FF);
+  border: 1px solid var(--color-line, #E5E2F2);
+}
+
+.dth-a11y-seg-btn {
+  min-height: 40px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-ink-2, #3C3856);
+  font-family: var(--font-body, inherit);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dth-a11y-seg-btn.is-active {
+  background: var(--color-brand, #6459DB);
+  color: #FFFFFF;
+}
+
+.dth-a11y-account-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.dth-a11y-account-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dth-a11y-account-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink, #14121F);
+}
+
+/* Keep service & order cards fluid without clipping or overflow at 115% and 130% font scale */
+html[data-font-scale="115"] .dth-svc-card,
+html[data-font-scale="130"] .dth-svc-card,
+html[data-font-scale="115"] .sl-price-card,
+html[data-font-scale="130"] .sl-price-card,
+html[data-font-scale="115"] .dth-order-item,
+html[data-font-scale="130"] .dth-order-item {
+  height: auto;
+  overflow-wrap: anywhere;
+}
+
+html[data-font-scale="115"] .dth-btn-primary,
+html[data-font-scale="130"] .dth-btn-primary,
+html[data-font-scale="115"] .dth-btn-outline,
+html[data-font-scale="130"] .dth-btn-outline {
+  height: auto;
+  min-height: 44px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  white-space: normal;
+  text-align: center;
+}

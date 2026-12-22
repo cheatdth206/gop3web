@@ -148,23 +148,27 @@
       { passive: true }
     );
 
-    // Load remaining secondary chunks on first user interaction or browser idle (never blocking LCP/FCP)
+    // Load remaining secondary chunks on first real user interaction or after post-load quiet window (protects LCP/TBT)
     const onFirstIntent = () => {
       loadDeferredFeatureChunks();
       window.removeEventListener("pointerdown", onFirstIntent);
       window.removeEventListener("keydown", onFirstIntent);
-      window.removeEventListener("scroll", onFirstIntent);
+      window.removeEventListener("touchstart", onFirstIntent);
+      window.removeEventListener("wheel", onFirstIntent);
     };
     window.addEventListener("pointerdown", onFirstIntent, { once: true, passive: true });
     window.addEventListener("keydown", onFirstIntent, { once: true, passive: true });
-    window.addEventListener("scroll", onFirstIntent, { once: true, passive: true });
+    window.addEventListener("touchstart", onFirstIntent, { once: true, passive: true });
+    window.addEventListener("wheel", onFirstIntent, { once: true, passive: true });
 
     const scheduleIdleLoad = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(loadDeferredFeatureChunks, { timeout: 6500 });
-      } else {
-        setTimeout(loadDeferredFeatureChunks, 6000);
-      }
+      setTimeout(() => {
+        if (typeof window.requestIdleCallback === "function") {
+          window.requestIdleCallback(loadDeferredFeatureChunks, { timeout: 4000 });
+        } else {
+          loadDeferredFeatureChunks();
+        }
+      }, 3200);
     };
     if (document.readyState === "complete") {
       scheduleIdleLoad();

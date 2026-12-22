@@ -7290,6 +7290,13 @@ def build_system_status_payload(conn=None) -> dict:
             ),
         }
 
+    studio_tools_count = 15
+    try:
+        from services.catalog_registry import get_free_tools_count as _get_studio_cnt
+        studio_tools_count = int(_get_studio_cnt(active_only=True, studio_only=True) or 0)
+    except Exception:
+        studio_tools_count = 15
+
     return {
         "ok": True,
         "success": True,
@@ -7300,6 +7307,7 @@ def build_system_status_payload(conn=None) -> dict:
         "services_catalog": services_catalog,
         "services_enabled": services_enabled,
         "free_tools_count": free_tools_count,
+        "studio_tools_count": studio_tools_count,
     }
 
 

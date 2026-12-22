@@ -1444,8 +1444,9 @@
         const avgValues = [];
         const enabledMap = resolveEnabledMap(payload);
 
-        if (payload && Number.isFinite(Number(payload.free_tools_count)) && freeToolsEl) {
-          freeToolsEl.textContent = String(payload.free_tools_count);
+        const resolvedToolsCount = payload ? (payload.studio_tools_count ?? payload.free_tools_count) : null;
+        if (resolvedToolsCount !== null && resolvedToolsCount !== undefined && Number.isFinite(Number(resolvedToolsCount)) && freeToolsEl) {
+          freeToolsEl.textContent = String(resolvedToolsCount);
         }
 
         const candidateDefs = [...SERVICE_DEFS];

@@ -62,6 +62,8 @@ RESERVED_SLUGS = frozenset({
     "sitemap.xml",
     "robots.txt",
     "llms.txt",
+    "google70aa8656fc0d4244.html",
+    "zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html",
     "favicon.ico",
     "favicon.png",
     "favicon.svg",

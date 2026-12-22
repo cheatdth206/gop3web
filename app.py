@@ -1111,11 +1111,14 @@ def add_cache_headers(response):
                 "/apple-touch-icon.png",
                 "/manifest.json",
                 "/robots.txt",
+                "/zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html",
             )
         )
         and response.status_code < 400
     ):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif _is_home_edge_cacheable_response(response):
@@ -4149,6 +4152,18 @@ _SEO_CONFIG_DB_KEY = "seo_settings"
 _DEFAULT_GOOGLE_SITE_VERIFICATION = "roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0"
 _GSC_VERIFICATION_FILENAME = "google70aa8656fc0d4244.html"
 _GSC_VERIFICATION_CONTENT = "google-site-verification: google70aa8656fc0d4244.html"
+_ZALO_VERIFICATION_FILENAME = "zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html"
+_ZALO_VERIFICATION_CONTENT = (
+    "<!DOCTYPE html>\n"
+    '<html lang="en">\n\n'
+    "<head>\n"
+    '    <meta property="zalo-platform-site-verification" content="ETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap" />\n'
+    "</head>\n\n"
+    "<body>\n"
+    "There Is No Limit To What You Can Accomplish Using Zalo!\n"
+    "</body>\n\n"
+    "</html>"
+)
 
 
 def _get_seo_public_base_url() -> str:
@@ -4596,6 +4611,23 @@ def serve_robots_txt():
 def serve_google_site_verification_file():
     return Response(
         _GSC_VERIFICATION_CONTENT,
+        status=200,
+        content_type="text/html; charset=utf-8",
+    )
+
+
+@app.route("/zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html", methods=["GET"])
+def serve_zalo_site_verification_file():
+    g._seo_edge_cacheable = True
+    zalo_path = os.path.join(app.root_path, "static", _ZALO_VERIFICATION_FILENAME)
+    if os.path.exists(zalo_path):
+        return send_from_directory(
+            os.path.join(app.root_path, "static"),
+            _ZALO_VERIFICATION_FILENAME,
+            mimetype="text/html",
+        )
+    return Response(
+        _ZALO_VERIFICATION_CONTENT,
         status=200,
         content_type="text/html; charset=utf-8",
     )
@@ -10668,6 +10700,7 @@ _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "hashtag-xu-huong", "tao-gop-quy", "tao-khung-avatar", "mod-aov", "kho-mod",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
     "google70aa8656fc0d4244.html",
+    "zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html",
     "favicon.png", "favicon.svg", "apple-touch-icon.png", "manifest.json",
     "health", "ping", "cron", "cron.php", "download-config",
 })

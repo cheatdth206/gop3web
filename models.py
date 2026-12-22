@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_22_reviews_photo_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_22_tma_replay_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2269,6 +2269,16 @@ class OrderPhotoReview(Base):
             "moderation_status": str(self.moderation_status or "approved"),
             "created_at": format_datetime_vn(self.created_at) if self.created_at else "",
         }
+
+
+class AuthTelegramReplay(Base):
+    """24-hour anti-replay table for verified Telegram Mini App initData hashes (Item F3)."""
+    __tablename__ = "auth_telegram_replays"
+
+    init_hash = Column(String(64), primary_key=True)
+    telegram_id = Column(String(64), index=True, nullable=False)
+    used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
 
 
 def seed_default_digital_stock_categories(session=None, *, db=None) -> int:

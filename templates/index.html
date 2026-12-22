@@ -99,16 +99,25 @@
   
   <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}"></noscript>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+  <!-- Below-the-fold & secondary modal/tab stylesheets loaded non-blocking -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
+  </noscript>
 </head>
 <body>
   {% include 'partials/theme_decor.html' %}
@@ -4140,15 +4149,20 @@
     };
   </script>
   <!-- Frontend Logic -->
-  <script src="{{ url_for('static', filename='js/share_card_themes.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/share_card_renderer.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/share_card_controller.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/seeding_scripts.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/smart_clipboard.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/trending_packages.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
+  <script>
+    window.__DTH_LAZY_CFG = {
+      v: {{ asset_ver | tojson }},
+      chunks: [
+        "/static/js/smart_clipboard.js",
+        "/static/js/seeding_scripts.js",
+        "/static/js/trending_packages.js",
+        "/static/js/vip_client_suite.js",
+        "/static/js/support_assistant.js",
+        "/static/js/pwa_push.js"
+      ]
+    };
+  </script>
   <script>
     (function () {
       function initHeaderSupportAndNavScroll() {
@@ -5075,7 +5089,7 @@
   </script>
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/lazy_loader.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

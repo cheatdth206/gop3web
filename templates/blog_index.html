@@ -179,7 +179,6 @@
     }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
-  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="blog-page seo-page" data-page="blog" data-active-category="{{ active_cat }}">
@@ -452,6 +451,8 @@
       applyFilters();
     })();
   </script>
+  <script>window.__DTH_LAZY_CFG = { v: {{ asset_ver | tojson }}, chunks: ["/static/js/support_assistant.js"] };</script>
+  <script src="{{ url_for('static', filename='js/lazy_loader.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

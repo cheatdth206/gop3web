@@ -23,6 +23,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "ai_package_consultant": False,
     "ai_budget_combo_builder": False,
     "ai_sales_caption_tool": False,
+    "ai_video_script_15s": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -39,6 +40,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "ai_package_consultant": "FEATURE_AI_PACKAGE_CONSULTANT",
     "ai_budget_combo_builder": "FEATURE_AI_BUDGET_COMBO_BUILDER",
     "ai_sales_caption_tool": "FEATURE_AI_SALES_CAPTION_TOOL",
+    "ai_video_script_15s": "FEATURE_AI_VIDEO_SCRIPT_15S",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

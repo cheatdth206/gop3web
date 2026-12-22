@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v2', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>AI Viết Kịch Bản Video 15s • DTHub</title>
+  <meta name="description" content="Tạo kịch bản video ngắn 15 giây chia 4 mốc 0–3s Hook, 3–7s, 7–12s, 12–15s CTA đủ hình ảnh, lời thoại, text on-screen và âm thanh. Xuất file .txt tức thì.">
+  <meta name="theme-color" content="#6459DB">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+</head>
+<body class="dth-vs-page has-dth-sticky-bar">
+  {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
+  {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+  {{ public_header(brand_name='DTHub', active_nav='tools', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+
+  <main id="main-content" class="dth-vs-main" data-video-script-root="1">
+    {{ public_subnav(crumbs=[{'label': 'Công cụ', 'href': '/blog'}, {'label': 'Kịch bản video 15s'}], back_href='/blog', back_label='Kho công cụ') }}
+
+    <section class="dth-vs-hero" aria-labelledby="vsHeroTitle">
+      <span class="dth-vs-kicker">Timeline 4 mốc • Chuẩn tốc độ đọc ≤ 15 giây</span>
+      <h1 id="vsHeroTitle" class="dth-vs-title">AI Viết Kịch Bản Video 15s</h1>
+      <p class="dth-vs-subtitle">Chia sẵn 4 phân đoạn 0–3s Hook, 3–7s, 7–12s, 12–15s CTA với đủ hình ảnh gợi ý, lời thoại, chữ nổi trên màn hình và âm thanh. Tự kiểm tra tốc độ đọc ~2.5 từ/giây.</p>
+
+      <form id="videoScriptForm" class="dth-vs-form" novalidate>
+        <div class="dth-vs-field dth-vs-field--full">
+          <label for="vsProduct" class="dth-vs-label">Sản phẩm / dịch vụ muốn quay</label>
+          <textarea
+            id="vsProduct"
+            name="product"
+            class="dth-vs-textarea"
+            rows="3"
+            minlength="5"
+            maxlength="600"
+            placeholder="VD: Gói nâng cấp Locket Gold iOS vĩnh viễn không cần mật khẩu iCloud, quay video dài và đăng ảnh album..."
+            required
+          ></textarea>
+        </div>
+
+        <div class="dth-vs-field">
+          <label for="vsPlatform" class="dth-vs-label">Nền tảng đăng video</label>
+          <select id="vsPlatform" name="platform" class="dth-vs-select">
+            {% for key, label in platforms.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-vs-field">
+          <label for="vsStyle" class="dth-vs-label">Phong cách quay</label>
+          <select id="vsStyle" name="style" class="dth-vs-select">
+            {% for key, label in styles.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="dth-vs-field dth-vs-field--full">
+          <span class="dth-vs-label">Hình thức thể hiện</span>
+          <div class="dth-vs-radio-row" role="radiogroup" aria-label="Chọn có giọng nói hay chỉ chữ">
+            <label class="dth-vs-radio-opt">
+              <input type="radio" name="has_voiceover" value="true" checked>
+              <span>Có giọng nói + chữ trên màn hình</span>
+            </label>
+            <label class="dth-vs-radio-opt">
+              <input type="radio" name="has_voiceover" value="false">
+              <span>Chỉ chữ trên màn hình + nhạc nền (không thu âm)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dth-vs-submit-row">
+          <button type="submit" id="btnBuildScript" class="dth-vs-submit-btn">Tạo kịch bản timeline 15s</button>
+        </div>
+      </form>
+      <p id="vsErrorBox" class="dth-cap-error" role="alert" hidden></p>
+    </section>
+
+    <section id="vsResultSection" class="dth-vs-result" aria-label="Bảng kịch bản video 15 giây" hidden>
+      <div class="dth-vs-result-bar">
+        <div>
+          <h2 id="vsResultTitle" class="dth-vs-result-title"></h2>
+          <span id="vsTimingBadge" class="dth-vs-timing-badge"></span>
+        </div>
+        <div class="dth-vs-export-actions">
+          <button type="button" id="btnCopyFullScript" class="dth-vs-btn-primary">Copy toàn bộ</button>
+          <button type="button" id="btnDownloadScriptTxt" class="dth-vs-btn-outline">Xuất .txt kịch bản</button>
+        </div>
+      </div>
+
+      <div id="vsTimingWarning" class="dth-vs-warning" role="alert" hidden></div>
+      <div id="vsTimelineCards" class="dth-vs-timeline"></div>
+    </section>
+  </main>
+
+  <div id="vsToast" class="dth-hb-toast" role="status" aria-live="polite" hidden></div>
+
+  {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ai_video_script.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

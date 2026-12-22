@@ -4009,3 +4009,309 @@ html.dark .dth-cap-saved-tags {
   cursor: pointer;
   min-height: 36px;
 }
+
+/* Feature 73: AI 15s Short Video Script Timeline (/kich-ban-video-15s) */
+.dth-vs-main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 14px 48px;
+}
+
+.dth-vs-hero {
+  background: var(--surface, #FFFFFF);
+  border: 2px solid var(--ink, #27253A);
+  border-radius: 22px;
+  box-shadow: var(--sh-card, 0 6px 0 -1px rgba(39, 37, 58, 0.1));
+  padding: 20px 16px;
+  margin-bottom: 18px;
+}
+
+.dth-vs-kicker {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--violet-soft, #ECE9FF);
+  color: var(--violet-press, #5246C4);
+  font-size: 0.75rem;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+html[data-theme="dark"] .dth-vs-kicker,
+html.dark .dth-vs-kicker {
+  color: var(--text, #EDEAFF);
+}
+
+.dth-vs-title {
+  margin: 0 0 8px;
+  font-size: clamp(1.375rem, 4vw, 1.875rem);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text, #14121F);
+}
+
+.dth-vs-subtitle {
+  margin: 0 0 16px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--text-body, #3C3856);
+}
+
+.dth-vs-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .dth-vs-hero {
+    padding: 24px 22px;
+  }
+  .dth-vs-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dth-vs-field--full,
+  .dth-vs-submit-row {
+    grid-column: 1 / -1;
+  }
+}
+
+.dth-vs-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text, #14121F);
+  margin-bottom: 6px;
+}
+
+.dth-vs-textarea,
+.dth-vs-select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-line, #E5E2F2);
+  background: var(--surface-2, #F4F2FB);
+  color: var(--text, #14121F);
+  font-family: inherit;
+  font-size: 0.9375rem;
+}
+
+.dth-vs-select {
+  min-height: 44px;
+}
+
+.dth-vs-radio-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .dth-vs-radio-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dth-vs-radio-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-line, #E5E2F2);
+  background: var(--surface-2, #F4F2FB);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text, #14121F);
+  cursor: pointer;
+}
+
+.dth-vs-radio-opt input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--violet, #6459DB);
+}
+
+.dth-vs-submit-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 2px solid var(--ink, #27253A);
+  background: var(--violet, #6459DB);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  box-shadow: var(--sh-btn, 0 3px 0 0 #27253A);
+  cursor: pointer;
+}
+
+.dth-vs-result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.dth-vs-result-title {
+  margin: 0 0 6px;
+  font-size: 1.1875rem;
+  font-weight: 800;
+  color: var(--text, #14121F);
+}
+
+.dth-vs-timing-badge {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--success-bg, #E9F8EF);
+  border: 1px solid var(--success-line, #B7E6C7);
+  color: var(--success, #157F3C);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.dth-vs-timing-badge.is-warn {
+  background: var(--warning-bg, #FEF3C7);
+  border-color: var(--warning-line, #F59E0B);
+  color: var(--warning, #92400E);
+}
+
+.dth-vs-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dth-vs-btn-primary,
+.dth-vs-btn-outline {
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dth-vs-btn-primary {
+  border: 2px solid var(--ink, #27253A);
+  background: var(--violet, #6459DB);
+  color: #FFFFFF;
+}
+
+.dth-vs-btn-outline {
+  border: 1.5px solid var(--color-line, #E5E2F2);
+  background: var(--surface, #FFFFFF);
+  color: var(--text, #14121F);
+}
+
+.dth-vs-warning {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--warning-bg, #FEF3C7);
+  border: 1.5px solid var(--warning-line, #F59E0B);
+  color: var(--warning, #92400E);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.dth-vs-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dth-vs-card {
+  background: var(--surface, #FFFFFF);
+  border: 2px solid var(--ink, #27253A);
+  border-radius: 18px;
+  box-shadow: var(--sh-card, 0 6px 0 -1px rgba(39, 37, 58, 0.08));
+  padding: 16px;
+}
+
+.dth-vs-card.is-hook {
+  border-color: var(--violet, #6459DB);
+}
+
+.dth-vs-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dth-vs-time-pill {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--violet, #6459DB);
+  color: #FFFFFF;
+  font-size: 0.8125rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.dth-vs-slot-label {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: var(--text, #14121F);
+}
+
+.dth-vs-fields {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .dth-vs-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dth-vs-field-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2, #F4F2FB);
+  border: 1px solid var(--color-line, #E5E2F2);
+}
+
+.dth-vs-field-box.is-big-hook {
+  background: var(--violet-soft, #ECE9FF);
+  border-color: var(--violet, #6459DB);
+}
+
+.dth-vs-field-box dt {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-muted, #6B6787);
+  margin-bottom: 4px;
+}
+
+.dth-vs-field-box dd {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--text, #14121F);
+  overflow-wrap: anywhere;
+}
+
+.dth-vs-field-box.is-big-hook dd {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--violet-press, #5246C4);
+}
+
+html[data-theme="dark"] .dth-vs-field-box.is-big-hook dd,
+html.dark .dth-vs-field-box.is-big-hook dd {
+  color: var(--text, #EDEAFF);
+}

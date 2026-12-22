@@ -27,6 +27,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "ai_channel_naming_tool": False,
     "ai_link_buff_analyzer": False,
     "ai_telegram_complaint_router": False,
+    "ai_admin_daily_digest": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -47,6 +48,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "ai_channel_naming_tool": "FEATURE_AI_CHANNEL_NAMING_TOOL",
     "ai_link_buff_analyzer": "FEATURE_AI_LINK_BUFF_ANALYZER",
     "ai_telegram_complaint_router": "FEATURE_AI_TELEGRAM_COMPLAINT_ROUTER",
+    "ai_admin_daily_digest": "FEATURE_AI_ADMIN_DAILY_DIGEST",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

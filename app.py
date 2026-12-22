@@ -611,6 +611,7 @@ _register_blueprint_if_available("routes.ai_video_script", "ai_video_script_bp")
 _register_blueprint_if_available("routes.ai_channel_naming", "ai_channel_naming_bp")
 _register_blueprint_if_available("routes.ai_link_analyzer", "ai_link_analyzer_bp")
 _register_blueprint_if_available("routes.ai_classify", "ai_classify_bp")
+_register_blueprint_if_available("routes.ai_admin_digest", "ai_admin_digest_bp")
 
 from routes.seo import seo_bp
 
@@ -735,6 +736,8 @@ def require_admin_authentication():
             "/api/admin/logout",
             "/api/admin/check-auth",
             "/api/admin/telegram/webapp-login",
+            "/api/admin/digest",
+            "/api/admin/digest/history",
         } and not is_admin_authenticated():
             return jsonify({
                 "ok": False,

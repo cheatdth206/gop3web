@@ -202,3 +202,12 @@ def test_review_lifecycle_gates_duplicate_block_and_moderation(monkeypatch):
     assert r_show.status_code == 200
     pub_after_show = [x["id"] for x in client.get("/api/reviews/v2").get_json()["reviews"]]
     assert rev_id in pub_after_show
+
+    # Teardown synthetic test rows so local SQLite DB stays spotless
+    db_clean = models.SessionLocal()
+    try:
+        db_clean.query(models.OrderPhotoReview).filter(models.OrderPhotoReview.id == rev_id).delete(synchronize_session=False)
+        db_clean.query(models.Order).filter(models.Order.order_id.in_([oid_pending, oid_done])).delete(synchronize_session=False)
+        db_clean.commit()
+    finally:
+        db_clean.close()

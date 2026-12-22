@@ -1,3 +1,42 @@
+/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+:where(:root) {
+  --color-accent: rgb(197, 160, 89);
+  --color-accent-contrast: rgb(17, 17, 17);
+  --color-accent-hover: rgb(176, 139, 66);
+  --color-bg: rgb(250, 249, 246);
+  --color-border: rgb(229, 225, 216);
+  --color-border-strong: rgb(205, 199, 186);
+  --color-cta-blue: rgb(29, 78, 216);
+  --color-cta-blue-hover: rgb(30, 64, 175);
+  --color-danger: rgb(198, 47, 61);
+  --color-primary: rgb(17, 17, 17);
+  --color-primary-contrast: rgb(250, 249, 246);
+  --color-primary-hover: rgb(38, 37, 34);
+  --color-success: rgb(18, 107, 51);
+  --color-surface: rgb(255, 255, 255);
+  --color-surface-2: rgb(243, 241, 236);
+  --color-text: rgb(17, 17, 17);
+  --color-text-muted: rgb(92, 88, 80);
+  --color-text-secondary: rgb(61, 58, 52);
+  --color-tint-cta-text: rgb(29, 78, 216);
+  --color-tint-danger-text: rgb(198, 47, 61);
+  --color-tint-emerald-text: rgb(18, 107, 51);
+  --color-tint-gold-text: rgb(122, 91, 31);
+  --color-tint-warning-text: rgb(146, 64, 14);
+  --color-warning: rgb(180, 83, 9);
+  --pal-111111: rgb(17, 17, 17);
+  --pal-262522: rgb(38, 37, 34);
+  --pal-3d3a34: rgb(61, 58, 52);
+  --pal-c5a059: rgb(197, 160, 89);
+  --pal-cdc7ba: rgb(205, 199, 186);
+  --pal-f3f1ec: rgb(243, 241, 236);
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+  --shadow-md: 0 4px 14px -4px rgba(17, 17, 17, 0.09);
+  --shadow-sm: 0 1px 2px rgba(17, 17, 17, 0.05);
+}
+
 /* ==========================================================================
    DTH SERVICES — QUIET LUXURY 2026 DESIGN SYSTEM (CLEAN AUTHORITATIVE BUILD)
    • Light Canvas : token(--pal-faf9f6) + Crisp Card token(--pal-ffffff) + Muted token(--pal-f3f1ec) + Hairline token(--pal-e5e1d8)

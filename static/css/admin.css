@@ -1,3 +1,47 @@
+/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+:where(:root) {
+  --pal-0f6a8b: rgb(15, 106, 139);
+  --pal-116b32: rgb(17, 107, 50);
+  --pal-141310: rgb(20, 19, 16);
+  --pal-151410: rgb(21, 20, 16);
+  --pal-181713: rgb(24, 23, 19);
+  --pal-1d1c18: rgb(29, 28, 24);
+  --pal-1d4ed8: rgb(29, 78, 216);
+  --pal-25231e: rgb(37, 35, 30);
+  --pal-2b2923: rgb(43, 41, 35);
+  --pal-2e2c27: rgb(46, 44, 39);
+  --pal-34d399: rgb(52, 211, 153);
+  --pal-3d3a35: rgb(61, 58, 53);
+  --pal-44413a: rgb(68, 65, 58);
+  --pal-5c5953: rgb(92, 89, 83);
+  --pal-5cc8e8: rgb(92, 200, 232);
+  --pal-605d57: rgb(96, 93, 87);
+  --pal-6b38b8: rgb(107, 56, 184);
+  --pal-7bb4f8: rgb(123, 180, 248);
+  --pal-8a5a00: rgb(138, 90, 0);
+  --pal-8e5505: rgb(142, 85, 5);
+  --pal-9c988f: rgb(156, 152, 143);
+  --pal-a39f96: rgb(163, 159, 150);
+  --pal-a52230: rgb(165, 34, 48);
+  --pal-b52332: rgb(181, 35, 50);
+  --pal-b81d5b: rgb(184, 29, 91);
+  --pal-b99cf9: rgb(185, 156, 249);
+  --pal-cbc9c2: rgb(203, 201, 194);
+  --pal-d4d1c9: rgb(212, 209, 201);
+  --pal-e4e3de: rgb(228, 227, 222);
+  --pal-e5ae00: rgb(229, 174, 0);
+  --pal-eceae4: rgb(236, 234, 228);
+  --pal-f472b6: rgb(244, 114, 182);
+  --pal-f5848d: rgb(245, 132, 141);
+  --pal-f5f4f1: rgb(245, 244, 241);
+  --pal-f799a1: rgb(247, 153, 161);
+  --pal-fac10a: rgb(250, 193, 10);
+  --pal-faf9f6: rgb(250, 249, 246);
+  --pal-fca5ab: rgb(252, 165, 171);
+  --pal-ffd23f: rgb(255, 210, 63);
+  --pal-ffffff: rgb(255, 255, 255);
+}
+
 /* ==========================================================================
    DTH PORTAL ADMIN — LOWSITE WARM STONE EDITORIAL STUDIO
    1px Hairline Surfaces • Editorial Warm Stone & Warm Charcoal Dark Parity

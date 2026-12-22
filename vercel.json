@@ -6,7 +6,7 @@
       "memory": 512,
       "maxDuration": 15,
       "includeFiles": "private_assets/**",
-      "excludeFiles": "{static/css,static/js,static/vendor,static/fonts,static/icons,static/videos,static/images,static/media,tests,.audit,.backup,.pytest*,docs,scripts,*screenshots}/**"
+      "excludeFiles": "{static/css,static/js,static/vendor,static/fonts,static/icons,static/videos,static/images,static/media,tests,.audit,.backup,backups,.pytest*,docs,scripts,*screenshots}/**"
     }
   },
   "headers": [

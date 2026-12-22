@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -96,8 +97,9 @@ def test_zalo_full_flow_session_rotation_open_redirect_and_replay_rejection(monk
     assert start.status_code == 302
     state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
 
+    code_ok = f"valid_code_{secrets.token_hex(6)}"
     # First callback succeeds -> 302 to /tai-khoan + httpOnly shared session cookie
-    cb1 = client.get(f"/api/auth/zalo/callback?code=valid_code_abc&state={state}")
+    cb1 = client.get(f"/api/auth/zalo/callback?code={code_ok}&state={state}")
     assert cb1.status_code == 302
     assert cb1.headers["Location"].endswith("/tai-khoan")
     sc = "\n".join(cb1.headers.getlist("Set-Cookie"))
@@ -115,14 +117,14 @@ def test_zalo_full_flow_session_rotation_open_redirect_and_replay_rejection(monk
     assert "Nguyễn Văn A" in acct.get_data(as_text=True)
 
     # Second callback with SAME code/state MUST be rejected (400 replay guard)
-    cb2 = client.get(f"/api/auth/zalo/callback?code=valid_code_abc&state={state}")
+    cb2 = client.get(f"/api/auth/zalo/callback?code={code_ok}&state={state}")
     assert cb2.status_code == 400
     assert cb2.get_json()["error"] == UNIFIED_LOGIN_ERROR
 
     # Even with a brand new state, replaying the SAME authorization code MUST be rejected (400)
     start2 = client.get("/api/auth/zalo?next=/tai-khoan")
     state2 = parse_qs(urlparse(start2.headers["Location"]).query)["state"][0]
-    cb_replay_code = client.get(f"/api/auth/zalo/callback?code=valid_code_abc&state={state2}")
+    cb_replay_code = client.get(f"/api/auth/zalo/callback?code={code_ok}&state={state2}")
     assert cb_replay_code.status_code == 400
 
 
@@ -140,7 +142,7 @@ def test_zalo_upstream_timeout_returns_503_unified_message(monkeypatch):
     client = app_mod.app.test_client()
     start = client.get("/api/auth/zalo")
     state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
-    cb = client.get(f"/api/auth/zalo/callback?code=code_503_test&state={state}")
+    cb = client.get(f"/api/auth/zalo/callback?code=code_503_{secrets.token_hex(6)}&state={state}")
     assert cb.status_code == 503
     assert cb.get_json()["error"] == UNIFIED_LOGIN_ERROR
 
@@ -169,7 +171,7 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
         assert row is not None
         assert len(row.token_hash) == 64
         # Mint known token to test verify + 1-time replay guard
-        known = "test_known_magic_token_1234567890"
+        known = f"test_known_magic_token_{secrets.token_hex(8)}"
         row.token_hash = hashlib.sha256(known.encode("utf-8")).hexdigest()
         db.commit()
     finally:

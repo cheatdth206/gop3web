@@ -985,7 +985,7 @@
   {% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}
   {% from 'partials/empty_error_state.html' import ui_state_box %}
 
-  <div class="track-card dth-sakura-card">
+  <main class="track-card dth-sakura-card">
     {{ sakura_corner() }}
     <button type="button" class="theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
       <i class="fa-solid fa-moon"></i>
@@ -1069,7 +1069,7 @@
         </div>
       </div>
 
-      {% set track_fill_color = 'var(--color-danger)' if order.is_terminal_negative else ('var(--color-success)' if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') else ('var(--color-text-muted)' if order.progress_percent <= 0 else 'linear-gradient(90deg, var(--sr-accent-dark), var(--sr-accent-light))')) %}
+      {% set track_fill_color = '#ef4444' if order.is_terminal_negative else ('var(--green)' if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') else ('var(--color-text-muted)' if order.progress_percent <= 0 else 'linear-gradient(90deg, var(--sr-accent-dark), var(--sr-accent-light))')) %}
       <div class="track-progress-wrap">
         <div class="progress-bar-bg" role="progressbar" aria-valuenow="{{ 0 if order.is_terminal_negative else order.progress_percent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến độ đơn hàng"{% if order.is_terminal_negative %} style="background: rgba(239, 68, 68, 0.16);"{% endif %}>
           <div class="progress-bar-fill" style="width: {{ 0 if order.is_terminal_negative else order.progress_percent }}%; background: {{ track_fill_color }};"></div>
@@ -1446,7 +1446,7 @@
         <div id="trackTicketFeedback" role="status" aria-live="polite" hidden></div>
       </form>
     </section>
-  </div>
+  </main>
 
   <!-- Lightweight Electronic Receipt Modal -->
   <div id="receiptModal" class="receipt-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle" hidden>

@@ -28,6 +28,7 @@ const PRECACHE_URLS = [
 
 const NEVER_CACHE_PREFIXES = [
   '/admin',
+  '/api',
   '/api/admin',
   '/api/auth',
   '/api/auth/zalo',
@@ -81,7 +82,7 @@ self.addEventListener('message', (event) => {
   }
 });
 
-function isNeverCachePath(pathname) {
+function shouldBypassRequest(pathname) {
   const lower = (pathname || '').toLowerCase();
   if (!lower || lower === '/static/sw.js' || lower === '/sw.js') return true;
   if (DYNAMIC_EXT_RE.test(lower)) return true;
@@ -195,7 +196,14 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   const pathname = url.pathname || '';
-  if (isNeverCachePath(pathname)) return;
+
+  // Explicitly allowlisted read-only public APIs -> network-first 3s timeout (still enforces Set-Cookie / private guard)
+  if (PUBLIC_CACHEABLE_APIS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
+    event.respondWith(apiNetworkFirstWithTimeout(req));
+    return;
+  }
+
+  if (shouldBypassRequest(pathname)) return;
 
   // Navigation requests -> network-first with /offline fallback
   if (req.mode === 'navigate') {
@@ -206,12 +214,6 @@ self.addEventListener('fetch', (event) => {
         return offline || new Response('Bạn đang ngoại tuyến.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       })
     );
-    return;
-  }
-
-  // Public read-only APIs -> network-first 3s timeout
-  if (PUBLIC_CACHEABLE_APIS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
-    event.respondWith(apiNetworkFirstWithTimeout(req));
     return;
   }
 

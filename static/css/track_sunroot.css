@@ -27,9 +27,9 @@ body.track-page {
   --border: var(--sr-border);
   --border-hover: var(--sr-accent);
   --surface-muted: var(--pal-f2eadc);
-  --primary-bg: var(--sr-accent);
-  --primary-hover: var(--sr-accent-dark);
-  --primary-text: var(--pal-fffdf8);
+  --primary-bg: var(--pal-7e2f18, transparent);
+  --primary-hover: var(--pal-7e2f18, transparent);
+  --primary-text: var(--pal-fffdf8, transparent);
   --green: var(--pal-1e6b3a);
   --card-shadow: 0 10px 32px -12px rgba(38, 25, 15, 0.10);
 
@@ -61,7 +61,7 @@ body.track-page.dark-mode {
   --text-muted: var(--sr-text-sub);
   --border: var(--sr-border);
   --surface-muted: var(--pal-35200f, transparent);
-  --primary-bg: var(--pal-c1512e, transparent);
+  --primary-bg: var(--pal-7e2f18, transparent);
   --primary-hover: var(--pal-7e2f18, transparent);
   --primary-text: var(--pal-fffdf8, transparent);
   --green: var(--pal-4ade80, transparent);
@@ -458,14 +458,14 @@ body.track-page .btn-action:hover {
 }
 
 body.track-page .btn-action.btn-primary {
-  background: var(--sr-accent);
-  border-color: var(--sr-accent);
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
   color: var(--pal-fffdf8, transparent);
 }
 
 body.track-page .btn-action.btn-primary:hover {
-  background: var(--sr-accent-dark);
-  border-color: var(--sr-accent-dark);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
   color: var(--pal-fffdf8, transparent);
 }
 

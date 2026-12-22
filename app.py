@@ -2644,6 +2644,7 @@ def clean_mxh_service_name(name) -> str:
             break
         text = updated
     text = _MXH_EMBEDDED_PRICE_INLINE_RE.sub(" ", text)
+    text = re.sub(r"\bshoppe\b", "Shopee", text, flags=re.IGNORECASE)
     return re.sub(r"\s{2,}", " ", text).strip()
 
 

@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import secrets
+import string
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -88,8 +89,12 @@ def _reset_auth_rate_limits() -> None:
         _RL_BUCKETS.clear()
 
 
+_PKCE_ALPHABET = string.ascii_letters + string.digits
+
+
 def _generate_pkce_pair() -> tuple[str, str]:
-    verifier = secrets.token_urlsafe(48)  # 64 chars (within 43..128 spec)
+    # Zalo OAuth v4 strictly requires a 43-char ASCII alphanumeric [A-Za-z0-9] code_verifier.
+    verifier = "".join(secrets.choice(_PKCE_ALPHABET) for _ in range(43))
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
     return verifier, challenge

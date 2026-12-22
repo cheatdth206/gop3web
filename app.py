@@ -423,9 +423,16 @@ def _append_partitioned_to_set_cookie_headers(response) -> None:
         return
     updated = []
     changed = False
+    sess_cookie_name = str(os.environ.get("SESSION_COOKIE_NAME") or "dth_session").strip().lower()
+    first_party_lax_cookies = ("dth_zalo_pkce=", f"{sess_cookie_name}=", "dth_session=")
     for raw_cookie in cookies:
         val = str(raw_cookie or "")
         lower = val.lower()
+        # Keep first-party OAuth PKCE & shared auth session cookies as SameSite=Lax (no Partitioned)
+        # so cross-site top-level OAuth redirects from oauth.zaloapp.com reliably deliver cookies in Opera/Safari.
+        if any(lower.startswith(prefix) for prefix in first_party_lax_cookies):
+            updated.append(val)
+            continue
         if "samesite=lax" in lower or "samesite=strict" in lower:
             val = re.sub(r";\s*SameSite=(?:Lax|Strict)", "; SameSite=None", val, flags=re.IGNORECASE)
             lower = val.lower()

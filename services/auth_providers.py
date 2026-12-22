@@ -123,6 +123,7 @@ class ZaloAuthProvider(AuthProvider):
         if token_resp.status_code >= 500:
             raise AuthProviderError("zalo_token_upstream_5xx", status_code=503)
         if token_resp.status_code != 200:
+            logger.warning("zalo_token_rejected http_status=%s", token_resp.status_code)
             raise AuthProviderError("zalo_token_rejected", status_code=400)
 
         try:
@@ -134,6 +135,9 @@ class ZaloAuthProvider(AuthProvider):
 
         access_token = str(token_data.get("access_token") or "").strip()
         if not access_token:
+            zalo_err = token_data.get("error")
+            zalo_err_name = str(token_data.get("error_name") or "")[:64]
+            logger.warning("zalo_access_token_missing zalo_error=%s error_name=%s", zalo_err, zalo_err_name)
             raise AuthProviderError("zalo_access_token_missing", status_code=400)
 
         # Fetch verified profile from Graph API using server-held access_token
@@ -161,6 +165,7 @@ class ZaloAuthProvider(AuthProvider):
 
         zalo_id = str(me.get("id") or "").strip()
         if not zalo_id or me.get("error") not in (None, 0):
+            logger.warning("zalo_profile_incomplete zalo_error=%s", me.get("error"))
             raise AuthProviderError("zalo_profile_incomplete", status_code=503)
 
         display_name = str(me.get("name") or "Thành viên Zalo").strip()[:160]

@@ -226,6 +226,11 @@ html[data-theme="anime-paper"] .dth-auth-card {
   overflow-wrap: anywhere;
 }
 
+.dth-auth-alert[hidden],
+.dth-auth-feedback[hidden] {
+  display: none !important;
+}
+
 .dth-auth-alert--ok {
   border-color: var(--color-success-border);
   background: var(--color-success-soft);

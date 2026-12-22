@@ -3,6 +3,31 @@
    100% Design Token Driven — zero hardcoded hex colors, mobile-first 375px+
    ========================================================================== */
 
+/* Self-contained border-box sizing so components never overflow when style.css is omitted */
+.dth-ux-hero,
+.dth-btn-primary,
+.dth-btn-ghost,
+.dth-btn-outline,
+.dth-trust-bar,
+.dth-service-group,
+.dth-group-link-card,
+.dth-wizard-step-pill,
+.dth-amount-chip,
+.dth-wizard-field,
+.dth-wizard-input,
+.dth-method-card,
+.dth-wizard-summary,
+.dth-topup-result,
+.dth-status-badge,
+.dth-timeline,
+.dth-timeline-step,
+.dth-mobile-sticky-bar,
+.dth-sticky-btn,
+.dth-skeleton-card,
+.dth-state-box {
+  box-sizing: border-box;
+}
+
 /* B1. Unified Hero with Single Filled Primary CTA + Secondary Ghost Links */
 .dth-ux-hero {
   position: relative;
@@ -349,6 +374,7 @@ html[data-theme="anime-paper"] .dth-service-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   margin-bottom: 12px;
 }
 
@@ -360,6 +386,7 @@ html[data-theme="anime-paper"] .dth-service-group {
 
 .dth-wizard-input {
   width: 100%;
+  max-width: 100%;
   min-height: 46px;
   padding: 10px 14px;
   border-radius: var(--radius-md);

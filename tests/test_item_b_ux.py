@@ -128,3 +128,20 @@ def test_topup_quote_rejects_non_integer_float_and_bool_amounts():
     r_grouped = client.post("/api/topup/quote", json={"amount": "50.000", "method": "vietqr"})
     assert r_grouped.status_code == 200
     assert r_grouped.get_json()["quote"]["amount"] == 50000
+
+
+def test_ux_upgrade_css_enforces_border_box_for_standalone_pages():
+    css = (PROJECT_ROOT / "static" / "css" / "ux_upgrade.css").read_text(encoding="utf-8")
+    # Standalone pages (/dang-nhap, /tra-cuu, /tai-khoan, /offline) omit style.css;
+    # width:100% inputs and buttons must enforce box-sizing: border-box to avoid card overflow.
+    m = re.search(r"([^{}]+)\{\s*box-sizing\s*:\s*border-box\s*;\s*\}", css)
+    assert m is not None
+    selectors = {s.strip() for s in m.group(1).split(",")}
+    for required in (
+        ".dth-wizard-input",
+        ".dth-btn-outline",
+        ".dth-btn-primary",
+        ".dth-mobile-sticky-bar",
+        ".dth-sticky-btn",
+    ):
+        assert required in selectors, f"{required} missing border-box rule in ux_upgrade.css"

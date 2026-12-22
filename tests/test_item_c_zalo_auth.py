@@ -342,3 +342,14 @@ def test_zalo_start_unconfigured_renders_html_error_for_browser_and_json_for_api
     r_api = client.get("/api/auth/zalo", headers={"Accept": "application/json"})
     assert r_api.status_code == 503
     assert r_api.get_json()["error"] == UNIFIED_LOGIN_ERROR
+
+
+def test_auth_css_enforces_border_box_preventing_card_overflow():
+    css = (PROJECT_ROOT / "static" / "css" / "auth.css").read_text(encoding="utf-8")
+    assert ".dth-auth-page *" in css
+    assert "box-sizing: border-box;" in css
+    # Ensure both .dth-auth-card and .dth-zalo-btn explicitly declare border-box even if mounted standalone
+    card_block = re.search(r"\.dth-auth-card\s*\{([^}]+)\}", css)
+    zalo_block = re.search(r"\.dth-zalo-btn\s*\{([^}]+)\}", css)
+    assert card_block is not None and "box-sizing: border-box;" in card_block.group(1)
+    assert zalo_block is not None and "box-sizing: border-box;" in zalo_block.group(1)

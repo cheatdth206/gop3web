@@ -130,6 +130,8 @@ def clean_locket_username(val):
     if not val:
         return ""
     val = str(val).strip()
+    if re.search(r"[<>\"'`\\;(){}\[\]\r\n\t]", val):
+        return ""
     # Check if URL passed: https://locket.camera/links/... or similar
     if "locket.camera" in val or "http" in val:
         m = re.search(r"/(?:links|user|u)/([A-Za-z0-9_.-]+)", val)
@@ -138,9 +140,11 @@ def clean_locket_username(val):
         parts = val.rstrip("/").split("/")
         if parts:
             val = parts[-1]
-    
-    clean = re.sub(r"[^A-Za-z0-9_.-]", "", val.lstrip("@")).strip()
-    return clean
+
+    stripped = val.lstrip("@").strip()
+    if not stripped or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", stripped):
+        return ""
+    return stripped
 
 def extract_invite_code(text):
     if not text:

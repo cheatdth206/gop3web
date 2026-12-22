@@ -2131,7 +2131,7 @@ function bootstrapApp() {
       ? "hotlike"
       : (enChungsuc ? "chungsuc" : (enLocket ? "locket" : (enMxh ? "mxh" : (enPremium ? "premium" : "lookup"))));
 
-    const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "vip", "giftcode", "lookup", "tools", "guide"];
+    const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "nap", "top", "vip", "giftcode", "lookup", "tools", "guide"];
     const guideTopicParam = (params.get("topic") || "").trim().toLowerCase();
 
     if (reqTab && allowedTabs.includes(reqTab)) {

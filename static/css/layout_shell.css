@@ -128,13 +128,15 @@ body.reviews-page .seo-page-main,
 }
 
 /* Header Currency Toggle: PC header only (mobile uses Drawer) */
-.dth-pc-currency-wrap {
-  display: none;
+.dth-pc-currency-wrap,
+#headerCurrencySwitchPc {
+  display: none !important;
 }
 
 @media (min-width: 1024px) {
-  .dth-pc-currency-wrap {
-    display: inline-flex;
+  .dth-pc-currency-wrap,
+  #headerCurrencySwitchPc {
+    display: inline-flex !important;
     align-items: center;
   }
 }
@@ -894,9 +896,9 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 44px;
-  min-height: 44px;
-  height: 44px;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  height: 44px !important;
   padding: 0 12px;
   border-radius: var(--radius-sm, 10px);
   border: 1px solid var(--color-line, #E6E3F1);
@@ -914,8 +916,8 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
 .site-header .dth-menu-toggle-btn,
 .site-header .header-actions .dth-notif-bell-btn,
 .site-header .header-actions .theme-toggle-btn {
-  width: 44px;
-  padding: 0;
+  width: 44px !important;
+  padding: 0 !important;
 }
 
 .site-header .header-actions .lookup-header-btn {
@@ -935,8 +937,8 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
 }
 
 .dth-currency-opt {
-  min-height: 40px;
-  min-width: 44px;
+  min-height: 44px !important;
+  min-width: 44px !important;
   padding: 0 10px;
   border: 0;
   border-radius: 999px;
@@ -1255,10 +1257,118 @@ html.is-embedded #dthSideDrawerBackdrop {
   display: none !important;
 }
 
-/* Always show mobile bottom nav <= 767px on ALL public pages + guarantee bottom clearance & >=16px inputs */
+/* Self-contained box-sizing & >=44px form input floor across all public pages */
+.site-header,
+.site-header *,
+.site-footer,
+.site-footer *,
+.dth-mobile-sticky-bar,
+.dth-mobile-sticky-bar *,
+.dth-side-drawer,
+.dth-side-drawer * {
+  box-sizing: border-box;
+}
+
+body:not(.admin-page):not(.admin-login-page) main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]),
+body:not(.admin-page):not(.admin-login-page) main select {
+  min-height: 44px !important;
+}
+
+/* Self-contained Mobile Bottom 5-Tab Bar (hidden >=768px, fixed bottom <=767px) */
+.dth-mobile-sticky-bar {
+  display: none !important;
+}
+
 @media (max-width: 767px) {
   .dth-mobile-sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
     display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    min-height: 60px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-surface, #FFFFFF);
+    border-top: 1px solid var(--color-line, #E6E3F1);
+  }
+  .dth-sticky-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 48px;
+    min-width: 44px;
+    padding: 2px 4px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--color-ink-2, #544D68);
+    text-decoration: none;
+  }
+  .dth-sticky-btn.is-active {
+    color: var(--color-brand, #6459DB);
+  }
+  /* Compact service landing mobile first viewport so #slQuickOrderBtn fits inside 390x844 */
+  body.seo-page[data-page="service-landing"] .sl-main {
+    padding-top: 8px !important;
+  }
+  body.seo-page[data-page="service-landing"] .dth-subnav {
+    margin-bottom: 8px !important;
+  }
+  body.seo-page[data-page="service-landing"] .seo-hero {
+    padding: 12px 14px !important;
+    margin-bottom: 10px !important;
+  }
+  body.seo-page[data-page="service-landing"] .seo-hero h1 {
+    font-size: 1.22rem !important;
+    line-height: 1.24 !important;
+    margin: 4px 0 !important;
+  }
+  body.seo-page[data-page="service-landing"] .seo-hero p {
+    font-size: 0.85rem !important;
+    line-height: 1.4 !important;
+    margin: 0 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  body.seo-page[data-page="service-landing"] .sl-hero-actions {
+    display: none !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard .dth-calc-card {
+    padding: 12px 14px !important;
+    gap: 8px !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard .sl-calc-sub {
+    display: none !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard .sl-quick-form-grid {
+    gap: 6px !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard .seo-tool-label {
+    margin-bottom: 2px !important;
+    font-size: 0.8rem !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard .sl-qty-chips {
+    margin-top: 4px !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard .sl-quick-footer {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    padding-top: 6px !important;
+  }
+  body.seo-page[data-page="service-landing"] #slQuickOrderCard #slQuickOrderBtn {
+    width: auto !important;
+    flex: 1 1 auto;
+    min-height: 44px !important;
   }
   body:not(.admin-page):not(.admin-login-page) {
     padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));

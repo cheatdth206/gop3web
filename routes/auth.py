@@ -106,6 +106,32 @@ def _app_base_url() -> str:
     return request.url_root.rstrip("/")
 
 
+def _wants_html() -> bool:
+    accept = str(request.headers.get("Accept") or "").lower()
+    return "text/html" in accept and "application/json" not in accept
+
+
+def _render_auth_error(status_code: int, *, next_path: str = "/tai-khoan", clear_pkce: bool = False):
+    if _wants_html():
+        email_provider = get_email_magic_provider()
+        zalo_provider = ZaloAuthProvider()
+        resp = make_response(
+            render_template(
+                "login.html",
+                next_path=sanitize_next_path(next_path, "/tai-khoan"),
+                error_message=UNIFIED_LOGIN_ERROR,
+                is_email_dev_mode=isinstance(email_provider, DevConsoleProvider),
+                zalo_configured=zalo_provider.is_configured,
+            )
+        )
+    else:
+        resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
+    if clear_pkce:
+        _delete_pkce_cookie(resp)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, status_code
+
+
 def _wants_json() -> bool:
     accept = str(request.headers.get("Accept") or "")
     return "application/json" in accept and "text/html" not in accept
@@ -221,13 +247,11 @@ def account_page():
 def api_auth_zalo_start():
     """C1(a): Generate state + PKCE S256, set httpOnly cookie + DB TTL, 302 to Zalo OAuth v4."""
     req_id = secrets.token_hex(6)
+    next_path = sanitize_next_path(request.args.get("next"), "/tai-khoan")
     if not _check_rate_limit("auth_zalo_start", 20):
-        resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 429
+        return _render_auth_error(429, next_path=next_path)
 
     provider = ZaloAuthProvider()
-    next_path = sanitize_next_path(request.args.get("next"), "/tai-khoan")
     state = secrets.token_hex(32)  # 32 random bytes -> 64 hex chars
     code_verifier, code_challenge = _generate_pkce_pair()
 
@@ -235,9 +259,7 @@ def api_auth_zalo_start():
         authorize_url = provider.get_authorize_url(state=state, code_challenge=code_challenge)
     except AuthProviderError as exc:
         logger.warning("zalo_start_failed req_id=%s code=%s", req_id, exc.code)
-        resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 503
+        return _render_auth_error(503, next_path=next_path)
 
     db = models.SessionLocal()
     try:
@@ -256,9 +278,7 @@ def api_auth_zalo_start():
     except Exception:
         db.rollback()
         logger.warning("zalo_pkce_store_failed req_id=%s", req_id)
-        resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 503
+        return _render_auth_error(503, next_path=next_path)
     finally:
         db.close()
 
@@ -281,9 +301,7 @@ def api_auth_zalo_callback():
     """C1(b): Verify state (timing-safe), enforce 1-time code/state, exchange server-side, issue session."""
     req_id = secrets.token_hex(6)
     if not _check_rate_limit("auth_zalo_callback", 30):
-        resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 429
+        return _render_auth_error(429, clear_pkce=True)
 
     # User cancelled or denied consent on Zalo -> graceful redirect, never 500
     oauth_error = str(request.args.get("error") or request.args.get("error_reason") or "").strip()
@@ -299,25 +317,7 @@ def api_auth_zalo_callback():
 
     def _fail(status_code: int, err_code: str):
         logger.warning("zalo_callback_error req_id=%s code=%s", req_id, err_code)
-        accept = str(request.headers.get("Accept") or "").lower()
-        wants_html = "text/html" in accept and "application/json" not in accept
-        if wants_html:
-            email_provider = get_email_magic_provider()
-            zalo_provider = ZaloAuthProvider()
-            resp = make_response(
-                render_template(
-                    "login.html",
-                    next_path="/tai-khoan",
-                    error_message=UNIFIED_LOGIN_ERROR,
-                    is_email_dev_mode=isinstance(email_provider, DevConsoleProvider),
-                    zalo_configured=zalo_provider.is_configured,
-                )
-            )
-        else:
-            resp = jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR})
-        _delete_pkce_cookie(resp)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, status_code
+        return _render_auth_error(status_code, clear_pkce=True)
 
     if not code or not state:
         return _fail(400, "missing_code_or_state")

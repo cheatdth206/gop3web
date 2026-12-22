@@ -126,8 +126,10 @@ class ZaloAuthProvider(AuthProvider):
             raise AuthProviderError("zalo_token_rejected", status_code=400)
 
         try:
-            token_data = token_resp.json() or {}
+            token_data = token_resp.json()
         except ValueError:
+            raise AuthProviderError("zalo_token_invalid_json", status_code=503)
+        if not isinstance(token_data, dict):
             raise AuthProviderError("zalo_token_invalid_json", status_code=503)
 
         access_token = str(token_data.get("access_token") or "").strip()
@@ -151,8 +153,10 @@ class ZaloAuthProvider(AuthProvider):
             raise AuthProviderError("zalo_profile_rejected", status_code=503)
 
         try:
-            me = me_resp.json() or {}
+            me = me_resp.json()
         except ValueError:
+            raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
+        if not isinstance(me, dict):
             raise AuthProviderError("zalo_profile_invalid_json", status_code=503)
 
         zalo_id = str(me.get("id") or "").strip()

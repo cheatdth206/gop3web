@@ -419,10 +419,33 @@ def test_s3_sigv4_presigned_put_provider_and_route_integration(monkeypatch):
         assert "X-Amz-Signature=" in body["grant"]["upload_url"]
         assert secret_val not in r.get_data(as_text=True)
 
-        # Verify reviews.html routes full-phone & >500-char reviews to /api/reviews/v2
+        # Verify reviews.html routes full-phone, >500-char, photo, and logged-in reviews to /api/reviews/v2
         rev_html = (PROJECT_ROOT / "templates" / "reviews.html").read_text(encoding="utf-8")
         assert "isFullPhone" in rev_html and "isLongComment" in rev_html
+        assert "checkLoggedInForReview" in rev_html
         assert 'role="img" aria-label="Số sao trung bình"' in rev_html
+
+        # Verify S3 SigV4 handles naive UTC datetime without local TZ shift and strips default :443 port
+        prov_443 = S3PresignedUploadProvider(
+            endpoint="https://acct123.r2.cloudflarestorage.com:443",
+            bucket="dth-reviews",
+            region="auto",
+            access_key_id="AKIA_TEST_KEY_123",
+            secret_access_key=secret_val,
+        )
+        g_naive = prov_443.create_direct_upload_grant(
+            order_id="HL261222NAIVE",
+            filename="p.jpg",
+            content_type="image/jpeg",
+            size_bytes=1024,
+            now_dt=datetime(2026, 12, 22, 10, 0, 0),
+        )
+        assert ":443" not in g_naive["upload_url"]
+        assert "X-Amz-Date=20261222T100000Z" in g_naive["upload_url"]
+
+        # Verify arbitrary attacker S3 buckets are rejected by is_allowed_review_photo_url
+        assert is_allowed_review_photo_url("https://evil-attacker.s3.us-east-1.amazonaws.com/x.jpg") is False
+        assert is_allowed_review_photo_url("https://dth-reviews.s3.ap-southeast-1.amazonaws.com/reviews/a.jpg") is True
     finally:
         db_clean = models.SessionLocal()
         try:

@@ -7,12 +7,13 @@
   <title>Tài khoản của tôi • DTHub</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="rgb(250, 249, 246)">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
 </head>
-<body class="dth-auth-page">
+<body class="dth-auth-page has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
   {% from 'partials/order_status_timeline.html' import status_badge %}
@@ -118,20 +119,32 @@
       }
       var form = document.getElementById("accountPhoneForm");
       var inp = document.getElementById("accountPhoneInput");
+      var saveBtn = document.getElementById("btnSavePhone");
       var fb = document.getElementById("phoneFeedback");
       if (form) {
         form.addEventListener("submit", async function (e) {
           e.preventDefault();
-          var res = await fetch("/api/account/phone", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone: inp ? inp.value.trim() : "" })
-          });
-          var data = await res.json().catch(function () { return {}; });
-          if (fb) {
-            fb.hidden = false;
-            fb.style.color = res.ok && data.ok ? "var(--color-success)" : "var(--color-danger)";
-            fb.textContent = res.ok && data.ok ? "Đã lưu số điện thoại thành công." : (data.error || "Không thể lưu số điện thoại.");
+          if (saveBtn) saveBtn.disabled = true;
+          try {
+            var res = await fetch("/api/account/phone", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ phone: inp ? inp.value.trim() : "" })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (fb) {
+              fb.hidden = false;
+              fb.style.color = res.ok && data.ok ? "var(--color-success)" : "var(--color-danger)";
+              fb.textContent = res.ok && data.ok ? "Đã lưu số điện thoại thành công." : (data.error || "Không thể lưu số điện thoại.");
+            }
+          } catch (err) {
+            if (fb) {
+              fb.hidden = false;
+              fb.style.color = "var(--color-danger)";
+              fb.textContent = "Kết nối gián đoạn, vui lòng thử lưu lại.";
+            }
+          } finally {
+            if (saveBtn) saveBtn.disabled = false;
           }
         });
       }

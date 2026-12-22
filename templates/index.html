@@ -149,13 +149,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}" media="print" data-dth-async-css>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}" media="print" data-dth-async-css>
   <script>
-    window.addEventListener("load", function () {
+    (function () {
       var activate = function () {
         document.querySelectorAll("link[data-dth-async-css]").forEach(function (l) { l.media = "all"; });
       };
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
-      else setTimeout(activate, 0);
-    }, { once: true });
+      var schedule = function () {
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
+        else setTimeout(activate, 0);
+      };
+      if (document.readyState === "complete") schedule();
+      else window.addEventListener("load", schedule, { once: true });
+    })();
   </script>
   <noscript>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">

@@ -1,6 +1,6 @@
 {# Shared anti-FOUC 3-theme initializer & self-hosted heading serif font preload #}
 {% set _tv = asset_ver|default(asset_version|default(asset_v|default('20261222_v1', true), true), true) %}
-<link rel="preload" href="{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2', v=_tv) }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}" as="font" type="font/woff2" crossorigin>
 <script>
   (function () {
     try {

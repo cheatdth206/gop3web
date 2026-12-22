@@ -64,13 +64,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" data-dth-async-css>
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}"></noscript>
   <script>
-    window.addEventListener("load", function () {
+    (function () {
       var activate = function () {
         document.querySelectorAll("link[data-dth-async-css]").forEach(function (l) { l.media = "all"; });
       };
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
-      else setTimeout(activate, 0);
-    }, { once: true });
+      var schedule = function () {
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(activate);
+        else setTimeout(activate, 0);
+      };
+      if (document.readyState === "complete") schedule();
+      else window.addEventListener("load", schedule, { once: true });
+    })();
   </script>
   <style>
     /* Critical above-the-fold layout styles (100% token-driven, zero hex, zero CLS while style.css loads async) */
@@ -660,8 +664,20 @@
       var rvBox = document.getElementById("reviewRewardVoucherContainer");
       var grid = document.getElementById("reviewsGrid");
       var isSubmitting = false;
+      var cachedAuthPromise = null;
+
+      function checkLoggedInForReview() {
+        if (!cachedAuthPromise) {
+          cachedAuthPromise = fetch("/api/auth/me", { credentials: "same-origin", headers: { "Accept": "application/json" } })
+            .then(function (r) { return r.ok ? r.json() : {}; })
+            .then(function (d) { return Boolean(d && d.authenticated); })
+            .catch(function () { return false; });
+        }
+        return cachedAuthPromise;
+      }
 
       if (form) {
+        form.addEventListener("focusin", function () { checkLoggedInForReview(); }, { once: true, passive: true });
         form.addEventListener("submit", async function (e) {
           e.preventDefault();
           if (isSubmitting) return;
@@ -678,6 +694,10 @@
           var isFullPhone = phoneDigits.length >= 9;
           var isLongComment = comment.length > 500;
           var usePhotoV2 = selectedPhotos.length > 0 || !zaloLast4 || isFullPhone || isLongComment;
+          if (!usePhotoV2) {
+            var isLoggedIn = await checkLoggedInForReview();
+            if (isLoggedIn) usePhotoV2 = true;
+          }
 
           if (!orderId || (!usePhotoV2 && !zaloLast4)) {
             fb.hidden = false;

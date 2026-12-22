@@ -1112,6 +1112,36 @@ _GZIP_STATIC_CACHE: dict[tuple[str, str], bytes] = {}
 _GZIP_CACHE_LOCK = threading.Lock()
 
 
+def _accepts_gzip(header_val: str) -> bool:
+    """Parse RFC 9110 Accept-Encoding and return True only when gzip is permitted (q > 0)."""
+    if not header_val:
+        return False
+    gzip_q = None
+    star_q = None
+    for item in str(header_val).split(","):
+        parts = [p.strip().lower() for p in item.split(";") if p.strip()]
+        if not parts:
+            continue
+        coding = parts[0]
+        q_val = 1.0
+        for param in parts[1:]:
+            if param.startswith("q="):
+                try:
+                    q_val = float(param[2:].strip())
+                except ValueError:
+                    q_val = 0.0
+                break
+        if coding in ("gzip", "x-gzip"):
+            gzip_q = q_val
+        elif coding == "*":
+            star_q = q_val
+    if gzip_q is not None:
+        return gzip_q > 0.0
+    if star_q is not None:
+        return star_q > 0.0
+    return False
+
+
 def _maybe_gzip_response(response):
     """Compress eligible local responses with stdlib gzip when client advertises Accept-Encoding: gzip.
 
@@ -1122,15 +1152,18 @@ def _maybe_gzip_response(response):
         return response
     if request.method == "HEAD":
         return response
-    if response.status_code < 200 or response.status_code >= 300:
+    if response.status_code != 200:
         return response
-    if "Content-Encoding" in response.headers:
+    if "Content-Encoding" in response.headers or "Content-Range" in response.headers:
+        return response
+    if "no-transform" in str(response.headers.get("Cache-Control") or "").lower():
+        return response
+    if str(response.headers.get("Content-Disposition") or "").strip().lower().startswith("attachment"):
         return response
     if response.is_streamed and not response.direct_passthrough:
         return response
 
-    accept_encoding = str(request.headers.get("Accept-Encoding") or "").lower()
-    if "gzip" not in accept_encoding:
+    if not _accepts_gzip(request.headers.get("Accept-Encoding") or ""):
         return response
 
     mime = (response.mimetype or "").split(";", 1)[0].strip().lower()

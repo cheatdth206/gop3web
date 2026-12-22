@@ -321,3 +321,24 @@ def test_load_local_env_file_loads_env_local_without_overriding_environ(tmp_path
     assert cm.os.environ["TEST_LOCAL_KEY"] == "already_set"
     assert cm.os.environ["TEST_SHARED_KEY"] == "local_wins"
     assert cm.os.environ["TEST_ENV_KEY"] == "from_env"
+
+
+def test_zalo_start_unconfigured_renders_html_error_for_browser_and_json_for_api(monkeypatch):
+    _reset_auth_rate_limits()
+    monkeypatch.delenv("ZALO_APP_ID", raising=False)
+    monkeypatch.delenv("ZALO_REDIRECT_URI", raising=False)
+
+    client = app_mod.app.test_client()
+    r_html = client.get(
+        "/api/auth/zalo?next=/tra-cuu",
+        headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
+    )
+    assert r_html.status_code == 503
+    assert "text/html" in (r_html.content_type or "")
+    body_html = r_html.get_data(as_text=True)
+    assert UNIFIED_LOGIN_ERROR in body_html
+    assert "Thử lại" in body_html
+
+    r_api = client.get("/api/auth/zalo", headers={"Accept": "application/json"})
+    assert r_api.status_code == 503
+    assert r_api.get_json()["error"] == UNIFIED_LOGIN_ERROR

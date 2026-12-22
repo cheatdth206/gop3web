@@ -131,6 +131,23 @@ def test_sw_registration_in_shared_ux_script_and_local_gzip_compression(monkeypa
     assert r_css_gz.headers.get("Content-Encoding") == "gzip"
     assert len(r_css_gz.data) < 120_000
 
+    # RFC 9110: 206 Partial Content MUST NOT be gzipped (would corrupt Content-Range)
+    r_206 = client.get("/static/css/style.css", headers={"Accept-Encoding": "gzip", "Range": "bytes=0-1023"})
+    assert r_206.status_code == 206
+    assert "Content-Encoding" not in r_206.headers
+    assert len(r_206.data) == 1024
+
+    # RFC 9110: Accept-Encoding: gzip;q=0 MUST NOT receive gzip encoding
+    r_q0 = client.get("/danh-gia", headers={"Accept-Encoding": "gzip;q=0, identity;q=1"})
+    assert r_q0.status_code == 200
+    assert "Content-Encoding" not in r_q0.headers
+
+    # Theme head preload URL must match @font-face URL in tokens.css (no double font download)
+    theme_head = (PROJECT_ROOT / "templates" / "partials" / "theme_head.html").read_text(encoding="utf-8")
+    tokens_css = (PROJECT_ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+    assert "fonts/noto-serif-vietnamese.woff2')" in theme_head
+    assert 'url("/static/fonts/noto-serif-vietnamese.woff2")' in tokens_css
+
     # On Vercel, Flask skips app-level gzip so Edge CDN handles Brotli/gzip with 0 Vary
     monkeypatch.setenv("VERCEL", "1")
     r_vercel = client.get("/danh-gia", headers={"Accept-Encoding": "gzip"})

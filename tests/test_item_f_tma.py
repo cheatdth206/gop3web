@@ -116,8 +116,9 @@ def test_tma_hides_all_data_zalo_only_triggers_across_pages():
     root = Path(__file__).resolve().parent.parent
     bridge = (root / "static" / "js" / "tma_bridge.js").read_text(encoding="utf-8")
     assert "[data-zalo-only]" in bridge
+    assert 'a[href^="/dang-nhap"]' in bridge
 
     client = app_mod.app.test_client()
-    for path in ("/", "/tra-cuu", "/dang-nhap"):
+    for path in ("/", "/tra-cuu", "/tra-cuu?order=ORD999", "/dang-nhap"):
         html = client.get(path).get_data(as_text=True)
         assert "data-zalo-only" in html, f"Missing data-zalo-only tag on {path}"

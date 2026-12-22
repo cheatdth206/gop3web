@@ -110,22 +110,29 @@ def is_allowed_review_photo_url(url: str) -> bool:
     parsed = urlparse(raw)
     if parsed.scheme != "https" or not parsed.netloc:
         return False
-    host = parsed.netloc.lower().split(":", 1)[0]
-    allowed_suffixes = (
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return False
+    allowed_blob_suffixes = (
         ".public.blob.vercel-storage.com",
         ".blob.vercel-storage.com",
-        ".s3.amazonaws.com",
-        ".r2.cloudflarestorage.com",
     )
-    if any(host.endswith(sfx) for sfx in allowed_suffixes):
+    if any(host.endswith(sfx) for sfx in allowed_blob_suffixes):
         return True
-    if host.endswith(".amazonaws.com") and ".s3." in host:
-        return True
+    s3_bucket = str(os.environ.get("REVIEW_S3_BUCKET") or "").strip().lower()
+    if s3_bucket:
+        s3_region = str(os.environ.get("REVIEW_S3_REGION") or "").strip().lower()
+        if host == f"{s3_bucket}.s3.amazonaws.com":
+            return True
+        if s3_region and host == f"{s3_bucket}.s3.{s3_region}.amazonaws.com":
+            return True
+        if host.startswith(f"{s3_bucket}.s3.") and host.endswith(".amazonaws.com"):
+            return True
     for env_url_key in ("REVIEW_S3_PUBLIC_BASE_URL", "REVIEW_S3_ENDPOINT"):
         env_url = str(os.environ.get(env_url_key) or "").strip()
         if env_url:
             ep = urlparse(env_url)
-            ep_host = (ep.netloc or "").lower().split(":", 1)[0]
+            ep_host = (ep.hostname or "").lower()
             if ep.scheme == "https" and ep_host and host == ep_host:
                 return True
     extra = str(os.environ.get("REVIEW_MEDIA_ALLOWED_HOSTS") or "").strip()
@@ -203,18 +210,26 @@ class S3PresignedUploadProvider:
 
         if self._endpoint:
             parsed_ep = urlparse(self._endpoint)
-            if parsed_ep.scheme != "https" or not parsed_ep.netloc:
+            if parsed_ep.scheme != "https" or not parsed_ep.hostname:
                 raise ReviewMediaError("invalid_s3_endpoint", "REVIEW_S3_ENDPOINT phải là URL HTTPS hợp lệ.", status_code=503)
-            host = parsed_ep.netloc.lower()
+            ep_hostname = parsed_ep.hostname.lower()
+            ep_port = parsed_ep.port
+            # Omit default HTTPS port :443 so signed Host header matches browser/XHR requests
+            host = f"{ep_hostname}:{ep_port}" if (ep_port and ep_port != 443) else ep_hostname
             base_path = parsed_ep.path.rstrip("/")
             canonical_uri = f"{base_path}/{quote(self._bucket, safe='')}/{quote(pathname, safe='/')}"
-            origin = f"https://{parsed_ep.netloc}"
+            origin = f"https://{host}"
         else:
             host = f"{self._bucket}.s3.{self._region}.amazonaws.com".lower()
             canonical_uri = f"/{quote(pathname, safe='/')}"
             origin = f"https://{host}"
 
-        now = (now_dt or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        if now_dt is None:
+            now = datetime.now(timezone.utc)
+        elif now_dt.tzinfo is None:
+            now = now_dt.replace(tzinfo=timezone.utc)
+        else:
+            now = now_dt.astimezone(timezone.utc)
         amz_date = now.strftime("%Y%m%dT%H%M%SZ")
         date_stamp = now.strftime("%Y%m%d")
         exp_ts = int(now.timestamp()) + UPLOAD_TOKEN_TTL_SECONDS

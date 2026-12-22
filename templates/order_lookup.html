@@ -86,13 +86,14 @@
         </div>
       </article>
       {% elif ui_state == 'expired' %}
-      {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập Zalo', '/dang-nhap?next=/tra-cuu') }}
+      {{ ui_state_box('expired', 'Phiên tra cứu đã hết hạn (15 phút)', 'Vì lý do bảo mật, thông tin đơn không lưu trên trình duyệt. Vui lòng nhập lại mã đơn và SĐT để xem tiếp.', 'Tra cứu lại', '/tra-cuu', 'Đăng nhập Zalo', '/dang-nhap?next=/tra-cuu', heading_tag='h2') }}
       {% elif ui_state == 'not_found' %}
-      {{ ui_state_box('not_found', 'Không tìm thấy đơn phù hợp', 'Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ nếu bạn cần đối chiếu.', 'Nhập lại thông tin', '/tra-cuu', 'Về trang chủ', '/') }}
+      {{ ui_state_box('not_found', 'Không tìm thấy đơn phù hợp', 'Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ nếu bạn cần đối chiếu.', 'Nhập lại thông tin', '/tra-cuu', 'Về trang chủ', '/', heading_tag='h2') }}
       {% elif ui_state == 'need_verify' %}
-      {{ ui_state_box('empty', 'Xác nhận thông tin tra cứu đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ đã đặt hàng ở biểu mẫu phía trên hoặc đăng nhập Zalo để kiểm tra đơn hàng.', 'Đăng nhập bằng Zalo', '/dang-nhap?next=' ~ (('/tra-cuu?order=' ~ deep_order)|urlencode)) }}
+      {% set _sup_url_nv = support_url|default('/track', true) %}
+      {{ ui_state_box('empty', 'Xác nhận thông tin tra cứu đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ đã đặt hàng ở biểu mẫu phía trên hoặc đăng nhập tài khoản để kiểm tra đơn hàng.', 'Đăng nhập bằng Zalo', '/dang-nhap?next=' ~ (('/tra-cuu?order=' ~ deep_order)|urlencode), 'Liên hệ hỗ trợ', _sup_url_nv, heading_tag='h2') }}
       {% else %}
-      {{ ui_state_box('empty', 'Sẵn sàng tra cứu tiến độ đơn hàng', 'Nhập mã đơn (và số điện thoại đầy đủ nếu chưa đăng nhập) để xem trạng thái cập nhật theo thời gian thực.', 'Tạo đơn mới', '/#nap') }}
+      {{ ui_state_box('empty', 'Sẵn sàng tra cứu tiến độ đơn hàng', 'Nhập mã đơn (và số điện thoại đầy đủ nếu chưa đăng nhập) để xem trạng thái cập nhật theo thời gian thực.', 'Tạo đơn mới', '/#nap', heading_tag='h2') }}
       {% endif %}
     </section>
   </main>
@@ -161,6 +162,7 @@
           if (mount && window.DTHStateUI) {
             mount.innerHTML = window.DTHStateUI.render({
               kind: "expired",
+              headingTag: "h2",
               title: "Phiên tra cứu đã hết hạn (15 phút)",
               hint: "Vui lòng nhập lại mã đơn và số điện thoại để tiếp tục xem chi tiết.",
               ctaLabel: "Nhập lại thông tin",
@@ -179,6 +181,7 @@
             if (mount && window.DTHStateUI) {
               mount.innerHTML = window.DTHStateUI.render({
                 kind: "empty",
+                headingTag: "h2",
                 title: "Thiếu thông tin tra cứu",
                 hint: isLoggedIn
                   ? "Vui lòng nhập mã đơn hàng cần tra cứu."
@@ -208,6 +211,7 @@
               if (mount && window.DTHStateUI) {
                 mount.innerHTML = window.DTHStateUI.render({
                   kind: isRate ? "error" : "not_found",
+                  headingTag: "h2",
                   title: isRate ? "Tạm giới hạn tra cứu" : (data.error || "Không tìm thấy đơn phù hợp."),
                   hint: isRate
                     ? (data.error || "Bạn đã thao tác quá nhanh. Vui lòng thử lại sau ít phút.")
@@ -227,6 +231,7 @@
             if (mount && window.DTHStateUI) {
               mount.innerHTML = window.DTHStateUI.render({
                 kind: "error",
+                headingTag: "h2",
                 title: "Không thể kết nối máy chủ tra cứu",
                 hint: "Kiểm tra kết nối mạng của bạn và bấm thử lại.",
                 ctaLabel: "Thử lại",

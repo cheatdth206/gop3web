@@ -34,11 +34,26 @@ def _format_duration_vi(seconds: float | None) -> str:
     return f"~{hours:.1f} giờ"
 
 
+def _sanitize_support_url(raw_url: str) -> str:
+    """Allow only safe HTTP(S) or root-relative internal paths for support CTA links."""
+    candidate = str(raw_url or "").strip()
+    if not candidate:
+        return "/track"
+    low = candidate.lower()
+    if low.startswith("https://") or low.startswith("http://"):
+        return candidate
+    if candidate.startswith("/") and not candidate.startswith("//"):
+        return candidate
+    return "/track"
+
+
 def _resolve_support_channel(cfg: dict[str, Any] | None) -> tuple[str, str]:
     env_label = str(os.environ.get("TRUST_SUPPORT_CHANNEL") or "").strip()
     env_url = str(os.environ.get("TRUST_SUPPORT_URL") or "").strip()
     if env_label:
-        return env_label, env_url or "/track"
+        return env_label, _sanitize_support_url(env_url)
+    if env_url:
+        return "Hỗ trợ trực tuyến", _sanitize_support_url(env_url)
 
     shop_info = cfg.get("shop_info", {}) if isinstance(cfg, dict) and isinstance(cfg.get("shop_info"), dict) else {}
     zalo_link = str(
@@ -56,13 +71,13 @@ def _resolve_support_channel(cfg: dict[str, Any] | None) -> tuple[str, str]:
     ).strip()
 
     if zalo_link and tg_bot:
-        return "Zalo & Telegram", zalo_link
+        return "Zalo & Telegram", _sanitize_support_url(zalo_link)
     if zalo_link:
-        return "Hỗ trợ Zalo", zalo_link
+        return "Hỗ trợ Zalo", _sanitize_support_url(zalo_link)
     if tg_bot:
         clean_bot = tg_bot.lstrip("@")
         url = tg_bot if tg_bot.startswith("http") else f"https://t.me/{clean_bot}"
-        return f"Telegram @{clean_bot}" if not tg_bot.startswith("http") else "Hỗ trợ Telegram", url
+        return f"Telegram @{clean_bot}" if not tg_bot.startswith("http") else "Hỗ trợ Telegram", _sanitize_support_url(url)
     return "—", "/track"
 
 

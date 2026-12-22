@@ -1,16 +1,17 @@
 {# Structured Empty / Not-Found / Error / Expired State Box (Item B9) #}
-{% macro ui_state_box(kind, title, hint, cta_label, cta_href='', secondary_label='', secondary_href='') -%}
+{% macro ui_state_box(kind, title, hint, cta_label, cta_href='', secondary_label='', secondary_href='', heading_tag='h3') -%}
+{% set _htag = heading_tag if heading_tag in ('h2', 'h3', 'h4') else 'h3' %}
 <div class="dth-state-box dth-state-box--{{ kind|default('empty', true) }}" role="status" aria-live="polite">
-  <h3 class="dth-state-title">{{ title }}</h3>
+  <{{ _htag }} class="dth-state-title">{{ title }}</{{ _htag }}>
   <p class="dth-state-hint">{{ hint }}</p>
   <div class="dth-state-actions">
     {% if cta_href %}
-    <a class="dth-btn-primary" href="{{ cta_href }}">{{ cta_label }}</a>
+    <a class="dth-btn-primary" href="{{ cta_href }}"{% if cta_href.startswith('/dang-nhap') %} data-zalo-only{% endif %}>{{ cta_label }}</a>
     {% else %}
     <button type="button" class="dth-btn-primary" onclick="window.location.reload()">{{ cta_label }}</button>
     {% endif %}
     {% if secondary_label and secondary_href %}
-    <a class="dth-btn-ghost" href="{{ secondary_href }}">{{ secondary_label }}</a>
+    <a class="dth-btn-ghost" href="{{ secondary_href }}"{% if secondary_href.startswith('/dang-nhap') %} data-zalo-only{% endif %}>{{ secondary_label }}</a>
     {% endif %}
   </div>
 </div>

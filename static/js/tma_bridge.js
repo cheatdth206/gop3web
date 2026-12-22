@@ -89,7 +89,7 @@
   }
 
   function toggleZaloVisibility(inTma) {
-    const zaloOnlySelectors = ["#zaloLoginBlock", "#btnZaloLogin", "[data-zalo-only]"];
+    const zaloOnlySelectors = ["#zaloLoginBlock", "#btnZaloLogin", "[data-zalo-only]", 'a[href^="/dang-nhap"]'];
     const hide = Boolean(inTma);
     zaloOnlySelectors.forEach((sel) => {
       document.querySelectorAll(sel).forEach((el) => {

@@ -98,22 +98,27 @@
     const ctaLabel = opts && opts.ctaLabel ? String(opts.ctaLabel) : "Thử lại";
     const ctaHref = opts && opts.ctaHref ? String(opts.ctaHref) : "";
     const ctaAction = opts && opts.ctaAction ? String(opts.ctaAction) : "";
+    const rawTag = opts && opts.headingTag ? String(opts.headingTag).toLowerCase() : "h3";
+    const hTag = rawTag === "h2" || rawTag === "h4" ? rawTag : "h3";
 
     let ctaHtml = "";
     if (ctaHref) {
-      ctaHtml = `<a class="dth-btn-primary" href="${escapeHtml(ctaHref)}">${escapeHtml(ctaLabel)}</a>`;
+      const zaloAttr = ctaHref.startsWith("/dang-nhap") ? " data-zalo-only" : "";
+      ctaHtml = `<a class="dth-btn-primary" href="${escapeHtml(ctaHref)}"${zaloAttr}>${escapeHtml(ctaLabel)}</a>`;
     } else {
       ctaHtml = `<button type="button" class="dth-btn-primary" data-state-action="${escapeHtml(ctaAction || "retry")}">${escapeHtml(ctaLabel)}</button>`;
     }
 
+    const secHref = opts && opts.secondaryHref ? String(opts.secondaryHref) : "";
+    const secZaloAttr = secHref.startsWith("/dang-nhap") ? " data-zalo-only" : "";
     const secondaryHtml =
-      opts && opts.secondaryLabel && opts.secondaryHref
-        ? `<a class="dth-btn-ghost" href="${escapeHtml(opts.secondaryHref)}">${escapeHtml(opts.secondaryLabel)}</a>`
+      opts && opts.secondaryLabel && secHref
+        ? `<a class="dth-btn-ghost" href="${escapeHtml(secHref)}"${secZaloAttr}>${escapeHtml(opts.secondaryLabel)}</a>`
         : "";
 
     return (
       `<div class="dth-state-box dth-state-box--${escapeHtml(kind)}" role="status" aria-live="polite">` +
-        `<h3 class="dth-state-title">${escapeHtml(title)}</h3>` +
+        `<${hTag} class="dth-state-title">${escapeHtml(title)}</${hTag}>` +
         `<p class="dth-state-hint">${escapeHtml(hint)}</p>` +
         `<div class="dth-state-actions">${ctaHtml}${secondaryHtml}</div>` +
       "</div>"

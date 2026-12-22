@@ -204,5 +204,27 @@ def test_order_lookup_wires_real_support_url_from_trust_stats(monkeypatch):
         html = resp.get_data(as_text=True)
         assert "https://zalo.me/0999111222" in html
         assert "data-zalo-only" in html
+        # Heading order on /tra-cuu must be h1 -> h2 (no skipped h2 -> h3 jump)
+        assert '<h2 class="dth-state-title">' in html
+    finally:
+        clear_trust_stats_cache()
+
+
+def test_trust_stats_sanitizes_unsafe_support_url_and_deep_link_tags_zalo_cta(monkeypatch):
+    from services.trust_stats import clear_trust_stats_cache, get_trust_stats
+
+    clear_trust_stats_cache()
+    monkeypatch.setenv("TRUST_SUPPORT_CHANNEL", "Support")
+    monkeypatch.setenv("TRUST_SUPPORT_URL", "javascript:alert(1)")
+    try:
+        stats = get_trust_stats({}, bypass_cache=True)
+        assert stats["support_url"] == "/track"
+
+        client = app_mod.app.test_client()
+        r_deep = client.get("/tra-cuu?order=ORD999")
+        assert r_deep.status_code == 200
+        deep_html = r_deep.get_data(as_text=True)
+        assert 'href="/dang-nhap?next=/tra-cuu%3Forder%3DORD999" data-zalo-only' in deep_html
+        assert '<h2 class="dth-state-title">' in deep_html
     finally:
         clear_trust_stats_cache()

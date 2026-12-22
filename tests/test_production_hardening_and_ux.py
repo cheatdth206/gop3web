@@ -264,8 +264,8 @@ def test_p1_and_p2_templates_css_status_and_js_behaviors(monkeypatch):
     status_html = client.get("/status").get_data(as_text=True)
     assert status_html.count("skeleton-line w-40") == expected_cnt
     assert f"-- / {expected_cnt}" in status_html
-    assert "🌙 Giao diện tối" in status_html
-    assert "☀️ Giao diện sáng" in status_html
+    assert 'id="btnThemeToggle"' in status_html
+    assert "data-theme-toggle" in status_html
     assert "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn." in status_html
 
     # 4. CSS checks (safe bottom padding, centered empty cart, non-wrapping summary labels, no theme lag)

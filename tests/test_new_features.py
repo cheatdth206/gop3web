@@ -2705,7 +2705,7 @@ def test_admin_settings_vip_tiers_ui_and_persistence(monkeypatch):
             "btnSaveVipTiers",
             "vipEnabledToggle",
             "vipStatusBadge",
-            "settings-quick-nav",
+            'data-adm-tabs="settings"',
         ):
             assert marker in html
 

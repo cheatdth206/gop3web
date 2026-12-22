@@ -431,11 +431,11 @@ def test_admin_setup_webhook_and_status_endpoints(monkeypatch):
         assert d_st["matches_current_host"] is True
         assert d_st["bot_username"] == "dth_admin_bot"
 
-        # Verify Settings page renders the 1-click Webhook button & status box
-        settings_html = client.get("/admin/settings").get_data(as_text=True)
-        assert 'id="btnSetupTgWebhook"' in settings_html
-        assert 'id="tgWebhookStatusBadge"' in settings_html
-        assert 'id="tgWebhookUrlText"' in settings_html
+        # Verify Telegram Broadcast & Bot Console renders the 1-click Webhook button & status box
+        tg_console_html = client.get("/admin/telegram-broadcast").get_data(as_text=True)
+        assert 'id="btnSetupTgWebhook"' in tg_console_html
+        assert 'id="tgWebhookStatusBadge"' in tg_console_html
+        assert 'id="tgWebhookUrlText"' in tg_console_html
     finally:
         orig_cfg["telegram"] = orig_tg
         app_mod.save_config(orig_cfg, sync_github=False)

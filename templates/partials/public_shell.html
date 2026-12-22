@@ -115,6 +115,15 @@
     </div>
 
     <div class="header-actions">
+      {% if is_feature_enabled is defined and is_feature_enabled('command_palette_search') %}
+      <button type="button" id="btnHeaderCmdPalette" class="action-btn dth-cmdk-trigger-btn" data-open-cmdk="1" aria-label="Tìm kiếm nhanh toàn web (Ctrl+K)" title="Tìm kiếm nhanh (Ctrl+K)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <span class="dth-cmdk-trigger-kbd" aria-hidden="true">⌘K</span>
+      </button>
+      {% endif %}
       <div class="dth-currency-pill dth-pc-currency-wrap" data-currency-switch role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
         <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
         <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
@@ -354,6 +363,9 @@
 {% endif %}
 {% if is_feature_enabled is defined and is_feature_enabled('web_share_api') %}
 <script src="{{ url_for('static', filename='js/web_share.js', v=app_asset_ver|default('20261222_v2', true)) }}" defer></script>
+{% endif %}
+{% if is_feature_enabled is defined and is_feature_enabled('command_palette_search') %}
+{% include 'partials/command_palette.html' %}
 {% endif %}
 <script>
   (function () {

@@ -17,6 +17,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "bank_and_order_deeplinks": False,
     "dynamic_og_image": False,
     "web_share_api": False,
+    "command_palette_search": False,
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -27,6 +28,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "bank_and_order_deeplinks": "FEATURE_BANK_AND_ORDER_DEEPLINKS",
     "dynamic_og_image": "FEATURE_DYNAMIC_OG_IMAGE",
     "web_share_api": "FEATURE_WEB_SHARE_API",
+    "command_palette_search": "FEATURE_COMMAND_PALETTE_SEARCH",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

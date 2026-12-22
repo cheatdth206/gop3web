@@ -1,0 +1,42 @@
+{# Site-wide Instant Command Palette (Feature 88, gated behind FEATURE_COMMAND_PALETTE_SEARCH)
+   Zero runtime network fetch: loads build-time static `static/js/search_index.js`.
+   Mobile (<768px): full-screen overlay; Desktop (>=768px): 560px dialog. #}
+{% set _cmdk_v = asset_ver|default(asset_version|default(app_asset_ver|default('20261222_v2', true), true), true) %}
+<div id="dthCmdkOverlay" class="dth-cmdk-overlay" role="dialog" aria-modal="true" aria-label="Tìm kiếm nhanh toàn trang DTHub" hidden>
+  <div class="dth-cmdk-dialog">
+    <div class="dth-cmdk-input-row">
+      <svg class="dth-cmdk-search-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input
+        type="search"
+        id="dthCmdkInput"
+        class="dth-cmdk-input"
+        placeholder="Tìm dịch vụ, công cụ, FAQ… (VD: buff tiktok, locket gold)"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Nhập từ khóa tìm kiếm"
+      >
+      <button type="button" class="dth-cmdk-close-btn" data-cmdk-close="1" aria-label="Đóng tìm kiếm">Đóng</button>
+    </div>
+
+    <div id="dthCmdkRecentWrap" class="dth-cmdk-recent" hidden>
+      <div class="dth-cmdk-recent-head">
+        <span>Tìm kiếm gần nhất</span>
+        <button type="button" class="dth-cmdk-clear-btn" data-cmdk-clear-recent="1">Xóa</button>
+      </div>
+      <div id="dthCmdkRecentList" class="dth-cmdk-recent-list"></div>
+    </div>
+
+    <div id="dthCmdkResults" class="dth-cmdk-results" role="listbox" aria-label="Kết quả tìm kiếm"></div>
+
+    <div class="dth-cmdk-footer" aria-hidden="true">
+      <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Di chuyển</span>
+      <span><kbd>Enter</kbd> Mở</span>
+      <span><kbd>Esc</kbd> Đóng</span>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/search_index.js', v=_cmdk_v) }}" defer></script>
+<script src="{{ url_for('static', filename='js/command_palette.js', v=_cmdk_v) }}" defer></script>

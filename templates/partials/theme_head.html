@@ -1,0 +1,41 @@
+{# Shared anti-FOUC 3-theme initializer & self-hosted heading serif font preload #}
+{% set _tv = asset_ver|default(asset_version|default(asset_v|default('20261222_v1', true), true), true) %}
+<link rel="preload" href="{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2', v=_tv) }}" as="font" type="font/woff2" crossorigin>
+<script>
+  (function () {
+    try {
+      var KEY = "dth:theme";
+      var root = document.documentElement;
+      var saved = null;
+      try { saved = localStorage.getItem(KEY); } catch (e) {}
+      var t = (saved === "light" || saved === "dark" || saved === "anime-paper") ? saved : null;
+      if (!t) {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (tg && (tg.colorScheme === "dark" || tg.colorScheme === "light")) {
+          t = tg.colorScheme;
+        } else if (tg && tg.themeParams && typeof tg.themeParams.bg_color === "string" && /^#[0-9a-f]{6}$/i.test(tg.themeParams.bg_color)) {
+          var bg = tg.themeParams.bg_color;
+          var lum = (0.299 * parseInt(bg.slice(1, 3), 16) + 0.587 * parseInt(bg.slice(3, 5), 16) + 0.114 * parseInt(bg.slice(5, 7), 16)) / 255;
+          t = lum < 0.5 ? "dark" : "light";
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+          t = "dark";
+        } else {
+          t = "light";
+        }
+      }
+      var isDark = t === "dark";
+      root.dataset.theme = t;
+      root.classList.toggle("dark", isDark);
+      root.style.colorScheme = isDark ? "dark" : "light";
+      var tc = t === "dark" ? "rgb(15, 17, 23)" : (t === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)");
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (!m && document.head) {
+        m = document.createElement("meta");
+        m.setAttribute("name", "theme-color");
+        document.head.appendChild(m);
+      }
+      if (m) m.setAttribute("content", tc);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=_tv) }}">

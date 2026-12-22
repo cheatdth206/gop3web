@@ -27,24 +27,12 @@
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FAF9F6">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="DTHub">
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
-        var root = document.documentElement;
-        root.setAttribute("data-theme", t);
-        root.classList.toggle("dark", t === "dark");
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#0F1117" : "#FAF9F6");
-      } catch (e) {}
-    })();
-  </script>
+  {% include 'partials/theme_head.html' %}
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
@@ -67,47 +55,47 @@
     html[data-theme="light"],
     [data-theme="light"] {
       color-scheme: light;
-      --bg-canvas: #FAF9F6;
-      --bg-surface: #FFFFFF;
-      --bg-surface-2: #F3F1EC;
-      --text-primary: #111111;
-      --text-secondary: #3A3833;
-      --text-muted: #5C5850;
+      --bg-canvas: var(--color-bg, transparent);
+      --bg-surface: var(--color-surface, transparent);
+      --bg-surface-2: var(--color-surface-2, transparent);
+      --text-primary: var(--color-text, currentColor);
+      --text-secondary: var(--color-text-secondary, currentColor);
+      --text-muted: var(--color-text-muted, currentColor);
       --border-subtle: rgba(17, 17, 17, 0.09);
       --border-strong: rgba(17, 17, 17, 0.18);
-      --brand: #C5A059;
-      --brand-ink: #111111;
-      --primary-bg: #111111;
-      --on-primary: #FAF9F6;
+      --brand: var(--color-accent, currentColor);
+      --brand-ink: var(--pal-111111, transparent);
+      --primary-bg: var(--color-primary, transparent);
+      --on-primary: var(--color-primary-contrast, currentColor);
 
-      --bg-tint-blue: #F3F1EC;
+      --bg-tint-blue: var(--pal-f3f1ec, transparent);
       --border-tint-blue: rgba(17, 17, 17, 0.10);
-      --text-tint-blue: #111111;
+      --text-tint-blue: var(--pal-111111, transparent);
 
-      --bg-tint-gold: #F7EFE0;
+      --bg-tint-gold: var(--pal-f7efe0, transparent);
       --border-tint-gold: rgba(197, 160, 89, 0.42);
-      --text-tint-gold: #7A5B1F;
+      --text-tint-gold: var(--color-tint-gold-text, currentColor);
 
-      --bg-tint-emerald: #ECFDF5;
-      --border-tint-emerald: #A7F3D0;
-      --text-tint-emerald: #126B33;
+      --bg-tint-emerald: var(--pal-ecfdf5, transparent);
+      --border-tint-emerald: var(--pal-a7f3d0, transparent);
+      --text-tint-emerald: var(--color-tint-emerald-text, currentColor);
 
-      --bg-tint-rose: #FEF2F2;
-      --border-tint-rose: #FECACA;
-      --text-tint-rose: #B91C1C;
-      --danger: #C62F3D;
+      --bg-tint-rose: var(--pal-fef2f2, transparent);
+      --border-tint-rose: var(--pal-fecaca, transparent);
+      --text-tint-rose: var(--color-tint-danger-text, currentColor);
+      --danger: var(--color-danger, currentColor);
 
-      --bg-tint-violet: #F3F1EC;
+      --bg-tint-violet: var(--pal-f3f1ec, transparent);
       --border-tint-violet: rgba(17, 17, 17, 0.14);
-      --text-tint-violet: #3A3833;
+      --text-tint-violet: var(--pal-3a3833, transparent);
 
-      --dot-green: #126B33;
-      --dot-yellow: #B45309;
-      --dot-red: #C62F3D;
+      --dot-green: var(--pal-126b33, transparent);
+      --dot-yellow: var(--pal-b45309, transparent);
+      --dot-red: var(--pal-c62f3d, transparent);
 
-      --btn-primary-bg: #111111;
-      --btn-primary-hover: #262522;
-      --btn-primary-text: #FAF9F6;
+      --btn-primary-bg: var(--pal-111111, transparent);
+      --btn-primary-hover: var(--pal-262522, transparent);
+      --btn-primary-text: var(--pal-faf9f6, transparent);
 
       --shadow-bento: 0 1px 2px rgba(17, 17, 17, 0.04);
       --shadow-bento-hover: 0 6px 18px rgba(17, 17, 17, 0.07);
@@ -124,47 +112,47 @@
     .dark,
     body.dark-mode {
       color-scheme: dark;
-      --bg-canvas: #0F1117;
-      --bg-surface: #161B22;
-      --bg-surface-2: #1C2128;
-      --text-primary: #F4F2EC;
-      --text-secondary: #D4D1C8;
-      --text-muted: #9BA3B0;
+      --bg-canvas: var(--pal-0f1117, transparent);
+      --bg-surface: var(--pal-161b22, transparent);
+      --bg-surface-2: var(--pal-1c2128, transparent);
+      --text-primary: var(--pal-f4f2ec, transparent);
+      --text-secondary: var(--pal-d4d1c8, transparent);
+      --text-muted: var(--pal-9ba3b0, transparent);
       --border-subtle: rgba(244, 242, 236, 0.10);
       --border-strong: rgba(244, 242, 236, 0.20);
-      --brand: #D8B979;
-      --brand-ink: #0F1117;
-      --primary-bg: #D8B979;
-      --on-primary: #0F1117;
+      --brand: var(--pal-d8b979, transparent);
+      --brand-ink: var(--pal-0f1117, transparent);
+      --primary-bg: var(--pal-d8b979, transparent);
+      --on-primary: var(--pal-0f1117, transparent);
 
-      --bg-tint-blue: #1C2128;
+      --bg-tint-blue: var(--pal-1c2128, transparent);
       --border-tint-blue: rgba(244, 242, 236, 0.14);
-      --text-tint-blue: #F4F2EC;
+      --text-tint-blue: var(--pal-f4f2ec, transparent);
 
       --bg-tint-gold: rgba(216, 185, 121, 0.14);
       --border-tint-gold: rgba(216, 185, 121, 0.36);
-      --text-tint-gold: #E6CB92;
+      --text-tint-gold: var(--pal-e6cb92, transparent);
 
       --bg-tint-emerald: rgba(34, 197, 94, 0.14);
       --border-tint-emerald: rgba(34, 197, 94, 0.32);
-      --text-tint-emerald: #86EFAC;
+      --text-tint-emerald: var(--pal-86efac, transparent);
 
       --bg-tint-rose: rgba(239, 68, 68, 0.14);
       --border-tint-rose: rgba(248, 113, 113, 0.34);
-      --text-tint-rose: #FCA5A5;
-      --danger: #F87171;
+      --text-tint-rose: var(--pal-fca5a5, transparent);
+      --danger: var(--pal-f87171, transparent);
 
-      --bg-tint-violet: #1C2128;
+      --bg-tint-violet: var(--pal-1c2128, transparent);
       --border-tint-violet: rgba(244, 242, 236, 0.16);
-      --text-tint-violet: #E4E3DE;
+      --text-tint-violet: var(--pal-e4e3de, transparent);
 
-      --dot-green: #22C55E;
-      --dot-yellow: #FBBF24;
-      --dot-red: #F87171;
+      --dot-green: var(--pal-22c55e, transparent);
+      --dot-yellow: var(--pal-fbbf24, transparent);
+      --dot-red: var(--pal-f87171, transparent);
 
-      --btn-primary-bg: #D8B979;
-      --btn-primary-hover: #E5C98E;
-      --btn-primary-text: #0F1117;
+      --btn-primary-bg: var(--pal-d8b979, transparent);
+      --btn-primary-hover: var(--pal-e5c98e, transparent);
+      --btn-primary-text: var(--pal-0f1117, transparent);
 
       --shadow-bento: 0 1px 3px rgba(0, 0, 0, 0.32);
       --shadow-bento-hover: 0 8px 20px rgba(0, 0, 0, 0.42);
@@ -1065,6 +1053,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body>
+  {% include 'partials/theme_decor.html' %}
   <div class="page-shell" data-screen-label="system-status-screen">
     <header class="topbar" data-screen-label="status-topbar">
       <div class="topbar-left">
@@ -1082,7 +1071,7 @@
           <span>{{ tools_cnt }} Công Cụ Free</span>
         </a>
         <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối" aria-pressed="false">
-          <span id="statusThemeLabel" data-theme-label data-theme-label-light="🌙 Giao diện tối" data-theme-label-dark="☀️ Giao diện sáng">🌙 Giao diện tối</span>
+          <span id="statusThemeLabel" data-theme-label data-theme-label-light="🌙 Giao diện tối" data-theme-label-dark="☀️ Giao diện sáng" data-theme-label-anime="🌸 Giấy Anime">🌙 Giao diện tối</span>
         </button>
       </div>
     </header>
@@ -1270,22 +1259,16 @@
       const freeToolsEl = document.getElementById("statusFreeToolsCount");
 
       function syncThemeUi() {
-        const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-        document.documentElement.style.colorScheme = theme;
+        const raw = document.documentElement.getAttribute("data-theme");
+        const theme = (raw === "dark" || raw === "anime-paper") ? raw : "light";
+        document.documentElement.style.colorScheme = theme === "dark" ? "dark" : "light";
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute("content", theme === "dark" ? "#0F1117" : "#FAF9F6");
+          meta.setAttribute("content", theme === "dark" ? "rgb(15, 17, 23)" : (theme === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
         }
         const label = document.getElementById("statusThemeLabel");
         if (label) {
-          label.textContent = theme === "dark" ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";
-        }
-        const btn = document.getElementById("btnThemeToggle");
-        if (btn) {
-          const actionLabel = theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
-          btn.setAttribute("aria-label", actionLabel);
-          btn.setAttribute("aria-pressed", String(theme === "dark"));
-          btn.setAttribute("title", actionLabel);
+          label.textContent = theme === "dark" ? "Giao diện tối" : (theme === "anime-paper" ? "Giấy Anime" : "Giao diện sáng");
         }
       }
 

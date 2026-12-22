@@ -26,7 +26,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="#FAF9F6">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -59,22 +59,10 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
-        root.setAttribute('data-theme', t);
-        root.classList.toggle('dark', t === 'dark');
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
-      } catch (e) {}
-    })();
-  </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
@@ -204,6 +192,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="seo-page" data-page="service-landing" data-service-slug="{{ ld_slug }}">
+  {% include 'partials/theme_decor.html' %}
   <div class="neo-aurora-bg" aria-hidden="true"></div>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Dịch Vụ">

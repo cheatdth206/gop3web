@@ -22,34 +22,8 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FAF9F6">
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var qp = new URLSearchParams(window.location.search);
-        var isEmbed = qp.get("embed") === "1";
-        if (!isEmbed) {
-          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
-        }
-        if (isEmbed) {
-          root.classList.add("is-embedded");
-        }
-        var qTheme = (qp.get("theme") || "").toLowerCase();
-        var t = (qTheme === "dark" || qTheme === "light")
-          ? qTheme
-          : (localStorage.getItem("dth_theme") === "dark" ? "dark" : "light");
-        root.setAttribute("data-theme", t);
-        root.classList.toggle("dark", t === "dark");
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#0B0B0B" : "#FAF9F6");
-        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
-          window.__dthEmbedInitialTheme = t;
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <meta name="theme-color" content="rgb(250, 249, 246)">
+  {% include 'partials/theme_head.html' %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
@@ -68,6 +42,7 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
 </head>
 <body class="mh-body">
+  {% include 'partials/theme_decor.html' %}
   <header class="mh-topbar">
     <div class="mh-topbar-left">
       <button type="button" class="mh-drawer-trigger" id="mhMobileMenuBtn" aria-label="Mở menu điều hướng">
@@ -664,15 +639,15 @@
       }
       var receivedThemeSync = false;
       function applyEmbedTheme(rawTheme) {
-        var mode = rawTheme === "dark" ? "dark" : (rawTheme === "light" ? "light" : "");
+        var mode = (rawTheme === "dark" || rawTheme === "light" || rawTheme === "anime-paper") ? rawTheme : "";
         if (!mode) return;
         var isDark = mode === "dark";
         root.setAttribute("data-theme", mode);
         root.classList.toggle("dark", isDark);
-        root.style.colorScheme = mode;
+        root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", isDark ? "#0B0B0B" : "#FAF9F6");
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

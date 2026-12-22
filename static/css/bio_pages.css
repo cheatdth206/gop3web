@@ -1,3 +1,57 @@
+/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+:where(:root) {
+  --color-surface: rgb(255, 255, 255);
+  --pal-047857: rgb(4, 120, 87);
+  --pal-065f46: rgb(6, 95, 70);
+  --pal-06b6d4: rgb(6, 182, 212);
+  --pal-10b981: rgb(16, 185, 129);
+  --pal-126b33: rgb(18, 107, 51);
+  --pal-141310: rgb(20, 19, 16);
+  --pal-151410: rgb(21, 20, 16);
+  --pal-181713: rgb(24, 23, 19);
+  --pal-1d1c18: rgb(29, 28, 24);
+  --pal-1d4ed8: rgb(29, 78, 216);
+  --pal-1e293b: rgb(30, 41, 59);
+  --pal-22d3ee: rgb(34, 211, 238);
+  --pal-25231e: rgb(37, 35, 30);
+  --pal-2563eb: rgb(37, 99, 235);
+  --pal-2b2923: rgb(43, 41, 35);
+  --pal-2e2c27: rgb(46, 44, 39);
+  --pal-3b82f6: rgb(59, 130, 246);
+  --pal-3c3a35: rgb(60, 58, 53);
+  --pal-44413a: rgb(68, 65, 58);
+  --pal-4ade80: rgb(74, 222, 128);
+  --pal-605d57: rgb(96, 93, 87);
+  --pal-6d28d9: rgb(109, 40, 217);
+  --pal-6ee7b7: rgb(110, 231, 183);
+  --pal-78350f: rgb(120, 53, 15);
+  --pal-7c3aed: rgb(124, 58, 237);
+  --pal-92400e: rgb(146, 64, 14);
+  --pal-93c5fd: rgb(147, 197, 253);
+  --pal-a39f96: rgb(163, 159, 150);
+  --pal-a78bfa: rgb(167, 139, 250);
+  --pal-b45309: rgb(180, 83, 9);
+  --pal-be123c: rgb(190, 18, 60);
+  --pal-c4b5fd: rgb(196, 181, 253);
+  --pal-c62f3d: rgb(198, 47, 61);
+  --pal-cbc9c2: rgb(203, 201, 194);
+  --pal-d1cec6: rgb(209, 206, 198);
+  --pal-d97706: rgb(217, 119, 6);
+  --pal-e0ac06: rgb(224, 172, 6);
+  --pal-e11d48: rgb(225, 29, 72);
+  --pal-e4e3de: rgb(228, 227, 222);
+  --pal-eceae4: rgb(236, 234, 228);
+  --pal-f43f5e: rgb(244, 63, 94);
+  --pal-f59e0b: rgb(245, 158, 11);
+  --pal-f5f4f1: rgb(245, 244, 241);
+  --pal-fac10a: rgb(250, 193, 10);
+  --pal-fb923c: rgb(251, 146, 60);
+  --pal-fca5a5: rgb(252, 165, 165);
+  --pal-fcd34d: rgb(252, 211, 77);
+  --pal-fda4af: rgb(253, 164, 175);
+  --pal-ffffff: rgb(255, 255, 255);
+}
+
 /* ==========================================================================
    PHASE 17B — TRACK 2A: FREE PERSONAL BIO PAGES (/tao-bio-mien-phi & /u/<user>)
    Lowsite Warm Stone Editorial Chrome + 5 Preserved User Bio Card Themes
@@ -13,52 +67,52 @@ html[data-theme="light"],
   --bio-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --bio-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --bio-canvas: #FFFFFF;
+  --bio-canvas: var(--pal-ffffff, transparent);
   --bio-canvas-mesh: none;
 
-  --bio-surface: #FFFFFF;
-  --bio-surface-2: #F5F4F1;
-  --bio-surface-hover: #ECEAE4;
-  --bio-input-bg: #F5F4F1;
+  --bio-surface: var(--pal-ffffff, transparent);
+  --bio-surface-2: var(--pal-f5f4f1, transparent);
+  --bio-surface-hover: var(--pal-eceae4, transparent);
+  --bio-input-bg: var(--pal-f5f4f1, transparent);
 
-  --bio-border: #E4E3DE;
-  --bio-border-strong: #CBC9C2;
+  --bio-border: var(--pal-e4e3de, transparent);
+  --bio-border-strong: var(--pal-cbc9c2, transparent);
   --bio-specular: none;
 
   --bio-shadow-card: 0 1px 2px rgba(21, 20, 16, 0.04);
   --bio-shadow-hero: 0 4px 16px -6px rgba(21, 20, 16, 0.08);
   --bio-shadow-btn: 0 1px 2px rgba(21, 20, 16, 0.06);
 
-  --bio-text: #151410;
-  --bio-text-secondary: #3C3A35;
-  --bio-text-muted: #605D57;
+  --bio-text: var(--pal-151410, transparent);
+  --bio-text-secondary: var(--pal-3c3a35, transparent);
+  --bio-text-muted: var(--pal-605d57, transparent);
 
-  --bio-accent: #151410;
-  --bio-accent-hover: #2B2923;
-  --bio-accent-2: #FAC10A;
-  --bio-on-accent: #FFFFFF;
-  --bio-brand: #FAC10A;
-  --bio-on-brand: #151410;
-  --bio-accent-soft: #F5F4F1;
-  --bio-accent-border: #CBC9C2;
-  --bio-accent-text: #151410;
+  --bio-accent: var(--pal-151410, transparent);
+  --bio-accent-hover: var(--pal-2b2923, transparent);
+  --bio-accent-2: var(--pal-fac10a, transparent);
+  --bio-on-accent: var(--pal-ffffff, transparent);
+  --bio-brand: var(--pal-fac10a, transparent);
+  --bio-on-brand: var(--pal-151410, transparent);
+  --bio-accent-soft: var(--pal-f5f4f1, transparent);
+  --bio-accent-border: var(--pal-cbc9c2, transparent);
+  --bio-accent-text: var(--pal-151410, transparent);
   --bio-focus-ring: 0 0 0 3px rgba(21, 20, 16, 0.18);
 
   --bio-ok-bg: rgba(21, 128, 61, 0.10);
   --bio-ok-border: rgba(21, 128, 61, 0.28);
-  --bio-ok-text: #126B33;
+  --bio-ok-text: var(--pal-126b33, transparent);
 
-  --bio-warn-bg: #FAC10A;
-  --bio-warn-border: #E0AC06;
-  --bio-warn-text: #151410;
+  --bio-warn-bg: var(--pal-fac10a, transparent);
+  --bio-warn-border: var(--pal-e0ac06, transparent);
+  --bio-warn-text: var(--pal-151410, transparent);
 
   --bio-danger-bg: rgba(198, 47, 61, 0.09);
   --bio-danger-border: rgba(198, 47, 61, 0.28);
-  --bio-danger-text: #C62F3D;
-  --bio-danger-solid: #C62F3D;
+  --bio-danger-text: var(--pal-c62f3d, transparent);
+  --bio-danger-solid: var(--pal-c62f3d, transparent);
 
-  --bio-hero-gradient: linear-gradient(135deg, #F5F4F1 0%, #ECEAE4 100%);
-  --bio-avatar-ring: #151410;
+  --bio-hero-gradient: linear-gradient(135deg, var(--pal-f5f4f1, transparent) 0%, var(--pal-eceae4, transparent) 100%);
+  --bio-avatar-ring: var(--pal-151410, transparent);
 
   --bio-radius-sm: 8px;
   --bio-radius-md: 12px;
@@ -74,64 +128,64 @@ html.dark,
 body.dark-mode {
   color-scheme: dark;
 
-  --bio-canvas: #141310;
+  --bio-canvas: var(--pal-141310, transparent);
   --bio-canvas-mesh: none;
 
-  --bio-surface: #1D1C18;
-  --bio-surface-2: #25231E;
-  --bio-surface-hover: #2E2C27;
-  --bio-input-bg: #181713;
+  --bio-surface: var(--pal-1d1c18, transparent);
+  --bio-surface-2: var(--pal-25231e, transparent);
+  --bio-surface-hover: var(--pal-2e2c27, transparent);
+  --bio-input-bg: var(--pal-181713, transparent);
 
-  --bio-border: #2E2C27;
-  --bio-border-strong: #44413A;
+  --bio-border: var(--pal-2e2c27, transparent);
+  --bio-border-strong: var(--pal-44413a, transparent);
   --bio-specular: none;
 
   --bio-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36);
   --bio-shadow-hero: 0 6px 20px -8px rgba(0, 0, 0, 0.52);
   --bio-shadow-btn: 0 1px 3px rgba(0, 0, 0, 0.35);
 
-  --bio-text: #F5F4F1;
-  --bio-text-secondary: #D1CEC6;
-  --bio-text-muted: #A39F96;
+  --bio-text: var(--pal-f5f4f1, transparent);
+  --bio-text-secondary: var(--pal-d1cec6, transparent);
+  --bio-text-muted: var(--pal-a39f96, transparent);
 
-  --bio-accent: #F5F4F1;
-  --bio-accent-hover: #E4E3DE;
-  --bio-accent-2: #FAC10A;
-  --bio-on-accent: #151410;
-  --bio-brand: #FAC10A;
-  --bio-on-brand: #151410;
-  --bio-accent-soft: #25231E;
-  --bio-accent-border: #44413A;
-  --bio-accent-text: #F5F4F1;
+  --bio-accent: var(--pal-f5f4f1, transparent);
+  --bio-accent-hover: var(--pal-e4e3de, transparent);
+  --bio-accent-2: var(--pal-fac10a, transparent);
+  --bio-on-accent: var(--pal-151410, transparent);
+  --bio-brand: var(--pal-fac10a, transparent);
+  --bio-on-brand: var(--pal-151410, transparent);
+  --bio-accent-soft: var(--pal-25231e, transparent);
+  --bio-accent-border: var(--pal-44413a, transparent);
+  --bio-accent-text: var(--pal-f5f4f1, transparent);
   --bio-focus-ring: 0 0 0 3px rgba(250, 193, 10, 0.36);
 
   --bio-ok-bg: rgba(34, 197, 94, 0.16);
   --bio-ok-border: rgba(74, 222, 128, 0.34);
-  --bio-ok-text: #4ADE80;
+  --bio-ok-text: var(--pal-4ade80, transparent);
 
-  --bio-warn-bg: #FAC10A;
-  --bio-warn-border: #E0AC06;
-  --bio-warn-text: #151410;
+  --bio-warn-bg: var(--pal-fac10a, transparent);
+  --bio-warn-border: var(--pal-e0ac06, transparent);
+  --bio-warn-text: var(--pal-151410, transparent);
 
   --bio-danger-bg: rgba(239, 68, 68, 0.16);
   --bio-danger-border: rgba(248, 113, 113, 0.36);
-  --bio-danger-text: #FCA5A5;
-  --bio-danger-solid: #C62F3D;
+  --bio-danger-text: var(--pal-fca5a5, transparent);
+  --bio-danger-solid: var(--pal-c62f3d, transparent);
 
-  --bio-hero-gradient: linear-gradient(135deg, #25231E 0%, #1D1C18 100%);
-  --bio-avatar-ring: #FAC10A;
+  --bio-hero-gradient: linear-gradient(135deg, var(--pal-25231e, transparent) 0%, var(--pal-1d1c18, transparent) 100%);
+  --bio-avatar-ring: var(--pal-fac10a, transparent);
 }
 
 /* 5 Preserved User-Selectable Bio Card Themes (applied on .bio-card[data-bio-theme="..."]) */
 [data-bio-theme="liquid_aurora"] {
-  --bio-accent: #2563EB;
-  --bio-accent-hover: #1D4ED8;
-  --bio-on-accent: #FFFFFF;
+  --bio-accent: var(--pal-2563eb, transparent);
+  --bio-accent-hover: var(--pal-1d4ed8, transparent);
+  --bio-on-accent: var(--pal-ffffff, transparent);
   --bio-accent-soft: rgba(37, 99, 235, 0.10);
   --bio-accent-border: rgba(37, 99, 235, 0.28);
-  --bio-accent-text: #1D4ED8;
+  --bio-accent-text: var(--pal-1d4ed8, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(6, 182, 212, 0.12) 52%, rgba(124, 58, 237, 0.10) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #2563EB 0%, #06B6D4 55%, #7C3AED 100%);
+  --bio-avatar-ring: linear-gradient(135deg, var(--pal-2563eb, transparent) 0%, var(--pal-06b6d4, transparent) 55%, var(--pal-7c3aed, transparent) 100%);
 }
 
 html[data-theme="dark"] [data-bio-theme="liquid_aurora"],
@@ -139,20 +193,20 @@ html[data-theme="dark"] [data-bio-theme="liquid_aurora"],
 html.dark [data-bio-theme="liquid_aurora"],
 .dark [data-bio-theme="liquid_aurora"],
 .dark-mode [data-bio-theme="liquid_aurora"] {
-  --bio-accent-text: #93C5FD;
+  --bio-accent-text: var(--pal-93c5fd, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(59, 130, 246, 0.22) 0%, rgba(6, 182, 212, 0.18) 52%, rgba(139, 92, 246, 0.20) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #3B82F6 0%, #22D3EE 55%, #A78BFA 100%);
+  --bio-avatar-ring: linear-gradient(135deg, var(--pal-3b82f6, transparent) 0%, var(--pal-22d3ee, transparent) 55%, var(--pal-a78bfa, transparent) 100%);
 }
 
 [data-bio-theme="sunset_rose"] {
-  --bio-accent: #E11D48;
-  --bio-accent-hover: #BE123C;
-  --bio-on-accent: #FFFFFF;
+  --bio-accent: var(--pal-e11d48, transparent);
+  --bio-accent-hover: var(--pal-be123c, transparent);
+  --bio-on-accent: var(--pal-ffffff, transparent);
   --bio-accent-soft: rgba(225, 29, 72, 0.11);
   --bio-accent-border: rgba(225, 29, 72, 0.30);
-  --bio-accent-text: #BE123C;
+  --bio-accent-text: var(--pal-be123c, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(244, 63, 94, 0.16) 0%, rgba(251, 146, 60, 0.14) 55%, rgba(245, 158, 11, 0.12) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #F43F5E 0%, #FB923C 55%, #F59E0B 100%);
+  --bio-avatar-ring: linear-gradient(135deg, var(--pal-f43f5e, transparent) 0%, var(--pal-fb923c, transparent) 55%, var(--pal-f59e0b, transparent) 100%);
 }
 
 html[data-theme="dark"] [data-bio-theme="sunset_rose"],
@@ -160,19 +214,19 @@ html[data-theme="dark"] [data-bio-theme="sunset_rose"],
 html.dark [data-bio-theme="sunset_rose"],
 .dark [data-bio-theme="sunset_rose"],
 .dark-mode [data-bio-theme="sunset_rose"] {
-  --bio-accent-text: #FDA4AF;
+  --bio-accent-text: var(--pal-fda4af, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(244, 63, 94, 0.24) 0%, rgba(251, 146, 60, 0.18) 55%, rgba(245, 158, 11, 0.16) 100%);
 }
 
 [data-bio-theme="cyber_violet"] {
-  --bio-accent: #7C3AED;
-  --bio-accent-hover: #6D28D9;
-  --bio-on-accent: #FFFFFF;
+  --bio-accent: var(--pal-7c3aed, transparent);
+  --bio-accent-hover: var(--pal-6d28d9, transparent);
+  --bio-on-accent: var(--pal-ffffff, transparent);
   --bio-accent-soft: rgba(124, 58, 237, 0.11);
   --bio-accent-border: rgba(124, 58, 237, 0.30);
-  --bio-accent-text: #6D28D9;
+  --bio-accent-text: var(--pal-6d28d9, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(124, 58, 237, 0.16) 0%, rgba(59, 130, 246, 0.14) 55%, rgba(6, 182, 212, 0.12) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #7C3AED 0%, #3B82F6 55%, #06B6D4 100%);
+  --bio-avatar-ring: linear-gradient(135deg, var(--pal-7c3aed, transparent) 0%, var(--pal-3b82f6, transparent) 55%, var(--pal-06b6d4, transparent) 100%);
 }
 
 html[data-theme="dark"] [data-bio-theme="cyber_violet"],
@@ -180,19 +234,19 @@ html[data-theme="dark"] [data-bio-theme="cyber_violet"],
 html.dark [data-bio-theme="cyber_violet"],
 .dark [data-bio-theme="cyber_violet"],
 .dark-mode [data-bio-theme="cyber_violet"] {
-  --bio-accent-text: #C4B5FD;
+  --bio-accent-text: var(--pal-c4b5fd, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(139, 92, 246, 0.26) 0%, rgba(59, 130, 246, 0.20) 55%, rgba(6, 182, 212, 0.16) 100%);
 }
 
 [data-bio-theme="emerald_mint"] {
-  --bio-accent: #047857;
-  --bio-accent-hover: #065F46;
-  --bio-on-accent: #FFFFFF;
+  --bio-accent: var(--pal-047857, transparent);
+  --bio-accent-hover: var(--pal-065f46, transparent);
+  --bio-on-accent: var(--pal-ffffff, transparent);
   --bio-accent-soft: rgba(16, 185, 129, 0.11);
   --bio-accent-border: rgba(4, 120, 87, 0.30);
-  --bio-accent-text: #047857;
+  --bio-accent-text: var(--pal-047857, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(6, 182, 212, 0.14) 55%, rgba(37, 99, 235, 0.10) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #10B981 0%, #06B6D4 55%, #2563EB 100%);
+  --bio-avatar-ring: linear-gradient(135deg, var(--pal-10b981, transparent) 0%, var(--pal-06b6d4, transparent) 55%, var(--pal-2563eb, transparent) 100%);
 }
 
 html[data-theme="dark"] [data-bio-theme="emerald_mint"],
@@ -200,19 +254,19 @@ html[data-theme="dark"] [data-bio-theme="emerald_mint"],
 html.dark [data-bio-theme="emerald_mint"],
 .dark [data-bio-theme="emerald_mint"],
 .dark-mode [data-bio-theme="emerald_mint"] {
-  --bio-accent-text: #6EE7B7;
+  --bio-accent-text: var(--pal-6ee7b7, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(6, 182, 212, 0.18) 55%, rgba(59, 130, 246, 0.16) 100%);
 }
 
 [data-bio-theme="obsidian_gold"] {
-  --bio-accent: #B45309;
-  --bio-accent-hover: #92400E;
-  --bio-on-accent: #FFFFFF;
+  --bio-accent: var(--pal-b45309, transparent);
+  --bio-accent-hover: var(--pal-92400e, transparent);
+  --bio-on-accent: var(--pal-ffffff, transparent);
   --bio-accent-soft: rgba(245, 158, 11, 0.13);
   --bio-accent-border: rgba(180, 83, 9, 0.32);
-  --bio-accent-text: #92400E;
+  --bio-accent-text: var(--pal-92400e, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.14) 55%, rgba(15, 23, 42, 0.10) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #F59E0B 0%, #D97706 55%, #78350F 100%);
+  --bio-avatar-ring: linear-gradient(135deg, var(--pal-f59e0b, transparent) 0%, var(--pal-d97706, transparent) 55%, var(--pal-78350f, transparent) 100%);
 }
 
 html[data-theme="dark"] [data-bio-theme="obsidian_gold"],
@@ -220,7 +274,7 @@ html[data-theme="dark"] [data-bio-theme="obsidian_gold"],
 html.dark [data-bio-theme="obsidian_gold"],
 .dark [data-bio-theme="obsidian_gold"],
 .dark-mode [data-bio-theme="obsidian_gold"] {
-  --bio-accent-text: #FCD34D;
+  --bio-accent-text: var(--pal-fcd34d, transparent);
   --bio-hero-gradient: linear-gradient(135deg, rgba(245, 158, 11, 0.24) 0%, rgba(217, 119, 6, 0.18) 55%, rgba(30, 41, 59, 0.22) 100%);
 }
 
@@ -694,7 +748,7 @@ a {
 .bio-vietqr-frame {
   padding: 10px;
   border-radius: var(--bio-radius-md);
-  background: #FFFFFF;
+  background: var(--color-surface, transparent);
   border: 1px solid var(--bio-border);
   max-width: 248px;
   width: 100%;
@@ -770,7 +824,7 @@ a {
   padding: 6px 16px;
   border-radius: var(--bio-radius-pill);
   background: var(--bio-brand);
-  border: 1px solid #E0AC06;
+  border: 1px solid var(--pal-e0ac06, transparent);
   color: var(--bio-on-brand);
   font-size: 0.82rem;
   font-weight: 800;
@@ -1101,23 +1155,23 @@ a {
 }
 
 .bio-theme-swatch.swatch-liquid_aurora {
-  background: linear-gradient(135deg, #2563EB, #06B6D4, #7C3AED);
+  background: linear-gradient(135deg, var(--pal-2563eb, transparent), var(--pal-06b6d4, transparent), var(--pal-7c3aed, transparent));
 }
 
 .bio-theme-swatch.swatch-sunset_rose {
-  background: linear-gradient(135deg, #F43F5E, #FB923C, #F59E0B);
+  background: linear-gradient(135deg, var(--pal-f43f5e, transparent), var(--pal-fb923c, transparent), var(--pal-f59e0b, transparent));
 }
 
 .bio-theme-swatch.swatch-cyber_violet {
-  background: linear-gradient(135deg, #7C3AED, #3B82F6, #06B6D4);
+  background: linear-gradient(135deg, var(--pal-7c3aed, transparent), var(--pal-3b82f6, transparent), var(--pal-06b6d4, transparent));
 }
 
 .bio-theme-swatch.swatch-emerald_mint {
-  background: linear-gradient(135deg, #10B981, #06B6D4, #2563EB);
+  background: linear-gradient(135deg, var(--pal-10b981, transparent), var(--pal-06b6d4, transparent), var(--pal-2563eb, transparent));
 }
 
 .bio-theme-swatch.swatch-obsidian_gold {
-  background: linear-gradient(135deg, #F59E0B, #B45309, #1E293B);
+  background: linear-gradient(135deg, var(--pal-f59e0b, transparent), var(--pal-b45309, transparent), var(--pal-1e293b, transparent));
 }
 
 /* Dynamic Links Builder Rows */
@@ -1154,7 +1208,7 @@ a {
 .bio-link-remove-btn:hover {
   background: var(--bio-danger-solid);
   border-color: var(--bio-danger-solid);
-  color: #FFFFFF;
+  color: var(--pal-ffffff, transparent);
 }
 
 /* Action Buttons & Feedback */
@@ -1214,7 +1268,7 @@ a {
 .bio-btn-danger:hover:not(:disabled) {
   background: var(--bio-danger-solid);
   border-color: var(--bio-danger-solid);
-  color: #FFFFFF;
+  color: var(--pal-ffffff, transparent);
 }
 
 .bio-btn-primary:disabled,

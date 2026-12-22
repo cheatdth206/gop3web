@@ -1,3 +1,47 @@
+/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+:where(:root) {
+  --color-surface: rgb(255, 255, 255);
+  --pal-0284c7: rgb(2, 132, 199);
+  --pal-0369a1: rgb(3, 105, 161);
+  --pal-075985: rgb(7, 89, 133);
+  --pal-0e7490: rgb(14, 116, 144);
+  --pal-0f172a: rgb(15, 23, 42);
+  --pal-126b33: rgb(18, 107, 51);
+  --pal-141310: rgb(20, 19, 16);
+  --pal-151410: rgb(21, 20, 16);
+  --pal-1d1c18: rgb(29, 28, 24);
+  --pal-25231e: rgb(37, 35, 30);
+  --pal-2b2923: rgb(43, 41, 35);
+  --pal-2e2c27: rgb(46, 44, 39);
+  --pal-3c3a35: rgb(60, 58, 53);
+  --pal-44413a: rgb(68, 65, 58);
+  --pal-4ade80: rgb(74, 222, 128);
+  --pal-5b21b6: rgb(91, 33, 182);
+  --pal-605d57: rgb(96, 93, 87);
+  --pal-6d28d9: rgb(109, 40, 217);
+  --pal-86efac: rgb(134, 239, 172);
+  --pal-92400e: rgb(146, 64, 14);
+  --pal-9d174d: rgb(157, 23, 77);
+  --pal-a39f96: rgb(163, 159, 150);
+  --pal-b45309: rgb(180, 83, 9);
+  --pal-be123c: rgb(190, 18, 60);
+  --pal-c62f3d: rgb(198, 47, 61);
+  --pal-cbc9c2: rgb(203, 201, 194);
+  --pal-d1cec6: rgb(209, 206, 198);
+  --pal-d97706: rgb(217, 119, 6);
+  --pal-dcfce7: rgb(220, 252, 231);
+  --pal-e0ac06: rgb(224, 172, 6);
+  --pal-e11d48: rgb(225, 29, 72);
+  --pal-e2e8f0: rgb(226, 232, 240);
+  --pal-e4e3de: rgb(228, 227, 222);
+  --pal-f59e0b: rgb(245, 158, 11);
+  --pal-f5f4f1: rgb(245, 244, 241);
+  --pal-fac10a: rgb(250, 193, 10);
+  --pal-fca5a5: rgb(252, 165, 165);
+  --pal-fee2e2: rgb(254, 226, 226);
+  --pal-ffffff: rgb(255, 255, 255);
+}
+
 /* ==========================================================================
    DTH SERVICES — Pay-For-Me (/pay/<token>) & 3D Gift Card Stylesheet
    GPU Compositor Only (transform/opacity) | 0 Scrollable backdrop-filter
@@ -6,31 +50,31 @@
 
 :root {
   color-scheme: light;
-  --g3p-bg-page: #FFFFFF;
+  --g3p-bg-page: var(--pal-ffffff, transparent);
   --g3p-bg-glow-1: transparent;
   --g3p-bg-glow-2: transparent;
-  --g3p-surface: #FFFFFF;
-  --g3p-surface-subtle: #F5F4F1;
-  --g3p-surface-elevated: #F5F4F1;
-  --g3p-border: #E4E3DE;
-  --g3p-border-strong: #CBC9C2;
-  --g3p-text: #151410;
-  --g3p-text-sub: #3C3A35;
-  --g3p-text-muted: #605D57;
-  --g3p-accent: #151410;
-  --g3p-accent-hover: #2B2923;
-  --g3p-on-accent: #FFFFFF;
-  --g3p-brand: #FAC10A;
-  --g3p-on-brand: #151410;
-  --g3p-paid-bg: #DCFCE7;
-  --g3p-paid-border: #86EFAC;
-  --g3p-paid-text: #126B33;
-  --g3p-pending-bg: #FAC10A;
-  --g3p-pending-border: #E0AC06;
-  --g3p-pending-text: #151410;
-  --g3p-error-bg: #FEE2E2;
-  --g3p-error-border: #FCA5A5;
-  --g3p-error-text: #C62F3D;
+  --g3p-surface: var(--pal-ffffff, transparent);
+  --g3p-surface-subtle: var(--pal-f5f4f1, transparent);
+  --g3p-surface-elevated: var(--pal-f5f4f1, transparent);
+  --g3p-border: var(--pal-e4e3de, transparent);
+  --g3p-border-strong: var(--pal-cbc9c2, transparent);
+  --g3p-text: var(--pal-151410, transparent);
+  --g3p-text-sub: var(--pal-3c3a35, transparent);
+  --g3p-text-muted: var(--pal-605d57, transparent);
+  --g3p-accent: var(--pal-151410, transparent);
+  --g3p-accent-hover: var(--pal-2b2923, transparent);
+  --g3p-on-accent: var(--pal-ffffff, transparent);
+  --g3p-brand: var(--pal-fac10a, transparent);
+  --g3p-on-brand: var(--pal-151410, transparent);
+  --g3p-paid-bg: var(--pal-dcfce7, transparent);
+  --g3p-paid-border: var(--pal-86efac, transparent);
+  --g3p-paid-text: var(--pal-126b33, transparent);
+  --g3p-pending-bg: var(--pal-fac10a, transparent);
+  --g3p-pending-border: var(--pal-e0ac06, transparent);
+  --g3p-pending-text: var(--pal-151410, transparent);
+  --g3p-error-bg: var(--pal-fee2e2, transparent);
+  --g3p-error-border: var(--pal-fca5a5, transparent);
+  --g3p-error-text: var(--pal-c62f3d, transparent);
   --g3p-shadow: 0 2px 10px -4px rgba(21, 20, 16, 0.08);
   --g3p-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --g3p-font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -42,31 +86,31 @@ html.dark,
 .dark,
 body.dark-mode {
   color-scheme: dark;
-  --g3p-bg-page: #141310;
+  --g3p-bg-page: var(--pal-141310, transparent);
   --g3p-bg-glow-1: transparent;
   --g3p-bg-glow-2: transparent;
-  --g3p-surface: #1D1C18;
-  --g3p-surface-subtle: #25231E;
-  --g3p-surface-elevated: #25231E;
-  --g3p-border: #2E2C27;
-  --g3p-border-strong: #44413A;
-  --g3p-text: #F5F4F1;
-  --g3p-text-sub: #D1CEC6;
-  --g3p-text-muted: #A39F96;
-  --g3p-accent: #F5F4F1;
-  --g3p-accent-hover: #E4E3DE;
-  --g3p-on-accent: #151410;
-  --g3p-brand: #FAC10A;
-  --g3p-on-brand: #151410;
+  --g3p-surface: var(--pal-1d1c18, transparent);
+  --g3p-surface-subtle: var(--pal-25231e, transparent);
+  --g3p-surface-elevated: var(--pal-25231e, transparent);
+  --g3p-border: var(--pal-2e2c27, transparent);
+  --g3p-border-strong: var(--pal-44413a, transparent);
+  --g3p-text: var(--pal-f5f4f1, transparent);
+  --g3p-text-sub: var(--pal-d1cec6, transparent);
+  --g3p-text-muted: var(--pal-a39f96, transparent);
+  --g3p-accent: var(--pal-f5f4f1, transparent);
+  --g3p-accent-hover: var(--pal-e4e3de, transparent);
+  --g3p-on-accent: var(--pal-151410, transparent);
+  --g3p-brand: var(--pal-fac10a, transparent);
+  --g3p-on-brand: var(--pal-151410, transparent);
   --g3p-paid-bg: rgba(34, 197, 94, 0.16);
   --g3p-paid-border: rgba(74, 222, 128, 0.36);
-  --g3p-paid-text: #4ADE80;
-  --g3p-pending-bg: #FAC10A;
-  --g3p-pending-border: #E0AC06;
-  --g3p-pending-text: #151410;
+  --g3p-paid-text: var(--pal-4ade80, transparent);
+  --g3p-pending-bg: var(--pal-fac10a, transparent);
+  --g3p-pending-border: var(--pal-e0ac06, transparent);
+  --g3p-pending-text: var(--pal-151410, transparent);
   --g3p-error-bg: rgba(239, 68, 68, 0.18);
   --g3p-error-border: rgba(248, 113, 113, 0.40);
-  --g3p-error-text: #FCA5A5;
+  --g3p-error-text: var(--pal-fca5a5, transparent);
   --g3p-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.50);
 }
 
@@ -204,9 +248,9 @@ body.pfm-body [hidden],
 }
 
 .pfm-emblem.is-error {
-  background: #C62F3D;
-  color: #FFFFFF;
-  border-color: #C62F3D;
+  background: var(--pal-c62f3d, transparent);
+  color: var(--pal-ffffff, transparent);
+  border-color: var(--pal-c62f3d, transparent);
 }
 
 .pfm-status-row {
@@ -440,9 +484,9 @@ html.dark .pfm-amount-hero,
   max-width: 100%;
   height: auto;
   border-radius: 14px;
-  background: #ffffff;
+  background: var(--color-surface, transparent);
   padding: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--pal-e2e8f0, transparent);
   display: block;
 }
 
@@ -685,9 +729,9 @@ html.dark .pfm-text-accent,
   opacity: 0;
   padding: 10px 18px;
   border-radius: 999px;
-  background: #151410;
-  color: #F5F4F1;
-  border: 1px solid #2E2C27;
+  background: var(--pal-151410, transparent);
+  color: var(--pal-f5f4f1, transparent);
+  border: 1px solid var(--pal-2e2c27, transparent);
   font-size: 0.86rem;
   font-weight: 700;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.30);
@@ -719,10 +763,10 @@ html.dark .pfm-text-accent,
 }
 
 .g3d-wrapper {
-  --g3d-grad-1: #b45309;
-  --g3d-grad-2: #f59e0b;
-  --g3d-accent: #d97706;
-  --g3d-front-text: #ffffff;
+  --g3d-grad-1: var(--pal-b45309, transparent);
+  --g3d-grad-2: var(--pal-f59e0b, transparent);
+  --g3d-accent: var(--pal-d97706, transparent);
+  --g3d-front-text: var(--pal-ffffff, transparent);
   --g3d-back-bg: var(--g3p-surface);
   --g3d-back-border: var(--g3p-border-strong);
   width: 100%;
@@ -733,27 +777,27 @@ html.dark .pfm-text-accent,
 }
 
 .g3d-theme-birthday {
-  --g3d-grad-1: #92400e;
-  --g3d-grad-2: #d97706;
-  --g3d-accent: #b45309;
+  --g3d-grad-1: var(--pal-92400e, transparent);
+  --g3d-grad-2: var(--pal-d97706, transparent);
+  --g3d-accent: var(--pal-b45309, transparent);
 }
 
 .g3d-theme-confess {
-  --g3d-grad-1: #9d174d;
-  --g3d-grad-2: #e11d48;
-  --g3d-accent: #be123c;
+  --g3d-grad-1: var(--pal-9d174d, transparent);
+  --g3d-grad-2: var(--pal-e11d48, transparent);
+  --g3d-accent: var(--pal-be123c, transparent);
 }
 
 .g3d-theme-apology {
-  --g3d-grad-1: #075985;
-  --g3d-grad-2: #0284c7;
-  --g3d-accent: #0369a1;
+  --g3d-grad-1: var(--pal-075985, transparent);
+  --g3d-grad-2: var(--pal-0284c7, transparent);
+  --g3d-accent: var(--pal-0369a1, transparent);
 }
 
 .g3d-theme-bestie {
-  --g3d-grad-1: #5b21b6;
-  --g3d-grad-2: #0e7490;
-  --g3d-accent: #6d28d9;
+  --g3d-grad-1: var(--pal-5b21b6, transparent);
+  --g3d-grad-2: var(--pal-0e7490, transparent);
+  --g3d-accent: var(--pal-6d28d9, transparent);
 }
 
 .g3d-top-bar {
@@ -800,7 +844,7 @@ html.dark .pfm-text-accent,
 .g3d-music-btn.is-playing {
   background: var(--g3d-accent);
   border-color: var(--g3d-accent);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
 }
 
 .g3d-stage {
@@ -884,7 +928,7 @@ html.dark .pfm-text-accent,
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.22);
   border: 2px solid rgba(255, 255, 255, 0.55);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -908,7 +952,7 @@ html.dark .pfm-text-accent,
   font-family: var(--g3p-font-display);
   font-size: 1.32rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   overflow-wrap: anywhere;
 }
 
@@ -928,8 +972,8 @@ html.dark .pfm-text-accent,
   padding: 10px 18px;
   border-radius: 9999px;
   border: none;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--color-surface, transparent);
+  color: var(--pal-0f172a, transparent);
   font-family: inherit;
   font-size: 0.88rem;
   font-weight: 800;
@@ -947,7 +991,7 @@ html.dark .pfm-text-accent,
 
 .g3d-open-btn.is-locked {
   background: rgba(15, 23, 42, 0.42);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
@@ -1025,7 +1069,7 @@ html.dark .pfm-text-accent,
   padding: 6px 14px;
   border-radius: 9999px;
   background: var(--g3d-accent);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   font-size: 0.82rem;
   font-weight: 700;
   max-width: 100%;
@@ -1131,7 +1175,7 @@ html.dark .pfm-text-accent,
   border-radius: 12px;
   border: none;
   background: var(--g3d-accent);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   font-family: inherit;
   font-size: 0.88rem;
   font-weight: 700;

@@ -351,12 +351,12 @@ html.sidebar-collapsed-init .admin-sidebar {
 
 .btn-admin-danger {
   background-color: var(--admin-danger);
-  color: #FFFFFF;
+  color: var(--pal-ffffff, transparent);
 }
 
 html[data-theme="dark"] .btn-admin-danger {
-  background-color: #C03A3A;
-  color: #FFFFFF;
+  background-color: var(--pal-c03a3a, transparent);
+  color: var(--pal-ffffff, transparent);
 }
 
 .btn-admin-primary:active,

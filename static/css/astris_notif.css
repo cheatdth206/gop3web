@@ -4,29 +4,29 @@
    ========================================================================== */
 
 #headerNotifWrap {
-  --ast-ink: var(--text-primary, #0b0d12);
-  --ast-ink-soft: var(--text-muted, #5a6472);
-  --ast-ink-faint: #6f7885;
-  --ast-line: var(--border-subtle, #e9ecf0);
-  --ast-surface: var(--bg-surface, #ffffff);
-  --ast-surface-alt: var(--bg-surface-2, #f1f3f6);
-  --ast-highlight: #f6f4fb;
-  --ast-accent: #c1512e;
-  --ast-pos: #0e8a4f;
-  --ast-neg: #d13438;
+  --ast-ink: var(--text-primary, var(--pal-0b0d12, transparent));
+  --ast-ink-soft: var(--text-muted, var(--pal-5a6472, transparent));
+  --ast-ink-faint: var(--pal-6f7885, transparent);
+  --ast-line: var(--border-subtle, var(--pal-e9ecf0, transparent));
+  --ast-surface: var(--bg-surface, var(--pal-ffffff, transparent));
+  --ast-surface-alt: var(--bg-surface-2, var(--pal-f1f3f6, transparent));
+  --ast-highlight: var(--pal-f6f4fb, transparent);
+  --ast-accent: var(--pal-c1512e, transparent);
+  --ast-pos: var(--pal-0e8a4f, transparent);
+  --ast-neg: var(--pal-d13438, transparent);
   --ast-ease: cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
 }
 
 html[data-theme="dark"] #headerNotifWrap,
 body.dark-mode #headerNotifWrap {
-  --ast-ink: #f4f2ec;
-  --ast-ink-soft: #b6bec9;
-  --ast-ink-faint: #94a3b8;
-  --ast-line: #2b323d;
-  --ast-surface: #161b22;
-  --ast-surface-alt: #1e2530;
-  --ast-highlight: #221f33;
+  --ast-ink: var(--pal-f4f2ec, transparent);
+  --ast-ink-soft: var(--pal-b6bec9, transparent);
+  --ast-ink-faint: var(--pal-94a3b8, transparent);
+  --ast-line: var(--pal-2b323d, transparent);
+  --ast-surface: var(--pal-161b22, transparent);
+  --ast-surface-alt: var(--pal-1e2530, transparent);
+  --ast-highlight: var(--pal-221f33, transparent);
 }
 
 #headerNotifWrap .dth-notif-bell-btn {
@@ -56,14 +56,14 @@ body.dark-mode #headerNotifWrap {
   height: 18px;
   border-radius: 999px;
   background: var(--ast-neg);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0 5px;
-  border: 2px solid #ffffff;
+  border: 2px solid var(--pal-ffffff, transparent);
 }
 
 #headerNotifWrap .dth-notif-badge[hidden] {

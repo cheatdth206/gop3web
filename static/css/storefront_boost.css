@@ -1,3 +1,36 @@
+/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+:where(:root) {
+  --color-surface: rgb(255, 255, 255);
+  --pal-0f1117: rgb(15, 17, 23);
+  --pal-111111: rgb(17, 17, 17);
+  --pal-126b33: rgb(18, 107, 51);
+  --pal-161b22: rgb(22, 27, 34);
+  --pal-1c2128: rgb(28, 33, 40);
+  --pal-242b35: rgb(36, 43, 53);
+  --pal-262522: rgb(38, 37, 34);
+  --pal-2b323d: rgb(43, 50, 61);
+  --pal-3b4453: rgb(59, 68, 83);
+  --pal-3d3a34: rgb(61, 58, 52);
+  --pal-4ade80: rgb(74, 222, 128);
+  --pal-5c5850: rgb(92, 88, 80);
+  --pal-9ba3b0: rgb(155, 163, 176);
+  --pal-b08b42: rgb(176, 139, 66);
+  --pal-c5a059: rgb(197, 160, 89);
+  --pal-c62f3d: rgb(198, 47, 61);
+  --pal-cdc7ba: rgb(205, 199, 186);
+  --pal-d0d7de: rgb(208, 215, 222);
+  --pal-d8b979: rgb(216, 185, 121);
+  --pal-e2dfd7: rgb(226, 223, 215);
+  --pal-e5c98e: rgb(229, 201, 142);
+  --pal-e5e1d8: rgb(229, 225, 216);
+  --pal-ece9e1: rgb(236, 233, 225);
+  --pal-f3f1ec: rgb(243, 241, 236);
+  --pal-f4f2ec: rgb(244, 242, 236);
+  --pal-faf9f6: rgb(250, 249, 246);
+  --pal-fca5a5: rgb(252, 165, 165);
+  --pal-ffffff: rgb(255, 255, 255);
+}
+
 /* ==========================================================================
    PHASE 17A — STOREFRONT CONVERSION KIT (Lowsite Warm Stone Editorial)
    • Smart Clipboard Bar (.dth-clipboard-*)
@@ -15,49 +48,49 @@ html[data-theme="light"],
   --sb-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --sb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --sb-surface: #FFFFFF;
-  --sb-surface-2: #F3F1EC;
-  --sb-surface-hover: #ECE9E1;
-  --sb-input-bg: #F3F1EC;
+  --sb-surface: var(--pal-ffffff, transparent);
+  --sb-surface-2: var(--pal-f3f1ec, transparent);
+  --sb-surface-hover: var(--pal-ece9e1, transparent);
+  --sb-input-bg: var(--pal-f3f1ec, transparent);
   --sb-backdrop: rgba(15, 17, 23, 0.56);
 
-  --sb-border: #E5E1D8;
-  --sb-border-strong: #CDC7BA;
+  --sb-border: var(--pal-e5e1d8, transparent);
+  --sb-border-strong: var(--pal-cdc7ba, transparent);
   --sb-shadow-card: 0 1px 2px rgba(17, 17, 17, 0.04);
   --sb-shadow-hover: 0 4px 12px -4px rgba(17, 17, 17, 0.10);
   --sb-shadow-modal: 0 20px 48px -12px rgba(17, 17, 17, 0.24);
 
-  --sb-text: #111111;
-  --sb-text-secondary: #3D3A34;
-  --sb-text-muted: #5C5850;
+  --sb-text: var(--pal-111111, transparent);
+  --sb-text-secondary: var(--pal-3d3a34, transparent);
+  --sb-text-muted: var(--pal-5c5850, transparent);
 
-  --sb-primary: #111111;
-  --sb-primary-hover: #262522;
-  --sb-on-primary: #FAF9F6;
-  --sb-brand: #C5A059;
-  --sb-brand-hover: #B08B42;
-  --sb-on-brand: #111111;
+  --sb-primary: var(--pal-111111, transparent);
+  --sb-primary-hover: var(--pal-262522, transparent);
+  --sb-on-primary: var(--pal-faf9f6, transparent);
+  --sb-brand: var(--pal-c5a059, transparent);
+  --sb-brand-hover: var(--pal-b08b42, transparent);
+  --sb-on-brand: var(--pal-111111, transparent);
   --sb-focus-ring: 0 0 0 3px rgba(17, 17, 17, 0.18);
 
-  --sb-blue-bg: #F3F1EC;
-  --sb-blue-border: #CDC7BA;
-  --sb-blue-text: #111111;
+  --sb-blue-bg: var(--pal-f3f1ec, transparent);
+  --sb-blue-border: var(--pal-cdc7ba, transparent);
+  --sb-blue-text: var(--pal-111111, transparent);
 
   --sb-emerald-bg: rgba(21, 128, 61, 0.10);
   --sb-emerald-border: rgba(21, 128, 61, 0.28);
-  --sb-emerald-text: #126B33;
+  --sb-emerald-text: var(--pal-126b33, transparent);
 
-  --sb-gold-bg: #C5A059;
-  --sb-gold-border: #B08B42;
-  --sb-gold-text: #111111;
+  --sb-gold-bg: var(--pal-c5a059, transparent);
+  --sb-gold-border: var(--pal-b08b42, transparent);
+  --sb-gold-text: var(--pal-111111, transparent);
 
   --sb-rose-bg: rgba(198, 47, 61, 0.10);
   --sb-rose-border: rgba(198, 47, 61, 0.28);
-  --sb-rose-text: #C62F3D;
+  --sb-rose-text: var(--pal-c62f3d, transparent);
 
-  --sb-violet-bg: #ECE9E1;
-  --sb-violet-border: #CDC7BA;
-  --sb-violet-text: #3D3A34;
+  --sb-violet-bg: var(--pal-ece9e1, transparent);
+  --sb-violet-border: var(--pal-cdc7ba, transparent);
+  --sb-violet-text: var(--pal-3d3a34, transparent);
 
   --sb-radius-sm: 8px;
   --sb-radius-md: 12px;
@@ -71,49 +104,49 @@ html[data-theme="dark"],
 html.dark,
 .dark,
 body.dark-mode {
-  --sb-surface: #161B22;
-  --sb-surface-2: #1C2128;
-  --sb-surface-hover: #242B35;
-  --sb-input-bg: #0F1117;
+  --sb-surface: var(--pal-161b22, transparent);
+  --sb-surface-2: var(--pal-1c2128, transparent);
+  --sb-surface-hover: var(--pal-242b35, transparent);
+  --sb-input-bg: var(--pal-0f1117, transparent);
   --sb-backdrop: rgba(15, 17, 23, 0.80);
 
-  --sb-border: #2B323D;
-  --sb-border-strong: #3B4453;
+  --sb-border: var(--pal-2b323d, transparent);
+  --sb-border-strong: var(--pal-3b4453, transparent);
   --sb-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36);
   --sb-shadow-hover: 0 6px 16px -6px rgba(0, 0, 0, 0.52);
   --sb-shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.78);
 
-  --sb-text: #F4F2EC;
-  --sb-text-secondary: #D0D7DE;
-  --sb-text-muted: #9BA3B0;
+  --sb-text: var(--pal-f4f2ec, transparent);
+  --sb-text-secondary: var(--pal-d0d7de, transparent);
+  --sb-text-muted: var(--pal-9ba3b0, transparent);
 
-  --sb-primary: #F4F2EC;
-  --sb-primary-hover: #E2DFD7;
-  --sb-on-primary: #0F1117;
-  --sb-brand: #D8B979;
-  --sb-brand-hover: #E5C98E;
-  --sb-on-brand: #0F1117;
+  --sb-primary: var(--pal-f4f2ec, transparent);
+  --sb-primary-hover: var(--pal-e2dfd7, transparent);
+  --sb-on-primary: var(--pal-0f1117, transparent);
+  --sb-brand: var(--pal-d8b979, transparent);
+  --sb-brand-hover: var(--pal-e5c98e, transparent);
+  --sb-on-brand: var(--pal-0f1117, transparent);
   --sb-focus-ring: 0 0 0 3px rgba(216, 185, 121, 0.34);
 
-  --sb-blue-bg: #1C2128;
-  --sb-blue-border: #3B4453;
-  --sb-blue-text: #F4F2EC;
+  --sb-blue-bg: var(--pal-1c2128, transparent);
+  --sb-blue-border: var(--pal-3b4453, transparent);
+  --sb-blue-text: var(--pal-f4f2ec, transparent);
 
   --sb-emerald-bg: rgba(34, 197, 94, 0.14);
   --sb-emerald-border: rgba(74, 222, 128, 0.32);
-  --sb-emerald-text: #4ADE80;
+  --sb-emerald-text: var(--pal-4ade80, transparent);
 
-  --sb-gold-bg: #D8B979;
-  --sb-gold-border: #C5A059;
-  --sb-gold-text: #0F1117;
+  --sb-gold-bg: var(--pal-d8b979, transparent);
+  --sb-gold-border: var(--pal-c5a059, transparent);
+  --sb-gold-text: var(--pal-0f1117, transparent);
 
   --sb-rose-bg: rgba(239, 68, 68, 0.16);
   --sb-rose-border: rgba(248, 113, 113, 0.34);
-  --sb-rose-text: #FCA5A5;
+  --sb-rose-text: var(--pal-fca5a5, transparent);
 
-  --sb-violet-bg: #1C2128;
-  --sb-violet-border: #3B4453;
-  --sb-violet-text: #D0D7DE;
+  --sb-violet-bg: var(--pal-1c2128, transparent);
+  --sb-violet-border: var(--pal-3b4453, transparent);
+  --sb-violet-text: var(--pal-d0d7de, transparent);
 }
 
 /* Shared box hygiene & vertical rhythm for conversion widgets */
@@ -910,7 +943,7 @@ body.dark-mode {
   height: auto;
   border-radius: var(--sb-radius-md);
   border: 1px solid var(--sb-border);
-  background: #FFFFFF;
+  background: var(--color-surface, transparent);
   padding: 6px;
 }
 

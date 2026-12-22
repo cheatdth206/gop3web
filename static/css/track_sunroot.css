@@ -4,20 +4,20 @@
    ========================================================================== */
 
 body.track-page {
-  --sr-bg: #f7f2e8;
-  --sr-card: #fffdf8;
-  --sr-text: #26190f;
-  --sr-text-sub: #4c3d30;
-  --sr-text-muted: #a89685;
-  --sr-accent: #c1512e;
-  --sr-accent-dark: #7e2f18;
-  --sr-accent-light: #e0a88c;
-  --sr-dark-surface: #35200f;
-  --sr-label-gold: #f3d372;
-  --sr-label-gold-text: #3b2a08;
-  --sr-border: #e7ddcb;
-  --sr-track-empty: #ebe3d4;
-  --sr-dot-pending: #cbc0ac;
+  --sr-bg: var(--pal-f7f2e8, transparent);
+  --sr-card: var(--pal-fffdf8, transparent);
+  --sr-text: var(--pal-26190f, transparent);
+  --sr-text-sub: var(--pal-4c3d30, transparent);
+  --sr-text-muted: var(--pal-a89685, transparent);
+  --sr-accent: var(--pal-c1512e, transparent);
+  --sr-accent-dark: var(--pal-7e2f18, transparent);
+  --sr-accent-light: var(--pal-e0a88c, transparent);
+  --sr-dark-surface: var(--pal-35200f, transparent);
+  --sr-label-gold: var(--pal-f3d372, transparent);
+  --sr-label-gold-text: var(--pal-3b2a08, transparent);
+  --sr-border: var(--pal-e7ddcb, transparent);
+  --sr-track-empty: var(--pal-ebe3d4, transparent);
+  --sr-dot-pending: var(--pal-cbc0ac, transparent);
 
   /* Map existing track.html CSS variables cleanly */
   --bg: var(--sr-bg);
@@ -26,11 +26,11 @@ body.track-page {
   --text-muted: var(--sr-text-sub);
   --border: var(--sr-border);
   --border-hover: var(--sr-accent);
-  --surface-muted: #f2eadc;
+  --surface-muted: var(--pal-f2eadc);
   --primary-bg: var(--sr-accent);
   --primary-hover: var(--sr-accent-dark);
-  --primary-text: #fffdf8;
-  --green: #1e6b3a;
+  --primary-text: var(--pal-fffdf8);
+  --green: var(--pal-1e6b3a);
   --card-shadow: 0 10px 32px -12px rgba(38, 25, 15, 0.10);
 
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -42,29 +42,29 @@ body.track-page {
 
 html[data-theme="dark"] body.track-page,
 body.track-page.dark-mode {
-  --sr-bg: #1e140c;
-  --sr-card: #281a10;
-  --sr-text: #f7f2e8;
-  --sr-text-sub: #e7ddcb;
-  --sr-text-muted: #a89685;
-  --sr-accent: #e0a88c;
-  --sr-accent-dark: #c1512e;
-  --sr-accent-light: #f0cbb8;
-  --sr-dark-surface: #35200f;
-  --sr-border: #4c3d30;
-  --sr-track-empty: #35200f;
-  --sr-dot-pending: #746354;
+  --sr-bg: var(--pal-1e140c, transparent);
+  --sr-card: var(--pal-281a10, transparent);
+  --sr-text: var(--pal-f7f2e8, transparent);
+  --sr-text-sub: var(--pal-e7ddcb, transparent);
+  --sr-text-muted: var(--pal-a89685, transparent);
+  --sr-accent: var(--pal-e0a88c, transparent);
+  --sr-accent-dark: var(--pal-c1512e, transparent);
+  --sr-accent-light: var(--pal-f0cbb8, transparent);
+  --sr-dark-surface: var(--pal-35200f, transparent);
+  --sr-border: var(--pal-4c3d30, transparent);
+  --sr-track-empty: var(--pal-35200f, transparent);
+  --sr-dot-pending: var(--pal-746354, transparent);
 
   --bg: var(--sr-bg);
   --card-bg: var(--sr-card);
   --text: var(--sr-text);
   --text-muted: var(--sr-text-sub);
   --border: var(--sr-border);
-  --surface-muted: #35200f;
-  --primary-bg: #c1512e;
-  --primary-hover: #7e2f18;
-  --primary-text: #fffdf8;
-  --green: #4ade80;
+  --surface-muted: var(--pal-35200f, transparent);
+  --primary-bg: var(--pal-c1512e, transparent);
+  --primary-hover: var(--pal-7e2f18, transparent);
+  --primary-text: var(--pal-fffdf8, transparent);
+  --green: var(--pal-4ade80, transparent);
   --card-shadow: 0 12px 34px -10px rgba(0, 0, 0, 0.45);
 }
 
@@ -92,7 +92,7 @@ body.track-page .theme-toggle-btn {
 body.track-page .theme-toggle-btn:hover {
   background: var(--sr-accent);
   border-color: var(--sr-accent);
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 /* Brand & Header */
@@ -184,14 +184,14 @@ body.track-page .badge-status {
 }
 
 body.track-page .badge-status.badge-completed {
-  background: #dcfce7;
-  color: #166534;
-  border-color: #86efac;
+  background: var(--pal-dcfce7, transparent);
+  color: var(--pal-166534, transparent);
+  border-color: var(--pal-86efac, transparent);
 }
 
 body.track-page .badge-status.badge-processing,
 body.track-page .badge-status.badge-paid {
-  background: #fbeae4;
+  background: var(--pal-fbeae4, transparent);
   color: var(--sr-accent-dark);
   border-color: var(--sr-accent-light);
 }
@@ -199,32 +199,32 @@ body.track-page .badge-status.badge-paid {
 body.track-page .badge-status.badge-pending {
   background: var(--sr-label-gold);
   color: var(--sr-label-gold-text);
-  border-color: #e3be52;
+  border-color: var(--pal-e3be52, transparent);
 }
 
 body.track-page .badge-status.badge-expired {
-  background: #fee2e2;
-  color: #991b1b;
-  border-color: #fca5a5;
+  background: var(--pal-fee2e2, transparent);
+  color: var(--pal-991b1b, transparent);
+  border-color: var(--pal-fca5a5, transparent);
 }
 
 html[data-theme="dark"] body.track-page .badge-status.badge-processing,
 html[data-theme="dark"] body.track-page .badge-status.badge-paid {
   background: rgba(193, 81, 46, 0.22);
-  color: #f0cbb8;
-  border-color: #c1512e;
+  color: var(--pal-f0cbb8, transparent);
+  border-color: var(--pal-c1512e, transparent);
 }
 
 html[data-theme="dark"] body.track-page .badge-status.badge-completed {
   background: rgba(34, 197, 94, 0.20);
-  color: #86efac;
-  border-color: #22c55e;
+  color: var(--pal-86efac, transparent);
+  border-color: var(--pal-22c55e, transparent);
 }
 
 html[data-theme="dark"] body.track-page .badge-status.badge-expired {
   background: rgba(239, 68, 68, 0.22);
-  color: #fca5a5;
-  border-color: #ef4444;
+  color: var(--pal-fca5a5, transparent);
+  border-color: var(--pal-ef4444, transparent);
 }
 
 body.track-page .track-hero-metric {
@@ -295,14 +295,14 @@ body.track-page .track-knob {
 body.track-page .track-knob.is-reached {
   width: 16px;
   height: 16px;
-  background: #ffffff;
+  background: var(--color-surface, transparent);
   box-shadow: 0 2px 6px rgba(38, 25, 15, 0.28);
 }
 
 body.track-page .track-knob.is-current {
   width: 16px;
   height: 16px;
-  background: #ffffff;
+  background: var(--color-surface, transparent);
   border: 2.5px solid var(--sr-accent);
   box-shadow: 0 2px 8px rgba(193, 81, 46, 0.35);
 }
@@ -377,12 +377,12 @@ body.track-page .step-item .step-icon {
 
 body.track-page .step-item.done .step-icon {
   background: var(--sr-accent-dark);
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 body.track-page .step-item.active .step-icon {
   background: var(--sr-accent);
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 /* Order Details List Card */
@@ -454,29 +454,29 @@ body.track-page .btn-action {
 body.track-page .btn-action:hover {
   background: var(--sr-dark-surface);
   border-color: var(--sr-dark-surface);
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 body.track-page .btn-action.btn-primary {
   background: var(--sr-accent);
   border-color: var(--sr-accent);
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 body.track-page .btn-action.btn-primary:hover {
   background: var(--sr-accent-dark);
   border-color: var(--sr-accent-dark);
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 body.track-page .btn-action.btn-gold-cta {
   background: var(--sr-label-gold);
-  border-color: #e3be52;
+  border-color: var(--pal-e3be52, transparent);
   color: var(--sr-label-gold-text);
 }
 
 body.track-page .btn-action.btn-gold-cta:hover {
-  background: #e3be52;
+  background: var(--pal-e3be52, transparent);
   color: var(--sr-label-gold-text);
 }
 

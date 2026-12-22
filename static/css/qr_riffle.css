@@ -5,13 +5,13 @@
 
 #paymentModal.riffle-qr-modal,
 #toolPaneQr.riffle-qr-tool {
-  --rif-ink: var(--text-primary, #0c1213);
-  --rif-ink-2: var(--text-secondary, #364346);
-  --rif-ink-3: var(--text-muted, #5c6c70);
-  --rif-line: var(--border-subtle, #e0e9eb);
-  --rif-surface: var(--bg-surface, #fbfeff);
-  --rif-page: var(--bg-surface-2, #f0f8fa);
-  --rif-accent: #b1344b;
+  --rif-ink: var(--text-primary, var(--pal-0c1213, transparent));
+  --rif-ink-2: var(--text-secondary, var(--pal-364346, transparent));
+  --rif-ink-3: var(--text-muted, var(--pal-5c6c70, transparent));
+  --rif-line: var(--border-subtle, var(--pal-e0e9eb, transparent));
+  --rif-surface: var(--bg-surface, var(--pal-fbfeff, transparent));
+  --rif-page: var(--bg-surface-2, var(--pal-f0f8fa, transparent));
+  --rif-accent: var(--pal-b1344b, transparent);
   --rif-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -19,12 +19,12 @@ html[data-theme="dark"] #paymentModal.riffle-qr-modal,
 body.dark-mode #paymentModal.riffle-qr-modal,
 html[data-theme="dark"] #toolPaneQr.riffle-qr-tool,
 body.dark-mode #toolPaneQr.riffle-qr-tool {
-  --rif-ink: #f1f5f9;
-  --rif-ink-2: #cbd5e1;
-  --rif-ink-3: #94a3b8;
-  --rif-line: #2b3544;
-  --rif-surface: #161e29;
-  --rif-page: #0f141c;
+  --rif-ink: var(--pal-f1f5f9, transparent);
+  --rif-ink-2: var(--pal-cbd5e1, transparent);
+  --rif-ink-3: var(--pal-94a3b8, transparent);
+  --rif-line: var(--pal-2b3544, transparent);
+  --rif-surface: var(--pal-161e29, transparent);
+  --rif-page: var(--pal-0f141c, transparent);
 }
 
 #paymentModal.riffle-qr-modal :focus-visible,
@@ -47,7 +47,7 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
   width: 250px;
   max-width: 100%;
   margin: 0 auto;
-  background: #ffffff !important;
+  background: var(--color-surface, transparent) !important;
   border: 1px solid rgba(12, 18, 19, 0.08);
   border-radius: 16px;
   padding: 18px;
@@ -69,7 +69,7 @@ body.dark-mode #toolPaneQr.riffle-qr-tool {
   width: 100%;
   min-width: 200px;
   height: auto;
-  background: #ffffff !important;
+  background: var(--color-surface, transparent) !important;
   padding: 10px;
   border-radius: 0 !important;
   filter: none !important;

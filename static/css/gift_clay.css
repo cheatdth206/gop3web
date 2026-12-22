@@ -5,54 +5,54 @@
 
 body.gift-clay-page {
   /* Light Claymorphism Pastel Tokens */
-  --clay-bg: #F3EEF8;
-  --clay-card: #FFF8F3;
+  --clay-bg: var(--pal-f3eef8);
+  --clay-card: var(--pal-fff8f3);
   --clay-card-shadow: rgba(176, 118, 92, 0.18);
   --clay-card-inset: rgba(176, 118, 92, 0.15);
 
-  --clay-tile-sky: #E3F0FF;
+  --clay-tile-sky: var(--pal-e3f0ff);
   --clay-tile-sky-shadow: rgba(68, 118, 178, 0.18);
   --clay-tile-sky-inset: rgba(68, 118, 178, 0.15);
-  --clay-tile-sky-text: #172E4D;
+  --clay-tile-sky-text: var(--pal-172e4d);
 
-  --clay-tile-peach: #FFE9DE;
+  --clay-tile-peach: var(--pal-ffe9de);
   --clay-tile-peach-shadow: rgba(186, 102, 74, 0.18);
   --clay-tile-peach-inset: rgba(186, 102, 74, 0.15);
-  --clay-tile-peach-text: #4A2016;
+  --clay-tile-peach-text: var(--pal-4a2016);
 
-  --clay-btn-primary: #FF8C7A;
+  --clay-btn-primary: var(--pal-ff8c7a);
   --clay-btn-primary-shadow: rgba(178, 62, 46, 0.22);
   --clay-btn-primary-inset: rgba(178, 62, 46, 0.18);
-  --clay-btn-primary-text: #2B0E09;
+  --clay-btn-primary-text: var(--pal-2b0e09);
 
-  --clay-btn-soft: #E7E3FC;
+  --clay-btn-soft: var(--pal-e7e3fc);
   --clay-btn-soft-shadow: rgba(92, 78, 168, 0.18);
   --clay-btn-soft-inset: rgba(92, 78, 168, 0.15);
-  --clay-btn-soft-text: #251D47;
+  --clay-btn-soft-text: var(--pal-251d47);
 
-  --clay-pill-mint: #D9F7E6;
+  --clay-pill-mint: var(--pal-d9f7e6);
   --clay-pill-mint-shadow: rgba(38, 134, 86, 0.18);
   --clay-pill-mint-inset: rgba(38, 134, 86, 0.15);
-  --clay-pill-mint-text: #0E4429;
+  --clay-pill-mint-text: var(--pal-0e4429);
 
-  --clay-pill-lemon: #FFF1C2;
+  --clay-pill-lemon: var(--pal-fff1c2);
   --clay-pill-lemon-shadow: rgba(166, 122, 24, 0.18);
   --clay-pill-lemon-inset: rgba(166, 122, 24, 0.15);
-  --clay-pill-lemon-text: #4A3405;
+  --clay-pill-lemon-text: var(--pal-4a3405);
 
-  --clay-pill-rose: #FFE0E6;
+  --clay-pill-rose: var(--pal-ffe0e6);
   --clay-pill-rose-shadow: rgba(174, 52, 78, 0.18);
   --clay-pill-rose-inset: rgba(174, 52, 78, 0.15);
-  --clay-pill-rose-text: #5E1324;
+  --clay-pill-rose-text: var(--pal-5e1324);
 
-  --clay-input-bg: #FFFFFF;
+  --clay-input-bg: var(--pal-ffffff);
   --clay-input-shadow: rgba(112, 92, 148, 0.14);
   --clay-input-inset: rgba(112, 92, 148, 0.12);
 
-  --clay-text: #231A2E;
-  --clay-text-muted: #554866;
+  --clay-text: var(--pal-231a2e);
+  --clay-text-muted: var(--pal-554866);
   --clay-highlight: rgba(255, 255, 255, 0.55);
-  --clay-focus: #7C3AED;
+  --clay-focus: var(--pal-7c3aed);
 
   /* Map existing CSS variables */
   --bg: var(--clay-bg);
@@ -71,54 +71,54 @@ body.gift-clay-page {
 
 html[data-theme="dark"] body.gift-clay-page,
 body.gift-clay-page.dark-mode {
-  --clay-bg: #1C1826;
-  --clay-card: #282236;
+  --clay-bg: var(--pal-1c1826, transparent);
+  --clay-card: var(--pal-282236, transparent);
   --clay-card-shadow: rgba(12, 8, 22, 0.45);
   --clay-card-inset: rgba(12, 8, 22, 0.35);
 
-  --clay-tile-sky: #263345;
+  --clay-tile-sky: var(--pal-263345, transparent);
   --clay-tile-sky-shadow: rgba(12, 18, 30, 0.45);
   --clay-tile-sky-inset: rgba(12, 18, 30, 0.35);
-  --clay-tile-sky-text: #EBF4FF;
+  --clay-tile-sky-text: var(--pal-ebf4ff, transparent);
 
-  --clay-tile-peach: #382729;
+  --clay-tile-peach: var(--pal-382729, transparent);
   --clay-tile-peach-shadow: rgba(20, 10, 12, 0.45);
   --clay-tile-peach-inset: rgba(20, 10, 12, 0.35);
-  --clay-tile-peach-text: #FFEBE3;
+  --clay-tile-peach-text: var(--pal-ffebe3, transparent);
 
-  --clay-btn-primary: #FF9987;
+  --clay-btn-primary: var(--pal-ff9987, transparent);
   --clay-btn-primary-shadow: rgba(92, 24, 16, 0.42);
   --clay-btn-primary-inset: rgba(92, 24, 16, 0.28);
-  --clay-btn-primary-text: #2B0E09;
+  --clay-btn-primary-text: var(--pal-2b0e09, transparent);
 
-  --clay-btn-soft: #342D4A;
+  --clay-btn-soft: var(--pal-342d4a, transparent);
   --clay-btn-soft-shadow: rgba(14, 10, 26, 0.45);
   --clay-btn-soft-inset: rgba(14, 10, 26, 0.35);
-  --clay-btn-soft-text: #EFEAFF;
+  --clay-btn-soft-text: var(--pal-efeaff, transparent);
 
-  --clay-pill-mint: #21382E;
+  --clay-pill-mint: var(--pal-21382e, transparent);
   --clay-pill-mint-shadow: rgba(10, 22, 16, 0.45);
   --clay-pill-mint-inset: rgba(10, 22, 16, 0.35);
-  --clay-pill-mint-text: #D9F7E6;
+  --clay-pill-mint-text: var(--pal-d9f7e6, transparent);
 
-  --clay-pill-lemon: #3A311E;
+  --clay-pill-lemon: var(--pal-3a311e, transparent);
   --clay-pill-lemon-shadow: rgba(24, 18, 8, 0.45);
   --clay-pill-lemon-inset: rgba(24, 18, 8, 0.35);
-  --clay-pill-lemon-text: #FFF1C2;
+  --clay-pill-lemon-text: var(--pal-fff1c2, transparent);
 
-  --clay-pill-rose: #3D232A;
+  --clay-pill-rose: var(--pal-3d232a, transparent);
   --clay-pill-rose-shadow: rgba(24, 10, 14, 0.45);
   --clay-pill-rose-inset: rgba(24, 10, 14, 0.35);
-  --clay-pill-rose-text: #FFE0E6;
+  --clay-pill-rose-text: var(--pal-ffe0e6, transparent);
 
-  --clay-input-bg: #201B2C;
+  --clay-input-bg: var(--pal-201b2c, transparent);
   --clay-input-shadow: rgba(10, 8, 18, 0.45);
   --clay-input-inset: rgba(10, 8, 18, 0.35);
 
-  --clay-text: #F5F1FA;
-  --clay-text-muted: #C8BDD9;
+  --clay-text: var(--pal-f5f1fa, transparent);
+  --clay-text-muted: var(--pal-c8bdd9, transparent);
   --clay-highlight: rgba(255, 255, 255, 0.14);
-  --clay-focus: #F3D372;
+  --clay-focus: var(--pal-f3d372, transparent);
 
   --bg: var(--clay-bg);
   --card-bg: var(--clay-card);

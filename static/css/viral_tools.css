@@ -1,3 +1,39 @@
+/* Zero-specificity standalone fallbacks; overridden by tokens.css */
+:where(:root) {
+  --color-text: rgb(17, 17, 17);
+  --pal-0f172a: rgb(15, 23, 42);
+  --pal-126b33: rgb(18, 107, 51);
+  --pal-141310: rgb(20, 19, 16);
+  --pal-151410: rgb(21, 20, 16);
+  --pal-1d1c18: rgb(29, 28, 24);
+  --pal-25231e: rgb(37, 35, 30);
+  --pal-2b2923: rgb(43, 41, 35);
+  --pal-2e2c27: rgb(46, 44, 39);
+  --pal-3c3a35: rgb(60, 58, 53);
+  --pal-44413a: rgb(68, 65, 58);
+  --pal-4ade80: rgb(74, 222, 128);
+  --pal-605d57: rgb(96, 93, 87);
+  --pal-86efac: rgb(134, 239, 172);
+  --pal-92400e: rgb(146, 64, 14);
+  --pal-a39f96: rgb(163, 159, 150);
+  --pal-c62f3d: rgb(198, 47, 61);
+  --pal-cbc9c2: rgb(203, 201, 194);
+  --pal-d1cec6: rgb(209, 206, 198);
+  --pal-d97706: rgb(217, 119, 6);
+  --pal-dcfce7: rgb(220, 252, 231);
+  --pal-e0ac06: rgb(224, 172, 6);
+  --pal-e4e3de: rgb(228, 227, 222);
+  --pal-e5af08: rgb(229, 175, 8);
+  --pal-f59e0b: rgb(245, 158, 11);
+  --pal-f5f4f1: rgb(245, 244, 241);
+  --pal-fac10a: rgb(250, 193, 10);
+  --pal-fca5a5: rgb(252, 165, 165);
+  --pal-fde68a: rgb(253, 230, 138);
+  --pal-fee2e2: rgb(254, 226, 226);
+  --pal-fef3c7: rgb(254, 243, 199);
+  --pal-ffffff: rgb(255, 255, 255);
+}
+
 /* ==========================================================================
    DTH SERVICES — Phase 17B Viral Growth Tools Stylesheet
    Pages: /tao-ten-ki-tu-dac-biet-lien-quan & /pk-do-hot-lien-quan
@@ -6,48 +42,48 @@
 
 :root {
   color-scheme: light;
-  --vt-bg: #FFFFFF;
+  --vt-bg: var(--pal-ffffff, transparent);
   --vt-glow-a: transparent;
   --vt-glow-b: transparent;
-  --vt-surface: #FFFFFF;
-  --vt-surface-sub: #F5F4F1;
-  --vt-surface-elev: #F5F4F1;
-  --vt-border: #E4E3DE;
-  --vt-border-strong: #CBC9C2;
-  --vt-text: #151410;
-  --vt-text-sub: #3C3A35;
-  --vt-text-muted: #605D57;
-  --vt-accent: #151410;
-  --vt-accent-hover: #2B2923;
-  --vt-accent-soft: #F5F4F1;
-  --vt-accent-soft-text: #151410;
-  --vt-brand: #FAC10A;
-  --vt-brand-hover: #E5AF08;
-  --vt-on-brand: #151410;
-  --vt-fire: #FAC10A;
-  --vt-fire-hover: #E5AF08;
-  --vt-on-fire: #151410;
-  --vt-fire-soft: #FAC10A;
-  --vt-fire-soft-text: #151410;
-  --vt-player-a: #151410;
-  --vt-player-a-bg: #F5F4F1;
-  --vt-player-a-border: #CBC9C2;
-  --vt-player-b: #3C3A35;
-  --vt-player-b-bg: #F5F4F1;
-  --vt-player-b-border: #CBC9C2;
-  --vt-ok-bg: #DCFCE7;
-  --vt-ok-border: #86EFAC;
-  --vt-ok-text: #126B33;
-  --vt-warn-bg: #FEF3C7;
-  --vt-warn-border: #F59E0B;
-  --vt-warn-text: #92400E;
-  --vt-err-bg: #FEE2E2;
-  --vt-err-border: #FCA5A5;
-  --vt-err-text: #C62F3D;
-  --vt-gold-bg: #FAC10A;
-  --vt-gold-border: #E0AC06;
-  --vt-gold-text: #151410;
-  --vt-on-solid: #FFFFFF;
+  --vt-surface: var(--pal-ffffff, transparent);
+  --vt-surface-sub: var(--pal-f5f4f1, transparent);
+  --vt-surface-elev: var(--pal-f5f4f1, transparent);
+  --vt-border: var(--pal-e4e3de, transparent);
+  --vt-border-strong: var(--pal-cbc9c2, transparent);
+  --vt-text: var(--pal-151410, transparent);
+  --vt-text-sub: var(--pal-3c3a35, transparent);
+  --vt-text-muted: var(--pal-605d57, transparent);
+  --vt-accent: var(--pal-151410, transparent);
+  --vt-accent-hover: var(--pal-2b2923, transparent);
+  --vt-accent-soft: var(--pal-f5f4f1, transparent);
+  --vt-accent-soft-text: var(--pal-151410, transparent);
+  --vt-brand: var(--pal-fac10a, transparent);
+  --vt-brand-hover: var(--pal-e5af08, transparent);
+  --vt-on-brand: var(--pal-151410, transparent);
+  --vt-fire: var(--pal-fac10a, transparent);
+  --vt-fire-hover: var(--pal-e5af08, transparent);
+  --vt-on-fire: var(--pal-151410, transparent);
+  --vt-fire-soft: var(--pal-fac10a, transparent);
+  --vt-fire-soft-text: var(--pal-151410, transparent);
+  --vt-player-a: var(--pal-151410, transparent);
+  --vt-player-a-bg: var(--pal-f5f4f1, transparent);
+  --vt-player-a-border: var(--pal-cbc9c2, transparent);
+  --vt-player-b: var(--pal-3c3a35, transparent);
+  --vt-player-b-bg: var(--pal-f5f4f1, transparent);
+  --vt-player-b-border: var(--pal-cbc9c2, transparent);
+  --vt-ok-bg: var(--pal-dcfce7, transparent);
+  --vt-ok-border: var(--pal-86efac, transparent);
+  --vt-ok-text: var(--pal-126b33, transparent);
+  --vt-warn-bg: var(--pal-fef3c7, transparent);
+  --vt-warn-border: var(--pal-f59e0b, transparent);
+  --vt-warn-text: var(--pal-92400e, transparent);
+  --vt-err-bg: var(--pal-fee2e2, transparent);
+  --vt-err-border: var(--pal-fca5a5, transparent);
+  --vt-err-text: var(--pal-c62f3d, transparent);
+  --vt-gold-bg: var(--pal-fac10a, transparent);
+  --vt-gold-border: var(--pal-e0ac06, transparent);
+  --vt-gold-text: var(--pal-151410, transparent);
+  --vt-on-solid: var(--pal-ffffff, transparent);
   --vt-shadow: 0 2px 10px -4px rgba(21, 20, 16, 0.08);
   --vt-shadow-sm: 0 1px 4px -1px rgba(21, 20, 16, 0.08);
   --vt-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -60,48 +96,48 @@ html.dark,
 .dark,
 body.dark-mode {
   color-scheme: dark;
-  --vt-bg: #141310;
+  --vt-bg: var(--pal-141310, transparent);
   --vt-glow-a: transparent;
   --vt-glow-b: transparent;
-  --vt-surface: #1D1C18;
-  --vt-surface-sub: #25231E;
-  --vt-surface-elev: #25231E;
-  --vt-border: #2E2C27;
-  --vt-border-strong: #44413A;
-  --vt-text: #F5F4F1;
-  --vt-text-sub: #D1CEC6;
-  --vt-text-muted: #A39F96;
-  --vt-accent: #F5F4F1;
-  --vt-accent-hover: #E4E3DE;
-  --vt-accent-soft: #25231E;
-  --vt-accent-soft-text: #F5F4F1;
-  --vt-brand: #FAC10A;
-  --vt-brand-hover: #E5AF08;
-  --vt-on-brand: #151410;
-  --vt-fire: #FAC10A;
-  --vt-fire-hover: #E5AF08;
-  --vt-on-fire: #151410;
-  --vt-fire-soft: #FAC10A;
-  --vt-fire-soft-text: #151410;
-  --vt-player-a: #FAC10A;
-  --vt-player-a-bg: #25231E;
-  --vt-player-a-border: #44413A;
-  --vt-player-b: #D1CEC6;
-  --vt-player-b-bg: #25231E;
-  --vt-player-b-border: #44413A;
+  --vt-surface: var(--pal-1d1c18, transparent);
+  --vt-surface-sub: var(--pal-25231e, transparent);
+  --vt-surface-elev: var(--pal-25231e, transparent);
+  --vt-border: var(--pal-2e2c27, transparent);
+  --vt-border-strong: var(--pal-44413a, transparent);
+  --vt-text: var(--pal-f5f4f1, transparent);
+  --vt-text-sub: var(--pal-d1cec6, transparent);
+  --vt-text-muted: var(--pal-a39f96, transparent);
+  --vt-accent: var(--pal-f5f4f1, transparent);
+  --vt-accent-hover: var(--pal-e4e3de, transparent);
+  --vt-accent-soft: var(--pal-25231e, transparent);
+  --vt-accent-soft-text: var(--pal-f5f4f1, transparent);
+  --vt-brand: var(--pal-fac10a, transparent);
+  --vt-brand-hover: var(--pal-e5af08, transparent);
+  --vt-on-brand: var(--pal-151410, transparent);
+  --vt-fire: var(--pal-fac10a, transparent);
+  --vt-fire-hover: var(--pal-e5af08, transparent);
+  --vt-on-fire: var(--pal-151410, transparent);
+  --vt-fire-soft: var(--pal-fac10a, transparent);
+  --vt-fire-soft-text: var(--pal-151410, transparent);
+  --vt-player-a: var(--pal-fac10a, transparent);
+  --vt-player-a-bg: var(--pal-25231e, transparent);
+  --vt-player-a-border: var(--pal-44413a, transparent);
+  --vt-player-b: var(--pal-d1cec6, transparent);
+  --vt-player-b-bg: var(--pal-25231e, transparent);
+  --vt-player-b-border: var(--pal-44413a, transparent);
   --vt-ok-bg: rgba(34, 197, 94, 0.16);
   --vt-ok-border: rgba(74, 222, 128, 0.36);
-  --vt-ok-text: #4ADE80;
+  --vt-ok-text: var(--pal-4ade80, transparent);
   --vt-warn-bg: rgba(250, 193, 10, 0.16);
   --vt-warn-border: rgba(250, 193, 10, 0.42);
-  --vt-warn-text: #FDE68A;
+  --vt-warn-text: var(--pal-fde68a, transparent);
   --vt-err-bg: rgba(239, 68, 68, 0.18);
   --vt-err-border: rgba(248, 113, 113, 0.40);
-  --vt-err-text: #FCA5A5;
-  --vt-gold-bg: #FAC10A;
-  --vt-gold-border: #E0AC06;
-  --vt-gold-text: #151410;
-  --vt-on-solid: #151410;
+  --vt-err-text: var(--pal-fca5a5, transparent);
+  --vt-gold-bg: var(--pal-fac10a, transparent);
+  --vt-gold-border: var(--pal-e0ac06, transparent);
+  --vt-gold-text: var(--pal-151410, transparent);
+  --vt-on-solid: var(--pal-151410, transparent);
   --vt-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.50);
   --vt-shadow-sm: 0 2px 8px -4px rgba(0, 0, 0, 0.40);
 }
@@ -544,20 +580,20 @@ body.vt-body [hidden],
 }
 
 .vt-meter-fill.is-warn {
-  background: #d97706;
+  background: var(--pal-d97706, transparent);
 }
 
 .vt-meter-fill.is-err {
-  background: #C62F3D;
+  background: var(--pal-c62f3d, transparent);
 }
 
 /* In-Game LQ Name Preview Banner */
 .vt-lq-preview-card {
   padding: 18px 20px;
   border-radius: 12px;
-  background: #151410;
-  border: 1px solid #2E2C27;
-  color: #F5F4F1;
+  background: var(--pal-151410, transparent);
+  border: 1px solid var(--pal-2e2c27, transparent);
+  color: var(--pal-f5f4f1, transparent);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -578,14 +614,14 @@ body.vt-body [hidden],
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #FAC10A;
+  color: var(--pal-fac10a, transparent);
 }
 
 .vt-lq-preview-name {
   font-family: var(--vt-font-display);
   font-size: clamp(1.15rem, 2.5vw, 1.5rem);
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--pal-ffffff, transparent);
   overflow-wrap: anywhere;
   min-height: 1.5em;
 }
@@ -751,7 +787,7 @@ body.vt-body [hidden],
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--vt-border);
-  background: #0f172a;
+  background: var(--pal-0f172a, transparent);
   aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
@@ -810,7 +846,7 @@ body.vt-body [hidden],
   object-fit: cover;
   border-radius: 10px;
   border: 1px solid var(--vt-border);
-  background: #0f172a;
+  background: var(--pal-0f172a, transparent);
   display: block;
 }
 
@@ -867,9 +903,9 @@ body.vt-body [hidden],
 .vt-pk-verdict-banner {
   padding: 18px 20px;
   border-radius: 12px;
-  background: #151410;
-  border: 1px solid #2E2C27;
-  color: #F5F4F1;
+  background: var(--pal-151410, transparent);
+  border: 1px solid var(--pal-2e2c27, transparent);
+  color: var(--pal-f5f4f1, transparent);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -889,8 +925,8 @@ body.vt-body [hidden],
   gap: 7px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: #FAC10A;
-  color: #151410;
+  background: var(--pal-fac10a, transparent);
+  color: var(--color-text, currentColor);
   font-size: 0.8rem;
   font-weight: 900;
   text-transform: uppercase;
@@ -901,13 +937,13 @@ body.vt-body [hidden],
   font-family: var(--vt-font-display);
   font-size: clamp(1.15rem, 2.3vw, 1.48rem);
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--pal-ffffff, transparent);
 }
 
 .vt-pk-verdict-sub {
   margin: 0;
   font-size: 0.9rem;
-  color: #D1CEC6;
+  color: var(--pal-d1cec6, transparent);
 }
 
 /* 1v1 Battle Cards */
@@ -983,9 +1019,9 @@ body.vt-body [hidden],
   width: 56px;
   height: 56px;
   border-radius: 12px;
-  background: #151410;
-  color: #FAC10A;
-  border: 1px solid #2E2C27;
+  background: var(--pal-151410, transparent);
+  color: var(--pal-fac10a, transparent);
+  border: 1px solid var(--pal-2e2c27, transparent);
   font-family: var(--vt-font-display);
   font-size: 1.25rem;
   font-weight: 800;
@@ -1091,13 +1127,13 @@ body.vt-body [hidden],
 
 .vt-pk-bar-a {
   height: 100%;
-  background: #FAC10A;
+  background: var(--pal-fac10a, transparent);
   transition: width 0.25s ease;
 }
 
 .vt-pk-bar-b {
   height: 100%;
-  background: #605D57;
+  background: var(--pal-605d57, transparent);
   transition: width 0.25s ease;
 }
 
@@ -1177,9 +1213,9 @@ body.vt-body [hidden],
 .vt-cta-banner {
   padding: 22px 24px;
   border-radius: 12px;
-  background: #151410;
-  border: 1px solid #2E2C27;
-  color: #F5F4F1;
+  background: var(--pal-151410, transparent);
+  border: 1px solid var(--pal-2e2c27, transparent);
+  color: var(--pal-f5f4f1, transparent);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1199,13 +1235,13 @@ body.vt-body [hidden],
   font-family: var(--vt-font-display);
   font-size: 1.12rem;
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--pal-ffffff, transparent);
 }
 
 .vt-cta-copy p {
   margin: 0;
   font-size: 0.88rem;
-  color: #D1CEC6;
+  color: var(--pal-d1cec6, transparent);
 }
 
 /* Footer */
@@ -1234,9 +1270,9 @@ body.vt-body [hidden],
   z-index: 9000;
   padding: 11px 18px;
   border-radius: 999px;
-  background: #151410;
-  color: #F5F4F1;
-  border: 1px solid #2E2C27;
+  background: var(--pal-151410, transparent);
+  color: var(--pal-f5f4f1, transparent);
+  border: 1px solid var(--pal-2e2c27, transparent);
   font-size: 0.86rem;
   font-weight: 700;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.30);

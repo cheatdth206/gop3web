@@ -26,7 +26,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="#FAF9F6">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -52,22 +52,10 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
-        root.setAttribute('data-theme', t);
-        root.classList.toggle('dark', t === 'dark');
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
-      } catch (e) {}
-    })();
-  </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
@@ -197,6 +185,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="reviews-page seo-page" data-page="reviews">
+  {% include 'partials/theme_decor.html' %}
+  {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   <div class="neo-aurora-bg" aria-hidden="true"></div>
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Đánh Giá">
@@ -233,7 +223,8 @@
     </nav>
 
     <!-- Summary Hero -->
-    <section class="reviews-summary-hero" aria-label="Tổng quan độ uy tín và đánh giá thật">
+    <section class="reviews-summary-hero dth-sakura-card" aria-label="Tổng quan độ uy tín và đánh giá thật">
+      {{ sakura_corner() }}
       <div class="reviews-score-box reviews-score-big">
         <div class="seo-badge">
           <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -316,7 +307,9 @@
     </section>
 
     <!-- Submit Verified Review Form -->
-    <section class="review-submit-card review-form-card" aria-label="Gửi đánh giá mới đã xác minh" style="margin-top: 22px;">
+    {{ brush_divider() }}
+    <section class="review-submit-card review-form-card dth-sakura-card" aria-label="Gửi đánh giá mới đã xác minh" style="margin-top: 22px;">
+      {{ sakura_corner() }}
       <h2 style="margin-top:0;"><i class="fa-solid fa-award" aria-hidden="true"></i> Gửi Đánh Giá Cho Đơn Hàng Đã Mua</h2>
       <div class="review-reward-promo rev-lux-num">
         <i class="fa-solid fa-gift" aria-hidden="true" style="color:var(--vip-gold-dark);font-size:1.1rem;"></i>

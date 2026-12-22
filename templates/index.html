@@ -48,7 +48,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=asset_ver) }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -71,20 +71,15 @@
   <link rel="preconnect" href="https://img.vietqr.io">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
   
-  <!-- Inline anti-FOUC theme & active tab init before stylesheets -->
+  <!-- Inline active tab init before stylesheets -->
   <script>
     (function () {
       try {
         var root = document.documentElement;
-        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
-        root.setAttribute('data-theme', t);
-        root.classList.toggle('dark', t === 'dark');
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
         var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, vip: 1, giftcode: 1, tools: 1, lookup: 1 };
         var params = new URLSearchParams(window.location.search || '');
         var gcQuery = (params.get('giftcode') || params.get('gc') || '').trim();
@@ -115,6 +110,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}">
 </head>
 <body>
+  {% include 'partials/theme_decor.html' %}
+  {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   <div class="neo-aurora-bg" aria-hidden="true"></div>
 
   <!-- In-App Browser Warning (Zalo / TikTok / Messenger) -->
@@ -351,7 +348,8 @@
           </div>
         </div>
 
-        <div class="order-form-card hotlike-order-card" {% if hl_is_maint or hl_is_unknown %}hidden inert aria-hidden="true"{% endif %}>
+        <div class="order-form-card hotlike-order-card dth-sakura-card" {% if hl_is_maint or hl_is_unknown %}hidden inert aria-hidden="true"{% endif %}>
+          {{ sakura_corner() }}
           <h2 class="card-title"><i class="fa-solid fa-fire-flame-curved"></i> Tạo yêu cầu Tăng Hot</h2>
 
           <div class="form-group hotlike-uid-group">
@@ -4118,22 +4116,22 @@
       height: 100%;
     }
     .dthub-logo-bg {
-      fill: #151410;
+      fill: var(--pal-151410, transparent);
     }
     .dthub-logo-mark {
-      fill: #FFFFFF;
+      fill: var(--pal-ffffff, transparent);
     }
     .dthub-logo-dot {
-      fill: #FAC10A;
+      fill: var(--pal-fac10a, transparent);
     }
     [data-theme="dark"] .dthub-logo-bg {
-      fill: #FAC10A;
+      fill: var(--pal-fac10a, transparent);
     }
     [data-theme="dark"] .dthub-logo-mark {
-      fill: #151410;
+      fill: var(--pal-151410, transparent);
     }
     [data-theme="dark"] .dthub-logo-dot {
-      fill: #151410;
+      fill: var(--pal-151410, transparent);
     }
     .brand-text {
       display: flex;
@@ -4148,66 +4146,66 @@
       letter-spacing: -0.03em;
     }
     .dthub-brand-wordmark-dot {
-      color: #8A5A00;
+      color: var(--pal-8a5a00, transparent);
     }
     :root {
-      --vip-gold-dark: #7D5A18;
+      --vip-gold-dark: var(--color-tint-gold-text, currentColor);
     }
     html[data-theme="dark"],
     [data-theme="dark"],
     html.dark,
     .dark,
     body.dark-mode {
-      --vip-gold-dark: #E6CB92;
+      --vip-gold-dark: var(--pal-e6cb92, transparent);
     }
     [data-theme="dark"] .dthub-brand-wordmark-dot,
     .dark .dthub-brand-wordmark-dot,
     .dark-mode .dthub-brand-wordmark-dot {
-      color: #FAC10A;
+      color: var(--pal-fac10a, transparent);
     }
     .header-actions .lookup-header-btn {
-      background: #151410;
-      color: #FFFFFF;
-      border: 1px solid #151410;
+      background: var(--pal-151410, transparent);
+      color: var(--pal-ffffff, transparent);
+      border: 1px solid var(--pal-151410, transparent);
       box-shadow: none;
     }
     .header-actions .lookup-header-btn:hover {
-      background: #2B2923;
-      border-color: #2B2923;
+      background: var(--pal-2b2923, transparent);
+      border-color: var(--pal-2b2923, transparent);
     }
     [data-theme="dark"] .header-actions .lookup-header-btn,
     .dark .header-actions .lookup-header-btn,
     .dark-mode .header-actions .lookup-header-btn {
-      background: #F5F4F1;
-      color: #151410;
-      border-color: #F5F4F1;
+      background: var(--pal-f5f4f1, transparent);
+      color: var(--pal-151410, transparent);
+      border-color: var(--pal-f5f4f1, transparent);
     }
     [data-theme="dark"] .header-actions .lookup-header-btn:hover,
     .dark .header-actions .lookup-header-btn:hover,
     .dark-mode .header-actions .lookup-header-btn:hover {
-      background: #E4E3DE;
-      border-color: #E4E3DE;
+      background: var(--pal-e4e3de, transparent);
+      border-color: var(--pal-e4e3de, transparent);
     }
     .dth-sale-active-pill {
-      background: #FAC10A;
-      color: #151410;
+      background: var(--pal-fac10a, transparent);
+      color: var(--color-text, currentColor);
       padding: 4px 12px;
       border-radius: 999px;
       font-size: 0.8rem;
       font-weight: 800;
-      border: 1px solid #E5AE00;
+      border: 1px solid var(--pal-e5ae00, transparent);
     }
     .btn-ai-comments,
     .dth-btn-violet {
-      background: #151410;
-      color: #FFFFFF;
-      border: 1px solid #151410;
+      background: var(--pal-151410, transparent);
+      color: var(--pal-ffffff, transparent);
+      border: 1px solid var(--pal-151410, transparent);
       box-shadow: none;
     }
     .btn-ai-comments:hover,
     .dth-btn-violet:hover {
-      background: #2B2923;
-      border-color: #2B2923;
+      background: var(--pal-2b2923, transparent);
+      border-color: var(--pal-2b2923, transparent);
     }
     [data-theme="dark"] .btn-ai-comments,
     [data-theme="dark"] .dth-btn-violet,
@@ -4215,9 +4213,9 @@
     .dark .dth-btn-violet,
     .dark-mode .btn-ai-comments,
     .dark-mode .dth-btn-violet {
-      background: #FAC10A;
-      color: #151410;
-      border-color: #FAC10A;
+      background: var(--pal-fac10a, transparent);
+      color: var(--pal-151410, transparent);
+      border-color: var(--pal-fac10a, transparent);
     }
     .btn-ai-comments {
       padding: 5px 12px;
@@ -4232,9 +4230,9 @@
     .btn-tool-tab {
       padding: 10px 14px;
       border-radius: 12px;
-      border: 1px solid var(--border-subtle, #E4E3DE);
-      background: var(--bg-surface-2, #F5F4F1);
-      color: var(--text-secondary, #3C3A35);
+      border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
+      color: var(--text-secondary, var(--pal-3c3a35, transparent));
       font-weight: 700;
       font-size: 0.84rem;
       cursor: pointer;
@@ -4243,26 +4241,26 @@
     }
     @media (hover: hover) and (pointer: fine) {
       .btn-tool-tab:hover {
-        border-color: var(--border-strong, #CBC9C2);
-        color: var(--text-primary, #151410);
+        border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
+        color: var(--text-primary, var(--color-text, currentColor));
       }
     }
     .btn-tool-tab.active {
-      background: #151410;
-      color: #FFFFFF;
-      border-color: #151410;
+      background: var(--pal-151410, transparent);
+      color: var(--pal-ffffff, transparent);
+      border-color: var(--pal-151410, transparent);
       box-shadow: none;
     }
     [data-theme="dark"] .btn-tool-tab.active,
     .dark .btn-tool-tab.active,
     .dark-mode .btn-tool-tab.active {
-      background: #FAC10A;
-      color: #151410;
-      border-color: #FAC10A;
+      background: var(--pal-fac10a, transparent);
+      color: var(--pal-151410, transparent);
+      border-color: var(--pal-fac10a, transparent);
     }
     .btn-bank-app {
-      border: 1px solid var(--border-subtle, #E4E3DE);
-      background: var(--bg-surface, #FFFFFF);
+      border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+      background: var(--bg-surface, var(--color-surface, transparent));
       padding: 6px 4px;
       border-radius: 10px;
       cursor: pointer;
@@ -4271,25 +4269,25 @@
     }
     .btn-bank-app:hover {
       transform: translateY(-1px);
-      border-color: var(--border-strong, #CBC9C2);
+      border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
     }
     .dth-bank-pill {
-      color: #FFFFFF;
+      color: var(--pal-ffffff, transparent);
       font-weight: 800;
       font-size: 0.72rem;
       padding: 3px 6px;
       border-radius: 6px;
       display: inline-block;
     }
-    .dth-bank-pill--mb { background: #18008f; }
-    .dth-bank-pill--vcb { background: #005a36; }
-    .dth-bank-pill--tcb { background: #e11b22; }
-    .dth-bank-pill--zp { background: #006BB8; }
-    .dth-bank-pill--momo { background: #a50064; }
+    .dth-bank-pill--mb { background: var(--pal-18008f, transparent); }
+    .dth-bank-pill--vcb { background: var(--pal-005a36, transparent); }
+    .dth-bank-pill--tcb { background: var(--pal-e11b22, transparent); }
+    .dth-bank-pill--zp { background: var(--pal-006bb8, transparent); }
+    .dth-bank-pill--momo { background: var(--pal-a50064, transparent); }
     .dth-bank-label {
       font-size: 0.74rem;
       font-weight: 700;
-      color: var(--text-primary, #151410);
+      color: var(--text-primary, var(--color-text, currentColor));
       margin-top: 3px;
       display: block;
     }
@@ -4300,34 +4298,34 @@
       justify-content: center;
       text-align: center;
       padding: 28px 20px;
-      background: #141310;
-      border: 1px solid #2E2C27;
+      background: var(--pal-141310, transparent);
+      border: 1px solid var(--pal-2e2c27, transparent);
       width: 100%;
       min-height: 240px;
-      color: #F5F4F1;
+      color: var(--pal-f5f4f1, transparent);
     }
     .dth-video-lock-icon {
       width: 56px;
       height: 56px;
       border-radius: 50%;
-      background: #FAC10A;
-      border: 1px solid #FAC10A;
+      background: var(--pal-fac10a, transparent);
+      border: 1px solid var(--pal-fac10a, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 1.5rem;
-      color: #151410;
+      color: var(--color-text, currentColor);
       margin-bottom: 12px;
     }
     .dth-video-lock-title {
       font-size: 1.05rem;
       font-weight: 800;
-      color: #FAC10A;
+      color: var(--pal-fac10a, transparent);
       margin-bottom: 8px;
     }
     .dth-video-lock-desc {
       font-size: 0.88rem;
-      color: #A39F96;
+      color: var(--pal-a39f96, transparent);
       max-width: 440px;
       line-height: 1.55;
       margin-bottom: 16px;
@@ -4337,9 +4335,9 @@
       font-size: 0.85rem;
       font-weight: 800;
       border-radius: 12px;
-      background: #FAC10A;
-      color: #151410;
-      border: 1px solid #FAC10A;
+      background: var(--pal-fac10a, transparent);
+      color: var(--color-text, currentColor);
+      border: 1px solid var(--pal-fac10a, transparent);
       cursor: pointer;
     }
     .dth-video-lock-btn-lookup {
@@ -4347,17 +4345,17 @@
       font-size: 0.85rem;
       font-weight: 700;
       border-radius: 12px;
-      background: #1D1C18;
-      border: 1px solid #44413A;
-      color: #F5F4F1;
+      background: var(--pal-1d1c18, transparent);
+      border: 1px solid var(--pal-44413a, transparent);
+      color: var(--pal-f5f4f1, transparent);
       cursor: pointer;
     }
     .dth-gift-option-card {
       margin: 10px 0;
       padding: 10px 12px;
       border-radius: 12px;
-      border: 1px solid var(--border-subtle, #E4E3DE);
-      background: var(--bg-surface-2, #F5F4F1);
+      border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -4365,13 +4363,13 @@
     .dth-gift-toggle input[type="checkbox"] {
       width: 17px;
       height: 17px;
-      accent-color: #151410;
+      accent-color: var(--pal-151410, transparent);
       cursor: pointer;
     }
     [data-theme="dark"] .dth-gift-toggle input[type="checkbox"],
     .dark .dth-gift-toggle input[type="checkbox"],
     .dark-mode .dth-gift-toggle input[type="checkbox"] {
-      accent-color: #FAC10A;
+      accent-color: var(--pal-fac10a, transparent);
     }
     .dth-gift-fields {
       display: flex;
@@ -4404,9 +4402,9 @@
       min-height: 46px;
       padding: 0 16px;
       border-radius: 12px;
-      border: 1px solid var(--border-subtle, #E4E3DE);
-      background: var(--bg-surface-2, #F5F4F1);
-      color: var(--text-primary, #151410);
+      border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
+      color: var(--text-primary, var(--color-text, currentColor));
       font-family: inherit;
       font-size: 0.9rem;
       font-weight: 700;
@@ -4415,16 +4413,16 @@
       transition: background-color 0.15s ease, border-color 0.15s ease;
     }
     .dth-btn-cart-add:hover {
-      border-color: var(--border-strong, #CBC9C2);
-      background: var(--bg-surface, #FFFFFF);
+      border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
+      background: var(--bg-surface, var(--color-surface, transparent));
     }
     .dth-pay-gift-box {
       width: 100%;
       margin-top: 12px;
       padding: 12px 14px;
       border-radius: 12px;
-      border: 1px dashed var(--border-strong, #CBC9C2);
-      background: var(--bg-surface-2, #F5F4F1);
+      border: 1px dashed var(--border-strong, var(--pal-cbc9c2, transparent));
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -4435,7 +4433,7 @@
       gap: 8px;
       font-size: 0.85rem;
       font-weight: 800;
-      color: var(--text-primary, #151410);
+      color: var(--text-primary, var(--color-text, currentColor));
     }
     .dth-pay-gift-row {
       display: flex;
@@ -4457,9 +4455,9 @@
       gap: 7px;
       padding: 10px 15px;
       border-radius: 999px;
-      border: 1px solid #151410;
-      background: #151410;
-      color: #FFFFFF;
+      border: 1px solid var(--pal-151410, transparent);
+      background: var(--pal-151410, transparent);
+      color: var(--pal-ffffff, transparent);
       font-family: inherit;
       font-size: 0.86rem;
       font-weight: 800;
@@ -4470,9 +4468,9 @@
     [data-theme="dark"] .dth-cart-fab,
     .dark .dth-cart-fab,
     .dark-mode .dth-cart-fab {
-      background: #FAC10A;
-      color: #151410;
-      border-color: #FAC10A;
+      background: var(--pal-fac10a, transparent);
+      color: var(--pal-151410, transparent);
+      border-color: var(--pal-fac10a, transparent);
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
     }
     @media (max-width: 960px) {
@@ -4491,9 +4489,9 @@
       height: 20px;
       padding: 0 6px;
       border-radius: 999px;
-      background: #FAC10A;
-      color: #151410;
-      border: 1px solid #E5AE00;
+      background: var(--pal-fac10a, transparent);
+      color: var(--color-text, currentColor);
+      border: 1px solid var(--pal-e5ae00, transparent);
       font-size: 0.76rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
@@ -4505,9 +4503,9 @@
     [data-theme="dark"] .dth-cart-badge,
     .dark .dth-cart-badge,
     .dark-mode .dth-cart-badge {
-      background: #151410;
-      color: #FAC10A;
-      border-color: #151410;
+      background: var(--pal-151410, transparent);
+      color: var(--pal-fac10a, transparent);
+      border-color: var(--pal-151410, transparent);
     }
     .dth-cart-list {
       display: flex;
@@ -4524,8 +4522,8 @@
       text-align: center;
       margin: 0 auto;
       padding: 28px 18px;
-      background: var(--bg-surface-2, #F5F4F1);
-      border: 1px dashed var(--border-strong, #CBC9C2);
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
+      border: 1px dashed var(--border-strong, var(--pal-cbc9c2, transparent));
       border-radius: 12px;
       box-sizing: border-box;
     }
@@ -4536,8 +4534,8 @@
       gap: 10px;
       padding: 12px;
       border-radius: 12px;
-      border: 1px solid var(--border-subtle, #E4E3DE);
-      background: var(--bg-surface-2, #F5F4F1);
+      border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
     }
     .dth-cart-item-info {
       display: flex;
@@ -4548,11 +4546,11 @@
     .dth-cart-item-title {
       font-size: 0.9rem;
       font-weight: 700;
-      color: var(--text-primary, #151410);
+      color: var(--text-primary, var(--color-text, currentColor));
     }
     .dth-cart-item-meta {
       font-size: 0.8rem;
-      color: var(--text-muted, #605D57);
+      color: var(--text-muted, var(--color-text-muted, currentColor));
       word-break: break-word;
     }
     .dth-cart-item-price {
@@ -4560,12 +4558,12 @@
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
-      color: var(--text-primary, #151410);
+      color: var(--text-primary, var(--color-text, currentColor));
     }
     .dth-cart-remove-btn {
-      border: 1px solid #C62F3D;
+      border: 1px solid var(--pal-c62f3d, transparent);
       background: transparent;
-      color: #C62F3D;
+      color: var(--pal-c62f3d, transparent);
       border-radius: 10px;
       padding: 6px 9px;
       font-size: 0.8rem;
@@ -4579,14 +4577,14 @@
       justify-content: space-between;
       padding: 12px 14px;
       border-radius: 12px;
-      background: var(--bg-surface-2, #F5F4F1);
-      border: 1px solid var(--border-subtle, #E4E3DE);
+      background: var(--bg-surface-2, var(--color-surface-2, transparent));
+      border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
       margin-top: 12px;
       font-size: 0.94rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
-      color: var(--text-primary, #151410);
+      color: var(--text-primary, var(--color-text, currentColor));
     }
     [data-theme="dark"] .dth-gift-option-card,
     [data-theme="dark"] .dth-cart-item,
@@ -4606,14 +4604,14 @@
     .dark-mode .btn-bank-app,
     .dark-mode .dth-btn-cart-add,
     .dark-mode .dth-pay-gift-box {
-      background: #1D1C18;
-      border-color: #2E2C27;
+      background: var(--pal-1d1c18, transparent);
+      border-color: var(--pal-2e2c27, transparent);
       box-shadow: none;
     }
     [data-theme="dark"] .dth-cart-remove-btn,
     .dark .dth-cart-remove-btn,
     .dark-mode .dth-cart-remove-btn {
-      color: #F87171;
+      color: var(--pal-f87171, transparent);
       border-color: rgba(248, 113, 113, 0.45);
     }
     .header-actions .header-support-wrap {

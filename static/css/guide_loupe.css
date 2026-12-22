@@ -4,20 +4,20 @@
    ========================================================================== */
 
 #panel-guide.loupe-guide {
-  --loupe-bg: var(--bg-canvas, #fbfcfe);
-  --loupe-surface: var(--bg-surface, #ffffff);
-  --loupe-field: var(--bg-surface-2, #ecf0f6);
-  --loupe-field-hover: #e4e8ed;
-  --loupe-ink: var(--text-primary, #0b1016);
-  --loupe-ink-2: var(--text-secondary, #273445);
-  --loupe-muted: var(--text-muted, #586576);
-  --loupe-faint: #8490a2;
-  --loupe-line: var(--border-subtle, #e0e3e9);
-  --loupe-line-2: var(--border-strong, #d1d6dc);
-  --loupe-accent: #cf5a2b;
-  --loupe-accent-hover: #b84c22;
-  --loupe-dark: #111720;
-  --loupe-dark-hover: #1d2836;
+  --loupe-bg: var(--bg-canvas, var(--pal-fbfcfe, transparent));
+  --loupe-surface: var(--bg-surface, var(--pal-ffffff, transparent));
+  --loupe-field: var(--bg-surface-2, var(--pal-ecf0f6, transparent));
+  --loupe-field-hover: var(--pal-e4e8ed, transparent);
+  --loupe-ink: var(--text-primary, var(--pal-0b1016, transparent));
+  --loupe-ink-2: var(--text-secondary, var(--pal-273445, transparent));
+  --loupe-muted: var(--text-muted, var(--pal-586576, transparent));
+  --loupe-faint: var(--pal-8490a2, transparent);
+  --loupe-line: var(--border-subtle, var(--pal-e0e3e9, transparent));
+  --loupe-line-2: var(--border-strong, var(--pal-d1d6dc, transparent));
+  --loupe-accent: var(--pal-cf5a2b, transparent);
+  --loupe-accent-hover: var(--pal-b84c22, transparent);
+  --loupe-dark: var(--pal-111720, transparent);
+  --loupe-dark-hover: var(--pal-1d2836, transparent);
   --loupe-shadow-card: 0 1px 2px rgba(11, 16, 22, 0.04), 0 18px 40px -30px rgba(11, 16, 22, 0.4);
   --loupe-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -29,20 +29,20 @@
 
 html[data-theme="dark"] #panel-guide.loupe-guide,
 body.dark-mode #panel-guide.loupe-guide {
-  --loupe-bg: #0f141c;
-  --loupe-surface: #161e29;
-  --loupe-field: #1e2836;
-  --loupe-field-hover: #273445;
-  --loupe-ink: #f1f5f9;
-  --loupe-ink-2: #cbd5e1;
-  --loupe-muted: #94a3b8;
-  --loupe-faint: #64748b;
-  --loupe-line: #283548;
-  --loupe-line-2: #36475f;
-  --loupe-accent: #e07a52;
-  --loupe-accent-hover: #cf5a2b;
-  --loupe-dark: #f1f5f9;
-  --loupe-dark-hover: #e2e8f0;
+  --loupe-bg: var(--pal-0f141c, transparent);
+  --loupe-surface: var(--pal-161e29, transparent);
+  --loupe-field: var(--pal-1e2836, transparent);
+  --loupe-field-hover: var(--pal-273445, transparent);
+  --loupe-ink: var(--pal-f1f5f9, transparent);
+  --loupe-ink-2: var(--pal-cbd5e1, transparent);
+  --loupe-muted: var(--pal-94a3b8, transparent);
+  --loupe-faint: var(--pal-64748b, transparent);
+  --loupe-line: var(--pal-283548, transparent);
+  --loupe-line-2: var(--pal-36475f, transparent);
+  --loupe-accent: var(--pal-e07a52, transparent);
+  --loupe-accent-hover: var(--pal-cf5a2b, transparent);
+  --loupe-dark: var(--pal-f1f5f9, transparent);
+  --loupe-dark-hover: var(--pal-e2e8f0, transparent);
   --loupe-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 18px 40px -24px rgba(0, 0, 0, 0.65);
 }
 
@@ -224,12 +224,12 @@ body.dark-mode #panel-guide.loupe-guide {
 #panel-guide.loupe-guide .guide-topic-pill.active {
   background: var(--loupe-dark);
   border-color: var(--loupe-dark);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
 }
 
 html[data-theme="dark"] #panel-guide.loupe-guide .guide-topic-pill.active,
 body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
-  color: #0b1016;
+  color: var(--pal-0b1016, transparent);
 }
 
 /* Editorial Prose Sections (Left Column) */
@@ -395,8 +395,8 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
   width: 82px;
   height: 82px;
   border-radius: 26px;
-  background: linear-gradient(145deg, var(--loupe-accent), #e0813c);
-  color: #ffffff;
+  background: linear-gradient(145deg, var(--loupe-accent), var(--pal-e0813c, transparent));
+  color: var(--pal-ffffff, transparent);
   display: grid;
   place-items: center;
   margin-bottom: 18px;
@@ -416,7 +416,7 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
   border-radius: 999px;
   border: none;
   background: var(--loupe-dark);
-  color: #ffffff;
+  color: var(--pal-ffffff, transparent);
   font-size: 16px;
   font-weight: 700;
   display: inline-flex;
@@ -429,7 +429,7 @@ body.dark-mode #panel-guide.loupe-guide .guide-topic-pill.active {
 
 html[data-theme="dark"] #panel-guide.loupe-guide .loupe-primary-cta,
 body.dark-mode #panel-guide.loupe-guide .loupe-primary-cta {
-  color: #0b1016;
+  color: var(--pal-0b1016, transparent);
 }
 
 #panel-guide.loupe-guide .loupe-primary-cta:hover {

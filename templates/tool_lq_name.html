@@ -17,39 +17,13 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var qp = new URLSearchParams(window.location.search);
-        var isEmbed = qp.get("embed") === "1";
-        if (!isEmbed) {
-          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
-        }
-        if (isEmbed) {
-          root.classList.add("is-embedded");
-        }
-        var qTheme = (qp.get("theme") || "").toLowerCase();
-        var t = (qTheme === "dark" || qTheme === "light")
-          ? qTheme
-          : (localStorage.getItem("dth_theme") === "dark" ? "dark" : "light");
-        root.setAttribute("data-theme", t);
-        root.classList.toggle("dark", t === "dark");
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#141310" : "#FFFFFF");
-        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
-          window.__dthEmbedInitialTheme = t;
-        }
-      } catch (e) {}
-    })();
-  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/viral_tools.css', v=asset_ver) }}">
   <style>
     html.is-embedded,
@@ -81,6 +55,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="vt-body">
+  {% include 'partials/theme_decor.html' %}
   <header class="vt-topbar">
     <div class="vt-topbar-left">
       <a href="/" class="vt-nav-pill">
@@ -310,15 +285,15 @@
       }
       var receivedThemeSync = false;
       function applyEmbedTheme(rawTheme) {
-        var mode = rawTheme === "dark" ? "dark" : (rawTheme === "light" ? "light" : "");
+        var mode = (rawTheme === "dark" || rawTheme === "light" || rawTheme === "anime-paper") ? rawTheme : "";
         if (!mode) return;
         var isDark = mode === "dark";
         root.setAttribute("data-theme", mode);
         root.classList.toggle("dark", isDark);
-        root.style.colorScheme = mode;
+        root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", isDark ? "#141310" : "#FFFFFF");
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

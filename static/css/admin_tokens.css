@@ -338,3 +338,45 @@ body.dark-mode {
   --scrollbar-thumb: #3B4D42;
   --scrollbar-thumb-hover: #5C7766;
 }
+
+
+/* Anime-Paper Admin Theme Override (Washi + Sumi + Vermilion Hanko) */
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
+  color-scheme: light;
+  --bg: #F6F0E4;
+  --panel: #EFE6D2;
+  --line: #2B2118;
+  --border: #D8C9A6;
+  --fg: #2B2118;
+  --muted: #6B5D4B;
+  --primary: #B93B2F;
+  --brand: #B93B2F;
+  --danger: #B42318;
+  --success: #2C6E49;
+  --radius: 6px;
+  --admin-bg: #F6F0E4;
+  --admin-surface: #FFFDF7;
+  --admin-surface-elevated: #EFE6D2;
+  --admin-surface-soft: #EFE6D2;
+  --admin-card: #FFFDF7;
+  --admin-elevated: #EFE6D2;
+  --admin-border: #D8C9A6;
+  --admin-card-border: #D8C9A6;
+  --admin-border-strong: #B8A47C;
+  --admin-topbar-bg: #FFFDF7;
+  --admin-sidebar: #F6F0E4;
+  --admin-sidebar-border: #D8C9A6;
+  --admin-sidebar-active-bg: #B93B2F;
+  --admin-sidebar-active-text: #FFFDF7;
+  --admin-text: #2B2118;
+  --admin-text-secondary: #473A2B;
+  --admin-muted: #6B5D4B;
+  --admin-primary: #B93B2F;
+  --admin-primary-hover: #9C2F25;
+  --admin-primary-btn-bg: #B93B2F;
+  --admin-primary-btn-hover: #9C2F25;
+  --admin-on-primary: #FFFDF7;
+  --admin-input-bg: #FFFDF7;
+  --admin-input-border: #D8C9A6;
+}

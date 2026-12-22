@@ -1,41 +1,97 @@
 (() => {
-  const STORAGE_KEY = "dth_theme";
-  const TRANSITION_CLASS = "dth-theme-transition";
-  const TRANSITION_STYLE_ID = "dth-theme-transition-style";
-  const TRANSITION_DURATION_MS = 260;
+  const STORAGE_KEY = "dth:theme";
+  const THEMES = ["light", "dark", "anime-paper"];
   const TOGGLE_SELECTOR = "#btnThemeToggle, #adminThemeToggle, [data-theme-toggle]";
 
-  const THEME_COLORS = {
-    light: "#FAF9F6",
-    dark: "#0F1117",
+  const NEXT_LABEL = {
+    light: "Chuyển sang giao diện tối",
+    dark: "Chuyển sang giao diện giấy Anime",
+    "anime-paper": "Chuyển sang giao diện sáng",
   };
 
+  const BUTTON_TEXT = {
+    light: "Giao diện sáng",
+    dark: "Giao diện tối",
+    "anime-paper": "Giấy Anime",
+  };
+
+  // Icons represent the active theme: sun (light), moon (dark), sakura blossom (anime-paper)
   const ICONS = {
-    sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
-    moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    light:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+    dark:
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    "anime-paper":
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.8 2 2.4 4.2 0 6.5-2.4-2.3-1.8-4.5 0-6.5Z"/><path d="M20.5 9.5c-1.5 2.2-3.6 3.3-6.5 1.8 1.5-2.8 3.8-3 6.5-1.8Z"/><path d="M17.2 19.6c-2.6-.7-4.4-2.4-3.8-5.6 3.1.5 4.2 2.7 3.8 5.6Z"/><path d="M6.8 19.6c-.4-2.9.7-5.1 3.8-5.6.6 3.2-1.2 4.9-3.8 5.6Z"/><path d="M3.5 9.5c2.7-1.2 5-1 6.5 1.8-2.9 1.5-5 .4-6.5-1.8Z"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>',
   };
 
-  let transitionTimer = null;
   let listenerBound = false;
   let observerBound = false;
   let isSyncing = false;
 
+  function isValidTheme(value) {
+    return value === "light" || value === "dark" || value === "anime-paper";
+  }
+
   function normalizeTheme(value) {
-    return value === "dark" ? "dark" : "light";
+    if (isValidTheme(value)) return value;
+    return "light";
+  }
+
+  function getStoredThemeRaw() {
+    try {
+      const val = localStorage.getItem(STORAGE_KEY);
+      return isValidTheme(val) ? val : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getDefaultTheme() {
+    // Telegram Mini App themeParams / colorScheme acts as default when user has not overridden
+    try {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        if (tg.colorScheme === "dark" || tg.colorScheme === "light") {
+          return tg.colorScheme;
+        }
+        const bg = tg.themeParams && tg.themeParams.bg_color;
+        if (typeof bg === "string" && /^#[0-9a-f]{6}$/i.test(bg)) {
+          const r = parseInt(bg.slice(1, 3), 16);
+          const g = parseInt(bg.slice(3, 5), 16);
+          const b = parseInt(bg.slice(5, 7), 16);
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          return lum < 0.5 ? "dark" : "light";
+        }
+      }
+    } catch {
+      // Ignore unavailable Telegram bridge
+    }
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "dark";
+      }
+    } catch {
+      // Ignore matchMedia errors
+    }
+    return "light";
   }
 
   function getSavedTheme() {
-    try {
-      return normalizeTheme(localStorage.getItem(STORAGE_KEY));
-    } catch {
-      return "light";
-    }
+    const stored = getStoredThemeRaw();
+    return stored || getDefaultTheme();
+  }
+
+  function getNextTheme(current) {
+    const mode = normalizeTheme(current);
+    const idx = THEMES.indexOf(mode);
+    return THEMES[(idx + 1) % THEMES.length];
   }
 
   function getTheme() {
     const root = document.documentElement;
-    if (root && root.dataset && root.dataset.theme) {
-      return normalizeTheme(root.dataset.theme);
+    if (root && root.dataset && isValidTheme(root.dataset.theme)) {
+      return root.dataset.theme;
     }
     if (root && root.classList.contains("dark")) {
       return "dark";
@@ -54,67 +110,72 @@
     }
   }
 
-  function ensureTransitionStyles() {
-    if (!document.head || document.getElementById(TRANSITION_STYLE_ID)) return;
-    const style = document.createElement("style");
-    style.id = TRANSITION_STYLE_ID;
-    style.textContent = [
-      "@media (prefers-reduced-motion: no-preference) {",
-      `  html.${TRANSITION_CLASS},`,
-      `  html.${TRANSITION_CLASS} *,`,
-      `  html.${TRANSITION_CLASS} *::before,`,
-      `  html.${TRANSITION_CLASS} *::after {`,
-      `    transition: background-color ${TRANSITION_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),`,
-      `                color ${TRANSITION_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),`,
-      `                border-color ${TRANSITION_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),`,
-      `                box-shadow ${TRANSITION_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1) !important;`,
-      "  }",
-      "}",
-    ].join("\n");
-    document.head.appendChild(style);
-  }
-
-  function runSmoothTransition() {
-    // Instant crisp Light/Dark switching (no sluggish 260ms universal transition lag)
+  function resolveThemeBgColor(mode) {
+    try {
+      const val = getComputedStyle(document.documentElement)
+        .getPropertyValue("--color-bg")
+        .trim();
+      if (val) return val;
+    } catch {
+      // Fallback below
+    }
+    if (mode === "dark") return "rgb(15, 17, 23)";
+    if (mode === "anime-paper") return "rgb(246, 240, 228)";
+    return "rgb(250, 249, 246)";
   }
 
   function syncThemeColorMeta(theme) {
     const mode = normalizeTheme(theme);
+    const bgColor = resolveThemeBgColor(mode);
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta && document.head) {
       meta = document.createElement("meta");
       meta.setAttribute("name", "theme-color");
       document.head.appendChild(meta);
     }
-    if (meta) {
-      meta.setAttribute("content", THEME_COLORS[mode]);
+    if (meta && bgColor) {
+      meta.setAttribute("content", bgColor);
+    }
+    // Keep Telegram Mini App header/background synced when running inside TMA
+    try {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg && /^#[0-9a-f]{6}$/i.test(bgColor)) {
+        if (typeof tg.setHeaderColor === "function") tg.setHeaderColor(bgColor);
+        if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor(bgColor);
+      }
+    } catch {
+      // Ignore Telegram WebApp API errors on older clients
     }
   }
 
   function syncSingleToggleButton(button, mode) {
-    const isDark = mode === "dark";
-    const actionLabel = isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
-    const actionButtonText = isDark ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";
+    const nextMode = getNextTheme(mode);
+    const actionLabel = NEXT_LABEL[mode] || NEXT_LABEL.light;
+    const iconSvg = ICONS[mode] || ICONS.light;
 
     const iconSlot = button.querySelector("[data-theme-icon]");
     const labelSlot = button.querySelector("[data-theme-label]");
 
     if (iconSlot) {
-      iconSlot.innerHTML = isDark ? ICONS.sun : ICONS.moon;
+      iconSlot.innerHTML = iconSvg;
     }
     if (labelSlot) {
-      const customText = isDark
-        ? labelSlot.dataset.themeLabelDark
-        : labelSlot.dataset.themeLabelLight;
-      labelSlot.textContent = customText || actionButtonText;
+      const customText =
+        mode === "dark"
+          ? labelSlot.dataset.themeLabelDark
+          : mode === "anime-paper"
+            ? labelSlot.dataset.themeLabelAnime
+            : labelSlot.dataset.themeLabelLight;
+      labelSlot.textContent = customText || BUTTON_TEXT[mode] || BUTTON_TEXT.light;
     }
     if (!iconSlot && !labelSlot) {
-      button.innerHTML = isDark ? ICONS.sun : ICONS.moon;
+      button.innerHTML = iconSvg;
     }
 
     button.dataset.themeState = mode;
+    button.dataset.themeNext = nextMode;
     button.setAttribute("aria-label", actionLabel);
-    button.setAttribute("aria-pressed", String(isDark));
+    button.setAttribute("aria-pressed", String(mode !== "light"));
     button.setAttribute("title", actionLabel);
   }
 
@@ -150,17 +211,13 @@
     const root = document.documentElement;
     const previous = root.dataset ? root.dataset.theme : root.getAttribute("data-theme");
 
-    if (opts.animate) {
-      runSmoothTransition();
-    }
-
     isSyncing = true;
     try {
       if (root.dataset.theme !== mode) {
         root.dataset.theme = mode;
       }
       root.classList.toggle("dark", isDark);
-      root.style.colorScheme = mode;
+      root.style.colorScheme = isDark ? "dark" : "light";
       syncBodyClasses(isDark);
       syncThemeColorMeta(mode);
       syncToggleButtons(mode);
@@ -191,7 +248,7 @@
   function toggleTheme(options) {
     const opts = options || {};
     const current = getTheme();
-    const next = current === "dark" ? "light" : "dark";
+    const next = getNextTheme(current);
     return setTheme(next, {
       animate: opts.animate !== false,
       forceEmit: true,
@@ -203,6 +260,17 @@
     if (!target || typeof target.closest !== "function") return;
     const button = target.closest(TOGGLE_SELECTOR);
     if (!button) return;
+    toggleTheme({ animate: true });
+  }
+
+  function handleDocumentKeydown(event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    const toggle = target.closest(TOGGLE_SELECTOR);
+    if (!toggle) return;
+    if (toggle.tagName === "BUTTON") return; // Native <button> dispatches click on Enter/Space
+    event.preventDefault();
     toggleTheme({ animate: true });
   }
 
@@ -220,10 +288,18 @@
           break;
         }
         if (m.target === root && m.attributeName === "class") {
-          targetMode = root.classList.contains("dark") ? "dark" : "light";
+          if (root.dataset.theme === "anime-paper" && !root.classList.contains("dark")) {
+            targetMode = "anime-paper";
+          } else {
+            targetMode = root.classList.contains("dark") ? "dark" : "light";
+          }
         }
         if (document.body && m.target === document.body && m.attributeName === "class") {
-          targetMode = document.body.classList.contains("dark-mode") ? "dark" : "light";
+          if (root.dataset.theme === "anime-paper" && !document.body.classList.contains("dark-mode")) {
+            targetMode = "anime-paper";
+          } else {
+            targetMode = document.body.classList.contains("dark-mode") ? "dark" : "light";
+          }
         }
       }
       if (!targetMode) return;
@@ -247,6 +323,7 @@
   function initThemeToggle() {
     const mode = getTheme();
     syncBodyClasses(mode === "dark");
+    syncThemeColorMeta(mode);
     syncToggleButtons(mode);
 
     const buttons = document.querySelectorAll(TOGGLE_SELECTOR);
@@ -257,6 +334,21 @@
     if (!listenerBound) {
       listenerBound = true;
       document.addEventListener("click", handleDocumentClick);
+      document.addEventListener("keydown", handleDocumentKeydown);
+    }
+
+    // Listen to OS color-scheme changes only when user has NOT explicitly chosen a theme
+    try {
+      const mql = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+      if (mql && typeof mql.addEventListener === "function") {
+        mql.addEventListener("change", () => {
+          if (!getStoredThemeRaw()) {
+            applyTheme(getDefaultTheme(), { animate: false, emit: true });
+          }
+        });
+      }
+    } catch {
+      // Ignore listener errors
     }
 
     initThemeObserver();
@@ -273,14 +365,18 @@
 
   window.addEventListener("storage", (event) => {
     if (event.key === STORAGE_KEY) {
-      applyTheme(normalizeTheme(event.newValue), { animate: false });
+      applyTheme(event.newValue ? normalizeTheme(event.newValue) : getDefaultTheme(), {
+        animate: false,
+      });
     }
   });
 
   window.DTHTheme = {
     STORAGE_KEY,
-    THEME_COLORS,
+    THEMES,
     getSavedTheme,
+    getDefaultTheme,
+    getNextTheme,
     getTheme,
     setTheme,
     applyTheme,

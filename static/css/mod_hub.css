@@ -1,33 +1,33 @@
 /* ==========================================================================
    DTHub AOV Mod Hub (.zip / .3105 Client-Side Studio)
-   Light Mode (#FAF9F6 / #FFFFFF / #111111 / #C5A059)
-   Dark Mode  (#0B0B0B / #141414 / #F4F2EC / #C5A059)
+   Light Mode (token(--pal-faf9f6) / token(--pal-ffffff) / token(--pal-111111) / token(--pal-c5a059))
+   Dark Mode  (token(--pal-0b0b0b) / token(--pal-141414) / token(--pal-f4f2ec) / token(--pal-c5a059))
    ========================================================================== */
 
 :root,
 html[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
-  --mh-bg: #FAF9F6;
-  --mh-surface: #FFFFFF;
-  --mh-surface-2: #F3F1EC;
-  --mh-ink: #111111;
-  --mh-sub: #5C5850;
-  --mh-gold: #C5A059;
-  --mh-gold-text: #7A5B1F;
+  --mh-bg: var(--pal-faf9f6, transparent);
+  --mh-surface: var(--pal-ffffff, transparent);
+  --mh-surface-2: var(--pal-f3f1ec, transparent);
+  --mh-ink: var(--pal-111111, transparent);
+  --mh-sub: var(--pal-5c5850, transparent);
+  --mh-gold: var(--pal-c5a059, transparent);
+  --mh-gold-text: var(--pal-7a5b1f, transparent);
   --mh-gold-soft: rgba(197, 160, 89, 0.14);
   --mh-gold-border: rgba(197, 160, 89, 0.45);
-  --mh-border: #E5E1D8;
-  --mh-border-strong: #CDC7BA;
-  --mh-primary-bg: #111111;
-  --mh-primary-fg: #FAF9F6;
-  --mh-primary-hover: #262522;
-  --mh-success: #126B33;
+  --mh-border: var(--pal-e5e1d8, transparent);
+  --mh-border-strong: var(--pal-cdc7ba, transparent);
+  --mh-primary-bg: var(--pal-111111, transparent);
+  --mh-primary-fg: var(--pal-faf9f6, transparent);
+  --mh-primary-hover: var(--pal-262522, transparent);
+  --mh-success: var(--pal-126b33, transparent);
   --mh-success-soft: rgba(18, 107, 51, 0.10);
-  --mh-warning: #92400E;
-  --mh-warning-bg: #FEF7E0;
+  --mh-warning: var(--pal-92400e, transparent);
+  --mh-warning-bg: var(--pal-fef7e0, transparent);
   --mh-warning-border: rgba(180, 83, 9, 0.36);
-  --mh-danger: #C62F3D;
+  --mh-danger: var(--pal-c62f3d, transparent);
   --mh-danger-soft: rgba(198, 47, 61, 0.10);
   --mh-shadow: 0 1px 2px rgba(17, 17, 17, 0.04), 0 8px 20px -12px rgba(17, 17, 17, 0.08);
   --mh-shadow-modal: 0 24px 60px -12px rgba(17, 17, 17, 0.25);
@@ -39,26 +39,26 @@ html.dark,
 .dark,
 body.dark-mode {
   color-scheme: dark;
-  --mh-bg: #0B0B0B;
-  --mh-surface: #141414;
-  --mh-surface-2: #1D1D1D;
-  --mh-ink: #F4F2EC;
-  --mh-sub: #A6A298;
-  --mh-gold: #C5A059;
-  --mh-gold-text: #E5C37E;
+  --mh-bg: var(--pal-0b0b0b, transparent);
+  --mh-surface: var(--pal-141414, transparent);
+  --mh-surface-2: var(--pal-1d1d1d, transparent);
+  --mh-ink: var(--pal-f4f2ec, transparent);
+  --mh-sub: var(--pal-a6a298, transparent);
+  --mh-gold: var(--pal-c5a059, transparent);
+  --mh-gold-text: var(--pal-e5c37e, transparent);
   --mh-gold-soft: rgba(197, 160, 89, 0.16);
   --mh-gold-border: rgba(197, 160, 89, 0.44);
   --mh-border: rgba(244, 242, 236, 0.14);
   --mh-border-strong: rgba(244, 242, 236, 0.26);
-  --mh-primary-bg: #F4F2EC;
-  --mh-primary-fg: #0B0B0B;
-  --mh-primary-hover: #E2DFD7;
-  --mh-success: #34D399;
+  --mh-primary-bg: var(--pal-f4f2ec, transparent);
+  --mh-primary-fg: var(--pal-0b0b0b, transparent);
+  --mh-primary-hover: var(--pal-e2dfd7, transparent);
+  --mh-success: var(--pal-34d399, transparent);
   --mh-success-soft: rgba(52, 211, 153, 0.14);
-  --mh-warning: #FCD34D;
+  --mh-warning: var(--pal-fcd34d, transparent);
   --mh-warning-bg: rgba(180, 83, 9, 0.22);
   --mh-warning-border: rgba(251, 191, 36, 0.42);
-  --mh-danger: #FB7185;
+  --mh-danger: var(--pal-fb7185, transparent);
   --mh-danger-soft: rgba(251, 113, 133, 0.14);
   --mh-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   --mh-shadow-modal: 0 24px 64px -12px rgba(0, 0, 0, 0.84);
@@ -464,7 +464,7 @@ body.mh-body {
 
 .mh-btn-gold {
   background: var(--mh-gold);
-  color: #111111;
+  color: var(--color-text, currentColor);
   border-color: var(--mh-gold);
 }
 
@@ -660,7 +660,7 @@ body.mh-body {
 
 .mh-pill.is-active .mh-pill-count {
   background: var(--mh-gold);
-  color: #111111;
+  color: var(--color-text, currentColor);
   border-color: var(--mh-gold);
 }
 

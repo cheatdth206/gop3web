@@ -50,7 +50,7 @@
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ _asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=_asset_ver) }}">
-  <meta name="theme-color" content="#FAF9F6">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <meta name="apple-mobile-web-app-title" content="DTHub">
 
   <!-- Open Graph -->
@@ -71,22 +71,10 @@
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Anti-FOUC Theme Initialization (Synced with DTHub localStorage key: dth_theme) -->
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
-        root.setAttribute("data-theme", t);
-        root.classList.toggle("dark", t === "dark");
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#0F1117" : "#FAF9F6");
-      } catch (e) {}
-    })();
-  </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_privileges.css', v=_asset_ver) }}">
   <style>
@@ -306,6 +294,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="vip-body">
+  {% include 'partials/theme_decor.html' %}
   <a href="#vipMain" class="vip-skip-link">Chuyển đến nội dung chính</a>
 
   <!-- Minimalist Quiet Luxury Header -->

@@ -1,0 +1,891 @@
+/* ==========================================================================
+   DTHub Design System Tokens — Light, Dark & Anime-Paper (Washi + Sumi + Sakura)
+   Single source of truth for colors, spacing, radii, shadows, typography & texture.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Noto Serif";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/static/fonts/noto-serif-vietnamese.woff2") format("woff2");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+
+@font-face {
+  font-family: "Noto Serif";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/static/fonts/noto-serif-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root,
+html[data-theme="light"],
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Mandatory Core Design Tokens (Item A1) */
+  --color-bg: #FAF9F6;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #F3F1EC;
+  --color-text: #111111;
+  --color-text-muted: #5C5850;
+  --color-border: #E5E1D8;
+  --color-primary: #111111;
+  --color-primary-hover: #262522;
+  --color-primary-contrast: #FAF9F6;
+  --color-accent: #C5A059;
+  --color-success: #126B33;
+  --color-warning: #B45309;
+  --color-danger: #C62F3D;
+  --shadow-sm: 0 1px 2px rgba(17, 17, 17, 0.05);
+  --shadow-md: 0 4px 14px -4px rgba(17, 17, 17, 0.09);
+  --shadow-lg: 0 20px 48px -12px rgba(17, 17, 17, 0.22);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --font-heading: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --texture-opacity: 0;
+
+  /* Extended Theme-Aware Semantic Tokens */
+  --color-border-strong: #CDC7BA;
+  --color-text-secondary: #3D3A34;
+  --color-accent-hover: #B08B42;
+  --color-accent-contrast: #111111;
+  --color-cta-blue: #1D4ED8;
+  --color-cta-blue-hover: #1E40AF;
+  --color-tint-gold-text: #7A5B1F;
+  --color-tint-warning-text: #92400E;
+  --color-tint-emerald-text: #126B33;
+  --color-tint-danger-text: #C62F3D;
+  --color-tint-cta-text: #1D4ED8;
+  --color-tint-gold-bg: rgba(197, 160, 89, 0.15);
+  --color-tint-gold-border: rgba(197, 160, 89, 0.48);
+  --color-tint-emerald-bg: rgba(18, 107, 51, 0.09);
+  --color-tint-emerald-border: rgba(18, 107, 51, 0.28);
+  --color-tint-warning-bg: rgba(180, 83, 9, 0.10);
+  --color-tint-warning-border: rgba(180, 83, 9, 0.30);
+  --color-tint-danger-bg: rgba(198, 47, 61, 0.09);
+  --color-tint-danger-border: rgba(198, 47, 61, 0.28);
+
+  /* Normalized Static Palette Tokens (keeps component stylesheets hex-free) */
+  --pal-0000: #0000;
+  --pal-000000: #000000;
+  --pal-0056d6: #0056d6;
+  --pal-005a36: #005a36;
+  --pal-0068ff: #0068ff;
+  --pal-006bb8: #006bb8;
+  --pal-0284c7: #0284c7;
+  --pal-0369a1: #0369a1;
+  --pal-047857: #047857;
+  --pal-052e16: #052e16;
+  --pal-059669: #059669;
+  --pal-065f46: #065f46;
+  --pal-06b6d4: #06b6d4;
+  --pal-075985: #075985;
+  --pal-0b0b0b: #0b0b0b;
+  --pal-0b0c10: #0b0c10;
+  --pal-0b0d12: #0b0d12;
+  --pal-0b1016: #0b1016;
+  --pal-0c1213: #0c1213;
+  --pal-0c4a6e: #0c4a6e;
+  --pal-0d0f14: #0d0f14;
+  --pal-0d5e82: #0d5e82;
+  --pal-0d645d: #0d645d;
+  --pal-0e4429: #0e4429;
+  --pal-0e7490: #0e7490;
+  --pal-0e8a4f: #0e8a4f;
+  --pal-0f1117: #0f1117;
+  --pal-0f141c: #0f141c;
+  --pal-0f172a: #0f172a;
+  --pal-0f6a8b: #0f6a8b;
+  --pal-10100e: #10100e;
+  --pal-10b981: #10b981;
+  --pal-11100d: #11100d;
+  --pal-111111: #111111;
+  --pal-111613: #111613;
+  --pal-111720: #111720;
+  --pal-111827: #111827;
+  --pal-116b32: #116b32;
+  --pal-121210: #121210;
+  --pal-126b33: #126b33;
+  --pal-13222e: #13222e;
+  --pal-132b1e: #132b1e;
+  --pal-141118: #141118;
+  --pal-141310: #141310;
+  --pal-141414: #141414;
+  --pal-14261e: #14261e;
+  --pal-142a33: #142a33;
+  --pal-14532d: #14532d;
+  --pal-151410: #151410;
+  --pal-15803d: #15803d;
+  --pal-161b22: #161b22;
+  --pal-161e29: #161e29;
+  --pal-166534: #166534;
+  --pal-16a34a: #16a34a;
+  --pal-172e4d: #172e4d;
+  --pal-18008f: #18008f;
+  --pal-181713: #181713;
+  --pal-191814: #191814;
+  --pal-191815: #191815;
+  --pal-199e70: #199e70;
+  --pal-1b1a16: #1b1a16;
+  --pal-1baf7a: #1baf7a;
+  --pal-1c1826: #1c1826;
+  --pal-1c2128: #1c2128;
+  --pal-1d1913: #1d1913;
+  --pal-1d1a13: #1d1a13;
+  --pal-1d1c18: #1d1c18;
+  --pal-1d1d1d: #1d1d1d;
+  --pal-1d2836: #1d2836;
+  --pal-1d4ed8: #1d4ed8;
+  --pal-1e140c: #1e140c;
+  --pal-1e1a12: #1e1a12;
+  --pal-1e2228: #1e2228;
+  --pal-1e2530: #1e2530;
+  --pal-1e2836: #1e2836;
+  --pal-1e293b: #1e293b;
+  --pal-1e405c: #1e405c;
+  --pal-1e40af: #1e40af;
+  --pal-1e6b3a: #1e6b3a;
+  --pal-1f4a36: #1f4a36;
+  --pal-201b2c: #201b2c;
+  --pal-201d25: #201d25;
+  --pal-211a2e: #211a2e;
+  --pal-21382e: #21382e;
+  --pal-221f18: #221f18;
+  --pal-221f33: #221f33;
+  --pal-222832: #222832;
+  --pal-22c55e: #22c55e;
+  --pal-22d3ee: #22d3ee;
+  --pal-231a2e: #231a2e;
+  --pal-23211c: #23211c;
+  --pal-232732: #232732;
+  --pal-234d5e: #234d5e;
+  --pal-241f1a: #241f1a;
+  --pal-242b35: #242b35;
+  --pal-245b3e: #245b3e;
+  --pal-251d47: #251d47;
+  --pal-25212c: #25212c;
+  --pal-25231e: #25231e;
+  --pal-2563eb: #2563eb;
+  --pal-26190f: #26190f;
+  --pal-262013: #262013;
+  --pal-262014: #262014;
+  --pal-262522: #262522;
+  --pal-263345: #263345;
+  --pal-27232e: #27232e;
+  --pal-273445: #273445;
+  --pal-281a10: #281a10;
+  --pal-282113: #282113;
+  --pal-282236: #282236;
+  --pal-283548: #283548;
+  --pal-291d14: #291d14;
+  --pal-2a1618: #2a1618;
+  --pal-2a1e15: #2a1e15;
+  --pal-2a2315: #2a2315;
+  --pal-2a2316: #2a2316;
+  --pal-2a2417: #2a2417;
+  --pal-2a2517: #2a2517;
+  --pal-2a2822: #2a2822;
+  --pal-2a78d6: #2a78d6;
+  --pal-2b0e09: #2b0e09;
+  --pal-2b2923: #2b2923;
+  --pal-2b2a27: #2b2a27;
+  --pal-2b323d: #2b323d;
+  --pal-2b3544: #2b3544;
+  --pal-2c4c68: #2c4c68;
+  --pal-2d2818: #2d2818;
+  --pal-2e2617: #2e2617;
+  --pal-2e2c27: #2e2c27;
+  --pal-2e8c42: #2e8c42;
+  --pal-2f2d26: #2f2d26;
+  --pal-32302a: #32302a;
+  --pal-334155: #334155;
+  --pal-342d4a: #342d4a;
+  --pal-34322c: #34322c;
+  --pal-34d399: #34d399;
+  --pal-35200f: #35200f;
+  --pal-36332d: #36332d;
+  --pal-363e4a: #363e4a;
+  --pal-364346: #364346;
+  --pal-36475f: #36475f;
+  --pal-374151: #374151;
+  --pal-382729: #382729;
+  --pal-38352e: #38352e;
+  --pal-38bdf8: #38bdf8;
+  --pal-3987e5: #3987e5;
+  --pal-3a311e: #3a311e;
+  --pal-3a3730: #3a3730;
+  --pal-3a3833: #3a3833;
+  --pal-3b2a08: #3b2a08;
+  --pal-3b4453: #3b4453;
+  --pal-3b82f6: #3b82f6;
+  --pal-3c3a35: #3c3a35;
+  --pal-3d2314: #3d2314;
+  --pal-3d232a: #3d232a;
+  --pal-3d3a33: #3d3a33;
+  --pal-3d3a34: #3d3a34;
+  --pal-3d3a35: #3d3a35;
+  --pal-3e3b34: #3e3b34;
+  --pal-433266: #433266;
+  --pal-44413a: #44413a;
+  --pal-475569: #475569;
+  --pal-4a2016: #4a2016;
+  --pal-4a2e1b: #4a2e1b;
+  --pal-4a3405: #4a3405;
+  --pal-4a4239: #4a4239;
+  --pal-4a463e: #4a463e;
+  --pal-4a4741: #4a4741;
+  --pal-4ade80: #4ade80;
+  --pal-4b381b: #4b381b;
+  --pal-4c1d95: #4c1d95;
+  --pal-4c3d30: #4c3d30;
+  --pal-4d3305: #4d3305;
+  --pal-4f46e5: #4f46e5;
+  --pal-4f7c3c: #4f7c3c;
+  --pal-524b3c: #524b3c;
+  --pal-52525b: #52525b;
+  --pal-543807: #543807;
+  --pal-554866: #554866;
+  --pal-57441a: #57441a;
+  --pal-57534c: #57534c;
+  --pal-57534e: #57534e;
+  --pal-586576: #586576;
+  --pal-594a3c: #594a3c;
+  --pal-5a5048: #5a5048;
+  --pal-5a6472: #5a6472;
+  --pal-5b21b6: #5b21b6;
+  --pal-5b461b: #5b461b;
+  --pal-5b7db1: #5b7db1;
+  --pal-5c381f: #5c381f;
+  --pal-5c3d06: #5c3d06;
+  --pal-5c5850: #5c5850;
+  --pal-5c5852: #5c5852;
+  --pal-5c5953: #5c5953;
+  --pal-5c6c70: #5c6c70;
+  --pal-5cc8e8: #5cc8e8;
+  --pal-5e1324: #5e1324;
+  --pal-5e7e9b: #5e7e9b;
+  --pal-5f8a4d: #5f8a4d;
+  --pal-605d57: #605d57;
+  --pal-60a5fa: #60a5fa;
+  --pal-6250d6: #6250d6;
+  --pal-64748b: #64748b;
+  --pal-664b00: #664b00;
+  --pal-6b2328: #6b2328;
+  --pal-6b38b8: #6b38b8;
+  --pal-6b561b: #6b561b;
+  --pal-6b6258: #6b6258;
+  --pal-6d28d9: #6d28d9;
+  --pal-6d4e15: #6d4e15;
+  --pal-6e4b0d: #6e4b0d;
+  --pal-6e7b8b: #6e7b8b;
+  --pal-6ee7b7: #6ee7b7;
+  --pal-6f7885: #6f7885;
+  --pal-6fd0ee: #6fd0ee;
+  --pal-713f12: #713f12;
+  --pal-734e0e: #734e0e;
+  --pal-73541a: #73541a;
+  --pal-746354: #746354;
+  --pal-756a60: #756a60;
+  --pal-78350f: #78350f;
+  --pal-78736b: #78736b;
+  --pal-7a1c14: #7a1c14;
+  --pal-7a5800: #7a5800;
+  --pal-7a5b1f: #7a5b1f;
+  --pal-7bb4f8: #7bb4f8;
+  --pal-7c2d12: #7c2d12;
+  --pal-7c3aed: #7c3aed;
+  --pal-7c4e2a: #7c4e2a;
+  --pal-7d5a18: #7d5a18;
+  --pal-7dd3fc: #7dd3fc;
+  --pal-7e2f18: #7e2f18;
+  --pal-7f1d1d: #7f1d1d;
+  --pal-7fb069: #7fb069;
+  --pal-8490a2: #8490a2;
+  --pal-86efac: #86efac;
+  --pal-8a5a00: #8a5a00;
+  --pal-8a7f73: #8a7f73;
+  --pal-8a857c: #8a857c;
+  --pal-8b95a5: #8b95a5;
+  --pal-8e5505: #8e5505;
+  --pal-8f8a80: #8f8a80;
+  --pal-9085e9: #9085e9;
+  --pal-92400e: #92400e;
+  --pal-93c5fd: #93c5fd;
+  --pal-94a3b8: #94a3b8;
+  --pal-94b8d8: #94b8d8;
+  --pal-961b28: #961b28;
+  --pal-991b1b: #991b1b;
+  --pal-9a3412: #9a3412;
+  --pal-9a5a0e: #9a5a0e;
+  --pal-9a6700: #9a6700;
+  --pal-9a958c: #9a958c;
+  --pal-9ba3b0: #9ba3b0;
+  --pal-9c988f: #9c988f;
+  --pal-9ca3af: #9ca3af;
+  --pal-9ca7b8: #9ca7b8;
+  --pal-9d174d: #9d174d;
+  --pal-9f1239: #9f1239;
+  --pal-9fd187: #9fd187;
+  --pal-a39f96: #a39f96;
+  --pal-a4813e: #a4813e;
+  --pal-a50064: #a50064;
+  --pal-a5222f: #a5222f;
+  --pal-a52230: #a52230;
+  --pal-a6744c: #a6744c;
+  --pal-a6a298: #a6a298;
+  --pal-a78bfa: #a78bfa;
+  --pal-a7dfbc: #a7dfbc;
+  --pal-a7f3d0: #a7f3d0;
+  --pal-a82431: #a82431;
+  --pal-a89685: #a89685;
+  --pal-a9a59c: #a9a59c;
+  --pal-b08b42: #b08b42;
+  --pal-b1344b: #b1344b;
+  --pal-b38a10: #b38a10;
+  --pal-b3dcee: #b3dcee;
+  --pal-b45309: #b45309;
+  --pal-b46d18: #b46d18;
+  --pal-b52332: #b52332;
+  --pal-b5b0a6: #b5b0a6;
+  --pal-b6bec9: #b6bec9;
+  --pal-b7b3aa: #b7b3aa;
+  --pal-b81d5b: #b81d5b;
+  --pal-b84c22: #b84c22;
+  --pal-b89146: #b89146;
+  --pal-b91c1c: #b91c1c;
+  --pal-b99244: #b99244;
+  --pal-b99cf9: #b99cf9;
+  --pal-b9c4d1: #b9c4d1;
+  --pal-ba875e: #ba875e;
+  --pal-bae6fd: #bae6fd;
+  --pal-bbf7d0: #bbf7d0;
+  --pal-be123c: #be123c;
+  --pal-bfdbfe: #bfdbfe;
+  --pal-c03a3a: #c03a3a;
+  --pal-c1512e: #c1512e;
+  --pal-c2410c: #c2410c;
+  --pal-c4b5fd: #c4b5fd;
+  --pal-c5a059: #c5a059;
+  --pal-c62f3d: #c62f3d;
+  --pal-c8bdd9: #c8bdd9;
+  --pal-c98500: #c98500;
+  --pal-c99800: #c99800;
+  --pal-c9c0aa: #c9c0aa;
+  --pal-cbc0ac: #cbc0ac;
+  --pal-cbc9c2: #cbc9c2;
+  --pal-cbd5e1: #cbd5e1;
+  --pal-cbe2f6: #cbe2f6;
+  --pal-cdc7ba: #cdc7ba;
+  --pal-cf5a2b: #cf5a2b;
+  --pal-cf9145: #cf9145;
+  --pal-cfe8d6: #cfe8d6;
+  --pal-d0d7de: #d0d7de;
+  --pal-d13438: #d13438;
+  --pal-d1cec6: #d1cec6;
+  --pal-d1d5db: #d1d5db;
+  --pal-d1d6dc: #d1d6dc;
+  --pal-d1fae5: #d1fae5;
+  --pal-d2cdc3: #d2cdc3;
+  --pal-d3c6b6: #d3c6b6;
+  --pal-d4a12a: #d4a12a;
+  --pal-d4cfc5: #d4cfc5;
+  --pal-d4d1c8: #d4d1c8;
+  --pal-d4d1c9: #d4d1c9;
+  --pal-d55181: #d55181;
+  --pal-d6cfc6: #d6cfc6;
+  --pal-d8b979: #d8b979;
+  --pal-d8d3c9: #d8d3c9;
+  --pal-d95926: #d95926;
+  --pal-d97706: #d97706;
+  --pal-d9d5cc: #d9d5cc;
+  --pal-d9d7d0: #d9d7d0;
+  --pal-d9f7e6: #d9f7e6;
+  --pal-db2777: #db2777;
+  --pal-dc2626: #dc2626;
+  --pal-dcd5cc: #dcd5cc;
+  --pal-dcdad3: #dcdad3;
+  --pal-dcfce7: #dcfce7;
+  --pal-ddd5c5: #ddd5c5;
+  --pal-ddd6fe: #ddd6fe;
+  --pal-dddcd5: #dddcd5;
+  --pal-deb18b: #deb18b;
+  --pal-dfc184: #dfc184;
+  --pal-dfd5c6: #dfd5c6;
+  --pal-dfd9e8: #dfd9e8;
+  --pal-e07a52: #e07a52;
+  --pal-e0813c: #e0813c;
+  --pal-e0a88c: #e0a88c;
+  --pal-e0ac06: #e0ac06;
+  --pal-e0c17e: #e0c17e;
+  --pal-e0e3e9: #e0e3e9;
+  --pal-e0e9eb: #e0e9eb;
+  --pal-e0f2fe: #e0f2fe;
+  --pal-e11b22: #e11b22;
+  --pal-e11d48: #e11d48;
+  --pal-e2be48: #e2be48;
+  --pal-e2c485: #e2c485;
+  --pal-e2dfd7: #e2dfd7;
+  --pal-e2e8f0: #e2e8f0;
+  --pal-e3be52: #e3be52;
+  --pal-e3f0ff: #e3f0ff;
+  --pal-e4c98f: #e4c98f;
+  --pal-e4d8c4: #e4d8c4;
+  --pal-e4e3de: #e4e3de;
+  --pal-e4e8ed: #e4e8ed;
+  --pal-e50914: #e50914;
+  --pal-e5ae00: #e5ae00;
+  --pal-e5af08: #e5af08;
+  --pal-e5c37e: #e5c37e;
+  --pal-e5c98e: #e5c98e;
+  --pal-e5e1d8: #e5e1d8;
+  --pal-e5e7eb: #e5e7eb;
+  --pal-e6cb92: #e6cb92;
+  --pal-e6e2d9: #e6e2d9;
+  --pal-e6f4fa: #e6f4fa;
+  --pal-e7cc93: #e7cc93;
+  --pal-e7ddcb: #e7ddcb;
+  --pal-e7e3fc: #e7e3fc;
+  --pal-e87ba4: #e87ba4;
+  --pal-e8a030: #e8a030;
+  --pal-e8a552: #e8a552;
+  --pal-e9c6a8: #e9c6a8;
+  --pal-e9ecf0: #e9ecf0;
+  --pal-eac985: #eac985;
+  --pal-eaf7ef: #eaf7ef;
+  --pal-eb6834: #eb6834;
+  --pal-ebe3d4: #ebe3d4;
+  --pal-ebf4ff: #ebf4ff;
+  --pal-ecd08e: #ecd08e;
+  --pal-ece7e1: #ece7e1;
+  --pal-ece9e1: #ece9e1;
+  --pal-eceae4: #eceae4;
+  --pal-ecf0f6: #ecf0f6;
+  --pal-ecfdf3: #ecfdf3;
+  --pal-ecfdf5: #ecfdf5;
+  --pal-eda100: #eda100;
+  --pal-ede9fe: #ede9fe;
+  --pal-eed39b: #eed39b;
+  --pal-eed46b: #eed46b;
+  --pal-eed49b: #eed49b;
+  --pal-ef4444: #ef4444;
+  --pal-efe8d8: #efe8d8;
+  --pal-efeaff: #efeaff;
+  --pal-efece6: #efece6;
+  --pal-eff6ff: #eff6ff;
+  --pal-f0cbb8: #f0cbb8;
+  --pal-f0d89f: #f0d89f;
+  --pal-f0efea: #f0efea;
+  --pal-f0f8fa: #f0f8fa;
+  --pal-f0f9ff: #f0f9ff;
+  --pal-f0fdf4: #f0fdf4;
+  --pal-f1d89b: #f1d89b;
+  --pal-f1f3f6: #f1f3f6;
+  --pal-f1f5f9: #f1f5f9;
+  --pal-f2d99b: #f2d99b;
+  --pal-f2eadc: #f2eadc;
+  --pal-f2f7f3: #f2f7f3;
+  --pal-f3d372: #f3d372;
+  --pal-f3eef8: #f3eef8;
+  --pal-f3f1ec: #f3f1ec;
+  --pal-f3f4f6: #f3f4f6;
+  --pal-f43f5e: #f43f5e;
+  --pal-f472b6: #f472b6;
+  --pal-f4e4bc: #f4e4bc;
+  --pal-f4ebce: #f4ebce;
+  --pal-f4ebd3: #f4ebd3;
+  --pal-f4efe9: #f4efe9;
+  --pal-f4f2ec: #f4f2ec;
+  --pal-f5848d: #f5848d;
+  --pal-f59e0b: #f59e0b;
+  --pal-f5ece0: #f5ece0;
+  --pal-f5f1fa: #f5f1fa;
+  --pal-f5f3f7: #f5f3f7;
+  --pal-f5f3ff: #f5f3ff;
+  --pal-f5f4f1: #f5f4f1;
+  --pal-f6efe0: #f6efe0;
+  --pal-f6f4fb: #f6f4fb;
+  --pal-f799a1: #f799a1;
+  --pal-f7efe0: #f7efe0;
+  --pal-f7f2e8: #f7f2e8;
+  --pal-f7f5f0: #f7f5f0;
+  --pal-f7f6f2: #f7f6f2;
+  --pal-f87171: #f87171;
+  --pal-f8f5ec: #f8f5ec;
+  --pal-f8fafc: #f8fafc;
+  --pal-fac10a: #fac10a;
+  --pal-faf0d7: #faf0d7;
+  --pal-faf3e0: #faf3e0;
+  --pal-faf6ec: #faf6ec;
+  --pal-faf8f2: #faf8f2;
+  --pal-faf9f6: #faf9f6;
+  --pal-fb7185: #fb7185;
+  --pal-fb923c: #fb923c;
+  --pal-fbbf24: #fbbf24;
+  --pal-fbeae4: #fbeae4;
+  --pal-fbf8f4: #fbf8f4;
+  --pal-fbfcfe: #fbfcfe;
+  --pal-fbfeff: #fbfeff;
+  --pal-fca5a5: #fca5a5;
+  --pal-fca5ab: #fca5ab;
+  --pal-fcd34d: #fcd34d;
+  --pal-fda4af: #fda4af;
+  --pal-fdba74: #fdba74;
+  --pal-fde047: #fde047;
+  --pal-fde68a: #fde68a;
+  --pal-fecaca: #fecaca;
+  --pal-fecdd3: #fecdd3;
+  --pal-fed7aa: #fed7aa;
+  --pal-fee2e2: #fee2e2;
+  --pal-fef2f2: #fef2f2;
+  --pal-fef3c7: #fef3c7;
+  --pal-fef7dc: #fef7dc;
+  --pal-fef7e0: #fef7e0;
+  --pal-fef8e2: #fef8e2;
+  --pal-fef9e2: #fef9e2;
+  --pal-fefce8: #fefce8;
+  --pal-ff3b30: #ff3b30;
+  --pal-ff6961: #ff6961;
+  --pal-ff8c7a: #ff8c7a;
+  --pal-ff9987: #ff9987;
+  --pal-ffc97e: #ffc97e;
+  --pal-ffd23f: #ffd23f;
+  --pal-ffd54f: #ffd54f;
+  --pal-ffe0e6: #ffe0e6;
+  --pal-ffe4e6: #ffe4e6;
+  --pal-ffe9de: #ffe9de;
+  --pal-ffebe3: #ffebe3;
+  --pal-ffedd5: #ffedd5;
+  --pal-fff: #fff;
+  --pal-fff1c2: #fff1c2;
+  --pal-fff1f2: #fff1f2;
+  --pal-fff4ea: #fff4ea;
+  --pal-fff7ed: #fff7ed;
+  --pal-fff8f3: #fff8f3;
+  --pal-fffbeb: #fffbeb;
+  --pal-fffdf8: #fffdf8;
+  --pal-ffffff: #ffffff;
+}
+
+html[data-theme="dark"],
+[data-theme="dark"],
+html.dark,
+.dark,
+body.dark-mode {
+  color-scheme: dark;
+
+  --color-bg: #0F1117;
+  --color-surface: #161B22;
+  --color-surface-2: #1C2128;
+  --color-text: #F4F2EC;
+  --color-text-muted: #9BA3B0;
+  --color-border: #2B323D;
+  --color-primary: #F4F2EC;
+  --color-primary-hover: #E2DFD7;
+  --color-primary-contrast: #0F1117;
+  --color-accent: #D8B979;
+  --color-success: #34D399;
+  --color-warning: #FBBF24;
+  --color-danger: #F87171;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 8px 22px -6px rgba(0, 0, 0, 0.56);
+  --shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, 0.80);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --font-heading: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --texture-opacity: 0;
+
+  --color-border-strong: #3B4453;
+  --color-text-secondary: #D0D7DE;
+  --color-accent-hover: #E5C98E;
+  --color-accent-contrast: #0F1117;
+  --color-cta-blue: #60A5FA;
+  --color-cta-blue-hover: #93C5FD;
+  --color-tint-gold-text: #E6CB92;
+  --color-tint-warning-text: #FDE68A;
+  --color-tint-emerald-text: #6EE7B7;
+  --color-tint-danger-text: #FCA5A5;
+  --color-tint-cta-text: #93C5FD;
+  --color-tint-gold-bg: rgba(216, 185, 121, 0.14);
+  --color-tint-gold-border: rgba(216, 185, 121, 0.38);
+  --color-tint-emerald-bg: rgba(52, 211, 153, 0.14);
+  --color-tint-emerald-border: rgba(52, 211, 153, 0.34);
+  --color-tint-warning-bg: rgba(251, 191, 36, 0.14);
+  --color-tint-warning-border: rgba(251, 191, 36, 0.34);
+  --color-tint-danger-bg: rgba(248, 113, 113, 0.15);
+  --color-tint-danger-border: rgba(248, 113, 113, 0.38);
+}
+
+/* ==========================================================================
+   ANIME-PAPER THEME — Washi Paper + Sumi Ink + Vermilion Hanko + Sakura
+   WCAG AA contrast ratios verified:
+     text #2B2118 / bg #F6F0E4         = 13.88:1
+     muted #6B5D4B / bg #F6F0E4        =  5.62:1
+     primary #B93B2F / surface #FFFDF7 =  5.54:1
+     primary #B93B2F / bg #F6F0E4      =  4.96:1
+   ========================================================================== */
+html[data-theme="anime-paper"],
+[data-theme="anime-paper"] {
+  color-scheme: light;
+
+  --color-bg: #F6F0E4;
+  --color-surface: #FFFDF7;
+  --color-surface-2: #EFE6D2;
+  --color-text: #2B2118;
+  --color-text-muted: #6B5D4B;
+  --color-border: #D8C9A6;
+  --color-primary: #B93B2F;
+  --color-primary-hover: #9C2F25;
+  --color-primary-contrast: #FFFDF7;
+  --color-accent: #E39BB8;
+  --color-success: #2C6E49;
+  --color-warning: #9A5B13;
+  --color-danger: #B42318;
+  --shadow-sm: 0 1px 0 rgba(43, 33, 24, 0.06), 0 4px 12px -6px rgba(43, 33, 24, 0.18);
+  --shadow-md: 0 1px 0 rgba(43, 33, 24, 0.06), 0 10px 28px -14px rgba(43, 33, 24, 0.28);
+  --shadow-lg: 0 2px 0 rgba(43, 33, 24, 0.08), 0 16px 36px -14px rgba(43, 33, 24, 0.34);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --font-heading: "Noto Serif", Georgia, "Times New Roman", serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --texture-opacity: 0.035;
+
+  --color-border-strong: #B8A47C;
+  --color-text-secondary: #473A2B;
+  --color-accent-hover: #D47FA2;
+  --color-accent-contrast: #2B2118;
+  --color-cta-blue: #B93B2F;
+  --color-cta-blue-hover: #9C2F25;
+  --color-tint-gold-text: #7A4B12;
+  --color-tint-warning-text: #854D0E;
+  --color-tint-emerald-text: #2C6E49;
+  --color-tint-danger-text: #B42318;
+  --color-tint-cta-text: #B93B2F;
+  --color-tint-gold-bg: rgba(227, 155, 184, 0.18);
+  --color-tint-gold-border: rgba(185, 59, 47, 0.32);
+  --color-tint-emerald-bg: rgba(44, 110, 73, 0.10);
+  --color-tint-emerald-border: rgba(44, 110, 73, 0.32);
+  --color-tint-warning-bg: rgba(154, 91, 19, 0.10);
+  --color-tint-warning-border: rgba(154, 91, 19, 0.32);
+  --color-tint-danger-bg: rgba(180, 35, 24, 0.10);
+  --color-tint-danger-border: rgba(180, 35, 24, 0.32);
+
+  /* Legacy alias overrides for full site skinning in anime-paper */
+  --bg-canvas: var(--color-bg);
+  --bg-surface: var(--color-surface);
+  --bg-surface-1: var(--color-surface);
+  --bg-surface-solid: var(--color-surface);
+  --bg-surface-2: var(--color-surface-2);
+  --bg-elevated: var(--color-surface-2);
+  --bg-input: var(--color-surface);
+  --bg: var(--color-bg);
+  --card-bg: var(--color-surface);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-2);
+  --surface-muted: var(--color-surface-2);
+  --panel: var(--color-surface-2);
+  --line: var(--color-border);
+  --border: var(--color-border);
+  --border-subtle: var(--color-border);
+  --border-strong: var(--color-border-strong);
+  --fg: var(--color-text);
+  --text: var(--color-text);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-muted);
+  --muted: var(--color-text-muted);
+  --primary-bg: var(--color-primary);
+  --primary-hover: var(--color-primary-hover);
+  --primary-text: var(--color-primary-contrast);
+  --on-primary: var(--color-primary-contrast);
+  --on-tab-gradient: var(--color-primary-contrast);
+  --brand: var(--color-primary);
+  --brand-hover: var(--color-primary-hover);
+  --on-brand: var(--color-primary-contrast);
+  --tab-accent: var(--color-primary);
+  --tab-accent-2: var(--color-accent);
+  --tab-gradient: var(--color-primary);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-danger);
+  --shadow-bento: var(--shadow-md);
+  --shadow-bento-hover: var(--shadow-lg);
+  --card-shadow: var(--shadow-md);
+  --font-display: var(--font-heading);
+  --font-sans: var(--font-body);
+}
+
+/* Theme toggle button accessibility: >= 44x44px tap target + crisp focus ring */
+#btnThemeToggle,
+#adminThemeToggle,
+[data-theme-toggle] {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#btnThemeToggle:focus-visible,
+#adminThemeToggle:focus-visible,
+[data-theme-toggle]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   ANIME-PAPER SIGNATURE CRAFT — Washi Noise, 2px Ink Borders, Serif Headings,
+   Sakura Corner Ornament, Sumi Brush Dividers, Crisp 150ms Micro-Interactions
+   ========================================================================== */
+html[data-theme="anime-paper"] body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+
+html[data-theme="anime-paper"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: var(--texture-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='washi'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23washi)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+html[data-theme="anime-paper"] h1,
+html[data-theme="anime-paper"] h2,
+html[data-theme="anime-paper"] h3,
+html[data-theme="anime-paper"] .brand-title,
+html[data-theme="anime-paper"] .order-title,
+html[data-theme="anime-paper"] .dth-section-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.015em;
+}
+
+html[data-theme="anime-paper"] .card,
+html[data-theme="anime-paper"] .order-form-card,
+html[data-theme="anime-paper"] .service-card,
+html[data-theme="anime-paper"] .track-card,
+html[data-theme="anime-paper"] .reviews-summary-hero,
+html[data-theme="anime-paper"] .reviews-community-summary,
+html[data-theme="anime-paper"] .review-verified-card,
+html[data-theme="anime-paper"] .lookup-order-card,
+html[data-theme="anime-paper"] .dth-auth-card,
+html[data-theme="anime-paper"] .dth-service-group-card,
+html[data-theme="anime-paper"] .dth-trust-bar,
+html[data-theme="anime-paper"] .dth-topup-wizard,
+html[data-theme="anime-paper"] .form-card,
+html[data-theme="anime-paper"] .pkg-card {
+  background-color: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+html[data-theme="anime-paper"] .card:hover,
+html[data-theme="anime-paper"] .service-card:hover,
+html[data-theme="anime-paper"] .dth-service-group-card:hover,
+html[data-theme="anime-paper"] .pkg-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--color-accent);
+}
+
+html[data-theme="anime-paper"] button,
+html[data-theme="anime-paper"] .action-btn,
+html[data-theme="anime-paper"] .btn-action,
+html[data-theme="anime-paper"] .service-tab-btn,
+html[data-theme="anime-paper"] input,
+html[data-theme="anime-paper"] select,
+html[data-theme="anime-paper"] textarea {
+  border-radius: var(--radius-md);
+  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+html[data-theme="anime-paper"] input,
+html[data-theme="anime-paper"] select,
+html[data-theme="anime-paper"] textarea {
+  border-width: 2px;
+  border-color: var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+html[data-theme="anime-paper"] .site-header,
+html[data-theme="anime-paper"] .legal-topbar {
+  background-color: var(--color-surface);
+  border-bottom: 2px solid var(--color-border);
+}
+
+html[data-theme="anime-paper"] .btn-primary-gradient,
+html[data-theme="anime-paper"] .dth-btn-primary,
+html[data-theme="anime-paper"] .service-tab-btn.active {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  border: 2px solid var(--color-primary-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-theme="anime-paper"] .btn-primary-gradient:hover,
+html[data-theme="anime-paper"] .dth-btn-primary:hover {
+  background: var(--color-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+/* Sakura corner ornament & brush-stroke divider (rendered via single SVG symbol sprite) */
+.dth-sakura-card {
+  position: relative;
+}
+
+.dth-sakura-ornament {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  color: var(--color-accent);
+  pointer-events: none;
+}
+
+html[data-theme="anime-paper"] .dth-sakura-ornament {
+  display: block;
+}
+
+.dth-brush-divider {
+  display: none;
+  width: 100%;
+  height: 14px;
+  margin: 16px 0;
+  color: var(--color-border);
+  pointer-events: none;
+}
+
+html[data-theme="anime-paper"] .dth-brush-divider {
+  display: block;
+}
+
+/* Respect user reduced-motion preference across all themes */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

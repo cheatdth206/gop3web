@@ -16,7 +16,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -37,36 +37,10 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var qp = new URLSearchParams(window.location.search);
-        var isEmbed = qp.get("embed") === "1";
-        if (!isEmbed) {
-          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
-        }
-        if (isEmbed) {
-          root.classList.add("is-embedded");
-        }
-        var qTheme = (qp.get("theme") || "").toLowerCase();
-        var t = (qTheme === "dark" || qTheme === "light")
-          ? qTheme
-          : (localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light');
-        root.setAttribute('data-theme', t);
-        root.classList.toggle('dark', t === 'dark');
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
-        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
-          window.__dthEmbedInitialTheme = t;
-        }
-      } catch (e) {}
-    })();
-  </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <style>
@@ -75,29 +49,29 @@
     html[data-theme="light"],
     [data-theme="light"] {
       color-scheme: light;
-      --tta-surface: #FFFFFF;
-      --tta-surface-2: #F5F4F1;
-      --tta-input-bg: #FFFFFF;
-      --tta-border: #E4E3DE;
-      --tta-border-hover: #CBC9C2;
-      --tta-border-strong: #CBC9C2;
-      --tta-fg: #151410;
-      --tta-secondary: #3A3833;
-      --tta-muted: #605D57;
-      --tta-primary-bg: #151410;
-      --tta-primary-hover: #2B2923;
-      --tta-primary-text: #FFFFFF;
-      --tta-brand: #FAC10A;
-      --tta-brand-ink: #151410;
-      --tta-brand-bg: #FEF9E2;
-      --tta-brand-border: #EED46B;
-      --tta-brand-text: #7A5800;
-      --tta-success-bg: #ECFDF3;
-      --tta-success-border: #BBF7D0;
-      --tta-success-text: #126B33;
-      --tta-danger-bg: #FEF2F2;
-      --tta-danger-border: #FECACA;
-      --tta-danger-text: #C62F3D;
+      --tta-surface: var(--pal-ffffff, transparent);
+      --tta-surface-2: var(--pal-f5f4f1, transparent);
+      --tta-input-bg: var(--pal-ffffff, transparent);
+      --tta-border: var(--pal-e4e3de, transparent);
+      --tta-border-hover: var(--pal-cbc9c2, transparent);
+      --tta-border-strong: var(--pal-cbc9c2, transparent);
+      --tta-fg: var(--pal-151410, transparent);
+      --tta-secondary: var(--pal-3a3833, transparent);
+      --tta-muted: var(--pal-605d57, transparent);
+      --tta-primary-bg: var(--pal-151410, transparent);
+      --tta-primary-hover: var(--pal-2b2923, transparent);
+      --tta-primary-text: var(--pal-ffffff, transparent);
+      --tta-brand: var(--pal-fac10a, transparent);
+      --tta-brand-ink: var(--pal-151410, transparent);
+      --tta-brand-bg: var(--pal-fef9e2, transparent);
+      --tta-brand-border: var(--pal-eed46b, transparent);
+      --tta-brand-text: var(--pal-7a5800, transparent);
+      --tta-success-bg: var(--pal-ecfdf3, transparent);
+      --tta-success-border: var(--pal-bbf7d0, transparent);
+      --tta-success-text: var(--pal-126b33, transparent);
+      --tta-danger-bg: var(--pal-fef2f2, transparent);
+      --tta-danger-border: var(--pal-fecaca, transparent);
+      --tta-danger-text: var(--pal-c62f3d, transparent);
       --tta-shadow: 0 1px 2px rgba(21, 20, 16, 0.04);
       --tta-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --tta-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -109,29 +83,29 @@
     .dark,
     body.dark-mode {
       color-scheme: dark;
-      --tta-surface: #1D1C18;
-      --tta-surface-2: #25231E;
-      --tta-input-bg: #141310;
-      --tta-border: #2E2C27;
-      --tta-border-hover: #44413A;
-      --tta-border-strong: #44413A;
-      --tta-fg: #F5F4F1;
-      --tta-secondary: #D4D1C8;
-      --tta-muted: #A39F96;
-      --tta-primary-bg: #FAC10A;
-      --tta-primary-hover: #E5AF08;
-      --tta-primary-text: #151410;
-      --tta-brand: #FAC10A;
-      --tta-brand-ink: #151410;
+      --tta-surface: var(--pal-1d1c18, transparent);
+      --tta-surface-2: var(--pal-25231e, transparent);
+      --tta-input-bg: var(--pal-141310, transparent);
+      --tta-border: var(--pal-2e2c27, transparent);
+      --tta-border-hover: var(--pal-44413a, transparent);
+      --tta-border-strong: var(--pal-44413a, transparent);
+      --tta-fg: var(--pal-f5f4f1, transparent);
+      --tta-secondary: var(--pal-d4d1c8, transparent);
+      --tta-muted: var(--pal-a39f96, transparent);
+      --tta-primary-bg: var(--pal-fac10a, transparent);
+      --tta-primary-hover: var(--pal-e5af08, transparent);
+      --tta-primary-text: var(--pal-151410, transparent);
+      --tta-brand: var(--pal-fac10a, transparent);
+      --tta-brand-ink: var(--pal-151410, transparent);
       --tta-brand-bg: rgba(250, 193, 10, 0.14);
       --tta-brand-border: rgba(250, 193, 10, 0.34);
-      --tta-brand-text: #FAC10A;
+      --tta-brand-text: var(--pal-fac10a, transparent);
       --tta-success-bg: rgba(34, 197, 94, 0.14);
       --tta-success-border: rgba(34, 197, 94, 0.30);
-      --tta-success-text: #86EFAC;
+      --tta-success-text: var(--pal-86efac, transparent);
       --tta-danger-bg: rgba(239, 68, 68, 0.14);
       --tta-danger-border: rgba(239, 68, 68, 0.30);
-      --tta-danger-text: #FCA5A5;
+      --tta-danger-text: var(--pal-fca5a5, transparent);
       --tta-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
     }
 
@@ -1035,6 +1009,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="seo-page" data-page="tiktok-channel-audit">
+  {% include 'partials/theme_decor.html' %}
   <header class="legal-topbar seo-topbar">
     <div class="legal-topbar-inner">
       <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
@@ -1257,15 +1232,15 @@
       }
       var receivedThemeSync = false;
       function applyEmbedTheme(rawTheme) {
-        var mode = rawTheme === "dark" ? "dark" : (rawTheme === "light" ? "light" : "");
+        var mode = (rawTheme === "dark" || rawTheme === "light" || rawTheme === "anime-paper") ? rawTheme : "";
         if (!mode) return;
         var isDark = mode === "dark";
         root.setAttribute("data-theme", mode);
         root.classList.toggle("dark", isDark);
-        root.style.colorScheme = mode;
+        root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", isDark ? "#141310" : "#FFFFFF");
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

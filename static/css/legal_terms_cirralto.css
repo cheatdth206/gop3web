@@ -4,25 +4,25 @@
    ========================================================================== */
 
 body.legal-page {
-  --cir-page: var(--bg, #f7f2e8);
-  --cir-surface: #fffdf8;
-  --cir-ink: #26190f;
-  --cir-ink-muted: #594a3c;
-  --cir-line: #e4d8c4;
-  --cir-accent: #c1512e;
-  --cir-accent-ink: #7e2f18;
-  --cir-accent-wash: #fbeae4;
-  --cir-tab-active-bg: #fac10a;
-  --cir-tab-active-ink: #151410;
-  --cir-shell: #141118;
+  --cir-page: var(--bg, var(--pal-f7f2e8, transparent));
+  --cir-surface: var(--pal-fffdf8, transparent);
+  --cir-ink: var(--pal-26190f, transparent);
+  --cir-ink-muted: var(--pal-594a3c, transparent);
+  --cir-line: var(--pal-e4d8c4, transparent);
+  --cir-accent: var(--pal-c1512e, transparent);
+  --cir-accent-ink: var(--pal-7e2f18, transparent);
+  --cir-accent-wash: var(--pal-fbeae4, transparent);
+  --cir-tab-active-bg: var(--pal-fac10a, transparent);
+  --cir-tab-active-ink: var(--pal-151410, transparent);
+  --cir-shell: var(--pal-141118, transparent);
   --cir-shell-border: rgba(20, 17, 24, 0.12);
-  --cir-row: #201d25;
-  --cir-row-hover: #27232e;
-  --cir-row-tldr: #25212c;
-  --cir-row-ink: #f5f3f7;
-  --cir-row-ink-2: #dfd9e8;
+  --cir-row: var(--pal-201d25, transparent);
+  --cir-row-hover: var(--pal-27232e, transparent);
+  --cir-row-tldr: var(--pal-25212c, transparent);
+  --cir-row-ink: var(--pal-f5f3f7, transparent);
+  --cir-row-ink-2: var(--pal-dfd9e8, transparent);
   --cir-row-line: rgba(255, 255, 255, 0.09);
-  --cir-bullet: #34d399;
+  --cir-bullet: var(--pal-34d399, transparent);
   --cir-max-width: 960px;
 
   background: var(--cir-page);
@@ -32,14 +32,14 @@ body.legal-page {
 
 html[data-theme="dark"] body.legal-page,
 html.dark body.legal-page {
-  --cir-page: #1e140c;
-  --cir-surface: #2a1e15;
-  --cir-ink: #f7f2e8;
-  --cir-ink-muted: #d3c6b6;
+  --cir-page: var(--pal-1e140c, transparent);
+  --cir-surface: var(--pal-2a1e15, transparent);
+  --cir-ink: var(--pal-f7f2e8, transparent);
+  --cir-ink-muted: var(--pal-d3c6b6, transparent);
   --cir-line: rgba(247, 242, 232, 0.16);
-  --cir-accent: #e0a88c;
-  --cir-accent-ink: #fffdf8;
-  --cir-accent-wash: #35200f;
+  --cir-accent: var(--pal-e0a88c, transparent);
+  --cir-accent-ink: var(--pal-fffdf8, transparent);
+  --cir-accent-wash: var(--pal-35200f, transparent);
   --cir-shell-border: rgba(247, 242, 232, 0.16);
 }
 
@@ -214,7 +214,7 @@ body.legal-page .cirralto-row.is-tldr {
 }
 
 body.legal-page .cirralto-row.is-tldr .cirralto-summary {
-  color: #fde68a;
+  color: var(--pal-fde68a, transparent);
   font-weight: 600;
 }
 
@@ -268,11 +268,11 @@ body.legal-page .cirralto-toggle-icon::before {
 body.legal-page .cirralto-row[open] .cirralto-toggle-icon {
   transform: rotate(180deg);
   background: var(--cir-accent);
-  color: #151410;
+  color: var(--color-text, currentColor);
 }
 
 html:not([data-theme="dark"]) body.legal-page .cirralto-row[open] .cirralto-toggle-icon {
-  color: #fffdf8;
+  color: var(--pal-fffdf8, transparent);
 }
 
 body.legal-page .cirralto-row[open] .cirralto-toggle-icon::before {
@@ -338,7 +338,7 @@ body.legal-page .cirralto-body strong {
 }
 
 body.legal-page .cirralto-body a {
-  color: #f3d372;
+  color: var(--pal-f3d372, transparent);
   text-decoration: underline;
 }
 

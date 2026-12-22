@@ -13,55 +13,43 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% include 'partials/theme_head.html' %}
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
-        var root = document.documentElement;
-        root.setAttribute("data-theme", t);
-        root.classList.toggle("dark", t === "dark");
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#141310" : "#FFFFFF");
-      } catch (e) {}
-    })();
-  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/gift_3d_pay.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
     :root {
       color-scheme: light;
-      --bg-page: #FFFFFF;
-      --surface-card: #FFFFFF;
-      --surface-subtle: #F5F4F1;
-      --surface-input: #FFFFFF;
-      --border-subtle: #E4E3DE;
-      --border-strong: #CBC9C2;
-      --text-main: #151410;
-      --text-sub: #3A3833;
-      --text-muted: #605D57;
-      --brand: #FAC10A;
-      --brand-ink: #151410;
-      --primary-bg: #151410;
-      --primary-hover: #2B2923;
-      --primary-text: #FFFFFF;
-      --accent-blue: #151410;
-      --accent-emerald: #126B33;
-      --accent-amber: #9A6700;
-      --badge-ready-bg: #ECFDF3;
-      --badge-ready-text: #126B33;
-      --badge-wait-bg: #FEF9E2;
-      --badge-wait-text: #7A5800;
-      --badge-claimed-bg: #F5F4F1;
-      --badge-claimed-text: #151410;
-      --badge-err-bg: #FEF2F2;
-      --badge-err-text: #C62F3D;
+      --bg-page: var(--pal-ffffff, transparent);
+      --surface-card: var(--pal-ffffff, transparent);
+      --surface-subtle: var(--pal-f5f4f1, transparent);
+      --surface-input: var(--pal-ffffff, transparent);
+      --border-subtle: var(--color-border, currentColor);
+      --border-strong: var(--color-border-strong, currentColor);
+      --text-main: var(--pal-151410, transparent);
+      --text-sub: var(--pal-3a3833, transparent);
+      --text-muted: var(--color-text-muted, currentColor);
+      --brand: var(--color-accent, currentColor);
+      --brand-ink: var(--pal-151410, transparent);
+      --primary-bg: var(--color-primary, transparent);
+      --primary-hover: var(--color-primary-hover, transparent);
+      --primary-text: var(--color-primary-contrast, currentColor);
+      --accent-blue: var(--pal-151410, transparent);
+      --accent-emerald: var(--pal-126b33, transparent);
+      --accent-amber: var(--pal-9a6700, transparent);
+      --badge-ready-bg: var(--pal-ecfdf3, transparent);
+      --badge-ready-text: var(--pal-126b33, transparent);
+      --badge-wait-bg: var(--pal-fef9e2, transparent);
+      --badge-wait-text: var(--pal-7a5800, transparent);
+      --badge-claimed-bg: var(--pal-f5f4f1, transparent);
+      --badge-claimed-text: var(--pal-151410, transparent);
+      --badge-err-bg: var(--pal-fef2f2, transparent);
+      --badge-err-text: var(--pal-c62f3d, transparent);
       --shadow-card: 0 1px 3px rgba(21, 20, 16, 0.05), 0 8px 24px -12px rgba(21, 20, 16, 0.08);
       --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -74,31 +62,31 @@
     .dark,
     body.dark-mode {
       color-scheme: dark;
-      --bg-page: #141310;
-      --surface-card: #1D1C18;
-      --surface-subtle: #25231E;
-      --surface-input: #141310;
-      --border-subtle: #2E2C27;
-      --border-strong: #44413A;
-      --text-main: #F5F4F1;
-      --text-sub: #D4D1C8;
-      --text-muted: #A39F96;
-      --brand: #FAC10A;
-      --brand-ink: #151410;
-      --primary-bg: #F5F4F1;
-      --primary-hover: #E4E3DE;
-      --primary-text: #151410;
-      --accent-blue: #FAC10A;
-      --accent-emerald: #4ADE80;
-      --accent-amber: #FAC10A;
+      --bg-page: var(--pal-141310, transparent);
+      --surface-card: var(--pal-1d1c18, transparent);
+      --surface-subtle: var(--pal-25231e, transparent);
+      --surface-input: var(--pal-141310, transparent);
+      --border-subtle: var(--pal-2e2c27, transparent);
+      --border-strong: var(--pal-44413a, transparent);
+      --text-main: var(--pal-f5f4f1, transparent);
+      --text-sub: var(--pal-d4d1c8, transparent);
+      --text-muted: var(--pal-a39f96, transparent);
+      --brand: var(--pal-fac10a, transparent);
+      --brand-ink: var(--pal-151410, transparent);
+      --primary-bg: var(--pal-f5f4f1, transparent);
+      --primary-hover: var(--pal-e4e3de, transparent);
+      --primary-text: var(--pal-151410, transparent);
+      --accent-blue: var(--pal-fac10a, transparent);
+      --accent-emerald: var(--pal-4ade80, transparent);
+      --accent-amber: var(--pal-fac10a, transparent);
       --badge-ready-bg: rgba(34, 197, 94, 0.16);
-      --badge-ready-text: #86EFAC;
+      --badge-ready-text: var(--pal-86efac, transparent);
       --badge-wait-bg: rgba(250, 193, 10, 0.16);
-      --badge-wait-text: #FAC10A;
-      --badge-claimed-bg: #25231E;
-      --badge-claimed-text: #F5F4F1;
+      --badge-wait-text: var(--pal-fac10a, transparent);
+      --badge-claimed-bg: var(--pal-25231e, transparent);
+      --badge-claimed-text: var(--pal-f5f4f1, transparent);
       --badge-err-bg: rgba(239, 68, 68, 0.16);
-      --badge-err-text: #FCA5A5;
+      --badge-err-text: var(--pal-fca5a5, transparent);
       --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.34);
     }
 
@@ -335,10 +323,10 @@
       flex: 0 0 auto;
       box-sizing: border-box;
       padding: 12px 16px;
-      border: 1px solid #C62F3D;
+      border: 1px solid var(--pal-c62f3d, transparent);
       border-radius: 10px;
-      background: #C62F3D;
-      color: #FFFFFF !important;
+      background: var(--pal-c62f3d, transparent);
+      color: var(--pal-ffffff, transparent) !important;
       font-family: inherit;
       font-size: 0.92rem;
       font-weight: 700;
@@ -359,9 +347,9 @@
 
     .btn-ig-shadowrocket:hover,
     a.btn-ig-shadowrocket:hover {
-      background: #A82431;
-      border-color: #A82431;
-      color: #FFFFFF !important;
+      background: var(--pal-a82431, transparent);
+      border-color: var(--pal-a82431, transparent);
+      color: var(--pal-ffffff, transparent) !important;
       text-decoration: none !important;
     }
 
@@ -497,7 +485,7 @@
     .gift-video-item video {
       width: 100%;
       border-radius: 8px;
-      background: #000000;
+      background: var(--pal-000000, transparent);
       max-height: 360px;
     }
 
@@ -593,6 +581,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="gift-clay-page">
+  {% include 'partials/theme_decor.html' %}
   <header class="topbar">
     <a href="/" class="nav-btn" aria-label="Quay về trang chủ">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -601,12 +590,9 @@
       </svg>
       <span>Trang chủ</span>
     </a>
-    <button type="button" class="nav-btn" id="btnGiftThemeToggle" aria-label="Đổi giao diện sáng tối">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="4"></circle>
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-      </svg>
-      <span id="giftThemeLabel">Giao diện</span>
+    <button type="button" class="nav-btn" id="btnGiftThemeToggle" data-theme-toggle aria-label="Chuyển giao diện">
+      <span data-theme-icon aria-hidden="true"></span>
+      <span id="giftThemeLabel" data-theme-label>Giao diện</span>
     </button>
   </header>
 
@@ -764,27 +750,10 @@
       let giftUnlockProof = "";
 
       function syncThemeUi() {
-        const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-        document.documentElement.style.colorScheme = theme;
-        const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", theme === "dark" ? "#141310" : "#FFFFFF");
-        const label = document.getElementById("giftThemeLabel");
-        if (label) label.textContent = theme === "dark" ? "Chế độ sáng" : "Chế độ tối";
-      }
-
-      document.getElementById("btnGiftThemeToggle")?.addEventListener("click", () => {
-        if (window.DTHTheme && typeof window.DTHTheme.toggleTheme === "function") {
-          window.DTHTheme.toggleTheme();
-        } else {
-          const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-          const next = current === "dark" ? "light" : "dark";
-          document.documentElement.setAttribute("data-theme", next);
-          document.documentElement.classList.toggle("dark", next === "dark");
-          if (document.body) document.body.classList.toggle("dark-mode", next === "dark");
-          try { localStorage.setItem("dth_theme", next); } catch (e) {}
+        if (window.DTHTheme && typeof window.DTHTheme.syncToggleButtons === "function") {
+          window.DTHTheme.syncToggleButtons(window.DTHTheme.getTheme());
         }
-        syncThemeUi();
-      });
+      }
       window.addEventListener("dth:themechange", syncThemeUi);
       syncThemeUi();
 
@@ -868,7 +837,7 @@
             "padding: 12px 16px",
             "border-radius: 12px",
             "background: rgba(21, 20, 16, 0.96)",
-            "color: #F5F4F1",
+            "color: var(--color-primary-contrast)",
             "border: 1px solid rgba(245, 244, 241, 0.16)",
             "box-shadow: 0 8px 24px rgba(21, 20, 16, 0.28)",
             "font-size: 0.86rem",

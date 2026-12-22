@@ -20,40 +20,14 @@
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FFFFFF">
-  <script>
-    (function () {
-      try {
-        var root = document.documentElement;
-        var qp = new URLSearchParams(window.location.search);
-        var isEmbed = qp.get("embed") === "1";
-        if (!isEmbed) {
-          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
-        }
-        if (isEmbed) {
-          root.classList.add("is-embedded");
-        }
-        var qTheme = (qp.get("theme") || "").toLowerCase();
-        var t = (qTheme === "dark" || qTheme === "light")
-          ? qTheme
-          : (localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light');
-        root.setAttribute('data-theme', t);
-        root.classList.toggle('dark', t === 'dark');
-        root.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
-        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
-          window.__dthEmbedInitialTheme = t;
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <meta name="theme-color" content="rgb(250, 249, 246)">
+  {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
-    :root, html[data-theme="light"], [data-theme="light"] { color-scheme:light; --ht-bg:#FAF9F6; --ht-surface:#FFFFFF; --ht-surface2:#F4F2EC; --ht-ink:#0B0B0B; --ht-sub:#52525B; --ht-gold:#7D5A18; --ht-gold-soft:rgba(197,160,89,0.14); --ht-border:rgba(11,11,11,0.12); }
-    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { color-scheme:dark; --ht-bg:#141310; --ht-surface:#1D1C18; --ht-surface2:#25231E; --ht-ink:#F5F4F1; --ht-sub:#A39F96; --ht-gold:#FAC10A; --ht-gold-soft:rgba(250,193,10,0.14); --ht-border:rgba(255,255,255,0.12); }
+    :root, html[data-theme="light"], [data-theme="light"] { color-scheme:light; --ht-bg:var(--pal-faf9f6, transparent); --ht-surface:var(--pal-ffffff, transparent); --ht-surface2:var(--pal-f4f2ec, transparent); --ht-ink:var(--pal-0b0b0b, transparent); --ht-sub:var(--pal-52525b, transparent); --ht-gold:var(--pal-7d5a18, transparent); --ht-gold-soft:rgba(197,160,89,0.14); --ht-border:rgba(11,11,11,0.12); }
+    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { color-scheme:dark; --ht-bg:var(--pal-141310, transparent); --ht-surface:var(--pal-1d1c18, transparent); --ht-surface2:var(--pal-25231e, transparent); --ht-ink:var(--pal-f5f4f1, transparent); --ht-sub:var(--pal-a39f96, transparent); --ht-gold:var(--pal-fac10a, transparent); --ht-gold-soft:rgba(250,193,10,0.14); --ht-border:rgba(255,255,255,0.12); }
     .ht-top-right { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .ht-theme-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:10px; border:1px solid var(--ht-border); background:var(--ht-surface); color:var(--ht-ink); cursor:pointer; flex-shrink:0; }
     .ht-theme-btn:focus-visible { outline:2px solid var(--ht-gold); outline-offset:2px; }
@@ -90,6 +64,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="ht-body">
+  {% include 'partials/theme_decor.html' %}
   <main class="ht-wrap" id="vipHashtagRoot">
     <div class="ht-top">
       <a href="/" class="ht-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
@@ -147,15 +122,15 @@
       }
       var receivedThemeSync = false;
       function applyEmbedTheme(rawTheme) {
-        var mode = rawTheme === "dark" ? "dark" : (rawTheme === "light" ? "light" : "");
+        var mode = (rawTheme === "dark" || rawTheme === "light" || rawTheme === "anime-paper") ? rawTheme : "";
         if (!mode) return;
         var isDark = mode === "dark";
         root.setAttribute("data-theme", mode);
         root.classList.toggle("dark", isDark);
-        root.style.colorScheme = mode;
+        root.style.colorScheme = isDark ? "dark" : "light";
         if (document.body) document.body.classList.toggle("dark-mode", isDark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", isDark ? "#141310" : "#FFFFFF");
+        if (meta) meta.setAttribute("content", mode === "dark" ? "rgb(15, 17, 23)" : (mode === "anime-paper" ? "rgb(246, 240, 228)" : "rgb(250, 249, 246)"));
         if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
           try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
         }

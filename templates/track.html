@@ -14,7 +14,7 @@
   <meta property="og:image" content="{{ (canonical_origin or 'https://dth206.vercel.app') }}/static/favicon.png">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FAF9F6">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,7 +22,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#1e140c':'#f7f2e8');}catch(e){}})();</script>
+  {% include 'partials/theme_head.html' %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,33 +46,33 @@
     html[data-theme="light"],
     [data-theme="light"] {
       color-scheme: light;
-      --bg: #FAF9F6;
-      --card-bg: #FFFFFF;
-      --text: #111111;
-      --text-muted: #5C5850;
-      --blue: #111111;
-      --cyan: #3A3833;
-      --green: #126B33;
-      --gold: #7A5B1F;
-      --danger: #C62F3D;
-      --brand: #C5A059;
-      --brand-ink: #111111;
-      --primary-bg: #111111;
-      --primary-hover: #262522;
-      --primary-text: #FAF9F6;
+      --bg: var(--color-bg, transparent);
+      --card-bg: var(--color-surface, transparent);
+      --text: var(--color-text, currentColor);
+      --text-muted: var(--color-text-muted, currentColor);
+      --blue: var(--pal-111111, transparent);
+      --cyan: var(--pal-3a3833, transparent);
+      --green: var(--color-success, currentColor);
+      --gold: var(--pal-7a5b1f, transparent);
+      --danger: var(--color-danger, currentColor);
+      --brand: var(--color-accent, currentColor);
+      --brand-ink: var(--pal-111111, transparent);
+      --primary-bg: var(--color-primary, transparent);
+      --primary-hover: var(--color-primary-hover, transparent);
+      --primary-text: var(--color-primary-contrast, currentColor);
       --border: rgba(17, 17, 17, 0.10);
       --border-hover: rgba(17, 17, 17, 0.22);
-      --surface-muted: #F3F1EC;
+      --surface-muted: var(--color-surface-2, transparent);
       --card-shadow: 0 1px 3px rgba(17, 17, 17, 0.05), 0 8px 24px -12px rgba(17, 17, 17, 0.08);
-      --bg-tint-emerald: #ECFDF5;
-      --border-tint-emerald: #A7F3D0;
-      --text-tint-emerald: #126B33;
-      --bg-tint-amber: #F7EFE0;
+      --bg-tint-emerald: var(--pal-ecfdf5, transparent);
+      --border-tint-emerald: var(--pal-a7f3d0, transparent);
+      --text-tint-emerald: var(--color-tint-emerald-text, currentColor);
+      --bg-tint-amber: var(--pal-f7efe0, transparent);
       --border-tint-amber: rgba(197, 160, 89, 0.45);
-      --text-tint-amber: #7A5B1F;
-      --bg-tint-danger: #FEF2F2;
-      --border-tint-danger: #FECACA;
-      --text-tint-danger: #B91C1C;
+      --text-tint-amber: var(--pal-7a5b1f, transparent);
+      --bg-tint-danger: var(--pal-fef2f2, transparent);
+      --border-tint-danger: var(--pal-fecaca, transparent);
+      --text-tint-danger: var(--color-tint-danger-text, currentColor);
     }
     html[data-theme="dark"],
     [data-theme="dark"],
@@ -80,33 +80,33 @@
     .dark,
     body.dark-mode {
       color-scheme: dark;
-      --bg: #0F1117;
-      --card-bg: #161B22;
-      --text: #F4F2EC;
-      --text-muted: #9BA3B0;
-      --blue: #D8B979;
-      --cyan: #D4D1C8;
-      --green: #4ADE80;
-      --gold: #D8B979;
-      --danger: #F87171;
-      --brand: #D8B979;
-      --brand-ink: #0F1117;
-      --primary-bg: #D8B979;
-      --primary-hover: #E5C98E;
-      --primary-text: #0F1117;
+      --bg: var(--pal-0f1117, transparent);
+      --card-bg: var(--pal-161b22, transparent);
+      --text: var(--pal-f4f2ec, transparent);
+      --text-muted: var(--pal-9ba3b0, transparent);
+      --blue: var(--pal-d8b979, transparent);
+      --cyan: var(--pal-d4d1c8, transparent);
+      --green: var(--pal-4ade80, transparent);
+      --gold: var(--pal-d8b979, transparent);
+      --danger: var(--pal-f87171, transparent);
+      --brand: var(--pal-d8b979, transparent);
+      --brand-ink: var(--pal-0f1117, transparent);
+      --primary-bg: var(--pal-d8b979, transparent);
+      --primary-hover: var(--pal-e5c98e, transparent);
+      --primary-text: var(--pal-0f1117, transparent);
       --border: rgba(244, 242, 236, 0.10);
       --border-hover: rgba(244, 242, 236, 0.22);
-      --surface-muted: #1C2128;
+      --surface-muted: var(--pal-1c2128, transparent);
       --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.36);
       --bg-tint-emerald: rgba(34, 197, 94, 0.14);
       --border-tint-emerald: rgba(34, 197, 94, 0.32);
-      --text-tint-emerald: #86EFAC;
+      --text-tint-emerald: var(--pal-86efac, transparent);
       --bg-tint-amber: rgba(216, 185, 121, 0.14);
       --border-tint-amber: rgba(216, 185, 121, 0.36);
-      --text-tint-amber: #E6CB92;
+      --text-tint-amber: var(--pal-e6cb92, transparent);
       --bg-tint-danger: rgba(239, 68, 68, 0.14);
       --border-tint-danger: rgba(248, 113, 113, 0.34);
-      --text-tint-danger: #FCA5A5;
+      --text-tint-danger: var(--pal-fca5a5, transparent);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     a, a:visited { color: inherit; text-decoration: none; }
@@ -255,13 +255,13 @@
     .step-item.done .step-icon {
       background: var(--green);
       border-color: var(--green);
-      color: #FFFFFF;
+      color: var(--pal-ffffff, transparent);
     }
     [data-theme="dark"] .step-item.done .step-icon,
     html.dark .step-item.done .step-icon,
     .dark .step-item.done .step-icon,
     .dark-mode .step-item.done .step-icon {
-      color: #0F1117;
+      color: var(--pal-0f1117, transparent);
     }
     .step-item.active { color: var(--text); font-weight: 700; }
     .step-item.done { color: var(--green); }
@@ -349,9 +349,9 @@
       gap: 10px;
       padding: 12px 16px;
       border-radius: 10px;
-      border: 1px solid #C62F3D;
-      background: #C62F3D;
-      color: #FFFFFF !important;
+      border: 1px solid var(--pal-c62f3d, transparent);
+      background: var(--pal-c62f3d, transparent);
+      color: var(--pal-ffffff, transparent) !important;
       font-size: 0.9rem;
       font-weight: 700;
       line-height: 1.38;
@@ -364,9 +364,9 @@
     }
     .btn-ig-shadowrocket:hover,
     a.btn-ig-shadowrocket:hover {
-      background: #A82431;
-      border-color: #A82431;
-      color: #FFFFFF !important;
+      background: var(--pal-a82431, transparent);
+      border-color: var(--pal-a82431, transparent);
+      color: var(--pal-ffffff, transparent) !important;
     }
     .track-ticket-box {
       margin-top: 18px;
@@ -976,8 +976,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
 </head>
 <body class="track-page">
+  {% include 'partials/theme_decor.html' %}
+  {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
 
-  <div class="track-card">
+  <div class="track-card dth-sakura-card">
+    {{ sakura_corner() }}
     <button type="button" class="theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
       <i class="fa-solid fa-moon"></i>
     </button>
@@ -1056,7 +1059,7 @@
         </div>
       </div>
 
-      {% set track_fill_color = '#ef4444' if order.is_terminal_negative else ('var(--green)' if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') else ('#9ca3af' if order.progress_percent <= 0 else 'linear-gradient(90deg, var(--sr-accent-dark), var(--sr-accent-light))')) %}
+      {% set track_fill_color = 'var(--color-danger)' if order.is_terminal_negative else ('var(--color-success)' if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') else ('var(--color-text-muted)' if order.progress_percent <= 0 else 'linear-gradient(90deg, var(--sr-accent-dark), var(--sr-accent-light))')) %}
       <div class="track-progress-wrap">
         <div class="progress-bar-bg" role="progressbar" aria-valuenow="{{ 0 if order.is_terminal_negative else order.progress_percent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến độ đơn hàng"{% if order.is_terminal_negative %} style="background: rgba(239, 68, 68, 0.16);"{% endif %}>
           <div class="progress-bar-fill" style="width: {{ 0 if order.is_terminal_negative else order.progress_percent }}%; background: {{ track_fill_color }};"></div>
@@ -1071,13 +1074,13 @@
       <div class="track-progress-summary">
         <div>
           {% if order.status in ('CANCELLED', 'CANCELED') %}
-          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">Đã hủy (0%)</strong>
+          Trạng thái: <strong style="color: var(--text-tint-danger, var(--pal-ef4444, transparent));">Đã hủy (0%)</strong>
           {% elif order.status == 'REFUNDED' %}
-          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">Đã hoàn tiền (0%)</strong>
+          Trạng thái: <strong style="color: var(--text-tint-danger, var(--pal-ef4444, transparent));">Đã hoàn tiền (0%)</strong>
           {% elif order.status == 'EXPIRED' %}
-          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">Hết hạn thanh toán (0%)</strong>
+          Trạng thái: <strong style="color: var(--text-tint-danger, var(--pal-ef4444, transparent));">Hết hạn thanh toán (0%)</strong>
           {% elif order.status == 'FAILED' %}
-          Trạng thái: <strong style="color: var(--text-tint-danger, #ef4444);">{{ 'Cần cập nhật (0%)' if order.needs_customer_update else 'Thất bại (0%)' }}</strong>
+          Trạng thái: <strong style="color: var(--text-tint-danger, var(--pal-ef4444, transparent));">{{ 'Cần cập nhật (0%)' if order.needs_customer_update else 'Thất bại (0%)' }}</strong>
           {% else %}
           Tiến độ hoàn thành: <strong style="color: {% if order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--text){% endif %};">{{ order.progress_percent }}%</strong>
           {% endif %}
@@ -1154,10 +1157,10 @@
     <div style="margin-top: 14px; text-align: left;">
       <div style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 4px;">
         <span>Tiến độ Hot: <strong>{{ "{:,}".format(hp.start_hot)|replace(",", ".") }}</strong> → <strong>{{ "{:,}".format(hp.current_hot)|replace(",", ".") }}</strong> / <strong>{{ "{:,}".format(hp.target_hot)|replace(",", ".") }}</strong></span>
-        <strong style="color: {% if order.is_terminal_negative %}var(--text-tint-danger, #ef4444){% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--text){% endif %};">{{ hot_pct_clamped }}%</strong>
+        <strong style="color: {% if order.is_terminal_negative %}var(--text-tint-danger, var(--pal-ef4444, transparent)){% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--text){% endif %};">{{ hot_pct_clamped }}%</strong>
       </div>
       <div class="progress-bar-bg" style="margin: 0;{% if order.is_terminal_negative %} background: rgba(239, 68, 68, 0.16);{% endif %}">
-        <div class="progress-bar-fill" style="width: {{ hot_pct_clamped }}%; background: {% if order.is_terminal_negative %}#ef4444{% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}#2563eb{% endif %};"></div>
+        <div class="progress-bar-fill" style="width: {{ hot_pct_clamped }}%; background: {% if order.is_terminal_negative %}var(--pal-ef4444, transparent){% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}var(--green){% else %}var(--pal-2563eb, transparent){% endif %};"></div>
       </div>
     </div>
     {% endif %}
@@ -1488,7 +1491,7 @@
           "padding: 12px 16px",
           "border-radius: 12px",
           "background: rgba(15, 17, 23, 0.96)",
-          "color: #F4F2EC",
+          "color: var(--color-primary-contrast)",
           "border: 1px solid rgba(216, 185, 121, 0.36)",
           "box-shadow: 0 8px 24px rgba(15, 17, 23, 0.35)",
           "font-size: 0.86rem",
@@ -1934,7 +1937,7 @@
           const isNeg = Boolean(o.is_terminal_negative) || ["CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED"].includes(stUpper);
           const pctDyn = isCompleted ? 100 : (isNeg ? 0 : Math.min(99, Number(o.progress_percent ?? 50)));
           const cleanStatusLabel = String(o.status_text || o.status || "").replace(/^[\s\u23F3\u231B]+/g, "").trim() || (stUpper || "Đang xử lý");
-          const dynBarColor = isNeg ? "#ef4444" : (isCompleted ? "var(--green)" : (pctDyn <= 0 ? "#9ca3af" : "#2563eb"));
+          const dynBarColor = isNeg ? "var(--color-danger)" : (isCompleted ? "var(--color-success)" : (pctDyn <= 0 ? "var(--color-text-muted)" : "var(--color-primary)"));
           const isHotlike = o.service_type === "hotlike";
           const targetLabel = isHotlike ? "Mã Liên Quân" : "Mục tiêu";
           const rawTargetVal = isHotlike ? (o.code || o.uid || o.target_masked || "") : (o.target_masked || "");

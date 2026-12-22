@@ -1,23 +1,23 @@
 /* ==========================================================================
-   DTHub VIP Client Suite (Quiet Luxury 2026: #FAF9F6 / #111111 / #C5A059)
-   Dark Mode Layered: #0F1117 -> #161B22 -> #1C2128
+   DTHub VIP Client Suite (Quiet Luxury 2026: token(--pal-faf9f6) / token(--pal-111111) / token(--pal-c5a059))
+   Dark Mode Layered: token(--pal-0f1117) -> token(--pal-161b22) -> token(--pal-1c2128)
    100% GPU-safe, opaque layered surfaces, crisp 1px borders, 0 backdrop-filter
    ========================================================================== */
 
 :root,
 html[data-theme="light"],
 [data-theme="light"] {
-  --vip-gold: #c5a059;
-  --vip-gold-dark: #7A5B1F;
+  --vip-gold: var(--color-accent, currentColor);
+  --vip-gold-dark: var(--color-tint-gold-text, currentColor);
   --vip-gold-soft: rgba(197, 160, 89, 0.12);
   --vip-gold-border: rgba(197, 160, 89, 0.36);
-  --vip-green: #126B33;
-  --vip-green-bg: #ecfdf5;
-  --vip-green-border: #a7f3d0;
-  --vip-surface: #ffffff;
-  --vip-surface-muted: #faf9f6;
-  --vip-ink: #111111;
-  --vip-ink-sub: #5C5850;
+  --vip-green: var(--pal-126b33, transparent);
+  --vip-green-bg: var(--pal-ecfdf5, transparent);
+  --vip-green-border: var(--pal-a7f3d0, transparent);
+  --vip-surface: var(--pal-ffffff, transparent);
+  --vip-surface-muted: var(--pal-faf9f6, transparent);
+  --vip-ink: var(--pal-111111, transparent);
+  --vip-ink-sub: var(--pal-5c5850, transparent);
   --vip-border: rgba(17, 17, 17, 0.10);
 }
 
@@ -26,17 +26,17 @@ html[data-theme="dark"],
 html.dark,
 .dark,
 body.dark-mode {
-  --vip-gold: #d8b979;
-  --vip-gold-dark: #e6cb92;
+  --vip-gold: var(--pal-d8b979, transparent);
+  --vip-gold-dark: var(--pal-e6cb92, transparent);
   --vip-gold-soft: rgba(216, 185, 121, 0.14);
   --vip-gold-border: rgba(216, 185, 121, 0.34);
-  --vip-green: #34d399;
+  --vip-green: var(--pal-34d399, transparent);
   --vip-green-bg: rgba(52, 211, 153, 0.14);
   --vip-green-border: rgba(52, 211, 153, 0.34);
-  --vip-surface: #161B22;
-  --vip-surface-muted: #1C2128;
-  --vip-ink: #F4F2EC;
-  --vip-ink-sub: #9BA3B0;
+  --vip-surface: var(--pal-161b22, transparent);
+  --vip-surface-muted: var(--pal-1c2128, transparent);
+  --vip-ink: var(--pal-f4f2ec, transparent);
+  --vip-ink-sub: var(--pal-9ba3b0, transparent);
   --vip-border: rgba(244, 242, 236, 0.12);
 }
 
@@ -148,7 +148,7 @@ body.dark-mode {
 }
 
 .vip-sp-inline-label.is-after .vip-sp-inline-num {
-  color: var(--vip-gold-ink, var(--vip-gold-dark, #7A5B1F));
+  color: var(--vip-gold-ink, var(--vip-gold-dark, var(--pal-7a5b1f, transparent)));
 }
 
 .vip-sp-inline-arrow {
@@ -611,7 +611,7 @@ body.dark-mode {
 .dth-community-badge.is-expert {
   background: rgba(29, 78, 216, 0.09);
   border-color: rgba(29, 78, 216, 0.28);
-  color: #1D4ED8;
+  color: var(--pal-1d4ed8, transparent);
 }
 
 [data-theme="dark"] .dth-community-badge.is-expert,
@@ -620,7 +620,7 @@ html.dark .dth-community-badge.is-expert,
 body.dark-mode .dth-community-badge.is-expert {
   background: rgba(96, 165, 250, 0.14);
   border-color: rgba(96, 165, 250, 0.34);
-  color: #93C5FD;
+  color: var(--pal-93c5fd, transparent);
 }
 
 .dth-community-badge.is-ambassador {
@@ -638,7 +638,7 @@ body.dark-mode .dth-community-badge.is-expert {
   overflow: hidden;
   padding: 28px 30px;
   border-radius: 22px;
-  background: var(--bg-surface, var(--vip-surface, #FFFFFF));
+  background: var(--bg-surface, var(--vip-surface, var(--color-surface, transparent)));
   border: 1px solid var(--border-subtle, var(--vip-border));
   color: var(--text-primary, var(--vip-ink));
   font-variant-numeric: tabular-nums;

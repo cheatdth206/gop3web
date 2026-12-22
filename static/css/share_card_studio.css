@@ -47,7 +47,7 @@
   font-weight: 800;
   letter-spacing: -0.015em;
   line-height: 1.3;
-  color: var(--text-primary, #151410);
+  color: var(--text-primary, var(--color-text, currentColor));
 }
 
 .sc-studio-title-ico {
@@ -59,15 +59,15 @@
   border-radius: 9px;
   flex-shrink: 0;
   background: var(--bg-tint-gold, rgba(250, 193, 10, 0.16));
-  color: var(--text-tint-gold, #8A5A00);
-  border: 1px solid var(--border-tint-gold, #E0AC06);
+  color: var(--text-tint-gold, var(--pal-8a5a00, transparent));
+  border: 1px solid var(--border-tint-gold, var(--pal-e0ac06, transparent));
 }
 
 .sc-studio-desc {
   margin: 0;
   font-size: 0.85rem;
   line-height: 1.5;
-  color: var(--text-muted, #605D57);
+  color: var(--text-muted, var(--color-text-muted, currentColor));
 }
 
 .sc-control-block {
@@ -93,7 +93,7 @@
   margin: 0;
   font-size: 0.82rem;
   font-weight: 700;
-  color: var(--text-secondary, #3C3A35);
+  color: var(--text-secondary, var(--pal-3c3a35, transparent));
   line-height: 1.35;
 }
 
@@ -111,9 +111,9 @@
   border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 700;
-  color: var(--text-primary, #151410);
-  background: var(--bg-surface-2, #F5F4F1);
-  border: 1px solid var(--border-subtle, #E4E3DE);
+  color: var(--text-primary, var(--color-text, currentColor));
+  background: var(--bg-surface-2, var(--color-surface-2, transparent));
+  border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -128,8 +128,8 @@
   gap: 5px;
   padding: 5px;
   border-radius: 14px;
-  background: var(--bg-surface-2, #F5F4F1);
-  border: 1px solid var(--border-subtle, #E4E3DE);
+  background: var(--bg-surface-2, var(--color-surface-2, transparent));
+  border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
 }
 
 .share-card-mode-btn,
@@ -143,7 +143,7 @@
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-secondary, #3C3A35);
+  color: var(--text-secondary, var(--pal-3c3a35, transparent));
   font-family: inherit;
   font-size: 0.84rem;
   font-weight: 700;
@@ -156,7 +156,7 @@
 
 .share-card-mode-btn:hover,
 .share-card-ratio-btn:hover {
-  color: var(--text-primary, #151410);
+  color: var(--text-primary, var(--color-text, currentColor));
   background: rgba(148, 163, 184, 0.10);
 }
 
@@ -164,9 +164,9 @@
 .share-card-mode-btn[aria-selected="true"],
 .share-card-ratio-btn.active,
 .share-card-ratio-btn[aria-pressed="true"] {
-  background: var(--bg-surface-solid, #FFFFFF);
-  color: var(--text-primary, #151410);
-  border-color: var(--border-strong, #CBC9C2);
+  background: var(--bg-surface-solid, var(--color-surface, transparent));
+  color: var(--text-primary, var(--color-text, currentColor));
+  border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
   box-shadow: 0 2px 8px -2px rgba(21, 20, 16, 0.10);
 }
 
@@ -186,9 +186,9 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
 .dark-mode .share-card-mode-btn[aria-selected="true"],
 .dark-mode .share-card-ratio-btn.active,
 .dark-mode .share-card-ratio-btn[aria-pressed="true"] {
-  background: var(--bg-surface-solid, #1D1C18);
-  color: #F5F4F1;
-  border-color: var(--border-strong, #44413A);
+  background: var(--bg-surface-solid, var(--pal-1d1c18, transparent));
+  color: var(--pal-f5f4f1, transparent);
+  border-color: var(--border-strong, var(--pal-44413a, transparent));
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
@@ -217,8 +217,8 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   padding: 0 18px;
   border-radius: var(--radius-md, 12px);
   border: 1px solid transparent;
-  background: var(--primary-bg, #151410);
-  color: var(--on-primary, #FFFFFF);
+  background: var(--primary-bg, var(--pal-151410, transparent));
+  color: var(--on-primary, var(--pal-ffffff, transparent));
   font-family: inherit;
   font-size: 0.85rem;
   font-weight: 700;
@@ -229,7 +229,7 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
 }
 
 .sc-lookup-btn:hover:not(:disabled) {
-  background: var(--primary-hover, #2B2923);
+  background: var(--primary-hover, var(--pal-2b2923, transparent));
   transform: translateY(-1px);
 }
 
@@ -243,21 +243,21 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.45;
-  color: var(--text-muted, #605D57);
+  color: var(--text-muted, var(--color-text-muted, currentColor));
 }
 
 .sc-status-hint[data-state="verified"] {
-  color: var(--text-tint-emerald, #126B33);
+  color: var(--text-tint-emerald, var(--pal-126b33, transparent));
   font-weight: 600;
 }
 
 .sc-status-hint[data-state="warning"] {
-  color: var(--text-tint-gold, #8A5A00);
+  color: var(--text-tint-gold, var(--pal-8a5a00, transparent));
   font-weight: 600;
 }
 
 .sc-status-hint[data-state="error"] {
-  color: var(--text-tint-danger, #C62F3D);
+  color: var(--text-tint-danger, var(--pal-c62f3d, transparent));
   font-weight: 600;
 }
 
@@ -304,9 +304,9 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
   min-height: 36px;
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle, #E4E3DE);
-  background: var(--bg-surface-2, #F5F4F1);
-  color: var(--text-secondary, #3C3A35);
+  border: 1px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+  background: var(--bg-surface-2, var(--color-surface-2, transparent));
+  color: var(--text-secondary, var(--pal-3c3a35, transparent));
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: 700;
@@ -317,15 +317,15 @@ html.dark .share-card-ratio-btn[aria-pressed="true"],
 }
 
 .sc-group-pill:hover {
-  color: var(--text-primary, #151410);
-  border-color: var(--border-strong, #CBC9C2);
+  color: var(--text-primary, var(--color-text, currentColor));
+  border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
 }
 
 .sc-group-pill.active,
 .sc-group-pill[aria-pressed="true"] {
-  background: var(--primary-bg, #151410);
-  color: var(--on-primary, #FFFFFF);
-  border-color: var(--primary-bg, #151410);
+  background: var(--primary-bg, var(--pal-151410, transparent));
+  color: var(--on-primary, var(--pal-ffffff, transparent));
+  border-color: var(--primary-bg, var(--pal-151410, transparent));
 }
 
 .sc-group-count {
@@ -372,9 +372,9 @@ html.dark .sc-group-pill.active .sc-group-count,
   min-width: 0;
   padding: 8px 11px;
   border-radius: 12px;
-  border: 1.5px solid var(--border-subtle, #E4E3DE);
-  background: var(--bg-surface-2, #F5F4F1);
-  color: var(--text-primary, #151410);
+  border: 1.5px solid var(--border-subtle, var(--pal-e4e3de, transparent));
+  background: var(--bg-surface-2, var(--color-surface-2, transparent));
+  color: var(--text-primary, var(--color-text, currentColor));
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -384,22 +384,22 @@ html.dark .sc-group-pill.active .sc-group-count,
 
 .share-card-skin-btn.sc-theme-item:hover {
   transform: translateY(-1px);
-  border-color: var(--border-strong, #CBC9C2);
-  background: var(--bg-surface, #FFFFFF);
+  border-color: var(--border-strong, var(--pal-cbc9c2, transparent));
+  background: var(--bg-surface, var(--color-surface, transparent));
 }
 
 [data-theme="dark"] .share-card-skin-btn.sc-theme-item:hover,
 html.dark .share-card-skin-btn.sc-theme-item:hover,
 .dark .share-card-skin-btn.sc-theme-item:hover,
 .dark-mode .share-card-skin-btn.sc-theme-item:hover {
-  background: var(--bg-surface, #1D1C18);
+  background: var(--bg-surface, var(--pal-1d1c18, transparent));
 }
 
 .share-card-skin-btn.sc-theme-item.active,
 .share-card-skin-btn.sc-theme-item[aria-pressed="true"] {
-  border-color: var(--primary-bg, #151410);
-  background: var(--bg-surface, #FFFFFF);
-  box-shadow: 0 0 0 1px var(--primary-bg, #151410), 0 4px 12px -4px rgba(21, 20, 16, 0.14);
+  border-color: var(--primary-bg, var(--pal-151410, transparent));
+  background: var(--bg-surface, var(--color-surface, transparent));
+  box-shadow: 0 0 0 1px var(--primary-bg, var(--pal-151410, transparent)), 0 4px 12px -4px rgba(21, 20, 16, 0.14);
 }
 
 [data-theme="dark"] .share-card-skin-btn.sc-theme-item.active,
@@ -410,9 +410,9 @@ html.dark .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
 .dark .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
 .dark-mode .share-card-skin-btn.sc-theme-item.active,
 .dark-mode .share-card-skin-btn.sc-theme-item[aria-pressed="true"] {
-  border-color: var(--brand, #FAC10A);
-  background: var(--bg-surface, #1D1C18);
-  box-shadow: 0 0 0 1px var(--brand, #FAC10A), 0 4px 14px -4px rgba(0, 0, 0, 0.50);
+  border-color: var(--brand, var(--pal-fac10a, transparent));
+  background: var(--bg-surface, var(--pal-1d1c18, transparent));
+  box-shadow: 0 0 0 1px var(--brand, var(--pal-fac10a, transparent)), 0 4px 14px -4px rgba(0, 0, 0, 0.50);
 }
 
 .sc-theme-item .sc-swatch {
@@ -444,7 +444,7 @@ html.dark .sc-theme-item .sc-swatch,
   font-size: 0.81rem;
   font-weight: 700;
   line-height: 1.2;
-  color: var(--text-primary, #151410);
+  color: var(--text-primary, var(--color-text, currentColor));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -454,7 +454,7 @@ html.dark .sc-theme-item .sc-swatch,
   font-size: 0.69rem;
   font-weight: 600;
   line-height: 1.2;
-  color: var(--text-muted, #605D57);
+  color: var(--text-muted, var(--color-text-muted, currentColor));
 }
 
 .sc-theme-check {
@@ -467,8 +467,8 @@ html.dark .sc-theme-item .sc-swatch,
   flex-shrink: 0;
   opacity: 0;
   transform: scale(0.8);
-  background: var(--primary-bg, #151410);
-  color: var(--on-primary, #FFFFFF);
+  background: var(--primary-bg, var(--pal-151410, transparent));
+  color: var(--on-primary, var(--pal-ffffff, transparent));
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
@@ -481,8 +481,8 @@ html.dark .sc-theme-item .sc-swatch,
 html.dark .sc-theme-item.active .sc-theme-check,
 .dark .sc-theme-item.active .sc-theme-check,
 .dark-mode .sc-theme-item.active .sc-theme-check {
-  background: var(--brand, #FAC10A);
-  color: var(--on-brand, #151410);
+  background: var(--brand, var(--pal-fac10a, transparent));
+  color: var(--on-brand, var(--pal-151410, transparent));
 }
 
 /* ==========================================================================
@@ -558,7 +558,7 @@ html.dark #shareCardCanvas,
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
-  color: var(--text-muted, #605D57);
+  color: var(--text-muted, var(--color-text-muted, currentColor));
   text-align: center;
   letter-spacing: 0.01em;
 }
@@ -593,36 +593,36 @@ html.dark #shareCardCanvas,
 
 #btnShareCardDownload {
   border: 1px solid transparent;
-  background: var(--primary-bg, #151410);
-  color: var(--on-primary, #FFFFFF);
+  background: var(--primary-bg, var(--pal-151410, transparent));
+  color: var(--on-primary, var(--pal-ffffff, transparent));
 }
 
 #btnShareCardDownload:hover:not(:disabled) {
-  background: var(--primary-hover, #2B2923);
+  background: var(--primary-hover, var(--pal-2b2923, transparent));
   transform: translateY(-1px);
 }
 
 #btnShareCardNative {
-  border: 1px solid var(--border-strong, #CBC9C2);
-  background: var(--bg-surface, #FFFFFF);
-  color: var(--text-primary, #151410);
+  border: 1px solid var(--border-strong, var(--pal-cbc9c2, transparent));
+  background: var(--bg-surface, var(--color-surface, transparent));
+  color: var(--text-primary, var(--color-text, currentColor));
 }
 
 #btnShareCardNative:hover:not(:disabled) {
-  background: var(--bg-surface-2, #F5F4F1);
+  background: var(--bg-surface-2, var(--color-surface-2, transparent));
   transform: translateY(-1px);
 }
 
 #btnShareCardBoost {
   grid-column: 1 / -1;
-  border: 1px solid #E0AC06;
-  background: var(--brand, #FAC10A);
-  color: var(--on-brand, #151410);
+  border: 1px solid var(--pal-e0ac06, transparent);
+  background: var(--brand, var(--pal-fac10a, transparent));
+  color: var(--on-brand, var(--color-text, currentColor));
   font-size: 0.9rem;
 }
 
 #btnShareCardBoost:hover:not(:disabled) {
-  background: var(--brand-hover, #E5AF08);
+  background: var(--brand-hover, var(--pal-e5af08, transparent));
   transform: translateY(-1px);
 }
 
@@ -649,7 +649,7 @@ html.dark #shareCardCanvas,
 #btnShareCardDownload:focus-visible,
 #btnShareCardNative:focus-visible,
 #btnShareCardBoost:focus-visible {
-  outline: 2.5px solid var(--brand, #FAC10A);
+  outline: 2.5px solid var(--brand, var(--pal-fac10a, transparent));
   outline-offset: 2px;
 }
 
@@ -666,8 +666,8 @@ html.dark #shareCardCanvas,
   font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.4;
-  background: #151410;
-  color: #FFFFFF;
+  background: var(--pal-151410, transparent);
+  color: var(--pal-ffffff, transparent);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
   opacity: 0;
   pointer-events: none;
@@ -680,11 +680,11 @@ html.dark #shareCardCanvas,
 }
 
 .sc-floating-toast[data-tone="error"] {
-  background: #B91C1C;
+  background: var(--pal-b91c1c, transparent);
 }
 
 .sc-floating-toast[data-tone="success"] {
-  background: #15803D;
+  background: var(--pal-15803d, transparent);
 }
 
 /* ==========================================================================

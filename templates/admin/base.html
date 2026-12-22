@@ -4,18 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}Quản Trị Hệ Thống{% endblock %} - DTHub Admin</title>
-  <meta name="theme-color" content="#CFE8D6">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        var _s = localStorage.getItem('dth:theme'); var t = (_s === 'light' || _s === 'dark' || _s === 'anime-paper') ? _s : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.setAttribute('data-theme', t);
         if (localStorage.getItem('dth_admin_sidebar_collapsed') === '1') {
           document.documentElement.classList.add('sidebar-collapsed-init');
         }
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#111613' : '#CFE8D6');
+        if (m) m.setAttribute('content', t === 'dark' ? 'rgb(17, 22, 19)' : (t === 'anime-paper' ? 'rgb(246, 240, 228)' : 'rgb(207, 232, 214)'));
       } catch (e) {}
       try {
         var urlObj = new URL(window.location.href);
@@ -46,19 +46,20 @@
   <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
   <style>
     html, html[data-theme="light"] {
       color-scheme: light;
-      background-color: #CFE8D6;
-      color: #121210;
+      background-color: var(--pal-cfe8d6, transparent);
+      color: var(--pal-121210, transparent);
     }
     html[data-theme="dark"], html.dark, .dark, body.dark-mode {
       color-scheme: dark;
-      background-color: #111613;
-      color: #F2F7F3;
+      background-color: var(--pal-111613, transparent);
+      color: var(--pal-f2f7f3, transparent);
     }
     body {
       background-color: inherit;
@@ -72,21 +73,21 @@
       padding: 0;
     }
     .dthub-brand-mark svg { display: block; width: 100%; height: 100%; }
-    .dthub-brand-mark .dthub-svg-bg { fill: #2E8C42; }
-    .dthub-brand-mark .dthub-svg-mark { fill: #FFFFFF; }
-    .dthub-brand-mark .dthub-svg-dot { fill: #E8A030; }
+    .dthub-brand-mark .dthub-svg-bg { fill: var(--pal-2e8c42, transparent); }
+    .dthub-brand-mark .dthub-svg-mark { fill: var(--pal-ffffff, transparent); }
+    .dthub-brand-mark .dthub-svg-dot { fill: var(--pal-e8a030, transparent); }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-bg,
     html.dark .dthub-brand-mark .dthub-svg-bg,
     .dark .dthub-brand-mark .dthub-svg-bg,
-    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: #2E8C42; }
+    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: var(--pal-2e8c42, transparent); }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-mark,
     html.dark .dthub-brand-mark .dthub-svg-mark,
     .dark .dthub-brand-mark .dthub-svg-mark,
-    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: #FFFFFF; }
+    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: var(--pal-ffffff, transparent); }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-dot,
     html.dark .dthub-brand-mark .dthub-svg-dot,
     .dark .dthub-brand-mark .dthub-svg-dot,
-    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: #E8A030; }
+    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: var(--pal-e8a030, transparent); }
     .dthub-wordmark { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
     .dthub-brand-dot { color: var(--admin-emerald); }
   </style>
@@ -442,7 +443,7 @@
     (function () {
       function syncAdminThemeColor(theme) {
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', theme === 'dark' ? '#111613' : '#CFE8D6');
+        if (m) m.setAttribute('content', theme === 'dark' ? 'rgb(17, 22, 19)' : (theme === 'anime-paper' ? 'rgb(246, 240, 228)' : 'rgb(207, 232, 214)'));
       }
       syncAdminThemeColor(document.documentElement.getAttribute('data-theme'));
       window.addEventListener('dth:themechange', function (e) {

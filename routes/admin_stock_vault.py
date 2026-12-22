@@ -69,7 +69,9 @@ def _is_admin() -> bool:
 
 def _require_admin_page():
     if not _is_admin():
-        return redirect("/admin")
+        import urllib.parse
+        next_param = urllib.parse.quote(request.path or "/admin", safe="/")
+        return redirect(f"/admin/login?next={next_param}")
     return None
 
 

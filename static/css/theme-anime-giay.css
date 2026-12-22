@@ -1024,7 +1024,17 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizar
 }
 
 .dth-input-wrap .form-input {
-  padding-right: 112px !important;
+  padding-right: 152px !important;
+}
+
+@media (max-width: 767px) {
+  .dth-input-wrap .form-input {
+    padding-right: 106px !important;
+  }
+}
+
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) div.mxh-picker-search > input.form-input {
+  padding-left: 42px;
 }
 
 #headerNotifBadge,
@@ -1072,8 +1082,16 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-head
   min-height: 56px;
 }
 
-/* Header lookup CTA downgraded from primary so hero CTA remains the ONLY primary above the fold (R6) */
+/* Header lookup CTA: solid blue ONLY when active on /tra-cuu; neutral pill elsewhere (e.g. /status) */
 .site-header .header-actions .lookup-header-btn {
+  background: var(--surface);
+  border: var(--bw-soft) solid var(--ink);
+  border-radius: var(--r-pill);
+  color: var(--text);
+}
+
+.site-header .header-actions .lookup-header-btn.is-active,
+body.lh-landing-body .site-header .header-actions .lookup-header-btn {
   background: var(--blue);
   border: var(--bw-card) solid var(--ink);
   border-radius: var(--r-pill);

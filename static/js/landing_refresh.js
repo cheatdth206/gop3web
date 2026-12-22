@@ -197,11 +197,25 @@
     if (isLand()) {
       const it = getUrlTab();
       const isDesktopBento = window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
-      if (it) openStep2(it, { scroll: false });
+      if (it) {
+        const maintCard = doc.querySelector(`#dthServicePicker .dth-svc-card.is-maintenance[data-tab-target="${it}"]`);
+        if (maintCard) {
+          const activeCard = doc.querySelector("#dthServicePicker .dth-svc-card:not(.is-maintenance)[data-service-card-tab]");
+          const fallbackTab = (activeCard && activeCard.getAttribute("data-service-card-tab")) || "locket";
+          try {
+            const u = new URL(location.href);
+            u.searchParams.set("tab", fallbackTab);
+            history?.replaceState?.({}, "", u.pathname + u.search + u.hash);
+          } catch (_) {}
+          openStep2(fallbackTab, { scroll: false });
+        } else {
+          openStep2(it, { scroll: false });
+        }
+      }
       else if (isDesktopBento) {
-        // Desktop Bento 2-column station: always open first active service on right pane
-        const firstCard = doc.querySelector("#dthServicePicker .dth-svc-card[data-tab-target]");
-        const defaultTab = (firstCard && firstCard.getAttribute("data-tab-target")) || "hotlike";
+        // Desktop Bento 2-column station: always open first active (non-maintenance) service on right pane
+        const firstCard = doc.querySelector("#dthServicePicker .dth-svc-card:not(.is-maintenance)[data-service-card-tab]");
+        const defaultTab = (firstCard && firstCard.getAttribute("data-service-card-tab")) || "locket";
         openStep2(defaultTab, { scroll: false });
       }
       else { resetStep1(); if (location.pathname === "/") toHomeUrl(null); }
@@ -270,6 +284,16 @@
     syncSheet(); obs($("mobileBottomSheet"), syncSheet, ["hidden", "class", "style", "aria-hidden"]);
     syncNotif(); obs($("headerNotifDropdown"), syncNotif, ["hidden"]);
     syncFoot();
+    // Keep horizontal scroll right-edge fade hint accurate on MXH pill bars
+    ["mxhPlatformFilter", "mxhActionFilter"].forEach((id) => {
+      const el = $(id);
+      if (!el || el.dataset.fadeBound === "1") return;
+      el.dataset.fadeBound = "1";
+      const upd = () => el.classList.toggle("is-at-end", el.scrollWidth <= el.clientWidth + 2 || el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+      upd();
+      el.addEventListener("scroll", upd, { passive: true });
+      addEventListener("resize", upd, { passive: true });
+    });
     addEventListener("resize", () => { syncFoot(); syncNotif(); }, { passive: true });
     doc.addEventListener("click", onCap, true); doc.addEventListener("click", onClk);
     doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("popupAnnouncementModal")?.classList.contains("lh-modal-open")) closeAnn(); });

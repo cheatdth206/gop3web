@@ -26,10 +26,10 @@
   --lh-shadow-card: 3px 4px 0 #B8B3FF;
   --lh-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --lh-z-summary: 10;
-  --lh-z-header: 20;
+  --lh-z-banner: 15;
+  --lh-z-header: 35;
   --lh-z-tabbar: 30;
   --lh-z-bottombar: 40;
-  --lh-z-banner: 45;
   --lh-z-sheet: 50;
   --lh-z-drawer: 60;
   --lh-z-toast: 70;
@@ -236,7 +236,7 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
 
 /* Focus visible & Scroll margin */
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) :where(a, button, input, select, textarea, summary, [tabindex], [role="tab"], [role="button"]):focus-visible {
-  outline: 2.5px solid var(--lh-pink) !important;
+  outline: 2.5px solid var(--lh-pri) !important;
   outline-offset: 3px !important;
   box-shadow: none;
 }
@@ -1835,7 +1835,51 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-input-wrap .form-input {
-  padding-right: 96px !important;
+  padding-right: 152px !important;
+}
+
+@media (max-width: 767px) {
+  :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-input-wrap .form-input {
+    padding-right: 106px !important;
+  }
+}
+
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) div.mxh-picker-search > input.form-input {
+  padding-left: 42px !important;
+}
+
+/* Neo-Brutalist border on currency switch pill */
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header .dth-currency-pill,
+.dth-currency-pill {
+  border: 2px solid var(--lh-ink, #1D1A4A) !important;
+  box-shadow: 2px 3px 0 var(--lh-shadow-lav, #B8B3FF);
+}
+
+html[data-theme="dark"] .dth-currency-pill,
+html.dark .dth-currency-pill {
+  border-color: #64748B !important;
+  box-shadow: none;
+}
+
+/* Horizontal scroll right-edge fade hint on MXH platform & action pill tracks */
+#mxhPlatformFilter.dth-scroll-fade-x,
+#mxhActionFilter.dth-scroll-fade-x {
+  position: relative;
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
+  padding-right: 32px;
+}
+
+#mxhPlatformFilter.dth-scroll-fade-x.is-at-end,
+#mxhActionFilter.dth-scroll-fade-x.is-at-end {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Minimum skeleton height for Premium / MXH package list to prevent blank flash */
+#premPackagesGrid:empty,
+#mxhServerList:empty {
+  min-height: 180px;
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-input-wrap .dth-inline-actions {

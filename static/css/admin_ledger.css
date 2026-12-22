@@ -271,6 +271,10 @@ pre,
   background-color: var(--color-brand);
 }
 
+.sidebar-tab {
+  padding-left: 16px;
+}
+
 .sidebar-tab.active > i {
   color: var(--color-brand-ink);
 }

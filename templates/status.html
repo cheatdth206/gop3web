@@ -1031,7 +1031,7 @@
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
-  {{ public_header(brand_name='DTHub', active_nav='services', show_login=True, is_home=False, telegram_bot_username=bot_username, free_tools_count=tools_cnt) }}
+  {{ public_header(brand_name='DTHub', active_nav='status', show_login=True, is_home=False, telegram_bot_username=bot_username, free_tools_count=tools_cnt) }}
   <div class="page-shell" data-screen-label="system-status-screen">
     {{ public_subnav([{'label': 'Trạng thái hệ thống'}], back_href='/', back_label='Trang chủ') }}
 

@@ -81,7 +81,8 @@
         var gcQuery = (params.get('giftcode') || params.get('gc') || '').trim();
         var qTab = (params.get('tab') || '').toLowerCase();
         var hTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-        var activeTab = gcQuery ? 'giftcode' : (validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : 'hotlike'));
+        var defaultTab = {{ ('hotlike' if (services_enabled.get('hotlike', True) and not hotlike_service_status.is_maintenance) else ('chungsuc' if (services_enabled.get('chungsuc', True) and not (services_catalog_map.get('chungsuc', {}).get('is_maintenance') if services_catalog_map is defined and services_catalog_map is mapping else False)) else ('locket' if services_enabled.get('locket', True) else ('mxh' if services_enabled.get('mxh', True) else ('premium' if services_enabled.get('premium', True) else 'nap')))))|tojson }};
+        var activeTab = gcQuery ? 'giftcode' : (validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : defaultTab));
         root.setAttribute('data-active-tab', activeTab);
       } catch (e) {}
     })();
@@ -187,8 +188,6 @@
     </div>
   </div>
 
-  {{ public_header(brand_name=_brand_name, active_nav='home', show_login=True, is_home=True, cfg=cfg, telegram_bot_username=(telegram_bot_username or 'huonglyai_bot'), free_tools_count=_tools_count, include_drawer=False) }}
-
   {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}
   <div id="lhAnnounceBanner" class="lh-announce-banner" role="region" aria-label="Thông báo" hidden>
     <div class="lh-announce-banner__inner">
@@ -198,6 +197,8 @@
     </div>
   </div>
   {% endif %}
+
+  {{ public_header(brand_name=_brand_name, active_nav='home', show_login=True, is_home=True, cfg=cfg, telegram_bot_username=(telegram_bot_username or 'huonglyai_bot'), free_tools_count=_tools_count, include_drawer=False) }}
 
   {% set _raw_ann = (cfg.shop_info.announcement or '')|trim %}
   {% set _is_default_ann = (not _raw_ann) or ('hệ thống nạp tự động 24/7' in _raw_ann.lower()) or ('khuyến mãi hôm nay:' in _raw_ann.lower()) %}
@@ -230,7 +231,7 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ (Locket, Tăng Hot, Canva...) hoặc dán mã đơn DTH..." autocomplete="off">
+            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ hoặc mã đơn..." autocomplete="off">
             <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
           </form>
           <div class="dth-ux-hero-actions">
@@ -312,7 +313,12 @@
     {% set en_mxh = services_enabled.get('mxh', True) %}
     {% set en_premium = services_enabled.get('premium', True) %}
     {% set en_top = services_enabled.get('top', True) %}
-    {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'nap')))) %}
+    {% set _hl_ok = en_hotlike and not hotlike_service_status.is_maintenance %}
+    {% set _cs_ok = en_chungsuc and not _svc_map.get('chungsuc', {}).get('is_maintenance') %}
+    {% set _lk_ok = en_locket and not _svc_map.get('locket', {}).get('is_maintenance') %}
+    {% set _mxh_ok = en_mxh and not _svc_map.get('mxh', {}).get('is_maintenance') %}
+    {% set _prem_ok = en_premium and not _svc_map.get('premium', {}).get('is_maintenance') %}
+    {% set first_tab = 'hotlike' if _hl_ok else ('chungsuc' if _cs_ok else ('locket' if _lk_ok else ('mxh' if _mxh_ok else ('premium' if _prem_ok else ('locket' if en_locket else 'nap'))))) %}
 
     <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
     {% from 'partials/service_card.html' import render_service_card %}
@@ -334,15 +340,15 @@
         {% set _cs_min = (_hcp.get('chungsuc_min') or 0)|int %}
         {% set _prem_min = (_hcp.get('premium_min') or 0)|int %}
         {% set _svc_go = "(document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});" %}
-        {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url='/home?tab=hotlike') }}
+        {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url='/home?tab=hotlike', min_price_vnd=_hl_min) }}
         {% if en_chungsuc %}
-        {{ render_service_card('Chung Sức Liên Quân', ('Từ ' ~ ('{:,}'.format(_cs_min)|replace(',', '.')) ~ 'đ') if _cs_min > 0 else 'Theo gói sự kiện', 'fa-solid fa-people-group', 'maintenance' if _svc_map.get('chungsuc', {}).get('is_maintenance') else 'active', None, None, 'chungsuc', "switchTab('chungsuc'); " ~ _svc_go, False, maint_url='/home?tab=chungsuc') }}
+        {{ render_service_card('Chung Sức Liên Quân', ('Từ ' ~ ('{:,}'.format(_cs_min)|replace(',', '.')) ~ 'đ') if _cs_min > 0 else 'Theo gói sự kiện', 'fa-solid fa-people-group', 'maintenance' if _svc_map.get('chungsuc', {}).get('is_maintenance') else 'active', None, None, 'chungsuc', "switchTab('chungsuc'); " ~ _svc_go, False, maint_url='/home?tab=chungsuc', min_price_vnd=(_cs_min if _cs_min > 0 else None)) }}
         {% endif %}
-        {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/home?tab=locket') }}
-        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/home?tab=mxh') }}
-        {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/home?tab=premium') }}
-        {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False) }}
-        {{ render_service_card('GiftCode', 'Từ 0đ', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/home?tab=locket', min_price_vnd=_lk_min) }}
+        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/home?tab=mxh', min_price_vnd=1000) }}
+        {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/home?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None)) }}
+        {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
+        {{ render_service_card('GiftCode', 'Từ 0đ', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=0) }}
       </div>
     </section>
 
@@ -1037,7 +1043,7 @@
 
             <!-- Profile Preview Box (Auto loaded) -->
             <div class="locket-profile-box" id="locketProfilePreview" style="display: none;">
-              <img src="/static/img/placeholder-locket.svg" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" width="56" height="56" loading="lazy" decoding="async" hidden>
+              <img src="/static/img/placeholder-locket.svg" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" width="56" height="56" loading="eager" decoding="async" hidden>
               <div class="locket-meta">
                 <h4 id="locketDisplayName">---</h4>
                 <p>Username: <strong id="locketUsernameText">@---</strong></p>
@@ -1276,7 +1282,7 @@
       {% endif %}
 
       <!-- Platform Filter Pills (Toàn Bộ 8 Nền Tảng MXH) -->
-      <div class="platform-pill-group" id="mxhPlatformFilter">
+      <div class="platform-pill-group dth-scroll-fade-x" id="mxhPlatformFilter">
         <button type="button" class="platform-pill active" data-platform="tiktok">
           <i class="fa-brands fa-tiktok"></i> <span>TikTok</span>
         </button>
@@ -1304,7 +1310,7 @@
       </div>
 
       <!-- Action Type Filter Pills -->
-      <div class="mxh-action-filter-group" id="mxhActionFilter">
+      <div class="mxh-action-filter-group dth-scroll-fade-x" id="mxhActionFilter">
         <button type="button" class="action-pill active" data-action="all">
           <i class="fa-solid fa-sparkles"></i> Tất Cả
         </button>
@@ -1389,7 +1395,7 @@
           <form id="mxhForm" onsubmit="return false;">
             <!-- Step 1: Compact 1-Line Radio Package List -->
             <div class="form-group mxh-picker-group">
-              <label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">1</span> Chọn Gói : <span class="req">*</span></label>
+              <label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">1</span> Chọn Gói: <span class="req">*</span></label>
               <select id="mxhCatalogSelect" class="sr-only" tabindex="-1" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
                 <option value="">-- Đang tải danh sách dịch vụ --</option>
               </select>
@@ -2588,7 +2594,7 @@
           </div>
           <div id="toolTiktokResult" class="hidden" hidden style="display: none; margin-top: 16px; background: var(--bg-tint-emerald); border: 1.5px solid var(--border-tint-emerald); border-radius: 12px; padding: 16px;">
             <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
-              <img src="/static/img/placeholder-video.svg" id="toolTiktokCover" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="lazy" decoding="async" hidden>
+              <img src="/static/img/placeholder-video.svg" id="toolTiktokCover" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="eager" decoding="async" hidden>
               <div style="flex: 1; min-width: 200px;">
                 <h4 id="toolTiktokTitle" style="margin: 0 0 6px 0; font-size: 0.95rem; font-weight: 800; color: var(--text-primary);">Tiêu đề video</h4>
                 <p id="toolTiktokAuthor" style="margin: 0 0 12px 0; font-size: 0.84rem; color: var(--text-muted);">@author</p>
@@ -2634,7 +2640,7 @@
           </form>
           <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
             <div class="qr-scan-frame riffle-qr-card" style="display: inline-block; padding: 16px; border-radius: 16px; border: 1px solid rgba(12,18,19,.07);">
-              <img src="/static/img/placeholder-qr.svg" id="toolQrImg" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy" decoding="async" hidden>
+              <img src="/static/img/placeholder-qr.svg" id="toolQrImg" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="eager" decoding="async" hidden>
             </div>
             <div style="margin-top: 12px;">
               <button type="button" class="btn-primary-gradient" onclick="downloadQRImage()" style="padding: 8px 20px; font-size: 0.88rem;">
@@ -2731,7 +2737,7 @@
               <button type="button" id="btnCopyToolEmbedLink" class="tool-embed-copy-btn">
                 <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép link</span>
               </button>
-              <a id="toolEmbedOpenNew" href="#" target="_blank" rel="noopener" class="tool-embed-open-link">↗ Mở trang riêng &amp; Sao chép link công cụ</a>
+              <a id="toolEmbedOpenNew" href="/blog" target="_blank" rel="noopener" class="tool-embed-open-link">↗ Mở trang riêng &amp; Sao chép link công cụ</a>
             </div>
           </div>
           <div id="toolEmbedLoader" class="tool-embed-loader" role="status" aria-live="polite">
@@ -3702,7 +3708,7 @@
         <!-- QR Code Column -->
         <div class="qr-code-wrapper">
           <div class="qr-scan-frame qr-code-box">
-            <img src="/static/img/placeholder-vietqr.svg" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="lazy" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;" hidden>
+            <img src="/static/img/placeholder-vietqr.svg" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="eager" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;" hidden>
           </div>
           <button type="button" class="btn-download-qr" id="btnDownloadQr" onclick="downloadQrImage()" aria-label="Tải ảnh QR chuyển khoản về máy">
             <i class="fa-solid fa-download"></i> Tải ảnh QR

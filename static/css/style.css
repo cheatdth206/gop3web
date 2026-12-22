@@ -4524,9 +4524,9 @@ a.btn-ig-shadowrocket:active {
 .live-ticker-toast,
 #liveTickerToast {
   position: fixed;
-  right: 20px;
-  left: auto;
-  bottom: 82px;
+  left: 20px;
+  right: auto;
+  bottom: 24px;
   z-index: 998;
   max-width: 300px;
   pointer-events: none;
@@ -13168,12 +13168,14 @@ html.dark .review-stars {
 
 .mxh-radio-badge.badge-best {
   background: var(--color-brand-soft);
-  color: var(--color-ink-inv);
+  color: var(--color-brand-ink);
+  border: 1px solid var(--color-brand-border);
 }
 
 .mxh-radio-badge.badge-fast {
   background: var(--color-brand-soft);
-  color: var(--color-ink-inv);
+  color: var(--color-brand-ink);
+  border: 1px solid var(--color-brand-border);
 }
 
 .mxh-radio-badge.badge-fast-green {
@@ -13183,7 +13185,8 @@ html.dark .review-stars {
 
 .mxh-radio-badge.badge-priority {
   background: var(--color-warn-soft);
-  color: var(--color-ink-inv);
+  color: var(--color-warn-ink);
+  border: 1px solid var(--color-warn-border);
 }
 
 .mxh-radio-badge.badge-warranty {
@@ -20510,25 +20513,33 @@ body .dth-pay-gift-box .dth-pay-gift-row input {
   color: var(--color-ink);
 }
 
-.site-header .header-actions #btnHeaderLookup,
-.site-header .header-actions .lookup-header-btn {
+.site-header .header-actions #btnHeaderLookup.is-active,
+.site-header .header-actions .lookup-header-btn.is-active,
+body.lh-landing-body .site-header .header-actions #btnHeaderLookup,
+body.lh-landing-body .site-header .header-actions .lookup-header-btn {
   background: var(--color-brand);
   border-color: var(--color-brand);
   color: var(--color-ink-inv);
   padding: 0 14px;
 }
 
-.site-header .header-actions #btnHeaderLookup:hover,
-.site-header .header-actions .lookup-header-btn:hover {
+.site-header .header-actions #btnHeaderLookup.is-active:hover,
+.site-header .header-actions .lookup-header-btn.is-active:hover,
+body.lh-landing-body .site-header .header-actions #btnHeaderLookup:hover,
+body.lh-landing-body .site-header .header-actions .lookup-header-btn:hover {
   background: var(--color-brand-hover);
   border-color: var(--color-brand-hover);
   color: var(--color-ink-inv);
 }
 
-.site-header .header-actions #btnHeaderLookup svg,
-.site-header .header-actions #btnHeaderLookup i,
-.site-header .header-actions .lookup-header-btn svg,
-.site-header .header-actions .lookup-header-btn i {
+.site-header .header-actions #btnHeaderLookup.is-active svg,
+.site-header .header-actions #btnHeaderLookup.is-active i,
+.site-header .header-actions .lookup-header-btn.is-active svg,
+.site-header .header-actions .lookup-header-btn.is-active i,
+body.lh-landing-body .site-header .header-actions #btnHeaderLookup svg,
+body.lh-landing-body .site-header .header-actions #btnHeaderLookup i,
+body.lh-landing-body .site-header .header-actions .lookup-header-btn svg,
+body.lh-landing-body .site-header .header-actions .lookup-header-btn i {
   display: inline-flex;
   align-items: center;
   justify-content: center;

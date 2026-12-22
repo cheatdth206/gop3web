@@ -62,6 +62,38 @@
     border-radius: var(--radius-control);
     background: var(--admin-surface-elevated);
   }
+  .sv-file-box input[type="file"] {
+    padding: 6px 8px;
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .sv-file-box input[type="file"]::file-selector-button {
+    margin-right: 10px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--admin-border-strong);
+    background: var(--admin-surface);
+    color: var(--admin-text);
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #svTabPills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+  #svTabPills .status-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #svImportProductSelect {
+    color: var(--admin-text);
+    background-color: var(--admin-input-bg);
+    min-height: 42px;
+  }
 </style>
 {% endblock %}
 

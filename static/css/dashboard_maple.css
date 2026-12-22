@@ -95,10 +95,26 @@
 }
 
 /* Dashboard polish: prevent wrapped titles/statuses, eliminate empty hero gap, balance Quick Actions */
+#mapleDashboardReactRoot article {
+  min-width: 0;
+  overflow: hidden;
+}
+
 #mapleDashboardReactRoot .maple-card-title {
-  white-space: nowrap;
+  white-space: normal;
+  flex-shrink: 1;
+  min-width: 0;
+  line-height: 1.25;
+  font-size: 0.875rem;
+}
+
+#mapleDashboardReactRoot article .maple-press.w-10,
+#mapleDashboardReactRoot article .maple-press.w-11 {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 10px;
   flex-shrink: 0;
-  font-size: 0.9375rem;
 }
 
 #mapleDashboardReactRoot .maple-wallet-status-line {
@@ -106,6 +122,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
+}
+
+#mapleDashboardReactRoot .maple-wallet-status-line > span[aria-hidden="true"] {
+  display: none;
 }
 
 #mapleDashboardReactRoot .maple-wallet-status-chip {

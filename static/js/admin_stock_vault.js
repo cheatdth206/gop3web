@@ -49,6 +49,8 @@
           .join("");
         if (prevVal && gProducts.some((p) => String(p.id) === String(prevVal))) {
           impProdSel.value = prevVal;
+        } else {
+          impProdSel.selectedIndex = 0;
         }
       }
     }

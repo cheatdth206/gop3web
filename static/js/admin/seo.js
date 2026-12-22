@@ -526,6 +526,9 @@
       recomputeLiveScore();
     } catch (err) {
       if (err && err.isAuthRedirect) return;
+      if ($("seoLinkIndexNow") && $("seoLinkIndexNow").textContent.includes("Đang tải")) {
+        $("seoLinkIndexNow").textContent = "Chưa thể tải khóa IndexNow";
+      }
       C.showToast(err?.message || "Không thể tải dữ liệu SEO Studio.", "error");
     } finally {
       gOverviewPromise = null;

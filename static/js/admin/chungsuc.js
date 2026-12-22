@@ -245,12 +245,17 @@
       const hintEl = row.querySelector(".pkg-live-hint");
       if (!hintEl) return;
 
-      const packs = PACK_MULTIPLIER_HINTS[key];
+      const pkgObj = (gConfig.chungsuc_packages && gConfig.chungsuc_packages[key]) || {};
+      const packs =
+        PACK_MULTIPLIER_HINTS[key] ||
+        Number(pkgObj.packs || pkgObj.min_packs || 0) ||
+        (key === "goi_tuy_chon" ? 4 : (turnsVal > 0 ? Math.max(1, Math.round(turnsVal / 150)) : 0));
       const parts = [`Hiển thị: ${C.formatVND(priceVal)}`];
       if (turnsVal > 0) parts.push(`${turnsVal.toLocaleString("vi-VN")} lượt`);
       if (packs && xuPerPack > 0) {
         const xuCost = packs * xuPerPack;
-        parts.push(`Tiêu tốn: ~${xuCost.toLocaleString("vi-VN")} Xu (${packs} gói)`);
+        const unitLabel = key === "goi_tuy_chon" ? `${packs} gói tối thiểu` : `${packs} gói`;
+        parts.push(`Tiêu tốn: ~${xuCost.toLocaleString("vi-VN")} Xu (${unitLabel})`);
         if (priceVal > 0) {
           const estProfit = priceVal - xuCost;
           const sign = estProfit >= 0 ? "+" : "";

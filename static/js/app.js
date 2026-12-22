@@ -2172,6 +2172,17 @@ function initMaintenanceServiceCards() {
     if (link) link.textContent = "🔔 Báo khi mở lại";
     const open = (ev) => {
       if (ev) ev.preventDefault();
+      const panelEl = document.getElementById(`panel-${tab}`);
+      if (!panelEl) {
+        const titleEl = card.querySelector(".dth-svc-card__title");
+        const svcName = titleEl ? titleEl.textContent.trim() : "";
+        if (typeof openMaintenanceAlertModal === "function") {
+          openMaintenanceAlertModal(tab, svcName);
+          return;
+        }
+        window.location.href = `/status`;
+        return;
+      }
       try { switchTab(tab); } catch (_) { window.location.href = `/home?tab=${encodeURIComponent(tab)}`; return; }
       const bar = document.getElementById("lhStep2Bar") || document.getElementById("mainServiceNav");
       if (bar && typeof bar.scrollIntoView === "function") bar.scrollIntoView({ behavior: "smooth", block: "start" });

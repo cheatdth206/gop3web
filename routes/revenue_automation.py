@@ -138,6 +138,7 @@ def api_public_restock_alert():
         )
         if not res.get("ok"):
             return _no_store(jsonify({"ok": False, "error": res.get("error") or "Không thể đăng ký thông báo."})), 400
+        db.commit()
 
         deep_param = f"maint_{valid_key.replace(':', '_')}"[:60]
         bot_link = _build_bot_deeplink(deep_param, db=db)

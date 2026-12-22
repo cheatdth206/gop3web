@@ -219,7 +219,12 @@ def _resolve_customer_email(sess, *, order=None, explicit_email: str = "") -> st
     if is_valid_email(explicit_email):
         return str(explicit_email).strip().lower()
     if order is not None:
-        for cand in (getattr(order, "target", ""), order.get_extra("email") if hasattr(order, "get_extra") else ""):
+        for cand in (
+            getattr(order, "target", ""),
+            getattr(order, "uid", ""),
+            getattr(order, "username", ""),
+            order.get_extra("email") if hasattr(order, "get_extra") else "",
+        ):
             if is_valid_email(cand):
                 return str(cand).strip().lower()
         uid = str(getattr(order, "user_id", "") or "").strip()
@@ -754,10 +759,7 @@ def subscribe_restock_or_reopen_alert(
                 existing.zalo_phone = norm_zalo
                 dirty = True
             if dirty:
-                if own_db:
-                    sess.commit()
-                else:
-                    sess.flush()
+                sess.commit()
             return {
                 "ok": True,
                 "created": False,
@@ -783,9 +785,7 @@ def subscribe_restock_or_reopen_alert(
 
         alert = models.MaintenanceAlert(**row_kwargs)
         sess.add(alert)
-        sess.flush()
-        if own_db:
-            sess.commit()
+        sess.commit()
         return {
             "ok": True,
             "created": True,
@@ -1354,6 +1354,7 @@ def claim_premium_order_warranty(
                     "resolution": "auto_replaced",
                     "order_id": clean_oid,
                     "delivery_info": new_delivery,
+                    "new_delivery_info": new_delivery,
                     "warranty_used": new_used,
                     "warranty_max": max_rep,
                     "warranty_remaining": max(0, max_rep - new_used),

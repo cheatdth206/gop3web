@@ -5584,6 +5584,13 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
             resolved_ip = "127.0.0.1"
 
     serialized_orders = []
+    gift_by_order = {}
+    if db and batch_orders:
+        b_oids = [o.order_id for o in batch_orders if o.order_id]
+        if b_oids:
+            for g_item in db.query(models.GiftLink).filter(models.GiftLink.order_code.in_(b_oids)).all():
+                if g_item.order_code and g_item.order_code not in gift_by_order:
+                    gift_by_order[g_item.order_code] = g_item
     for o in batch_orders:
         if str(o.status or "").upper() in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"):
             od = enrich_order_with_signed_links(o, resolved_ip, db=db)
@@ -5592,7 +5599,7 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
         od["batch_code"] = batch_code
         od["expires_at_ms"] = exp_ms
         od["server_time_ms"] = server_ms
-        gift = db.query(models.GiftLink).filter_by(order_code=o.order_id).first() if db else None
+        gift = gift_by_order.get(o.order_id)
         if gift:
             od.update({
                 "is_gift": True,

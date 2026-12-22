@@ -770,12 +770,18 @@ def client_confirm_paid():
 
             child_list = []
             gift_urls = []
+            gift_by_oid = {}
+            b_oids_p = [o.order_id for o in batch_orders if o.order_id]
+            if b_oids_p:
+                for g_item in db.query(models.GiftLink).filter(models.GiftLink.order_code.in_(b_oids_p)).all():
+                    if g_item.order_code and g_item.order_code not in gift_by_oid:
+                        gift_by_oid[g_item.order_code] = g_item
             for o in batch_orders:
                 item_d = enrich_order_with_signed_links(o, client_ip, db=db)
                 item_d["batch_code"] = order_id
                 item_d["expires_at_ms"] = exp_ms
                 item_d["server_time_ms"] = server_ms
-                g_row = db.query(models.GiftLink).filter_by(order_code=o.order_id).first()
+                g_row = gift_by_oid.get(o.order_id)
                 if g_row and g_row.gift_token:
                     g_url = f"/gift/{g_row.gift_token}"
                     item_d["is_gift"] = True

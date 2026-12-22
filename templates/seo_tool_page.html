@@ -505,7 +505,7 @@
             var wmUrl = safeUrl(data.wm_video_url);
             resBox.innerHTML =
               '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">' +
-              (cover ? '<img src="' + esc(cover) + '" alt="Ảnh bìa video TikTok" style="width:110px;height:150px;object-fit:cover;border-radius:12px;flex-shrink:0;">' : '') +
+              (cover ? '<img src="' + esc(cover) + '" alt="Ảnh bìa video TikTok" loading="lazy" style="width:110px;height:150px;object-fit:cover;border-radius:12px;flex-shrink:0;">' : '') +
               '<div style="flex:1;min-width:220px;">' +
               '<div style="font-weight:800;font-size:1rem;margin-bottom:4px;">' + esc(data.title || "Video TikTok HD") + '</div>' +
               '<div style="font-size:0.88rem;color:var(--text-muted);margin-bottom:12px;"><i class="fa-solid fa-user"></i> @' + esc(data.author || "tiktoker") + '</div>' +
@@ -659,7 +659,7 @@
               '<div style="font-weight:800;font-size:1rem;margin-bottom:6px;">' + esc(labelMap[pubStatus] || pubStatus) + '</div>' +
               '<div style="font-size:0.9rem;margin-bottom:8px;">' + esc(data.message || data.msg || "") + '</div>' +
               '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;">' +
-              (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" style="width:96px;height:96px;object-fit:cover;border-radius:10px;">' : '') +
+              (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:10px;">' : '') +
               '<div style="flex:1;min-width:200px;font-size:0.88rem;">' +
               '<div><strong>Nền tảng:</strong> ' + esc(String(data.detected_platform || data.platform || "unknown").toUpperCase()) + ' • <strong>Loại:</strong> ' + esc(data.link_kind || data.type || "unknown") + '</div>' +
               (data.object_id ? '<div><strong>Object ID:</strong> <code>' + esc(data.object_id) + '</code></div>' : '') +

@@ -1028,6 +1028,7 @@
     updateLiveIndicator("live");
     loadTickets({ isLiveSync: false, isInitial: true });
     liveTimer = window.setInterval(function () {
+      if (document.hidden) return;
       runLiveSyncTick({ force: false });
     }, LIVE_SYNC_INTERVAL_MS);
   }

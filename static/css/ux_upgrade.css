@@ -230,7 +230,8 @@ html[data-theme="anime-paper"] .dth-service-group {
 .dth-group-title {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 1.18rem;
+  font-size: 1.26rem;
+  line-height: 1.3;
   font-weight: 800;
   color: var(--color-text);
 }

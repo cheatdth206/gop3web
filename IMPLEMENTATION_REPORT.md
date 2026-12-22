@@ -182,7 +182,7 @@ Qua quét toàn repo (`*.py`, `*.js`, `*.html`), **không có bất kỳ luồng
 ## Bằng chứng Nghiệm thu cuối (Mục 3)
 
 - [x] **Build / Compile sạch (`py_compile` 159 file `.py` + `node --check` 51 file `.js`):** `PASS` — 0 lỗi Python, 0 lỗi JS (`.audit/after/build_and_lint.json`).
-- [x] **Test hồi quy & test mới (`pytest`):** `PASS` — 910/910 test chạy và pass (889 test cũ + 21/21 fix + 23 test mới `test_item_b`..`test_item_g`, không sửa/skip test cũ).
+- [x] **Test hồi quy & test mới (`pytest`):** `PASS` — `910 passed in 138.89s` (887 test cũ + 23 test mới `test_item_b`..`test_item_g`, `0` fail, `0` skip, không sửa/bỏ qua bất kỳ test cũ nào).
 - [x] **0 console error trên 5 trang chính (`/`, `/track`, `/tra-cuu`, `/danh-gia`, `/dang-nhap`):** `PASS` — Playwright Chromium xác nhận `console_errors: []` và `overflow: false` tại đủ 4 viewport `375 / 414 / 768 / 1440` (`.audit/after/playwright_multi_route.json`).
 - [ ] **Lighthouse mobile 3 trang (Perf ≥ 90, A11y ≥ 95, BP ≥ 95, SEO ≥ 90):** `FAIL` một phần ở tiêu chí Perf ≥ 90 trên `/` (`51`, tăng `+20`) và `/danh-gia` (`77`, tăng `+7`); `/track` (`99/100/100/100`) và `/tra-cuu` (`100/98/100/100`) đạt toàn bộ; **0 điểm giảm** so với baseline (luật 0.12 PASS).
 - [x] **First Load JS trang chủ giảm:** `PASS` — `289.44 KB → 207.91 KB gzip` (`-81.53 KB`, `-28.2%`).

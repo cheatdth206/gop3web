@@ -7,3 +7,4 @@ Pillow==10.4.0
 qrcode==8.2
 curl-cffi==0.10.0
 PySocks==1.7.1
+pywebpush==2.5.0

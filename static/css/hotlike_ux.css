@@ -209,9 +209,9 @@
 
 #panel-hotlike #btnBuyHotlike:disabled {
   background: var(--bg-surface-2);
-  color: var(--text-muted);
+  color: var(--text-muted) !important;
   border-color: var(--border-subtle);
-  opacity: 0.72;
+  opacity: 0.82;
   cursor: not-allowed;
 }
 

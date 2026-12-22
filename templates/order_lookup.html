@@ -6,7 +6,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ page_title }}</title>
   <meta name="description" content="{{ page_desc }}">
+  {% set _ord_base = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set _ord_price = order_data.amount_formatted if order_data else '' %}
+  {% set _ord_og_img = build_og_image_url(_ord_base, title=page_title, subtitle=page_desc, price=_ord_price, og_type='order') if build_og_image_url is defined else (_ord_base ~ '/static/favicon.png') %}
+  {% set _dyn_og = (is_feature_enabled is defined and is_feature_enabled('dynamic_og_image')) %}
   <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_desc }}">
+  <meta property="og:image" content="{{ _ord_og_img }}">
+  {% if _dyn_og %}<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">{% endif %}
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="{{ 'summary_large_image' if _dyn_og else 'summary' }}">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_desc }}">
+  {% if _dyn_og %}<meta name="twitter:image" content="{{ _ord_og_img }}">{% endif %}
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
   <meta name="theme-color" content="#6459DB">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -74,6 +89,15 @@
         </div>
         <div class="dth-state-actions dth-order-actions--spaced">
           <button type="button" class="dth-btn-outline" onclick="window.location.reload()">Tải lại</button>
+          {% if is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks') %}
+          <button type="button" class="dth-btn-primary" data-open-bank-picker="1" data-order-id="{{ order_data.order_id }}">Mở app ngân hàng</button>
+          {% if order_qr_url %}
+          <button type="button" class="dth-btn-outline" data-open-vietqr="1" data-qr-url="{{ order_qr_url }}" data-order-id="{{ order_data.order_id }}" data-order-amount="{{ order_data.amount_formatted }}">Mở VietQR</button>
+          {% endif %}
+          {% if order_share_url %}
+          <button type="button" class="dth-btn-outline" data-copy-order-share="1" data-share-url="{{ order_share_url }}">Chia sẻ link đơn</button>
+          {% endif %}
+          {% endif %}
           {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') and order_data.status not in ('COMPLETED', 'SUCCESS', 'DONE', 'CANCELLED', 'CANCELED', 'EXPIRED', 'REFUNDED') %}
           <button
             type="button"
@@ -113,6 +137,9 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
+  {% if is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks') %}
+  {% include 'partials/order_deeplink_modals.html' %}
+  {% endif %}
   {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
   <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
   {% endif %}
@@ -125,6 +152,7 @@
       var submitBtn = document.getElementById("btnLookupSubmit");
       var isLoggedIn = {{ 'true' if current_user else 'false' }};
       var webPushOrderCompleted = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_push_order_completed')) else 'false' }};
+      var bankDeeplinksEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks')) else 'false' }};
       var supportUrl = {{ support_url|default('/track', true) | tojson }};
       var expireTimer = null;
 
@@ -136,7 +164,8 @@
           .replace(/"/g, "&quot;");
       }
 
-      function renderOrderCard(o) {
+      function renderOrderCard(o, extraMeta) {
+        var meta = extraMeta && typeof extraMeta === "object" ? extraMeta : {};
         var badge = window.DTHStatusUI ? window.DTHStatusUI.renderBadge(o.status) : esc(o.status);
         var timeline = window.DTHStatusUI ? window.DTHStatusUI.renderTimeline(o.status) : "";
         var reviewCta = o.can_review
@@ -145,6 +174,16 @@
         var supTarget = /^https?:\/\//i.test(supportUrl) ? ' target="_blank" rel="noopener noreferrer"' : "";
         var upStatus = String(o.status || "").toUpperCase();
         var isTerminal = ["COMPLETED", "SUCCESS", "DONE", "CANCELLED", "CANCELED", "EXPIRED", "REFUNDED"].indexOf(upStatus) !== -1;
+        var deepLinkBtns = "";
+        if (bankDeeplinksEnabled) {
+          deepLinkBtns += '<button type="button" class="dth-btn-primary" data-open-bank-picker="1" data-order-id="' + esc(o.order_id) + '">Mở app ngân hàng</button>';
+          if (meta.qr_url) {
+            deepLinkBtns += '<button type="button" class="dth-btn-outline" data-open-vietqr="1" data-qr-url="' + esc(meta.qr_url) + '" data-order-id="' + esc(o.order_id) + '" data-order-amount="' + esc(o.amount_formatted) + '">Mở VietQR</button>';
+          }
+          if (meta.share_url) {
+            deepLinkBtns += '<button type="button" class="dth-btn-outline" data-copy-order-share="1" data-share-url="' + esc(meta.share_url) + '">Chia sẻ link đơn</button>';
+          }
+        }
         var pushContact = phoneInput && phoneInput.value ? phoneInput.value.trim() : "";
         var pushCta = webPushOrderCompleted && !isTerminal
           ? '<button type="button" class="dth-btn-outline dth-order-push-btn" data-order-push-btn="1" data-order-id="' + esc(o.order_id) + '" data-order-contact="' + esc(pushContact) + '" aria-pressed="false">Bật thông báo khi đơn xong</button>'
@@ -166,6 +205,7 @@
             '</div>' +
             '<div class="dth-state-actions dth-order-actions--spaced">' +
               '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
+              deepLinkBtns +
               pushCta +
               reviewCta +
               '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
@@ -254,7 +294,7 @@
               return;
             }
             // Never store order payload in localStorage (Item D4)
-            renderOrderCard(data.order);
+            renderOrderCard(data.order, { qr_url: data.qr_url, share_url: data.share_url });
             armSessionExpiry(data.expires_in_seconds);
           } catch (err) {
             if (mount && window.DTHStateUI) {

@@ -1915,3 +1915,155 @@ body.is-order-checkout-context .dth-install-banner {
     font-weight: 700;
   }
 }
+
+/* Feature 84: Bank Deep Link Picker & Full-Screen VietQR Modals (mobile-first 375px) */
+.dth-dl-modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 90);
+  background: var(--color-backdrop, rgba(20, 18, 31, 0.52));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+
+.dth-dl-modal[hidden] {
+  display: none !important;
+}
+
+.dth-dl-modal--qr {
+  align-items: center;
+}
+
+.dth-dl-sheet,
+.dth-dl-qr-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--color-surface, #FFFFFF);
+  color: var(--color-ink, #14121F);
+  border: 2px solid var(--color-line-strong, #27253A);
+  border-radius: var(--r-card, 24px);
+  box-shadow: var(--sh-card, 0 6px 0 -1px rgba(39, 37, 58, 0.14));
+  padding: 18px;
+  box-sizing: border-box;
+}
+
+.dth-dl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.dth-dl-title {
+  margin: 0;
+  font-family: var(--font-heading, var(--font-body));
+  font-size: 1.0625rem;
+  font-weight: 800;
+  color: var(--color-ink, #14121F);
+}
+
+.dth-dl-close {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line, #E5E2F2);
+  background: var(--color-surface-hover, #F4F2FB);
+  color: var(--color-ink, #14121F);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dth-dl-sub {
+  margin: 0 0 14px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-ink-2, #3C3856);
+}
+
+.dth-bank-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dth-bank-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-line, #E5E2F2);
+  background: var(--color-surface, #FFFFFF);
+  color: var(--color-ink, #14121F);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dth-bank-btn:active {
+  transform: scale(0.97);
+}
+
+.dth-bank-btn__badge {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: var(--color-brand-soft, #ECE9FF);
+  color: var(--color-brand-ink, #5246C4);
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+
+.dth-bank-btn__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dth-dl-qr-frame {
+  padding: 12px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--color-line-strong, #27253A);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.dth-dl-qr-img {
+  display: block;
+  width: min(100%, 300px);
+  height: auto;
+  object-fit: contain;
+  background: #FFFFFF;
+}
+
+.dth-dl-qr-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dth-dl-action-btn {
+  min-height: 46px;
+  width: 100%;
+  justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .dth-dl-modal {
+    align-items: center;
+  }
+}

@@ -9,11 +9,20 @@
   <meta name="description" content="Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc số Zalo, xem trạng thái tự động và tạo ticket hỗ trợ nhanh 24/7.">
   <link rel="canonical" href="{{ (canonical_origin or 'https://dth206.vercel.app') ~ ('/track?order=' ~ order.order_id if order else '/track') }}">
   {% if error or (initial_query and not order) %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  {% set _trk_base = (canonical_origin or 'https://dth206.vercel.app').rstrip('/') %}
+  {% set _trk_title = ('Tiến Độ Đơn Hàng #' ~ order.order_id ~ ' - DTHub') if order else 'Tra Cứu Đơn Hàng - DTHub' %}
+  {% set _trk_price = (order.amount_formatted if (order and order.amount_formatted) else '') %}
+  {% set _trk_og_img = build_og_image_url(_trk_base, title=_trk_title, subtitle='Tra cứu tiến độ xử lý đơn hàng DTHub tự động 24/7.', price=_trk_price, og_type='order') if build_og_image_url is defined else (_trk_base ~ '/static/favicon.png') %}
+  {% set _dyn_og = (is_feature_enabled is defined and is_feature_enabled('dynamic_og_image')) %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
-  <meta property="og:title" content="{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}">
+  <meta property="og:title" content="{{ _trk_title }}">
   <meta property="og:description" content="Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc số Zalo, xem trạng thái tự động và tạo ticket hỗ trợ nhanh 24/7.">
-  <meta property="og:image" content="{{ (canonical_origin or 'https://dth206.vercel.app') }}/static/favicon.png">
+  <meta property="og:image" content="{{ _trk_og_img }}">
+  {% if _dyn_og %}<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">{% endif %}
+  <meta name="twitter:card" content="{{ 'summary_large_image' if _dyn_og else 'summary' }}">
+  <meta name="twitter:title" content="{{ _trk_title }}">
+  {% if _dyn_og %}<meta name="twitter:image" content="{{ _trk_og_img }}">{% endif %}
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <meta name="theme-color" content="#6459DB">

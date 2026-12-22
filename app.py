@@ -601,6 +601,8 @@ _register_blueprint_if_available("routes.order_lookup", "order_lookup_bp")
 _register_blueprint_if_available("routes.reviews_media", "reviews_media_bp")
 _register_blueprint_if_available("routes.tma_auth", "tma_auth_bp")
 _register_blueprint_if_available("routes.pwa_push", "pwa_push_bp")
+_register_blueprint_if_available("routes.admin_qr_cards", "admin_qr_cards_bp")
+_register_blueprint_if_available("routes.og_image", "og_image_bp")
 
 from routes.seo import seo_bp
 
@@ -1301,6 +1303,12 @@ def add_cache_headers(response):
 
     if is_sensitive_fn(req_path) or is_vip_static:
         set_no_store_fn(response)
+    elif req_path == "/api/og" and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
     elif req_path == "/static/sw.js" and response.status_code < 400:
         response.headers["Service-Worker-Allowed"] = "/"
         response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
@@ -4589,9 +4597,11 @@ def save_seo_verification_settings(google_site_verification="", bing_site_verifi
 
 
 from config.features import get_features as _get_app_features_global, is_feature_enabled as _is_feature_enabled_global
+from services.og_image import build_og_image_url as _build_og_image_url_global
 
 app.jinja_env.globals["is_feature_enabled"] = _is_feature_enabled_global
 app.jinja_env.globals["get_app_features"] = _get_app_features_global
+app.jinja_env.globals["build_og_image_url"] = _build_og_image_url_global
 app.jinja_env.globals["app_asset_ver"] = ASSET_VER
 
 

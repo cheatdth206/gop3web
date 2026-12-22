@@ -7,6 +7,8 @@ import os
 from flask import Blueprint, jsonify, make_response, render_template, request
 
 import models
+from config.bank_deeplinks import IOS_FALLBACK_TIMEOUT_MS, get_bank_deeplinks
+from config.features import is_feature_enabled
 from config_manager import config_manager
 from services.auth_session import get_current_user
 from services.trust_stats import get_trust_stats
@@ -15,12 +17,15 @@ from services.order_lookup_service import (
     LOOKUP_SESSION_TTL_SECONDS,
     UNIFIED_NOT_FOUND_MSG,
     authorize_order_lookup,
+    build_order_share_url,
     check_lookup_rate_limit,
     clear_lookup_failures,
     record_lookup_failure,
+    resolve_order_vietqr_url,
     serialize_order_whitelisted,
     set_lookup_session_cookie,
     verify_lookup_session_cookie,
+    verify_order_share_token,
 )
 from validation import safe_json_dict
 
@@ -40,29 +45,39 @@ def _canonical_origin() -> str:
 def order_lookup_page(order_id: str | None = None):
     """D2: SSR Order Lookup supporting ?order=XXXX and /don-hang/<id> deep links + dynamic SEO metadata."""
     deep_order = str(order_id or request.args.get("order") or request.args.get("code") or "").strip().lstrip("#").upper()
+    share_token = str(request.args.get("token") or "").strip()
+    deeplinks_enabled = is_feature_enabled("bank_and_order_deeplinks")
     current_user = get_current_user()
     order_data = None
+    verified_order_obj = None
     ui_state = "empty"
     noindex = False
 
     if deep_order:
         cookie_oid, was_expired = verify_lookup_session_cookie(request, expected_order_id=deep_order)
-        if was_expired and not current_user:
+        if was_expired and not current_user and not (deeplinks_enabled and share_token):
             ui_state = "expired"
             noindex = True
         else:
             db = models.SessionLocal()
             try:
-                # SSR auto-display ONLY if user owns order (Mode a) OR holds a valid 15-min lookup cookie (Mode b)
+                # SSR auto-display if owner (Mode a), valid lookup cookie (Mode b), OR valid share ?token=xxx (Feature 84)
                 order_obj = db.query(models.Order).filter(models.Order.order_id == deep_order).first()
                 if order_obj is not None:
                     order_uid = str(getattr(order_obj, "user_id", "") or "").strip()
                     if current_user and order_uid and str(current_user.get("id")) == order_uid:
                         order_data = serialize_order_whitelisted(order_obj)
+                        verified_order_obj = order_obj
                         ui_state = "found"
                     elif cookie_oid == deep_order and not order_uid:
                         order_data = serialize_order_whitelisted(order_obj)
+                        verified_order_obj = order_obj
                         ui_state = "found"
+                    elif deeplinks_enabled and share_token and verify_order_share_token(order_obj, share_token):
+                        order_data = serialize_order_whitelisted(order_obj)
+                        verified_order_obj = order_obj
+                        ui_state = "found"
+                        noindex = True
                 if order_data is None:
                     # Security (Item D1/D2): NEVER distinguish non-existent vs unverified orders in SSR (no existence oracle)
                     ui_state = "need_verify"
@@ -85,6 +100,8 @@ def order_lookup_page(order_id: str | None = None):
     except Exception:
         cfg = {}
     support_url = str((get_trust_stats(cfg) or {}).get("support_url") or "/track").strip() or "/track"
+    order_qr_url = resolve_order_vietqr_url(verified_order_obj, cfg=cfg) if (deeplinks_enabled and verified_order_obj is not None) else ""
+    order_share_url = build_order_share_url(verified_order_obj, origin) if (deeplinks_enabled and verified_order_obj is not None) else ""
 
     resp = make_response(
         render_template(
@@ -99,6 +116,10 @@ def order_lookup_page(order_id: str | None = None):
             noindex=noindex,
             session_ttl_minutes=LOOKUP_SESSION_TTL_SECONDS // 60,
             support_url=support_url,
+            order_qr_url=order_qr_url,
+            order_share_url=order_share_url,
+            bank_deeplinks=get_bank_deeplinks() if deeplinks_enabled else [],
+            ios_fallback_timeout_ms=IOS_FALLBACK_TIMEOUT_MS,
         )
     )
     resp.headers["Cache-Control"] = "private, no-store, max-age=0"
@@ -155,13 +176,19 @@ def api_order_lookup_strict():
 
         clear_lookup_failures(ip)
         safe_order = serialize_order_whitelisted(order)
-        resp = jsonify(
-            {
-                "ok": True,
-                "order": safe_order,
-                "expires_in_seconds": LOOKUP_SESSION_TTL_SECONDS,
-            }
-        )
+        resp_body = {
+            "ok": True,
+            "order": safe_order,
+            "expires_in_seconds": LOOKUP_SESSION_TTL_SECONDS,
+        }
+        if is_feature_enabled("bank_and_order_deeplinks"):
+            try:
+                cfg_for_qr = config_manager.load_config()
+            except Exception:
+                cfg_for_qr = {}
+            resp_body["qr_url"] = resolve_order_vietqr_url(order, cfg=cfg_for_qr)
+            resp_body["share_url"] = build_order_share_url(order, _canonical_origin())
+        resp = jsonify(resp_body)
         set_lookup_session_cookie(resp, safe_order["order_id"], request)
         resp.headers["Cache-Control"] = "private, no-store, max-age=0"
         return resp, 200

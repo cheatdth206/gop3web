@@ -1,0 +1,628 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Thẻ QR Catalog In Dán{% endblock %}
+
+{% block head_extra %}
+<style id="qrPrintPageStyle">
+  @page {
+    size: 105mm 148mm;
+    margin: 0;
+  }
+</style>
+<style>
+  .qr-page-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .qr-controls-panel {
+    background: var(--color-surface, #FFFFFF);
+    border: 1px solid var(--color-line, #E5E2F2);
+    border-radius: 16px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .qr-controls-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .qr-controls-title {
+    margin: 0 0 4px;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--color-ink, #14121F);
+  }
+
+  .qr-controls-sub {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--color-ink-3, #6B6787);
+  }
+
+  .qr-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .qr-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid var(--color-line-strong, #27253A);
+    background: var(--color-surface, #FFFFFF);
+    color: var(--color-ink, #14121F);
+    transition: transform 90ms ease, background-color 140ms ease;
+  }
+
+  .qr-action-btn:active {
+    transform: scale(0.97);
+  }
+
+  .qr-action-btn--primary {
+    background: var(--color-brand, #6459DB);
+    color: #FFFFFF;
+    border-color: var(--color-brand-hover, #5246C4);
+  }
+
+  .qr-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .qr-select-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--color-bg-subtle, #F5F3FF);
+    border: 1px solid var(--color-line, #E5E2F2);
+  }
+
+  .qr-select-all-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--color-ink, #14121F);
+  }
+
+  .qr-select-all-label input[type="checkbox"],
+  .qr-service-check input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-brand, #6459DB);
+    cursor: pointer;
+  }
+
+  .qr-layout-select {
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--color-line, #E5E2F2);
+    background: var(--color-surface, #FFFFFF);
+    color: var(--color-ink, #14121F);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .qr-service-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  @media (min-width: 640px) {
+    .qr-service-picker {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .qr-service-picker {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .qr-service-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1.5px solid var(--color-line, #E5E2F2);
+    background: var(--color-surface, #FFFFFF);
+    cursor: pointer;
+    min-height: 64px;
+  }
+
+  .qr-service-check.is-selected {
+    border-color: var(--color-brand, #6459DB);
+    background: var(--color-brand-soft, #ECE9FF);
+  }
+
+  .qr-service-check__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .qr-service-check__name {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--color-ink, #14121F);
+  }
+
+  .qr-service-check__price {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-brand-ink, #5246C4);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .qr-service-check__path {
+    font-size: 0.75rem;
+    color: var(--color-ink-3, #6B6787);
+    word-break: break-all;
+  }
+
+  /* Preview Grid (1 col on 375px mobile, 2 columns on >= 768px) */
+  .qr-preview-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .qr-preview-heading {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--color-ink, #14121F);
+  }
+
+  .qr-cards-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    justify-items: center;
+  }
+
+  @media (min-width: 768px) {
+    .qr-cards-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+  }
+
+  /* Exact A6 Card (105mm x 148mm, pure #FFFFFF background, zero bg image, QR >= 40mm) */
+  .qr-a6-card {
+    width: 100%;
+    max-width: 105mm;
+    aspect-ratio: 105 / 148;
+    background: #FFFFFF;
+    color: #111111;
+    border: 1px solid #D5D2E4;
+    border-radius: 12px;
+    padding: 8mm;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(20, 18, 31, 0.08);
+    overflow: hidden;
+  }
+
+  .qr-a6-card.is-excluded {
+    display: none;
+  }
+
+  .qr-a6-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 4mm;
+    border-bottom: 1px solid #E5E2F2;
+  }
+
+  .qr-a6-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5pt;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #111111;
+  }
+
+  .qr-a6-category {
+    font-size: 8pt;
+    font-weight: 700;
+    color: #5246C4;
+    background: #F4F2FB;
+    border: 1px solid #DCD7F8;
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+
+  .qr-a6-info {
+    width: 100%;
+    margin-top: 4mm;
+  }
+
+  .qr-a6-title {
+    margin: 0 0 2.5mm;
+    font-size: 14pt;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #111111;
+  }
+
+  .qr-a6-price {
+    display: inline-block;
+    padding: 1.5mm 4mm;
+    border-radius: 999px;
+    background: #14121F;
+    color: #FFFFFF;
+    font-size: 10pt;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .qr-a6-code-box {
+    margin: 4mm auto;
+    padding: 3mm;
+    background: #FFFFFF;
+    border: 1.5px solid #111111;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .qr-a6-code {
+    display: block;
+    width: 54mm;
+    height: 54mm;
+    min-width: 44mm;
+    min-height: 44mm;
+    max-width: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+    background: #FFFFFF;
+  }
+
+  .qr-a6-footer {
+    width: 100%;
+    padding-top: 3mm;
+    border-top: 1px solid #E5E2F2;
+  }
+
+  .qr-a6-cta {
+    margin: 0 0 1.5mm;
+    font-size: 11.5pt;
+    font-weight: 800;
+    color: #111111;
+    letter-spacing: -0.01em;
+  }
+
+  .qr-a6-url {
+    margin: 0;
+    font-size: 8pt;
+    font-weight: 600;
+    color: #4A4664;
+    word-break: break-all;
+  }
+
+  .qr-empty-notice {
+    padding: 24px;
+    border-radius: 12px;
+    border: 1px dashed var(--color-line-strong, #27253A);
+    text-align: center;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-ink-2, #3C3856);
+    background: var(--color-surface, #FFFFFF);
+  }
+
+  @media print {
+    html,
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #FFFFFF !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .admin-sidebar,
+    .admin-topbar,
+    .admin-mobile-overlay,
+    .ct-skip-link,
+    .qr-controls-panel,
+    .qr-preview-heading,
+    .qr-empty-notice,
+    .qr-a6-card.is-excluded {
+      display: none !important;
+    }
+
+    .admin-layout,
+    .admin-main,
+    .admin-content,
+    .qr-page-wrap,
+    .qr-preview-section {
+      display: block !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      width: auto !important;
+      max-width: none !important;
+      background: #FFFFFF !important;
+      border: 0 !important;
+      box-shadow: none !important;
+    }
+
+    .qr-cards-grid {
+      display: block !important;
+      gap: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    .qr-cards-grid.is-print-a4-grid {
+      display: grid !important;
+      grid-template-columns: 105mm 105mm !important;
+      grid-auto-rows: 148mm !important;
+      gap: 0 !important;
+      justify-content: center !important;
+    }
+
+    .qr-a6-card {
+      width: 105mm !important;
+      height: 148mm !important;
+      max-width: 105mm !important;
+      margin: 0 !important;
+      padding: 8mm !important;
+      border: 0.4mm dashed #CCCCCC !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      background: #FFFFFF !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      break-after: page !important;
+      page-break-after: always !important;
+    }
+
+    .qr-a6-card:last-of-type {
+      break-after: auto !important;
+      page-break-after: auto !important;
+    }
+
+    .qr-cards-grid.is-print-a4-grid .qr-a6-card {
+      break-after: auto !important;
+      page-break-after: auto !important;
+    }
+
+    .qr-a6-code {
+      width: 54mm !important;
+      height: 54mm !important;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="qr-page-wrap">
+  <section class="qr-controls-panel" aria-labelledby="qrCatalogHeading">
+    <div class="qr-controls-head">
+      <div>
+        <h1 id="qrCatalogHeading" class="qr-controls-title">Thẻ QR Catalog In Dán (A6)</h1>
+        <p class="qr-controls-sub">Chọn dịch vụ cần in, xem trước thẻ A6 (105×148mm, QR mức lỗi H ≥ 40mm) và xuất PDF chuẩn không cắt mép.</p>
+      </div>
+      <div class="qr-toolbar-actions">
+        <button type="button" id="btnQrPreview" class="qr-action-btn">
+          <i class="fa-regular fa-eye" aria-hidden="true"></i>
+          <span>Xem trước</span>
+        </button>
+        <button type="button" id="btnQrPrintPdf" class="qr-action-btn qr-action-btn--primary">
+          <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+          <span>Tải PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="qr-select-meta">
+      <label class="qr-select-all-label" for="qrSelectAll">
+        <input type="checkbox" id="qrSelectAll" checked>
+        <span>Chọn tất cả (<span id="qrSelectedCount">{{ qr_services|length }}</span>/{{ qr_services|length }} dịch vụ)</span>
+      </label>
+      <div>
+        <label for="qrPrintMode" class="sr-only">Khổ giấy in PDF</label>
+        <select id="qrPrintMode" class="qr-layout-select" aria-label="Chọn khổ giấy in PDF">
+          <option value="a6" selected>Khổ A6 — 1 thẻ / trang (105×148mm)</option>
+          <option value="a4">Khổ A4 — Lưới 2 cột (4 thẻ A6 / tờ)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="qr-service-picker" id="qrServicePicker">
+      {% for svc in qr_services %}
+      <label class="qr-service-check is-selected" data-qr-picker-item="{{ svc.slug }}">
+        <input type="checkbox" class="qr-svc-cb" value="{{ svc.slug }}" checked>
+        <span class="qr-service-check__meta">
+          <span class="qr-service-check__name">{{ svc.name }}</span>
+          <span class="qr-service-check__price">{{ svc.price_label }}</span>
+          <span class="qr-service-check__path">{{ svc.order_path }}</span>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="qr-preview-section" id="qrPreviewSection" aria-label="Xem trước thẻ QR A6">
+    <h2 class="qr-preview-heading">Xem trước bản in (A6 • 105×148mm • QR mức lỗi H)</h2>
+    <div id="qrEmptyNotice" class="qr-empty-notice" hidden>Vui lòng chọn ít nhất 1 dịch vụ để xem trước và tải PDF.</div>
+    <div id="qrCardsPrintSheet" class="qr-cards-grid">
+      {% for svc in qr_services %}
+      <article class="qr-a6-card" data-qr-card="{{ svc.slug }}">
+        <header class="qr-a6-header">
+          <div class="qr-a6-brand">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <rect width="32" height="32" rx="8" fill="#6459DB"></rect>
+              <path fill="#FFFFFF" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z"></path>
+              <circle cx="24.9" cy="22.1" r="2.4" fill="#FF3D9A"></circle>
+            </svg>
+            <span>DTHub</span>
+          </div>
+          <span class="qr-a6-category">{{ svc.category_label }}</span>
+        </header>
+
+        <div class="qr-a6-info">
+          <h3 class="qr-a6-title">{{ svc.name }}</h3>
+          <div class="qr-a6-price">{{ svc.price_label }}</div>
+        </div>
+
+        <div class="qr-a6-code-box">
+          <img
+            src="{{ svc.qr_data_url }}"
+            alt="Mã QR đặt dịch vụ {{ svc.name }}"
+            class="qr-a6-code"
+            width="220"
+            height="220"
+            decoding="sync"
+          >
+        </div>
+
+        <footer class="qr-a6-footer">
+          <p class="qr-a6-cta">Quét để đặt ngay</p>
+          <p class="qr-a6-url">{{ svc.display_url }}</p>
+        </footer>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+  (function () {
+    "use strict";
+    var selectAllCb = document.getElementById("qrSelectAll");
+    var checkboxes = Array.from(document.querySelectorAll(".qr-svc-cb"));
+    var cards = Array.from(document.querySelectorAll("[data-qr-card]"));
+    var countEl = document.getElementById("qrSelectedCount");
+    var emptyNotice = document.getElementById("qrEmptyNotice");
+    var printSheet = document.getElementById("qrCardsPrintSheet");
+    var printModeSel = document.getElementById("qrPrintMode");
+    var pageStyleEl = document.getElementById("qrPrintPageStyle");
+    var btnPreview = document.getElementById("btnQrPreview");
+    var btnPrintPdf = document.getElementById("btnQrPrintPdf");
+    var previewSection = document.getElementById("qrPreviewSection");
+
+    function syncPrintPageCss() {
+      var mode = printModeSel ? printModeSel.value : "a6";
+      if (printSheet) {
+        printSheet.classList.toggle("is-print-a4-grid", mode === "a4");
+      }
+      if (pageStyleEl) {
+        pageStyleEl.textContent = mode === "a4"
+          ? "@page { size: A4 portrait; margin: 0; }"
+          : "@page { size: 105mm 148mm; margin: 0; }";
+      }
+    }
+
+    function syncSelection() {
+      var selected = new Set();
+      checkboxes.forEach(function (cb) {
+        var wrapper = cb.closest("[data-qr-picker-item]");
+        if (cb.checked) {
+          selected.add(cb.value);
+          if (wrapper) wrapper.classList.add("is-selected");
+        } else if (wrapper) {
+          wrapper.classList.remove("is-selected");
+        }
+      });
+
+      cards.forEach(function (card) {
+        var slug = card.getAttribute("data-qr-card");
+        card.classList.toggle("is-excluded", !selected.has(slug));
+      });
+
+      var count = selected.size;
+      if (countEl) countEl.textContent = String(count);
+      if (selectAllCb) {
+        selectAllCb.checked = count > 0 && count === checkboxes.length;
+        selectAllCb.indeterminate = count > 0 && count < checkboxes.length;
+      }
+      if (emptyNotice) emptyNotice.hidden = count > 0;
+      if (btnPrintPdf) btnPrintPdf.disabled = count === 0;
+    }
+
+    if (selectAllCb) {
+      selectAllCb.addEventListener("change", function () {
+        var checked = Boolean(selectAllCb.checked);
+        checkboxes.forEach(function (cb) { cb.checked = checked; });
+        syncSelection();
+      });
+    }
+
+    checkboxes.forEach(function (cb) {
+      cb.addEventListener("change", syncSelection);
+    });
+
+    if (printModeSel) {
+      printModeSel.addEventListener("change", syncPrintPageCss);
+    }
+
+    if (btnPreview) {
+      btnPreview.addEventListener("click", function () {
+        syncSelection();
+        syncPrintPageCss();
+        if (previewSection && typeof previewSection.scrollIntoView === "function") {
+          previewSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
+
+    if (btnPrintPdf) {
+      btnPrintPdf.addEventListener("click", function () {
+        syncSelection();
+        syncPrintPageCss();
+        if (checkboxes.some(function (cb) { return cb.checked; })) {
+          window.print();
+        }
+      });
+    }
+
+    syncPrintPageCss();
+    syncSelection();
+  })();
+</script>
+{% endblock %}

@@ -241,6 +241,39 @@ def _build_tool_schemas(
 # 1. SERVICE LANDING PAGES: GET /dich-vu/<slug>
 # ---------------------------------------------------------------------------
 
+_QR_SLUG_TAB_REDIRECTS: dict[str, str] = {
+    "chung-suc-lien-quan": "chungsuc",
+    "chungsuc": "chungsuc",
+    "cho-premium": "premium",
+    "premium": "premium",
+    "hotlike": "hotlike",
+    "locket": "locket",
+    "mxh": "mxh",
+}
+
+
+@seo_bp.route("/dat-hang/<string:slug>", methods=["GET"])
+def order_by_slug_redirect_or_landing(slug: str):
+    """QR catalog & direct order landing route (/dat-hang/<slug>?src=qr)."""
+    from flask import redirect
+
+    clean_slug = str(slug or "").strip().lower()
+    if not clean_slug or len(clean_slug) > 100 or not clean_slug.replace("-", "").isalnum():
+        abort(404)
+
+    base_url = _resolve_base_url()
+    if get_service_landing_config(clean_slug, base_url=base_url):
+        return service_landing_page(clean_slug)
+
+    if clean_slug in _QR_SLUG_TAB_REDIRECTS:
+        tab = _QR_SLUG_TAB_REDIRECTS[clean_slug]
+        src = str(request.args.get("src") or "").strip()
+        qs = f"?tab={tab}" + (f"&src={src}" if src else "")
+        return redirect(f"/{qs}", code=302)
+
+    abort(404)
+
+
 @seo_bp.route("/dich-vu/<string:slug>", methods=["GET"])
 def service_landing_page(slug: str):
     """Render one of the 5 clean SEO service landing pages with real pricing & JSON-LD."""

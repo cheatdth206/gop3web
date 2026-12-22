@@ -241,3 +241,60 @@ def authorize_order_lookup(
     if hmac.compare_digest(provided_phone.encode("utf-8"), stored_phone.encode("utf-8")):
         return order
     return None
+
+
+def build_order_share_token(order: models.Order) -> str:
+    """Derive a deterministic, non-sequential HMAC share token bound to order_id + order.token."""
+    oid = str(getattr(order, "order_id", "") or "").strip().upper()
+    raw_tok = str(getattr(order, "token", "") or "").strip()
+    if not oid or not raw_tok:
+        return ""
+    msg = f"share:{oid}:{raw_tok}".encode("utf-8")
+    return hmac.new(get_session_secret(), msg, hashlib.sha256).hexdigest()[:32]
+
+
+def verify_order_share_token(order: models.Order, provided_token: Optional[str]) -> bool:
+    """Constant-time verification of share-link ?token=xxx without leaking order existence."""
+    candidate = str(provided_token or "").strip()
+    if not candidate or len(candidate) < 16 or len(candidate) > 128:
+        return False
+    expected_share = build_order_share_token(order)
+    if expected_share and hmac.compare_digest(candidate.encode("utf-8"), expected_share.encode("utf-8")):
+        return True
+    raw_tok = str(getattr(order, "token", "") or "").strip()
+    if len(raw_tok) >= 16 and hmac.compare_digest(candidate.encode("utf-8"), raw_tok.encode("utf-8")):
+        return True
+    return False
+
+
+def build_order_share_url(order: models.Order, origin: str) -> str:
+    """Build real external share URL `/don-hang/[id]?token=xxx`."""
+    oid = str(getattr(order, "order_id", "") or "").strip().upper()
+    tok = build_order_share_token(order)
+    base = str(origin or "https://dth206.vercel.app").strip().rstrip("/")
+    if not oid or not tok:
+        return f"{base}/tra-cuu"
+    return f"{base}/don-hang/{oid}?token={tok}"
+
+
+def resolve_order_vietqr_url(order: models.Order, cfg: Optional[dict] = None) -> str:
+    """Return existing order.qr_url or construct VietQR image URL for pending orders when bank config exists."""
+    direct = str(getattr(order, "qr_url", "") or "").strip()
+    if direct.startswith(("https://", "http://", "data:image/", "/")):
+        return direct
+    payment = (cfg or {}).get("payment") if isinstance(cfg, dict) else None
+    if not isinstance(payment, dict):
+        return ""
+    bank_id = str(payment.get("bank_id") or "").strip()
+    acc_no = str(payment.get("account_number") or "").strip()
+    acc_name = str(payment.get("account_name") or "").strip()
+    amt = int(getattr(order, "amount", 0) or 0)
+    oid = str(getattr(order, "order_id", "") or "").strip().upper()
+    if not bank_id or not acc_no or amt <= 0 or not oid:
+        return ""
+    from urllib.parse import quote
+
+    url = f"https://img.vietqr.io/image/{quote(bank_id)}-{quote(acc_no)}-compact2.png?amount={amt}&addInfo={quote(oid)}"
+    if acc_name:
+        url += f"&accountName={quote(acc_name)}"
+    return url

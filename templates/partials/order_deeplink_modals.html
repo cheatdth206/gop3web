@@ -1,0 +1,42 @@
+{# Bank App Picker & Full-Screen VietQR Modals (Feature 84, gated behind FEATURE_BANK_AND_ORDER_DEEPLINKS) #}
+{% set _dl_v = asset_ver|default(asset_version|default(app_asset_ver|default('20261222_v2', true), true), true) %}
+<div id="dthBankPickerModal" class="dth-dl-modal" role="dialog" aria-modal="true" aria-labelledby="dthBankPickerTitle" hidden>
+  <div class="dth-dl-sheet">
+    <div class="dth-dl-head">
+      <h2 id="dthBankPickerTitle" class="dth-dl-title">Mở ứng dụng ngân hàng</h2>
+      <button type="button" class="dth-dl-close" data-close-deeplink-modal="1" aria-label="Đóng">&times;</button>
+    </div>
+    <p id="dthBankPickerMemo" class="dth-dl-sub">Chọn ngân hàng bạn đang dùng để mở nhanh ứng dụng.</p>
+    <div class="dth-bank-grid">
+      {% for b in bank_deeplinks|default([], true) %}
+      <button type="button" class="dth-bank-btn" data-bank-deeplink-id="{{ b.id }}">
+        <span class="dth-bank-btn__badge">{{ b.short_name }}</span>
+        <span class="dth-bank-btn__name">{{ b.name }}</span>
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div id="dthVietQrModal" class="dth-dl-modal dth-dl-modal--qr" role="dialog" aria-modal="true" aria-labelledby="dthVietQrModalTitle" hidden>
+  <div class="dth-dl-qr-card">
+    <div class="dth-dl-head">
+      <h2 id="dthVietQrModalTitle" class="dth-dl-title">Mã VietQR thanh toán</h2>
+      <button type="button" class="dth-dl-close" data-close-deeplink-modal="1" aria-label="Đóng">&times;</button>
+    </div>
+    <p id="dthVietQrModalMeta" class="dth-dl-sub">Quét bằng ứng dụng ngân hàng bất kỳ</p>
+    <div class="dth-dl-qr-frame">
+      <img id="dthVietQrFullscreenImg" src="" alt="Mã VietQR thanh toán DTHub" class="dth-dl-qr-img" decoding="sync">
+    </div>
+    <div class="dth-dl-qr-actions">
+      <button type="button" id="dthVietQrDownloadBtn" class="dth-btn-primary dth-dl-action-btn">Tải ảnh QR</button>
+      <button type="button" class="dth-btn-outline dth-dl-action-btn" data-close-deeplink-modal="1">Đóng</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.__DTH_BANK_DEEPLINKS = {{ bank_deeplinks|default([], true) | tojson }};
+  window.__DTH_IOS_FALLBACK_MS = {{ ios_fallback_timeout_ms|default(800, true) | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/bank_deeplinks.js', v=_dl_v) }}" defer></script>

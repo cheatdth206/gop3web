@@ -822,29 +822,12 @@ def create_order():
     req_service_type = safe_str(data.get("service_type"), max_len=32).lower()
     req_service_code = safe_str(data.get("service_code"), max_len=64).upper()
     req_package_id = safe_str(data.get("package_id"), max_len=64).lower()
-    if (
+    _is_hotlike_req = bool(
         service_type == "hotlike"
         or req_service_type == "hotlike"
         or req_service_code == "FOLLOWHOT"
         or req_package_id in ("fire", "moment")
-    ):
-        try:
-            status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
-        except Exception as exc:
-            current_app.logger.warning("Cannot create hotlike order; AutoNhanh status check failed: %s", exc)
-            return jsonify({
-                "ok": False,
-                "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
-            }), 503
-        if isinstance(status, dict) and status.get("is_maintenance") is True:
-            raw_r = str(status.get("reason") or "").strip()
-            if not raw_r or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot|tangtim|tikwm|thueapibank", raw_r):
-                raw_r = "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
-            return jsonify({
-                "ok": False,
-                "is_maintenance": True,
-                "msg": raw_r
-            }), 400
+    )
 
     cfg = config_manager.load_config() or {}
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
@@ -899,6 +882,25 @@ def create_order():
         )
         if not ok_q:
             return jsonify({"success": False, "msg": q_err}), 400
+
+        if _is_hotlike_req:
+            try:
+                status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
+            except Exception as exc:
+                current_app.logger.warning("Cannot create hotlike order; AutoNhanh status check failed: %s", exc)
+                return jsonify({
+                    "ok": False,
+                    "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+                }), 503
+            if isinstance(status, dict) and status.get("is_maintenance") is True:
+                raw_r = str(status.get("reason") or "").strip()
+                if not raw_r or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot|tangtim|tikwm|thueapibank", raw_r):
+                    raw_r = "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
+                return jsonify({
+                    "ok": False,
+                    "is_maintenance": True,
+                    "msg": raw_r
+                }), 400
 
         markup = safe_int(svc.get("markup_percent"), default=200, min_v=0, max_v=1000)
         explicit_sale_per_k = safe_int(svc.get("sale_price_per_thousand"), default=0, min_v=0, max_v=50_000_000)

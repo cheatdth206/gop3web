@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v1', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Đăng nhập tài khoản • DTHub</title>
+  <meta name="description" content="Đăng nhập nhanh bằng Zalo OAuth v4 an toàn, không cần mật khẩu hay mã OTP SMS tại DTHub.">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+</head>
+<body class="dth-auth-page">
+  {% include 'partials/theme_decor.html' %}
+  {% from 'partials/theme_motifs.html' import sakura_corner %}
+
+  <header class="dth-auth-header">
+    <a href="/" class="dth-btn-outline" aria-label="Quay lại trang chủ">← Trang chủ</a>
+    <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
+  </header>
+
+  <main class="dth-auth-main">
+    <section class="dth-auth-card dth-sakura-card" aria-labelledby="loginHeading">
+      {{ sakura_corner() }}
+      <h1 id="loginHeading" class="dth-auth-title">Đăng nhập DTHub</h1>
+      <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh chỉ với 1 chạm qua Zalo. Không gửi SMS, không yêu cầu mật khẩu.</p>
+
+      {% if error_message %}
+      <div id="loginErrorBox" class="dth-auth-alert" role="alert">
+        <span>{{ error_message }}</span>
+        <div>
+          <a href="/dang-nhap?next={{ next_path|urlencode }}" class="dth-btn-outline">Thử lại</a>
+        </div>
+      </div>
+      {% endif %}
+
+      <div id="tmaAutoLoginBox" class="dth-auth-alert dth-auth-alert--ok" role="status" hidden>
+        <span>Đang xác thực tự động từ Telegram Mini App...</span>
+      </div>
+
+      <!-- Single primary CTA in Zalo login block (hidden automatically inside Telegram Mini App) -->
+      <div id="zaloLoginBlock">
+        <a
+          id="btnZaloLogin"
+          href="/api/auth/zalo?next={{ next_path|urlencode }}"
+          class="dth-zalo-btn"
+          aria-label="Đăng nhập bằng Zalo"
+        >
+          <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <rect width="48" height="48" rx="12" fill="#FFFFFF"/>
+            <text x="24" y="30" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="16" fill="#0068FF">Zalo</text>
+          </svg>
+          <span id="zaloBtnLabel">Đăng nhập bằng Zalo</span>
+        </a>
+        {% if not zalo_configured %}
+        <p style="margin:8px 0 0;font-size:0.82rem;color:var(--color-text-muted);">Lưu ý môi trường: biến cấu hình Zalo OAuth chưa được kích hoạt trên máy chủ hiện tại.</p>
+        {% endif %}
+      </div>
+
+      <div class="dth-auth-divider">
+        <span>Hoặc đăng nhập qua Email</span>
+        {% if is_email_dev_mode %}
+        <span class="dth-dev-pill">Chế độ dev</span>
+        {% endif %}
+      </div>
+
+      <form id="magicLinkForm" novalidate>
+        <div class="dth-wizard-field">
+          <label for="magicEmailInput">Email nhận liên kết đăng nhập (1 lần, hiệu lực 15 phút)</label>
+          <input type="email" id="magicEmailInput" class="dth-wizard-input" autocomplete="email" placeholder="ban@example.com" required>
+        </div>
+        <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-outline" style="width:100%;">Gửi liên kết đăng nhập</button>
+        <div id="magicLinkFeedback" role="status" aria-live="polite" style="margin-top:10px;" hidden></div>
+      </form>
+    </section>
+  </main>
+
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script>
+    (function () {
+      var zaloBtn = document.getElementById("btnZaloLogin");
+      var zaloBlock = document.getElementById("zaloLoginBlock");
+      var tmaBox = document.getElementById("tmaAutoLoginBox");
+
+      // Hide Zalo CTA inside Telegram Mini App (Item C5 & F6)
+      try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (tg && tg.initData && String(tg.initData).length > 10) {
+          if (zaloBlock) zaloBlock.hidden = true;
+          if (tmaBox) tmaBox.hidden = false;
+        }
+      } catch (e) {}
+
+      if (zaloBtn) {
+        zaloBtn.addEventListener("click", function () {
+          zaloBtn.setAttribute("aria-busy", "true");
+          var lbl = document.getElementById("zaloBtnLabel");
+          if (lbl) {
+            lbl.innerHTML = '<span class="dth-zalo-spinner" aria-hidden="true"></span> Đang chuyển tới Zalo...';
+          }
+        });
+      }
+
+      var form = document.getElementById("magicLinkForm");
+      var emailInput = document.getElementById("magicEmailInput");
+      var submitBtn = document.getElementById("btnMagicLinkSubmit");
+      var fb = document.getElementById("magicLinkFeedback");
+      if (form) {
+        form.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var email = (emailInput && emailInput.value || "").trim();
+          if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+            if (fb) {
+              fb.hidden = false;
+              fb.className = "dth-auth-alert";
+              fb.textContent = "Vui lòng nhập địa chỉ email hợp lệ.";
+            }
+            return;
+          }
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            var res = await fetch("/api/auth/magic-link/request", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: email, next: {{ next_path | tojson }} })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (fb) {
+              fb.hidden = false;
+              fb.className = res.ok && data.ok ? "dth-auth-alert dth-auth-alert--ok" : "dth-auth-alert";
+              fb.textContent = data.message || data.error || "Đăng nhập không thành công, vui lòng thử lại.";
+            }
+          } catch (err) {
+            if (fb) {
+              fb.hidden = false;
+              fb.className = "dth-auth-alert";
+              fb.textContent = "Đăng nhập không thành công, vui lòng thử lại.";
+            }
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

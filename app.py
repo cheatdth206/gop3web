@@ -588,6 +588,7 @@ _register_blueprint_if_available("routes.partner_api_v1", "partner_api_v1_bp")
 _register_blueprint_if_available("routes.admin_stock_vault", "admin_stock_vault_bp")
 _register_blueprint_if_available("routes.mod_hub", "mod_hub_bp")
 _register_blueprint_if_available("routes.ux_public", "ux_public_bp")
+_register_blueprint_if_available("routes.auth", "auth_bp")
 
 from routes.seo import seo_bp
 

@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_11_p24_unmatched_reason_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_22_auth_zalo_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -149,6 +149,7 @@ class Order(Base):
     telegram_chat_id = Column(String(64), nullable=True)
     batch_code = Column(String(64), nullable=True, index=True)
     ip_address = Column(String(64), nullable=True)
+    user_id = Column(String(64), nullable=True, index=True)
     
     rating = Column(Integer, nullable=True)
     review_comment = Column(Text, nullable=True)
@@ -477,6 +478,7 @@ class ActivationLog(Base):
     uid = Column(String(128), index=True, nullable=False)
     order_id = Column(String(32), index=True, nullable=True)
     ip_address = Column(String(64), nullable=True)
+    user_id = Column(String(64), nullable=True, index=True)
     user_agent = Column(String(255), nullable=True)
     action_type = Column(String(64), default="activate", index=True, nullable=False) # activate, download_module, download_config
     timestamp = Column(DateTime(timezone=True), default=now_gmt7, index=True)
@@ -2148,6 +2150,86 @@ class MaintenanceAlert(Base):
         }
 
 
+class AuthUser(Base):
+    """Unified end-user account for Zalo OAuth v4, Telegram Mini App, and Email Magic Link."""
+    __tablename__ = "auth_users"
+    __table_args__ = (
+        UniqueConstraint("provider", "external_id", name="uq_auth_users_provider_ext"),
+    )
+
+    id = Column(String(64), primary_key=True)
+    provider = Column(String(32), index=True, nullable=False)  # zalo | telegram | email
+    external_id = Column(String(128), index=True, nullable=False)
+    zalo_id = Column(String(128), unique=True, index=True, nullable=True)
+    telegram_id = Column(String(128), unique=True, index=True, nullable=True)
+    email = Column(String(255), unique=True, index=True, nullable=True)
+    display_name = Column(String(160), default="Khách hàng", nullable=False)
+    avatar_url = Column(Text, nullable=True)
+    phone = Column(String(32), index=True, nullable=True)
+    phone_verified_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    last_login_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+
+    def to_public_dict(self) -> dict:
+        return {
+            "id": str(self.id),
+            "provider": str(self.provider or ""),
+            "display_name": str(self.display_name or "Khách hàng"),
+            "avatar_url": str(self.avatar_url or ""),
+            "phone": str(self.phone or ""),
+            "phone_verified": bool(self.phone_verified_at),
+            "created_at": _dt_to_iso(self.created_at),
+            "last_login_at": _dt_to_iso(self.last_login_at),
+        }
+
+
+class AuthSession(Base):
+    """Single shared session table for Zalo Login (Item C), Email Magic Link, and TMA (Item F)."""
+    __tablename__ = "auth_sessions"
+
+    session_hash = Column(String(64), primary_key=True)
+    user_id = Column(String(64), index=True, nullable=False)
+    provider = Column(String(32), nullable=False)
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AuthOAuthPkce(Base):
+    """Temporary PKCE S256 + state store (TTL 10 minutes, one-time consumption)."""
+    __tablename__ = "auth_oauth_pkce"
+
+    state = Column(String(128), primary_key=True)
+    code_verifier = Column(String(255), nullable=False)
+    next_path = Column(String(255), default="/tai-khoan", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AuthUsedCode(Base):
+    """Atomic one-time replay guard for OAuth authorization codes."""
+    __tablename__ = "auth_used_codes"
+
+    code_hash = Column(String(64), primary_key=True)
+    provider = Column(String(32), nullable=False)
+    used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+
+
+class AuthMagicLink(Base):
+    """One-time hashed email magic link tokens (TTL 15 minutes, no OTP/SMS)."""
+    __tablename__ = "auth_magic_links"
+
+    token_hash = Column(String(64), primary_key=True)
+    email = Column(String(255), index=True, nullable=False)
+    next_path = Column(String(255), default="/tai-khoan", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
 def seed_default_digital_stock_categories(session=None, *, db=None) -> int:
     """
     Idempotently seed the 5 default DigitalStockCategory rows ONLY when table is empty.
@@ -3749,6 +3831,8 @@ def init_db(force: bool = False):
             "ALTER TABLE orders ADD COLUMN telegram_chat_id VARCHAR(64)",
             "ALTER TABLE orders ADD COLUMN batch_code VARCHAR(64)",
             "ALTER TABLE orders ADD COLUMN ip_address VARCHAR(64)",
+            "ALTER TABLE orders ADD COLUMN user_id VARCHAR(64)",
+            "CREATE INDEX IF NOT EXISTS ix_orders_user_id ON orders (user_id)",
             "CREATE INDEX IF NOT EXISTS ix_orders_batch_code ON orders (batch_code)",
             (
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "

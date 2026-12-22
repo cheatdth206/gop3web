@@ -1,0 +1,194 @@
+"""Comprehensive security & E2E tests for Item C (Zalo Login OAuth v4 + Shared Session)."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import app as app_mod
+import models
+from routes.auth import UNIFIED_LOGIN_ERROR, _reset_auth_rate_limits
+from services.auth_providers import AuthIdentity, AuthProviderError, ZaloAuthProvider
+from services.auth_session import get_session_cookie_name
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_auth_css_has_zero_hex():
+    css = (PROJECT_ROOT / "static" / "css" / "auth.css").read_text(encoding="utf-8")
+    clean = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b", clean) == []
+
+
+def test_zalo_start_returns_302_with_pkce_s256_and_httponly_cookie(monkeypatch):
+    _reset_auth_rate_limits()
+    monkeypatch.setenv("ZALO_APP_ID", "test_app_123")
+    monkeypatch.setenv("ZALO_APP_SECRET", "super_secret_do_not_leak")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+
+    client = app_mod.app.test_client()
+    resp = client.get("/api/auth/zalo?next=/track")
+    assert resp.status_code == 302
+    loc = resp.headers["Location"]
+    parsed = urlparse(loc)
+    assert parsed.scheme == "https"
+    assert parsed.netloc == "oauth.zaloapp.com"
+    assert parsed.path == "/v4/permission"
+    qs = parse_qs(parsed.query)
+    assert qs["app_id"] == ["test_app_123"]
+    assert qs["redirect_uri"] == ["https://dth206.vercel.app/api/auth/zalo/callback"]
+    assert qs["code_challenge_method"] == ["S256"]
+    assert len(qs["state"][0]) == 64
+    assert len(qs["code_challenge"][0]) >= 40
+    set_cookie = resp.headers.get("Set-Cookie", "")
+    assert "dth_zalo_pkce=" in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "SameSite=Lax" in set_cookie
+    assert "super_secret_do_not_leak" not in loc
+    assert "super_secret_do_not_leak" not in set_cookie
+
+
+def test_zalo_callback_wrong_state_returns_400_unified_error(monkeypatch):
+    _reset_auth_rate_limits()
+    monkeypatch.setenv("ZALO_APP_ID", "test_app_123")
+    monkeypatch.setenv("ZALO_APP_SECRET", "super_secret_do_not_leak")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+
+    client = app_mod.app.test_client()
+    resp = client.get("/api/auth/zalo/callback?code=fake&state=wrong")
+    assert resp.status_code == 400
+    body = resp.get_json()
+    assert body["ok"] is False
+    assert body["error"] == UNIFIED_LOGIN_ERROR
+
+
+def test_zalo_callback_user_cancel_redirects_gracefully_no_500():
+    _reset_auth_rate_limits()
+    client = app_mod.app.test_client()
+    resp = client.get("/api/auth/zalo/callback?error=access_denied")
+    assert resp.status_code == 302
+    assert "/dang-nhap?error=cancelled" in resp.headers["Location"]
+
+
+def test_zalo_full_flow_session_rotation_open_redirect_and_replay_rejection(monkeypatch):
+    _reset_auth_rate_limits()
+    monkeypatch.setenv("ZALO_APP_ID", "test_app_123")
+    monkeypatch.setenv("ZALO_APP_SECRET", "super_secret_do_not_leak")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+    monkeypatch.setenv("SESSION_COOKIE_NAME", "dth_session")
+
+    def fake_exchange(self, code: str, code_verifier: str) -> AuthIdentity:
+        assert len(code_verifier) >= 43
+        return AuthIdentity(
+            provider="zalo",
+            external_id="zalo_uid_998877",
+            display_name="Nguyễn Văn A",
+            avatar_url="https://s120-ava-talk.zadn.vn/demo.jpg",
+        )
+
+    monkeypatch.setattr(ZaloAuthProvider, "exchange_code", fake_exchange)
+
+    client = app_mod.app.test_client()
+    # Try open-redirect attack in ?next= -> must fall back to /tai-khoan
+    start = client.get("/api/auth/zalo?next=https://evil.example/steal")
+    assert start.status_code == 302
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+
+    # First callback succeeds -> 302 to /tai-khoan + httpOnly shared session cookie
+    cb1 = client.get(f"/api/auth/zalo/callback?code=valid_code_abc&state={state}")
+    assert cb1.status_code == 302
+    assert cb1.headers["Location"].endswith("/tai-khoan")
+    sc = "\n".join(cb1.headers.getlist("Set-Cookie"))
+    assert f"{get_session_cookie_name()}=" in sc
+    assert "HttpOnly" in sc
+
+    # Verify authenticated /api/auth/me & /tai-khoan
+    me = client.get("/api/auth/me").get_json()
+    assert me["authenticated"] is True
+    assert me["user"]["display_name"] == "Nguyễn Văn A"
+    assert me["user"]["provider"] == "zalo"
+
+    acct = client.get("/tai-khoan")
+    assert acct.status_code == 200
+    assert "Nguyễn Văn A" in acct.get_data(as_text=True)
+
+    # Second callback with SAME code/state MUST be rejected (400 replay guard)
+    cb2 = client.get(f"/api/auth/zalo/callback?code=valid_code_abc&state={state}")
+    assert cb2.status_code == 400
+    assert cb2.get_json()["error"] == UNIFIED_LOGIN_ERROR
+
+    # Even with a brand new state, replaying the SAME authorization code MUST be rejected (400)
+    start2 = client.get("/api/auth/zalo?next=/tai-khoan")
+    state2 = parse_qs(urlparse(start2.headers["Location"]).query)["state"][0]
+    cb_replay_code = client.get(f"/api/auth/zalo/callback?code=valid_code_abc&state={state2}")
+    assert cb_replay_code.status_code == 400
+
+
+def test_zalo_upstream_timeout_returns_503_unified_message(monkeypatch):
+    _reset_auth_rate_limits()
+    monkeypatch.setenv("ZALO_APP_ID", "test_app_123")
+    monkeypatch.setenv("ZALO_APP_SECRET", "super_secret_do_not_leak")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+
+    def boom(self, code: str, code_verifier: str):
+        raise AuthProviderError("zalo_token_network_error", status_code=503)
+
+    monkeypatch.setattr(ZaloAuthProvider, "exchange_code", boom)
+
+    client = app_mod.app.test_client()
+    start = client.get("/api/auth/zalo")
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    cb = client.get(f"/api/auth/zalo/callback?code=code_503_test&state={state}")
+    assert cb.status_code == 503
+    assert cb.get_json()["error"] == UNIFIED_LOGIN_ERROR
+
+
+def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeypatch):
+    _reset_auth_rate_limits()
+    monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
+    monkeypatch.setenv("ZALO_APP_SECRET", "SENTINEL_ZALO_SECRET_NEVER_EXPOSE")
+
+    client = app_mod.app.test_client()
+    # Login page renders cleanly and NEVER leaks ZALO_APP_SECRET
+    login_html = client.get("/dang-nhap").get_data(as_text=True)
+    assert "Đăng nhập bằng Zalo" in login_html
+    assert "Chế độ dev" in login_html
+    assert "SENTINEL_ZALO_SECRET_NEVER_EXPOSE" not in login_html
+
+    # Request magic link
+    req = client.post("/api/auth/magic-link/request", json={"email": "tester@example.com"})
+    assert req.status_code == 200
+    assert req.get_json()["dev_mode"] is True
+
+    # Ensure raw token is NOT stored unhashed in DB (only SHA256 64-hex hash)
+    db = models.SessionLocal()
+    try:
+        row = db.query(models.AuthMagicLink).filter(models.AuthMagicLink.email == "tester@example.com").order_by(models.AuthMagicLink.created_at.desc()).first()
+        assert row is not None
+        assert len(row.token_hash) == 64
+        # Mint known token to test verify + 1-time replay guard
+        known = "test_known_magic_token_1234567890"
+        row.token_hash = hashlib.sha256(known.encode("utf-8")).hexdigest()
+        db.commit()
+    finally:
+        db.close()
+
+    v1 = client.get(f"/api/auth/magic-link/verify?token={known}")
+    assert v1.status_code == 302
+    assert client.get("/api/auth/me").get_json()["authenticated"] is True
+
+    # Replay same magic link token fails
+    v2 = client.get(f"/api/auth/magic-link/verify?token={known}", headers={"Accept": "application/json"})
+    assert v2.status_code == 400
+
+    # Logout clears session
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/auth/me").get_json()["authenticated"] is False
+
+    # Verify static JS/CSS bundle has zero occurrences of ZALO_APP_SECRET
+    for folder in ("static/js", "static/css"):
+        for f in (PROJECT_ROOT / folder).rglob("*"):
+            if f.is_file():
+                assert "ZALO_APP_SECRET" not in f.read_text(encoding="utf-8", errors="ignore")

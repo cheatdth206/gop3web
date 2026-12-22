@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261222_v1', true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Tài khoản của tôi • DTHub</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="rgb(250, 249, 246)">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  {% include 'partials/theme_head.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=asset_ver) }}">
+</head>
+<body class="dth-auth-page">
+  {% include 'partials/theme_decor.html' %}
+  {% from 'partials/theme_motifs.html' import sakura_corner %}
+  {% from 'partials/order_status_timeline.html' import status_badge %}
+  {% from 'partials/empty_error_state.html' import ui_state_box %}
+
+  <header class="dth-auth-header">
+    <a href="/" class="dth-btn-outline">← Trang chủ</a>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <a href="/track" class="dth-btn-outline">Tra cứu đơn</a>
+      <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
+    </div>
+  </header>
+
+  <main class="dth-account-main">
+    <section class="dth-auth-card dth-sakura-card" aria-labelledby="accountHeading">
+      {{ sakura_corner() }}
+      <div class="dth-profile-row">
+        <div class="dth-profile-ident">
+          {% if user.avatar_url %}
+          <img class="dth-profile-avatar" src="{{ user.avatar_url }}" alt="Ảnh đại diện {{ user.display_name }}" width="56" height="56" loading="lazy" decoding="async">
+          {% else %}
+          <div class="dth-profile-avatar" aria-hidden="true">{{ (user.display_name or 'U')[:1]|upper }}</div>
+          {% endif %}
+          <div>
+            <h1 id="accountHeading" class="dth-auth-title" style="margin-bottom:2px;">{{ user.display_name }}</h1>
+            <p class="dth-auth-sub" style="margin:0;">Đăng nhập qua: <strong>{{ user.session_provider|upper }}</strong></p>
+          </div>
+        </div>
+        <button type="button" id="btnLogout" class="dth-btn-outline">Đăng xuất</button>
+      </div>
+    </section>
+
+    <section class="dth-auth-card" aria-labelledby="phoneHeading">
+      <h2 id="phoneHeading" class="dth-group-title" style="margin-bottom:6px;">Số điện thoại liên kết đơn cũ</h2>
+      <p class="dth-auth-sub" style="margin-bottom:12px;">Tự khai báo SĐT đặt hàng cũ để xem nhanh lịch sử (chỉ hiển thị, không tự đổi chủ sở hữu và không dùng OTP SMS).</p>
+      <form id="accountPhoneForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="dth-wizard-field" style="flex:1 1 220px;margin:0;">
+          <label for="accountPhoneInput">Số điện thoại (tùy chọn)</label>
+          <input type="tel" id="accountPhoneInput" class="dth-wizard-input" value="{{ user.phone or '' }}" placeholder="VD: 09xxxxxxxx" inputmode="tel">
+        </div>
+        <button type="submit" id="btnSavePhone" class="dth-btn-primary">Lưu SĐT</button>
+      </form>
+      <p id="phoneFeedback" role="status" aria-live="polite" style="margin:8px 0 0;font-size:0.88rem;" hidden></p>
+    </section>
+
+    <section class="dth-auth-card" aria-labelledby="ownedOrdersHeading">
+      <h2 id="ownedOrdersHeading" class="dth-group-title" style="margin-bottom:10px;">Đơn hàng thuộc tài khoản</h2>
+      {% if owned_orders %}
+      <div class="dth-order-list">
+        {% for o in owned_orders %}
+        <div class="dth-order-item">
+          <div>
+            <strong>#{{ o.order_id }}</strong> • {{ o.package_name }}<br>
+            <small style="color:var(--color-text-muted);">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            {{ status_badge(o.status) }}
+            <a href="/track?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Xem đơn</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ ui_state_box('empty', 'Chưa có đơn hàng nào gắn với tài khoản', 'Tạo đơn mới khi đã đăng nhập hoặc tra cứu đơn cũ bằng mã đơn và SĐT.', 'Tạo đơn ngay', '/#nap', 'Tra cứu đơn', '/track') }}
+      {% endif %}
+    </section>
+
+    {% if phone_matched_orders %}
+    <section class="dth-auth-card" aria-labelledby="legacyOrdersHeading">
+      <h2 id="legacyOrdersHeading" class="dth-group-title" style="margin-bottom:6px;">Đơn cũ khớp SĐT khai báo (chỉ xem)</h2>
+      <p class="dth-auth-sub" style="margin-bottom:10px;">Hiển thị đối chiếu theo SĐT bạn tự khai báo; quyền sở hữu đơn không tự động thay đổi.</p>
+      <div class="dth-order-list">
+        {% for o in phone_matched_orders %}
+        <div class="dth-order-item">
+          <div>
+            <strong>#{{ o.order_id }}</strong> • {{ o.package_name }}<br>
+            <small style="color:var(--color-text-muted);">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at }}</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            {{ status_badge(o.status) }}
+            <a href="/track?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Chi tiết</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  {% include 'partials/mobile_sticky_bar.html' %}
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script>
+    (function () {
+      var btnLogout = document.getElementById("btnLogout");
+      if (btnLogout) {
+        btnLogout.addEventListener("click", async function () {
+          btnLogout.disabled = true;
+          try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {}
+          window.location.href = "/dang-nhap";
+        });
+      }
+      var form = document.getElementById("accountPhoneForm");
+      var inp = document.getElementById("accountPhoneInput");
+      var fb = document.getElementById("phoneFeedback");
+      if (form) {
+        form.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var res = await fetch("/api/account/phone", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ phone: inp ? inp.value.trim() : "" })
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (fb) {
+            fb.hidden = false;
+            fb.style.color = res.ok && data.ok ? "var(--color-success)" : "var(--color-danger)";
+            fb.textContent = res.ok && data.ok ? "Đã lưu số điện thoại thành công." : (data.error || "Không thể lưu số điện thoại.");
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1179,8 +1179,10 @@ def _build_hotlike_landing_rows(cfg: dict[str, Any], cta_url: str) -> tuple[list
     }
 
     rows: list[dict[str, Any]] = []
+    real_rows: list[dict[str, Any]] = []
     for svc_id, default_meta in defaults.items():
         svc_cfg = hl_cfg.get(svc_id) if isinstance(hl_cfg.get(svc_id), dict) else {}
+        svc_enabled = svc_cfg.get("enabled", True) is not False
         min_qty = max(2000, safe_int(svc_cfg.get("min_quantity"), default=default_meta["min_quantity"], min_v=2000))
         markup = safe_int(svc_cfg.get("markup_percent"), default=default_meta["markup_percent"], min_v=0, max_v=1000)
         mother = safe_int(svc_cfg.get("mother_price_per_thousand"), default=0, min_v=0)
@@ -1197,13 +1199,15 @@ def _build_hotlike_landing_rows(cfg: dict[str, Any], cta_url: str) -> tuple[list
                 if valid_pairs:
                     q0, c0 = min(valid_pairs, key=lambda p: p[0])
                     mother = (c0 * 1000 + q0 - 1) // q0
+        has_real_mother = mother > 0
         if mother <= 0:
             mother = default_meta["mother_price_per_thousand"]
         sale_per_1k = max(500, (mother * markup + 99) // 100)
 
+        svc_rows: list[dict[str, Any]] = []
         for qty in (min_qty, 10000):
             total_amt = max(1000, (qty * sale_per_1k + 999) // 1000)
-            rows.append({
+            svc_rows.append({
                 "id": f"{svc_id}_{qty}",
                 "name": f"{default_meta['name']} — {qty:,}".replace(",", ".") + " Like",
                 "unit_price": round(sale_per_1k / 1000.0, 2),
@@ -1218,9 +1222,14 @@ def _build_hotlike_landing_rows(cfg: dict[str, Any], cta_url: str) -> tuple[list
                 "badge": "Phổ biến" if qty == 10000 else "Khởi điểm",
                 "note": default_meta["note"],
                 "cta_url": f"{cta_url}&service={svc_id}&qty={qty}",
-                "is_fallback": not has_real,
+                "is_fallback": not has_real_mother,
             })
+        rows.extend(svc_rows)
+        if has_real_mother and svc_enabled:
+            real_rows.extend(svc_rows)
 
+    if real_rows:
+        return real_rows, False
     return rows, (not has_real)
 
 

@@ -1511,13 +1511,7 @@ def api_public_assistant():
 def _validate_and_normalize_maintenance_service_key(raw_key: str, cfg: dict) -> str:
     clean = str(raw_key or "").strip().lower()[:64]
     if not clean:
-        # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
-    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
-        return canonical
-    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
-        return canonical
-
-    return ""
+        return ""
     canonical = _MAINTENANCE_KEY_ALIASES.get(clean, clean)
 
     allowed_catalog = {item["key"] for item in get_services_catalog(cfg=cfg, include_maintenance=False)}

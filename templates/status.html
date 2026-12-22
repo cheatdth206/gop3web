@@ -383,7 +383,7 @@
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1, "zero" 0;
-      font-size: 0.74rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
     }
 
@@ -1043,7 +1043,7 @@
           <span id="overallStatusBadgeText">Đang kiểm tra hệ thống</span>
         </div>
         <h1 class="hero-title">Trạng Thái Hệ Thống DTHub</h1>
-        <p class="hero-summary-line" id="overallSummaryText">Giám sát vận hành trực tiếp — đang đồng bộ dữ liệu theo thời gian thực trong 1 giờ gần nhất.</p>
+        <p class="hero-summary-line" id="overallSummaryText">Giám sát vận hành trực tiếp — đang đồng bộ dữ liệu theo thời gian thực.</p>
         <div class="hero-telemetry">
           <div class="telemetry-chip">
             <span>Cập nhật:</span>
@@ -1054,7 +1054,7 @@
             <strong id="operationalCountText" class="telemetry-val">-- / {{ expected_service_count|default(4) }}</strong>
           </div>
           <div class="telemetry-chip">
-            <span>TB hệ thống (1h):</span>
+            <span id="avgLatencyLabel">TB hệ thống:</span>
             <strong id="avgLatencyText" class="telemetry-val">--</strong>
           </div>
         </div>
@@ -1070,7 +1070,7 @@
           </svg>
           <span>Làm mới</span>
         </button>
-        <span class="refresh-hint">Cửa sổ đo: 60 phút</span>
+        <span class="refresh-hint">Cửa sổ đo: 1h – 7 ngày</span>
       </div>
     </section>
 
@@ -1158,6 +1158,7 @@
           code: "CHUNGSUC",
           aliases: ["chungsuc", "chung_suc", "chung suc"],
           label: "Chung Sức",
+          eta: "30–120 phút",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>'
         },
         {
@@ -1165,6 +1166,7 @@
           code: "HOTLIKE",
           aliases: ["hotlike", "hot_like", "followhot", "tanghot"],
           label: "Hotlike",
+          eta: "5–30 phút",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>'
         },
         {
@@ -1172,6 +1174,7 @@
           code: "LOCKET",
           aliases: ["locket", "locket_gold", "locket gold"],
           label: "Locket Gold",
+          eta: "1–5 phút",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20l-2-11-4 4-4-6-4 6-4-4z"></path></svg>'
         },
         {
@@ -1179,6 +1182,7 @@
           code: "MXH",
           aliases: ["mxh", "social", "mang_xa_hoi", "mạng xã hội"],
           label: "Mạng Xã Hội",
+          eta: "5–60 phút",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>'
         },
         {
@@ -1186,6 +1190,7 @@
           code: "AUTOBANK",
           aliases: ["autobank", "auto_bank", "auto bank", "payment", "vietqr"],
           label: "Auto Bank",
+          eta: "1–3 phút",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>'
         }
       ];
@@ -1195,6 +1200,7 @@
         code: "PREMIUM",
         aliases: ["premium", "cho_premium", "chợ premium"],
         label: "Chợ Premium",
+        eta: "5–30 phút",
         icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20l-2-11-4 4-4-6-4 6-4-4z"></path></svg>'
       };
 
@@ -1208,6 +1214,7 @@
       const overallBadgeText = document.getElementById("overallStatusBadgeText");
       const overallSummaryText = document.getElementById("overallSummaryText");
       const operationalCountEl = document.getElementById("operationalCountText");
+      const avgLatencyLabelEl = document.getElementById("avgLatencyLabel");
       const avgLatencyEl = document.getElementById("avgLatencyText");
       const freeToolsEl = document.getElementById("statusFreeToolsCount");
 
@@ -1342,7 +1349,7 @@
         return null;
       }
 
-      function updateOverallBanner(states, avgValues) {
+      function updateOverallBanner(states, avgValues, avgWindows) {
         const totalCount = states.length;
         const greenCount = states.filter((s) => s.tone === "green").length;
         const redCount = states.filter((s) => s.tone === "red").length;
@@ -1374,9 +1381,22 @@
 
         if (avgValues.length > 0) {
           const mean = avgValues.reduce((acc, n) => acc + n, 0) / avgValues.length;
+          if (avgLatencyLabelEl) {
+            const winSet = Array.isArray(avgWindows) ? new Set(avgWindows) : new Set();
+            if (winSet.size === 1 && winSet.has("1h")) {
+              avgLatencyLabelEl.textContent = "TB hệ thống (1h):";
+            } else if (winSet.has("7d")) {
+              avgLatencyLabelEl.textContent = "TB hệ thống (7 ngày):";
+            } else if (winSet.has("24h")) {
+              avgLatencyLabelEl.textContent = "TB hệ thống (24h):";
+            } else {
+              avgLatencyLabelEl.textContent = "TB hệ thống:";
+            }
+          }
           avgLatencyEl.textContent = formatAvgSeconds(mean);
         } else {
-          avgLatencyEl.textContent = "~1–3 phút (tự động)";
+          if (avgLatencyLabelEl) avgLatencyLabelEl.textContent = "Thời gian tiêu chuẩn:";
+          avgLatencyEl.textContent = "~1–5 phút";
         }
       }
 
@@ -1384,6 +1404,7 @@
         gridEl.innerHTML = "";
         const states = [];
         const avgValues = [];
+        const avgWindows = [];
         const enabledMap = resolveEnabledMap(payload);
 
         const resolvedToolsCount = payload ? (payload.free_tools_count ?? payload.studio_tools_count) : null;
@@ -1408,10 +1429,18 @@
           states.push(st);
 
           const avgSec = entry ? (entry.avg_seconds_1h ?? entry.avg_seconds ?? null) : null;
+          const avgWinKey = entry && entry.avg_seconds_1h == null && entry.avg_seconds != null
+            ? String(entry.avg_window || "7d")
+            : (entry && entry.avg_seconds_1h != null ? "1h" : "standard");
+          const avgWindowLabel = entry && entry.avg_seconds_1h == null && entry.avg_seconds != null
+            ? String(entry.avg_window_label || "7 ngày qua")
+            : "1 giờ qua";
+          const standardEta = String((entry && entry.standard_eta_label) || def.eta || "1–5 phút");
           if (avgSec !== null && avgSec !== undefined && avgSec !== "") {
             const parsedAvg = Number(avgSec);
             if (Number.isFinite(parsedAvg) && parsedAvg >= 0) {
               avgValues.push(parsedAvg);
+              avgWindows.push(avgWinKey);
             }
           }
 
@@ -1428,7 +1457,7 @@
                   : "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn.")
                 : st.tone === "yellow"
                   ? "Thời gian xử lý đang cao hơn bình thường."
-                  : "Vận hành ổn định trong 1 giờ qua."
+                  : `Vận hành ổn định trong ${avgWindowLabel}.`
           );
 
           const dotHtml = st.tone === "green"
@@ -1457,7 +1486,7 @@
               </span>
             </div>
             <div class="metric-row">
-              <span class="metric-label">Xử lý trung bình (1h)</span>
+              <span class="metric-label"></span>
               <span class="metric-val"></span>
             </div>
             <p class="service-note"></p>
@@ -1466,7 +1495,10 @@
           card.querySelector(".service-code").textContent = String((entry && entry.code) || def.code).toUpperCase();
           card.querySelector(".service-name").textContent = svcDisplayName;
           card.querySelector(".status-label-text").textContent = st.label;
-          card.querySelector(".metric-val").textContent = formatAvgSeconds(avgSec);
+          card.querySelector(".metric-label").textContent = hasAvgData
+            ? `Xử lý trung bình (${avgWindowLabel})`
+            : "Thời gian xử lý tiêu chuẩn";
+          card.querySelector(".metric-val").textContent = hasAvgData ? formatAvgSeconds(avgSec) : `~${standardEta}`;
           card.querySelector(".service-note").textContent = noteText;
           const alertBtn = card.querySelector(".dth-maint-alert-btn");
           if (alertBtn) {
@@ -1476,7 +1508,7 @@
           gridEl.appendChild(card);
         });
 
-        updateOverallBanner(states, avgValues);
+        updateOverallBanner(states, avgValues, avgWindows);
 
         const updatedVal = payload.updated_at || payload.checked_at || "";
         const fmtVnDateTime = (dt) => {

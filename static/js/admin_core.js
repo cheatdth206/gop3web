@@ -732,14 +732,23 @@
       : "";
 
     const isMxhOrder = String(order.service_type || "").toLowerCase() === "mxh" || oid.startsWith("TT");
+    const isDoneMxhOrder = st === "COMPLETED" || st === "SUCCESS" || st === "DONE";
     const currentPartnerSid = String(order.tangtim_service_id || order.package_id || order.service_id || "").trim();
-    const isPartnerSidInvalid = isMxhOrder && (!/^[1-9]\d*$/.test(currentPartnerSid) || /invalid service/i.test(String(order.tangtim_error || order.error_msg || order.cancel_reason || "")));
+    const isPartnerSidInvalidRaw = isMxhOrder && (!/^[1-9]\d*$/.test(currentPartnerSid) || /invalid service/i.test(String(order.tangtim_error || order.error_msg || order.cancel_reason || "")));
+    const isPartnerSidInvalid = isPartnerSidInvalidRaw && !isDoneMxhOrder;
+    const mxhSidHistory = isPartnerSidInvalidRaw && isDoneMxhOrder;
     const mxhPartnerSidItemHtml = isMxhOrder
       ? `<div class="order-detail-item">
            <span class="order-detail-label">Service ID đối tác (TangTim)</span>
            <div class="order-detail-value">
              <code class="${isPartnerSidInvalid ? "text-red" : "text-cyan"}" id="detailMxhPartnerSid">${currentPartnerSid ? "#" + escapeHtml(currentPartnerSid) : "CHƯA GẮN"}</code>
-             ${isPartnerSidInvalid ? '<span class="admin-badge badge-red" style="margin-left:6px;">Cần sửa Service ID</span>' : ""}
+             ${
+               isPartnerSidInvalid
+                 ? '<span class="admin-badge badge-red" style="margin-left:6px;">Cần sửa Service ID</span>'
+                 : mxhSidHistory
+                   ? '<span class="admin-badge badge-gray" style="margin-left:6px;" title="Đơn hoàn thành trước khi đổi danh mục gói">Lịch sử</span>'
+                   : ""
+             }
            </div>
          </div>`
       : "";
@@ -1964,6 +1973,7 @@
   function getCommandItems() {
     return [
       { label: "Bảng Điều Khiển Tổng Quan", tag: "Trang", icon: "fa-solid fa-chart-pie", href: "/admin" },
+      { label: "Dòng Tiền & Đối Soát Ngân Hàng", tag: "Tài chính", icon: "fa-solid fa-money-bill-transfer text-emerald", href: "/admin/cashflow" },
       { label: "Đơn & Cấu Hình Chung Sức Liên Quân", tag: "Dịch vụ", icon: "fa-solid fa-gamepad text-gold", href: "/admin/chungsuc" },
       { label: "Đơn & Cấu Hình Tăng Hot (FollowHot)", tag: "Dịch vụ", icon: "fa-solid fa-fire text-warning", href: "/admin/hotlike" },
       { label: "Đơn & Cấu Hình Locket Gold iOS", tag: "Dịch vụ", icon: "fa-solid fa-heart text-pink", href: "/admin/locket" },

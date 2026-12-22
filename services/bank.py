@@ -3185,6 +3185,13 @@ def reconcile_manual_unmatched_transaction(
                         ref_o.status = "PAID"
                         ref_o.updated_at = models.now_gmt7()
                         db.commit()
+        elif stype in ("premium", "vip") or s_order_id.startswith(("PR", "VIP")):
+            try:
+                from services.fulfillment import fulfill_single_order
+                fulfill_single_order(s_order_id, force=False, resolve_uid_remote=False)
+                db.expire_all()
+            except Exception as prem_fulfill_err:
+                logger.warning("[reconcile_manual premium fulfill warning] #%s: %s", s_order_id, prem_fulfill_err)
 
         order = db.get(models.Order, s_order_id) or order
         return {

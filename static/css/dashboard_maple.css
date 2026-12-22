@@ -94,6 +94,79 @@
   stroke: var(--line-soft);
 }
 
+/* Dashboard polish: prevent wrapped titles/statuses, eliminate empty hero gap, balance Quick Actions */
+#mapleDashboardReactRoot .maple-card-title {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 0.9375rem;
+}
+
+#mapleDashboardReactRoot .maple-wallet-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+#mapleDashboardReactRoot .maple-wallet-status-chip {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#mapleDashboardReactRoot .maple-hero-card {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+#mapleDashboardReactRoot .maple-hero-mid-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#mapleDashboardReactRoot .maple-hero-mini {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-line);
+}
+
+#mapleDashboardReactRoot .maple-quick-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#mapleDashboardReactRoot .maple-quick-actions-grid > button {
+  flex-direction: row;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px 14px;
+}
+
+@media (max-width: 639px) {
+  #mapleDashboardReactRoot .maple-quick-actions-grid > button {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 8px;
+  }
+}
+
+#mapleDashboardReactRoot .maple-tone-warn {
+  color: var(--color-warn-ink, #9a5a0e);
+}
+
+#mapleDashboardReactRoot .maple-tone-err {
+  color: var(--color-danger-ink, #b91c1c);
+}
+
+#mapleDashboardReactRoot .maple-tone-ok {
+  color: var(--color-success-ink, #4f7c3c);
+}
+
 /* Keep legacy DOM IDs alive for dashboard.js MutationObserver without visual clutter */
 .maple-sync-mirror {
   position: absolute;

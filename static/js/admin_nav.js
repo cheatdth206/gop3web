@@ -51,6 +51,7 @@
     if (!badge) return;
     let total = 0;
     group.querySelectorAll(".sidebar-group-body .badge-count, .sidebar-group-body .tab-count").forEach((el) => {
+      if (el.hasAttribute("data-subset-badge")) return;
       total += Math.max(0, Math.round(Number(el.getAttribute("data-count") ?? el.textContent) || 0));
     });
     badge.textContent = String(total);
@@ -326,8 +327,7 @@
         const linkHash = (link.getAttribute("href") || "").split("#")[1] || "";
         const match =
           (linkHash === "dashpendingqueue" && h === "#dashpendingqueue") ||
-          (linkHash === "dashunmatchedcard" && (h === "#dashunmatchedcard" || h === "#unmatchedtranstable")) ||
-          (linkHash === "tab-now" && h !== "#dashpendingqueue" && h !== "#dashunmatchedcard" && h !== "#unmatchedtranstable");
+          (linkHash === "tab-now" && h !== "#dashpendingqueue");
         link.classList.toggle("active", match);
       });
     }

@@ -481,6 +481,7 @@ def consult_packages(
                 system_prompt=system_prompt,
                 messages=llm_messages,
                 json_schema=_GEMINI_CONSULT_SCHEMA,
+                timeout=6.0,
                 http_post=http_post,
             )
         except Exception:

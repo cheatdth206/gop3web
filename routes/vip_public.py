@@ -136,6 +136,12 @@ def _fold_vi_lower(text: str) -> str:
 
     raw = str(text or "").replace("đ", "d").replace("Đ", "d")
     norm = unicodedata.normalize("NFD", raw)
+    # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
+    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
+        return canonical
+    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
+        return canonical
+
     return "".join(ch for ch in norm if unicodedata.category(ch) != "Mn").lower().strip()
 
 
@@ -635,6 +641,12 @@ def _extract_order_code_from_input(raw_order_code: str, message: str) -> str:
         if cand_low.startswith(_NON_ORDER_LOWER_PREFIXES):
             continue
         return cand_up
+
+    # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
+    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
+        return canonical
+    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
+        return canonical
 
     return ""
 
@@ -1499,7 +1511,13 @@ def api_public_assistant():
 def _validate_and_normalize_maintenance_service_key(raw_key: str, cfg: dict) -> str:
     clean = str(raw_key or "").strip().lower()[:64]
     if not clean:
-        return ""
+        # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
+    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
+        return canonical
+    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
+        return canonical
+
+    return ""
     canonical = _MAINTENANCE_KEY_ALIASES.get(clean, clean)
 
     allowed_catalog = {item["key"] for item in get_services_catalog(cfg=cfg, include_maintenance=False)}
@@ -1514,6 +1532,12 @@ def _validate_and_normalize_maintenance_service_key(raw_key: str, cfg: dict) -> 
             if sid and sid == canonical:
                 return canonical
 
+    # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
+    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
+        return canonical
+    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
+        return canonical
+
     return ""
 
 
@@ -1525,6 +1549,15 @@ def api_subscribe_maintenance_alert():
     raw_chat_id = safe_str(data.get("telegram_chat_id") or data.get("chat_id"), max_len=64)
     raw_zalo = safe_str(data.get("zalo_phone") or data.get("zalo") or data.get("phone"), max_len=24)
     raw_tg_user = safe_str(data.get("telegram_username") or data.get("username"), max_len=64).lstrip("@")
+    raw_email = safe_str(data.get("email"), max_len=254).strip().lower()
+    raw_product_id = data.get("product_id")
+    if not raw_service_key and raw_product_id:
+        try:
+            pid_int = int(raw_product_id)
+            if pid_int > 0:
+                raw_service_key = f"stock_product:{pid_int}"
+        except (TypeError, ValueError):
+            pass
 
     cfg = config_manager.load_config() or {}
     service_key = _validate_and_normalize_maintenance_service_key(raw_service_key, cfg)
@@ -1540,17 +1573,21 @@ def api_subscribe_maintenance_alert():
         zalo_digits = "0" + zalo_digits[2:]
     clean_zalo = zalo_digits if len(zalo_digits) >= 9 else ""
     clean_tg_user = re.sub(r"[^A-Za-z0-9_]", "", raw_tg_user)
+    if raw_email:
+        from services.revenue_automation import is_valid_email
+        if not is_valid_email(raw_email):
+            return jsonify({"ok": False, "error": "Địa chỉ Email không đúng định dạng."}), 400
 
-    if raw_zalo and not clean_zalo and not clean_chat_id and not clean_tg_user:
+    if raw_zalo and not clean_zalo and not clean_chat_id and not clean_tg_user and not raw_email:
         return jsonify({
             "ok": False,
             "error": "SĐT Zalo không hợp lệ (cần tối thiểu 9 chữ số).",
         }), 400
 
-    if not clean_chat_id and not clean_zalo and not clean_tg_user:
+    if not clean_chat_id and not clean_zalo and not clean_tg_user and not raw_email:
         return jsonify({
             "ok": False,
-            "error": "Vui lòng cung cấp SĐT Zalo, Telegram Chat ID hoặc Telegram username để nhận thông báo.",
+            "error": "Vui lòng cung cấp Email, SĐT Zalo, Telegram Chat ID hoặc Telegram username để nhận thông báo.",
         }), 400
 
     db = models.SessionLocal()
@@ -1563,6 +1600,7 @@ def api_subscribe_maintenance_alert():
             telegram_chat_id=clean_chat_id,
             zalo_phone=clean_zalo,
             telegram_username=clean_tg_user,
+            email=raw_email,
         )
         if not res.get("ok"):
             return jsonify({

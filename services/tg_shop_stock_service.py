@@ -1263,6 +1263,7 @@ def bulk_import_stock_items(
             sess.flush()
 
         fifo_fulfilled: list[dict[str, Any]] = []
+        restock_alerts: dict[str, Any] = {"telegram_sent": 0, "email_sent": 0}
         if trigger_fifo and added > 0:
             fifo_fulfilled = auto_fulfill_preorders_for_product(pid, db=None if own_db else sess)
 
@@ -1275,6 +1276,12 @@ def bulk_import_stock_items(
             .scalar()
             or 0
         )
+        if added > 0 and avail_after > 0:
+            try:
+                from services.revenue_automation import notify_stock_product_restocked
+                restock_alerts = notify_stock_product_restocked(pid, db=None if own_db else sess)
+            except Exception as restock_exc:
+                logger.warning("[bulk_import restock notify warning] prod=%s: %s", pid, restock_exc)
         return {
             "ok": True,
             "product_id": pid,
@@ -1285,6 +1292,7 @@ def bulk_import_stock_items(
             "available_stock": avail_after,
             "fifo_fulfilled": fifo_fulfilled,
             "fifo_fulfilled_count": len(fifo_fulfilled),
+            "restock_alerts": restock_alerts,
         }
     except Exception as exc:
         if own_db:

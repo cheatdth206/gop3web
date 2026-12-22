@@ -216,11 +216,15 @@ def call_llm_structured_json(
     system_prompt: str,
     messages: list[dict[str, str]],
     json_schema: dict[str, Any],
-    timeout: float = 12.0,
+    timeout: float = 8.0,
+    temperature: float = 0.2,
+    max_output_tokens: int = 480,
     http_post: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Call Gemini (gemini-2.0-flash) or OpenAI (gpt-4o-mini) requesting structured JSON output."""
     post_fn = http_post or _default_http_post_json
+    capped_tokens = max(64, min(800, int(max_output_tokens)))
+    clamped_temp = max(0.0, min(1.0, float(temperature)))
 
     if provider == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -232,8 +236,8 @@ def call_llm_structured_json(
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
             "generationConfig": {
-                "temperature": 0.2,
-                "maxOutputTokens": 480,
+                "temperature": clamped_temp,
+                "maxOutputTokens": capped_tokens,
                 "responseMimeType": "application/json",
                 "responseSchema": json_schema,
             },
@@ -259,8 +263,8 @@ def call_llm_structured_json(
             oa_messages.append({"role": role, "content": str(msg.get("content") or "")})
         body = {
             "model": model,
-            "temperature": 0.2,
-            "max_tokens": 480,
+            "temperature": clamped_temp,
+            "max_tokens": capped_tokens,
             "messages": oa_messages,
             "response_format": {
                 "type": "json_schema",

@@ -99,6 +99,7 @@ const TOOLS_SUBTOOL_ALIASES = {
   "hotlike-check": "hotlike-check",
   "kiem-tra-do-hot-lien-quan": "hotlike-check",
   "link-check": "link-check",
+  "link-doctor": "link-check",
   "kiem-tra-link-cong-khai": "link-check",
   "mod-aov": "mod-aov",
   "kho-mod": "mod-aov",
@@ -2117,6 +2118,75 @@ document.addEventListener("click", (e) => {
   } catch (err) {}
 });
 
+// Deep link ?tool=... : cuộn tới khu vực công cụ sau khi tab đã render.
+function scrollToolsSectionIntoView() {
+  const run = () => {
+    const target = document.getElementById("panel-tools") || document.getElementById("toolsStudioTabs");
+    if (!target || !target.getClientRects().length || typeof target.scrollIntoView !== "function") return false;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    return true;
+  };
+  setTimeout(() => { if (!run()) setTimeout(run, 360); }, 320);
+}
+
+// Đánh số chương (01, 02, ...) liên tục theo các khối đang hiển thị, không nhảy số khi khối bị ẩn.
+function renumberLandingChapters() {
+  const idxEls = document.querySelectorAll("#main-content .lh-chapter__idx");
+  let n = 0;
+  idxEls.forEach((el) => {
+    if (!el.getClientRects().length) return;
+    n += 1;
+    const label = String(n).padStart(2, "0");
+    if (el.textContent !== label) el.textContent = label;
+  });
+}
+
+function initLandingChapterNumbering() {
+  if (!document.body || !document.querySelector("#main-content .lh-chapter__idx")) return;
+  let raf = 0;
+  const schedule = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; renumberLandingChapters(); });
+  };
+  schedule();
+  try {
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { attributes: true, attributeFilter: ["class", "data-active-tab"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-active-tab"] });
+  } catch (_) {}
+  window.addEventListener("resize", schedule, { passive: true });
+}
+
+// Thẻ dịch vụ đang bảo trì: mở đúng tab (có thông báo bảo trì + nút "Báo khi mở lại") thay vì chuyển cứng sang /status.
+function initMaintenanceServiceCards() {
+  const cards = document.querySelectorAll("#dthServicePicker .dth-svc-card.is-maintenance[data-tab-target]");
+  cards.forEach((card) => {
+    if (card.dataset.maintBound === "1") return;
+    card.dataset.maintBound = "1";
+    const tab = String(card.dataset.tabTarget || "").trim();
+    if (!tab) return;
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    const link = card.querySelector(".dth-svc-card__maint-link");
+    if (link) link.textContent = "🔔 Báo khi mở lại";
+    const open = (ev) => {
+      if (ev) ev.preventDefault();
+      try { switchTab(tab); } catch (_) { window.location.href = `/home?tab=${encodeURIComponent(tab)}`; return; }
+      const bar = document.getElementById("lhStep2Bar") || document.getElementById("mainServiceNav");
+      if (bar && typeof bar.scrollIntoView === "function") bar.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => {
+        const notifyBtn = document.querySelector(`.dth-maint-alert-btn[data-maint-service="${tab}"]:not([hidden])`);
+        if (notifyBtn && typeof notifyBtn.focus === "function") notifyBtn.focus({ preventScroll: true });
+      }, 420);
+    };
+    card.addEventListener("click", open);
+    card.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") open(ev);
+    });
+  });
+}
+
 // ==========================================
 // INITIALIZATION BOOTSTRAP (Zero-Freeze & Fault-Tolerant)
 // ==========================================
@@ -2146,6 +2216,8 @@ function bootstrapApp() {
   try { initVoucherSystem(); } catch (e) { console.error("initVoucherSystem error:", e); }
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
   try { if (typeof initDthUiEnhancements === "function") initDthUiEnhancements(); } catch (e) { console.error("initDthUiEnhancements error:", e); }
+  try { initLandingChapterNumbering(); } catch (e) { console.error("initLandingChapterNumbering error:", e); }
+  try { initMaintenanceServiceCards(); } catch (e) { console.error("initMaintenanceServiceCards error:", e); }
 
   // 2. Xác định & khởi tạo ĐÚNG 1 tab đang hiển thị đầu tiên (First Paint tối ưu)
   let resolvedTab = "hotlike";
@@ -2202,6 +2274,7 @@ function bootstrapApp() {
     }
     if (resolvedTab === "tools" && resolvedSubtool) {
       switchFreeToolTab(resolvedSubtool, { scrollPill: true, syncUrl: false });
+      scrollToolsSectionIntoView();
     }
   } catch (e) {
     console.error("Initial tab resolution error:", e);
@@ -3368,6 +3441,7 @@ function renderLocketUserPreview(user) {
 
   const defaultAvatar = "https://play-lh.googleusercontent.com/eRZLg00mAQGayCrFjDBklPIpW3qFHcmUs8PUQA4z7hVe-cDKMcRqecVHONAIexJGJZM";
   avatar.src = user.profile_picture_url || defaultAvatar;
+  avatar.hidden = false;
   avatar.onerror = function() {
     this.src = defaultAvatar;
   };
@@ -7571,7 +7645,13 @@ function openPaymentModal(order) {
   if (payModalServiceTitleEl) payModalServiceTitleEl.textContent = order.service_name || order.package_name || "Thanh Toán Đơn Hàng";
   const qrImg = document.getElementById("qrImage") || document.getElementById("payModalQrImg");
   if (!qrImg) throw new Error("Không tìm thấy vùng hiển thị mã QR.");
-  qrImg.src = order.qr_url;
+  if (order.qr_url) {
+    qrImg.src = order.qr_url;
+    qrImg.hidden = false;
+  } else {
+    qrImg.removeAttribute("src");
+    qrImg.hidden = true;
+  }
   const payModalBankNameEl = document.getElementById("payModalBankName");
   if (payModalBankNameEl) payModalBankNameEl.textContent = order.bank_name || "Ngân Hàng Bản Việt (BVBank - ZaloPay)";
   const payModalAccNoEl = document.getElementById("payModalAccNo");
@@ -8912,10 +8992,27 @@ function renderPremiumPlatforms() {
   const filterWrap = document.getElementById("premPlatformFilter");
   if (!filterWrap) return;
 
-  const sids = Object.keys(gPremiumServices).filter(k => gPremiumServices[k].active !== false);
+  // Chỉ hiển thị dịch vụ đang bật VÀ có ít nhất 1 gói đang bán để không chọn nhầm dịch vụ rỗng (Dich vụ: -- / 0đ).
+  const hasLivePackage = (svc) => {
+    const pk = (svc && svc.packages) || {};
+    return Object.keys(pk).some(id => pk[id] && pk[id].active !== false && Number(pk[id].price || 0) > 0);
+  };
+  const sids = Object.keys(gPremiumServices).filter(k => gPremiumServices[k] && gPremiumServices[k].active !== false && hasLivePackage(gPremiumServices[k]));
   const orderGrid = document.querySelector("#panel-premium .order-grid");
+  const premSkel = document.getElementById("premSkeletonBox");
+  if (premSkel) premSkel.hidden = true;
+  if (orderGrid) {
+    orderGrid.hidden = false;
+    orderGrid.removeAttribute("aria-busy");
+  }
+  const heroTitle = document.querySelector("#panel-premium .hero-title");
+  if (heroTitle && sids.length) {
+    const names = sids.slice(0, 4).map(k => String(gPremiumServices[k].name || k).replace(/\s*Premium$/i, "").trim()).filter(Boolean);
+    if (names.length) heroTitle.textContent = `Mua Bản Quyền ${names.join(" • ")}${sids.length > 4 ? " • …" : ""}`;
+  }
 
   if (sids.length === 0) {
+    if (heroTitle) heroTitle.textContent = "Chợ Ứng Dụng Bản Quyền Chính Chủ";
     filterWrap.innerHTML = `
       <div style="text-align: center; width: 100%; padding: 26px 16px; background: var(--bg-surface-2); border: 1.5px dashed var(--border-strong); border-radius: 14px; margin-bottom: 20px;">
         <i class="fa-solid fa-box-open text-muted" style="font-size: 2rem; margin-bottom: 8px; display: block; color: var(--text-muted);"></i>
@@ -8923,11 +9020,21 @@ function renderPremiumPlatforms() {
         <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Quý khách vui lòng quay lại sau hoặc liên hệ Zalo hỗ trợ!</div>
       </div>
     `;
-    if (orderGrid) orderGrid.style.setProperty("display", "none", "important");
+    if (orderGrid) {
+      orderGrid.hidden = true;
+      orderGrid.removeAttribute("aria-busy");
+      orderGrid.removeAttribute("data-prem-awaiting");
+      orderGrid.style.setProperty("display", "none", "important");
+    }
     return;
   }
 
-  if (orderGrid) orderGrid.style.removeProperty("display");
+  if (orderGrid) {
+    orderGrid.hidden = false;
+    orderGrid.removeAttribute("aria-busy");
+    orderGrid.removeAttribute("data-prem-awaiting");
+    orderGrid.style.removeProperty("display");
+  }
   filterWrap.innerHTML = "";
   sids.forEach((sid, idx) => {
     const svc = gPremiumServices[sid];
@@ -9003,7 +9110,7 @@ function selectPremiumPlatform(sid) {
 
   pkgGrid.innerHTML = "";
   const pkgs = svc.packages || {};
-  const pkgKeys = Object.keys(pkgs).filter(k => pkgs[k].active !== false);
+  const pkgKeys = Object.keys(pkgs).filter(k => pkgs[k] && pkgs[k].active !== false && Number(pkgs[k].price || 0) > 0);
 
   if (pkgKeys.length === 0) {
     pkgGrid.innerHTML = `<div class="text-muted py-3">Dịch vụ này đang cập nhật thêm các gói mới.</div>`;
@@ -14017,7 +14124,15 @@ async function handleGetTikTokNoWatermark(e) {
     const res = await fetch(`/api/tools/tiktok-download?url=${encodeURIComponent(val)}`);
     const data = await res.json();
     if (data.success) {
-      if (cover) cover.src = data.cover || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+      if (cover) {
+        if (data.cover) {
+          cover.src = data.cover;
+          cover.hidden = false;
+        } else {
+          cover.removeAttribute("src");
+          cover.hidden = true;
+        }
+      }
       if (title) title.textContent = data.title || "Video TikTok";
       if (author) author.textContent = `@${data.author || "creator"}`;
 
@@ -14130,7 +14245,10 @@ function handleGenerateQR(e) {
   const resBox = document.getElementById("toolQrResult");
   const img = document.getElementById("toolQrImg");
 
-  if (img) img.src = qrUrl;
+  if (img) {
+    img.src = qrUrl;
+    img.hidden = false;
+  }
   if (resBox) resBox.style.display = "block";
   showToast("Đã tạo mã QR thành công!", "success");
 }

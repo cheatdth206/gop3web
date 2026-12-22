@@ -1564,16 +1564,33 @@ def notify_maintenance_reopen_for_service(
     sess = None
     try:
         sess = _new_session() if own_db else db
+        email_sent_count = 0
+        try:
+            from services.revenue_automation import dispatch_email_reopen_alerts
+            default_lbl_tmp, default_tab_tmp = _MAINTENANCE_SERVICE_META.get(s_key, (s_key, urllib.parse.quote(s_key)))
+            em_res = dispatch_email_reopen_alerts(
+                s_key,
+                str(service_label or "").strip() or default_lbl_tmp,
+                f"{_resolve_public_base_url()}/?tab={default_tab_tmp}",
+                db=sess,
+            )
+            email_sent_count = int(em_res.get("email_sent") or 0)
+            if email_sent_count > 0 and own_db:
+                sess.commit()
+        except Exception as em_exc:
+            logger.debug("[notify_maintenance_reopen email hook skipped] %s: %s", s_key, em_exc)
+
         bot_cfg = get_customer_bot_config(db=sess)
         bot_token = str(bot_cfg.get("token") or "").strip()
         if not bot_token:
             return {
                 "ok": True,
                 "service_key": s_key,
-                "total": 0,
+                "total": email_sent_count,
                 "sent": 0,
-                "notified": 0,
-                "skipped": True,
+                "email_sent": email_sent_count,
+                "notified": email_sent_count,
+                "skipped": email_sent_count == 0,
                 "reason": "token_not_configured",
             }
 

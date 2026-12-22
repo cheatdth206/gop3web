@@ -4720,6 +4720,112 @@ def fmt_date_vn_filter(value):
     return s
 
 
+def _safe_positive_int(value) -> int:
+    try:
+        if isinstance(value, bool):
+            return 0
+        num = int(float(value))
+    except (TypeError, ValueError):
+        return 0
+    return num if num > 0 else 0
+
+
+def _build_home_card_prices(cfg, hotlike_services=None, premium_services=None) -> dict:
+    """Giá "Từ ..." cho thẻ dịch vụ trang chủ, lấy đúng min giá gói đang bán thực tế."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+
+    # Tăng Hot: mức mua tối thiểu = min(số like tối thiểu × đơn giá) của các gói còn bán.
+    hl_totals_available, hl_totals_all = [], []
+    for svc in hotlike_services or []:
+        if not isinstance(svc, dict):
+            continue
+        for tier in svc.get("sale_tiers") or []:
+            total = _safe_positive_int((tier or {}).get("sale_total_price"))
+            if total:
+                hl_totals_all.append(total)
+                if svc.get("available"):
+                    hl_totals_available.append(total)
+    hotlike_min = min(hl_totals_available or hl_totals_all or [8000])
+
+    # Locket Gold: đồng bộ đúng 4 nguồn cấu hình + fallback giá mặc định của form #panel-locket.
+    pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+    lk_cfg = (
+        cfg.get("locket_packages")
+        or cfg.get("locket_pricing")
+        or pay_cfg.get("locket_packages")
+        or pay_cfg.get("packages")
+        or {}
+    )
+    lk_prices = []
+    if isinstance(lk_cfg, dict) and lk_cfg:
+        for pkg_id, pkg in lk_cfg.items():
+            if isinstance(pkg, dict) and pkg.get("active", True) is not False:
+                price = _safe_positive_int(pkg.get("price"))
+                if price:
+                    lk_prices.append(price)
+        if "no_dns" not in lk_cfg:
+            p_no_def = _safe_positive_int(cfg.get("locket_price_no_dns", 10000)) or 10000
+            lk_prices.append(p_no_def)
+        if "with_dns" not in lk_cfg:
+            p_with_def = _safe_positive_int(cfg.get("locket_price_with_dns", 30000)) or 30000
+            lk_prices.append(p_with_def)
+    else:
+        lk_prices = [
+            _safe_positive_int(cfg.get("locket_price_no_dns", 10000)) or 10000,
+            _safe_positive_int(cfg.get("locket_price_with_dns", 30000)) or 30000,
+        ]
+    locket_min = min(lk_prices or [10000, 30000])
+
+    # Chung Sức: gói cố định theo price, gói tùy chọn = price_per_pack × min_packs.
+    cs_prices = []
+    cs_cfg = cfg.get("chungsuc_packages")
+    if isinstance(cs_cfg, dict):
+        for pkg_id, pkg in cs_cfg.items():
+            if not isinstance(pkg, dict) or pkg.get("active", True) is False:
+                continue
+            if pkg_id == "goi_tuy_chon":
+                price = _safe_positive_int(pkg.get("price_per_pack", 2222)) * max(1, _safe_positive_int(pkg.get("min_packs", 4)))
+            else:
+                price = _safe_positive_int(pkg.get("price"))
+            if price:
+                cs_prices.append(price)
+    chungsuc_min = min(cs_prices) if cs_prices else 0
+
+    # Chợ Premium: chỉ dịch vụ đang bật và có ít nhất 1 gói đang bán; thứ tự khớp JSON (sort_keys) phía client.
+    prem_items = []
+    prem_src = premium_services if isinstance(premium_services, dict) else {}
+    for sid in sorted(prem_src.keys()):
+        svc = prem_src.get(sid)
+        if not isinstance(svc, dict) or svc.get("active", True) is False:
+            continue
+        pkgs = svc.get("packages") if isinstance(svc.get("packages"), dict) else {}
+        live_pkgs = [
+            (pid, p) for pid, p in pkgs.items()
+            if isinstance(p, dict) and p.get("active", True) is not False and _safe_positive_int(p.get("price"))
+        ]
+        if not live_pkgs:
+            continue
+        first_pid, first_pkg = live_pkgs[0]
+        prem_items.append({
+            "id": str(sid),
+            "name": str(svc.get("name") or sid),
+            "min_price": min(_safe_positive_int(p.get("price")) for _, p in live_pkgs),
+            "first_pkg_name": str(first_pkg.get("name") or first_pkg.get("duration") or first_pid),
+            "first_pkg_duration": str(first_pkg.get("duration") or first_pkg.get("name") or ""),
+            "first_pkg_price": _safe_positive_int(first_pkg.get("price")),
+        })
+    premium_min = min((it["min_price"] for it in prem_items), default=0)
+
+    return {
+        "hotlike_min": hotlike_min,
+        "locket_min": locket_min,
+        "chungsuc_min": chungsuc_min,
+        "premium_min": premium_min,
+        "premium_items": prem_items,
+        "premium_first": prem_items[0] if prem_items else None,
+    }
+
+
 @app.route("/")
 @app.route("/home")
 def index():
@@ -4758,9 +4864,20 @@ def index():
 
     trust_stats = get_trust_stats(cfg=cfg)
 
+    try:
+        home_premium_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    except Exception:
+        home_premium_services = cfg.get("premium_services", {})
+    try:
+        home_card_prices = _build_home_card_prices(cfg, hotlike_services, home_premium_services)
+    except Exception as exc:
+        logger.warning("Không tính được giá thẻ trang chủ: %s", exc)
+        home_card_prices = {}
+
     return render_template(
         "index.html",
         cfg=cfg,
+        home_card_prices=home_card_prices,
         is_sale=is_sale,
         sale_pct=sale_pct,
         services_enabled=services_enabled,

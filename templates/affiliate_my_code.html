@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mã CTV Của Tôi — DTHub</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:900px;margin:0 auto;padding:24px 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:14px}
+    .row{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+    input{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px}
+    button{padding:8px 14px;border-radius:8px;border:0;background:#4f46e5;color:#fff;cursor:pointer}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Mã Giới Thiệu CTV Của Tôi</h1>
+    <form class="card" method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <label>Từ ngày <input type="date" name="from" value="{{ date_from }}"></label>
+      <label>Đến ngày <input type="date" name="to" value="{{ date_to }}"></label>
+      <button type="submit">Lọc thống kê</button>
+    </form>
+    {% for c in codes %}
+    <div class="card row">
+      <img src="/api/ctv/{{ c.code }}/qr.png" alt="QR {{ c.code }}" width="110" height="110" style="border-radius:8px;border:1px solid #e2e8f0">
+      <div>
+        <h2 style="margin:0 0 6px">Mã: {{ c.code }} ({{ c.owner_name }})</h2>
+        <div>Link chia sẻ: <strong>{{ site_base_url }}/r/{{ c.code }}</strong></div>
+        <div>Click: <strong>{{ c.clicks }}</strong> • Đơn: <strong>{{ c.orders }}</strong> • Doanh thu: <strong>{{ "{:,}".format(c.revenue) }}đ</strong> • Hoa hồng: <strong>{{ "{:,}".format(c.commission) }}đ</strong></div>
+      </div>
+    </div>
+    {% else %}
+    <div class="card">Bạn chưa có mã CTV nào được gán. Vui lòng liên hệ quản trị viên.</div>
+    {% endfor %}
+  </main>
+</body>
+</html>

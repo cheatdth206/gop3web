@@ -33,6 +33,11 @@
     const onlineNow = readElText("statOnlineNow", "0");
     const totalOrders = readElText("statTotalOrders", "0");
     const pendingOrders = readElText("statPendingOrders", "0");
+    const giftOrders = Math.max(0, Math.round(parseFirstNumber(readElText("badgeCountGifts", "0"))));
+    const totalOrdersNum = Math.max(0, Math.round(parseFirstNumber(totalOrders)));
+    const totalOrdersNote = giftOrders > 0
+      ? `${totalOrdersNum} đơn mua • +${giftOrders} đơn quà`
+      : `Tổng ${totalOrdersNum} đơn`;
     const returningPctText = readElText("trMetricReturningPct", "0%");
     const conversionPctText = readElText("trMetricConversionRate", "0%");
 
@@ -47,14 +52,20 @@
     let hasBankErr = Boolean(
       scanBanner && !scanBanner.hidden && scanBanner.classList.contains("is-error")
     );
-    // Không báo "ỔN ĐỊNH" khi chưa có nhịp quét hoặc đã quá 10 phút không quét.
+    let bankScanMissing = false;
+    let bankScanStale = false;
+    let bankScanState = hasBankErr ? "error" : "ok";
+    // Phân biệt rõ: chưa có nhịp quét (cảnh báo vàng) vs lỗi/ngừng quét >10p (cảnh báo đỏ).
     let lastScanText = rawScanText;
     const scanMinMatch = rawScanText.match(/(\d+)\s*p\b/);
-    if (/—\s*$/.test(rawScanText)) {
-      hasBankErr = true;
+    if (!hasBankErr && /—\s*$/.test(rawScanText)) {
+      bankScanMissing = true;
+      bankScanState = "empty";
       lastScanText = "CHƯA CÓ NHỊP QUÉT";
     } else if (scanMinMatch && Number(scanMinMatch[1]) >= 10) {
       hasBankErr = true;
+      bankScanStale = true;
+      bankScanState = "stale";
       lastScanText = "NGỪNG QUÉT (>10P) — " + rawScanText.replace(/^Quét lần cuối:\s*/, "");
     }
     const lowBalBanner = document.getElementById("dashLowBalanceBanner");
@@ -82,7 +93,9 @@
       monthVisitors,
       onlineNow,
       totalOrders,
+      totalOrdersNote,
       pendingOrders,
+      giftOrders,
       balAn,
       balTt,
       anStatus,
@@ -90,6 +103,9 @@
       unmatchedCount,
       lastScanText,
       hasBankErr,
+      bankScanMissing,
+      bankScanStale,
+      bankScanState,
       hasLowBalAlert,
       dials: [
         {

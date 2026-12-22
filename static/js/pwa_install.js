@@ -73,6 +73,7 @@
     const hideBanner = () => {
       banner.hidden = true;
       banner.classList.remove("is-visible");
+      document.documentElement.classList.remove("dth-install-banner-open");
     };
 
     const showChromiumBanner = () => {
@@ -85,6 +86,7 @@
       if (triggerBtn) triggerBtn.hidden = false;
       banner.hidden = false;
       banner.classList.add("is-visible");
+      document.documentElement.classList.add("dth-install-banner-open");
     };
 
     const showIosBanner = () => {
@@ -97,6 +99,7 @@
       if (triggerBtn) triggerBtn.hidden = true;
       banner.hidden = false;
       banner.classList.add("is-visible");
+      document.documentElement.classList.add("dth-install-banner-open");
     };
 
     if (dismissBtn) {

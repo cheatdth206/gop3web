@@ -791,6 +791,54 @@ input {
   word-break: break-word;
 }
 
+.vip-pass-card.night-block {
+  background: linear-gradient(145deg, #111827 0%, #1E1B4B 60%, #0F172A 100%) !important;
+  border: 1px solid rgba(251, 191, 36, 0.42) !important;
+  border-top: 3px solid #FBBF24 !important;
+  color: #F8FAFC !important;
+}
+
+.vip-pass-card.night-block .vip-pass-tier-name {
+  color: #F8FAFC !important;
+}
+
+.vip-pass-card.night-block .vip-pass-issuer,
+.vip-pass-card.night-block .vip-pass-kicker,
+.vip-pass-card.night-block .vip-pass-rate {
+  color: #FBBF24 !important;
+}
+
+.vip-pass-card.night-block .vip-pass-phone,
+.vip-pass-card.night-block .vip-pass-phone-label,
+.vip-pass-card.night-block .vip-pass-next-text,
+.vip-pass-card.night-block .vip-pass-pct,
+.vip-pass-card.night-block .vip-pass-sync-meta {
+  color: #E2E8F0 !important;
+}
+
+.vip-pass-card.night-block .vip-pass-status-chip {
+  background: rgba(251, 191, 36, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.48) !important;
+  color: #FBBF24 !important;
+}
+
+.vip-pass-card.night-block .vip-pass-next-text strong {
+  color: #FFFFFF !important;
+}
+
+.vip-pass-card.night-block .vip-pass-bottom {
+  border-top-color: rgba(248, 250, 252, 0.2) !important;
+}
+
+.vip-pass-card.night-block .vip-progress-track {
+  background-color: rgba(248, 250, 252, 0.16) !important;
+  border-color: rgba(248, 250, 252, 0.26) !important;
+}
+
+.vip-pass-card.night-block .vip-progress-fill {
+  background-color: #FBBF24 !important;
+}
+
 .vip-pass-phone-row {
   margin-top: 8px;
   display: inline-flex;

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bảng Hoa Hồng Affiliate 2 Cấp — DTHub</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:960px;margin:0 auto;padding:24px 16px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px}
+    .num{font-size:1.4rem;font-weight:700;color:#4f46e5}
+    table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+    th,td{padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.92rem}
+    th{background:#f1f5f9}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Affiliate 2 Cấp — Bảng Hoa Hồng</h1>
+    {% if not logged_in %}
+      <div class="card">Vui lòng <a href="/dang-nhap?next=/affiliate">đăng nhập</a> để xem link giới thiệu và sao kê hoa hồng của bạn.</div>
+    {% else %}
+      <div class="card">
+        <div>Link giới thiệu của bạn: <strong>{{ site_base_url }}/?ref={{ aff.ref_code }}</strong></div>
+        <div>Chính sách hiện hành: Cấp 1 <strong>{{ aff.rule.level1_pct }}%</strong> • Cấp 2 <strong>{{ aff.rule.level2_pct }}%</strong> • Trần/đơn: <strong>{{ "{:,}".format(aff.rule.max_per_order) }}đ</strong></div>
+      </div>
+      <div class="grid">
+        <div class="card"><div>Tổng hoa hồng</div><div class="num">{{ "{:,}".format(aff.summary.total) }}đ</div></div>
+        <div class="card"><div>Chờ duyệt</div><div class="num">{{ "{:,}".format(aff.summary.pending) }}đ</div></div>
+        <div class="card"><div>Đã duyệt</div><div class="num">{{ "{:,}".format(aff.summary.approved) }}đ</div></div>
+        <div class="card"><div>Đã trả</div><div class="num">{{ "{:,}".format(aff.summary.paid) }}đ</div></div>
+      </div>
+      <h2>Chi tiết từng dòng hoa hồng</h2>
+      <table>
+        <thead><tr><th>Mã đơn</th><th>Cấp</th><th>%</th><th>Số tiền</th><th>Trạng thái</th><th>Ngày</th></tr></thead>
+        <tbody>
+          {% for it in aff.items %}
+          <tr>
+            <td>{{ it.order_id }}</td>
+            <td>Cấp {{ it.level }}</td>
+            <td>{{ it.rate }}%</td>
+            <td>{{ "{:,}".format(it.amount) }}đ</td>
+            <td>{{ it.status }}</td>
+            <td>{{ it.created_at[:10] }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">Chưa có giao dịch hoa hồng nào.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </main>
+</body>
+</html>

@@ -9265,16 +9265,144 @@ body.dark-mode .inbox-filters .admin-select option {
 /* ===== UI/UX patch 2026-12 : admin polish ===== */
 #bankApiStatusBadge::before { display: none !important; content: none !important; }
 #bankApiStatusBadge { display: inline-flex; align-items: center; gap: 6px; }
-@media (min-width: 769px) { .dbh-cleanup-btn { flex-wrap: nowrap; white-space: nowrap; width: auto; } }
-#btnRunSafeCleanup { display: inline-flex; align-items: center; gap: 8px; }
-.admin-select { padding-right: 36px; text-overflow: ellipsis; }
-#giftOrdersTable, #hlOrdersTable { min-width: 960px; }
-#giftOrdersTable th:last-child, #giftOrdersTable td:last-child,
-#hlOrdersTable th:last-child, #hlOrdersTable td:last-child {
-  position: sticky; right: 0; z-index: 2; white-space: nowrap;
-  background: var(--admin-card-bg, var(--bg-card, #fff));
-  box-shadow: -6px 0 8px -6px rgba(15, 23, 42, .18);
+.badge-gray {
+  background: var(--color-bg-subtle, #f1f5f9);
+  border-color: var(--color-line, #cbd5e1);
+  color: var(--color-ink-2, #475569);
 }
-#seoLinkLlms, #seoLinkSitemap, #seoLinkIndexNow { overflow-wrap: anywhere; }
-.seo-admin-card .adm-flex-row-sm { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
+#btnRunSafeCleanup,
+.dbh-cleanup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+#btnRunSafeCleanup i,
+.dbh-cleanup-btn i {
+  flex-shrink: 0;
+  line-height: 1;
+}
+.admin-select { padding-right: 36px; text-overflow: ellipsis; }
+.card-header.flex-between > div:first-child { min-width: 0; flex: 1 1 260px; }
+.card-header.flex-between > .filter-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.card-header.flex-between > .filter-actions > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .card-header.flex-between > .filter-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
+.orders-filter-bar { gap: 10px 14px; }
+.order-type-tabs { gap: 4px; }
+.status-pills-row { gap: 8px; }
+.filter-search { flex: 1 1 250px; min-width: 230px; }
+#prCatalogSummaryPill {
+  min-width: 190px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (min-width: 768px) {
+  #giftOrdersTable, #hlOrdersTable { min-width: 960px; }
+  #giftOrdersTable th:last-child, #giftOrdersTable td:last-child,
+  #hlOrdersTable th:last-child, #hlOrdersTable td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    white-space: nowrap;
+    background: var(--color-surface, var(--admin-card, #fff));
+    box-shadow: -6px 0 8px -6px rgba(15, 23, 42, .18);
+  }
+}
+.seo-quick-links { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.seo-quick-links .flex-between { flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.seo-quick-links .flex-between > strong { min-width: 0; overflow-wrap: anywhere; }
+#seoLinkLlms, #seoLinkSitemap, #seoLinkIndexNow { overflow-wrap: anywhere; white-space: normal; }
+.seo-admin-card .adm-flex-row-sm { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; flex-shrink: 0; }
 .admin-sidebar .sidebar-group-title, .sidebar-group-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cashflow-filter-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+.cashflow-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cashflow-date-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.cashflow-date-group .admin-input[type="date"] {
+  width: 152px;
+  min-width: 0;
+}
+.cashflow-search-wrap {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+
+/* ===== PHASE 4: Admin Login Viewport Fix + Search Width + Horizontal Filter Actions + Maple KPI ===== */
+body.admin-login-page .login-topbar {
+  position: fixed !important;
+  top: 16px !important;
+  left: 16px !important;
+  right: 16px !important;
+  width: auto !important;
+  max-width: calc(100vw - 32px) !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  z-index: 30;
+}
+body.admin-login-page .login-topbar .btn-theme-toggle {
+  flex-shrink: 0 !important;
+  margin-right: 0 !important;
+}
+#panel-mxh .filter-group.filter-search,
+#panel-gifts .filter-group.filter-search,
+#panel-hotlike .filter-group.filter-search {
+  min-width: 260px;
+  flex: 1 1 280px;
+}
+#panel-gifts .card-header .filter-actions,
+#panel-hotlike .card-header .filter-actions,
+#panel-mxh .card-header .filter-actions {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+.maple-quick-actions-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+.maple-hero-mid-strip {
+  margin: 10px 0 !important;
+}

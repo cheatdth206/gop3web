@@ -925,6 +925,9 @@
     setText("unmatchedCountPending", String(pending));
     setText("unmatchedCountMatched", String(matched));
     setText("unmatchedCountIgnored", String(ignored));
+    setText("cashflowStatPending", String(pending));
+    setText("cashflowStatMatched", String(matched));
+    setText("cashflowStatIgnored", String(ignored));
 
     const badgeEl = document.getElementById("unmatchedCountBadge");
     if (badgeEl) {
@@ -1150,6 +1153,12 @@
 
     updateBankLogPaginationUi();
     const q = (document.getElementById("unmatchedSearchInput")?.value || "").trim().toLowerCase();
+    const dateFrom = String(document.getElementById("cashflowDateFrom")?.value || "").trim();
+    const dateTo = String(document.getElementById("cashflowDateTo")?.value || "").trim();
+    const clearCfBtn = document.getElementById("btnClearCashflowFilter");
+    if (clearCfBtn) {
+      clearCfBtn.hidden = !(q || dateFrom || dateTo || gUnmatchedFilter !== "UNMATCHED");
+    }
     const sourceList = gUnmatchedFilter === "BANK_LOG" && Array.isArray(window.__dthBankLogItems)
       ? window.__dthBankLogItems
       : gUnmatchedItems;
@@ -1158,6 +1167,18 @@
       if (gUnmatchedFilter === "UNMATCHED" && grp !== "UNMATCHED") return false;
       if (gUnmatchedFilter === "MATCHED" && grp !== "MATCHED") return false;
       if (gUnmatchedFilter === "IGNORED" && grp !== "IGNORED") return false;
+
+      if (dateFrom || dateTo) {
+        const rawIso = String(item.trans_time_iso || item.occurred_at || "");
+        let txDate = /^\d{4}-\d{2}-\d{2}/.test(rawIso) ? rawIso.slice(0, 10) : "";
+        if (!txDate) {
+          const vnMatch = String(item.trans_time || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+          if (vnMatch) txDate = `${vnMatch[3]}-${vnMatch[2]}-${vnMatch[1]}`;
+        }
+        if (!txDate) return false;
+        if (dateFrom && txDate < dateFrom) return false;
+        if (dateTo && txDate > dateTo) return false;
+      }
 
       if (!q) return true;
       const candText = Array.isArray(item.candidate_orders)
@@ -1177,6 +1198,11 @@
         .join(" ");
       return hay.includes(q);
     });
+
+    const filteredSum = filtered.reduce((acc, it) => acc + Math.max(0, Number(it.amount || 0)), 0);
+    setText("cashflowFilteredCount", filtered.length.toLocaleString("vi-VN"));
+    setText("cashflowFilteredAmount", C.formatVND(filteredSum));
+    setText("cashflowStatFilteredSum", C.formatVND(filteredSum));
 
     if (filtered.length === 0) {
       const emptyMsg =
@@ -1294,8 +1320,15 @@
     gUnmatchedPromise = (async () => {
     try {
       const forceScan = Boolean(options && options.forceScan);
-      const qs = liveScan ? (forceScan ? "?live_scan=1&force=1" : "?live_scan=1") : "";
-      const data = await C.adminFetch(`/api/admin/unmatched-transactions${qs}`, {
+      const qsParams = new URLSearchParams();
+      if (liveScan) qsParams.set("live_scan", "1");
+      if (forceScan) qsParams.set("force", "1");
+      const dateFrom = String(document.getElementById("cashflowDateFrom")?.value || "").trim();
+      const dateTo = String(document.getElementById("cashflowDateTo")?.value || "").trim();
+      if (dateFrom) qsParams.set("date_from", dateFrom);
+      if (dateTo) qsParams.set("date_to", dateTo);
+      const qsStr = qsParams.toString();
+      const data = await C.adminFetch(`/api/admin/unmatched-transactions${qsStr ? `?${qsStr}` : ""}`, {
         timeoutMs: liveScan ? 18000 : 12000,
       });
       if (gUnmatchedFilter === "BANK_LOG" || liveScan || !Array.isArray(window.__dthBankLogItems)) {
@@ -1859,13 +1892,16 @@
   }
 
   function refreshAll(options = {}) {
-    return Promise.all([
-      loadStats(options),
+    const tasks = [
       loadUnmatchedTransactions({
         liveScan: Boolean(options.liveScan),
         silent: gUnmatchedLoadedOnce,
       }),
-    ]);
+    ];
+    if (document.getElementById("mapleDashboardReactRoot") || document.getElementById("statTotalOrders")) {
+      tasks.unshift(loadStats(options));
+    }
+    return Promise.all(tasks);
   }
 
   function init() {
@@ -2045,6 +2081,29 @@
         gUnmatchedSearchTimer = setTimeout(renderUnmatchedRows, 150);
       });
     }
+    const dateFromEl = document.getElementById("cashflowDateFrom");
+    const dateToEl = document.getElementById("cashflowDateTo");
+    const onDateFilterChange = () => {
+      renderUnmatchedRows();
+      if (gUnmatchedFilter !== "BANK_LOG") {
+        loadUnmatchedTransactions({ silent: true });
+      }
+    };
+    dateFromEl?.addEventListener("change", onDateFilterChange);
+    dateToEl?.addEventListener("change", onDateFilterChange);
+    document.getElementById("btnClearCashflowFilter")?.addEventListener("click", () => {
+      if (searchUnmatched) searchUnmatched.value = "";
+      if (dateFromEl) dateFromEl.value = "";
+      if (dateToEl) dateToEl.value = "";
+      gUnmatchedFilter = "UNMATCHED";
+      document.querySelectorAll("#unmatchedStatusPills .status-pill").forEach((el) => {
+        const isAct = (el.getAttribute("data-unmatched-filter") || "").toUpperCase() === "UNMATCHED";
+        el.classList.toggle("active", isAct);
+        el.setAttribute("aria-selected", isAct ? "true" : "false");
+      });
+      renderUnmatchedRows();
+      loadUnmatchedTransactions({ silent: true });
+    });
 
     const tbody = getUnmatchedTbody();
     if (tbody) {
@@ -2144,5 +2203,10 @@
     } catch (_) {}
   }
 
+  function initCashflow() {
+    init();
+  }
+
   C.registerPage("dashboard", init);
+  C.registerPage("cashflow", initCashflow);
 })();

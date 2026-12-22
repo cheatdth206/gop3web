@@ -624,11 +624,18 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
 /* ---------- B. DASHBOARD: chỉ 4 KPI chính ở tab "Cần xử lý ngay" ---------- */
 #mapleDashboardReactRoot section[aria-label="Chỉ số tài chính và vận hành"] > div.grid {
   grid-auto-flow: row dense;
+  grid-auto-rows: minmax(144px, auto);
 }
 
 #mapleDashboardReactRoot section[aria-label="Chỉ số tài chính và vận hành"] > div.grid > article:nth-child(3),
 #mapleDashboardReactRoot section[aria-label="Chỉ số tài chính và vận hành"] > div.grid > article:nth-child(5) {
   display: none !important;
+}
+
+@media (min-width: 1024px) {
+  #mapleDashboardReactRoot section[aria-label="Chỉ số tài chính và vận hành"] > div.grid > article:nth-child(7) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Hàng đợi đơn đang chờ — tất cả dịch vụ */

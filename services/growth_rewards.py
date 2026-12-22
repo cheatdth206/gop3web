@@ -700,11 +700,22 @@ def subscribe_maintenance_alert(
     zalo_phone: str = "",
     telegram_username: str = "",
     target_channel: str = "",
+    email: str = "",
 ) -> dict:
     """
-    Idempotently subscribe a customer to a MaintenanceAlert when a service is in maintenance.
-    Deduplicates on `(service_key, telegram_chat_id)` or `(service_key, zalo_phone)` while `PENDING`.
+    Idempotently subscribe a customer to a MaintenanceAlert when a service is in maintenance or out of stock.
+    Deduplicates on `(service_key, email)`, `(service_key, telegram_chat_id)`, or `(service_key, zalo_phone)` while `PENDING`.
     """
+    if email and not (telegram_chat_id or zalo_phone or telegram_username):
+        from services.revenue_automation import subscribe_restock_or_reopen_alert
+        return subscribe_restock_or_reopen_alert(
+            db,
+            service_key=service_key,
+            email=email,
+            telegram_chat_id=telegram_chat_id,
+            telegram_username=telegram_username,
+            zalo_phone=zalo_phone,
+        )
     svc = str(service_key or "").strip().lower()[:64]
     if not svc:
         return {"ok": False, "error": "Thiếu mã dịch vụ (service_key)."}
@@ -714,16 +725,17 @@ def subscribe_maintenance_alert(
     norm_zalo = _normalize_phone(raw_zalo)
     clean_zalo = (norm_zalo if len(norm_zalo) >= 9 else raw_zalo)[:32] if raw_zalo else ""
     clean_tg_user = str(telegram_username or "").strip().lstrip("@")[:64]
+    clean_email = str(email or "").strip().lower()[:255]
 
-    if not clean_chat_id and not clean_zalo and not clean_tg_user:
+    if not clean_chat_id and not clean_zalo and not clean_tg_user and not clean_email:
         return {
             "ok": False,
-            "error": "Vui lòng cung cấp Telegram Chat ID, username hoặc SĐT Zalo để nhận thông báo.",
+            "error": "Vui lòng cung cấp Email, Telegram Chat ID, username hoặc SĐT Zalo để nhận thông báo.",
         }
 
     channel = str(target_channel or "").strip().lower()[:32]
     if not channel:
-        channel = "telegram" if (clean_chat_id or clean_tg_user) else "zalo"
+        channel = "telegram" if (clean_chat_id or clean_tg_user) else ("email" if clean_email else "zalo")
 
     own_session = db is None
     sess = models.SessionLocal() if own_session else db
@@ -733,6 +745,8 @@ def subscribe_maintenance_alert(
             match_clauses.append(models.MaintenanceAlert.telegram_chat_id == clean_chat_id)
         if clean_zalo:
             match_clauses.append(models.MaintenanceAlert.zalo_phone == clean_zalo)
+        if clean_email and hasattr(models.MaintenanceAlert, "email"):
+            match_clauses.append(models.MaintenanceAlert.email == clean_email)
         if not match_clauses and clean_tg_user:
             match_clauses.append(models.MaintenanceAlert.telegram_username == clean_tg_user)
 
@@ -757,6 +771,9 @@ def subscribe_maintenance_alert(
             if clean_tg_user and not str(existing.telegram_username or "").strip():
                 existing.telegram_username = clean_tg_user
                 dirty = True
+            if clean_email and hasattr(existing, "email") and not str(getattr(existing, "email", "") or "").strip():
+                existing.email = clean_email
+                dirty = True
             if dirty and (own_session or not sess.in_nested_transaction()):
                 sess.commit()
             elif dirty:
@@ -771,7 +788,7 @@ def subscribe_maintenance_alert(
                 "alert": existing.to_dict(),
             }
 
-        alert = models.MaintenanceAlert(
+        alert_kwargs = dict(
             service_key=svc,
             target_channel=channel,
             zalo_phone=clean_zalo or None,
@@ -781,6 +798,9 @@ def subscribe_maintenance_alert(
             created_at=models.now_gmt7(),
             notified_at=None,
         )
+        if hasattr(models.MaintenanceAlert, "email"):
+            alert_kwargs["email"] = clean_email or None
+        alert = models.MaintenanceAlert(**alert_kwargs)
         sess.add(alert)
         sess.flush()
         if own_session or not sess.in_nested_transaction():

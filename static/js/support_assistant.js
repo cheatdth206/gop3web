@@ -838,6 +838,18 @@
       ? launcherBottom + "px"
       : "calc(" + launcherBottom + "px + env(safe-area-inset-bottom, 0px))";
 
+    // Expose exact vertical offset so AI Consult FAB (#btnOpenAiConsult) stacks cleanly 12px above this launcher
+    try {
+      const lRectStack = dom.launcher.getBoundingClientRect();
+      const lHeightStack = lRectStack && lRectStack.height > 0 ? lRectStack.height : (isMobile ? 44 : 58);
+      const fabGapBottom = Math.ceil(launcherBottom + lHeightStack + 12);
+      const fabBottomVal = hasMeasuredFixedBar
+        ? fabGapBottom + "px"
+        : "calc(" + fabGapBottom + "px + env(safe-area-inset-bottom, 0px))";
+      document.documentElement.style.setProperty("--dth-ai-fab-bottom", fabBottomVal);
+      document.documentElement.style.setProperty("--dth-ai-panel-bottom", (fabGapBottom + 60) + "px");
+    } catch (_) {}
+
     if (!dom.panel.hidden) {
       const isBottomSheet = vw <= 480;
       const vvHeight = (global.visualViewport && global.visualViewport.height) ? Math.floor(global.visualViewport.height) : vh;

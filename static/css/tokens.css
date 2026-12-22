@@ -142,25 +142,34 @@ html[data-theme="anime-paper"],
 [data-theme="anime-paper"] {
   color-scheme: light;
 
-  /* 1.1 Anime Giay Core Tokens */
-  --paper: #FBFAFF;
-  --paper-2: #F5F3FF;
-  --grid: rgba(35, 32, 56, 0.075);
+  /* 1.1 Cyber Violet Glass — Light Mode Tokens */
+  --bg-page: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --border-subtle: #E2E8F0;
+  --brand-primary: #6366F1;
+  --brand-primary-hover: #4F46E5;
+  --trust-emerald: #10B981;
+  --vip-gold: #FBBF24;
+
+  --paper: #F8FAFC;
+  --paper-2: #F1F5F9;
+  --grid: rgba(15, 23, 42, 0.04);
 
   --surface: #FFFFFF;
-  --surface-2: #F4F2FB;
-  --ink: #27253A;
-  --ink-soft: #4A4664;
+  --surface-2: #F8FAFC;
+  --ink: #0F172A;
+  --ink-soft: #475569;
 
-  --text: #14121F;
-  --text-body: #3C3856;
-  --text-muted: #6B6787;
-  --text-faint: #646080;
+  --text: #0F172A;
+  --text-body: #334155;
+  --text-muted: #64748B;
+  --text-faint: #64748B;
   --font-scale: 1;
 
-  --violet: #6459DB;
-  --violet-press: #5246C4;
-  --violet-soft: #ECE9FF;
+  --violet: #6366F1;
+  --violet-press: #4F46E5;
+  --violet-soft: #EEF2FF;
   --pink: #FF3D9A;
   --pink-press: #E22A83;
   --pink-soft: #FFE3F0;
@@ -176,18 +185,18 @@ html[data-theme="anime-paper"],
   --night-text: #EDEAFF;
 
   /* Semantic Status Pairs (4 business states) */
-  --success: #157F3C;
-  --success-bg: #E9F8EF;
-  --success-line: #B7E6C7;
-  --warning: #A85B00;
-  --warning-bg: #FEF3E7;
-  --warning-line: #F5D8B0;
-  --danger: #C02424;
-  --danger-bg: #FDECEC;
-  --danger-line: #F3C4C4;
-  --info: #0B6E86;
-  --info-bg: #E7F6FA;
-  --info-line: #BEE4EC;
+  --success: #10B981;
+  --success-bg: #ECFDF5;
+  --success-line: #A7F3D0;
+  --warning: #F59E0B;
+  --warning-bg: #FFFBEB;
+  --warning-line: #FDE68A;
+  --danger: #EF4444;
+  --danger-bg: #FEF2F2;
+  --danger-line: #FECACA;
+  --info: #0EA5E9;
+  --info-bg: #F0F9FF;
+  --info-line: #BAE6FD;
 
   /* Radii (5 exact steps) */
   --r-card: 24px;
@@ -224,23 +233,23 @@ html[data-theme="anime-paper"],
   --chart-5: #A85B00;
 
   /* Unified Semantic Token Mapping (DIRECT values to guarantee ZERO circular var() cycles with legacy style.css/admin.css) */
-  --color-bg: #FBFAFF;
-  --color-bg-subtle: #F5F3FF;
+  --color-bg: #F8FAFC;
+  --color-bg-subtle: #F1F5F9;
   --color-surface: #FFFFFF;
-  --color-surface-hover: #F4F2FB;
-  --color-line: #E5E2F2;
-  --color-line-strong: #27253A;
-  --color-ink: #14121F;
-  --color-ink-2: #3C3856;
-  --color-ink-3: #6B6787;
+  --color-surface-hover: #F8FAFC;
+  --color-line: #E2E8F0;
+  --color-line-strong: #CBD5E1;
+  --color-ink: #0F172A;
+  --color-ink-2: #334155;
+  --color-ink-3: #64748B;
   --color-ink-inv: #FFFFFF;
 
-  --color-brand: #6459DB;
-  --color-brand-hover: #5246C4;
-  --color-brand-press: #5246C4;
-  --color-brand-soft: #ECE9FF;
-  --color-brand-ink: #5246C4;
-  --color-brand-border: #CFC8F8;
+  --color-brand: #6366F1;
+  --color-brand-hover: #4F46E5;
+  --color-brand-press: #4338CA;
+  --color-brand-soft: #EEF2FF;
+  --color-brand-ink: #4F46E5;
+  --color-brand-border: #C7D2FE;
 
   --color-success: #116932;
   --color-success-soft: #E9F8EF;
@@ -396,24 +405,33 @@ html.dark,
 body.dark-mode {
   color-scheme: dark;
 
-  --paper: #191640;
-  --paper-2: #141134;
-  --grid: rgba(237, 234, 255, 0.055);
+  --bg-page: #0B0F19;
+  --bg-card: #111827;
+  --bg-elevated: #1E293B;
+  --border-subtle: #334155;
+  --brand-primary: #6366F1;
+  --brand-primary-hover: #4F46E5;
+  --trust-emerald: #10B981;
+  --vip-gold: #FBBF24;
 
-  --surface: #221E4A;
-  --surface-2: #2B265C;
-  --ink: rgba(237, 234, 255, 0.28);
-  --ink-soft: #B9B2E6;
+  --paper: #0B0F19;
+  --paper-2: #111827;
+  --grid: rgba(248, 250, 252, 0.04);
 
-  --text: #EDEAFF;
-  --text-body: #D6D1F7;
-  --text-muted: #ABA4D8;
-  --text-faint: #A49DD1;
-  --line-soft: rgba(255, 255, 255, 0.14);
+  --surface: #111827;
+  --surface-2: #1E293B;
+  --ink: #334155;
+  --ink-soft: #CBD5E1;
 
-  --violet: #8D83FF;
-  --violet-press: #A49CFF;
-  --violet-soft: rgba(141, 131, 255, 0.20);
+  --text: #F8FAFC;
+  --text-body: #E2E8F0;
+  --text-muted: #94A3B8;
+  --text-faint: #94A3B8;
+  --line-soft: #334155;
+
+  --violet: #6366F1;
+  --violet-press: #4F46E5;
+  --violet-soft: rgba(99, 102, 241, 0.20);
   --pink-ink: #FF78BA;
   --pink-soft: rgba(255, 61, 154, 0.18);
   --blue-ink: #6CB0FF;
@@ -440,23 +458,23 @@ body.dark-mode {
   --sh-admin: 0 2px 0 0 rgba(8, 6, 22, 0.44);
   --g-hero: linear-gradient(160deg, #241F54 0%, #1E1A48 52%, #2E1A44 100%);
 
-  --color-bg: #191640;
-  --color-bg-subtle: #141134;
-  --color-surface: #221E4A;
-  --color-surface-hover: #2B265C;
-  --color-line: rgba(255, 255, 255, 0.14);
-  --color-line-strong: rgba(237, 234, 255, 0.28);
-  --color-ink: #EDEAFF;
-  --color-ink-2: #D6D1F7;
-  --color-ink-3: #ABA4D8;
+  --color-bg: #0B0F19;
+  --color-bg-subtle: #111827;
+  --color-surface: #111827;
+  --color-surface-hover: #1E293B;
+  --color-line: #334155;
+  --color-line-strong: #475569;
+  --color-ink: #F8FAFC;
+  --color-ink-2: #E2E8F0;
+  --color-ink-3: #94A3B8;
   --color-ink-inv: #FFFFFF;
 
-  --color-brand: #8D83FF;
-  --color-brand-hover: #A49CFF;
-  --color-brand-press: #7569F5;
-  --color-brand-soft: rgba(141, 131, 255, 0.20);
-  --color-brand-ink: #D8D4FF;
-  --color-brand-border: rgba(141, 131, 255, 0.38);
+  --color-brand: #6366F1;
+  --color-brand-hover: #4F46E5;
+  --color-brand-press: #4338CA;
+  --color-brand-soft: rgba(99, 102, 241, 0.20);
+  --color-brand-ink: #C7D2FE;
+  --color-brand-border: rgba(99, 102, 241, 0.42);
 
   --color-success: #4ADE80;
   --color-success-soft: rgba(21, 127, 60, 0.34);
@@ -556,11 +574,26 @@ html[data-font-scale] {
 }
 
 body {
-  background-color: var(--paper);
+  background-color: var(--bg-page, var(--paper));
   color: var(--text-body);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Global Tabular Numerals for prices, balances, counters, and stats */
+.tabular-nums,
+.num,
+.vip-num,
+.sl-num,
+[data-vnd],
+.pkg-price,
+.dth-svc-card__price,
+.stat-value,
+.order-price,
+.summary-total-value {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 .ct-display {

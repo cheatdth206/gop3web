@@ -172,8 +172,8 @@
               <h3 className="maple-font-display font-semibold text-lg text-[#4a4239] m-0">
                 Bảng Điều Khiển Chính
               </h3>
-              <span className="maple-font-body text-sm text-[#756a60]">
-                {snap.totalOrders} đơn · {snap.onlineNow} đang online
+              <span className="maple-font-body text-sm text-[#756a60]" title="Số đơn toàn hệ thống (không cộng trùng Đơn Quà Tặng)">
+                {snap.totalOrders} đơn{snap.giftOrders > 0 ? ` (gồm ${snap.giftOrders} quà)` : ""} · {snap.onlineNow} đang online
               </span>
             </div>
 
@@ -182,10 +182,10 @@
               <article
                 className={`${
                   cardStates.cash ? "maple-raised" : "maple-dim"
-                } rounded-[20px] p-6 col-span-2 row-span-2 flex flex-col transition-shadow`}
+                } maple-hero-card rounded-[20px] p-6 col-span-2 row-span-2 flex flex-col transition-shadow`}
               >
-                <div className="flex items-start justify-between">
-                  <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <h4 className="maple-font-display font-semibold text-xl text-[#4a4239] m-0">
                       Thực Thu VietQR
                     </h4>
@@ -197,7 +197,7 @@
                     type="button"
                     onClick={() => toggleCard("cash")}
                     aria-label="Bật hoặc thu gọn nổi khối thẻ Thực Thu VietQR"
-                    className={`maple-press w-14 h-14 rounded-[20px] flex items-center justify-center ${
+                    className={`maple-press w-14 h-14 rounded-[20px] flex items-center justify-center shrink-0 ${
                       cardStates.cash ? "maple-glow-amber" : "maple-raised-sm"
                     }`}
                   >
@@ -210,7 +210,18 @@
                   </button>
                 </div>
 
-                <div className="mt-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="maple-hero-mid-strip">
+                  <div className="maple-hero-mini">
+                    <p className="maple-font-body text-[11px] text-[#756a60] m-0">Lãi ròng kỳ này</p>
+                    <p className="maple-font-mono text-base font-semibold text-[#4a4239] m-0 truncate">{snap.todayProfit}</p>
+                  </div>
+                  <div className="maple-hero-mini">
+                    <p className="maple-font-body text-[11px] text-[#756a60] m-0">Đơn chờ TT / Tổng</p>
+                    <p className="maple-font-mono text-base font-semibold text-[#4a4239] m-0 truncate">{snap.pendingOrders} / {snap.totalOrders}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div>
                     <p className="maple-font-body text-xs text-[#756a60] mb-1">Tiền vào thực tế</p>
                     <p className="maple-font-mono text-2xl sm:text-3xl font-semibold text-[#4a4239] m-0">
@@ -249,12 +260,12 @@
                 } rounded-[20px] p-5 flex flex-col`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="maple-font-display font-semibold text-base text-[#4a4239] m-0">Lãi Ròng</h4>
+                  <h4 className="maple-card-title maple-font-display font-semibold text-base text-[#4a4239] m-0 whitespace-nowrap">Lãi Ròng</h4>
                   <button
                     type="button"
                     onClick={() => toggleCard("profit")}
                     aria-label="Đổi trạng thái thẻ Lãi Ròng"
-                    className={`maple-press w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 ${
+                    className={`maple-press w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 ${
                       cardStates.profit ? "maple-glow-sage" : "maple-raised-sm"
                     }`}
                   >
@@ -317,8 +328,10 @@
                     <h4 className="maple-font-display font-semibold text-base text-[#4a4239] m-0">
                       Số Dư Ví Web Mẹ
                     </h4>
-                    <p className="maple-font-body text-xs text-[#756a60] mt-0.5">
-                      AutoNhanh: {snap.anStatus} · TangTim: {snap.ttStatus}
+                    <p className="maple-wallet-status-line maple-font-body text-xs text-[#756a60] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="maple-wallet-status-chip whitespace-nowrap">AutoNhanh: {snap.anStatus}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="maple-wallet-status-chip whitespace-nowrap">TangTim: {snap.ttStatus}</span>
                     </p>
                   </div>
                   <button
@@ -381,12 +394,12 @@
                 } rounded-[20px] p-5 flex flex-col`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="maple-font-display font-semibold text-base text-[#6b6258] m-0">Đơn Chờ TT</h4>
+                  <h4 className="maple-card-title maple-font-display font-semibold text-base text-[#6b6258] m-0 whitespace-nowrap">Đơn Chờ TT</h4>
                   <button
                     type="button"
                     onClick={() => toggleCard("pending")}
                     aria-label="Đổi trạng thái thẻ Đơn Chờ Thanh Toán"
-                    className={`maple-press w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 ${
+                    className={`maple-press w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 ${
                       cardStates.pending ? "maple-glow-amber" : "maple-raised-sm"
                     }`}
                   >
@@ -400,17 +413,17 @@
                 </div>
                 <div className="mt-auto">
                   <p className="maple-font-mono text-2xl font-semibold text-[#4a4239] m-0">{snap.pendingOrders}</p>
-                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5">Tổng {snap.totalOrders} đơn</p>
+                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5 truncate" title={snap.totalOrdersNote || `Tổng ${snap.totalOrders} đơn`}>{snap.totalOrdersNote || `Tổng ${snap.totalOrders} đơn`}</p>
                 </div>
               </article>
 
-              {/* Wide 2x1 Card: Quick Actions */}
-              <article className="maple-raised rounded-[20px] p-5 col-span-2 flex flex-col">
+              {/* Wide 4x1 Card: Quick Actions */}
+              <article className="maple-raised maple-quick-actions-card rounded-[20px] p-5 col-span-2 flex flex-col">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="maple-font-display font-semibold text-base text-[#4a4239] m-0">Thao Tác Nhanh</h4>
                   <span className="maple-font-body text-xs text-[#756a60]">chạm để thực thi</span>
                 </div>
-                <div className="mt-auto grid grid-cols-3 gap-3">
+                <div className="mt-auto grid grid-cols-3 gap-3 maple-quick-actions-grid">
                   {DataApi.quickActions.map((act) => {
                     const isPressed = activeAction === act.id;
                     return (
@@ -450,10 +463,22 @@
                 <h3 className="maple-font-display font-semibold text-lg text-[#4a4239] m-0">Giám Sát</h3>
                 <span
                   className={`maple-font-body text-xs px-3 py-1 rounded-full maple-recessed-sm font-semibold ${
-                    snap.hasBankErr || snap.hasLowBalAlert ? "text-[#b91c1c]" : "text-[#4f7c3c]"
+                    snap.hasBankErr
+                      ? "maple-tone-err"
+                      : snap.bankScanMissing || snap.hasLowBalAlert
+                        ? "maple-tone-warn"
+                        : "maple-tone-ok"
                   }`}
                 >
-                  {snap.hasBankErr || snap.hasLowBalAlert ? "CẦN XỬ LÝ" : "ỔN ĐỊNH"}
+                  {snap.bankScanStale
+                    ? "NGỪNG QUÉT (>10P)"
+                    : snap.hasBankErr
+                      ? "CẦN XỬ LÝ"
+                      : snap.bankScanMissing
+                        ? "CHƯA CÓ NHỊP QUÉT"
+                        : snap.hasLowBalAlert
+                          ? "CẦN XỬ LÝ"
+                          : "ỔN ĐỊNH"}
                 </span>
               </div>
 
@@ -462,24 +487,38 @@
                   <div className="maple-recessed-sm w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0">
                     <i
                       className={`fa-solid fa-building-columns ${
-                        snap.hasBankErr ? "text-[#b91c1c]" : "text-[#4f7c3c]"
+                        snap.hasBankErr
+                          ? "maple-tone-err"
+                          : snap.bankScanMissing
+                            ? "maple-tone-warn"
+                            : "maple-tone-ok"
                       }`}
                       aria-hidden="true"
                     ></i>
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="maple-font-display font-semibold text-sm text-[#4a4239] m-0">Cổng Quét Bank</p>
-                    <p className="maple-font-body text-xs text-[#756a60] m-0 truncate">{snap.lastScanText}</p>
+                    <p
+                      className={`maple-font-body text-xs m-0 truncate ${
+                        snap.bankScanMissing ? "maple-tone-warn font-semibold" : "text-[#756a60]"
+                      }`}
+                    >
+                      {snap.lastScanText}
+                    </p>
                   </div>
                   <i
                     className={`fa-solid ${
-                      snap.hasBankErr ? "fa-triangle-exclamation text-[#b91c1c]" : "fa-check text-[#4f7c3c]"
+                      snap.hasBankErr
+                        ? "fa-triangle-exclamation maple-tone-err"
+                        : snap.bankScanMissing
+                          ? "fa-circle-exclamation maple-tone-warn"
+                          : "fa-check maple-tone-ok"
                     }`}
                     aria-hidden="true"
                   ></i>
                 </a>
 
-                <a href="#unmatchedTransTable" className="flex items-center gap-4 group">
+                <a href="/admin/cashflow" className="flex items-center gap-4 group">
                   <div className="maple-recessed-sm w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0">
                     <i className="fa-solid fa-inbox text-[#5B7DB1]" aria-hidden="true"></i>
                   </div>

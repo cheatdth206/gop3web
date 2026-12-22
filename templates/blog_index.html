@@ -11,7 +11,7 @@
   {% set cat_map = {'lienquan': 'Liên Quân Mobile', 'mxh': 'Mạng Xã Hội', 'gift_tips': 'Mẹo & GiftCode', 'locket': 'Locket Gold iOS', 'tool': 'Công Cụ Miễn Phí'} %}
 
   {% set fallback_extra_tools = [
-    {"key": "story_card", "title": "Tạo Thẻ Khoe Story Locket & Liên Quân HD", "slug": "tao-anh-the-locket-lien-quan", "url": "/tao-anh-the-locket-lien-quan", "icon": "fa-solid fa-sparkles", "badge": "Phổ biến", "category_label": "Thiết Kế Story", "description": "Xuất ảnh thẻ dọc 1080×1920 chuẩn Story khoe huy hiệu Locket Gold hoặc Độ Hot Liên Quân với 14 theme sưu tầm."},
+    {"key": "story_card", "title": "Tạo Thẻ Khoe Story Locket & Liên Quân HD", "slug": "tao-anh-the-locket-lien-quan", "url": "/tao-anh-the-locket-lien-quan", "icon": "fa-solid fa-wand-magic-sparkles", "badge": "Phổ biến", "category_label": "Thiết Kế Story", "description": "Xuất ảnh thẻ dọc 1080×1920 chuẩn Story khoe huy hiệu Locket Gold hoặc Độ Hot Liên Quân với 14 theme sưu tầm."},
     {"key": "uid_extractor", "title": "Lấy UID Facebook, ID Bài Viết & TikTok 1 Chạm", "slug": "lay-uid-facebook-tiktok", "url": "/lay-uid-facebook-tiktok", "icon": "fa-solid fa-fingerprint", "badge": "1 Chạm", "category_label": "Tiện Ích MXH", "description": "Giải mã link chia sẻ Facebook /share/p/, /share/r/, vt.tiktok.com, Instagram, Threads sang UID/Object ID chuẩn."},
     {"key": "tiktok_dl", "title": "Tải Video TikTok Không Logo & Nhạc MP3 HD", "slug": "tai-video-tiktok-khong-logo", "url": "/tai-video-tiktok-khong-logo", "icon": "fa-brands fa-tiktok", "badge": "Full HD", "category_label": "TikTok", "description": "Tải video TikTok sạch 100% không dính watermark ID và tách file nhạc nền MP3 gốc tốc độ cao miễn phí."},
     {"key": "qr_studio", "title": "Tạo Mã QR Cá Nhân Đổi Màu Vĩnh Viễn", "slug": "tao-ma-qr-ca-nhan-doi-mau", "url": "/tao-ma-qr-ca-nhan-doi-mau", "icon": "fa-solid fa-qrcode", "badge": "Không hết hạn", "category_label": "Tiện Ích", "description": "Tạo mã QR tĩnh tùy biến màu sắc cho link Facebook, Zalo, TikTok, Wi-Fi hoặc danh thiếp và tải ảnh PNG nét cao."},
@@ -493,7 +493,7 @@
 
       <div class="blog-filter-bar" id="blogFilterBar" role="tablist" aria-label="Lọc theo danh mục">
         <button type="button" class="blog-filter-pill {% if active_cat in ['', 'all'] %}is-active{% endif %}" data-filter="all" role="tab" aria-selected="{{ 'true' if active_cat in ['', 'all'] else 'false' }}">Tất cả</button>
-        <button type="button" class="blog-filter-pill {% if active_cat == 'tool' %}is-active{% endif %}" data-filter="tool" role="tab" aria-selected="{{ 'true' if active_cat == 'tool' else 'false' }}">Công cụ (<span class="blog-lux-num">{{ tools_total }}</span>)</button>
+        <button type="button" class="blog-filter-pill {% if active_cat == 'tool' %}is-active{% endif %}" data-filter="tool" role="tab" aria-selected="{{ 'true' if active_cat == 'tool' else 'false' }}"><span>Công cụ (<span class="blog-lux-num">{{ tools_total }}</span>)</span></button>
         <button type="button" class="blog-filter-pill {% if active_cat == 'lienquan' %}is-active{% endif %}" data-filter="lienquan" role="tab" aria-selected="{{ 'true' if active_cat == 'lienquan' else 'false' }}">Liên Quân</button>
         <button type="button" class="blog-filter-pill {% if active_cat == 'mxh' %}is-active{% endif %}" data-filter="mxh" role="tab" aria-selected="{{ 'true' if active_cat == 'mxh' else 'false' }}">MXH</button>
         <button type="button" class="blog-filter-pill {% if active_cat == 'gift_tips' %}is-active{% endif %}" data-filter="gift_tips" role="tab" aria-selected="{{ 'true' if active_cat == 'gift_tips' else 'false' }}">Mẹo</button>
@@ -509,11 +509,36 @@
       </div>
       <div class="dth-tools-4">
         {% for tp in tools_list[:4] %}
+        {% set tp_key = tp.key|default(tp.tool_key|default('tool', true), true) %}
         {% set tp_url = tp.url|default('/' ~ tp.slug|default('', true), true) %}
         {% set tp_title = tp.title|default(tp.h1_title|default('Công cụ DTHub', true), true) %}
         {% set tp_desc = (tp.description|default(tp.excerpt|default(tp.meta_description|default('', true), true), true))|string %}
+        {% if tp.icon and 'fa-sparkles' not in tp.icon %}
+          {% set feat_icon_cls = tp.icon %}
+        {% elif tp_key == 'story_card' %}
+          {% set feat_icon_cls = 'fa-solid fa-wand-magic-sparkles' %}
+        {% elif tp_key == 'tiktok_dl' %}
+          {% set feat_icon_cls = 'fa-brands fa-tiktok' %}
+        {% elif tp_key == 'hotlike_check' %}
+          {% set feat_icon_cls = 'fa-solid fa-fire' %}
+        {% elif tp_key == 'uid_extractor' %}
+          {% set feat_icon_cls = 'fa-solid fa-fingerprint' %}
+        {% elif tp_key == 'link_doctor' %}
+          {% set feat_icon_cls = 'fa-solid fa-stethoscope' %}
+        {% elif tp_key in ('qr_gen', 'qr_studio') %}
+          {% set feat_icon_cls = 'fa-solid fa-qrcode' %}
+        {% elif tp_key == 'shadowban_check' %}
+          {% set feat_icon_cls = 'fa-solid fa-shield-halved' %}
+        {% elif tp_key == 'channel_income' %}
+          {% set feat_icon_cls = 'fa-solid fa-sack-dollar' %}
+        {% else %}
+          {% set feat_icon_cls = 'fa-solid fa-wand-magic-sparkles' %}
+        {% endif %}
         <a href="{{ tp_url }}" class="dth-tool-mini-card">
-          <span class="dth-chip dth-chip--champagne" style="align-self:flex-start;">{{ tp.badge|default('Phổ biến', true) }}</span>
+          <div class="blog-tool-meta-row" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <i class="{{ feat_icon_cls }}" aria-hidden="true" style="color:var(--color-brand);"></i>
+            <span class="dth-chip dth-chip--champagne">{{ tp.badge|default('Phổ biến', true) }}</span>
+          </div>
           <strong>{{ tp_title }}</strong>
           <span>{{ tp_desc[:88] }}{% if tp_desc|length > 88 %}…{% endif %}</span>
         </a>
@@ -536,8 +561,10 @@
         {% set tp_badge = tp.badge|default('Miễn phí', true) %}
         {% set tp_cat_label = tp.category_label|default('Công cụ miễn phí', true) %}
         {% set tp_kw = tp.primary_keyword|default('', true) %}
-        {% if tp.icon %}
+        {% if tp.icon and 'fa-sparkles' not in tp.icon %}
           {% set icon_cls = tp.icon %}
+        {% elif tp_key == 'story_card' %}
+          {% set icon_cls = 'fa-solid fa-wand-magic-sparkles' %}
         {% elif tp_key == 'tiktok_dl' %}
           {% set icon_cls = 'fa-brands fa-tiktok' %}
         {% elif tp_key == 'hotlike_check' %}

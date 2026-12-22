@@ -90,6 +90,10 @@
     root.dataset.bound = "1";
 
     const fab = document.getElementById("btnOpenAiConsult");
+    const sdRoot = document.getElementById("dthSpeedDialRoot");
+    const sdToggle = document.getElementById("btnDthSpeedDialToggle");
+    const sdMenu = document.getElementById("dthSpeedDialMenu");
+    const sdSupportBtn = document.getElementById("btnSpeedDialHumanSupport");
     const panel = document.getElementById("aiConsultPanel");
     const closeBtn = document.getElementById("btnCloseAiConsult");
     const clearBtn = document.getElementById("btnClearAiConsult");
@@ -117,7 +121,7 @@
       bubble.textContent = msg.content || "";
       wrap.appendChild(bubble);
 
-      if (msg.role === "assistant") {
+      if (msg.role === "assistant" && !msg.pending) {
         const actions = document.createElement("div");
         actions.className = "dth-ai-msg-actions";
 
@@ -191,7 +195,7 @@
       if (startersEl) startersEl.hidden = true;
       listEl.appendChild(createMessageEl({ role: "user", content: text }).wrap);
 
-      const pendingMsg = { role: "assistant", content: "Đang kiểm tra bảng giá thật...", suggestSlug: null, suggestService: null };
+      const pendingMsg = { role: "assistant", content: "Đang kiểm tra bảng giá thật...", suggestSlug: null, suggestService: null, pending: true };
       const pendingDom = createMessageEl(pendingMsg);
       pendingDom.bubble.classList.add("is-streaming");
       listEl.appendChild(pendingDom.wrap);
@@ -200,46 +204,136 @@
       let streamedText = "";
       let finalMeta = null;
 
-      try {
-        const res = await fetch(API_ENDPOINT, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-          },
-          body: JSON.stringify({
-            message: text,
-            history: historySnapshot,
-          }),
-        });
+      async function fetchWithTimeout(url, opts, timeoutMs) {
+        const hasAbort = typeof AbortController === "function";
+        const ctrl = hasAbort ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => {
+          try { ctrl.abort(); } catch (_) {}
+        }, timeoutMs) : null;
+        try {
+          const fetchOpts = ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts;
+          return await fetch(url, fetchOpts);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
 
-        const ct = (res.headers.get("content-type") || "").toLowerCase();
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || "Không thể kết nối trợ lý tư vấn lúc này.");
+      async function requestJsonFallback() {
+        const jRes = await fetchWithTimeout(
+          `${API_ENDPOINT}?format=json`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({
+              message: text,
+              history: historySnapshot,
+            }),
+          },
+          7000
+        );
+        if (!jRes.ok) {
+          const errData = await jRes.json().catch(() => ({}));
+          const e = new Error(errData.error || "Không thể kết nối trợ lý tư vấn lúc này.");
+          e.status = jRes.status;
+          throw e;
+        }
+        const payload = await jRes.json().catch(() => ({}));
+        return payload;
+      }
+
+      try {
+        let shouldFallbackJson = false;
+        let sseStatus = 0;
+        let sseErrMsg = "";
+        try {
+          const res = await fetchWithTimeout(
+            API_ENDPOINT,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "text/event-stream",
+              },
+              body: JSON.stringify({
+                message: text,
+                history: historySnapshot,
+              }),
+            },
+            9000
+          );
+          sseStatus = res.status;
+
+          const ct = (res.headers.get("content-type") || "").toLowerCase();
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            sseErrMsg = errData.error || "Không thể kết nối trợ lý tư vấn lúc này.";
+            if (res.status === 400 || res.status === 404 || res.status === 429) {
+              throw new Error(sseErrMsg);
+            }
+            shouldFallbackJson = true;
+          } else if (ct.includes("text/event-stream") && res.body && typeof res.body.getReader === "function") {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let buf = "";
+            while (true) {
+              let readTimer = null;
+              const readPromise = reader.read();
+              const timeoutPromise = new Promise((_, reject) => {
+                readTimer = setTimeout(() => {
+                  try { reader.cancel(); } catch (_) {}
+                  reject(new Error("SSE_READ_TIMEOUT"));
+                }, 8000);
+              });
+              let chunk;
+              try {
+                chunk = await Promise.race([readPromise, timeoutPromise]);
+              } finally {
+                if (readTimer) clearTimeout(readTimer);
+              }
+              if (!chunk || chunk.done) break;
+              buf += decoder.decode(chunk.value, { stream: true });
+              buf = parseSseFrames(buf, (evName, payload) => {
+                if (evName === "delta" && payload && typeof payload.delta === "string") {
+                  streamedText += payload.delta;
+                  pendingDom.bubble.textContent = streamedText;
+                  scrollBottom();
+                } else if (evName === "meta" && payload) {
+                  finalMeta = payload;
+                }
+              });
+            }
+            if (!finalMeta && !streamedText) {
+              shouldFallbackJson = true;
+            }
+          } else {
+            finalMeta = await res.json().catch(() => ({}));
+            streamedText = (finalMeta && finalMeta.reply) || "";
+            if (!finalMeta || (!finalMeta.reply && !streamedText)) {
+              shouldFallbackJson = true;
+            }
+          }
+        } catch (sseErr) {
+          if (sseStatus === 400 || sseStatus === 404 || sseStatus === 429) {
+            throw sseErr;
+          }
+          if (!streamedText && !finalMeta) {
+            shouldFallbackJson = true;
+          }
         }
 
-        if (ct.includes("text/event-stream") && res.body && typeof res.body.getReader === "function") {
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder("utf-8");
-          let buf = "";
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buf += decoder.decode(value, { stream: true });
-            buf = parseSseFrames(buf, (evName, payload) => {
-              if (evName === "delta" && payload && typeof payload.delta === "string") {
-                streamedText += payload.delta;
-                pendingDom.bubble.textContent = streamedText;
-                scrollBottom();
-              } else if (evName === "meta" && payload) {
-                finalMeta = payload;
-              }
-            });
+        if (shouldFallbackJson) {
+          try {
+            finalMeta = await requestJsonFallback();
+            streamedText = (finalMeta && finalMeta.reply) || streamedText;
+          } catch (fbErr) {
+            if (fbErr && (fbErr.status === 400 || fbErr.status === 404 || fbErr.status === 429)) {
+              throw fbErr;
+            }
+            throw new Error(sseErrMsg || "Phản hồi bảng giá hơi chậm, bạn thử gửi lại hoặc xem trực tiếp bảng giá tại /dich-vu/locket-gold nhé.");
           }
-        } else {
-          finalMeta = await res.json();
-          streamedText = (finalMeta && finalMeta.reply) || "";
         }
 
         const assistantEntry = {
@@ -252,9 +346,12 @@
         pendingDom.wrap.replaceWith(createMessageEl(assistantEntry).wrap);
         scrollBottom();
       } catch (err) {
+        const isAbort = err && err.name === "AbortError";
         const errMsg = {
           role: "assistant",
-          content: (err && err.message) || "Kết nối gián đoạn, bạn thử gửi lại giúp mình nhé.",
+          content: isAbort
+            ? "Kết nối phản hồi quá lâu, bạn bấm gửi lại giúp mình hoặc xem bảng giá trực tiếp trên trang dịch vụ nhé."
+            : ((err && err.message) || "Kết nối gián đoạn, bạn thử gửi lại giúp mình nhé."),
           suggestSlug: null,
           suggestService: null,
         };
@@ -268,7 +365,64 @@
       }
     }
 
+    function setSpeedDialOpen(open) {
+      if (!sdToggle || !sdMenu) return;
+      sdMenu.hidden = !open;
+      sdToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    function openHumanSupport() {
+      setSpeedDialOpen(false);
+      setOpen(false);
+      if (window.DTHAssistant && typeof window.DTHAssistant.open === "function") {
+        window.DTHAssistant.open();
+        return;
+      }
+      const launcher = document.getElementById("dthAssistantLauncher");
+      if (launcher && typeof launcher.click === "function") {
+        launcher.click();
+        return;
+      }
+      const existing = document.querySelector('script[src*="support_assistant.js"]');
+      if (existing) {
+        existing.addEventListener("load", () => {
+          if (window.DTHAssistant && typeof window.DTHAssistant.open === "function") {
+            window.DTHAssistant.open();
+          }
+        }, { once: true });
+        return;
+      }
+      const sc = document.createElement("script");
+      sc.src = "/static/js/support_assistant.js";
+      sc.async = true;
+      sc.addEventListener("load", () => {
+        if (window.DTHAssistant && typeof window.DTHAssistant.open === "function") {
+          window.DTHAssistant.open();
+        }
+      }, { once: true });
+      sc.addEventListener("error", () => {
+        window.open("https://zalo.me/0899195660", "_blank", "noopener,noreferrer");
+      }, { once: true });
+      document.head.appendChild(sc);
+    }
+
+    if (sdToggle && sdMenu) {
+      sdToggle.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setSpeedDialOpen(sdMenu.hidden);
+      });
+    }
+    if (sdSupportBtn) {
+      sdSupportBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openHumanSupport();
+      });
+    }
     fab.addEventListener("click", () => {
+      setSpeedDialOpen(false);
+      if (window.DTHAssistant && typeof window.DTHAssistant.close === "function") {
+        try { window.DTHAssistant.close(); } catch (_) {}
+      }
       setOpen(panel.hidden);
     });
     if (closeBtn) {
@@ -286,13 +440,22 @@
         sendPrompt(starter.getAttribute("data-ai-starter") || starter.textContent || "");
       }
     });
+    document.addEventListener("click", (ev) => {
+      if (sdRoot && sdMenu && !sdMenu.hidden && !sdRoot.contains(ev.target)) {
+        setSpeedDialOpen(false);
+      }
+    });
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       sendPrompt(input.value);
     });
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && !panel.hidden) {
-        setOpen(false);
+      if (ev.key === "Escape") {
+        if (sdMenu && !sdMenu.hidden) {
+          setSpeedDialOpen(false);
+        } else if (!panel.hidden) {
+          setOpen(false);
+        }
       }
     });
 

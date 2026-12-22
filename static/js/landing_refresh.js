@@ -196,11 +196,72 @@
     initAnn(); showNap(); wrapSw();
     if (isLand()) {
       const it = getUrlTab();
+      const isDesktopBento = window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
       if (it) openStep2(it, { scroll: false });
+      else if (isDesktopBento) {
+        // Desktop Bento 2-column station: always open first active service on right pane
+        const firstCard = doc.querySelector("#dthServicePicker .dth-svc-card[data-tab-target]");
+        const defaultTab = (firstCard && firstCard.getAttribute("data-tab-target")) || "hotlike";
+        openStep2(defaultTab, { scroll: false });
+      }
       else { resetStep1(); if (location.pathname === "/") toHomeUrl(null); }
       syncStep3();
       obs($("paymentModal"), syncStep3, ["style", "class", "aria-hidden", "hidden"]);
       addEventListener("hashchange", () => { const h = location.hash; if (h === "#dthServicePicker") return; const k = /^#tool-/i.test(h) ? "tools" : nTab(h); if (k) openStep2(k); });
+    }
+
+    // Hero Quick Search: order code -> /tra-cuu?q=..., service keyword -> open service tab
+    const heroSearchForm = $("heroQuickSearchForm");
+    const heroSearchInput = $("heroQuickSearchInput");
+    if (heroSearchForm && heroSearchInput && !heroSearchForm.dataset.bound) {
+      heroSearchForm.dataset.bound = "1";
+      heroSearchForm.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const q = String(heroSearchInput.value || "").trim();
+        if (!q) return;
+        const ql = q.toLowerCase();
+        if (/^(dth|hl|lk|cs|mxh|pr|gc|ttk|fb|ig|yt|nap)[a-z0-9_-]{3,}$/i.test(q) || /^0\d{8,10}$/.test(q)) {
+          window.location.href = "/tra-cuu?q=" + encodeURIComponent(q);
+          return;
+        }
+        const kwMap = [
+          [/locket|gold|dns|shadowrocket/, "locket"],
+          [/chung\s*s[uứ]c|cs\b/, "chungsuc"],
+          [/hot|li[eê]n\s*qu[aâ]n|lq|like\s*lq/, "hotlike"],
+          [/premium|canva|youtube|spotify|netflix|chatgpt|ai/, "premium"],
+          [/n[aạ]p|vietqr|zalopay|v[ií]/, "nap"],
+          [/gift|qu[aà]|code/, "giftcode"],
+          [/tiktok|facebook|instagram|follow|tim|view|sub|mxh/, "mxh"],
+          [/c[oô]ng\s*c[uụ]|uid|affiliate|hoa\s*h[oồ]ng|shadowban|qr/, "tools"],
+        ];
+        for (const [re, tabKey] of kwMap) {
+          if (re.test(ql)) {
+            openStep2(tabKey, { scroll: true });
+            return;
+          }
+        }
+        window.location.href = "/tra-cuu?q=" + encodeURIComponent(q);
+      });
+    }
+
+    // 17 Free Tools Category Filter Chips
+    const chipWrap = $("toolsStudioFilterChips");
+    if (chipWrap && !chipWrap.dataset.bound) {
+      chipWrap.dataset.bound = "1";
+      chipWrap.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-tool-cat]") : null;
+        if (!btn) return;
+        const cat = btn.getAttribute("data-tool-cat") || "all";
+        chipWrap.querySelectorAll("[data-tool-cat]").forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        doc.querySelectorAll("#toolsStudioTabs [data-tool-cat]").forEach((pill) => {
+          const show = cat === "all" || pill.getAttribute("data-tool-cat") === cat;
+          pill.hidden = !show;
+        });
+      });
     }
     obs($("nap"), showNap, ["style", "hidden", "aria-hidden"]);
     syncPicker();

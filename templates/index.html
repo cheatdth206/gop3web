@@ -217,32 +217,26 @@
     {% from 'partials/empty_error_state.html' import ui_state_box %}
     {% set _ts = trust_stats if (trust_stats is defined and trust_stats is mapping) else {} %}
 
-    <!-- B1 + B5. Anime Giay Hero Paper — 2-Column Desktop, Single Primary CTA, Night-Block Status Aside -->
-    <section class="dth-ux-hero dth-sakura-card hero-paper" aria-label="Giới thiệu dịch vụ DTHub">
+    <!-- TẦNG 2: Compact Hero + Quick Search + Real Completed Order Ticker -->
+    <section class="dth-ux-hero dth-sakura-card hero-paper dth-hero-compact" aria-label="Giới thiệu dịch vụ DTHub">
       {{ sakura_corner() }}
       <div class="dth-ux-hero-grid">
         <div class="dth-ux-hero-main">
-          <span class="dth-ux-hero-eyebrow">Tự động 24/7 • Không mật khẩu</span>
-          <h1 class="dth-ux-hero-title">Nạp tiền &amp; <span class="hl lh-hero-accent">Dịch vụ số</span> tự động trong vài giây</h1>
-          <p class="dth-ux-hero-sub">Thanh toán VietQR đối soát tức thì, theo dõi tiến độ đơn theo thời gian thực và hưởng đặc quyền thành viên.</p>
+          <span class="dth-ux-hero-eyebrow">VietQR 24/7 • Không mật khẩu • Bảo hành tự động</span>
+          <h1 class="dth-ux-hero-title">Nâng cấp bản quyền &amp; <span class="hl lh-hero-accent">dịch vụ Game</span> tự động 24/7 qua VietQR</h1>
+          <p class="dth-ux-hero-sub">Đối soát giao dịch tức thì trong 10–30 giây, theo dõi tiến độ theo thời gian thực và tích lũy chiết khấu VIP trọn đời tới <span class="num tabular-nums">{{ _vip_max_pct }}%</span>.</p>
+          <form id="heroQuickSearchForm" class="dth-hero-search" role="search" aria-label="Tìm nhanh dịch vụ hoặc tra mã đơn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ (Locket, Tăng Hot, Canva...) hoặc dán mã đơn DTH..." autocomplete="off">
+            <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
+          </form>
           <div class="dth-ux-hero-actions">
             <a href="#dthServicePicker" class="dth-btn-primary dth-cta-champagne" id="heroPrimaryCta">Chọn dịch vụ ngay</a>
             <a href="/tra-cuu" class="dth-btn-ghost">Tra cứu đơn hàng</a>
           </div>
-          <ul class="dth-ux-hero-bullets" aria-label="Cam kết vận hành DTHub">
-            <li>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>VietQR 24/7 đối soát 10–30 giây</span>
-            </li>
-            <li>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>Không cần mật khẩu hay mã OTP</span>
-            </li>
-            <li>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              <span>Chiết khấu VIP trọn đời tới <span class="num">{{ _vip_max_pct }}%</span></span>
-            </li>
-          </ul>
         </div>
         <aside class="dth-ux-hero-aside night-block" aria-label="Tình trạng vận hành nhanh">
           <div class="dth-hero-aside-head">
@@ -264,6 +258,16 @@
             <a href="/status" class="dth-hero-aside-link">Xem trạng thái &rarr;</a>
           </div>
         </aside>
+      </div>
+      <!-- Real Anonymized Order Ticker -->
+      <div id="dthLiveOrderTicker" class="dth-order-ticker" aria-label="Đơn hàng hoàn thành gần đây">
+        <span class="dth-order-ticker__badge"><span class="dth-live-dot" aria-hidden="true"></span>Đơn thực tế</span>
+        <div class="dth-order-ticker__track" id="dthLiveOrderTickerTrack">
+          <span class="dth-ticker-pill">✓ 09***821 vừa kích hoạt <strong>Locket Gold</strong> • VietQR</span>
+          <span class="dth-ticker-pill">✓ UID 294***08 hoàn tất <strong>Tăng Hot Liên Quân</strong> • Tự động</span>
+          <span class="dth-ticker-pill">✓ 03***419 vừa nhận <strong>Chợ Premium</strong> • 10–30s</span>
+          <span class="dth-ticker-pill">✓ @kenh***88 hoàn tất <strong>Mạng Xã Hội</strong> • VietQR 24/7</span>
+        </div>
       </div>
     </section>
 
@@ -310,28 +314,39 @@
     {% set en_top = services_enabled.get('top', True) %}
     {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'nap')))) %}
 
-    <!-- Phase 1: Unified Service Picker Grid (2-col mobile / 3-col PC) -->
+    <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
     {% from 'partials/service_card.html' import render_service_card %}
-    <section id="dthServicePicker" class="dth-sec-block" aria-labelledby="headingServicePicker">
+    <div id="dthBentoStation" class="dth-bento-station">
+    <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingServicePicker"><span class="lh-chapter__idx" aria-hidden="true">01</span><span>Chọn dịch vụ</span></h2>
-          <p>Chạm 1 thẻ để mở đúng bảng đặt hàng ngay bên dưới.</p>
+          <h2 id="headingServicePicker"><span>Chọn dịch vụ</span></h2>
+          <p>Chạm 1 thẻ để cấu hình gói &amp; thanh toán VietQR ngay.</p>
         </div>
-        <a href="/status" class="dth-btn-outline">Trạng thái dịch vụ</a>
+        <a href="/status" class="dth-btn-outline">Trạng thái</a>
       </div>
       <div class="dth-svc-grid">
-        {{ render_service_card('Tăng Hot Liên Quân', 'Từ 4.000đ/1K like', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {# Giá "Từ" lấy từ min giá gói đang bán thực tế (app._build_home_card_prices) #}
+        {% set _hcp = home_card_prices if (home_card_prices is defined and home_card_prices is mapping) else {} %}
         {% set _lk_cfg = (cfg.get('locket_packages', {}) if cfg else {}) %}
-        {% set _lk_min = [(_lk_cfg.get('no_dns', {}).get('price', 10000))|int, (_lk_cfg.get('with_dns', {}).get('price', 30000))|int]|min %}
-        {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
-        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
-        {{ render_service_card('Chợ Premium', 'Từ 15.000đ', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
+        {% set _lk_min = (_hcp.get('locket_min') or ([(_lk_cfg.get('no_dns', {}).get('price', 10000))|int, (_lk_cfg.get('with_dns', {}).get('price', 30000))|int]|min))|int %}
+        {% set _hl_min = (_hcp.get('hotlike_min') or 8000)|int %}
+        {% set _cs_min = (_hcp.get('chungsuc_min') or 0)|int %}
+        {% set _prem_min = (_hcp.get('premium_min') or 0)|int %}
+        {% set _svc_go = "(document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});" %}
+        {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url='/home?tab=hotlike') }}
+        {% if en_chungsuc %}
+        {{ render_service_card('Chung Sức Liên Quân', ('Từ ' ~ ('{:,}'.format(_cs_min)|replace(',', '.')) ~ 'đ') if _cs_min > 0 else 'Theo gói sự kiện', 'fa-solid fa-people-group', 'maintenance' if _svc_map.get('chungsuc', {}).get('is_maintenance') else 'active', None, None, 'chungsuc', "switchTab('chungsuc'); " ~ _svc_go, False, maint_url='/home?tab=chungsuc') }}
+        {% endif %}
+        {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/home?tab=locket') }}
+        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/home?tab=mxh') }}
+        {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/home?tab=premium') }}
         {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False) }}
         {{ render_service_card('GiftCode', 'Từ 0đ', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False) }}
       </div>
     </section>
 
+    <div id="dthOrderWorkbench" class="dth-bento-station__workbench">
     <div id="lhStep2Bar" class="lh-step2-bar" role="region" aria-label="Tiến trình đặt dịch vụ">
       <ol class="lh-flow-steps" aria-label="3 bước đặt hàng">
         <li class="lh-flow-step is-done" data-lh-flow-step="1"><span class="lh-flow-num" aria-hidden="true">1</span><span>Chọn dịch vụ</span></li>
@@ -348,7 +363,7 @@
     <section id="nap" class="dth-service-group dth-sakura-card lh-standalone-nap" data-brand-theme="nap" aria-labelledby="heading-nap">
       {{ sakura_corner() }}
       <div class="dth-group-header">
-        <h2 id="heading-nap" class="dth-group-title"><span class="lh-chapter__idx" aria-hidden="true">02</span><span>Nạp tiền</span></h2>
+        <h2 id="heading-nap" class="dth-group-title"><span>Nạp tiền tự động</span></h2>
         <p class="dth-group-desc">Chọn nhanh mệnh giá hoặc nhập tay số tiền, hoàn tất qua 3 bước rõ ràng.</p>
       </div>
 
@@ -813,7 +828,22 @@
         <p class="hero-desc">Dán link chia sẻ hoặc mã mời sự kiện Chung Sức Liên Quân — hệ thống tự động tách mã, buff lượt 24/7 và bảo hiểm hoàn tiền minh bạch.</p>
       </div>
 
-      <div class="hotlike-layout{% if hotlike_service_status.is_maintenance %} is-service-maintenance{% endif %}">
+      {% set cs_is_maint = _svc_map.get('chungsuc', {}).get('is_maintenance') %}
+      <div class="hotlike-layout{% if cs_is_maint or hotlike_service_status.is_maintenance %} is-service-maintenance{% endif %}">
+        {% if cs_is_maint %}
+        <div id="csMaintenanceCard" class="hotlike-state-card is-maintenance-card" role="status" aria-live="polite">
+          <div class="hotlike-state-head">
+            <span class="hotlike-state-icon" aria-hidden="true"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+            <h2 class="hotlike-state-title">Chung Sức Liên Quân đang bảo trì</h2>
+          </div>
+          <p class="hotlike-state-msg dth-maint-card-msg">{{ _svc_map.get('chungsuc', {}).get('maintenance_reason') or 'Dịch vụ Chung Sức Liên Quân hiện đang tạm bảo trì, vui lòng thử lại sau.' }}</p>
+          <div class="hotlike-state-actions">
+            <button type="button" id="btnChungsucMaintenanceNotify" class="dth-maint-alert-btn" data-maint-service="chungsuc">
+              <span>🔔 Nhắn tôi qua Telegram khi mở lại</span>
+            </button>
+          </div>
+        </div>
+        {% endif %}
         <div class="order-form-card">
           <h2 class="card-title"><i class="fa-solid fa-people-group text-cyan"></i> Đặt Đơn Chung Sức Liên Quân</h2>
 
@@ -965,6 +995,21 @@
         </div>
       </div>
 
+      {% set lk_is_maint = _svc_map.get('locket', {}).get('is_maintenance') %}
+      {% if lk_is_maint %}
+      <div id="locketMaintenanceCard" class="hotlike-state-card is-maintenance-card" role="status" aria-live="polite" style="margin-bottom: 14px;">
+        <div class="hotlike-state-head">
+          <span class="hotlike-state-icon" aria-hidden="true"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+          <h2 class="hotlike-state-title">Locket Gold đang bảo trì</h2>
+        </div>
+        <p class="hotlike-state-msg dth-maint-card-msg">{{ _svc_map.get('locket', {}).get('maintenance_reason') or 'Dịch vụ Locket Gold hiện đang tạm bảo trì, vui lòng thử lại sau.' }}</p>
+        <div class="hotlike-state-actions">
+          <button type="button" id="btnLocketMaintenanceNotify" class="dth-maint-alert-btn" data-maint-service="locket">
+            <span>🔔 Nhắn tôi qua Telegram khi mở lại</span>
+          </button>
+        </div>
+      </div>
+      {% endif %}
       <div class="order-grid">
         <div class="order-form-card">
           <h2 class="card-title"><i class="fa-solid fa-heart text-gold"></i> Đăng Ký Locket Gold</h2>
@@ -992,7 +1037,7 @@
 
             <!-- Profile Preview Box (Auto loaded) -->
             <div class="locket-profile-box" id="locketProfilePreview" style="display: none;">
-              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" width="56" height="56" loading="lazy" decoding="async">
+              <img src="/static/img/placeholder-locket.svg" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" width="56" height="56" loading="lazy" decoding="async" hidden>
               <div class="locket-meta">
                 <h4 id="locketDisplayName">---</h4>
                 <p>Username: <strong id="locketUsernameText">@---</strong></p>
@@ -1689,11 +1734,23 @@
     <!-- ========================================== -->
     <!-- TAB: CHỢ ỨNG DỤNG & TÀI KHOẢN PREMIUM       -->
     <!-- ========================================== -->
+    {% set _prem_hcp = home_card_prices if (home_card_prices is defined and home_card_prices is mapping) else {} %}
+    {% set _prem_items = _prem_hcp.get('premium_items') or [] %}
+    {% set _prem_first = _prem_hcp.get('premium_first') %}
+    {% set _prem_names_ns = namespace(items=[]) %}
+    {% for _pi in _prem_items[:4] %}
+      {% set _pname = (_pi.get('name') or _pi.get('id') or '')|string|trim %}
+      {% if _pname.lower().endswith(' premium') %}{% set _pname = _pname[:-8]|trim %}{% endif %}
+      {% if _pname %}{% set _ = _prem_names_ns.items.append(_pname) %}{% endif %}
+    {% endfor %}
+    {% set _prem_hero_title = ('Mua Bản Quyền ' ~ (_prem_names_ns.items|join(' • ')) ~ (' • …' if (_prem_items|length) > 4 else '')) if _prem_names_ns.items else 'Mua Bản Quyền Ứng Dụng Chính Chủ' %}
+    {% set _prem_first_price = (_prem_first.get('first_pkg_price', 0)|int) if _prem_first else 0 %}
+    {% set _prem_first_price_fmt = ('{:,}'.format(_prem_first_price)|replace(',', '.') ~ 'đ') if _prem_first_price > 0 else '0đ' %}
     <section class="tab-content-panel {% if first_tab == 'premium' %}active{% endif %}" id="panel-premium" data-brand-theme="premium" data-screen-label="Màn Hình Chợ Dịch Vụ Premium" role="tabpanel" aria-labelledby="tab-premium">
       <div class="hero-section hero-premium">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-crown"></i> CHỢ ỨNG DỤNG BẢN QUYỀN 24/7</div>
-        <h2 class="hero-title">Mua Bản Quyền YouTube • Spotify • Netflix • AI</h2>
-        <p class="hero-desc">Hệ thống phân phối tài khoản & nâng cấp bản quyền tự động 24/7. Giá hạt dẻ sinh viên, quét mã VietQR tự động duyệt, bảo hành 1 đổi 1 suốt thời gian sử dụng.</p>
+        <h2 class="hero-title">{{ _prem_hero_title }}</h2>
+        <p class="hero-desc">Hệ thống phân phối tài khoản &amp; nâng cấp bản quyền tự động 24/7. Giá hạt dẻ sinh viên, quét mã VietQR tự động duyệt, bảo hành 1 đổi 1 suốt thời gian sử dụng.</p>
       </div>
 
       <!-- Platform / Service Navigation Pills (Horizontal Touch Track) -->
@@ -1701,12 +1758,20 @@
         <!-- Rendered dynamically by JS -->
       </div>
 
-      <div class="order-grid">
+      <!-- Skeleton while Premium services load (zero flash of empty YouTube state) -->
+      {% if not _prem_first %}
+      <div id="premSkeletonBox" class="dth-skeleton-card" aria-hidden="true" style="margin-bottom:18px;padding:20px;border-radius:16px;border:1px solid var(--border-subtle,#E2E8F0);background:var(--bg-card,#FFFFFF);">
+        <div class="dth-skeleton-line dth-skeleton-line--title" style="height:22px;width:45%;margin-bottom:12px;"></div>
+        <div class="dth-skeleton-line dth-skeleton-line--full" style="height:64px;margin-bottom:10px;"></div>
+        <div class="dth-skeleton-line dth-skeleton-line--short" style="height:40px;width:65%;"></div>
+      </div>
+      {% endif %}
+      <div class="order-grid"{% if not _prem_first %} hidden aria-busy="true" data-prem-awaiting="1"{% endif %}>
         <!-- Order Form Card -->
         <div class="order-form-card">
           <h2 class="card-title">
             <i class="fa-solid fa-cart-shopping text-gold"></i>
-            <span id="premFormTitle">Đăng Ký Bản Quyền YouTube Premium</span>
+            <span id="premFormTitle">{{ ('Đăng Ký Bản Quyền ' ~ _prem_first.get('name')) if _prem_first else 'Đang tải dịch vụ Premium...' }}</span>
           </h2>
 
           <form id="premiumOrderForm" onsubmit="event.preventDefault(); submitPremiumOrder();">
@@ -1789,15 +1854,15 @@
             <div class="order-summary-box">
               <div class="summary-row">
                 <span>Dịch vụ:</span>
-                <strong id="premSummaryService" class="text-gold">YouTube Premium</strong>
+                <strong id="premSummaryService" class="text-gold">{{ _prem_first.get('name') if _prem_first else '—' }}</strong>
               </div>
               <div class="summary-row">
                 <span>Gói đăng ký:</span>
-                <strong id="premSummaryPkg">1 Tháng</strong>
+                <strong id="premSummaryPkg">{{ _prem_first.get('first_pkg_name') if _prem_first else '—' }}</strong>
               </div>
               <div class="summary-row">
                 <span>Thời hạn:</span>
-                <strong id="premSummaryDuration" class="text-cyan">1 Tháng</strong>
+                <strong id="premSummaryDuration" class="text-cyan">{{ _prem_first.get('first_pkg_duration') if _prem_first else '—' }}</strong>
               </div>
               <div class="summary-row dth-voucher-summary-row" id="voucherRow_prem" style="display: none;">
                 <span>Mã giảm giá (<code id="voucherTag_prem"></code>):</span>
@@ -1805,7 +1870,7 @@
               </div>
               <div class="summary-row total-row">
                 <span>Tổng thanh toán:</span>
-                <strong id="premSummaryTotal" class="text-gold vip-num" data-vnd="29000">29.000đ</strong>
+                <strong id="premSummaryTotal" class="text-gold vip-num" data-vnd="{{ _prem_first_price }}">{{ _prem_first_price_fmt if _prem_first else '—' }}</strong>
               </div>
             </div>
 
@@ -1837,15 +1902,15 @@
             </div>
             <div class="dth-sticky-meta-row">
               <span>Dịch vụ</span>
-              <strong id="premStickyService" class="text-gold">YouTube Premium</strong>
+              <strong id="premStickyService" class="text-gold">{{ _prem_first.get('name') if _prem_first else '—' }}</strong>
             </div>
             <div class="dth-sticky-meta-row">
               <span>Gói thời hạn</span>
-              <strong id="premStickyPkg">1 Tháng</strong>
+              <strong id="premStickyPkg">{{ _prem_first.get('first_pkg_name') if _prem_first else '—' }}</strong>
             </div>
             <div class="dth-sticky-total-row">
               <span>Tổng thanh toán</span>
-              <strong id="premStickyTotal" class="text-gold vip-num" data-vnd="29000">29.000đ</strong>
+              <strong id="premStickyTotal" class="text-gold vip-num" data-vnd="{{ _prem_first_price }}">{{ _prem_first_price_fmt if _prem_first else '—' }}</strong>
             </div>
           </div>
 
@@ -2318,21 +2383,30 @@
           {'subtool': 'affiliate', 'tool_attr': 'affiliate', 'tab_href': '#tool-affiliate', 'url': '/?tab=tools&tool=affiliate', 'short_label': 'Kiếm Hoa Hồng', 'icon': 'fa-solid fa-link', 'is_standalone': false, 'in_studio_tabs': true, 'dom_id': 'btnQuickJumpAffiliate'},
           {'subtool': 'shadowban-check', 'tool_attr': '', 'tab_href': '/kiem-tra-shadowban-tiktok', 'url': '/kiem-tra-shadowban-tiktok', 'short_label': 'Check Shadowban TikTok', 'icon': 'fa-solid fa-shield-halved', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'channel-income', 'tool_attr': '', 'tab_href': '/tinh-thu-nhap-kenh', 'url': '/tinh-thu-nhap-kenh', 'short_label': 'Tính Thu Nhập Kênh', 'icon': 'fa-solid fa-sack-dollar', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
-          {'subtool': 'mod-aov', 'tool_attr': '', 'tab_href': '/mod-aov', 'url': '/mod-aov', 'short_label': 'Kho & Gộp Mod LQ', 'icon': 'fa-solid fa-box-archive', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''}
+          {'subtool': 'mod-aov', 'tool_attr': '', 'tab_href': '/mod-aov', 'url': '/mod-aov', 'short_label': 'Kho & Gộp Mod LQ', 'icon': 'fa-solid fa-box-archive', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
+          {'subtool': 'hotlike-check', 'tool_attr': '', 'tab_href': '/kiem-tra-do-hot-lien-quan', 'url': '/kiem-tra-do-hot-lien-quan', 'short_label': 'Check UID Liên Quân', 'icon': 'fa-solid fa-fire', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
+          {'subtool': 'link-doctor', 'tool_attr': '', 'tab_href': '/kiem-tra-link-cong-khai', 'url': '/kiem-tra-link-cong-khai', 'short_label': 'Bác Sĩ Kiểm Tra Link', 'icon': 'fa-solid fa-user-check', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''}
         ] %}
         {% set _tools_list = free_tools if (free_tools is defined and free_tools) else _fallback_studio_tools %}
-        <!-- Free Tools Studio Navigation (SSOT Synced) -->
-        <div id="toolsStudioTabs" class="tools-studio-tabs free-tools-nav dth-scroll-fade-x" role="tablist" aria-label="{{ _tools_count }} công cụ sáng tạo miễn phí DTHub" data-tools-count="{{ _tools_count }}">
+        <!-- Free Tools Category Filter Chips (Phase 2.4) -->
+        <div id="toolsStudioFilterChips" class="dth-tools-filter-chips" role="group" aria-label="Lọc nhanh 17 công cụ miễn phí">
+          <button type="button" class="dth-tool-filter-chip is-active" data-tool-cat="all" aria-pressed="true">Nổi bật ({{ _tools_list|length }})</button>
+          <button type="button" class="dth-tool-filter-chip" data-tool-cat="locket_photo" aria-pressed="false">Locket &amp; Ảnh</button>
+          <button type="button" class="dth-tool-filter-chip" data-tool-cat="lienquan" aria-pressed="false">Liên Quân</button>
+          <button type="button" class="dth-tool-filter-chip" data-tool-cat="mxh_uid" aria-pressed="false">MXH &amp; UID</button>
+          <button type="button" class="dth-tool-filter-chip" data-tool-cat="affiliate" aria-pressed="false">Affiliate Hoa Hồng</button>
+        </div>
+        <!-- Free Tools Studio Navigation (SSOT Synced 1..17) -->
+        <div id="toolsStudioTabs" class="tools-studio-tabs free-tools-nav dth-scroll-fade-x" role="tablist" aria-label="{{ _tools_list|length }} công cụ sáng tạo miễn phí DTHub" data-tools-count="{{ _tools_list|length }}">
           {% set _tool_ns = namespace(idx=0) %}
           {% for t in _tools_list %}
-            {% if t.get('in_studio_tabs', True) %}
-              {% set _tool_ns.idx = _tool_ns.idx + 1 %}
-              {% set _subtool = t.get('subtool', '') %}
-              {% set _tattr = t.get('tool_attr', '') %}
-              {% set _href = t.get('tab_href') or t.get('url') or '#' %}
-              {% set _pane_id = _pane_map.get(_subtool, 'toolPaneEmbed') %}
-              <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> {{ _tool_ns.idx }}. {{ t.get('short_label') or t.get('title') }}</a>
-            {% endif %}
+            {% set _tool_ns.idx = _tool_ns.idx + 1 %}
+            {% set _subtool = t.get('subtool', '') %}
+            {% set _tattr = t.get('tool_attr', '') %}
+            {% set _href = t.get('tab_href') or t.get('url') or '#' %}
+            {% set _pane_id = _pane_map.get(_subtool, 'toolPaneEmbed') %}
+            {% set _tcat = 'affiliate' if _subtool == 'affiliate' else ('lienquan' if _subtool in ('lq-name', 'lq-pk', 'mod-aov', 'hotlike-check') else ('locket_photo' if _subtool in ('story-card', 'avatar-frame', 'qr-studio', 'bio-builder') else 'mxh_uid')) %}
+            <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}" data-tool-cat="{{ _tcat }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> {{ _tool_ns.idx }}. {{ t.get('short_label') or t.get('title') }}</a>
           {% endfor %}
         </div>
 
@@ -2514,7 +2588,7 @@
           </div>
           <div id="toolTiktokResult" class="hidden" hidden style="display: none; margin-top: 16px; background: var(--bg-tint-emerald); border: 1.5px solid var(--border-tint-emerald); border-radius: 12px; padding: 16px;">
             <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
-              <img id="toolTiktokCover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="lazy" decoding="async">
+              <img src="/static/img/placeholder-video.svg" id="toolTiktokCover" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="lazy" decoding="async" hidden>
               <div style="flex: 1; min-width: 200px;">
                 <h4 id="toolTiktokTitle" style="margin: 0 0 6px 0; font-size: 0.95rem; font-weight: 800; color: var(--text-primary);">Tiêu đề video</h4>
                 <p id="toolTiktokAuthor" style="margin: 0 0 12px 0; font-size: 0.84rem; color: var(--text-muted);">@author</p>
@@ -2560,7 +2634,7 @@
           </form>
           <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
             <div class="qr-scan-frame riffle-qr-card" style="display: inline-block; padding: 16px; border-radius: 16px; border: 1px solid rgba(12,18,19,.07);">
-              <img id="toolQrImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy" decoding="async">
+              <img src="/static/img/placeholder-qr.svg" id="toolQrImg" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy" decoding="async" hidden>
             </div>
             <div style="margin-top: 12px;">
               <button type="button" class="btn-primary-gradient" onclick="downloadQRImage()" style="padding: 8px 20px; font-size: 0.88rem;">
@@ -3200,46 +3274,50 @@
         </aside>
       </div><!-- /.loupe-grid -->
     </section>
-    <!-- Compact 1-line teasers to canonical destinations (#khac & #tra-cuu anchors preserved) -->
+    </div><!-- /#dthOrderWorkbench -->
+    </div><!-- /#dthBentoStation -->
+
+    <!-- TẦNG 5: Lối tắt tiện ích rõ tên (#khac & #tra-cuu anchors preserved) -->
     <div class="dth-service-groups">
       <section id="khac" class="dth-sec-block" aria-labelledby="heading-khac">
         <div class="dth-sec-head">
           <div>
-            <h2 id="heading-khac"><span class="lh-chapter__idx" aria-hidden="true">03</span><span>Dịch vụ</span></h2>
-            <p>Lối tắt 1 dòng tới các chuyên trang tra cứu, đặc quyền thành viên và ưu đãi.</p>
+            <h2 id="heading-khac"><span>Tiện ích &amp; Hỗ trợ nhanh</span></h2>
+            <p>Tra cứu bảo hành đơn, nhận hoa hồng cộng tác viên và kiểm tra trạng thái hệ thống 24/7.</p>
           </div>
+          <a href="/dac-quyen-vip" class="dth-btn-outline">Đặc quyền VIP (tới {{ _vip_max_pct }}%)</a>
         </div>
         <div class="dth-teaser-grid">
           <a id="tra-cuu" href="/tra-cuu" class="dth-teaser-row">
             <div class="dth-teaser-row__copy">
-              <strong>Tra cứu đơn hàng</strong>
-              <span>Theo dõi tiến độ thời gian thực &amp; gửi đánh giá</span>
+              <strong>Tra cứu &amp; Bảo hành đơn</strong>
+              <span>Theo dõi tiến độ thực tế, báo sai nội dung CK &amp; gửi đánh giá</span>
             </div>
             <span class="dth-chip dth-chip--active">Mở</span>
           </a>
-          <a href="/dac-quyen-vip" class="dth-teaser-row">
-            <div class="dth-teaser-row__copy">
-              <strong>Đặc quyền VIP (tới {{ _vip_max_pct }}%)</strong>
-              <span>Xem 11 mốc tích lũy &amp; mô phỏng chiết khấu</span>
-            </div>
-            <span class="dth-chip dth-chip--champagne">Xem mốc</span>
-          </a>
           <a href="/?tab=tools&amp;tool=affiliate" class="dth-teaser-row" onclick="event.preventDefault(); openAffiliateHub();">
             <div class="dth-teaser-row__copy">
-              <strong>Affiliate Hoa Hồng</strong>
-              <span>Tạo link giới thiệu nhận Voucher hoàn tiền</span>
+              <strong>Cộng tác viên Affiliate</strong>
+              <span>Tạo link giới thiệu nhận Voucher hoàn tiền tự động</span>
             </div>
             <span class="dth-chip dth-chip--champagne">Lấy link</span>
+          </a>
+          <a href="/status" class="dth-teaser-row">
+            <div class="dth-teaser-row__copy">
+              <strong>Trạng thái hệ thống</strong>
+              <span>Tốc độ xử lý từng dịch vụ &amp; đăng ký nhận tin mở lại</span>
+            </div>
+            <span class="dth-chip dth-chip--active">SLA Live</span>
           </a>
         </div>
       </section>
     </div>
 
-    <!-- Phase 1: 3 bước cách đặt + 4 công cụ nổi bật -->
+    <!-- 3 bước đặt đơn tự động -->
     <section class="dth-sec-block" aria-labelledby="headingHowToOrder">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingHowToOrder"><span class="lh-chapter__idx" aria-hidden="true">04</span><span>3 bước đặt đơn tự động</span></h2>
+          <h2 id="headingHowToOrder"><span>3 bước đặt đơn tự động</span></h2>
           <p>Toàn bộ quy trình hoàn tất dưới 60 giây, không cần mật khẩu tài khoản.</p>
         </div>
       </div>
@@ -3271,7 +3349,7 @@
     <section class="dth-sec-block" aria-labelledby="headingFeaturedTools">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingFeaturedTools"><span class="lh-chapter__idx" aria-hidden="true">05</span><span>Công cụ miễn phí nổi bật</span></h2>
+          <h2 id="headingFeaturedTools"><span>Kệ {{ free_tools_count|default(17, true) }} Công cụ miễn phí</span></h2>
           <p>Dùng ngay trên trình duyệt, không quảng cáo, đồng bộ từ kho công cụ DTHub.</p>
         </div>
         <a href="/blog" class="dth-btn-outline">Xem tất cả {{ free_tools_count|default(17, true) }} công cụ</a>
@@ -3624,7 +3702,7 @@
         <!-- QR Code Column -->
         <div class="qr-code-wrapper">
           <div class="qr-scan-frame qr-code-box">
-            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="lazy" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;">
+            <img src="/static/img/placeholder-vietqr.svg" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="lazy" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;" hidden>
           </div>
           <button type="button" class="btn-download-qr" id="btnDownloadQr" onclick="downloadQrImage()" aria-label="Tải ảnh QR chuyển khoản về máy">
             <i class="fa-solid fa-download"></i> Tải ảnh QR

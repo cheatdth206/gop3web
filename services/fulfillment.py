@@ -997,8 +997,8 @@ def fulfill_single_order(
                         "uid": order.uid,
                     }
 
-            # ---- 2. PREMIUM (Manual Admin Delivery) ----
-            if stype in ("premium", "vip") or oid.startswith("VIP"):
+            # ---- 2. PREMIUM (Instant Stock Vault Auto-Release -> Manual Admin Fallback) ----
+            if stype in ("premium", "vip") or oid.startswith(("PR", "VIP")):
                 if not force and (order.get_extra("is_dispatched") or cur_status in ("COMPLETED", "DONE")):
                     return {
                         "ok": True,
@@ -1007,6 +1007,19 @@ def fulfill_single_order(
                         "status": order.status,
                         "partner_status": order.partner_status,
                     }
+                try:
+                    from services.revenue_automation import try_instant_fulfill_premium_from_vault
+                    vault_res = try_instant_fulfill_premium_from_vault(db, order)
+                    if isinstance(vault_res, dict) and vault_res.get("ok"):
+                        return vault_res
+                except Exception as vault_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    order = db.get(models.Order, oid) or order
+                    logger.warning("[try_instant_fulfill_premium_from_vault fallback] #%s: %s", oid, vault_exc)
+
                 now_dt = now_gmt7()
                 order.partner_status = "WAITING_DELIVERY"
                 order.set_extra("is_dispatched", True)

@@ -541,24 +541,141 @@ body.reviews-page .seo-page-main,
 
 .sl-price-table th,
 .sl-price-table td {
-  padding: 12px 14px;
+  padding: 12px 8px;
   text-align: left;
   border-bottom: 1px solid var(--color-line, var(--line-soft));
   vertical-align: middle;
 }
 
+.sl-price-table th:first-child,
+.sl-price-table td:first-child {
+  padding-left: 14px;
+}
+
+.sl-price-table th:last-child,
+.sl-price-table td:last-child {
+  padding-right: 14px;
+}
+
+.sl-price-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .sl-price-table th {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-ink-3, var(--text-muted));
   background: var(--color-bg-subtle, var(--paper-2));
+  white-space: nowrap;
+}
+
+.sl-price-table .sl-col-name {
+  min-width: 170px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.sl-price-table .sl-pkg-note {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--color-ink-2, var(--text-body));
+  margin-top: 3px;
 }
 
 .sl-price-table td.sl-num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  font-size: 0.8125rem;
+}
+
+.sl-price-table .sl-col-status {
+  white-space: nowrap;
+}
+
+.sl-price-table .sl-col-action {
+  white-space: nowrap;
+  text-align: right;
+  width: 1%;
+}
+
+.sl-price-table .sl-action-btn {
+  min-height: 44px;
+  padding: 0 12px !important;
+  font-size: 0.8125rem !important;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 639px) {
+  .sl-price-table-wrap {
+    overflow-x: visible;
+    background: transparent;
+    border: 0;
+  }
+  .sl-price-table,
+  .sl-price-table thead,
+  .sl-price-table tbody,
+  .sl-price-table tr,
+  .sl-price-table td {
+    display: block;
+    width: 100%;
+  }
+  .sl-price-table thead {
+    display: none;
+  }
+  .sl-price-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sl-price-table tr {
+    background: var(--color-surface, #FFFFFF);
+    border: 1.5px solid var(--color-line, #DCDAF0);
+    border-radius: var(--radius-md, 14px);
+    padding: 12px 14px;
+  }
+  .sl-price-table td,
+  .sl-price-table td:first-child,
+  .sl-price-table td:last-child {
+    padding: 5px 0;
+    border-bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    white-space: normal;
+    text-align: left;
+  }
+  .sl-price-table td.sl-col-name {
+    display: block;
+    min-width: 0;
+    padding-top: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--color-line, #E6E3F1);
+    margin-bottom: 4px;
+  }
+  .sl-price-table td[data-label]:not(.sl-col-name)::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-ink-3, #6F6887);
+    flex-shrink: 0;
+  }
+  .sl-price-table td.sl-col-action {
+    padding-top: 8px;
+    width: 100%;
+  }
+  .sl-price-table td.sl-col-action::before {
+    display: none;
+  }
+  .sl-price-table .sl-action-btn {
+    width: 100%;
+  }
 }
 
 .sl-qty-chips {
@@ -632,7 +749,7 @@ body.reviews-page .seo-page-main,
 
 @media (min-width: 1100px) {
   .sl-t2-grid {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) !important;
+    grid-template-columns: minmax(0, 1fr) 324px !important;
   }
   .sl-t2-side {
     position: sticky;
@@ -869,11 +986,11 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
 }
 
 .dthub-logo-bg {
-  fill: var(--color-ink, #14121F);
+  fill: var(--brand-primary, #6366F1);
 }
 
 .dthub-logo-mark {
-  fill: var(--color-surface, #FFFFFF);
+  fill: #FFFFFF;
 }
 
 .dthub-logo-dot {
@@ -1167,6 +1284,7 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
 
 /* Shared Subpage Breadcrumb (PC) / Back Button (Mobile) */
 .dth-subnav {
+  margin-top: 12px;
   margin-bottom: 16px;
 }
 
@@ -1438,13 +1556,42 @@ body:not(.admin-page):not(.admin-login-page) main select {
   align-items: center;
   justify-content: space-between;
   font-weight: 700;
-  font-size: 0.9375rem;
-  min-height: 44px;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-primary, var(--color-ink, #0F172A));
+  min-height: 28px;
   cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .ct-footer-col-title {
+    pointer-events: none;
+    cursor: default;
+    margin-bottom: 8px;
+  }
+  .ct-footer-col-chevron {
+    display: none !important;
+  }
 }
 
 .ct-footer-col-title::-webkit-details-marker {
   display: none;
+}
+
+.ct-footer-col-chevron {
+  display: none;
+  transition: transform 140ms ease;
+}
+
+.ct-footer-col[open] .ct-footer-col-chevron {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 767px) {
+  .ct-footer-col-chevron {
+    display: inline-flex;
+  }
 }
 
 .ct-footer-link-list {
@@ -1619,11 +1766,13 @@ body.status-page #servicesGrid.services-grid {
 
 body.status-page #servicesGrid .service-card {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 14px 16px !important;
+  height: auto;
+  gap: 8px 16px;
+  padding: 14px 18px !important;
 }
 
 body.status-page #servicesGrid .service-card[data-tone="red"] .service-title-wrap,
@@ -1698,7 +1847,7 @@ body.dth-auth-page .dth-account-main .dth-subnav {
   left: 12px;
   right: 12px;
   bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-  z-index: var(--z-overlay, 80);
+  z-index: 9535;
   max-width: 420px;
   margin: 0 auto;
   padding: 14px;
@@ -1711,6 +1860,12 @@ body.dth-auth-page .dth-account-main .dth-subnav {
   flex-direction: column;
   gap: 12px;
   box-sizing: border-box;
+}
+
+/* Keep the bottom-right install banner rule harmless when rendered as top announcement strip */
+html.dth-ai-open #dthInstallAppBanner,
+body:has(#dthAssistantPanel:not([hidden])) #dthInstallAppBanner {
+  display: none !important;
 }
 
 .dth-install-banner[hidden],
@@ -2989,9 +3144,9 @@ html.dark .dth-hb-checklist-progress {
 /* Feature 70: Floating AI Package Consultant Chat (Mobile full-screen / Desktop 390px card) */
 .dth-ai-fab {
   position: fixed;
-  right: 14px;
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-  z-index: 95;
+  right: 16px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: 9525;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3254,19 +3409,19 @@ html.dark .dth-hb-checklist-progress {
 
 /* Prevent AI Consult FAB from overlapping the legacy assistant circle FAB */
 body:has(#dthAssistantLauncher) .dth-ai-fab {
-  bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  bottom: var(--dth-ai-fab-bottom, calc(144px + env(safe-area-inset-bottom, 0px)));
 }
 
 @media (min-width: 768px) {
   .dth-ai-fab {
-    right: 22px;
-    bottom: 22px;
+    right: 16px;
+    bottom: 20px;
   }
   body:has(#dthAssistantLauncher) .dth-ai-fab {
-    bottom: 82px;
+    bottom: var(--dth-ai-fab-bottom, 96px);
   }
   .dth-ai-panel {
-    inset: auto 22px 84px auto;
+    inset: auto 16px 84px auto;
     width: 390px;
     max-width: calc(100vw - 32px);
     height: min(600px, 78vh);
@@ -3276,7 +3431,7 @@ body:has(#dthAssistantLauncher) .dth-ai-fab {
     overflow: hidden;
   }
   body:has(#dthAssistantLauncher) .dth-ai-panel {
-    bottom: 142px;
+    bottom: var(--dth-ai-panel-bottom, 156px);
   }
   .dth-ai-head {
     padding: 12px 14px;

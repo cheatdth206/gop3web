@@ -112,7 +112,7 @@
     }
     @media (min-width: 1100px) {
       .sl-t2-grid {
-        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        grid-template-columns: minmax(0, 1fr) 324px;
         gap: 24px;
         margin-top: 24px;
       }
@@ -477,6 +477,146 @@
         padding: 8px 12px;
       }
     }
+
+    /* PHASE 3: Fix /dich-vu/* Pricing Table — Prevent vertical text wrap & clipped action buttons */
+    .sl-price-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md, 16px);
+      border: 1px solid var(--border-subtle, #E2E8F0);
+      background: var(--bg-card, #FFFFFF);
+    }
+    .sl-price-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: auto;
+    }
+    .sl-price-table th,
+    .sl-price-table td {
+      padding: 14px 14px;
+      text-align: left;
+      vertical-align: middle;
+      border-bottom: 1px solid var(--border-subtle, #E2E8F0);
+    }
+    .sl-price-table thead th {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted, #64748B);
+      white-space: nowrap;
+      background: var(--bg-page, #F8FAFC);
+    }
+    .sl-price-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .sl-price-table .sl-col-name {
+      min-width: 240px;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
+    .sl-price-table .sl-col-name strong {
+      display: block;
+      font-size: 0.9375rem;
+      line-height: 1.4;
+      color: var(--text-primary, #0F172A);
+    }
+    .sl-price-table .sl-pkg-note {
+      margin-top: 3px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-muted, #64748B);
+    }
+    .sl-price-table .sl-col-price,
+    .sl-price-table .sl-col-bounds,
+    .sl-price-table .sl-col-status {
+      white-space: nowrap;
+    }
+    .sl-price-table .sl-col-action {
+      white-space: nowrap;
+      text-align: right;
+      min-width: 124px;
+    }
+    .sl-price-table .sl-action-btn {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 108px;
+      min-height: 40px;
+      padding: 0 14px;
+      white-space: nowrap !important;
+      flex-shrink: 0;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border-radius: 10px;
+    }
+
+    /* Selectable Pricing Row Cards on Mobile & Tablet (< 1024px) */
+    @media (max-width: 1023px) {
+      .sl-price-table-wrap {
+        border: 0;
+        background: transparent;
+        overflow-x: visible;
+      }
+      .sl-price-table,
+      .sl-price-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+      }
+      .sl-price-table thead {
+        display: none;
+      }
+      .sl-price-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px 12px;
+        padding: 16px;
+        border-radius: 16px;
+        border: 1px solid var(--border-subtle, #E2E8F0);
+        background: var(--bg-card, #FFFFFF);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      }
+      .sl-price-table tbody td {
+        display: block;
+        padding: 0;
+        border: 0;
+        min-width: 0 !important;
+        white-space: normal;
+      }
+      .sl-price-table tbody td.sl-col-name {
+        grid-column: 1 / -1;
+      }
+      .sl-price-table tbody td.sl-col-price {
+        grid-column: 1;
+        font-size: 1.05rem;
+        color: #6366F1;
+      }
+      .sl-price-table tbody td.sl-col-status {
+        grid-column: 2;
+        justify-self: end;
+      }
+      .sl-price-table tbody td.sl-col-bounds {
+        grid-column: 1 / -1;
+        font-size: 0.8rem;
+        color: var(--text-muted, #64748B);
+      }
+      .sl-price-table tbody td.sl-col-bounds::before {
+        content: "Số lượng: ";
+        font-weight: 600;
+      }
+      .sl-price-table tbody td.sl-col-action {
+        grid-column: 1 / -1;
+        margin-top: 6px;
+        text-align: left;
+      }
+      .sl-price-table tbody td.sl-col-action .sl-action-btn {
+        width: 100%;
+      }
+    }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
@@ -543,34 +683,34 @@
             <table class="sl-price-table">
               <thead>
                 <tr>
-                  <th>Gói dịch vụ</th>
-                  <th>Đơn giá</th>
-                  <th>Min – Max</th>
-                  <th>Trạng thái</th>
-                  <th>Thao tác</th>
+                  <th class="sl-col-name">Gói dịch vụ</th>
+                  <th class="sl-col-price">Đơn giá</th>
+                  <th class="sl-col-bounds">Min – Max</th>
+                  <th class="sl-col-status">Trạng thái</th>
+                  <th class="sl-col-action">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 {% for row in pricing_rows %}
                 <tr>
-                  <td>
+                  <td class="sl-col-name" data-label="Gói dịch vụ">
                     <strong>{{ row.name }}</strong>
-                    {% if row.note %}<div style="font-size:0.78rem;color:var(--color-ink-2);margin-top:2px;">{{ row.note }}</div>{% endif %}
+                    {% if row.note %}<div class="sl-pkg-note">{{ row.note }}</div>{% endif %}
                   </td>
-                  <td class="sl-num">
+                  <td class="sl-num sl-col-price" data-label="Đơn giá">
                     <strong data-vnd="{{ row.sample_total|default(0, true)|int }}">{{ row.unit_price_text or row.sample_total_formatted }}</strong>
                   </td>
-                  <td class="sl-num">
+                  <td class="sl-num sl-col-bounds" data-label="Min – Max">
                     {{ "{:,}".format(row.min_qty|default(1, true)|int).replace(",", ".") }} – {{ "{:,}".format(row.max_qty|default(1, true)|int).replace(",", ".") }}
                   </td>
-                  <td>
+                  <td class="sl-col-status" data-label="Trạng thái">
                     {{ render_status_chip('maintenance' if ld.is_maintenance else 'active', 'Bảo trì' if ld.is_maintenance else (row.badge or 'Hoạt động')) }}
                   </td>
-                  <td>
+                  <td class="sl-col-action" data-label="Thao tác">
                     {% if ld.is_maintenance %}
-                    <a href="/status" class="dth-btn-outline" style="min-height:44px;padding:0 12px;font-size:0.8125rem;">🔔 Báo mở lại</a>
+                    <button type="button" class="dth-btn-outline sl-action-btn js-sl-restock-btn" data-restock-service="{{ ld.service_key|default(ld_slug, true) }}" data-restock-name="{{ row.name }}">🔔 Báo mở lại</button>
                     {% else %}
-                    <button type="button" class="dth-btn-outline js-sl-pick-pkg" data-pkg-id="{{ row.id }}" style="min-height:44px;padding:0 14px;font-size:0.8125rem;">Chọn</button>
+                    <button type="button" class="dth-btn-outline sl-action-btn js-sl-pick-pkg" data-pkg-id="{{ row.id }}">Chọn</button>
                     {% endif %}
                   </td>
                 </tr>

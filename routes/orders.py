@@ -7088,6 +7088,17 @@ def _apply_service_config_rows(svc_configs: dict, services_enabled: dict, servic
             item["enabled"] = bool(services_enabled[item["key"]])
 
 
+# Thời gian xử lý tiêu chuẩn hiển thị khi chưa có đơn hoàn tất trong 7 ngày gần nhất.
+_STATUS_STANDARD_ETA = {
+    "hotlike": "5–30 phút",
+    "chungsuc": "30–120 phút",
+    "locket": "1–5 phút",
+    "mxh": "5–60 phút",
+    "autobank": "1–3 phút",
+    "premium": "5–30 phút",
+}
+
+
 def build_system_status_payload(conn=None) -> dict:
     """Thống kê trạng thái các nhóm dịch vụ trong 1 giờ gần nhất đồng bộ với catalog_registry."""
     cfg, services_catalog, services_enabled, free_tools_count = _load_status_catalog_snapshot()
@@ -7102,6 +7113,8 @@ def build_system_status_payload(conn=None) -> dict:
     db = models.SessionLocal() if own_session else conn
     svc_configs = {}
     recent_orders = []
+    long_window_rows = []
+    week_cutoff = now_vn - timedelta(days=7)
     try:
         for sc in db.query(models.ServiceConfig).all():
             svc_configs[str(sc.service_key or "").strip().lower()] = sc
@@ -7114,6 +7127,27 @@ def build_system_status_payload(conn=None) -> dict:
                 models.Order.paid_at >= one_hour_ago,
             )
         ).all()
+        # Wider window (24h / 7 ngày) for the public "average processing time" metric so low-traffic
+        # services still show a real number instead of an empty 1h value.
+        try:
+            long_window_rows = db.query(
+                models.Order.service_type,
+                models.Order.created_at,
+                models.Order.paid_at,
+                models.Order.completed_at,
+                models.Order.status,
+            ).filter(
+                or_(
+                    models.Order.completed_at >= week_cutoff,
+                    models.Order.paid_at >= week_cutoff,
+                )
+            ).order_by(models.Order.created_at.desc()).limit(5000).all()
+        except Exception:
+            long_window_rows = []
+            try:
+                db.rollback()
+            except Exception:
+                pass
     except Exception:
         try:
             db.rollback()
@@ -7124,6 +7158,40 @@ def build_system_status_payload(conn=None) -> dict:
             db.close()
 
     _apply_service_config_rows(svc_configs, services_enabled, services_catalog)
+
+    def _window_avg(svc_key: str, hours: int):
+        cutoff = now_vn - timedelta(hours=hours)
+        vals = []
+        for row in long_window_rows:
+            created_dt = _to_vn_dt(row.created_at)
+            paid_dt = _to_vn_dt(row.paid_at)
+            comp_dt = _to_vn_dt(row.completed_at)
+            if svc_key == "autobank":
+                if paid_dt and created_dt and paid_dt >= cutoff:
+                    vals.append(max(0.0, (paid_dt - created_dt).total_seconds()))
+                continue
+            if str(row.service_type or "").strip().lower() != svc_key:
+                continue
+            if str(row.status or "").strip().upper() not in ("COMPLETED", "DONE"):
+                continue
+            if comp_dt and comp_dt >= cutoff:
+                start_dt = paid_dt or created_dt
+                if start_dt:
+                    vals.append(max(0.0, (comp_dt - start_dt).total_seconds()))
+        return round(sum(vals) / len(vals), 1) if vals else None
+
+    def _avg_display_fields(svc_key: str, avg_1h):
+        fields = {"standard_eta_label": _STATUS_STANDARD_ETA.get(svc_key, "1–5 phút")}
+        if avg_1h is not None:
+            fields.update({"avg_seconds": avg_1h, "avg_window": "1h", "avg_window_label": "1 giờ qua"})
+            return fields
+        for hours, win, win_label in ((24, "24h", "24 giờ qua"), (168, "7d", "7 ngày qua")):
+            val = _window_avg(svc_key, hours)
+            if val is not None:
+                fields.update({"avg_seconds": val, "avg_window": win, "avg_window_label": win_label})
+                return fields
+        fields.update({"avg_seconds": None, "avg_window": "standard", "avg_window_label": "tiêu chuẩn"})
+        return fields
 
     hl_fire_maint = False
     hl_moment_maint = False
@@ -7271,6 +7339,7 @@ def build_system_status_payload(conn=None) -> dict:
             "state": state,
             "label": label,
             "avg_seconds_1h": avg_sec,
+            **_avg_display_fields(svc_key, avg_sec),
             "note": svc_note,
         })
 
@@ -7290,6 +7359,7 @@ def build_system_status_payload(conn=None) -> dict:
             "state": "OPERATIONAL" if prem_enabled else "MAINTENANCE",
             "label": "Hoạt động" if prem_enabled else "Bảo trì",
             "avg_seconds_1h": prem_avg_sec,
+            **_avg_display_fields("premium", prem_avg_sec),
             "note": (
                 "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn."
                 if (prem_enabled and prem_avg_sec is None)
@@ -7799,6 +7869,14 @@ def cron_daily_digest():
     except Exception:
         pass
 
+    # Nhắc gia hạn tự động trước 3 ngày kèm Mã Hoàn Tiền cho khách Chợ Premium
+    premium_renewals = {"ok": True, "reminded_count": 0, "vouchers_created": 0}
+    try:
+        from services.revenue_automation import run_premium_renewal_reminders
+        premium_renewals = run_premium_renewal_reminders(days_before=3)
+    except Exception:
+        pass
+
     return jsonify({
         "ok": True,
         "success": True,
@@ -7807,6 +7885,7 @@ def cron_daily_digest():
         "mother_balance": mother_balance_val,
         "summary": summary,
         "traffic_cleanup": traffic_cleanup,
+        "premium_renewals": premium_renewals,
     }), 200
 
 

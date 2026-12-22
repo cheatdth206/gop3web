@@ -14,10 +14,18 @@
   </nav>
 
   <!-- Quick Section Subnav -->
+  {% set _pr_svcs = cfg.get('premium_services', {}) if (cfg is defined and cfg and cfg.get('premium_services') is mapping) else {} %}
+  {% set _pr_ns = namespace(active=0, pkgs=0) %}
+  {% for _sid, _s in _pr_svcs.items() %}
+    {% if _s is mapping %}
+      {% if _s.get('active', True) is not sameas false %}{% set _pr_ns.active = _pr_ns.active + 1 %}{% endif %}
+      {% set _pr_ns.pkgs = _pr_ns.pkgs + ((_s.get('packages') or {}) | length) %}
+    {% endif %}
+  {% endfor %}
   <div class="workspace-subnav">
     <div class="inline-action-row">
       <span class="admin-badge badge-blue" id="prCatalogSummaryPill">
-        <i class="fa-solid fa-boxes-stacked text-gold"></i> Đang tải danh mục...
+        <i class="fa-solid fa-boxes-stacked text-gold"></i> {{ _pr_ns.active }}/{{ _pr_svcs | length }} dịch vụ bật • {{ _pr_ns.pkgs }} gói
       </span>
     </div>
   </div>

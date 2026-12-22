@@ -54,6 +54,7 @@
   {% set current_page = active_page | default('dashboard') %}
   {% set _admin_crumbs = {
     'dashboard': 'Tổng Quan',
+    'cashflow': 'Dòng Tiền',
     'chungsuc': 'Chung Sức LQ',
     'hotlike': 'Tăng Hot',
     'locket': 'Locket Gold',
@@ -100,7 +101,7 @@
         </button>
       </div>
 
-      {% set _grp_ops = ['dashboard', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
+      {% set _grp_ops = ['dashboard', 'cashflow', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
       {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast', 'qr_cards'] %}
       {% set _grp_crm = ['customers', 'inbox', 'reviews'] %}
       {% set _grp_sys = ['firewall', 'db_health', 'settings'] %}
@@ -116,6 +117,10 @@
             <a href="/admin" class="sidebar-tab {{ 'active' if current_page == 'dashboard' else '' }}" title="Tổng Quan"{% if current_page == 'dashboard' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-chart-pie"></i>
               <span>Tổng Quan</span>
+            </a>
+            <a href="/admin/cashflow" class="sidebar-tab {{ 'active' if current_page == 'cashflow' else '' }}" title="Dòng Tiền &amp; Đối Soát"{% if current_page == 'cashflow' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-money-bill-transfer text-emerald"></i>
+              <span>Dòng Tiền</span>
             </a>
             <a href="/admin/chungsuc" class="sidebar-tab {{ 'active' if current_page == 'chungsuc' else '' }}" title="Chung Sức LQ"{% if current_page == 'chungsuc' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-gamepad text-gold"></i>
@@ -146,10 +151,10 @@
               <i class="fa-solid fa-boxes-stacked text-emerald"></i>
               <span>Kho Tài Khoản</span>
             </a>
-            <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}" title="Đơn Quà Tặng"{% if current_page == 'gifts' %} aria-current="page"{% endif %}>
+            <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}" title="Đơn Quà Tặng (đã tính trong tổng đơn từng dịch vụ)"{% if current_page == 'gifts' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-gift text-pink"></i>
               <span>Đơn Quà Tặng</span>
-              <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountGifts">0</span>
+              <span class="badge-count tabular-nums is-zero" data-count="0" data-subset-badge="1" id="badgeCountGifts" title="Đã nằm trong tổng đơn từng dịch vụ, không cộng trùng">0</span>
             </a>
           </div>
         </div>
@@ -157,7 +162,7 @@
         <!-- Nhóm 2: Trang khách & Marketing -->
         <div class="sidebar-group" data-sidebar-group="mkt">
           <button type="button" class="sidebar-group-toggle" aria-expanded="{{ 'true' if current_page in _grp_mkt else 'false' }}" aria-controls="sbgMkt">
-            <span class="sidebar-group-title" title="Trang Khách &amp; Marketing">Khách Hàng &amp; MKT</span>
+            <span class="sidebar-group-title" title="Trang Khách &amp; Marketing">Trang Khách &amp; MKT</span>
             <i class="fa-solid fa-chevron-down sidebar-group-chevron" aria-hidden="true"></i>
           </button>
           <div class="sidebar-group-body" id="sbgMkt"{% if current_page not in _grp_mkt %} hidden{% endif %}>
@@ -369,7 +374,7 @@
       <span>Đơn Chờ</span>
       <span class="admin-mobile-nav-badge is-zero" id="mobileNavPendingBadge">0</span>
     </a>
-    <a href="/admin#dashUnmatchedCard" class="admin-mobile-nav-btn" data-mobile-nav="cashflow">
+    <a href="/admin/cashflow" class="admin-mobile-nav-btn {{ 'active' if current_page == 'cashflow' else '' }}" data-mobile-nav="cashflow"{% if current_page == 'cashflow' %} aria-current="page"{% endif %}>
       <i class="fa-solid fa-money-bill-transfer"></i>
       <span>Dòng Tiền</span>
     </a>

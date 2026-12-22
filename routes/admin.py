@@ -36,11 +36,13 @@ from validation import (
 
 admin_bp = Blueprint("admin_bp", __name__)
 
-# Rate limiter for /api/admin/login (max 10 failed attempts / 5 min / IP)
+# Rate limiter for /api/admin/login (max 5 failed attempts / 15 min / IP).
+# Persisted in AppConfig (adm_lf_<ip-hash>) so it survives Vercel cold starts,
+# with an in-memory tracker as fallback when the DB is unavailable.
 _ADMIN_LOGIN_FAIL_LOCK = threading.Lock()
 _ADMIN_LOGIN_FAIL_TRACKER = {}
-_ADMIN_LOGIN_MAX_FAILS = 10
-_ADMIN_LOGIN_WINDOW_SEC = 300.0
+_ADMIN_LOGIN_MAX_FAILS = 5
+_ADMIN_LOGIN_WINDOW_SEC = 900.0
 _BATCH_TIME_BUDGET_SEC = 11.0
 
 _EPHEMERAL_ADMIN_TOKEN_FALLBACK_SECRET = secrets.token_hex(32)
@@ -562,11 +564,23 @@ def admin_login():
         else:
             _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
         if max(len(fails), len(db_fails)) >= _ADMIN_LOGIN_MAX_FAILS:
-            return jsonify({
+            oldest_mono = (now_t - min(fails)) if fails else 0.0
+            oldest_wall = (now_wall - min(db_fails)) if db_fails else 0.0
+            elapsed = max(oldest_mono, oldest_wall)
+            retry_after = max(1, int(math.ceil(_ADMIN_LOGIN_WINDOW_SEC - elapsed)))
+            retry_min = max(1, int(math.ceil(retry_after / 60.0)))
+            resp = jsonify({
                 "ok": False,
                 "success": False,
-                "msg": "Bạn đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 5 phút.",
-            }), 429
+                "locked": True,
+                "retry_after": retry_after,
+                "msg": (
+                    f"Bạn đã nhập sai mật khẩu {_ADMIN_LOGIN_MAX_FAILS} lần. "
+                    f"Đăng nhập tạm khoá, vui lòng thử lại sau khoảng {retry_min} phút."
+                ),
+            })
+            resp.headers["Retry-After"] = str(retry_after)
+            return resp, 429
 
     data = safe_json_dict(request)
     password = data.get("password")
@@ -600,8 +614,15 @@ def admin_login():
         fails = [ts for ts in _ADMIN_LOGIN_FAIL_TRACKER.get(client_ip, []) if now_t - ts < _ADMIN_LOGIN_WINDOW_SEC]
         fails.append(now_t)
         _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
-    _record_admin_login_fail_db(ip_key, time.time())
-    return jsonify({"ok": False, "success": False, "msg": "Mật khẩu quản trị viên không chính xác."}), 401
+    db_fails_after = _record_admin_login_fail_db(ip_key, time.time())
+    db_fail_count = len(db_fails_after) if db_fails_after else (len(db_fails) + 1)
+    remaining = max(0, _ADMIN_LOGIN_MAX_FAILS - max(len(fails), db_fail_count))
+    msg = "Mật khẩu quản trị viên không chính xác."
+    if remaining > 0:
+        msg += f" Còn {remaining} lần thử trước khi bị khoá tạm 15 phút."
+    else:
+        msg += " Đăng nhập đã bị khoá tạm 15 phút."
+    return jsonify({"ok": False, "success": False, "remaining_attempts": remaining, "msg": msg}), 401
 
 
 @admin_bp.route("/api/admin/telegram/webapp-login", methods=["POST"])
@@ -2517,15 +2538,71 @@ def get_unmatched_transactions():
                 unmatched_count += cnt
         total_count = unmatched_count + matched_count + ignored_count
 
-        items = (
-            db.query(models.UnmatchedTransaction)
-            .order_by(
-                models.UnmatchedTransaction.trans_time.desc().nulls_last(),
-                models.UnmatchedTransaction.id.desc(),
-            )
-            .limit(100)
-            .all()
+        status_filter = str(request.args.get("status") or "").strip().upper()
+        date_from_raw = str(request.args.get("date_from") or "").strip()
+        date_to_raw = str(request.args.get("date_to") or "").strip()
+        q_filter = str(request.args.get("q") or "").strip().lower()
+        date_from_val = None
+        date_to_val = None
+        if date_from_raw:
+            try:
+                date_from_val = datetime.strptime(date_from_raw[:10], "%Y-%m-%d").date()
+            except ValueError:
+                date_from_val = None
+        if date_to_raw:
+            try:
+                date_to_val = datetime.strptime(date_to_raw[:10], "%Y-%m-%d").date()
+            except ValueError:
+                date_to_val = None
+        has_extra_filter = bool(
+            (status_filter and status_filter in ("UNMATCHED", "MATCHED", "IGNORED"))
+            or date_from_val
+            or date_to_val
+            or q_filter
         )
+
+        tx_query = db.query(models.UnmatchedTransaction).order_by(
+            models.UnmatchedTransaction.trans_time.desc().nulls_last(),
+            models.UnmatchedTransaction.id.desc(),
+        )
+        if has_extra_filter:
+            from datetime import timedelta as _td
+            if date_from_val:
+                start_dt = datetime.combine(date_from_val - _td(days=1), datetime.min.time())
+                tx_query = tx_query.filter(models.UnmatchedTransaction.trans_time >= start_dt)
+            if date_to_val:
+                end_dt = datetime.combine(date_to_val + _td(days=2), datetime.min.time())
+                tx_query = tx_query.filter(models.UnmatchedTransaction.trans_time < end_dt)
+            raw_items = tx_query.limit(500).all()
+            items = []
+            for row in raw_items:
+                st_up = str(row.status or "PENDING").strip().upper() or "PENDING"
+                grp = "MATCHED" if st_up == "MATCHED" else ("IGNORED" if st_up == "IGNORED" else "UNMATCHED")
+                if status_filter in ("UNMATCHED", "MATCHED", "IGNORED") and grp != status_filter:
+                    continue
+                if date_from_val or date_to_val:
+                    dt_vn = _to_vn_dt_safe(row.trans_time)
+                    tx_date = dt_vn.date() if dt_vn else None
+                    if not tx_date:
+                        continue
+                    if date_from_val and tx_date < date_from_val:
+                        continue
+                    if date_to_val and tx_date > date_to_val:
+                        continue
+                if q_filter:
+                    hay = " ".join([
+                        str(row.trans_id or ""),
+                        str(row.amount or ""),
+                        str(row.description or ""),
+                        str(row.matched_order_id or ""),
+                    ]).lower()
+                    if q_filter not in hay:
+                        continue
+                items.append(row)
+                if len(items) >= 200:
+                    break
+        else:
+            items = tx_query.limit(100).all()
 
         unmatched_dts = [
             _to_vn_dt_safe(i.trans_time) or now_gmt7()
@@ -4606,6 +4683,11 @@ def admin_page():
 @admin_bp.route("/admin/orders", methods=["GET"])
 def admin_dashboard_page():
     return _render_admin_subpage("admin/dashboard.html", "dashboard")
+
+
+@admin_bp.route("/admin/cashflow", methods=["GET"])
+def admin_cashflow_page():
+    return _render_admin_subpage("admin/cashflow.html", "cashflow")
 
 
 @admin_bp.route("/admin/chungsuc", methods=["GET"])

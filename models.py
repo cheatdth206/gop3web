@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_22_pwa_push_v2"
+CURRENT_SCHEMA_VERSION = "2026_12_23_revenue_automation_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2129,6 +2129,7 @@ class MaintenanceAlert(Base):
     zalo_phone = Column(String(32), index=True, nullable=True)
     telegram_chat_id = Column(String(64), default="", index=True, nullable=True)
     telegram_username = Column(String(64), nullable=True)
+    email = Column(String(255), index=True, nullable=True)
     status = Column(String(24), default="PENDING", index=True, nullable=False)  # PENDING | NOTIFIED | CANCELLED
     created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
     notified_at = Column(DateTime(timezone=True), nullable=True)
@@ -2141,12 +2142,67 @@ class MaintenanceAlert(Base):
             "zalo_phone": self.zalo_phone,
             "telegram_chat_id": str(self.telegram_chat_id or ""),
             "telegram_username": self.telegram_username,
+            "email": self.email,
             "status": str(self.status or "PENDING"),
             "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
             "created_at_iso": _dt_to_iso(self.created_at),
             "notified_at": format_datetime_vn(self.notified_at) if self.notified_at else None,
             "notified_at_iso": _dt_to_iso(self.notified_at),
         }
+
+
+class PaymentSelfClaim(Base):
+    """Khách tự nhận tiền chuyển khoản sai/thiếu nội dung (Self-Claim cho Dòng Tiền Chờ)."""
+    __tablename__ = "payment_self_claims"
+    __table_args__ = (
+        Index("ix_payment_self_claims_status_created", "status", "created_at"),
+        Index("ix_payment_self_claims_ft_amount", "bank_ft_code", "claimed_amount"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    claim_code = Column(String(32), unique=True, index=True, nullable=False)
+    order_code = Column(String(32), index=True, nullable=True)
+    zalo_phone = Column(String(32), index=True, nullable=False)
+    claimed_amount = Column(BIGINT_VND, default=0, nullable=False)
+    bank_ft_code = Column(String(128), index=True, nullable=False)
+    bank_name = Column(String(64), nullable=True)
+    transfer_note = Column(String(255), nullable=True)
+    receipt_image_data = Column(Text, nullable=True)
+    status = Column(String(24), default="PENDING_REVIEW", index=True, nullable=False)  # PENDING_REVIEW | AUTO_MATCHED | APPROVED | REJECTED
+    candidate_trans_id = Column(String(128), index=True, nullable=True)
+    matched_trans_id = Column(String(128), index=True, nullable=True)
+    confidence_score = Column(Integer, default=0, nullable=False)
+    admin_note = Column(Text, nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self, include_receipt: bool = False) -> dict:
+        amt = int(self.claimed_amount or 0)
+        out = {
+            "id": self.id,
+            "claim_code": str(self.claim_code or ""),
+            "order_code": self.order_code,
+            "zalo_phone": str(self.zalo_phone or ""),
+            "claimed_amount": amt,
+            "claimed_amount_formatted": format_currency_vnd(amt),
+            "bank_ft_code": str(self.bank_ft_code or ""),
+            "bank_name": self.bank_name,
+            "transfer_note": self.transfer_note,
+            "has_receipt": bool(self.receipt_image_data),
+            "status": str(self.status or "PENDING_REVIEW"),
+            "candidate_trans_id": self.candidate_trans_id,
+            "matched_trans_id": self.matched_trans_id,
+            "confidence_score": int(self.confidence_score or 0),
+            "admin_note": self.admin_note,
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "resolved_at": format_datetime_vn(self.resolved_at) if self.resolved_at else None,
+            "resolved_at_iso": _dt_to_iso(self.resolved_at),
+        }
+        if include_receipt:
+            out["receipt_image_data"] = self.receipt_image_data
+        return out
 
 
 class AuthUser(Base):
@@ -3250,6 +3306,7 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
             ("zalo_phone", "VARCHAR(32)"),
             ("telegram_chat_id", "VARCHAR(64) DEFAULT ''"),
             ("telegram_username", "VARCHAR(64)"),
+            ("email", "VARCHAR(255)"),
             ("status", "VARCHAR(24) NOT NULL DEFAULT 'PENDING'"),
             ("created_at", ts_def),
             ("notified_at", ts_def),
@@ -3339,6 +3396,7 @@ def init_db(force: bool = False):
                                 "AND to_regclass('public.auth_oauth_pkce') IS NOT NULL "
                                 "AND to_regclass('public.auth_used_codes') IS NOT NULL "
                                 "AND to_regclass('public.auth_magic_links') IS NOT NULL "
+                                "AND to_regclass('public.payment_self_claims') IS NOT NULL "
                                 "AND EXISTS ("
                                 "  SELECT 1 FROM dth_schema_meta "
                                 "  WHERE meta_key = 'schema_version' AND meta_value = :ver"
@@ -3973,6 +4031,8 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_affiliate_accounts_ref_code ON affiliate_accounts (ref_code)",
             "CREATE INDEX IF NOT EXISTS ix_affiliate_accounts_zalo_phone ON affiliate_accounts (zalo_phone)",
             "CREATE INDEX IF NOT EXISTS ix_affiliate_commission_logs_ref_code ON affiliate_commission_logs (ref_code)",
+            "ALTER TABLE maintenance_alerts ADD COLUMN email VARCHAR(255)",
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_email ON maintenance_alerts (email)",
         ]
 
         should_run_seed = True

@@ -583,7 +583,7 @@ def test_a5_b12_home_cart_badge_viewport_and_14_studio_tools(audit_env):
     assert m_tabs, "#toolsStudioTabs missing"
     assert 'data-tools-count="17"' in m_tabs.group(0)
     studio_links = re.findall(r'<a\b[^>]*class="[^"]*\btool-tab-pill\b[^"]*"', m_tabs.group(1))
-    assert len(studio_links) == 15, f"Expected 15 studio tool buttons, got {len(studio_links)}"
+    assert len(studio_links) == 17, f"Expected 17 studio tool buttons, got {len(studio_links)}"
 
 
 def test_b6_shadowban_over_10m_followers_preserved(audit_env):
@@ -911,7 +911,7 @@ def test_d20_admin_logout_revokes_token_clean_url_and_db_bruteforce(audit_env):
 
     # Brute-force 429 persists even after RAM _ADMIN_LOGIN_FAIL_TRACKER is wiped (cold-start)
     client_bf = app_mod.app.test_client()
-    for _ in range(10):
+    for _ in range(admin_routes._ADMIN_LOGIN_MAX_FAILS):
         r_fail = client_bf.post(
             "/api/admin/login",
             json={"password": "wrong-password"},

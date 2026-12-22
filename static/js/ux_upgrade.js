@@ -341,7 +341,7 @@
               `<p style="margin:4px 0;font-size:0.9rem;">Số tiền: <strong>${escapeHtml(q.amount_formatted)}</strong> • ${escapeHtml(q.method_label)}</p>` +
               qrHtml +
               `<p style="margin:6px 0 0;font-size:0.84rem;color:var(--color-text-muted);">Chuyển khoản đúng nội dung <strong>${escapeHtml(q.ref_code)}</strong> để hệ thống tự động đối soát, sau đó kiểm tra tiến độ tại trang Tra cứu đơn.</p>` +
-              `<div style="margin-top:10px;"><a class="dth-btn-outline" href="/track?order=${encodeURIComponent(q.ref_code)}">Mở trang tra cứu đơn</a></div>`;
+              `<div style="margin-top:10px;"><a class="dth-btn-outline" href="/tra-cuu?order=${encodeURIComponent(q.ref_code)}">Mở trang tra cứu đơn</a></div>`;
           }
           if (window.DTHTelegram && typeof window.DTHTelegram.haptic === "function") {
             window.DTHTelegram.haptic("success");
@@ -401,9 +401,35 @@
     window.addEventListener("focusout", () => setTimeout(updateKeyboardState, 120));
   }
 
+  // B9. Handle data-state-action buttons inside structured state boxes (focus / retry)
+  function initStateBoxActions() {
+    if (document.documentElement.dataset.dthStateActionsBound === "1") return;
+    document.documentElement.dataset.dthStateActionsBound = "1";
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-state-action]") : null;
+      if (!btn) return;
+      const action = (btn.getAttribute("data-state-action") || "").trim();
+      if (action === "focus") {
+        const target =
+          document.getElementById("lookupOrderCode") ||
+          document.getElementById("topupAmountInput") ||
+          document.querySelector('main input:not([type="hidden"]):not([disabled])');
+        if (target && typeof target.focus === "function") {
+          target.focus();
+          try {
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch {}
+        }
+      } else if (action === "retry") {
+        window.location.reload();
+      }
+    });
+  }
+
   function init() {
     initTopupWizard();
     initMobileStickyBar();
+    initStateBoxActions();
   }
 
   if (document.readyState === "loading") {

@@ -27,7 +27,7 @@
       {% if current_user %}
       <a href="/tai-khoan" class="dth-btn-outline">{{ current_user.display_name }}</a>
       {% else %}
-      <a href="/dang-nhap?next={{ ('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu' }}" class="dth-btn-outline">Đăng nhập Zalo</a>
+      <a href="/dang-nhap?next={{ (('/tra-cuu?order=' ~ deep_order) if deep_order else '/tra-cuu')|urlencode }}" class="dth-btn-outline">Đăng nhập Zalo</a>
       {% endif %}
       <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
     </div>
@@ -89,7 +89,7 @@
       {% elif ui_state == 'not_found' %}
       {{ ui_state_box('not_found', 'Không tìm thấy đơn phù hợp', 'Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ nếu bạn cần đối chiếu.', 'Nhập lại thông tin', '/tra-cuu', 'Về trang chủ', '/') }}
       {% elif ui_state == 'need_verify' %}
-      {{ ui_state_box('empty', 'Xác nhận thông tin để xem đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ của đơn hàng ở biểu mẫu phía trên hoặc đăng nhập Zalo để xem chi tiết.', 'Đăng nhập bằng Zalo', '/dang-nhap?next=/tra-cuu?order=' ~ deep_order) }}
+      {{ ui_state_box('empty', 'Xác nhận thông tin tra cứu đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ đã đặt hàng ở biểu mẫu phía trên hoặc đăng nhập Zalo để kiểm tra đơn hàng.', 'Đăng nhập bằng Zalo', '/dang-nhap?next=' ~ (('/tra-cuu?order=' ~ deep_order)|urlencode)) }}
       {% else %}
       {{ ui_state_box('empty', 'Sẵn sàng tra cứu tiến độ đơn hàng', 'Nhập mã đơn (và số điện thoại đầy đủ nếu chưa đăng nhập) để xem trạng thái cập nhật theo thời gian thực.', 'Tạo đơn mới', '/#nap') }}
       {% endif %}

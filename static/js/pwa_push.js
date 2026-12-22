@@ -52,8 +52,14 @@
       return;
     }
 
-    // Standard Chromium/Android beforeinstallprompt flow
-    btnInstall.hidden = true;
+    // Standard Chromium/Android beforeinstallprompt flow (also pick up event captured before lazy load)
+    if (window.__dthDeferredInstallPrompt) {
+      deferredPrompt = window.__dthDeferredInstallPrompt;
+      window.__dthDeferredInstallPrompt = null;
+      btnInstall.hidden = false;
+    } else {
+      btnInstall.hidden = true;
+    }
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
       deferredPrompt = event;
@@ -139,7 +145,11 @@
     document.querySelectorAll("#btnPwaEnablePush, #btnNotifEnablePush").forEach((btn) => {
       if (btn.dataset.pushBound === "1") return;
       btn.dataset.pushBound = "1";
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (e) => {
+        if (btn.id === "btnNotifEnablePush") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
         subscribeUserToPush(feedback);
       });
     });

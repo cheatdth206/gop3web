@@ -171,6 +171,8 @@ class DirectBlobUploadProvider:
 
         return {
             "upload_url": f"https://blob.vercel-storage.com/{pathname}",
+            "method": "PUT",
+            "headers": {"Content-Type": content_type},
             "pathname": pathname,
             "content_type": content_type,
             "max_size_bytes": MAX_PHOTO_BYTES,

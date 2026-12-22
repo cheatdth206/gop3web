@@ -87,18 +87,29 @@
       var zaloBlock = document.getElementById("zaloLoginBlock");
       var tmaBox = document.getElementById("tmaAutoLoginBox");
 
-      // Hide Zalo CTA inside Telegram Mini App (Item C5 & F6)
+      // Hide Zalo CTA inside Telegram Mini App (Item C5 & F6), including fresh #tgWebAppData launch
       try {
         var tg = window.Telegram && window.Telegram.WebApp;
-        if (tg && tg.initData && String(tg.initData).length > 10) {
+        var hashAndQuery = (window.location.hash || "") + "&" + (window.location.search || "");
+        var isTmaLaunch =
+          Boolean(tg && tg.initData && String(tg.initData).length > 10) ||
+          /(?:^|[#&?])tgWebApp(?:Data|Version|Platform)=/i.test(hashAndQuery) ||
+          typeof window.TelegramWebviewProxy !== "undefined";
+        if (isTmaLaunch) {
           if (zaloBlock) zaloBlock.hidden = true;
           if (tmaBox) tmaBox.hidden = false;
         }
       } catch (e) {}
 
       if (zaloBtn) {
-        zaloBtn.addEventListener("click", function () {
+        zaloBtn.addEventListener("click", function (e) {
+          if (zaloBtn.getAttribute("aria-busy") === "true") {
+            e.preventDefault();
+            return;
+          }
           zaloBtn.setAttribute("aria-busy", "true");
+          zaloBtn.setAttribute("aria-disabled", "true");
+          zaloBtn.style.pointerEvents = "none";
           var lbl = document.getElementById("zaloBtnLabel");
           if (lbl) {
             lbl.innerHTML = '<span class="dth-zalo-spinner" aria-hidden="true"></span> Đang chuyển tới Zalo...';

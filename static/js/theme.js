@@ -124,6 +124,15 @@
     return "rgb(250, 249, 246)";
   }
 
+  function cssColorToHex(cssColor) {
+    const raw = String(cssColor || "").trim();
+    if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
+    const m = raw.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (!m) return "";
+    const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, "0");
+    return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`;
+  }
+
   function syncThemeColorMeta(theme) {
     const mode = normalizeTheme(theme);
     const bgColor = resolveThemeBgColor(mode);
@@ -139,9 +148,10 @@
     // Keep Telegram Mini App header/background synced when running inside TMA
     try {
       const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg && /^#[0-9a-f]{6}$/i.test(bgColor)) {
-        if (typeof tg.setHeaderColor === "function") tg.setHeaderColor(bgColor);
-        if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor(bgColor);
+      const hex = cssColorToHex(bgColor);
+      if (tg && hex) {
+        if (typeof tg.setHeaderColor === "function") tg.setHeaderColor(hex);
+        if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor(hex);
       }
     } catch {
       // Ignore Telegram WebApp API errors on older clients

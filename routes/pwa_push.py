@@ -33,6 +33,9 @@ def _check_rate_limit(scope: str, limit: int = 10, window_sec: float = 60.0) -> 
     now = time.monotonic()
     cutoff = now - window_sec
     with _RL_LOCK:
+        if len(_RL_BUCKETS) > 2048:
+            for k in [bk for bk, ts in _RL_BUCKETS.items() if not ts or ts[-1] <= cutoff]:
+                _RL_BUCKETS.pop(k, None)
         hist = [t for t in _RL_BUCKETS.get(key, []) if t > cutoff]
         if len(hist) >= limit:
             _RL_BUCKETS[key] = hist

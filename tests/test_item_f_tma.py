@@ -96,3 +96,15 @@ def test_tma_valid_login_issues_shared_item_c_session_and_blocks_replay(monkeypa
     # Replaying the EXACT same initData MUST be rejected with 401
     r_replay = client.post("/api/auth/telegram", json={"initData": valid_init})
     assert r_replay.status_code == 401
+
+
+def test_tma_rejects_non_ascii_64_char_hash_with_401_not_500(monkeypatch):
+    reset_tma_rate_limits()
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:ABC-DEF-TEST-TOKEN")
+    client = app_mod.app.test_client()
+    r = client.post(
+        "/api/auth/telegram",
+        json={"initData": f"auth_date={int(time.time())}&user=%7B%22id%22%3A1%7D&hash=" + ("à" * 64)},
+    )
+    assert r.status_code == 401
+    assert r.get_json()["ok"] is False

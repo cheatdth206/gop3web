@@ -41,10 +41,16 @@ def _resolve_support_channel(cfg: dict[str, Any] | None) -> tuple[str, str]:
         return env_label, env_url or "/track"
 
     shop_info = cfg.get("shop_info", {}) if isinstance(cfg, dict) and isinstance(cfg.get("shop_info"), dict) else {}
-    zalo_link = str(shop_info.get("zalo_link") or shop_info.get("zalo_group") or "").strip()
+    zalo_link = str(
+        shop_info.get("support_zalo")
+        or shop_info.get("zalo_link")
+        or shop_info.get("zalo_group")
+        or ""
+    ).strip()
     tg_bot = str(
         os.environ.get("TELEGRAM_BOT_USERNAME")
         or (cfg.get("telegram", {}).get("bot_username") if isinstance(cfg, dict) and isinstance(cfg.get("telegram"), dict) else "")
+        or shop_info.get("support_telegram")
         or shop_info.get("telegram_link")
         or ""
     ).strip()

@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Optional
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
 
@@ -46,6 +46,9 @@ def _check_rate_limit(scope: str, limit: int = 10, window_sec: float = 60.0) -> 
     now = time.monotonic()
     cutoff = now - window_sec
     with _RL_LOCK:
+        if len(_RL_BUCKETS) > 2048:
+            for k in [bk for bk, ts in _RL_BUCKETS.items() if not ts or ts[-1] <= cutoff]:
+                _RL_BUCKETS.pop(k, None)
         hist = [t for t in _RL_BUCKETS.get(key, []) if t > cutoff]
         if len(hist) >= limit:
             _RL_BUCKETS[key] = hist
@@ -126,12 +129,14 @@ def api_reviews_upload_token():
     filename = str(data.get("filename") or "photo.jpg").strip()
     content_type = str(data.get("content_type") or "").strip().lower()
     try:
-        size_bytes = int(data.get("size_bytes") or 0)
+        raw_size = data.get("size_bytes")
+        size_bytes = 0 if isinstance(raw_size, bool) or raw_size is None else int(raw_size)
     except (TypeError, ValueError):
         size_bytes = 0
 
-    # Optional server-side magic-byte header precheck (first 16 bytes base64)
+    # Server-side magic-byte validation (E4: never blindly trust client extension/MIME)
     magic_b64 = str(data.get("magic_prefix_b64") or "").strip()
+    provider = DirectBlobUploadProvider()
     if magic_b64:
         try:
             prefix = base64.b64decode(magic_b64, validate=True)
@@ -143,6 +148,8 @@ def api_reviews_upload_token():
         if not detected:
             return jsonify({"ok": False, "error": "Định dạng ảnh không hợp lệ (magic bytes không khớp JPG/PNG/WebP)."}), 400
         content_type = detected
+    elif provider.is_configured:
+        return jsonify({"ok": False, "error": "Thiếu dữ liệu kiểm định magic bytes cho ảnh tải lên."}), 400
 
     db = models.SessionLocal()
     try:
@@ -154,7 +161,6 @@ def api_reviews_upload_token():
     finally:
         db.close()
 
-    provider = DirectBlobUploadProvider()
     try:
         grant = provider.create_direct_upload_grant(
             order_id=order_id,
@@ -190,8 +196,11 @@ def api_reviews_v2_create():
     order_id = str(data.get("order_id") or "").strip().lstrip("#").upper()
     phone = str(data.get("phone") or "").strip()
 
+    raw_rating = data.get("rating")
+    if isinstance(raw_rating, bool) or raw_rating is None:
+        return jsonify({"ok": False, "error": "Vui lòng chọn số sao đánh giá từ 1 đến 5."}), 400
     try:
-        rating = int(data.get("rating"))
+        rating = int(raw_rating)
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Vui lòng chọn số sao đánh giá từ 1 đến 5."}), 400
     if rating < 1 or rating > 5:
@@ -214,9 +223,15 @@ def api_reviews_v2_create():
         if not isinstance(item, dict):
             return jsonify({"ok": False, "error": "Thông tin ảnh không hợp lệ."}), 400
         url = str(item.get("url") or "").strip()
-        size_bytes = int(item.get("size_bytes") or 0)
-        if size_bytes > MAX_PHOTO_BYTES:
-            return jsonify({"ok": False, "error": "Mỗi ảnh không được vượt quá 5MB."}), 400
+        raw_sz = item.get("size_bytes")
+        if isinstance(raw_sz, bool):
+            return jsonify({"ok": False, "error": "Kích thước ảnh không hợp lệ."}), 400
+        try:
+            size_bytes = int(raw_sz if raw_sz is not None else 0)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Kích thước ảnh không hợp lệ."}), 400
+        if size_bytes <= 0 or size_bytes > MAX_PHOTO_BYTES:
+            return jsonify({"ok": False, "error": "Mỗi ảnh phải có kích thước hợp lệ và không vượt quá 5MB."}), 400
         if not is_allowed_review_photo_url(url):
             return jsonify({"ok": False, "error": "URL ảnh tải lên không thuộc kho lưu trữ hợp lệ."}), 400
 
@@ -274,6 +289,13 @@ def api_reviews_v2_create():
         return jsonify({"ok": True, "review": review.to_public_dict()}), 201
     finally:
         db.close()
+
+
+@reviews_media_bp.route("/admin/reviews", methods=["GET"])
+@admin_required
+def admin_reviews_v2_page():
+    """E5: Admin moderation page with approve/hide buttons for photo reviews."""
+    return render_template("admin/reviews.html", active_page="reviews")
 
 
 @reviews_media_bp.route("/api/admin/reviews/v2", methods=["GET"])

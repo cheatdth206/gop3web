@@ -1,6 +1,10 @@
 (() => {
   "use strict";
 
+  const TELEGRAM_SDK_URL = "https://telegram.org/js/telegram-web-app.js";
+  let sdkLoading = false;
+  let tmaInitialized = false;
+
   function rgbToHex(cssColor) {
     const raw = String(cssColor || "").trim();
     if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
@@ -14,9 +18,43 @@
     return window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   }
 
+  function hasTelegramWebViewSignal() {
+    try {
+      const tg = getTg();
+      if (tg && typeof tg.initData === "string" && tg.initData.length > 10) return true;
+      const hashAndQuery = `${window.location.hash || ""}&${window.location.search || ""}`;
+      if (/(?:^|[#&?])tgWebApp(?:Data|Version|Platform)=/i.test(hashAndQuery)) return true;
+      if (typeof window.TelegramWebviewProxy !== "undefined") return true;
+      if (window.external && typeof window.external.notify === "function") return true;
+    } catch {}
+    return false;
+  }
+
   function isInsideTma() {
     const tg = getTg();
     return Boolean(tg && typeof tg.initData === "string" && tg.initData.length > 10);
+  }
+
+  function ensureTelegramSdkThenInit() {
+    if (getTg() || sdkLoading) return;
+    sdkLoading = true;
+    const s = document.createElement("script");
+    s.src = TELEGRAM_SDK_URL;
+    s.async = true;
+    s.onload = () => {
+      sdkLoading = false;
+      // Apply Telegram themeParams default if user has not saved an explicit override (Item A3)
+      try {
+        if (!localStorage.getItem("dth:theme") && window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
+          window.DTHTheme.applyTheme(window.DTHTheme.getSavedTheme(), { emit: false });
+        }
+      } catch {}
+      init();
+    };
+    s.onerror = () => {
+      sdkLoading = false;
+    };
+    document.head.appendChild(s);
   }
 
   function syncTelegramChromeColors() {
@@ -57,6 +95,8 @@
         el.hidden = Boolean(inTma);
       });
     });
+    const tmaBox = document.getElementById("tmaAutoLoginBox");
+    if (tmaBox && inTma) tmaBox.hidden = false;
     document.documentElement.dataset.tma = inTma ? "1" : "0";
   }
 
@@ -148,9 +188,17 @@
   }
 
   function init() {
+    const hasSignal = hasTelegramWebViewSignal();
     const inTma = isInsideTma();
-    toggleZaloVisibility(inTma);
-    if (!inTma) return;
+    toggleZaloVisibility(inTma || hasSignal);
+    if (!inTma) {
+      if (hasSignal && !getTg()) {
+        ensureTelegramSdkThenInit();
+      }
+      return;
+    }
+    if (tmaInitialized) return;
+    tmaInitialized = true;
 
     const tg = getTg();
     try {
@@ -173,6 +221,7 @@
 
   window.DTHTelegram = {
     isInsideTma,
+    hasTelegramWebViewSignal,
     syncTelegramChromeColors,
     haptic,
     init,

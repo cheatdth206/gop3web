@@ -7,6 +7,15 @@
   const QUALITY = 0.8;
   const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+  function escapeHtml(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   // E2. Client-side canvas compression (long edge <= 1600px, quality 0.8)
   function compressImageOnCanvas(file) {
     return new Promise((resolve, reject) => {
@@ -88,11 +97,26 @@
   }
 
   // Direct XHR PUT with progress callback (never posts file through serverless API)
-  function uploadDirectWithProgress(uploadUrl, blob, mime, onProgress) {
+  function uploadDirectWithProgress(grantOrUrl, blob, mime, onProgress) {
     return new Promise((resolve, reject) => {
+      const isObj = grantOrUrl && typeof grantOrUrl === "object";
+      const uploadUrl = isObj ? String(grantOrUrl.upload_url || "") : String(grantOrUrl || "");
+      const method = isObj && grantOrUrl.method ? String(grantOrUrl.method).toUpperCase() : "PUT";
+      const extraHeaders = isObj && grantOrUrl.headers && typeof grantOrUrl.headers === "object" ? grantOrUrl.headers : {};
+      if (!uploadUrl) {
+        reject(new Error("Thiếu URL tải ảnh trực tiếp."));
+        return;
+      }
       const xhr = new XMLHttpRequest();
-      xhr.open("PUT", uploadUrl, true);
-      xhr.setRequestHeader("Content-Type", mime);
+      xhr.open(method, uploadUrl, true);
+      let hasContentType = false;
+      Object.keys(extraHeaders).forEach((k) => {
+        if (k.toLowerCase() === "content-type") hasContentType = true;
+        xhr.setRequestHeader(k, String(extraHeaders[k]));
+      });
+      if (!hasContentType) {
+        xhr.setRequestHeader("Content-Type", mime);
+      }
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable && typeof onProgress === "function") {
           onProgress(Math.round((ev.loaded / ev.total) * 100));
@@ -238,7 +262,7 @@
           throw new Error(tokenData.error || "Không thể cấp liên kết tải ảnh.");
         }
         it.uploadedUrl = await uploadDirectWithProgress(
-          tokenData.grant.upload_url,
+          tokenData.grant,
           it.blob,
           it.mime,
           (pct) => {
@@ -300,11 +324,28 @@
 
     window.DTHReviewPhotos = {
       getItems: () => items.slice(),
+      clear: () => {
+        items.forEach((it) => {
+          try {
+            if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+          } catch {}
+        });
+        items.length = 0;
+        renderPreviews();
+        if (statusEl) {
+          statusEl.hidden = true;
+          statusEl.textContent = "";
+        }
+      },
       uploadAll: async () => {
         for (const it of items) {
           if (!it.uploadedUrl) await uploadSingleItem(it);
         }
-        return items.filter((it) => it.uploadedUrl).map((it) => ({
+        const failed = items.find((it) => !it.uploadedUrl);
+        if (failed) {
+          throw new Error(failed.error || "Có ảnh tải lên thất bại. Vui lòng bấm Thử lại hoặc xóa ảnh lỗi.");
+        }
+        return items.map((it) => ({
           url: it.uploadedUrl,
           size_bytes: it.blob.size,
           mime: it.mime,
@@ -312,6 +353,7 @@
           height: it.height,
         }));
       },
+      reloadGallery: () => loadPhotoReviewsGallery(),
       compressImageOnCanvas,
       openLightbox,
     };
@@ -355,20 +397,22 @@
         const card = document.createElement("article");
         card.className = "review-verified-card";
         const photos = Array.isArray(rv.photos) ? rv.photos : [];
-        const urls = photos.map((p) => p.url).filter(Boolean);
+        const urls = photos
+          .map((p) => (p && typeof p.url === "string" ? p.url.trim() : ""))
+          .filter((u) => /^https:\/\//i.test(u));
         const galleryHtml = urls.length
           ? '<div class="dth-review-gallery">' +
             urls
               .map(
                 (u, i) =>
-                  `<button type="button" class="dth-review-gallery-btn" data-lb-idx="${i}" aria-label="Xem ảnh đánh giá ${i + 1}"><img src="${u.replace(/"/g, "&quot;")}" alt="Ảnh đánh giá ${i + 1}" loading="lazy" decoding="async"></button>`
+                  `<button type="button" class="dth-review-gallery-btn" data-lb-idx="${i}" aria-label="Xem ảnh đánh giá ${i + 1}"><img src="${escapeHtml(u)}" alt="Ảnh đánh giá ${i + 1}" loading="lazy" decoding="async"></button>`
               )
               .join("") +
             "</div>"
           : "";
         card.innerHTML =
-          `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${String(rv.reviewer_label || "Khách DTHub").replace(/</g, "&lt;")}</strong><span>${"★".repeat(Math.max(1, Math.min(5, rv.rating || 5)))}</span></div>` +
-          (rv.comment ? `<p style="margin:8px 0;">${String(rv.comment).replace(/</g, "&lt;")}</p>` : "") +
+          `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${escapeHtml(rv.reviewer_label || "Khách DTHub")}</strong><span>${"★".repeat(Math.max(1, Math.min(5, rv.rating || 5)))}</span></div>` +
+          (rv.comment ? `<p style="margin:8px 0;">${escapeHtml(rv.comment)}</p>` : "") +
           galleryHtml;
         card.querySelectorAll(".dth-review-gallery-btn").forEach((btn) => {
           btn.addEventListener("click", () => openLightbox(urls, Number(btn.dataset.lbIdx || 0)));

@@ -9,10 +9,18 @@
   <script>
     (function () {
       try {
-        var _s = localStorage.getItem('dth:theme'); var t = (_s === 'light' || _s === 'dark' || _s === 'anime-paper') ? _s : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-        document.documentElement.setAttribute('data-theme', t);
+        var _s = localStorage.getItem('dth:theme');
+        var _tg = window.Telegram && window.Telegram.WebApp;
+        var _def = (_tg && (_tg.colorScheme === 'dark' || _tg.colorScheme === 'light'))
+          ? _tg.colorScheme
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        var t = (_s === 'light' || _s === 'dark' || _s === 'anime-paper') ? _s : _def;
+        var root = document.documentElement;
+        root.dataset.theme = t;
+        root.classList.toggle('dark', t === 'dark');
+        root.style.colorScheme = t === 'dark' ? 'dark' : 'light';
         if (localStorage.getItem('dth_admin_sidebar_collapsed') === '1') {
-          document.documentElement.classList.add('sidebar-collapsed-init');
+          root.classList.add('sidebar-collapsed-init');
         }
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? 'rgb(17, 22, 19)' : (t === 'anime-paper' ? 'rgb(246, 240, 228)' : 'rgb(207, 232, 214)'));
@@ -60,6 +68,11 @@
       color-scheme: dark;
       background-color: var(--pal-111613, transparent);
       color: var(--pal-f2f7f3, transparent);
+    }
+    html[data-theme="anime-paper"] {
+      color-scheme: light;
+      background-color: var(--color-bg);
+      color: var(--color-text);
     }
     body {
       background-color: inherit;
@@ -205,6 +218,11 @@
           <i class="fa-solid fa-inbox text-gold"></i>
           <span>Hộp Thư Hỗ Trợ</span>
           <span class="tab-count is-zero" data-count="0" id="badgeCountInbox">0</span>
+        </a>
+
+        <a href="/admin/reviews" class="sidebar-tab {{ 'active' if current_page == 'reviews' else '' }}" title="Duyệt Đánh Giá Có Ảnh">
+          <i class="fa-solid fa-star text-gold"></i>
+          <span>Đánh Giá Có Ảnh</span>
         </a>
 
         <a href="/admin/db-health" class="sidebar-tab {{ 'active' if current_page == 'db_health' else '' }}" title="Sức Khỏe DB Neon 1GB">

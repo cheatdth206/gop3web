@@ -194,3 +194,41 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
         for f in (PROJECT_ROOT / folder).rglob("*"):
             if f.is_file():
                 assert "ZALO_APP_SECRET" not in f.read_text(encoding="utf-8", errors="ignore")
+
+
+def test_pkce_row_deleted_after_callback_control_chars_sanitized_and_logout_clears_lookup(monkeypatch):
+    from services.auth_session import sanitize_next_path
+
+    assert sanitize_next_path("/\t/evil.com") == "/tai-khoan"
+    assert sanitize_next_path("/\r\n/evil.com") == "/tai-khoan"
+    assert sanitize_next_path("/tra-cuu?order=ABC123") == "/tra-cuu?order=ABC123"
+
+    _reset_auth_rate_limits()
+    monkeypatch.setenv("ZALO_APP_ID", "test_app_123")
+    monkeypatch.setenv("ZALO_APP_SECRET", "super_secret_do_not_leak")
+    monkeypatch.setenv("ZALO_REDIRECT_URI", "https://dth206.vercel.app/api/auth/zalo/callback")
+
+    def fake_exchange(self, code: str, code_verifier: str) -> AuthIdentity:
+        return AuthIdentity(provider="zalo", external_id="zalo_uid_pkce_del", display_name="PKCE Cleanup")
+
+    monkeypatch.setattr(ZaloAuthProvider, "exchange_code", fake_exchange)
+
+    client = app_mod.app.test_client()
+    start = client.get("/api/auth/zalo")
+    state = parse_qs(urlparse(start.headers["Location"]).query)["state"][0]
+    code_ok = f"pkce_del_{secrets.token_hex(6)}"
+    cb = client.get(f"/api/auth/zalo/callback?code={code_ok}&state={state}")
+    assert cb.status_code == 302
+
+    # C1(b): Temporary PKCE row MUST be deleted from DB after callback
+    db = models.SessionLocal()
+    try:
+        assert db.get(models.AuthOAuthPkce, state) is None
+    finally:
+        db.close()
+
+    # Logout MUST clear both session cookie and dth_lookup_sess cookie
+    logout = client.post("/api/auth/logout")
+    assert logout.status_code == 200
+    sc = "\n".join(logout.headers.getlist("Set-Cookie"))
+    assert "dth_lookup_sess=" in sc

@@ -52,10 +52,7 @@ def order_lookup_page():
             try:
                 # SSR auto-display ONLY if user owns order (Mode a) OR holds a valid 15-min lookup cookie (Mode b)
                 order_obj = db.query(models.Order).filter(models.Order.order_id == deep_order).first()
-                if order_obj is None:
-                    ui_state = "not_found"
-                    noindex = True
-                else:
+                if order_obj is not None:
                     order_uid = str(getattr(order_obj, "user_id", "") or "").strip()
                     if current_user and order_uid and str(current_user.get("id")) == order_uid:
                         order_data = serialize_order_whitelisted(order_obj)
@@ -63,10 +60,10 @@ def order_lookup_page():
                     elif cookie_oid == deep_order and not order_uid:
                         order_data = serialize_order_whitelisted(order_obj)
                         ui_state = "found"
-                    else:
-                        # Do NOT leak existence of unverified order in SSR; ask for order code + full phone
-                        ui_state = "need_verify"
-                        noindex = True
+                if order_data is None:
+                    # Security (Item D1/D2): NEVER distinguish non-existent vs unverified orders in SSR (no existence oracle)
+                    ui_state = "need_verify"
+                    noindex = True
             finally:
                 db.close()
 

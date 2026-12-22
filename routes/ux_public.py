@@ -73,9 +73,20 @@ def api_topup_quote():
 
     data = safe_json_dict(request)
     raw_amount = data.get("amount")
-    try:
-        amount = int(str(raw_amount).replace(".", "").replace(",", "").strip())
-    except (TypeError, ValueError):
+    amount = None
+    if isinstance(raw_amount, bool) or raw_amount is None:
+        amount = None
+    elif isinstance(raw_amount, int):
+        amount = raw_amount
+    elif isinstance(raw_amount, float):
+        amount = int(raw_amount) if raw_amount.is_integer() else None
+    elif isinstance(raw_amount, str):
+        s_amt = raw_amount.strip()
+        if re.fullmatch(r"\d+", s_amt):
+            amount = int(s_amt)
+        elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", s_amt):
+            amount = int(s_amt.replace(".", "").replace(",", ""))
+    if amount is None:
         return jsonify({"ok": False, "error": "Số tiền nạp không hợp lệ. Vui lòng nhập số nguyên (VNĐ)."}), 400
 
     if amount < TOPUP_MIN_VND or amount > TOPUP_MAX_VND:

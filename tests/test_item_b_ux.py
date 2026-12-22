@@ -103,3 +103,28 @@ def test_shared_status_timeline_macro_renders_all_5_states():
             assert label in rendered
             assert "dth-status-badge--" in rendered
             assert 'aria-current="step"' in rendered
+
+
+def test_trust_stats_resolves_real_support_zalo_and_telegram_keys():
+    stats = get_trust_stats(
+        cfg={
+            "shop_info": {
+                "support_zalo": "https://zalo.me/0899195660",
+                "support_telegram": "https://t.me/dth260106",
+            }
+        },
+        bypass_cache=True,
+    )
+    assert stats["support_channel"] == "Zalo & Telegram"
+    assert stats["support_url"] == "https://zalo.me/0899195660"
+
+
+def test_topup_quote_rejects_non_integer_float_and_bool_amounts():
+    client = app_mod.app.test_client()
+    r_float = client.post("/api/topup/quote", json={"amount": 10000.5, "method": "vietqr"})
+    assert r_float.status_code == 400
+    r_bool = client.post("/api/topup/quote", json={"amount": True, "method": "vietqr"})
+    assert r_bool.status_code == 400
+    r_grouped = client.post("/api/topup/quote", json={"amount": "50.000", "method": "vietqr"})
+    assert r_grouped.status_code == 200
+    assert r_grouped.get_json()["quote"]["amount"] == 50000

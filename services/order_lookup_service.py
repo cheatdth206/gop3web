@@ -92,6 +92,16 @@ def check_lookup_rate_limit(client_ip: str) -> tuple[bool, int]:
     ip = str(client_ip or "127.0.0.1").strip() or "127.0.0.1"
     now = time.monotonic()
     with _RL_LOCK:
+        if len(_REQ_HOUR) > 2048:
+            for k in [bk for bk, ts in _REQ_HOUR.items() if not ts or ts[-1] <= now - 3600.0]:
+                _REQ_HOUR.pop(k, None)
+                _REQ_MIN.pop(k, None)
+        if len(_LOCKED_UNTIL) > 2048:
+            for k in [bk for bk, exp in _LOCKED_UNTIL.items() if exp <= now]:
+                _LOCKED_UNTIL.pop(k, None)
+        if len(_FAIL_STREAK) > 2048:
+            _FAIL_STREAK.clear()
+
         lock_exp = _LOCKED_UNTIL.get(ip, 0.0)
         if lock_exp > now:
             return False, max(1, int(lock_exp - now))

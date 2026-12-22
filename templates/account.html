@@ -21,7 +21,7 @@
   <header class="dth-auth-header">
     <a href="/" class="dth-btn-outline">← Trang chủ</a>
     <div style="display:flex;gap:8px;align-items:center;">
-      <a href="/track" class="dth-btn-outline">Tra cứu đơn</a>
+      <a href="/tra-cuu" class="dth-btn-outline">Tra cứu đơn</a>
       <button type="button" id="btnThemeToggle" data-theme-toggle class="dth-btn-outline" aria-label="Chuyển giao diện" aria-pressed="false"></button>
     </div>
   </header>
@@ -70,13 +70,13 @@
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             {{ status_badge(o.status) }}
-            <a href="/track?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Xem đơn</a>
+            <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Xem đơn</a>
           </div>
         </div>
         {% endfor %}
       </div>
       {% else %}
-      {{ ui_state_box('empty', 'Chưa có đơn hàng nào gắn với tài khoản', 'Tạo đơn mới khi đã đăng nhập hoặc tra cứu đơn cũ bằng mã đơn và SĐT.', 'Tạo đơn ngay', '/#nap', 'Tra cứu đơn', '/track') }}
+      {{ ui_state_box('empty', 'Chưa có đơn hàng nào gắn với tài khoản', 'Tạo đơn mới khi đã đăng nhập hoặc tra cứu đơn cũ bằng mã đơn và SĐT.', 'Tạo đơn ngay', '/#nap', 'Tra cứu đơn', '/tra-cuu') }}
       {% endif %}
     </section>
 
@@ -93,7 +93,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             {{ status_badge(o.status) }}
-            <a href="/track?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Chi tiết</a>
+            <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Chi tiết</a>
           </div>
         </div>
         {% endfor %}
@@ -105,6 +105,7 @@
   {% include 'partials/mobile_sticky_bar.html' %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {
       var btnLogout = document.getElementById("btnLogout");

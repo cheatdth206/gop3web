@@ -30,6 +30,7 @@ from services.auth_session import (
     PKCE_TTL_SECONDS,
     clear_session,
     get_current_user,
+    get_session_cookie_name,
     is_secure_request,
     issue_session,
     normalize_vn_phone,
@@ -38,6 +39,7 @@ from services.auth_session import (
     upsert_auth_user,
     verify_pkce_cookie,
 )
+from services.order_lookup_service import LOOKUP_COOKIE_NAME
 from validation import safe_json_dict
 
 auth_bp = Blueprint("auth_bp", __name__)
@@ -172,11 +174,16 @@ def account_page():
         # C7: Legacy orders mapped read-only by self-declared phone (never mutates owner)
         declared_phone = normalize_vn_phone(user.get("phone"))
         if declared_phone and len(declared_phone) >= 9:
+            suffix8 = declared_phone[-8:]
             legacy_rows = (
                 db.query(models.Order)
-                .filter(models.Order.user_id.is_(None), models.Order.zalo.isnot(None))
+                .filter(
+                    models.Order.user_id.is_(None),
+                    models.Order.zalo.isnot(None),
+                    models.Order.zalo.contains(suffix8),
+                )
                 .order_by(desc(models.Order.created_at))
-                .limit(200)
+                .limit(100)
                 .all()
             )
             for r in legacy_rows:
@@ -318,24 +325,46 @@ def api_auth_zalo_callback():
 
         exp = _ensure_aware(pkce_row.expires_at)
         if exp is None or exp <= now:
-            pkce_row.consumed_at = now
+            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.state == cookie_state).delete(synchronize_session=False)
             db.commit()
             return _fail(400, "pkce_state_expired")
 
         if not hmac.compare_digest(pkce_row.code_verifier.encode("utf-8"), cookie_verifier.encode("utf-8")):
-            pkce_row.consumed_at = now
+            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.state == cookie_state).delete(synchronize_session=False)
             db.commit()
             return _fail(400, "pkce_verifier_mismatch")
 
-        # Atomically consume state AND guard authorization code against replay/concurrency
+        saved_next_path = pkce_row.next_path or cookie_next
+
+        # Atomically delete temporary PKCE row (Item C1b) AND guard authorization code against replay/concurrency
         code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-        pkce_row.consumed_at = now
+        deleted_pkce = (
+            db.query(models.AuthOAuthPkce)
+            .filter(
+                models.AuthOAuthPkce.state == cookie_state,
+                models.AuthOAuthPkce.consumed_at.is_(None),
+            )
+            .delete(synchronize_session=False)
+        )
+        if deleted_pkce != 1:
+            db.rollback()
+            return _fail(400, "pkce_state_replayed_or_missing")
+
         db.add(models.AuthUsedCode(code_hash=code_hash, provider="zalo", used_at=now))
         try:
             db.commit()
         except IntegrityError:
             db.rollback()
+            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.state == cookie_state).delete(synchronize_session=False)
+            db.commit()
             return _fail(400, "code_replay_detected")
+
+        # Opportunistically prune expired temporary PKCE rows
+        try:
+            db.query(models.AuthOAuthPkce).filter(models.AuthOAuthPkce.expires_at < now).delete(synchronize_session=False)
+            db.commit()
+        except Exception:
+            db.rollback()
 
         # Server-side token exchange + profile fetch through AuthProvider interface
         provider = ZaloAuthProvider()
@@ -345,7 +374,7 @@ def api_auth_zalo_callback():
             return _fail(exc.status_code, exc.code)
 
         user = upsert_auth_user(db, identity)
-        next_target = sanitize_next_path(pkce_row.next_path or cookie_next, "/tai-khoan")
+        next_target = sanitize_next_path(saved_next_path, "/tai-khoan")
         resp = redirect(next_target, code=302)
         issue_session(db, resp, user, provider="zalo", req=request)
         db.commit()
@@ -449,7 +478,21 @@ def api_magic_link_verify():
                 return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 400
             return redirect("/dang-nhap?error=invalid", code=302)
 
-        row.consumed_at = now
+        # Atomically consume one-time magic link token (prevents concurrent double-use TOCTOU)
+        updated = (
+            db.query(models.AuthMagicLink)
+            .filter(
+                models.AuthMagicLink.token_hash == token_hash,
+                models.AuthMagicLink.consumed_at.is_(None),
+            )
+            .update({models.AuthMagicLink.consumed_at: now}, synchronize_session=False)
+        )
+        if updated != 1:
+            db.rollback()
+            if _wants_json():
+                return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 400
+            return redirect("/dang-nhap?error=invalid", code=302)
+
         provider = get_email_magic_provider()
         identity = provider.exchange_code(raw_token, row.email)
         user = upsert_auth_user(db, identity)
@@ -480,6 +523,7 @@ def api_auth_logout():
     try:
         resp = jsonify({"ok": True})
         clear_session(db, resp, req=request)
+        resp.delete_cookie(LOOKUP_COOKIE_NAME, path="/", samesite="Lax")
         db.commit()
         resp.headers["Cache-Control"] = "no-store"
         return resp, 200
@@ -524,6 +568,10 @@ def _attach_logged_in_user_to_new_order(_mapper, _connection, target):
     if not has_request_context():
         return
     try:
+        if (request.path or "").startswith("/admin"):
+            return
+        if not request.cookies.get(get_session_cookie_name()):
+            return
         user = get_current_user()
         if user and user.get("id"):
             target.user_id = str(user["id"])

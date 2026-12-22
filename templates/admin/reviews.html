@@ -1,0 +1,168 @@
+{% extends "admin/base.html" %}
+{% set active_page = "reviews" %}
+
+{% block title %}Duyệt Đánh Giá Có Ảnh{% endblock %}
+{% block page_title %}Kiểm Duyệt Đánh Giá Kèm Hình Ảnh{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/review_photos.css', v=asset_ver) }}">
+{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-reviews" data-screen-label="admin-reviews">
+  <div class="admin-card">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-star text-gold" aria-hidden="true"></i> Danh Sách Đánh Giá Kèm Ảnh</h3>
+        <p class="card-subtitle">Duyệt hiển thị hoặc ẩn nhanh từng đánh giá khách hàng (Item E5).</p>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnReloadAdminReviews">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i> Tải lại
+        </button>
+      </div>
+    </div>
+    <div id="adminReviewsMount" style="padding: 16px;" aria-live="polite"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+<script>
+  (function () {
+    "use strict";
+    var mount = document.getElementById("adminReviewsMount");
+    var reloadBtn = document.getElementById("btnReloadAdminReviews");
+
+    function esc(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function moderateReview(id, action, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        var res = await fetch("/api/admin/reviews/v2/" + encodeURIComponent(id) + "/moderate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: action })
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.ok) {
+          alert(data.error || "Không thể cập nhật trạng thái đánh giá.");
+          return;
+        }
+        await loadAdminReviews();
+      } catch (err) {
+        alert("Lỗi kết nối khi cập nhật trạng thái đánh giá.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loadAdminReviews() {
+      if (!mount) return;
+      if (window.DTHSkeleton) mount.innerHTML = window.DTHSkeleton.renderList(3);
+      try {
+        var res = await fetch("/api/admin/reviews/v2", { credentials: "same-origin" });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.ok) {
+          mount.innerHTML = window.DTHStateUI
+            ? window.DTHStateUI.render({
+                kind: "error",
+                title: "Không thể tải danh sách đánh giá",
+                hint: data.error || "Phiên quản trị hết hạn hoặc máy chủ tạm gián đoạn.",
+                ctaLabel: "Tải lại",
+                ctaAction: "retry"
+              })
+            : "<p>Không thể tải danh sách đánh giá.</p>";
+          return;
+        }
+        var list = Array.isArray(data.reviews) ? data.reviews : [];
+        if (!list.length) {
+          mount.innerHTML = window.DTHStateUI
+            ? window.DTHStateUI.render({
+                kind: "empty",
+                title: "Chưa có đánh giá kèm ảnh nào",
+                hint: "Đánh giá mới từ khách hàng sau khi hoàn tất đơn sẽ hiển thị tại đây để bạn duyệt hoặc ẩn.",
+                ctaLabel: "Mở trang đánh giá công khai",
+                ctaHref: "/danh-gia"
+              })
+            : "<p>Chưa có đánh giá nào.</p>";
+          return;
+        }
+        mount.innerHTML = "";
+        list.forEach(function (rv) {
+          var isApproved = rv.moderation_status === "approved";
+          var card = document.createElement("article");
+          card.className = "dth-order-item";
+          card.style.flexDirection = "column";
+          card.style.alignItems = "stretch";
+          card.style.gap = "10px";
+          card.style.marginBottom = "12px";
+
+          var photos = Array.isArray(rv.photos) ? rv.photos : [];
+          var photoHtml = photos.length
+            ? '<div class="dth-review-gallery">' +
+              photos
+                .filter(function (p) { return p && typeof p.url === "string" && /^https:\/\//i.test(p.url); })
+                .map(function (p, i) {
+                  return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer" class="dth-review-gallery-btn" aria-label="Mở ảnh ' + (i + 1) + '"><img src="' + esc(p.url) + '" alt="Ảnh đánh giá ' + (i + 1) + '" loading="lazy" decoding="async"></a>';
+                })
+                .join("") +
+              "</div>"
+            : "";
+
+          var badgeCls = isApproved ? "dth-status-badge--completed" : "dth-status-badge--cancelled";
+          var badgeText = isApproved ? "Đang hiển thị" : "Đã ẩn";
+
+          card.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+              '<div><strong>' + esc(rv.reviewer_label || "Khách DTHub") + '</strong> • <span>Đơn ' + esc(rv.order_id_masked || "") + '</span> • <span>' + "★".repeat(Math.max(1, Math.min(5, rv.rating || 5))) + '</span></div>' +
+              '<span class="dth-status-badge ' + badgeCls + '">' + badgeText + '</span>' +
+            '</div>' +
+            (rv.comment ? '<p style="margin:0;">' + esc(rv.comment) + '</p>' : '<p style="margin:0;color:var(--color-text-muted);">(Không có nội dung nhận xét)</p>') +
+            photoHtml +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<small style="color:var(--color-text-muted);">' + esc(rv.created_at || "") + '</small>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="dth-btn-outline js-mod-btn" data-id="' + esc(rv.id) + '" data-action="approve"' + (isApproved ? " disabled" : "") + '>Duyệt hiển thị</button>' +
+                '<button type="button" class="dth-btn-outline js-mod-btn" data-id="' + esc(rv.id) + '" data-action="hide"' + (!isApproved ? " disabled" : "") + '>Ẩn đánh giá</button>' +
+              '</div>' +
+            '</div>';
+
+          card.querySelectorAll(".js-mod-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              moderateReview(btn.getAttribute("data-id"), btn.getAttribute("data-action"), btn);
+            });
+          });
+          mount.appendChild(card);
+        });
+      } catch (err) {
+        mount.innerHTML = window.DTHStateUI
+          ? window.DTHStateUI.render({
+              kind: "error",
+              title: "Lỗi kết nối máy chủ",
+              hint: "Vui lòng kiểm tra kết nối mạng và thử tải lại.",
+              ctaLabel: "Tải lại",
+              ctaAction: "retry"
+            })
+          : "<p>Lỗi kết nối máy chủ.</p>";
+      }
+    }
+
+    if (reloadBtn) reloadBtn.addEventListener("click", loadAdminReviews);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", loadAdminReviews, { once: true });
+    } else {
+      loadAdminReviews();
+    }
+  })();
+</script>
+{% endblock %}

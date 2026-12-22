@@ -73,7 +73,7 @@ def sanitize_next_path(raw_next: Optional[str], default: str = "/tai-khoan") -> 
         return default
     if not candidate.startswith("/") or candidate.startswith("//"):
         return default
-    if "\\" in candidate or "\r" in candidate or "\n" in candidate:
+    if "\\" in candidate or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in candidate):
         return default
     path_only = candidate.split("?", 1)[0]
     if "@" in path_only or ":" in path_only:

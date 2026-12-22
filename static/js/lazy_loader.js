@@ -4,6 +4,12 @@
   const loadedScripts = new Map();
   const prefetchedRoutes = new Set();
 
+  // Capture early beforeinstallprompt before pwa_push.js lazy chunk loads (Item G4)
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    window.__dthDeferredInstallPrompt = event;
+  });
+
   function loadScript(src) {
     if (!src) return Promise.resolve();
     if (loadedScripts.has(src)) return loadedScripts.get(src);
@@ -60,21 +66,32 @@
       const trigger = () => prefetchRoute(a.getAttribute("href"));
       a.addEventListener("mouseenter", trigger, { once: true, passive: true });
       a.addEventListener("touchstart", trigger, { once: true, passive: true });
+      a.addEventListener("focusin", trigger, { once: true, passive: true });
     });
 
+    // Defer viewport IntersectionObserver prefetch until user scrolls/interacts after load (protects initial LCP)
     if ("IntersectionObserver" in window && links.length) {
-      const io = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              prefetchRoute(entry.target.getAttribute("href"));
-              io.unobserve(entry.target);
-            }
-          });
-        },
-        { rootMargin: "120px" }
-      );
-      links.forEach((a) => io.observe(a));
+      let ioBound = false;
+      const startViewportPrefetch = () => {
+        if (ioBound) return;
+        ioBound = true;
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                prefetchRoute(entry.target.getAttribute("href"));
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { rootMargin: "120px" }
+        );
+        links.forEach((a) => io.observe(a));
+      };
+      window.addEventListener("pointerdown", startViewportPrefetch, { once: true, passive: true });
+      window.addEventListener("keydown", startViewportPrefetch, { once: true, passive: true });
+      window.addEventListener("wheel", startViewportPrefetch, { once: true, passive: true });
+      window.addEventListener("touchstart", startViewportPrefetch, { once: true, passive: true });
     }
   }
 
@@ -83,10 +100,15 @@
     const cfg = window.__DTH_LAZY_CFG || {};
     const ver = cfg.v || "";
 
-    // Conditionally load TMA bridge ONLY when actually inside Telegram Mini App
+    // Conditionally load TMA bridge ONLY when inside Telegram Mini App (including fresh #tgWebAppData launch)
     try {
       const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg && tg.initData && String(tg.initData).length > 10) {
+      const hashAndQuery = `${window.location.hash || ""}&${window.location.search || ""}`;
+      const hasTmaSignal =
+        Boolean(tg && tg.initData && String(tg.initData).length > 10) ||
+        /(?:^|[#&?])tgWebApp(?:Data|Version|Platform)=/i.test(hashAndQuery) ||
+        typeof window.TelegramWebviewProxy !== "undefined";
+      if (hasTmaSignal) {
         loadScript(withVersion("/static/js/tma_bridge.js", ver)).catch(() => {});
       }
     } catch {}
@@ -137,10 +159,17 @@
     window.addEventListener("keydown", onFirstIntent, { once: true, passive: true });
     window.addEventListener("scroll", onFirstIntent, { once: true, passive: true });
 
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(loadDeferredFeatureChunks, { timeout: 4000 });
+    const scheduleIdleLoad = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(loadDeferredFeatureChunks, { timeout: 6500 });
+      } else {
+        setTimeout(loadDeferredFeatureChunks, 6000);
+      }
+    };
+    if (document.readyState === "complete") {
+      scheduleIdleLoad();
     } else {
-      setTimeout(loadDeferredFeatureChunks, 2800);
+      window.addEventListener("load", scheduleIdleLoad, { once: true });
     }
 
     window.DTHLazy = {

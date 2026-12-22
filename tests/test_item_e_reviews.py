@@ -211,3 +211,74 @@ def test_review_lifecycle_gates_duplicate_block_and_moderation(monkeypatch):
         db_clean.commit()
     finally:
         db_clean.close()
+
+
+def test_reviews_v2_hardened_validation_and_admin_moderation_ui(monkeypatch):
+    reset_review_rate_limits()
+    oid_done = f"EHARD{secrets.token_hex(3).upper()}"
+    _seed_order(oid_done, "0900112233", "COMPLETED")
+    try:
+        client = app_mod.app.test_client()
+
+        # Non-integer size_bytes must return 400 (never 500)
+        r_str_sz = client.post(
+            "/api/reviews/v2",
+            json={
+                "order_id": oid_done,
+                "phone": "0900112233",
+                "rating": 5,
+                "photos": [{"url": "https://a.public.blob.vercel-storage.com/x.jpg", "size_bytes": "not_an_int"}],
+            },
+        )
+        assert r_str_sz.status_code == 400
+
+        # Negative size_bytes must return 400
+        r_neg_sz = client.post(
+            "/api/reviews/v2",
+            json={
+                "order_id": oid_done,
+                "phone": "0900112233",
+                "rating": 5,
+                "photos": [{"url": "https://a.public.blob.vercel-storage.com/x.jpg", "size_bytes": -10}],
+            },
+        )
+        assert r_neg_sz.status_code == 400
+
+        # Boolean rating must return 400
+        r_bool_rating = client.post(
+            "/api/reviews/v2",
+            json={"order_id": oid_done, "phone": "0900112233", "rating": True},
+        )
+        assert r_bool_rating.status_code == 400
+
+        # Missing magic_prefix_b64 when BLOB_READ_WRITE_TOKEN is configured must return 400
+        monkeypatch.setenv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_test_token")
+        r_nomagic = client.post(
+            "/api/reviews/upload-token",
+            json={
+                "order_id": oid_done,
+                "phone": "0900112233",
+                "filename": "shell.php",
+                "content_type": "image/jpeg",
+                "size_bytes": 500,
+            },
+        )
+        assert r_nomagic.status_code == 400
+
+        # E5 Admin moderation UI page renders approve/hide moderation controls
+        with client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_expires_at"] = 9999999999
+        r_admin = client.get("/admin/reviews")
+        assert r_admin.status_code == 200
+        admin_html = r_admin.get_data(as_text=True)
+        assert "/api/admin/reviews/v2" in admin_html
+        assert "Duyệt hiển thị" in admin_html
+        assert "Ẩn đánh giá" in admin_html
+    finally:
+        db_clean = models.SessionLocal()
+        try:
+            db_clean.query(models.Order).filter(models.Order.order_id == oid_done).delete(synchronize_session=False)
+            db_clean.commit()
+        finally:
+            db_clean.close()

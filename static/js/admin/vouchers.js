@@ -1104,7 +1104,8 @@
         if (!res.ok || data.ok === false) {
           throw new Error(data.error || "Không thể chạy quét nhắc gia hạn Premium.");
         }
-        const msg = `Đã quét đơn Premium sắp hết hạn: gửi ${data.sent_count || 0} thông báo & sinh ${(data.vouchers_created || []).length} mã GH (-10%)!`;
+        const vCnt = Array.isArray(data.vouchers_created) ? data.vouchers_created.length : Number(data.vouchers_created || 0);
+        const msg = `Đã quét đơn Premium sắp hết hạn: gửi ${data.reminded_count ?? data.sent_count ?? 0} thông báo & sinh ${vCnt} mã GH (-10%)!`;
         if (window.showToast) window.showToast(msg, "success");
         else alert(msg);
         await loadVouchers();

@@ -512,9 +512,10 @@
               return;
             }
             fb.className = "dth-restock-feedback is-ok";
-            fb.textContent = data.msg || ("Đã ghi nhận yêu cầu #" + (data.claim && data.claim.claim_code || ""));
-            if (data.auto_matched && data.claim && data.claim.order_code && codeInput) {
-              codeInput.value = data.claim.order_code;
+            fb.textContent = data.msg || ("Đã ghi nhận yêu cầu #" + (data.claim_code || (data.claim && data.claim.claim_code) || ""));
+            var matchedCode = data.order_code || (data.claim && data.claim.order_code) || "";
+            if (data.auto_matched && matchedCode && codeInput) {
+              codeInput.value = matchedCode;
               if (phoneInput && !phoneInput.value) phoneInput.value = zl;
               form.dispatchEvent(new Event("submit", { cancelable: true }));
             }

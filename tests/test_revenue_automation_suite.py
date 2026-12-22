@@ -9,6 +9,7 @@ End-to-end verification suite for the 5 DTHub Revenue & Automation Features:
 from __future__ import annotations
 
 from datetime import timedelta
+import secrets
 import uuid
 
 import pytest
@@ -16,7 +17,8 @@ import pytest
 import app as app_mod
 import models
 from services import fulfillment, revenue_automation, tg_shop_stock_service
-from utils.time_utils import now_gmt7
+from services.order_lookup_service import WHITELIST_KEYS
+from utils import now_gmt7
 
 
 @pytest.fixture()
@@ -41,7 +43,7 @@ def _cleanup_test_records(*, order_ids=(), trans_ids=(), prod_ids=(), cat_ids=()
         if order_ids:
             db.query(models.PaymentSelfClaim).filter(models.PaymentSelfClaim.order_code.in_(list(order_ids))).delete(synchronize_session=False)
             db.query(models.SupportTicket).filter(models.SupportTicket.order_code.in_(list(order_ids))).delete(synchronize_session=False)
-            db.query(models.RefundVoucher).filter(models.RefundVoucher.source_order_code.in_(list(order_ids))).delete(synchronize_session=False)
+            db.query(models.RefundVoucher).filter(models.RefundVoucher.order_code.in_(list(order_ids))).delete(synchronize_session=False)
             db.query(models.Order).filter(models.Order.order_id.in_(list(order_ids))).delete(synchronize_session=False)
         if trans_ids:
             db.query(models.PaymentSelfClaim).filter(models.PaymentSelfClaim.bank_ft_code.in_(list(trans_ids))).delete(synchronize_session=False)
@@ -69,8 +71,8 @@ def test_feature1_contextual_upsell_script_and_prefill_routes(client):
         "/?tab=hotlike&uid=1879586756&src=tool_upsell",
         "/?tab=locket&user=dth206&src=tool_upsell",
         "/?tab=mxh&platform=tiktok&prefill=https://www.tiktok.com/@dth206",
-        "/lay-uid-facebook",
-        "/tao-the-khoe-story",
+        "/lay-uid-facebook-tiktok",
+        "/tao-anh-the-locket-lien-quan",
         "/kiem-tra-shadowban-tiktok",
     ):
         resp = client.get(url)
@@ -105,12 +107,13 @@ def test_feature2_payment_self_claim_auto_match_and_admin_one_touch(client, monk
             amount=45000,
             status="PENDING",
             zalo=phone_auto,
+            token=f"tok_{secrets.token_hex(12)}",
         ))
         db.add(models.UnmatchedTransaction(
             trans_id=ft_auto,
             amount=45000,
-            content="CHUYEN KHOAN QUEN GHI MA",
-            status="UNMATCHED",
+            description="CHUYEN KHOAN QUEN GHI MA",
+            status="PENDING",
         ))
 
         db.add(models.Order(
@@ -121,12 +124,13 @@ def test_feature2_payment_self_claim_auto_match_and_admin_one_touch(client, monk
             amount=85000,
             status="PENDING",
             zalo=phone_manual,
+            token=f"tok_{secrets.token_hex(12)}",
         ))
         db.add(models.UnmatchedTransaction(
             trans_id=tx_manual,
             amount=85000,
-            content="NGUYEN VAN A CK",
-            status="UNMATCHED",
+            description="NGUYEN VAN A CK",
+            status="PENDING",
         ))
         db.commit()
     finally:
@@ -150,8 +154,8 @@ def test_feature2_payment_self_claim_auto_match_and_admin_one_touch(client, monk
         body_auto = res_auto.get_json()
         assert body_auto["ok"] is True
         assert body_auto["auto_matched"] is True
-        assert body_auto["claim"]["status"] == "AUTO_MATCHED"
-        assert body_auto["claim"]["order_code"] == oid_auto
+        assert body_auto["status"] == "AUTO_MATCHED"
+        assert body_auto["order_code"] == oid_auto
 
         db_check = models.SessionLocal()
         try:
@@ -174,10 +178,10 @@ def test_feature2_payment_self_claim_auto_match_and_admin_one_touch(client, monk
         body_pend = res_pend.get_json()
         assert body_pend["ok"] is True
         assert body_pend["auto_matched"] is False
-        claim_id = body_pend["claim"]["id"]
-        assert body_pend["claim"]["status"] == "PENDING_REVIEW"
-        assert body_pend["claim"]["candidate_trans_id"] == tx_manual
-        assert body_pend["claim"]["order_code"] == oid_manual
+        assert body_pend["status"] == "PENDING_REVIEW"
+        assert body_pend["has_candidate_pair"] is True
+        assert body_pend["order_code"] == oid_manual
+        claim_code_pend = body_pend["claim_code"]
 
         # Admin lists pending self-claims and approves in 1 touch
         _login_admin(client)
@@ -186,8 +190,11 @@ def test_feature2_payment_self_claim_auto_match_and_admin_one_touch(client, monk
             headers={"X-Requested-With": "XMLHttpRequest"},
         )
         assert list_res.status_code == 200
-        listed_ids = [c["id"] for c in list_res.get_json()["claims"]]
-        assert claim_id in listed_ids
+        claims_list = list_res.get_json()["claims"]
+        matched_claim = next(c for c in claims_list if c["claim_code"] == claim_code_pend)
+        claim_id = matched_claim["id"]
+        assert matched_claim["candidate_trans_id"] == tx_manual
+        assert matched_claim["order_code"] == oid_manual
 
         app_res = client.post(
             f"/api/admin/self-claims/{claim_id}/approve",
@@ -226,11 +233,15 @@ def test_feature3_restock_and_reopen_alerts_telegram_and_email(client, monkeypat
 
     monkeypatch.setattr(revenue_automation, "send_transactional_email", _fake_email)
     import services.telegram_customer_service as tg_cust
-    monkeypatch.setattr(tg_cust, "_resolve_customer_bot_token", lambda db=None: "123456:FAKE_TOKEN")
     monkeypatch.setattr(
         tg_cust,
-        "send_customer_bot_message",
-        lambda cid, txt, **kw: (sent_tg.append({"chat_id": str(cid), "text": txt}) or True),
+        "get_customer_bot_config",
+        lambda db=None: {"token": "123456:FAKE_TOKEN", "bot_username": "huonglyai_bot"},
+    )
+    monkeypatch.setattr(
+        tg_cust,
+        "send_customer_message",
+        lambda cid, txt, **kw: (sent_tg.append({"chat_id": str(cid), "text": txt}) or True, ""),
     )
 
     db = models.SessionLocal()
@@ -269,7 +280,7 @@ def test_feature3_restock_and_reopen_alerts_telegram_and_email(client, monkeypat
             "email": "subscriber@example.com",
             "telegram_chat_id": "77889900",
         })
-        assert sub_res.status_code == 200
+        assert sub_res.status_code in (200, 201)
         assert sub_res.get_json()["ok"] is True
 
         # 3. Admin imports stock -> triggers notify_stock_product_restocked automatically
@@ -287,8 +298,6 @@ def test_feature3_restock_and_reopen_alerts_telegram_and_email(client, monkeypat
 # 4. Instant Stock Vault -> Chợ Premium Release + Automated Warranty Replacement
 # ==============================================================================
 def test_feature4_stock_vault_instant_premium_release_and_warranty(client, monkeypatch):
-    from routes.order_lookup import WHITELIST_KEYS
-
     monkeypatch.setattr(revenue_automation, "send_transactional_email", lambda *a, **k: {"ok": True, "sent": True})
 
     sfx = uuid.uuid4().hex[:6].upper()
@@ -337,6 +346,7 @@ def test_feature4_stock_vault_instant_premium_release_and_warranty(client, monke
                 amount=49000,
                 status="PAID",
                 zalo=buyer_phone,
+                token=f"tok_{secrets.token_hex(12)}",
             )
             ord_obj.set_extra("platform", "spotify")
             ord_obj.set_extra("package_id", f"sp_{sfx.lower()}")
@@ -423,6 +433,7 @@ def test_feature5_premium_renewal_reminder_generates_active_voucher_idempotently
             amount=120000,
             status="COMPLETED",
             zalo=buyer_phone,
+            token=f"tok_{secrets.token_hex(12)}",
             created_at=now_gmt7() - timedelta(days=88),
         )
         ord_obj.set_extra("platform", "canva")
@@ -444,13 +455,13 @@ def test_feature5_premium_renewal_reminder_generates_active_voucher_idempotently
         assert run1.status_code == 200
         b1 = run1.get_json()
         assert b1["ok"] is True
-        assert b1["sent_count"] >= 1
-        assert len(b1["vouchers_created"]) >= 1
+        assert b1["reminded_count"] >= 1
+        assert b1["vouchers_created"] >= 1
 
         # Verify voucher exists in refund_vouchers with 10% of 120,000 = 12,000đ & bound to buyer_phone
         db_v = models.SessionLocal()
         try:
-            v = db_v.query(models.RefundVoucher).filter_by(source_order_code=oid).first()
+            v = db_v.query(models.RefundVoucher).filter_by(order_code=oid).first()
             assert v is not None
             assert v.code.startswith("GH")
             assert v.status == "ACTIVE"

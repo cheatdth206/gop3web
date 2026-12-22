@@ -57,7 +57,7 @@
           var cand = c.candidate_transaction || null;
           var candTransId = c.candidate_trans_id || (cand && cand.trans_id) || "";
           var candHint = cand
-            ? "Gợi ý GD #" + esc(cand.trans_id) + " (" + fmtVnd(cand.amount) + " • " + esc(cand.content || "") + ")"
+            ? "Gợi ý GD #" + esc(cand.trans_id) + " (" + fmtVnd(cand.amount) + " • " + esc(cand.description || cand.content || "") + ")"
             : "Chưa tìm thấy GD khớp tự động — nhập mã GD Bank bên dưới";
           var receiptBtn = c.has_receipt && c.receipt_image_data
             ? '<button type="button" class="btn-sm btn-secondary" data-sc-view-receipt="' + c.id + '"><i class="fa-regular fa-image"></i> Xem bill</button>'

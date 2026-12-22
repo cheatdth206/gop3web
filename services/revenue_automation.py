@@ -811,13 +811,15 @@ def dispatch_email_reopen_alerts(
     action_url: str = "",
     *,
     db=None,
-    email_sender: Callable[..., dict[str, Any]] = send_transactional_email,
+    email_sender: Callable[..., dict[str, Any]] | None = None,
+    defer_status_for_telegram: bool = False,
 ) -> dict[str, Any]:
     """Dispatch Email notifications for any PENDING `MaintenanceAlert` rows with an `email`."""
     s_key = str(service_key or "").strip().lower()[:64]
     if not s_key or not hasattr(models.MaintenanceAlert, "email"):
         return {"ok": True, "email_sent": 0}
 
+    sender = email_sender or send_transactional_email
     own_db = db is None
     sess = _new_session() if own_db else db
     sent = 0
@@ -851,15 +853,23 @@ def dispatch_email_reopen_alerts(
             em = str(getattr(row, "email", "") or "").strip().lower()
             if not is_valid_email(em):
                 continue
+            has_tg_target = bool(
+                str(getattr(row, "telegram_chat_id", "") or "").strip()
+                or str(getattr(row, "telegram_username", "") or "").strip()
+                or str(getattr(row, "zalo_phone", "") or "").strip()
+            )
+            should_mark_now = not (defer_status_for_telegram and has_tg_target)
             if em in delivered_emails:
-                row.status = "NOTIFIED"
-                row.notified_at = now_dt
+                if should_mark_now:
+                    row.status = "NOTIFIED"
+                    row.notified_at = now_dt
                 continue
-            res = email_sender(em, subject, text_body)
+            res = sender(em, subject, text_body)
             if res.get("sent"):
                 delivered_emails.add(em)
-                row.status = "NOTIFIED"
-                row.notified_at = now_dt
+                if should_mark_now:
+                    row.status = "NOTIFIED"
+                    row.notified_at = now_dt
                 sent += 1
         if sent > 0:
             if own_db:
@@ -881,7 +891,7 @@ def notify_stock_product_restocked(
     product_id: int,
     *,
     db=None,
-    email_sender: Callable[..., dict[str, Any]] = send_transactional_email,
+    email_sender: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Notify waiting Telegram (@huonglyai_bot) + Email subscribers when a Stock Vault product is restocked."""
     if not is_feature_enabled("restock_reopen_alerts"):
@@ -895,8 +905,6 @@ def notify_stock_product_restocked(
             return {"ok": False, "error": "product_not_found"}
         prod_name = str(prod.name_vi or f"Sản phẩm #{product_id}")
         prem_key = str(prod.premium_service_key or "").strip().lower()
-        base = _public_base_url()
-        action_url = f"{base}/?tab=premium"
 
         keys_to_notify = [f"stock_product:{int(product_id)}"]
         if prem_key:
@@ -911,12 +919,9 @@ def notify_stock_product_restocked(
         from services.telegram_customer_service import notify_maintenance_reopen_for_service
 
         for k in dict.fromkeys(keys_to_notify):
-            # Email dispatch first so email-only subscribers get notified even if Telegram token is unset
-            em_res = dispatch_email_reopen_alerts(k, prod_name, action_url, db=sess, email_sender=email_sender)
-            em_sent += int(em_res.get("email_sent") or 0)
-            # Telegram dispatch via @huonglyai_bot
-            tg_res = notify_maintenance_reopen_for_service(k, prod_name, db=sess)
-            tg_sent += int(tg_res.get("sent") or 0)
+            res = notify_maintenance_reopen_for_service(k, prod_name, db=sess)
+            tg_sent += int(res.get("sent") or 0)
+            em_sent += int(res.get("email_sent") or 0)
 
         if own_db:
             sess.commit()
@@ -1026,7 +1031,7 @@ def compute_warranty_max_replacements(duration_days: int | None) -> int:
 
 def _find_matching_vault_product_for_order(sess, order: models.Order) -> models.DigitalStockProduct | None:
     platform = str(order.get_extra("platform") or order.package_type or "").strip().lower()
-    pkg_id = str(order.package_id or "").strip().lower()
+    pkg_id = str(order.package_id or order.get_extra("package_id") or order.get_extra("pkg_id") or "").strip().lower()
 
     candidate_keys: list[str] = []
     if platform and pkg_id:
@@ -1062,7 +1067,7 @@ def try_instant_fulfill_premium_from_vault(
     sess,
     order: models.Order,
     *,
-    email_sender: Callable[..., dict[str, Any]] = send_transactional_email,
+    email_sender: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """
     Attempt atomic instant account/invite release from `/admin/stock-vault` for a PAID Chợ Premium order.
@@ -1141,7 +1146,7 @@ def try_instant_fulfill_premium_from_vault(
 
     buyer_email = _resolve_customer_email(sess, order=order)
     if buyer_email:
-        email_sender(
+        (email_sender or send_transactional_email)(
             buyer_email,
             f"[DTHub] Bàn giao tài khoản Premium #{order.order_id} ({order.package_name or prod.name_vi})",
             (
@@ -1462,7 +1467,7 @@ def run_premium_renewal_reminders(
     days_before: int = 3,
     discount_pct: int = 10,
     now_override: datetime | None = None,
-    email_sender: Callable[..., dict[str, Any]] = send_transactional_email,
+    email_sender: Callable[..., dict[str, Any]] | None = None,
     telegram_sender: Callable[..., tuple[bool, str]] | None = None,
     db=None,
 ) -> dict[str, Any]:
@@ -1577,7 +1582,7 @@ def run_premium_renewal_reminders(
             vouchers_created += 1
 
             platform = str(order.get_extra("platform") or order.package_type or "").strip().lower()
-            pkg_id = str(order.package_id or "").strip()
+            pkg_id = str(order.package_id or order.get_extra("package_id") or order.get_extra("pkg_id") or "").strip()
             renew_url = f"{base}/?tab=premium"
             if platform:
                 renew_url += f"&platform={quote(platform)}"
@@ -1610,7 +1615,7 @@ def run_premium_renewal_reminders(
             em_ok = False
             buyer_email = _resolve_customer_email(sess, order=order)
             if buyer_email:
-                em_res = email_sender(
+                em_res = (email_sender or send_transactional_email)(
                     buyer_email,
                     f"[DTHub] Gói {pkg_title} sắp hết hạn — Tặng bạn mã giảm {format_currency_vnd(voucher_amt)} ({vcode})",
                     (
@@ -1654,6 +1659,7 @@ def run_premium_renewal_reminders(
         return {
             "ok": True,
             "reminded_count": len(reminded_orders),
+            "sent_count": len(reminded_orders),
             "vouchers_created": vouchers_created,
             "telegram_sent": tg_sent_cnt,
             "email_sent": email_sent_cnt,

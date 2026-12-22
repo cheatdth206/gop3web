@@ -1564,6 +1564,9 @@ def notify_maintenance_reopen_for_service(
     sess = None
     try:
         sess = _new_session() if own_db else db
+        bot_cfg = get_customer_bot_config(db=sess)
+        bot_token = str(bot_cfg.get("token") or "").strip()
+
         email_sent_count = 0
         try:
             from services.revenue_automation import dispatch_email_reopen_alerts
@@ -1573,15 +1576,14 @@ def notify_maintenance_reopen_for_service(
                 str(service_label or "").strip() or default_lbl_tmp,
                 f"{_resolve_public_base_url()}/?tab={default_tab_tmp}",
                 db=sess,
+                defer_status_for_telegram=bool(bot_token),
             )
             email_sent_count = int(em_res.get("email_sent") or 0)
-            if email_sent_count > 0 and own_db:
+            if email_sent_count > 0 and own_db and not bot_token:
                 sess.commit()
         except Exception as em_exc:
             logger.debug("[notify_maintenance_reopen email hook skipped] %s: %s", s_key, em_exc)
 
-        bot_cfg = get_customer_bot_config(db=sess)
-        bot_token = str(bot_cfg.get("token") or "").strip()
         if not bot_token:
             return {
                 "ok": True,

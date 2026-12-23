@@ -185,3 +185,54 @@ def test_admin_sync_premium_endpoint(monkeypatch, tmp_path):
     assert data["ok"] is True
     assert data["created"] == 4
     assert data["products_count"] == 4
+
+
+def test_bot_loaders_and_service_hub_match_web_100pct(monkeypatch, tmp_path):
+    from services import telegram_customer_service as cust_svc
+
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    db.add(models.ServiceConfig(service_key="chungsuc", is_active=False, status_state="MAINTENANCE"))
+    db.add(models.ServiceConfig(service_key="hotlike", is_active=False, status_state="MAINTENANCE"))
+    db.add(models.ServiceConfig(service_key="locket", is_active=True, status_state="OPERATIONAL"))
+    db.add(models.ServiceConfig(service_key="mxh", is_active=True, status_state="OPERATIONAL"))
+    db.add(models.ServiceConfig(service_key="premium", is_active=True, status_state="OPERATIONAL"))
+    db.commit()
+
+    monkeypatch.setattr(
+        cust_svc.config_manager,
+        "load_config",
+        lambda: {
+            "premium_services": _sample_web_premium(),
+            "locket_price_no_dns": 10000,
+            "locket_price_with_dns": 30000,
+            "services_enabled": {"chungsuc": False, "hotlike": False, "locket": True, "mxh": True, "premium": True},
+        },
+    )
+
+    prem_pkgs = cust_svc._load_premium_packages_for_bot()
+    assert len(prem_pkgs) == 4
+    assert {p["package_id"]: p["amount"] for p in prem_pkgs} == {
+        "canva:canva_1m": 80000,
+        "netflix:netflix_1m": 75000,
+        "spotify:spotify_1m": 220000,
+        "youtube:youtube_1m": 150000,
+    }
+
+    lk_pkgs = cust_svc._load_locket_packages_for_bot()
+    assert len(lk_pkgs) == 2
+    assert sorted(p["amount"] for p in lk_pkgs) == [10000, 30000]
+
+    hub_txt, hub_kb = cust_svc._build_live_service_hub_summary(db=db)
+    btns = [b for row in hub_kb["inline_keyboard"] for b in row]
+    cb_set = {b["callback_data"] for b in btns if "callback_data" in b}
+    assert "shop:cats:1" in cb_set
+    assert "menu:locket" in cb_set
+    assert "menu:premium" in cb_set
+    assert "menu:mxh" in cb_set
+    assert "menu:chungsuc" not in cb_set  # Hidden when disabled on web
+    assert "menu:bundles" not in cb_set   # Hidden when 0 active bundles
+    assert "10.000đ" in hub_txt
+    assert "75.000đ" in hub_txt
+    assert "Tạm bảo trì" in hub_txt
+    db.close()

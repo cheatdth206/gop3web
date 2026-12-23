@@ -1860,17 +1860,128 @@ def _main_menu_keyboard(lang: str = "vi") -> dict:
     return build_main_inline_menu(lang)
 
 
-def _service_hub_keyboard() -> dict:
-    return {
-        "inline_keyboard": [
-            [{"text": "🔥 Tăng Hot Liên Quân (Full Gói)", "callback_data": "menu:lq_uid"}],
-            [{"text": "👑 Nâng Cấp Locket Gold", "callback_data": "menu:locket"}],
-            [{"text": "🚀 Tăng Tương Tác MXH (TikTok/FB/IG/YT/Threads/Shopee)", "callback_data": "menu:mxh"}],
-            [{"text": "🎁 Gói Combo Ưu Đãi", "callback_data": "menu:bundles"}],
-            [{"text": "💎 Tài Khoản Premium", "callback_data": "menu:premium"}],
-            [{"text": "⬅️ Quay lại Menu chính", "callback_data": "menu:cancel"}],
-        ]
+def _get_live_services_enabled_for_bot(db=None) -> dict[str, bool]:
+    """Read live ON/OFF service flags aligned with Web storefront (`ServiceConfig` -> `config.services_enabled`)."""
+    cfg = config_manager.load_config() or {}
+    raw_se = cfg.get("services_enabled") if isinstance(cfg.get("services_enabled"), dict) else {}
+    flags: dict[str, bool] = {
+        "chungsuc": bool(raw_se.get("chungsuc", True)),
+        "hotlike": bool(raw_se.get("hotlike", True)),
+        "locket": bool(raw_se.get("locket", True)),
+        "mxh": bool(raw_se.get("mxh", True)),
+        "premium": bool(raw_se.get("premium", True)),
     }
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        rows = sess.query(models.ServiceConfig).all()
+        for r in rows:
+            sk = str(getattr(r, "service_key", "") or "").strip().lower()
+            if sk in flags:
+                st_upper = str(getattr(r, "status_state", "") or "").strip().upper()
+                flags[sk] = bool(r.is_active) and st_upper != "MAINTENANCE"
+    except Exception:
+        pass
+    finally:
+        if own_db:
+            sess.close()
+    return flags
+
+
+def _fmt_min_price_tag(pkgs: list[dict]) -> str:
+    prices = [int(p.get("amount") or 0) for p in pkgs if int(p.get("amount") or 0) > 0]
+    if not prices:
+        return ""
+    return f"Từ {format_currency_vnd(min(prices))}"
+
+
+def _build_live_service_hub_summary(db=None) -> tuple[str, dict]:
+    """Build synchronized live Service Hub message & keyboard matching dth206.vercel.app 100%."""
+    flags = _get_live_services_enabled_for_bot(db=db)
+    lk_pkgs = _load_locket_packages_for_bot()
+    prem_pkgs = _load_premium_packages_for_bot()
+    cs_pkgs = _load_chungsuc_packages_for_bot() if flags.get("chungsuc") else []
+    hl_pkgs = _build_hotlike_bot_packages()
+    mxh_count = len(_load_mxh_packages_for_bot(platform="facebook", limit=200)) + len(
+        _load_mxh_packages_for_bot(platform="tiktok", limit=200)
+    )
+    cfg = config_manager.load_config() or {}
+    raw_mxh = cfg.get("services") if isinstance(cfg.get("services"), list) else []
+    active_mxh_total = sum(
+        1
+        for s in raw_mxh
+        if isinstance(s, dict)
+        and s.get("active", True) is not False
+        and s.get("is_active", True) is not False
+        and s.get("is_maintenance") is not True
+    )
+    if active_mxh_total <= 0:
+        active_mxh_total = mxh_count
+
+    bundle_cnt = 0
+    if db is not None:
+        try:
+            bundle_cnt = len(_load_bundle_packages_for_bot(db))
+        except Exception:
+            bundle_cnt = 0
+
+    lines = [
+        "<b>🛒 ĐẶT ĐƠN NHANH — ĐỒNG BỘ 100% VỚI DTHUB WEB</b>",
+        "<blockquote>",
+    ]
+    rows: list[list[dict]] = [
+        [{"text": "🛒 Kho Tài Khoản Giao Ngay (24/7)", "callback_data": "shop:cats:1"}]
+    ]
+
+    if flags.get("locket", True):
+        lk_tag = f" ({len(lk_pkgs)} gói • {_fmt_min_price_tag(lk_pkgs)})" if lk_pkgs else ""
+        lines.append(f"• 👑 Locket Gold: 🟢 Đang mở{lk_tag}")
+        rows.append([{"text": f"👑 Nâng Cấp Locket Gold{lk_tag}", "callback_data": "menu:locket"}])
+    else:
+        lines.append("• 👑 Locket Gold: 🔧 Tạm bảo trì")
+        rows.append([{"text": "👑 Locket Gold (Tạm bảo trì)", "callback_data": "menu:locket"}])
+
+    if flags.get("premium", True):
+        pr_tag = f" ({len(prem_pkgs)} gói • {_fmt_min_price_tag(prem_pkgs)})" if prem_pkgs else ""
+        lines.append(f"• 💎 Chợ Premium: 🟢 Đang mở{pr_tag}")
+        rows.append([{"text": f"💎 Tài Khoản Premium{pr_tag}", "callback_data": "menu:premium"}])
+    else:
+        lines.append("• 💎 Chợ Premium: 🔧 Tạm bảo trì")
+        rows.append([{"text": "💎 Tài Khoản Premium (Tạm bảo trì)", "callback_data": "menu:premium"}])
+
+    if flags.get("mxh", True):
+        mxh_tag = f" ({active_mxh_total} dịch vụ)" if active_mxh_total > 0 else ""
+        lines.append(f"• 🚀 MXH (8 nền tảng): 🟢 Đang mở{mxh_tag}")
+        rows.append([{"text": "🚀 Tăng Tương Tác MXH (TikTok/FB/IG/YT/Threads/Shopee/TG/X)", "callback_data": "menu:mxh"}])
+    else:
+        lines.append("• 🚀 Mạng Xã Hội: 🔧 Tạm bảo trì")
+
+    if flags.get("chungsuc", False):
+        cs_tag = f" ({len(cs_pkgs)} gói • {_fmt_min_price_tag(cs_pkgs)})" if cs_pkgs else ""
+        lines.append(f"• 🎮 Chung Sức LQ: 🟢 Đang mở{cs_tag}")
+        rows.append([{"text": f"🎮 Chung Sức Liên Quân{cs_tag}", "callback_data": "menu:chungsuc"}])
+
+    if flags.get("hotlike", True):
+        hl_tag = f" ({_fmt_min_price_tag(hl_pkgs)})" if hl_pkgs else ""
+        lines.append(f"• 🔥 Tăng Hot LQ: 🟢 Đang mở{hl_tag}")
+        rows.append([{"text": "🔥 Tăng Hot Liên Quân (Full Gói)", "callback_data": "menu:lq_uid"}])
+    else:
+        lines.append("• 🔥 Tăng Hot LQ: 🔧 Tạm bảo trì")
+        rows.append([{"text": "🔥 Tăng Hot Liên Quân (Tạm bảo trì)", "callback_data": "menu:lq_uid"}])
+
+    if bundle_cnt > 0:
+        lines.append(f"• 🎁 Combo Ưu Đãi: 🟢 {bundle_cnt} gói")
+        rows.append([{"text": f"🎁 Gói Combo Ưu Đãi ({bundle_cnt} gói)", "callback_data": "menu:bundles"}])
+
+    lines.append("</blockquote>")
+    lines.append("👇 <i>Chọn nhóm dịch vụ hoặc dán thẳng link MXH / Locket / UID Liên Quân vào khung chat:</i>")
+    rows.append([{"text": "⬅️ Quay lại Menu chính", "callback_data": "menu:cancel"}])
+    return "\n".join(lines), {"inline_keyboard": rows}
+
+
+def _service_hub_keyboard(db=None) -> dict:
+    _txt, kb = _build_live_service_hub_summary(db=db)
+    return kb
 
 
 def _cancel_keyboard() -> dict:
@@ -2269,15 +2380,55 @@ def _build_hotlike_bot_packages() -> list[dict]:
     return out
 
 
-def _load_locket_packages_for_bot() -> list[dict]:
-    """Load ALL active Locket Gold packages from config/DB, filtering out any test/demo drafts."""
+def _load_chungsuc_packages_for_bot() -> list[dict]:
+    """Load ALL active Chung Sức Liên Quân packages from live config."""
     cfg = config_manager.load_config() or {}
-    raw_pkgs = cfg.get("locket_packages") or cfg.get("packages") or {}
+    raw_pkgs = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+    out: list[dict] = []
+    for k in sorted(raw_pkgs.keys()):
+        v = raw_pkgs.get(k)
+        if not isinstance(v, dict):
+            continue
+        if v.get("active", True) is False or v.get("is_active", True) is False or v.get("enabled", True) is False:
+            continue
+        pid = safe_str(v.get("id") or k, max_len=64)
+        name = _scrub_partner_brands(safe_str(v.get("name") or pid, max_len=120))
+        if not name or _is_draft_test_package(name, pid):
+            continue
+        price = safe_int(v.get("price") or v.get("amount"), default=0, min_v=0)
+        if price < 2000:
+            continue
+        out.append({
+            "service_type": "chungsuc",
+            "package_id": pid,
+            "package_type": pid,
+            "package_name": name,
+            "short_label": name[:38],
+            "quantity": safe_int(v.get("turns"), default=1, min_v=1),
+            "amount": price,
+            "cost_amount": safe_int(v.get("cost_price") or v.get("cost"), default=0, min_v=0),
+        })
+    return out
+
+
+def _load_locket_packages_for_bot() -> list[dict]:
+    """Load ALL active Locket Gold packages from ALL 4 config sources (exact match with web #panel-locket)."""
+    cfg = config_manager.load_config() or {}
+    pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+    raw_pkgs = (
+        cfg.get("locket_packages")
+        or cfg.get("locket_pricing")
+        or pay_cfg.get("locket_packages")
+        or pay_cfg.get("packages")
+        or cfg.get("packages")
+        or {}
+    )
     out: list[dict] = []
 
     items = []
     if isinstance(raw_pkgs, dict):
-        for k, v in raw_pkgs.items():
+        for k in sorted(raw_pkgs.keys()):
+            v = raw_pkgs.get(k)
             if isinstance(v, dict):
                 item = dict(v)
                 item.setdefault("id", k)
@@ -2298,7 +2449,7 @@ def _load_locket_packages_for_bot() -> list[dict]:
         out.append({
             "service_type": "locket",
             "package_id": pid or "locket_gold",
-            "package_type": str(item.get("package_type") or pid or "dns").strip(),
+            "package_type": str(item.get("package_type") or pid or "with_dns").strip(),
             "package_name": name,
             "short_label": name[:38],
             "quantity": 1,
@@ -2307,25 +2458,27 @@ def _load_locket_packages_for_bot() -> list[dict]:
         })
 
     if not out:
+        p_no = safe_int(cfg.get("locket_price_no_dns"), default=10000, min_v=2000)
+        p_with = safe_int(cfg.get("locket_price_with_dns"), default=30000, min_v=2000)
         out = [
-            {
-                "service_type": "locket",
-                "package_id": "dns",
-                "package_type": "dns",
-                "package_name": "Locket Gold Vĩnh Viễn (Kèm DNS + Shadowrocket)",
-                "short_label": "Locket Gold Vĩnh Viễn (DNS)",
-                "quantity": 1,
-                "amount": 25000,
-                "cost_amount": 0,
-            },
             {
                 "service_type": "locket",
                 "package_id": "no_dns",
                 "package_type": "no_dns",
-                "package_name": "Locket Gold Tiết Kiệm (Không Cần DNS)",
-                "short_label": "Locket Gold Tiết Kiệm",
+                "package_name": "Không Giữ Gold",
+                "short_label": "Không Giữ Gold",
                 "quantity": 1,
-                "amount": 15000,
+                "amount": p_no,
+                "cost_amount": 0,
+            },
+            {
+                "service_type": "locket",
+                "package_id": "with_dns",
+                "package_type": "with_dns",
+                "package_name": "Giữ Gold (Vĩnh Viễn)",
+                "short_label": "Giữ Gold (Vĩnh Viễn)",
+                "quantity": 1,
+                "amount": p_with,
                 "cost_amount": 0,
             },
         ]
@@ -2385,28 +2538,41 @@ def _load_premium_packages_for_bot() -> list[dict]:
         pass
 
     out: list[dict] = []
-    for key, svc in prem_map.items():
+    for key in sorted(prem_map.keys()):
+        svc = prem_map.get(key)
         if not isinstance(svc, dict):
             continue
         if svc.get("active", True) is False or svc.get("is_active", True) is False or svc.get("in_stock", True) is False:
             continue
-        name = _scrub_partner_brands(safe_str(svc.get("name") or key, max_len=100))
-        if not name or _is_draft_test_package(name, str(key)):
+        sid = str(svc.get("id") or key).strip().lower()
+        name = _scrub_partner_brands(safe_str(svc.get("name") or sid, max_len=100))
+        if not name or _is_draft_test_package(name, sid):
             continue
-        tiers = svc.get("packages") or svc.get("plans") or svc.get("tiers")
-        if isinstance(tiers, list) and tiers:
-            for t in tiers:
-                if not isinstance(t, dict) or t.get("active", True) is False:
+        tiers_raw = svc.get("packages") or svc.get("plans") or svc.get("tiers")
+        tier_items: list[tuple[str, dict]] = []
+        if isinstance(tiers_raw, dict):
+            for pk in sorted(tiers_raw.keys()):
+                pv = tiers_raw.get(pk)
+                if isinstance(pv, dict):
+                    tier_items.append((str(pv.get("id") or pk).strip(), pv))
+        elif isinstance(tiers_raw, list):
+            for idx, pv in enumerate(tiers_raw):
+                if isinstance(pv, dict):
+                    tier_items.append((str(pv.get("id") or f"pkg_{idx + 1}").strip(), pv))
+
+        if tier_items:
+            for t_id, t in tier_items:
+                if t.get("active", True) is False or t.get("is_active", True) is False:
                     continue
                 t_name = _scrub_partner_brands(safe_str(t.get("name") or t.get("duration") or "", max_len=60))
                 t_price = safe_int(t.get("price") or t.get("amount"), default=0, min_v=0)
-                if t_price < 2000 or _is_draft_test_package(t_name, str(key)):
+                if t_price < 2000 or _is_draft_test_package(t_name, sid):
                     continue
                 full = f"{name} — {t_name}" if t_name else name
                 out.append({
                     "service_type": "premium",
-                    "package_id": f"{key}_{t.get('id') or t_name[:12]}",
-                    "package_type": str(key),
+                    "package_id": f"{sid}:{t_id or t_name[:12]}",
+                    "package_type": sid,
                     "package_name": full,
                     "short_label": full[:38],
                     "quantity": 1,
@@ -2418,8 +2584,8 @@ def _load_premium_packages_for_bot() -> list[dict]:
             if price >= 2000:
                 out.append({
                     "service_type": "premium",
-                    "package_id": str(key),
-                    "package_type": str(key),
+                    "package_id": sid,
+                    "package_type": sid,
                     "package_name": name,
                     "short_label": name[:38],
                     "quantity": 1,
@@ -3531,6 +3697,10 @@ def _handle_catalog_listing(
         pkgs = draft.get("available_packages") or _load_locket_packages_for_bot()
         title = "👑 <b>GÓI NÂNG CẤP LOCKET GOLD</b>"
         empty_msg = "Hiện chưa có gói Locket Gold nào đang mở."
+    elif catalog_kind == "chungsuc":
+        pkgs = _load_chungsuc_packages_for_bot()
+        title = "🎮 <b>GÓI CHUNG SỨC LIÊN QUÂN</b>"
+        empty_msg = "Dịch vụ Chung Sức Liên Quân hiện đang tạm tắt / chờ mùa sự kiện mới."
     elif catalog_kind == "lq":
         draft = sess_row.get_draft()
         pkgs = draft.get("available_packages") or _build_hotlike_bot_packages()
@@ -5025,13 +5195,13 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             if cb_data == "menu:order_hub":
                 _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
-                send_customer_message(
-                    chat_id,
-                    "<b>🛒 ĐẶT ĐƠN NHANH — ĐỦ HỆ SINH THÁI DTHUB</b>\n"
-                    "Chọn nhóm dịch vụ bên dưới HOẶC dán trực tiếp bất kỳ Link (TikTok, Facebook, Instagram, YouTube, Threads, Shopee, Locket) / UID Liên Quân nào vào khung chat:",
-                    reply_markup=_service_hub_keyboard(),
-                )
+                hub_text, hub_kb = _build_live_service_hub_summary(db=sess)
+                send_customer_message(chat_id, hub_text, reply_markup=hub_kb)
                 return {"handled": True, "action": "order_hub_shown", "state": STATE_IDLE}
+
+            if cb_data == "menu:chungsuc":
+                res = _handle_catalog_listing(sess, sess_row, chat_id, "chungsuc", page=1)
+                return {"handled": True, **res}
 
             if cb_data == "menu:lq_uid":
                 _update_customer_session(sess, sess_row, STATE_AWAITING_LQ_UID, draft={})

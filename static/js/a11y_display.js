@@ -78,16 +78,16 @@
 
   function applyTheme(pref, { persist = true } = {}) {
     const cleanPref = ALLOWED_THEMES.has(pref) ? pref : "light";
-    const effective = resolveEffectiveTheme(cleanPref);
-    const isDark = effective === "dark";
     const root = document.documentElement;
+    const effective = root.dataset.bentoLight === "1" ? "light" : resolveEffectiveTheme(cleanPref);
+    const isDark = effective === "dark";
     root.dataset.theme = effective;
     root.dataset.themePref = cleanPref;
     root.classList.toggle("dark", isDark);
     root.style.colorScheme = isDark ? "dark" : "light";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", isDark ? "#111827" : "#FFFFFF");
-    if (persist) {
+    if (persist && root.dataset.bentoLight !== "1") {
       try {
         window.localStorage.setItem(THEME_KEY, cleanPref);
       } catch (_) {}

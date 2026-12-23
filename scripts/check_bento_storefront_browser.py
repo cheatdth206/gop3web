@@ -16,23 +16,47 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
     try:
         with sync_playwright() as playwright:
             browser=playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH","/usr/bin/chromium"),headless=True,args=["--no-sandbox","--no-proxy-server"])
-            for w,h in [(360,800),(375,812),(430,900),(711,900),(1280,900)]:
+            for preference in ("dark","light"):
+              for w,h in [(360,800),(375,812),(430,900),(711,900),(768,900),(1280,900)]:
                 page=browser.new_page(viewport={"width":w,"height":h},service_workers="block")
+                page.add_init_script("localStorage.setItem('dth:theme', "+repr(preference)+")")
                 page.route("**/*",lambda r:r.continue_() if urlparse(r.request.url).hostname=="127.0.0.1" and r.request.method=="GET" else r.abort())
                 errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
                 page.goto(base+"/",wait_until="domcontentloaded")
                 page.locator(".bento-filter").first.wait_for()
                 page.wait_for_timeout(250)
                 assert page.evaluate("document.documentElement.scrollWidth")<=w+1
-                assert page.locator("#main-content").bounding_box()["width"]<=430
+                width = page.locator("#main-content").bounding_box()["width"]
+                assert (width <= 430 if w<1024 else 1024 <= width <= 1200), (w,width)
+                assert page.evaluate("document.documentElement.dataset.theme")=="light"
+                assert page.evaluate("localStorage.getItem('dth:theme')")==preference
+                assert page.locator(".ct-public-header .brand-title").evaluate("e=>getComputedStyle(e).color")=="rgb(24, 24, 27)"
+                assert page.locator("#heroPrimaryCta").is_visible()
+                hero=page.locator(".dth-ux-hero").bounding_box()
+                art=page.locator(".bento-hero-art").bounding_box()
+                title=page.locator(".dth-ux-hero-title").bounding_box()
+                assert hero["height"]<400 and abs(art["y"]-title["y"])<100,(w,hero,art,title)
                 menu=page.locator("#dthMenuToggleBtn")
                 assert menu.is_visible() and page.locator("#btnHeaderCmdPalette").is_visible()
                 assert page.locator("#headerCartBtn").is_visible()
+                for selector in ("#dthMenuToggleBtn svg","#btnHeaderCmdPalette svg","#headerCartBtn svg"):
+                    assert page.locator(selector).evaluate("e=>getComputedStyle(e).stroke")=="rgb(24, 24, 27)"
+                if w>=1024:
+                    assert page.locator(".dth-pc-nav").is_visible()
+                    assert page.locator("#bentoSiteHeader").bounding_box()["width"]>=1024
+                    assert page.locator("#bentoDesktopCurrency").is_visible()
+                    # Use the genuine existing currency controls; no new pricing logic.
+                    price=page.locator("[data-bento-kind=locket] .dth-svc-card__price")
+                    original=price.inner_text()
+                    page.locator("#bentoDesktopCurrency [data-currency=USD]").click()
+                    page.wait_for_function("(old)=>document.querySelector('[data-bento-kind=locket] .dth-svc-card__price').textContent.trim()!==old.trim()",arg=original)
+                    page.locator("#bentoDesktopCurrency [data-currency=VND]").click()
+                    page.wait_for_function("(old)=>document.querySelector('[data-bento-kind=locket] .dth-svc-card__price').textContent.trim()===old.trim()",arg=original)
                 nav=page.locator("#dthMobileStickyBar")
                 assert nav.is_visible()
                 assert nav.locator(".dth-sticky-label").all_text_contents()==["Trang chủ","Dịch vụ","Lịch sử","Hỗ trợ","Tài khoản"]
-                print(w,"home",page.locator("#main-content").bounding_box(),nav.bounding_box(),flush=True)
-                if w in (375,1280):page.screenshot(path=f"/tmp/dthub-bento-home-{w}.png")
+                print(preference,w,"home",page.locator("#main-content").bounding_box(),nav.bounding_box(),flush=True)
+                if w in (375,711,1280):page.screenshot(path=f"/tmp/dthub-bento-v2-home-{preference}-{w}.png")
                 menu.click();assert menu.get_attribute("aria-expanded")=="true"
                 page.locator("#dthDrawerCloseBtn").click();assert menu.get_attribute("aria-expanded")=="false"
                 page.locator("[data-bento-filter=locket]").click()
@@ -50,7 +74,15 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
                 assert page.evaluate("document.documentElement.scrollWidth")<=w+1
                 p0=page.locator(".locket-pkg-item[data-pkg=no_dns]")
                 p0.click();assert p0.get_attribute("aria-pressed")=="true"
-                if w in (375,1280):page.screenshot(path=f"/tmp/dthub-bento-order-{w}.png")
+                if w==375:
+                    page.screenshot(path=f"/tmp/dthub-bento-v2-order-{preference}-{w}.png")
+                    page.locator("details:has(#locketIsGift) > summary").click()
+                    page.locator("#locketIsGift").check()
+                    gift=page.locator("#locketGiftFields .bento-gift-choice[data-option=confess]")
+                    gift.click()
+                    assert page.locator("#locketGiftTheme").input_value()=="confess"
+                    assert gift.get_attribute("aria-pressed")=="true"
+                    page.locator("#locketIsGift").uncheck()
                 # Display-only unpaid fixture; no real QR URL, request, or account values.
                 page.evaluate("""() => {
                     const m=document.querySelector('#paymentModal');
@@ -69,7 +101,15 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
                 page.wait_for_function("document.querySelector('#receiptCanvas').getAttribute('aria-label')?.includes('THANH TOÁN THÀNH CÔNG')")
                 if w==375:page.screenshot(path="/tmp/dthub-bento-receipt-confirmed-fixture.png")
                 assert not errors,errors
-                print(w,"order/payment/receipt checked",flush=True)
+                print(preference,w,"order/payment/receipt checked",flush=True)
+                page.goto(base+"/tra-cuu",wait_until="domcontentloaded")
+                assert page.locator("#lookupOrderCode").is_visible()
+                page.locator("#bentoLookupFaq summary").first.click()
+                assert page.locator("#bentoLookupFaq details").first.get_attribute("open") is not None
+                assert page.evaluate("document.documentElement.dataset.theme")=="light"
+                page.goto(base+"/status",wait_until="domcontentloaded")
+                page.wait_for_function("(pref)=>document.documentElement.dataset.theme===pref",arg=preference)
+                assert page.evaluate("localStorage.getItem('dth:theme')")==preference
                 page.close()
             browser.close()
     finally:server.shutdown()

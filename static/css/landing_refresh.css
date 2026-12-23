@@ -3648,8 +3648,6 @@ body.dark-mode {
 
 /* Fix 3.3: Streamline Desktop Header (after landing_refresh rules) */
 @media (min-width: 1024px) {
-  :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header #dthMenuToggleBtn,
-  :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header .dth-menu-toggle-btn,
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header #btnHeaderCmdPalette,
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header .dth-cmdk-trigger-btn,
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header .dth-pc-currency-wrap,

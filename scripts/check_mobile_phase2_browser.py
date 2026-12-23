@@ -40,8 +40,16 @@ with sync_playwright() as p:
             assert result["scroll"] <= w+1,(w,path,result)
             assert result["navCount"] == 1 and not result["obsoleteNav"],(path,result)
             assert result["tabs"] == ["Trang chủ","Dịch vụ","Đơn hàng","Tài khoản"],result
+            assert result["menu"] and result["menu"]["width"]>=38 and result["menu"]["left"]>=0 and result["menu"]["right"]<=w+1,(w,path,result)
+            if path in ("/", "/status"):
+                menu = page.locator("#dthMenuToggleBtn")
+                menu.click()
+                page.wait_for_function("document.querySelector('#dthMenuToggleBtn').getAttribute('aria-expanded')==='true'")
+                assert page.locator("#dthSideDrawer").get_attribute("aria-hidden")=="false"
+                page.locator("#dthDrawerCloseBtn").click()
+                page.wait_for_function("document.querySelector('#dthMenuToggleBtn').getAttribute('aria-expanded')==='false'")
+                assert page.locator("#dthSideDrawer").get_attribute("aria-hidden")=="true"
             if w<=768:
-                assert result["menu"] and result["menu"]["width"]>=38 and result["menu"]["left"]>=0,(path,result)
                 assert len(result["actions"]) == 2,(path,result)
                 assert all(a["rect"]["right"] <= w+1 for a in result["actions"]),(path,result)
                 if result["visibleNav"]:

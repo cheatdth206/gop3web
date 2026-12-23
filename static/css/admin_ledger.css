@@ -1466,3 +1466,15 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
     transition: none;
   }
 }
+
+.profit-golden-grid .stat-card .stat-value,
+.services-breakdown-grid .breakdown-box .breakdown-amount {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  font-size: clamp(1rem, 1.4vw, 1.4rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}

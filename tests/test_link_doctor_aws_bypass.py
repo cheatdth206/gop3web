@@ -368,11 +368,13 @@ def test_threads_instagram_twitter_youtube_aws_waf_bypass(monkeypatch):
     assert r_th2.status_code == 200
     assert r_th2.get_json()["status"] == "PRIVATE_OR_LOCKED"
 
-    # --- Instagram /embed/captioned/ + TelegramBot OG PUBLIC vs EmbedIsBroken PRIVATE_OR_LOCKED ---
+    # --- Instagram access restriction is unverified; never attempt a crawler bypass. ---
     ld.clear_link_doctor_cache()
 
+    ig_user_agents = []
     def _ig_tg_crawler_ok(url, **kw):
         ua = str((kw.get("headers") or {}).get("User-Agent") or "")
+        ig_user_agents.append(ua)
         if "TelegramBot" in ua:
             return _FakeResp(
                 200,
@@ -388,8 +390,8 @@ def test_threads_instagram_twitter_youtube_aws_waf_bypass(monkeypatch):
         json={"url": "https://www.instagram.com/p/C9TgBypass/", "selected_platform": "instagram", "service_name": "Tăng Tim Instagram"},
     )
     assert r_ig1.status_code == 200
-    assert r_ig1.get_json()["status"] == "PUBLIC"
-    assert r_ig1.get_json()["probe_source"] == "instagram_telegram_crawler"
+    assert r_ig1.get_json()["status"] == "UNVERIFIED"
+    assert ig_user_agents and not any("TelegramBot" in ua for ua in ig_user_agents)
 
     ld.clear_link_doctor_cache()
     monkeypatch.setattr(
@@ -404,7 +406,7 @@ def test_threads_instagram_twitter_youtube_aws_waf_bypass(monkeypatch):
         json={"url": "https://www.instagram.com/p/C9Broken/", "selected_platform": "instagram", "service_name": "Tăng Tim Instagram"},
     )
     assert r_ig2.status_code == 200
-    assert r_ig2.get_json()["status"] == "PRIVATE_OR_LOCKED"
+    assert r_ig2.get_json()["status"] == "UNVERIFIED"
 
     # --- Twitter / X: oEmbed 500 -> fxtwitter 200 PUBLIC (zero vendor leak!) + 404/protected + profile ---
     ld.clear_link_doctor_cache()

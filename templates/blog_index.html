@@ -502,7 +502,7 @@
 
     <!-- Section 0: Phổ biến (4 featured tools) -->
     {% if tools_list %}
-    <section class="blog-sec blog-sec--first" aria-label="4 công cụ phổ biến nhất">
+    <section id="blogFeaturedSection" class="blog-sec blog-sec--first" aria-label="4 công cụ phổ biến nhất">
       <div class="blog-sec-head blog-sec-head--tight">
         <h2><i class="fa-solid fa-fire" aria-hidden="true"></i> Phổ Biến Nhất</h2>
         <span class="blog-tool-badge-sub blog-lux-num">4 tiện ích dùng nhiều nhất</span>
@@ -549,7 +549,7 @@
     <!-- Section 1: Compact All Free Tools Grid (2-col mobile / 4-col PC, <=90 char desc) -->
     <section id="blogToolsSection" class="blog-sec" aria-label="Danh sách {{ tools_total }} Công Cụ Miễn Phí">
       <div class="blog-sec-head">
-        <h2><i class="fa-solid fa-toolbox" aria-hidden="true"></i> <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span> Dùng Ngay</h2>
+        <h2><i class="fa-solid fa-toolbox" aria-hidden="true"></i> <span class="blog-lux-num" id="blogToolsMatchCount" aria-live="polite">{{ tools_total }} Công Cụ Miễn Phí</span> Dùng Ngay</h2>
         <span class="blog-tool-badge-sub blog-lux-num">Đồng bộ trực tiếp • 0 mật khẩu</span>
       </div>
       <div class="dth-tools-4 blog-cards-grid" id="blogToolsGrid">
@@ -681,6 +681,11 @@
       var searchInp = document.getElementById("blogSearchInput");
       var toolsSec = document.getElementById("blogToolsSection");
       var emptyEl = document.getElementById("blogEmptyState");
+      var featuredSec = document.getElementById("blogFeaturedSection");
+      var toolMatchCount = document.getElementById("blogToolsMatchCount");
+      function normalizeSearch(value) {
+        return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim().replace(/\s+/g, " ");
+      }
       var activeFilter = (document.body.getAttribute("data-active-category") || "all").toLowerCase() || "all";
 
       function syncFilterUI(nextFilter, labelText) {
@@ -699,12 +704,13 @@
       }
 
       function applyFilters() {
-        var q = String((searchInp && searchInp.value) || "").trim().toLowerCase();
+        var q = normalizeSearch((searchInp && searchInp.value) || "");
+        if (featuredSec) featuredSec.hidden = Boolean(q) || activeFilter !== "all";
         var visibleGuides = 0;
         var visibleTools = 0;
 
         document.querySelectorAll("#blogToolsGrid .blog-card").forEach(function (card) {
-          var hay = card.getAttribute("data-search") || "";
+          var hay = normalizeSearch(card.getAttribute("data-search"));
           var catOk = activeFilter === "all" || activeFilter === "tool";
           var qOk = !q || hay.indexOf(q) !== -1;
           var show = catOk && qOk;
@@ -713,11 +719,13 @@
         });
         if (toolsSec) {
           toolsSec.hidden = visibleTools === 0;
+          toolsSec.setAttribute("aria-label", visibleTools + " công cụ miễn phí phù hợp");
         }
+        if (toolMatchCount) toolMatchCount.textContent = visibleTools + " Công Cụ Miễn Phí";
 
         document.querySelectorAll("#blogGuidesGrid .blog-card").forEach(function (card) {
           var cat = (card.getAttribute("data-category") || "").toLowerCase();
-          var hay = card.getAttribute("data-search") || "";
+          var hay = normalizeSearch(card.getAttribute("data-search"));
           var catOk = activeFilter === "all" || cat === activeFilter;
           var qOk = !q || hay.indexOf(q) !== -1;
           var show = catOk && qOk;

@@ -259,7 +259,10 @@ def test_index_off_fold_images_have_lazy_loading_and_async_decoding():
         match = re.search(rf'<img\b[^>]*id="{img_id}"[^>]*>', html_src, flags=re.IGNORECASE)
         assert match is not None, f"Missing img#{img_id} in templates/index.html"
         tag = match.group(0)
-        assert 'loading="lazy"' in tag, f"img#{img_id} missing loading='lazy': {tag}"
+        # These hidden result images must load when their src is updated (including QR onload);
+        # their initial source must be a small local placeholder, never a live external request.
+        assert 'src="/static/img/placeholder-' in tag, f"img#{img_id} initial source is not local: {tag}"
+        assert 'hidden' in tag, f"img#{img_id} should start hidden: {tag}"
         assert 'decoding="async"' in tag, f"img#{img_id} missing decoding='async': {tag}"
 
 

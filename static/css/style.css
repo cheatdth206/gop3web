@@ -2604,11 +2604,11 @@ textarea::placeholder {
 .origin-pill.btn-orig-viet.active {
   background: var(--color-danger-soft);
   border-color: var(--color-danger-border);
-  color: var(--color-ink-inv);
+  color: var(--color-danger-ink, #991b1b);
 }
 
 .origin-pill.btn-orig-viet.active i {
-  color: var(--color-ink-inv);
+  color: currentColor;
 }
 
 .origin-pill.btn-orig-tay.active {
@@ -2643,6 +2643,9 @@ textarea::placeholder {
 
 .service-detail-desc,
 .service-detail-desc * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
   font-size: 0.9rem;
   line-height: 1.58;
   color: var(--text-primary);
@@ -3977,12 +3980,13 @@ a.btn-ig-shadowrocket:active {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 10010;
+  z-index: 110000;
   display: none;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: var(--color-warn-soft);
+  background: rgba(15, 23, 42, 0.56);
+  isolation: isolate;
 }
 
 .modal-backdrop.active {
@@ -5482,9 +5486,19 @@ body.hotlike-tab-active #liveTickerToast {
 
 .qr-tool-form-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px 168px auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 10px;
   align-items: end;
+}
+
+.qr-tool-form-grid > .form-group:first-child {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.qr-tool-form-grid #toolQrContent {
+  width: 100%;
+  min-width: 0;
 }
 
 .qr-color-picker-wrap {
@@ -13665,6 +13679,14 @@ html.dark .review-stars {
   font-size: 0.78rem;
   margin-top: 4px;
   opacity: 0.92;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: normal;
 }
 
 /* Callout Palette — Light Mode (Pastel Tinted, High Contrast >= 6.8:1) */
@@ -20963,4 +20985,24 @@ html body #dthAssistantLauncher.dth-assistant-launcher:hover,
   .site-legal-footer .ct-footer-link-list a.site-legal-link {
     min-height: 36px;
   }
+}
+
+/* An error inserted after a phone input must get its own row, not squeeze
+   the input and submit button on forms with horizontal controls. */
+#affiliateHubForm .lb-lookup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+#affiliateHubForm .lb-lookup-row > .dth-input-wrap { grid-column: 1; grid-row: 1; width: 100%; min-width: 0; }
+#affiliateHubForm .lb-lookup-row > #btnAffiliateGetLink { grid-column: 2; grid-row: 1; }
+#affiliateHubForm .lb-lookup-row > :is(.zalo-field-error, .dth-inline-validation-hint) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 639px) {
+  #affiliateHubForm .lb-lookup-row { grid-template-columns: minmax(0, 1fr); }
+  #affiliateHubForm .lb-lookup-row > #btnAffiliateGetLink { grid-column: 1; grid-row: 3; width: 100%; }
 }

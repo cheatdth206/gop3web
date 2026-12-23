@@ -934,7 +934,7 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
    (Self-sufficient even on standalone pages that do not load style.css) */
 .site-header {
   position: sticky;
-  top: 0;
+  top: var(--pwa-banner-height, 0px);
   z-index: var(--z-header, 60);
   background: var(--ct-header-bg, var(--color-surface, #FFFFFF));
   border-bottom: 1px solid var(--color-line, #E6E3F1);

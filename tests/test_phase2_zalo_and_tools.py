@@ -173,7 +173,7 @@ def test_all_8_endpoints_reject_missing_invalid_and_junk_zalo_with_400(monkeypat
         for ep, base_payload in endpoints:
             for bad_val in bad_zalo_values:
                 orders_routes._order_ip_tracker.clear()
-                payload = deepcopy(base_payload)
+                payload = {"privacy_consent": True, **deepcopy(base_payload)}
                 if bad_val != "__OMIT__":
                     payload["zalo"] = bad_val
                 r = client.post(ep, json=payload)
@@ -231,6 +231,7 @@ def test_zalo_normalization_cart_propagation_and_giftcode_crm_persistence(monkey
         r_cart = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": zalo_cart_raw,
                 "items": [
                     {"service_type": "locket", "username": f"lk_norm_{tag}", "package_type": "no_dns"},
@@ -348,7 +349,7 @@ def test_anonymous_gift_requires_buyer_zalo_and_never_leaks_to_recipients(monkey
         # Missing Zalo on anonymous gift MUST fail with 400 field=zalo
         r_no_zalo = client.post(
             "/api/cart/checkout",
-            json={"items": [{"service_type": "locket", "package_type": "no_dns", "is_gift": True}]},
+            json={"privacy_consent": True, "items": [{"service_type": "locket", "package_type": "no_dns", "is_gift": True}]},
         )
         assert r_no_zalo.status_code == 400
         assert r_no_zalo.get_json().get("field") == "zalo"
@@ -357,6 +358,7 @@ def test_anonymous_gift_requires_buyer_zalo_and_never_leaks_to_recipients(monkey
         r_ok = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": "0937.654.812",
                 "items": [{"service_type": "locket", "package_type": "no_dns", "is_gift": True, "sender_name": "Secret Friend"}],
             },

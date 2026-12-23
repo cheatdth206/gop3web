@@ -2059,3 +2059,31 @@ html[data-theme="dark"] body:is(.admin-page, .admin-login-page, :has(.admin-layo
     transform: none !important;
   }
 }
+
+/* Public modal isolation. Include both active classes and legacy inline visibility. */
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .modal-backdrop {
+  background: rgba(15, 23, 42, 0.56);
+  isolation: isolate;
+  z-index: 110000;
+}
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .modal-backdrop .modal-card {
+  background: var(--bg-surface-solid, var(--color-surface, #fff)) !important;
+  isolation: isolate;
+  opacity: 1;
+}
+html:not(:has(body .admin-layout)):has(body:not(.admin-page):not(.admin-login-page) .modal-backdrop:not([hidden]):is(.active, .open, .lh-modal-open, [style*="display: flex"], [style*="display:flex"], [style*="display: block"], [style*="display:block"])) {
+  overflow: hidden !important;
+}
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .toast-container {
+  z-index: 110030 !important;
+}
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .toast {
+  background: var(--bg-surface-solid, var(--color-surface, #fff));
+  color: var(--color-ink, var(--text, #0f172a));
+  backdrop-filter: none;
+}
+body.blog-page .blog-card,
+body:has(#lookupHeading) .dth-auth-card {
+  border: 1px solid var(--color-line-strong, #cbd5e1);
+  box-shadow: var(--shadow-1);
+}

@@ -124,6 +124,7 @@
 {%- endmacro %}
 
 {% macro public_header(brand_name='DTHub', active_nav='home', show_login=True, is_home=False, cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17, include_drawer=True) -%}
+<script src="{{ url_for('static', filename='js/public_validation.js', v='20261223_v1') }}" defer></script>
 <header class="site-header ct-public-header" data-screen-label="Header Điều Hướng Chính">
   <div class="container header-container">
     <div class="header-left">

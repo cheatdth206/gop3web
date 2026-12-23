@@ -1056,7 +1056,8 @@ input {
 
 .vip-tier-card-top {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
   min-height: 26px;
@@ -1071,7 +1072,12 @@ input {
   color: var(--tier-accent-ink);
 }
 
-.vip-tier-badge {
+.vip-tier-card .vip-tier-badge {
+  position: static;
+  inset: auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   padding: 3px 10px;
@@ -1080,8 +1086,10 @@ input {
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
 }
+
+.vip-tier-card .vip-tier-badge[hidden] { display: none; }
 
 .vip-tier-name {
   margin: 0;

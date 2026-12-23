@@ -176,8 +176,9 @@
     }
 
     function parseAmount() {
-      const raw = String(amountInput ? amountInput.value : "").replace(/[^\d]/g, "");
-      return raw ? parseInt(raw, 10) : 0;
+      const raw = String(amountInput?.value || "").trim();
+      const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+      return Number.isSafeInteger(value) && value > 0 ? value : null;
     }
 
     function syncPresetChips(currentAmount) {
@@ -257,7 +258,12 @@
     if (btnNext1) {
       btnNext1.addEventListener("click", () => {
         const val = parseAmount();
-        if (!val || val < TOPUP_MIN) {
+        if (val === null) {
+          showError("Vui lòng nhập số tiền là số nguyên dương (không có dấu âm hoặc thập phân).");
+          amountInput?.focus();
+          return;
+        }
+        if (val < TOPUP_MIN) {
           showError(`Số tiền nạp tối thiểu là ${formatVnd(TOPUP_MIN)}.`);
           if (amountInput) amountInput.focus();
           return;
@@ -814,44 +820,81 @@
       });
     }
 
-    // 3. Cart badge count from localStorage on subpages
+    // Keep the same canonical storage keys and unread rules as the storefront.
     const cartBadge = document.getElementById("headerCartBadge");
-    if (cartBadge && window.location.pathname !== "/") {
+    const isSubpage = window.location.pathname !== "/";
+    const readArray = (key) => {
       try {
-        const rawCart = localStorage.getItem("dth_batch_cart_v1");
-        const arr = rawCart ? JSON.parse(rawCart) : [];
-        const cnt = Array.isArray(arr) ? arr.length : 0;
-        cartBadge.textContent = String(cnt);
-        cartBadge.hidden = cnt <= 0;
-      } catch (_) {}
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch (_) { return []; }
+    };
+    const syncCart = () => {
+      if (!cartBadge) return;
+      const count = Math.min(10, readArray("dth_cart_items").length);
+      cartBadge.textContent = String(count);
+      cartBadge.hidden = count === 0;
+      cartBadge.style.display = count === 0 ? "none" : "";
+    };
+    if (isSubpage) {
+      syncCart();
+      window.addEventListener("pageshow", syncCart);
+      window.addEventListener("storage", (ev) => {
+        if (!ev.key || ev.key === "dth_cart_items") syncCart();
+      });
     }
 
-    // 4. Notification Bell dropdown fallback on standalone subpages (without app.js)
+    // Shared shell notification dropdown and badge on standalone subpages.
     const notifBtn = document.getElementById("headerNotifBtn");
     const notifDrop = document.getElementById("headerNotifDropdown");
     const notifClose = document.getElementById("btnNotifCloseSheet");
     const notifList = document.getElementById("headerNotifList");
-    if (notifBtn && notifDrop && window.location.pathname !== "/" && notifBtn.dataset.shellNotifBound !== "1") {
+    const notifBadge = document.getElementById("headerNotifBadge");
+    if (notifBtn && notifDrop && isSubpage && notifBtn.dataset.shellNotifBound !== "1") {
       notifBtn.dataset.shellNotifBound = "1";
-      let loaded = false;
+      let items = [];
+      let loadedAt = 0;
+      let request = null;
+      const renderNotifs = () => {
+        const seen = new Set(readArray("dth_notif_read_ids_v1").map(String));
+        const itemId = (it) => String(it.id || it.notif_id || it.title || "").trim();
+        const unread = items.filter((it) => itemId(it) && !seen.has(itemId(it)) && it.unread !== false);
+        if (notifBadge) {
+          notifBadge.textContent = unread.length > 9 ? "9+" : String(unread.length);
+          notifBadge.hidden = unread.length === 0;
+          notifBadge.style.display = unread.length === 0 ? "none" : "";
+          notifBadge.setAttribute("aria-label", `${unread.length} thông báo chưa đọc`);
+        }
+        if (!notifList) return;
+        notifList.innerHTML = items.length
+          ? items.map((it) => {
+              const isUnread = itemId(it) && !seen.has(itemId(it)) && it.unread !== false;
+              return `<div class="dth-notif-item${isUnread ? " is-unread" : ""}"><div style="min-width:0;flex:1"><strong class="dth-notif-item-title">${escapeHtml(it.title || "Thông báo DTHub")}</strong><span class="dth-notif-item-desc">${escapeHtml(it.desc || it.message || it.body || "")}</span></div></div>`;
+            }).join("")
+          : '<div class="dth-notif-empty">Chưa có thông báo mới.</div>';
+      };
       const loadNotifs = () => {
-        if (loaded || !notifList) return;
-        loaded = true;
-        fetch("/api/public/notifications", { headers: { Accept: "application/json" } })
-          .then((r) => (r.ok ? r.json() : null))
+        if (request) return request;
+        if (Date.now() - loadedAt < 30000) return Promise.resolve();
+        let orders = [];
+        for (const key of ["dth_recent_orders_v1", "dth_my_orders", "dth_recent_orders"]) {
+          orders = readArray(key);
+          if (orders.length) break;
+        }
+        const codes = orders.slice(0, 12).map((o) => String((o && o.order_id) || "").trim()).filter(Boolean);
+        const url = codes.length ? "/api/public/notifications?orders=" + encodeURIComponent(codes.join(",")) : "/api/public/notifications";
+        request = fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" })
+          .then((r) => { if (!r.ok) throw new Error("Notification unavailable"); return r.json(); })
           .then((d) => {
-            const items = (d && Array.isArray(d.notifications) ? d.notifications : (d && Array.isArray(d.items) ? d.items : [])).slice(0, 5);
-            if (!items.length) {
-              notifList.innerHTML = '<div class="dth-notif-empty">Chưa có thông báo mới.</div>';
-              return;
-            }
-            notifList.innerHTML = items
-              .map((it) => `<div class="dth-notif-row"><strong>${escapeHtml(it.title || "Thông báo DTHub")}</strong><span>${escapeHtml(it.message || it.body || "")}</span></div>`)
-              .join("");
+            items = (Array.isArray(d.items) ? d.items : Array.isArray(d.notifications) ? d.notifications : []).filter((it) => it && typeof it === "object");
+            loadedAt = Date.now();
+            renderNotifs();
           })
           .catch(() => {
-            notifList.innerHTML = '<div class="dth-notif-empty">Xem trạng thái trực tiếp tại trang Trạng thái hệ thống.</div>';
-          });
+            if (!items.length && notifList) notifList.innerHTML = '<div class="dth-notif-empty">Không thể tải thông báo lúc này. Vui lòng thử lại.</div>';
+          })
+          .finally(() => { request = null; });
+        return request;
       };
       const toggleNotif = (open) => {
         notifDrop.hidden = !open;
@@ -863,14 +906,15 @@
         ev.stopPropagation();
         toggleNotif(notifDrop.hidden);
       });
-      if (notifClose) {
-        notifClose.addEventListener("click", () => toggleNotif(false));
-      }
+      if (notifClose) notifClose.addEventListener("click", () => toggleNotif(false));
       document.addEventListener("click", (ev) => {
-        if (!notifDrop.hidden && !notifDrop.contains(ev.target) && !notifBtn.contains(ev.target)) {
-          toggleNotif(false);
-        }
+        if (!notifDrop.hidden && !notifDrop.contains(ev.target) && !notifBtn.contains(ev.target)) toggleNotif(false);
       });
+      window.addEventListener("storage", (ev) => {
+        if (!ev.key || ev.key === "dth_notif_read_ids_v1") renderNotifs();
+      });
+      window.addEventListener("pageshow", loadNotifs);
+      loadNotifs();
     }
   }
 

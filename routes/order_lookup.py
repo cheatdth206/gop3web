@@ -40,6 +40,23 @@ def _canonical_origin() -> str:
     return str(os.environ.get("APP_BASE_URL") or "https://dth206.vercel.app").strip().rstrip("/")
 
 
+def _can_cancel_verified_order(order, db) -> bool:
+    """UI eligibility is advisory; the cancel route verifies it again under a row lock."""
+    from routes.orders import order_owned_by_current_browser
+
+    if str(order.status or "").upper() not in {"PENDING", "WAITING_PAYMENT"}:
+        return False
+    if (order.paid_at or order.bank_trans_id or order.partner_order_id or order.is_notified
+            or order.batch_code or order.get_extra("batch_code")
+            or order.get_extra("partial_paid_total") or order.get_extra("paid_by_voucher")):
+        return False
+    if not order_owned_by_current_browser(order):
+        return False
+    return db.query(models.ProcessedTransaction.transaction_id).filter(
+        models.ProcessedTransaction.matched_order_id == order.order_id
+    ).first() is None
+
+
 @order_lookup_bp.route("/tra-cuu", methods=["GET"])
 @order_lookup_bp.route("/don-hang/<order_id>", methods=["GET"])
 def order_lookup_page(order_id: str | None = None):
@@ -52,6 +69,7 @@ def order_lookup_page(order_id: str | None = None):
     verified_order_obj = None
     ui_state = "empty"
     noindex = False
+    can_cancel_order = False
 
     if deep_order:
         cookie_oid, was_expired = verify_lookup_session_cookie(request, expected_order_id=deep_order)
@@ -78,6 +96,8 @@ def order_lookup_page(order_id: str | None = None):
                         verified_order_obj = order_obj
                         ui_state = "found"
                         noindex = True
+                if verified_order_obj is not None and cookie_oid == deep_order:
+                    can_cancel_order = _can_cancel_verified_order(verified_order_obj, db)
                 if order_data is None:
                     # Security (Item D1/D2): NEVER distinguish non-existent vs unverified orders in SSR (no existence oracle)
                     ui_state = "need_verify"
@@ -116,6 +136,7 @@ def order_lookup_page(order_id: str | None = None):
             deep_order=deep_order,
             current_user=current_user,
             order_data=order_data,
+            can_cancel_order=can_cancel_order,
             premium_delivery=premium_delivery,
             share_token=share_token,
             ui_state=ui_state,
@@ -188,6 +209,7 @@ def api_order_lookup_strict():
         resp_body = {
             "ok": True,
             "order": safe_order,
+            "can_cancel": _can_cancel_verified_order(order, db) if request.method == "POST" else False,
             "expires_in_seconds": LOOKUP_SESSION_TTL_SECONDS,
         }
         if is_feature_enabled("bank_and_order_deeplinks"):

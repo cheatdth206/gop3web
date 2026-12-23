@@ -64,6 +64,11 @@
         </span>
       </div>
 
+      <div id="adminOtpGroup" class="form-group" hidden>
+        <label for="adminOtp">Mã xác thực Telegram hoặc mã dự phòng</label>
+        <input class="admin-input" type="text" id="adminOtp" name="otp" autocomplete="one-time-code" maxlength="32">
+        <button type="button" id="adminOtpRestart" class="btn-admin-secondary">Đăng nhập lại</button>
+      </div>
       <p id="loginError" class="text-danger login-error-msg" role="alert" aria-live="polite"></p>
 
       <button class="btn-admin-primary btn-login-submit" type="submit" id="loginButton">
@@ -89,6 +94,16 @@
       const loginForm = document.getElementById("adminLoginForm");
       const loginButton = document.getElementById("loginButton");
       const loginError = document.getElementById("loginError");
+      const otpInput = document.getElementById("adminOtp");
+      const otpGroup = document.getElementById("adminOtpGroup");
+      const pwGroup = pwInput.closest(".form-group");
+      let needsOtp = false;
+      document.getElementById("adminOtpRestart").addEventListener("click", () => {
+        needsOtp = false; otpGroup.hidden = true; pwGroup.hidden = false;
+        otpInput.value = ""; pwInput.value = ""; loginError.textContent = "";
+        loginButton.querySelector("span").textContent = "Đăng Nhập Hệ Thống";
+        pwInput.focus();
+      });
       const tgBanner = document.getElementById("tgAutoLoginBanner");
       const tgBannerText = document.getElementById("tgAutoLoginText");
 
@@ -210,7 +225,6 @@
             const checkRes = await fetch("/api/admin/check-auth", {
               method: "GET",
               credentials: "include",
-              headers: { "X-Admin-Token": existingToken },
             });
             const checkData = await checkRes.json().catch(() => ({}));
             if (checkRes.ok && (checkData.ok || checkData.is_admin || checkData.success)) {
@@ -252,7 +266,11 @@
 
       loginForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (!pwInput.value.trim()) {
+        if (needsOtp && !otpInput.value.trim()) {
+          loginError.textContent = "Vui lòng nhập mã xác thực.";
+          otpInput.focus(); return;
+        }
+        if (!needsOtp && !pwInput.value.trim()) {
           loginError.textContent = "Vui lòng nhập mật khẩu quản trị viên.";
           pwInput.setAttribute("aria-invalid", "true");
           pwInput.classList.add("is-invalid");
@@ -270,16 +288,23 @@
         pwInput.classList.remove("is-invalid");
         card?.classList.remove("is-shake");
         try {
-          const response = await fetch("/api/admin/login", {
+          const response = await fetch(needsOtp ? "/api/admin/2fa/verify" : "/api/admin/login", {
             method: "POST",
             credentials: "include",
             headers: {
               "Content-Type": "application/json",
               "X-Requested-With": "XMLHttpRequest",
             },
-            body: JSON.stringify({ password: pwInput.value }),
+            body: JSON.stringify(needsOtp ? { code: otpInput.value.trim() } : { password: pwInput.value }),
           });
           const data = await response.json().catch(() => ({}));
+          if (response.status === 202 && data.requires_2fa) {
+            needsOtp = true; pwInput.value = ""; pwGroup.hidden = true; otpGroup.hidden = false;
+            loginButton.disabled = false; loginButton.removeAttribute("aria-busy");
+            loginButton.innerHTML = '<span>Xác thực 2FA</span>';
+            loginError.textContent = data.msg || "";
+            otpInput.focus(); return;
+          }
           if (!response.ok || !data.success) {
             throw new Error(data.error || data.msg || data.message || ("Đăng nhập thất bại (HTTP " + response.status + ")."));
           }
@@ -295,8 +320,9 @@
           loginButton.disabled = false;
           loginButton.removeAttribute("aria-busy");
           loginButton.innerHTML = origHtml;
-          pwInput.focus();
-          pwInput.select();
+          const input = needsOtp ? otpInput : pwInput;
+          input.focus();
+          input.select();
         }
       });
 

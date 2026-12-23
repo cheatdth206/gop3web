@@ -33,7 +33,12 @@ def test_gift_entry_redirects_to_existing_giftcode_tab():
     response = app_mod.app.test_client().get("/gift")
 
     assert response.status_code == 302
-    assert response.headers["Location"] == "/?tab=giftcode"
+    # Both aliases render the GiftCode service tab; follow the redirect to verify it.
+    from urllib.parse import urlsplit, parse_qs
+    dest = urlsplit(response.headers["Location"])
+    assert dest.path in ("/", "/home")
+    assert parse_qs(dest.query)["tab"] == ["giftcode"]
+    assert app_mod.app.test_client().get(response.headers["Location"], follow_redirects=True).status_code == 200
 
 
 @pytest.fixture

@@ -306,7 +306,7 @@ def test_ssot_catalog_registry_syncs_across_home_blog_status_llms_and_sitemap(qa
     assert r_home.status_code == 200
     home_html = r_home.get_data(as_text=True)
     studio_count = len(studio_tools)
-    assert studio_count == 15
+    assert studio_count == 17  # current catalog includes the UID and public-link tools
     assert 'id="toolsStudioTabs"' in home_html
     assert f'data-tools-count="{total_count}"' in home_html
     assert f"Free Tools ({total_count})" in home_html
@@ -709,6 +709,7 @@ def test_order_start_count_snapshot_and_review_url_on_completed(qa_env):
     r_create = client.post(
         "/api/order/create",
         json={
+            "privacy_consent": True,
             "service_type": "mxh",
             "service_id": "tt_view_101",
             "link": "https://www.tiktok.com/@creator/video/7400011223344",

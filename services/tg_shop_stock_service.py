@@ -1887,9 +1887,16 @@ def complete_telegram_order(
     own_db = db is None
     sess = _new_session() if own_db else db
     try:
-        o = sess.get(models.Order, oid)
+        o = sess.query(models.Order).filter(models.Order.order_id == oid).with_for_update().first()
         if o is None:
             return {"ok": False, "error": f"Không tìm thấy đơn #{oid}."}
+        if not _is_telegram_order_row(o) or not o.paid_at:
+            return {"ok": False, "error": "Đơn Telegram chưa thanh toán hoặc không hợp lệ."}
+        cur_st = str(o.status or "").upper()
+        if cur_st in ("COMPLETED", "DONE", "SUCCESS"):
+            return {"ok": True, "status": cur_st, "msg": f"Đơn #{oid} đã hoàn tất."}
+        if cur_st not in ("PAID", "PROCESSING"):
+            return {"ok": False, "error": f"Không thể hoàn tất đơn ở trạng thái {cur_st}."}
         o.status = "COMPLETED"
         o.completed_at = now_gmt7()
         clean_note = str(delivery_note or "").strip()[:2000]
@@ -1966,13 +1973,13 @@ def refund_telegram_order(
     own_db = db is None
     sess = _new_session() if own_db else db
     try:
-        o = sess.get(models.Order, oid)
+        o = sess.query(models.Order).filter(models.Order.order_id == oid).with_for_update().first()
         if o is None:
             return {"ok": False, "error": f"Không tìm thấy đơn #{oid}."}
         if hasattr(o, "get_extra") and bool(o.get_extra("tg_refunded")):
             return {"ok": False, "error": f"Đơn #{oid} đã được hoàn tiền trước đó."}
         cur_st = str(o.status or "").upper()
-        if cur_st in ("CANCELLED", "EXPIRED"):
+        if not _is_telegram_order_row(o) or not o.paid_at or cur_st not in ("PAID", "PROCESSING", "FAILED", "COMPLETED", "DONE", "SUCCESS"):
             return {"ok": False, "error": f"Đơn #{oid} đang ở trạng thái {cur_st}, không thể hoàn."}
         tg_chat_id = ""
         if hasattr(o, "get_extra"):
@@ -1988,6 +1995,15 @@ def refund_telegram_order(
         if refund_amt <= 0:
             return {"ok": False, "error": f"Số tiền đơn #{oid} không hợp lệ."}
 
+        # A web order linked to Telegram is not proof that its wallet was debited.
+        debit = sess.query(models.TelegramWalletTx).filter(
+            models.TelegramWalletTx.tx_code == oid,
+            models.TelegramWalletTx.chat_id == tg_chat_id,
+            models.TelegramWalletTx.tx_type.in_(("purchase", "preorder_hold")),
+            models.TelegramWalletTx.status == "completed",
+        ).first()
+        if not debit or int(debit.amount_vnd or 0) != -refund_amt:
+            return {"ok": False, "error": "Không tìm thấy giao dịch trừ ví tương ứng; hãy đối soát trước khi hoàn."}
         clean_reason = str(reason or "Admin hoàn tiền đơn Telegram").strip()[:200]
         cred_ok, bal_after, cred_msg = atomic_credit_wallet(
             db=sess,

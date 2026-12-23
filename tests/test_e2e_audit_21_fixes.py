@@ -342,6 +342,7 @@ def test_a2_cart_locket_no_dns_plus_mxh_s1_equals_11060(audit_env):
     res = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": "0899195660",
             "items": [
                 {
@@ -409,7 +410,8 @@ def test_a3_a4_locket_push_and_update_status_gift_and_paywall(audit_env):
             package_type="with_dns",
             package_name="Locket Gold Quà Tặng",
             amount=30000,
-            status="PENDING",
+            status="PAID",
+                    paid_at=models.now_gmt7(),
             partner_status="WAITING",
             zalo="0899195660",
             username="GIFT_PENDING",
@@ -437,7 +439,8 @@ def test_a3_a4_locket_push_and_update_status_gift_and_paywall(audit_env):
             package_type="with_dns",
             package_name="Locket Gold Quà Tặng 2",
             amount=30000,
-            status="PENDING",
+            status="PAID",
+                    paid_at=models.now_gmt7(),
             partner_status="WAITING",
             zalo="0899195661",
             username="GIFT_PENDING",
@@ -465,7 +468,8 @@ def test_a3_a4_locket_push_and_update_status_gift_and_paywall(audit_env):
             package_type="with_dns",
             package_name="Giữ Gold (Vĩnh Viễn)",
             amount=30000,
-            status="PENDING",
+            status="PAID",
+                    paid_at=models.now_gmt7(),
             partner_status="WAITING",
             zalo="0899195662",
             username="locketvip01",
@@ -509,7 +513,8 @@ def test_a3_a4_locket_push_and_update_status_gift_and_paywall(audit_env):
             package_type="with_dns",
             package_name="Giữ Gold (Vĩnh Viễn)",
             amount=30000,
-            status="PENDING",
+            status="PAID",
+                    paid_at=models.now_gmt7(),
             partner_status="WAITING",
             zalo="0899195663",
             username="locketvip02",
@@ -1013,7 +1018,7 @@ def test_d21_set_webhook_csrf_gift_firewall_auto_blacklist_stock_export_and_11s_
         sess.close()
 
     with app_mod.app.test_request_context("/api/order/create", method="POST", environ_base={"REMOTE_ADDR": spam_ip}):
-        _ip, guard_resp = app_mod._enforce_public_order_guards({"zalo": "0912345678", "uid": "1234567890"}, "hotlike", zalo="0912345678", check_rate=False)
+        _ip, guard_resp = app_mod._enforce_public_order_guards({"privacy_consent": True, "zalo": "0912345678", "uid": "1234567890"}, "hotlike", zalo="0912345678", check_rate=False)
     assert guard_resp is not None and guard_resp[1] == 403
     bl_hit, _bl_reason = models.is_blacklisted(ip=spam_ip)
     assert bl_hit is True

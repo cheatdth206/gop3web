@@ -154,8 +154,13 @@
         const logText = buildOrderLogText(o);
         const giftMetaHtml = C.renderGiftMetaHtml(o);
 
-        const showInlineApprove = canApprove.has(st);
-        const canIssueVoucher = ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
+        const hasPayment = Boolean(o.paid_at || o.bank_trans_id);
+        const hasProvider = Boolean(o.partner_order_id || o.tangtim_order_id || o.autonhanh_order_id);
+        const canRetry = hasPayment && !hasProvider && ["PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+        const canEdit = !hasProvider && ["PENDING", "WAITING_PAYMENT", "PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+        const showInlineApprove = canRetry && canApprove.has(st);
+        const canDeliver = hasPayment && ["PAID", "FAILED", "MANUAL_REVIEW", "PROCESSING"].includes(st);
+        const canIssueVoucher = hasPayment && ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
         const refundAmt = Math.max(
           Math.round(Number(o.item_amount || 0)),
           Math.round(Number(o.amount || 0)) + Math.round(Number(o.voucher_discount || 0)),
@@ -163,7 +168,7 @@
         );
 
         return `
-          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}">
+          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}" data-order-paid="${hasPayment ? "1" : "0"}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
@@ -189,22 +194,22 @@
                 ${
                   showInlineApprove
                     ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`
-                    : `<button type="button" class="btn-sm btn-push" data-action="open-delivery" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-key"></i> Giao</button>`
+                    : `<button type="button" class="btn-sm btn-push" ${canDeliver ? "" : "disabled"} data-action="open-delivery" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-key"></i> Giao</button>`
                 }
                 <div class="admin-row-menu-wrap">
                   <button type="button" class="btn-sm btn-secondary admin-more-actions-btn" data-action-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác khác cho đơn #${C.escapeHtml(oid)}" title="Thao tác khác">
                     <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                   </button>
                   <div class="admin-row-menu-panel" role="menu" hidden>
-                    <button type="button" class="admin-menu-item" role="menuitem" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(target)}" data-target-type="target">
+                    <button type="button" class="admin-menu-item" role="menuitem" ${canEdit ? "" : "disabled"} data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(target)}" data-target-type="target">
                       <i class="fa-solid fa-pen" aria-hidden="true"></i> <span>Sửa tài khoản</span>
                     </button>
                     ${
                       showInlineApprove
-                        ? `<button type="button" class="admin-menu-item" role="menuitem" data-action="open-delivery" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-key" aria-hidden="true"></i> <span>Bàn Giao</span></button>`
+                        ? `<button type="button" class="admin-menu-item" role="menuitem" ${canDeliver ? "" : "disabled"} data-action="open-delivery" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-key" aria-hidden="true"></i> <span>Bàn Giao</span></button>`
                         : ""
                     }
-                    <button type="button" class="admin-menu-item is-emerald" role="menuitem" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}">
+                    <button type="button" class="admin-menu-item is-emerald" role="menuitem" ${canDeliver ? "" : "disabled"} data-action="complete-order" data-order-code="${C.escapeHtml(oid)}">
                       <i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>Hoàn thành</span>
                     </button>
                     ${

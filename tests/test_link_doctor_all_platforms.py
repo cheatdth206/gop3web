@@ -413,14 +413,15 @@ def test_platform_5_instagram_embed_profile_and_story(monkeypatch):
         ld.clear_link_doctor_cache()
 
         def _ig_embed_ok(url, **kw):
-            if "/embed/captioned/" in url:
-                return _FakeResp(
-                    200,
-                    '<html><body><span class="UsernameText">dth_official</span>'
-                    '<div class="Caption">Ảnh check-in cực cháy cùng DTH!</div>'
-                    '<img src="https://scontent.cdninstagram.com/v/photo.jpg" /></body></html>',
-                )
-            return _FakeResp(200, "<html><head><title>Instagram</title></head><body></body></html>")
+            return _FakeResp(
+                200,
+                '<html><head>'
+                f'<meta property="og:url" content="{url}"/>'
+                '<meta property="og:title" content="DTH Official on Instagram"/>'
+                '<meta property="og:description" content="Ảnh check-in cùng DTH"/>'
+                '<meta property="og:image" content="https://scontent.cdninstagram.com/v/photo.jpg"/>'
+                '</head></html>',
+            )
 
         monkeypatch.setattr(orders_routes.requests, "get", _ig_embed_ok)
         r = client.post("/api/smm/link-doctor", json={"url": u, "selected_platform": "instagram", "service_name": svc})
@@ -429,9 +430,9 @@ def test_platform_5_instagram_embed_profile_and_story(monkeypatch):
         assert d["status"] == "PUBLIC", (u, d)
         assert d["detected_platform"] == "instagram"
         assert d["link_kind"] == expected_kind
-        assert d["probe_source"] == "ig_embed"
+        assert d["probe_source"] == "ig_content_public_metadata"
 
-    # EmbedIsBroken -> PRIVATE_OR_LOCKED
+    # Broken/unavailable content does not prove a private account
     ld.clear_link_doctor_cache()
 
     def _ig_embed_broken(url, **kw):
@@ -445,7 +446,7 @@ def test_platform_5_instagram_embed_profile_and_story(monkeypatch):
         json={"url": "https://www.instagram.com/p/C9BrokenPost/", "selected_platform": "instagram", "service_name": "Tăng Tim Instagram"},
     )
     assert r_br.status_code == 200
-    assert r_br.get_json()["status"] == "PRIVATE_OR_LOCKED"
+    assert r_br.get_json()["status"] == "UNVERIFIED"
 
     # Profile: is_private:true -> PRIVATE_OR_LOCKED; Followers OG -> PUBLIC; /accounts/login/ -> UNVERIFIED
     ig_prof = "https://www.instagram.com/dth_shop/"

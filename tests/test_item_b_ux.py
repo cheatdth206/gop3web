@@ -61,7 +61,7 @@ def test_admin_does_not_render_mobile_sticky_bar():
     assert 'id="dthMobileStickyBar"' not in resp.get_data(as_text=True)
 
 
-def test_topup_quote_validation_and_success():
+def test_topup_quote_validation_and_link_required():
     client = app_mod.app.test_client()
 
     r_low = client.post("/api/topup/quote", json={"amount": 5000, "method": "vietqr"})
@@ -77,12 +77,12 @@ def test_topup_quote_validation_and_success():
     assert r_bad_phone.status_code == 400
 
     r_ok = client.post("/api/topup/quote", json={"amount": 50000, "method": "vietqr", "contact": "+84 912 345 678", "note": "Test"})
-    assert r_ok.status_code == 200
+    assert r_ok.status_code == 409
     data = r_ok.get_json()
-    assert data["ok"] is True
-    assert data["quote"]["amount"] == 50000
-    assert data["quote"]["contact"] == "0912345678"
-    assert data["quote"]["ref_code"].startswith("NAP")
+    assert data["ok"] is False
+    assert data["code"] == "TOPUP_WALLET_LINK_REQUIRED"
+    assert "quote" not in data
+
 
 
 def test_shared_status_timeline_macro_renders_all_5_states():
@@ -126,8 +126,8 @@ def test_topup_quote_rejects_non_integer_float_and_bool_amounts():
     r_bool = client.post("/api/topup/quote", json={"amount": True, "method": "vietqr"})
     assert r_bool.status_code == 400
     r_grouped = client.post("/api/topup/quote", json={"amount": "50.000", "method": "vietqr"})
-    assert r_grouped.status_code == 200
-    assert r_grouped.get_json()["quote"]["amount"] == 50000
+    assert r_grouped.status_code == 409
+    assert r_grouped.get_json()["code"] == "TOPUP_WALLET_LINK_REQUIRED"
 
 
 def test_ux_upgrade_css_enforces_border_box_for_standalone_pages():

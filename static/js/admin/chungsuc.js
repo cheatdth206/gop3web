@@ -148,10 +148,14 @@
           : '<span class="text-dim">Không có</span>';
         const giftMetaHtml = C.renderGiftMetaHtml(o);
 
-        const canDone = !["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"].includes(st);
-        const showInlineApprove = canApprove.has(st);
+        const hasPayment = Boolean(o.paid_at || o.bank_trans_id);
+        const hasProvider = Boolean(o.partner_order_id || o.tangtim_order_id || o.autonhanh_order_id);
+        const canRetry = hasPayment && !hasProvider && ["PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+        const canEdit = !hasProvider && ["PENDING", "WAITING_PAYMENT", "PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+        const canDone = hasPayment && ["PAID", "FAILED", "MANUAL_REVIEW", "PROCESSING"].includes(st);
+        const showInlineApprove = canRetry && canApprove.has(st);
         const showInlineDone = !showInlineApprove && canDone;
-        const canIssueVoucher = ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
+        const canIssueVoucher = hasPayment && ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
         const refundAmt = Math.max(
           Math.round(Number(o.item_amount || 0)),
           Math.round(Number(o.amount || 0)) + Math.round(Number(o.voucher_discount || 0)),
@@ -159,7 +163,7 @@
         );
 
         return `
-          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}">
+          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}" data-order-paid="${hasPayment ? "1" : "0"}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td class="col-target" data-label="Mã Mời">${codeHtml}${giftMetaHtml}</td>
@@ -192,14 +196,14 @@
                     <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                   </button>
                   <div class="admin-row-menu-panel" role="menu" hidden>
-                    <button type="button" class="admin-menu-item" role="menuitem" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(code || targetVal)}" data-target-type="code">
+                    <button type="button" class="admin-menu-item" role="menuitem" ${canEdit ? "" : "disabled"} data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(code || targetVal)}" data-target-type="code">
                       <i class="fa-solid fa-pen" aria-hidden="true"></i> <span>Sửa mã mời</span>
                     </button>
-                    <button type="button" class="admin-menu-item" role="menuitem" data-action="push-order" data-order-code="${C.escapeHtml(oid)}">
+                    <button type="button" class="admin-menu-item" role="menuitem" ${canRetry ? "" : "disabled"} data-action="push-order" data-order-code="${C.escapeHtml(oid)}">
                       <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span>Đẩy AutoNhanh</span>
                     </button>
                     ${
-                      !showInlineDone
+                      canDone && !showInlineDone
                         ? `<button type="button" class="admin-menu-item is-emerald" role="menuitem" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>Hoàn thành</span></button>`
                         : ""
                     }

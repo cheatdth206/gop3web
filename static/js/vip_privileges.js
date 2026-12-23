@@ -311,6 +311,7 @@
   }
 
   function normalizeVnPhone(raw) {
+    if (global.DTHPublicValidation) return global.DTHPublicValidation.normalizeVietnamMobile(raw);
     let digits = String(raw || "").replace(/\D/g, "");
     if (digits.startsWith("84") && digits.length >= 10) {
       digits = "0" + digits.slice(2);
@@ -319,7 +320,7 @@
   }
 
   function isValidVnPhone(phone) {
-    return VN_PHONE_REGEX.test(String(phone || ""));
+    return global.DTHPublicValidation ? global.DTHPublicValidation.isVietnamMobile(phone) : VN_PHONE_REGEX.test(String(phone || ""));
   }
 
   function maskPhoneSafe(phone) {
@@ -1392,7 +1393,7 @@
       if (!opts.silent) {
         if (els.phoneInput) els.phoneInput.setAttribute("aria-invalid", "true");
         setLookupFeedback(
-          "Vui lòng nhập đúng SĐT Zalo 10 chữ số (đầu 03, 05, 07, 08, 09).",
+          global.DTHPublicValidation?.PHONE_MESSAGE || "Vui lòng nhập đúng SĐT Zalo 10 chữ số (đầu 03, 05, 07, 08, 09).",
           "error"
         );
         if (els.phoneInput && opts.focusOnError) {

@@ -104,6 +104,12 @@ body.legal-page .legal-doc-tab.is-active:focus-visible {
   font-weight: 700;
 }
 
+/* Keep the selected icon the same ink as its selected tab, not white-on-white. */
+body.legal-page .legal-doc-tab:is(.is-active, [aria-current="page"]) :is(i, svg) {
+  color: currentColor;
+  fill: currentColor;
+}
+
 body.legal-page .legal-doc-tab:focus-visible,
 body.legal-page .legal-toc-link:focus-visible,
 body.legal-page .cirralto-summary:focus-visible,

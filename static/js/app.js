@@ -122,7 +122,7 @@ const AFFILIATE_REF_STORAGE_KEY = "dth_affiliate_ref";
 const AFFILIATE_REF_EXP_KEY = "dth_affiliate_ref_exp";
 const AFFILIATE_REF_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PRIVACY_CONSENT_STORAGE_KEY = "dth_privacy_consent_v1";
-const PRIVACY_CONSENT_VERSION = "v1";
+const PRIVACY_CONSENT_VERSION = "v2";
 const PRIVACY_DSAR_ALLOWED_TYPES = ["access", "rectify", "delete_mask", "withdraw_consent"];
 const MXH_QTY_PRESETS = [100, 500, 1000, 2000, 5000, 10000];
 const MXH_VALID_ACTIONS = ["all", "like", "follow", "view", "share", "comment"];
@@ -247,16 +247,7 @@ const gTabDataLoading = {
   premium: false,
 };
 const hasShownSuccessModal = {};
-const MOCK_FALLBACK_TICKERS = [
-  { user: "0987***312", desc: "vừa hoàn tất Gói Chung Sức 340 lượt mở rương SSS" },
-  { user: "@minhtuyet_09", desc: "vừa kích hoạt Locket Gold VIP (Vĩnh Viễn)" },
-  { user: "0379***888", desc: "vừa tăng 1.000 Follow TikTok người dùng thật" },
-  { user: "0912***456", desc: "vừa nhận 4 gói tùy chọn (152 lượt) mở rương thành công" },
-  { user: "@dth206", desc: "vừa cài đặt Module Shadowrocket All-in-One độc quyền" },
-  { user: "0899***660", desc: "vừa tăng 500 Tym Video TikTok lên xu hướng" },
-  { user: "@tolatduong", desc: "vừa tải cấu hình DNS Locket Gold chống quét trọn đời" },
-  { user: "0905***777", desc: "vừa hoàn thành đơn Tăng Tương Tác Facebook thành công" }
-];
+
 
 let isSubmittingOrder = false;
 let gPaymentEndTime = 0;
@@ -590,7 +581,8 @@ function setInputValidationState(inputEl, state, msg = "") {
     else normalizedState = "clear";
   }
 
-  const host = inputEl.closest(".dth-input-wrap");
+  const inputHost = inputEl.closest(".dth-input-wrap");
+  const host = inputEl.id === "affiliateZaloInput" ? inputEl.closest(".input-with-action") || inputHost : inputHost;
   const container = (host && host.parentElement) || inputEl.parentElement;
   const anchor = host || inputEl;
   const escapedId = inputEl.id
@@ -859,7 +851,9 @@ function normalizeVnZalo(rawVal) {
 }
 
 function validateVnZaloValue(rawVal) {
-  const norm = normalizeVnZalo(rawVal);
+  const norm = window.DTHPublicValidation?.normalizeVietnamMobile
+    ? window.DTHPublicValidation.normalizeVietnamMobile(rawVal)
+    : normalizeVnZalo(rawVal);
   if (!norm || !/^0[35789]\d{8}$/.test(norm)) {
     return { ok: false, normalized: norm, error: ZALO_REQUIRED_ERROR_MSG };
   }
@@ -876,7 +870,8 @@ function clearZaloInputError(inputEl) {
   const check = validateVnZaloValue(inputEl.value);
   inputEl.classList.toggle("is-valid-input", Boolean(check.ok));
   inputEl.setAttribute("aria-invalid", "false");
-  const host = inputEl.closest(".dth-input-wrap");
+  const inputHost = inputEl.closest(".dth-input-wrap");
+  const host = inputEl.id === "affiliateZaloInput" ? inputEl.closest(".input-with-action") || inputHost : inputHost;
   const container = (host && host.parentElement) || inputEl.parentElement;
   if (container) {
     const existingErr = container.querySelector(`.zalo-field-error[data-for="${inputEl.id}"]`) || container.querySelector(".zalo-field-error");
@@ -895,7 +890,8 @@ function showZaloInputError(inputEl, message) {
   void inputEl.offsetWidth;
   inputEl.classList.add("input-shake-error", "is-invalid-input");
 
-  const host = inputEl.closest(".dth-input-wrap");
+  const inputHost = inputEl.closest(".dth-input-wrap");
+  const host = inputEl.id === "affiliateZaloInput" ? inputEl.closest(".input-with-action") || inputHost : inputHost;
   const container = (host && host.parentElement) || inputEl.parentElement;
   const anchor = host || inputEl;
   if (container && anchor) {
@@ -1250,7 +1246,7 @@ function renderRecentOrdersSuggestion() {
       container.innerHTML = `
         <div class="empty-state dth-empty-state">
           <i class="fa-solid fa-receipt" aria-hidden="true"></i>
-          <p>Chưa có đơn hàng nào được lưu. Nhập Mã đơn hoặc Số Zalo để kiểm tra tiến độ.</p>
+          <p>Chưa có đơn hàng nào được lưu. Nhập mã đơn xem tóm tắt; mở trang tra cứu với mã đơn và SĐT để xem đầy đủ.</p>
           <button type="button" class="btn-primary-gradient" data-tab="${escapeHtmlSafe(primaryTab)}" style="width:auto;padding:10px 18px;border-radius:10px;">
             <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Đặt đơn ngay</span>
           </button>
@@ -1263,7 +1259,7 @@ function renderRecentOrdersSuggestion() {
       container.innerHTML = `
         <div class="empty-state dth-empty-state">
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-          <p>Chọn một đơn hàng ở danh sách gần đây phía trên hoặc nhập Mã đơn / Số Zalo để tra cứu chi tiết.</p>
+          <p>Chọn một đơn hàng ở danh sách gần đây phía trên hoặc nhập mã đơn để xem tóm tắt.</p>
         </div>
       `;
       return;
@@ -1341,6 +1337,44 @@ function generateOrderIdempotencyKey() {
     return crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+// Keep one retry key for the same business payload until a receipt is shown.
+// Session storage only holds its digest and a random key, never the order data.
+const orderRetryKeys = new Map();
+async function getOrderRetryKey(scope, payload) {
+  // Establish the browser ownership cookie before submitting any order.
+  const sessionResponse = await fetch("/api/order/session", { cache: "no-store", credentials: "same-origin" });
+  if (!sessionResponse.ok) throw new Error("Không thể mở phiên đặt hàng an toàn. Vui lòng thử lại.");
+  const raw = JSON.stringify(payload);
+  let digest = null;
+  try {
+    if (crypto.subtle && typeof TextEncoder !== "undefined") {
+      const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+      digest = Array.from(new Uint8Array(bytes), v => v.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (_) {}
+  const memoryKey = scope + ":" + (digest || raw);
+  const storageKey = digest ? "dth_order_retry:" + scope + ":" + digest : "";
+  let entry = orderRetryKeys.get(memoryKey);
+  if (!entry && storageKey) {
+    try { entry = JSON.parse(sessionStorage.getItem(storageKey) || "null"); } catch (_) {}
+  }
+  if (!entry || !entry.key || Date.now() - entry.createdAt > 30 * 60 * 1000) {
+    entry = { key: generateOrderIdempotencyKey(), createdAt: Date.now() };
+  }
+  orderRetryKeys.set(memoryKey, entry);
+  if (storageKey) {
+    try { sessionStorage.setItem(storageKey, JSON.stringify(entry)); } catch (_) {}
+  }
+  return { key: entry.key, memoryKey, storageKey };
+}
+function finishOrderRetry(retry) {
+  if (!retry) return;
+  orderRetryKeys.delete(retry.memoryKey);
+  if (retry.storageKey) {
+    try { sessionStorage.removeItem(retry.storageKey); } catch (_) {}
+  }
 }
 
 function parseExpiresAtMs(rawVal) {
@@ -3319,11 +3353,11 @@ async function handleCsSubmit() {
   btn.dataset.originalText = btn.innerHTML;
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
 
-  const idempotencyKey = generateOrderIdempotencyKey();
-  payload.client_request_id = idempotencyKey;
-  payload.idempotency_key = idempotencyKey;
-
   try {
+    const retry = await getOrderRetryKey("chungsuc", payload);
+    const idempotencyKey = retry.key;
+    payload.client_request_id = idempotencyKey;
+    payload.idempotency_key = idempotencyKey;
     const { data } = await safeFetchJson("/api/chungsuc/order", {
       method: "POST",
       headers: {
@@ -3333,6 +3367,7 @@ async function handleCsSubmit() {
       body: JSON.stringify(payload)
     });
     if (data.success && data.order) {
+      finishOrderRetry(retry);
       showToast(data.reused ? "Đơn đang chờ thanh toán — mở lại mã VietQR cũ." : "Khởi tạo đơn hàng thành công!", data.reused ? "info" : "success");
       saveRecentOrder(data.order);
       openPaymentModal({
@@ -3361,6 +3396,13 @@ async function handleCsSubmit() {
 // ==========================================
 // 2. NÂNG CẤP LOCKET GOLD
 // ==========================================
+function hasVerifiedLocketProfile(user, target) {
+  const uid = String(user?.uid || "").trim();
+  const name = normalizeLocketTarget(target);
+  return Boolean(name && user && uid && !/^(?:unknown|none|null|undefined|0|không xác định)$/i.test(uid)
+    && user.found !== false && normalizeLocketTarget(user.username || "") === name);
+}
+
 function initLocket() {
   const userInput = document.getElementById("locketUserInput");
   const checkBtn = document.getElementById("btnCheckLocketUser");
@@ -3409,10 +3451,15 @@ function initLocket() {
   // Package selector
   document.querySelectorAll(".locket-pkg-item").forEach(card => {
     card.addEventListener("click", () => {
-      document.querySelectorAll(".locket-pkg-item").forEach(c => c.classList.remove("active"));
-      card.classList.add("active");
+      document.querySelectorAll(".locket-pkg-item").forEach(c => {
+        c.classList.toggle("active", c === card);
+        c.setAttribute("aria-pressed", String(c === card));
+      });
       gLocketSelectedPkg = card.dataset.pkg;
       updateLocketSummary();
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); card.click(); }
     });
   });
 
@@ -3425,6 +3472,10 @@ function initLocket() {
       return;
     }
 
+    gLocketUser = null;
+    const preview = document.getElementById("locketProfilePreview");
+    if (preview) preview.style.display = "none";
+    updateLocketSummary();
     checkBtn.disabled = true;
     checkBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Kiểm tra...`;
 
@@ -3440,8 +3491,11 @@ function initLocket() {
         })
       });
 
-      if (data.success && data.user) {
+      if (data.success && data.found !== false && data.user
+          && hasVerifiedLocketProfile(data.user, val)
+          && normalizeLocketTarget(userInput.value) === normalizeLocketTarget(val)) {
         gLocketUser = data.user;
+        setInputValidationState(userInput, true);
         renderLocketUserPreview(data.user);
         updateLocketSummary();
         if (window.SmartTargetMemory) {
@@ -3465,8 +3519,18 @@ function initLocket() {
           } catch(e) {}
           showToast("Đã tìm thấy tài khoản Locket!", "success");
         }
+      } else if (data.success && data.verified === true && data.order_code && data.user) {
+        // A verified previous purchase can be recovered even if the upstream is down.
+        // Do not treat it as proof of a live profile for a new order.
+        openExistingCustomerModal(data.user.username, data.order_code, true, "");
       } else {
-        showToast(data.msg || "Không tìm thấy người dùng Locket này.", "error");
+        gLocketUser = null;
+        const preview = document.getElementById("locketProfilePreview");
+        if (preview) preview.style.display = "none";
+        updateLocketSummary();
+        const message = !data.success && data.msg ? data.msg : "Chưa xác minh được tài khoản Locket. Kiểm tra lại username hoặc thử lại sau.";
+        setInputValidationState(userInput, false, message);
+        showToast(message, "error");
       }
     } catch (e) {
       showToast("Lỗi kiểm tra Locket: " + e.message, "error");
@@ -3536,6 +3600,8 @@ function updateLocketSummary() {
   }
   if (pkgElem) pkgElem.textContent = pkgText;
   if (stickyPkg) stickyPkg.textContent = pkgText;
+  const warrantyPill = document.getElementById("locketStickyWarrantyPill");
+  if (warrantyPill) warrantyPill.textContent = gLocketSelectedPkg === "with_dns" ? "Bảo hành trọn đời" : "Kích hoạt 1 lần — không giữ Gold";
 
   window.gLocketSubtotal = basePrice;
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
@@ -3735,6 +3801,11 @@ async function handleLocketSubmit(forceNew = false) {
     userInput.focus();
     return;
   }
+  if (!isGift && !hasVerifiedLocketProfile(gLocketUser, val)) {
+    showToast("Vui lòng kiểm tra và xác minh tài khoản Locket trước khi đặt đơn.", "warning");
+    userInput?.focus();
+    return;
+  }
   const zaloCheck = validateRequiredZaloInput(zaloInput);
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
@@ -3764,11 +3835,11 @@ async function handleLocketSubmit(forceNew = false) {
   btn.dataset.originalText = btn.innerHTML;
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
 
-  const idempotencyKey = generateOrderIdempotencyKey();
-  payload.client_request_id = idempotencyKey;
-  payload.idempotency_key = idempotencyKey;
-
   try {
+    const retry = await getOrderRetryKey("locket", payload);
+    const idempotencyKey = retry.key;
+    payload.client_request_id = idempotencyKey;
+    payload.idempotency_key = idempotencyKey;
     const { data } = await safeFetchJson("/api/locket/order", {
       method: "POST",
       headers: {
@@ -3790,6 +3861,7 @@ async function handleLocketSubmit(forceNew = false) {
       return;
     }
     if (data.success && (data.order || data.paid_by_voucher)) {
+      finishOrderRetry(retry);
       if (typeof removeVoucherForScope === "function") removeVoucherForScope("locket", true);
       const orderObj = data.order && typeof data.order === "object" ? data.order : data;
       if (typeof isVoucherPaidResponse === "function" && isVoucherPaidResponse(orderObj, data)) {
@@ -4619,8 +4691,10 @@ function renderMxhSelectedSummary() {
   const summaryEl = document.getElementById("mxhSelectedSummary");
   const bodyEl = document.getElementById("mxhPickerBody");
   if (summaryEl) {
-    summaryEl.hidden = true;
-    summaryEl.innerHTML = "";
+    const selected = gMxhSelectedService;
+    const searching = Boolean(String(gMxhPickerSearch || "").trim());
+    summaryEl.hidden = !selected || !searching;
+    summaryEl.textContent = selected && searching ? "Đang chọn: " + parseMxhServiceMeta(selected).radioName : "";
   }
   if (bodyEl) {
     bodyEl.hidden = false;
@@ -4629,8 +4703,9 @@ function renderMxhSelectedSummary() {
 
 function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   const { service, meta } = entry;
+  const displayIndex = entry.displayIndex ?? rowIndex;
   const isSel = meta.serviceId === selectedId;
-  const badge = pickMxhRadioBadge(service, meta, rowIndex);
+  const badge = pickMxhRadioBadge(service, meta, displayIndex);
   const row = document.createElement("div");
   row.className = `mxh-radio-row${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
   row.setAttribute("role", "radio");
@@ -4642,7 +4717,7 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   row.innerHTML = `
     <span class="mxh-radio-dot" aria-hidden="true"></span>
     <span class="mxh-radio-main">
-      <span class="mxh-radio-code">S${rowIndex + 1}</span>
+      <span class="mxh-radio-code">S${displayIndex + 1}</span>
       <span class="mxh-radio-name">${escapeHtmlSafe(meta.radioName)}</span>
     </span>
     <span class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatMxhUnitPriceText(meta.unitPrice)}/lượt`)}</span>
@@ -4707,14 +4782,18 @@ function renderMxhSmartPicker() {
   const baseList = Array.isArray(gMxhLastFilteredServices) ? gMxhLastFilteredServices : [];
   const selectedId = gMxhSelectedService ? String(gMxhSelectedService.service_id) : "";
 
-  // Show #mxhPickerSearchWrap ONLY when current filtered group has > 12 packages
+  // Search remains available even for small filtered groups.
   const searchWrap = document.getElementById("mxhPickerSearchWrap");
   if (searchWrap) {
-    const shouldShowSearch = baseList.length > 12;
+    const shouldShowSearch = baseList.length > 0;
     searchWrap.hidden = !shouldShowSearch;
     searchWrap.style.display = shouldShowSearch ? "" : "none";
   }
 
+  const resultCount = document.getElementById("mxhPickerResultCount");
+  const clearButton = document.getElementById("btnClearMxhPickerSearch");
+  if (clearButton) clearButton.hidden = !gMxhPickerSearch;
+  if (resultCount) resultCount.textContent = "";
   if (baseList.length === 0) {
     gMxhFilteredServices = [];
     gMxhRenderedCount = 0;
@@ -4725,16 +4804,20 @@ function renderMxhSmartPicker() {
 
   const q = String(gMxhPickerSearch || "").trim().toLowerCase();
   const qNorm = stripVietnameseDiacriticsMxh(q);
-  let visible = baseList.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }));
+  let visible = baseList.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }))
+    .sort((a, b) => a.meta.unitPrice - b.meta.unitPrice)
+    .map((entry, displayIndex) => ({ ...entry, displayIndex }));
 
   if (q) {
-    visible = visible.filter(({ service, meta }, idx) => {
-      const hay = `s${idx + 1} ${meta.serviceId} ${meta.radioName} ${meta.originLabel} ${meta.speedLabel} ${meta.warrantyLabel} ${service.name || ""} ${service.category || ""} ${service.description || ""}`.toLowerCase();
-      return hay.includes(q) || stripVietnameseDiacriticsMxh(hay).includes(qNorm);
+    const words = qNorm.split(/\s+/).filter(Boolean);
+    visible = visible.filter(({ service, meta, displayIndex }) => {
+      const hay = `s${displayIndex + 1} ${meta.serviceId} ${meta.radioName} ${meta.originLabel} ${meta.speedLabel} ${meta.warrantyLabel} ${service.name || ""} ${service.category || ""} ${service.description || ""}`.toLowerCase();
+      const hayNorm = stripVietnameseDiacriticsMxh(hay);
+      return words.every(word => /^s\d+$/.test(word) ? word === `s${displayIndex + 1}` : hayNorm.includes(word));
     });
   }
 
-  visible.sort((a, b) => a.meta.unitPrice - b.meta.unitPrice);
+  if (resultCount) resultCount.textContent = q ? `${visible.length} / ${baseList.length} gói phù hợp` : `${visible.length} gói · Giá từ thấp đến cao`;
   gMxhFilteredServices = visible;
   gMxhRenderedCount = 0;
   listEl.setAttribute("role", "radiogroup");
@@ -4825,6 +4908,12 @@ function initMxhSmartPicker() {
       renderMxhSmartPicker();
     });
   }
+
+  document.getElementById("btnClearMxhPickerSearch")?.addEventListener("click", () => {
+    clearMxhPickerSearch();
+    renderMxhSmartPicker();
+    searchInput?.focus();
+  });
 
   picker.addEventListener("click", (e) => {
     const loadMoreBtn = e.target.closest(".mxh-load-more-btn, [data-action='mxh-load-more']");
@@ -5660,6 +5749,13 @@ function getMxhTotalHeroBox() {
   );
 }
 
+function parsePositiveWholeNumber(raw) {
+  const value = String(raw ?? "").trim();
+  if (!/^\d+$/.test(value)) return null;
+  const quantity = Number(value);
+  return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null;
+}
+
 function updateMxhSummary() {
   if (!gMxhSelectedService) return;
 
@@ -5671,18 +5767,19 @@ function updateMxhSummary() {
   const summaryTotal = document.getElementById("mxhSummaryTotal");
 
   const qtyInputEl = document.getElementById("mxhQtyInput");
-  const qty = parseInt(qtyInputEl?.value, 10) || 0;
+  const parsedQty = parsePositiveWholeNumber(qtyInputEl?.value);
   const minQ = Math.max(1, Number(gMxhSelectedService.min || gMxhSelectedService.min_qty || 100) || 100);
   const maxQ = Math.max(minQ, Number(gMxhSelectedService.max || gMxhSelectedService.max_qty || 1000000) || 1000000);
   const isFixedQty = Boolean(gMxhSelectedService.is_fixed_qty || gMxhSelectedService.is_fixed || minQ === maxQ);
   const isCmt = isCommentService(gMxhSelectedService);
+  const qtyValid = parsedQty !== null && parsedQty >= minQ && parsedQty <= maxQ;
+  const qty = qtyValid ? parsedQty : 0;
 
   if (qtyInputEl && !isFixedQty && !isCmt) {
-    const qtyValid = qty >= minQ && qty <= maxQ;
     setInputValidationState(
       qtyInputEl,
       qtyValid,
-      qtyValid ? "" : `Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")} lượt.`
+      qtyValid ? "" : `Số lượng phải là số nguyên từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")} lượt.`
     );
   }
   const qtySliderEl = document.getElementById("mxhQtySlider");
@@ -5753,7 +5850,7 @@ function updateMxhSummary() {
   }
   window.gMxhLastDisplayPrice = voucherInfo.finalAmt;
   if (summaryName) summaryName.textContent = cleanMxhRadioName(gMxhSelectedService.name || "", gMxhSelectedService.service_id);
-  if (summaryQty) summaryQty.textContent = qty.toLocaleString("vi-VN");
+  if (summaryQty) summaryQty.textContent = qtyValid ? qty.toLocaleString("vi-VN") : "—";
   const totalOpts = (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0)
     ? { suffix: " (Thanh toán bằng Voucher)" }
     : (mxhVipPct > 0 && voucherInfo.finalAmt > 0
@@ -5794,7 +5891,7 @@ async function handleMxhSubmit() {
   const btn = document.getElementById("btnSubmitMXH");
 
   const link = linkInput.value.trim();
-  const qty = parseInt(qtyInput.value) || 0;
+  const qty = parsePositiveWholeNumber(qtyInput.value);
   const isGift = Boolean(document.getElementById("mxhIsGift")?.checked);
   const senderName = (document.getElementById("mxhSenderName")?.value || "").trim();
   const wishMessage = (document.getElementById("mxhWishMessage")?.value || "").trim();
@@ -5810,7 +5907,7 @@ async function handleMxhSubmit() {
   if (!checkMxhLinkSafetyGate(link, isGift)) {
     return;
   }
-  if (qty < minQ || qty > maxQ) {
+  if (qty === null || qty < minQ || qty > maxQ) {
     showToast(`Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")}`, "error");
     qtyInput.focus();
     return;
@@ -5858,11 +5955,11 @@ async function handleMxhSubmit() {
   btn.dataset.originalText = btn.innerHTML;
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
 
-  const idempotencyKey = generateOrderIdempotencyKey();
-  payload.client_request_id = idempotencyKey;
-  payload.idempotency_key = idempotencyKey;
-
   try {
+    const retry = await getOrderRetryKey("mxh", payload);
+    const idempotencyKey = retry.key;
+    payload.client_request_id = idempotencyKey;
+    payload.idempotency_key = idempotencyKey;
     const { data } = await safeFetchJson("/api/mxh/order", {
       method: "POST",
       headers: {
@@ -5872,6 +5969,7 @@ async function handleMxhSubmit() {
       body: JSON.stringify(payload)
     });
     if (data.success && (data.order || data.paid_by_voucher)) {
+      finishOrderRetry(retry);
       if (typeof removeVoucherForScope === "function") removeVoucherForScope("mxh", true);
       const orderObj = data.order && typeof data.order === "object" ? data.order : data;
       if (typeof isVoucherPaidResponse === "function" && isVoucherPaidResponse(orderObj, data)) {
@@ -5932,11 +6030,11 @@ function syncLookupServiceDescriptions(servicesEnabled) {
 
   const descEl = document.getElementById("lookupHeroDesc") || document.querySelector("#panel-lookup .hero-desc");
   if (descEl) {
-    descEl.textContent = `Tra cứu tình trạng đơn ${labels.join(", ")} bằng Mã Đơn hoặc Số Zalo.`;
+    descEl.textContent = `Tra cứu tình trạng đơn ${labels.join(", ")} bằng Mã đơn để xem tóm tắt. Để xem đầy đủ, mở trang tra cứu và nhập mã đơn cùng SĐT đã đặt.`;
   }
   const input = document.getElementById("lookupInput");
   if (input) {
-    input.placeholder = `Nhập Mã đơn (VD: ${codes.join(", ")}), UID hoặc Số Zalo rồi nhấn Enter...`;
+    input.placeholder = `Nhập Mã đơn (VD: ${codes.join(", ")})...`;
   }
 }
 
@@ -5991,8 +6089,8 @@ async function performLookup() {
   if (s) s.style.display = "block";
 
   if (!q) {
-    setInputValidationState(input, false, "Vui lòng nhập Mã đơn hàng hoặc SĐT Zalo cần tra cứu.");
-    showToast("Vui lòng nhập Mã đơn hàng hoặc Số Zalo!", "error");
+    setInputValidationState(input, false, "Vui lòng nhập mã đơn hàng cần tra cứu.");
+    showToast("Vui lòng nhập mã đơn hàng!", "error");
     input.focus();
     return;
   }
@@ -6033,7 +6131,7 @@ async function performLookup() {
       container.innerHTML = `
         <div class="empty-state dth-empty-state">
           <i class="fa-solid fa-magnifying-glass-minus text-pink"></i>
-          <p>Không tìm thấy đơn hàng nào khớp với "<strong></strong>". Hãy kiểm tra lại mã đơn hoặc số Zalo nhé!</p>
+          <p>Không tìm thấy đơn hàng nào khớp với "<strong></strong>". Hãy kiểm tra lại mã đơn nhé!</p>
           <div class="dth-empty-actions" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
             ${primaryCtaHtml}
             <button type="button" class="btn-secondary-glass" data-switch-tab="mxh"><i class="fa-solid fa-bolt"></i> Tăng Tương Tác MXH</button>
@@ -7732,6 +7830,8 @@ function openPaymentModal(order) {
   paymentModal.style.display = "flex";
   paymentModal.style.opacity = "1";
   paymentModal.style.visibility = "visible";
+  const scrollBody = paymentModal.querySelector(".modal-body");
+  if (scrollBody) scrollBody.scrollTop = 0;
   paymentModal.style.setProperty("z-index", "99999", "important");
   document.body.style.overflow = "hidden";
   const notifyMount = document.getElementById("payModalNotifyActions");
@@ -8213,6 +8313,8 @@ function handlePaymentSuccess(order) {
   if (qrWrap) qrWrap.style.display = "none";
   if (bankBox) bankBox.style.display = "none";
   if (footer) footer.style.display = "none";
+  const scrollBody = modal.querySelector(".modal-body");
+  if (scrollBody) scrollBody.scrollTop = 0;
 
   const isCartBatch = Boolean(
     order.is_cart_batch ||
@@ -8491,12 +8593,25 @@ function isTickerItemBlockedByMaintenance(item) {
   return false;
 }
 
-function pickSafeFallbackTicker() {
-  const valid = MOCK_FALLBACK_TICKERS.filter((it) => !isTickerItemBlockedByMaintenance(it));
-  if (!valid.length) return null;
-  return valid[Math.floor(Math.random() * valid.length)];
-}
 
+function hideLiveOrderTicker() {
+  const ticker = document.getElementById("dthLiveOrderTicker");
+  if (ticker) ticker.hidden = true;
+}
+function renderRealLiveOrderTicker(items) {
+  const ticker = document.getElementById("dthLiveOrderTicker");
+  const track = document.getElementById("dthLiveOrderTickerTrack");
+  if (!ticker || !track) return;
+  const valid = items.filter(it => it && it.user && it.desc);
+  if (!valid.length) { hideLiveOrderTicker(); return; }
+  track.replaceChildren(...valid.slice(0, 6).map(it => {
+    const pill = document.createElement("span");
+    pill.className = "dth-ticker-pill";
+    pill.textContent = `✓ ${it.user} ${it.desc}`;
+    return pill;
+  }));
+  ticker.hidden = false;
+}
 function fetchRecentTicker() {
   // Do not pop floating toast over Step 1 service cards while user is choosing a service
   if (typeof isLandingStep1 === "function" && isLandingStep1()) {
@@ -8505,6 +8620,7 @@ function fetchRecentTicker() {
   const cachedItems = getCachedRecentTickerItems();
   if (cachedItems) {
     const safeCached = cachedItems.filter((it) => !isTickerItemBlockedByMaintenance(it));
+    renderRealLiveOrderTicker(safeCached);
     const item = safeCached[Math.floor(Math.random() * safeCached.length)];
     if (item) showLiveTickerToast(item.user, item.desc);
     return;
@@ -8514,6 +8630,7 @@ function fetchRecentTicker() {
     if (Array.isArray(items) && items.length > 0) {
       const safeItems = items.filter((it) => !isTickerItemBlockedByMaintenance(it));
       if (!safeItems.length) return false;
+      renderRealLiveOrderTicker(safeItems);
       gTickerItemsMem = safeItems;
       gTickerTsMem = Date.now();
       if (canPersistPassiveStorage()) {
@@ -8536,13 +8653,11 @@ function fetchRecentTicker() {
           ? feed.recent_history.items
           : null;
         if (!handleItems(rhItems)) {
-          const fallback = pickSafeFallbackTicker();
-          if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
+          hideLiveOrderTicker();
         }
       })
       .catch(() => {
-        const fallback = pickSafeFallbackTicker();
-        if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
+        hideLiveOrderTicker();
       });
     return;
   }
@@ -8551,13 +8666,11 @@ function fetchRecentTicker() {
     .then(r => r.json())
     .then(data => {
       if (!handleItems(data && data.success ? data.items : null)) {
-        const fallback = pickSafeFallbackTicker();
-        if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
+        hideLiveOrderTicker();
       }
     })
     .catch(() => {
-      const fallback = pickSafeFallbackTicker();
-      if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
+      hideLiveOrderTicker();
     });
 }
 
@@ -9034,6 +9147,17 @@ function ensurePremiumServicesLoaded(force = false) {
   return gPremServicesPromise;
 }
 
+function validatePremiumTarget(value, svc) {
+  const target = String(value ?? "").trim();
+  const label = String(svc?.input_label || "").toLowerCase();
+  const email = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(target);
+  if (!target || target.length < 3 || target.length > 256) return false;
+  if (target.includes("@")) return email;
+  if (label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)/i.test(label)) return false;
+  if (label.includes("zalo") && label.includes("email")) return validateVnZaloValue(target).ok;
+  return !/\s/.test(target);
+}
+
 function initPremium() {
   const panel = document.getElementById("panel-premium");
   if (!panel) return;
@@ -9049,8 +9173,8 @@ function initPremium() {
       const val = targetInput.value.trim();
       setInputValidationState(
         targetInput,
-        val ? val.length >= 3 : null,
-        val && val.length < 3 ? "Vui lòng nhập thông tin nhận hàng tối thiểu 3 ký tự." : ""
+        val ? validatePremiumTarget(val, gPremiumServices[gSelectedPremPlatform]) : null,
+        val && !validatePremiumTarget(val, gPremiumServices[gSelectedPremPlatform]) ? "Vui lòng nhập email hoặc tài khoản hợp lệ theo yêu cầu của gói." : ""
       );
     });
   }
@@ -9189,6 +9313,10 @@ function selectPremiumPlatform(sid) {
   const targetInput = document.getElementById("premTargetInput");
   if (targetInput) {
     targetInput.placeholder = svc.input_placeholder || "Nhập Email hoặc Tài khoản nhận...";
+    const label = String(svc.input_label || "").toLowerCase();
+    targetInput.type = label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)/i.test(label) ? "email" : "text";
+    targetInput.maxLength = 256;
+    if (targetInput.value.trim()) targetInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   const targetHint = document.getElementById("premTargetHint");
@@ -9388,8 +9516,9 @@ async function submitPremiumOrder() {
   const target = (targetInput?.value || "").trim();
   const note = (noteInput?.value || "").trim();
 
-  if (!target) {
-    showToast(`Vui lòng nhập ${svc.input_label || "Email hoặc Tài khoản"}!`, "error");
+  if (!validatePremiumTarget(target, svc)) {
+    setInputValidationState(targetInput, false, "Vui lòng nhập email hoặc tài khoản hợp lệ theo yêu cầu của gói.");
+    showToast(`Vui lòng nhập ${svc.input_label || "Email hoặc Tài khoản"} hợp lệ!`, "error");
     targetInput?.focus();
     return;
   }
@@ -9408,28 +9537,30 @@ async function submitPremiumOrder() {
     btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
   }
 
-  const idempotencyKey = generateOrderIdempotencyKey();
   const refCode = typeof getActiveAffiliateRefCode === "function" ? getActiveAffiliateRefCode() : "";
+  const payload = {
+    platform: gSelectedPremPlatform,
+    package_id: gSelectedPremPkg,
+    target: target,
+    zalo: zalo,
+    note: note,
+    voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("prem") : "",
+    privacy_consent: true,
+    ...(refCode ? { ref_code: refCode } : {})
+  };
   try {
+    const retry = await getOrderRetryKey("premium", payload);
+    const idempotencyKey = retry.key;
     const { data } = await safeFetchJson("/api/premium/order", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Idempotency-Key": idempotencyKey
       },
-      body: JSON.stringify({
-        platform: gSelectedPremPlatform,
-        package_id: gSelectedPremPkg,
-        target: target,
-        zalo: zalo,
-        note: note,
-        voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("prem") : "",
-        idempotency_key: idempotencyKey,
-        privacy_consent: true,
-        ...(refCode ? { ref_code: refCode } : {})
-      })
+      body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey })
     });
     if (data.success && (data.order || data.paid_by_voucher)) {
+      finishOrderRetry(retry);
       if (typeof removeVoucherForScope === "function") removeVoucherForScope("prem", true);
       const orderObj = data.order && typeof data.order === "object" ? data.order : data;
       if (typeof isVoucherPaidResponse === "function" && isVoucherPaidResponse(orderObj, data)) {
@@ -11863,6 +11994,19 @@ function buildProfileUrlForPlatform(username, platformKey) {
   }
 }
 
+function normalizeInstagramContentUrl(rawURL) {
+  try {
+    const url = new URL(rawURL);
+    if (!["www.instagram.com", "instagram.com", "www.instagr.am", "instagr.am"].includes(url.hostname.toLowerCase()) || url.username || url.password || url.port) return rawURL;
+    if (/^\/share\//i.test(url.pathname) || !/^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]{3,64}\/?$/i.test(url.pathname)) return rawURL;
+    // Preserve the case-sensitive shortcode, strip ONLY Instagram content tracking.
+    const parts = url.pathname.split("/").filter(Boolean);
+    const kind = parts[parts.length - 2].toLowerCase();
+    const canonicalKind = kind === "reels" ? "reel" : kind;
+    return `https://www.instagram.com/${canonicalKind}/${parts[parts.length - 1]}/`;
+  } catch (_) { return rawURL; }
+}
+
 function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService = false) {
   const text = String(rawInput || "").trim();
   if (!text) return "";
@@ -11870,7 +12014,7 @@ function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService
   // 1. Explicit http(s):// URL embedded anywhere in noisy mobile copy-paste text
   const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
   if (urlMatch) {
-    return urlMatch[0].replace(/[.,!?;:)\]}"'»…]+$/, "");
+    return normalizeInstagramContentUrl(urlMatch[0].replace(/[.,!?;:)\]}"'»…]+$/, ""));
   }
 
   // 2. Schemeless known 9-service domain embedded anywhere in text (e.g. "Mua hàng Shopee s.shopee.vn/xyz")
@@ -11880,7 +12024,7 @@ function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService
     if (!tok || !/^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(tok)) continue;
     const candidate = `https://${tok}`;
     if (detectMxhPlatformFromUrl(candidate)) {
-      return candidate;
+      return normalizeInstagramContentUrl(candidate);
     }
   }
 
@@ -12285,8 +12429,11 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
     normalizeMxhPlatformKey(gLinkDoctorLastState.detected_platform || gLinkDoctorLastState.platform || "") ||
     detectMxhPlatformFromUrl(link, "");
   const isInstagramConfirmedPrivate =
-    (detectedPlat === "instagram" || detectedPlat === "threads") &&
-    String(gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type || "profile").toLowerCase() === "profile" &&
+    (detectedPlat === "instagram" || (
+      detectedPlat === "threads" &&
+      String(gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type || "profile").toLowerCase() === "profile"
+    )) &&
+    (status === "PRIVATE_OR_LOCKED" || publicStatus === "PRIVATE_OR_LOCKED") &&
     (gLinkDoctorLastState.isPrivate === true ||
       gLinkDoctorLastState.is_private === true ||
       String(gLinkDoctorLastState.ig_status || "").toLowerCase() === "private");
@@ -12309,7 +12456,7 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
     status === "PRIVATE_OR_LOCKED" ||
     status === "INVALID" ||
     publicStatus === "PRIVATE_OR_LOCKED" ||
-    gLinkDoctorLastState.is_public === false;
+    (detectedPlat !== "instagram" && gLinkDoctorLastState.is_public === false);
   if (!isExplicitlyLocked) {
     return true;
   }
@@ -12483,6 +12630,8 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   gLinkDoctorLastState = data;
   gLinkDoctorLastUrl = String(checkedUrl || document.getElementById("mxhLinkInput")?.value || "").trim();
   syncMxhDetectedFollowerCount(data);
+  const detectedPlatForStatus = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") ||
+    detectMxhPlatformFromUrl(gLinkDoctorLastUrl, "");
   const rawStatus = String(data.status || data.public_status || "UNVERIFIED").toUpperCase();
   const publicStatus = String(data.public_status || "").toUpperCase();
   const status =
@@ -12492,7 +12641,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     rawStatus === "PRIVATE_OR_LOCKED" ||
     rawStatus === "INVALID"
       ? rawStatus
-      : (publicStatus || (data.is_public === false ? "PRIVATE_OR_LOCKED" : "UNVERIFIED"));
+      : (publicStatus || (detectedPlatForStatus !== "instagram" && data.is_public === false ? "PRIVATE_OR_LOCKED" : "UNVERIFIED"));
   const preview = data.preview && typeof data.preview === "object" ? data.preview : {};
   const msgInfo = combineLinkDoctorMessages(data);
   const safeThumb = getSafeLinkDoctorThumbUrl(preview.thumbnail);
@@ -12684,9 +12833,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             : (igKind === "tv"
               ? "Video IGTV Instagram"
               : (String(data.badge || "").trim() || "Bài viết Instagram"));
-        const contentSub =
-          String(data.message || "").trim() ||
-          `Đã nhận diện ${contentHeading} hợp lệ — hãy đảm bảo bài đăng ở chế độ Công khai trước khi đặt đơn.`;
+        const contentSub = String(data.reason || data.ig_reason || "").trim()
+          ? (String(data.message || data.warning || "").trim() || "Instagram chưa cung cấp đủ dữ liệu để kiểm tra tự động.")
+          : "Đã nhận diện đúng mã bài đăng, nhưng chưa thể xác minh Công khai. Điều này không có nghĩa bài đang riêng tư.";
+        const helpText = "Nếu mở được link trong cửa sổ ẩn danh, bạn vẫn có thể đặt đơn. Số liệu trước khi tăng chưa xác minh được.";
         box.hidden = false;
         box.innerHTML = `
           <div class="link-doctor-banner is-unverified" role="status">
@@ -12694,9 +12844,13 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
               <div class="link-doctor-title">
                 <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
                 ${platTagHtml}
-                <strong>${escapeHtmlSafe(contentHeading)}</strong>
+                <strong>${escapeHtmlSafe(contentHeading)} — chưa xác minh Công khai</strong>
               </div>
               <div class="link-doctor-sub">${escapeHtmlSafe(contentSub)}</div>
+              <div class="link-doctor-preview-meta">${escapeHtmlSafe(helpText)}</div>
+              <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i><span>Kiểm tra lại</span>
+              </button>
             </div>
           </div>
         `;
@@ -12849,10 +13003,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
             <span>Đã mở Công khai — Kiểm tra lại ngay</span>
           </button>
-          <label class="link-override-confirm" for="mxhLinkOverrideConfirm">
+          ${isInstagramPrivate ? "" : `<label class="link-override-confirm" for="mxhLinkOverrideConfirm">
             <input type="checkbox" id="mxhLinkOverrideConfirm"${gLinkDoctorAcknowledged ? " checked" : ""}>
             <span>${overrideLabelHtml}</span>
-          </label>
+          </label>`}
         </div>
       </div>
     `;
@@ -13022,7 +13176,7 @@ async function runMxhLinkDoctor(rawArg = null) {
         ok: true,
         status: "UNVERIFIED",
         public_status: "UNVERIFIED",
-        is_public: true,
+        is_public: null,
         warnings: [],
       }, url);
       return;
@@ -13079,8 +13233,11 @@ async function runMxhLinkDoctor(rawArg = null) {
     if (linkInput) {
       setInputValidationState(
         linkInput,
-        respStatus !== "INVALID",
-        respStatus === "INVALID" ? (data.message || data.error || "Link không hợp lệ hoặc không thể truy cập công khai.") : ""
+        detectedPlat === "instagram"
+          ? (respStatus === "PUBLIC" ? true : (respStatus === "INVALID" || respStatus === "PRIVATE_OR_LOCKED" ? false : null))
+          : respStatus !== "INVALID",
+        respStatus === "INVALID" || (detectedPlat === "instagram" && respStatus === "PRIVATE_OR_LOCKED")
+          ? (data.message || data.error || "Kiểm tra lại link.") : ""
       );
     }
     if (respStatus !== "INVALID") {
@@ -13098,7 +13255,7 @@ async function runMxhLinkDoctor(rawArg = null) {
       ok: true,
       status: "UNVERIFIED",
       public_status: "UNVERIFIED",
-      is_public: true,
+      is_public: null,
       warnings: [],
     }, url);
   } finally {
@@ -13357,6 +13514,23 @@ function renderAffiliateHubResult(data) {
   const refUrl = String(data?.referral_url || fallbackUrl).trim();
   if (urlInp) urlInp.value = refUrl;
 
+  const locked = data?.wallet_locked !== false;
+  const privateFields = document.getElementById("affiliatePrivateFields");
+  const walletNotice = document.getElementById("affiliateWalletNotice");
+  if (privateFields) privateFields.hidden = locked;
+  if (walletNotice) walletNotice.hidden = !locked;
+  if (locked) {
+    if (clicksEl) clicksEl.textContent = "—";
+    if (ordersEl) ordersEl.textContent = "—";
+    if (earnedEl) earnedEl.textContent = "—";
+    if (vCodeEl) vCodeEl.textContent = "Chưa xác minh";
+    if (vBalEl) vBalEl.textContent = "—";
+    if (vStatEl) vStatEl.hidden = true;
+    if (copyVBtn) { copyVBtn.disabled = true; copyVBtn.dataset.voucherCode = ""; }
+    if (logsBox) { logsBox.hidden = true; logsBox.innerHTML = ""; }
+    if (resultEl) resultEl.hidden = false;
+    return;
+  }
   if (clicksEl) clicksEl.textContent = Number(data?.clicks_count || 0).toLocaleString("vi-VN");
   if (ordersEl) ordersEl.textContent = Number(data?.referred_orders_count || 0).toLocaleString("vi-VN");
   if (earnedEl) earnedEl.textContent = `${Number(data?.total_commission_earned || 0).toLocaleString("vi-VN")}đ`;
@@ -13418,7 +13592,9 @@ async function fetchMyAffiliateLink(e) {
   const btn = document.getElementById("btnAffiliateGetLink");
   const statusEl = document.getElementById("affiliateHubStatus");
 
-  const zaloCheck = validateRequiredZaloInput(zaloInp);
+  const zaloCheck = validateRequiredZaloInput(zaloInp, "Vui lòng nhập SĐT Zalo hợp lệ để lấy link giới thiệu.");
+  const resultEl = document.getElementById("affiliateHubResult");
+  if (resultEl) resultEl.hidden = true;
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
 
@@ -13436,14 +13612,18 @@ async function fetchMyAffiliateLink(e) {
     const { res, data } = await safeFetchJson("/api/public/affiliate/my-link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ zalo }),
+      body: JSON.stringify({
+        zalo,
+        order_id: document.getElementById("affiliateVerifyOrder")?.value.trim() || "",
+        order_token: document.getElementById("affiliateVerifyToken")?.value.trim() || ""
+      }),
     });
     if (!res.ok || !data.ok) {
       if (handleBackendZaloError(data, zaloInp)) return;
       throw new Error(data.error || data.msg || "Không thể lấy link giới thiệu lúc này.");
     }
     renderAffiliateHubResult(data);
-    showToast("Đã tải link giới thiệu & Ví Voucher hoa hồng!", "success");
+    showToast(data.wallet_locked === false ? "Đã xác minh và tải Ví Voucher hoa hồng!" : "Đã tải link giới thiệu. Xác minh đơn để xem Ví Voucher.", "success");
   } catch (err) {
     if (statusEl) {
       statusEl.hidden = false;
@@ -13465,6 +13645,26 @@ function initAffiliateReferralHub() {
 
   const form = document.getElementById("affiliateHubForm");
   form?.addEventListener("submit", fetchMyAffiliateLink);
+  document.getElementById("btnAffiliateUseLastOrder")?.addEventListener("click", () => {
+    let paid = null;
+    try { paid = JSON.parse(localStorage.getItem("dthPaidOrder") || "null"); } catch (_) {}
+    if (!paid?.order_id || !paid?.token) {
+      showToast("Không có đơn đã thanh toán trên trình duyệt này. Vui lòng nhập thông tin hoặc liên hệ hỗ trợ.", "warning");
+      return;
+    }
+    const order = document.getElementById("affiliateVerifyOrder");
+    const token = document.getElementById("affiliateVerifyToken");
+    if (order && token) { order.value = paid.order_id; token.value = paid.token; }
+    fetchMyAffiliateLink();
+  });
+  document.getElementById("affiliateZaloInput")?.addEventListener("input", () => {
+    const result = document.getElementById("affiliateHubResult");
+    if (result) result.hidden = true;
+    const privateFields = document.getElementById("affiliatePrivateFields");
+    if (privateFields) privateFields.hidden = true;
+    const copyBtn = document.getElementById("btnCopyAffiliateVoucher");
+    if (copyBtn) { copyBtn.dataset.voucherCode = ""; copyBtn.disabled = true; }
+  });
 
   const btnCopyLink = document.getElementById("btnCopyAffiliateLink");
   btnCopyLink?.addEventListener("click", () => {
@@ -13893,6 +14093,20 @@ function initFreeTools() {
 
   const tabBar = document.getElementById("toolsStudioTabs");
   if (tabBar && !gToolsStudioBound) {
+    const refreshToolNumbers = () => {
+      let visibleNumber = 0;
+      tabBar.querySelectorAll("[data-subtool]").forEach(pill => {
+        if (pill.hidden || pill.style.display === "none") return;
+        const badge = pill.querySelector("[data-tool-number]");
+        if (badge) badge.textContent = (++visibleNumber) + ".";
+      });
+    };
+    refreshToolNumbers();
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(refreshToolNumbers).observe(tabBar, {
+        subtree: true, attributes: true, attributeFilter: ["hidden", "style"]
+      });
+    }
     gToolsStudioBound = true;
     tabBar.addEventListener("click", (e) => {
       const tabEl = e.target.closest("[data-subtool], .tool-tab-pill, .btn-tool-tab");
@@ -14402,35 +14616,51 @@ function initQrColorSync() {
 }
 
 function handleGenerateQR(e) {
-  if (e && e.preventDefault) e.preventDefault();
-  const content = document.getElementById("toolQrContent")?.value.trim() || "";
-  const colorHexInput = document.getElementById("toolQrColorHex")?.value;
-  const bgHexInput = document.getElementById("toolQrBgColorHex")?.value;
-  const color = normalizeHexColorInput(colorHexInput, null) || document.getElementById("toolQrColor")?.value || "#000000";
-  const bgcolor = normalizeHexColorInput(bgHexInput, null) || document.getElementById("toolQrBgColor")?.value || "#ffffff";
-
-  if (!content) return;
-
-  const cleanColor = color.replace("#", "");
-  const cleanBg = bgcolor.replace("#", "");
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&color=${cleanColor}&bgcolor=${cleanBg}&data=${encodeURIComponent(content)}`;
-
+  if (e?.preventDefault) e.preventDefault();
+  const inp = document.getElementById("toolQrContent");
+  const content = inp?.value.trim() || "";
   const resBox = document.getElementById("toolQrResult");
   const img = document.getElementById("toolQrImg");
-
-  if (img) {
-    img.src = qrUrl;
-    img.hidden = false;
+  const btn = document.getElementById("btnToolGenQr");
+  if (!img || !resBox) return;
+  const generation = String(Date.now()) + Math.random();
+  img.dataset.generation = generation;
+  img.onload = null; img.onerror = null;
+  img.hidden = true; img.removeAttribute("src");
+  resBox.hidden = true; resBox.classList.add("hidden"); resBox.style.display = "none";
+  if (!content || content.length > 1500) {
+    const message = !content ? "Vui lòng nhập nội dung cần tạo mã QR." : "Nội dung QR quá dài (tối đa 1500 ký tự).";
+    setInputValidationState(inp, false, message);
+    inp?.focus();
+    return;
   }
-  if (resBox) resBox.style.display = "block";
-  showToast("Đã tạo mã QR thành công!", "success");
+  setInputValidationState(inp, true);
+  const color = normalizeHexColorInput(document.getElementById("toolQrColorHex")?.value, null) || "#000000";
+  const bg = normalizeHexColorInput(document.getElementById("toolQrBgColorHex")?.value, null) || "#ffffff";
+  if (btn) btn.disabled = true;
+  const finish = (ok) => {
+    if (img.dataset.generation !== generation) return;
+    if (btn) btn.disabled = false;
+    img.onload = null; img.onerror = null;
+    if (!ok) {
+      setInputValidationState(inp, false, "Không tải được mã QR. Vui lòng thử lại.");
+      showToast("Không tải được mã QR. Vui lòng thử lại.", "error");
+      return;
+    }
+    img.hidden = false;
+    resBox.hidden = false; resBox.classList.remove("hidden"); resBox.style.display = "block";
+    showToast("Đã tạo mã QR thành công!", "success");
+  };
+  img.onload = () => finish(img.naturalWidth > 0);
+  img.onerror = () => finish(false);
+  img.src = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=12&color=${encodeURIComponent(color.slice(1))}&bgcolor=${encodeURIComponent(bg.slice(1))}&data=${encodeURIComponent(content)}`;
 }
 
 function downloadQRImage() {
   const img = document.getElementById("toolQrImg");
-  if (!img || !img.src) return;
+  if (!img || img.hidden || !img.src || !img.naturalWidth) return;
   fetch(img.src)
-    .then(r => r.blob())
+    .then(r => { if (!r.ok) throw new Error("Không tải được mã QR."); return r.blob(); })
     .then(blob => {
       const u = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -14792,7 +15022,6 @@ async function createHotlikeOrder() {
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang tạo đơn...</span>';
   }
 
-  const idempotencyKey = generateOrderIdempotencyKey();
   const refCode = typeof getActiveAffiliateRefCode === "function" ? getActiveAffiliateRefCode() : "";
   const hotSnap =
     !isGift &&
@@ -14803,30 +15032,32 @@ async function createHotlikeOrder() {
       ? Number(window._dthLastHotlikeUidCheck.current_hot)
       : null;
 
+  const payload = {
+    uid,
+    zalo,
+    service_key: serviceKey,
+    quantity,
+    is_gift: isGift,
+    sender_name: senderName,
+    wish_message: wishMessage,
+    ...(hotSnap !== null && Number.isFinite(hotSnap)
+      ? { start_count: hotSnap, initial_count: hotSnap, current_hot: hotSnap }
+      : {}),
+    ...(isGift ? collectGift3DOptions("hotlike") : {}),
+    voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("hotlike") : "",
+    privacy_consent: true,
+    ...(refCode ? { ref_code: refCode } : {})
+  };
   try {
+    const retry = await getOrderRetryKey("hotlike", payload);
+    const idempotencyKey = retry.key;
     const { res, data } = await safeFetchJson("/api/hotlike/create-order", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Idempotency-Key": idempotencyKey
       },
-      body: JSON.stringify({
-        uid,
-        zalo,
-        service_key: serviceKey,
-        quantity,
-        is_gift: isGift,
-        sender_name: senderName,
-        wish_message: wishMessage,
-        ...(hotSnap !== null && Number.isFinite(hotSnap)
-          ? { start_count: hotSnap, initial_count: hotSnap, current_hot: hotSnap }
-          : {}),
-        ...(isGift ? collectGift3DOptions("hotlike") : {}),
-        voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("hotlike") : "",
-        idempotency_key: idempotencyKey,
-        privacy_consent: true,
-        ...(refCode ? { ref_code: refCode } : {})
-      })
+      body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey })
     });
     if (data.is_maintenance) {
       showHotlikeMaintenanceNotice(data.msg);
@@ -14840,6 +15071,7 @@ async function createHotlikeOrder() {
     if (typeof removeVoucherForScope === "function") removeVoucherForScope("hotlike", true);
     const responseOrder = data.order && typeof data.order === "object" ? data.order : data;
     if (typeof isVoucherPaidResponse === "function" && isVoucherPaidResponse(responseOrder, data)) {
+      finishOrderRetry(retry);
       handleVoucherPaidOrderSuccess(responseOrder, data, false);
       return;
     }
@@ -14848,6 +15080,7 @@ async function createHotlikeOrder() {
     if (!orderId || !qrUrl) {
       throw new Error("Máy chủ chưa trả đủ thông tin thanh toán. Vui lòng thử lại.");
     }
+    finishOrderRetry(retry);
     openPaymentModal({
       ...responseOrder,
       order_id: orderId,
@@ -15333,6 +15566,85 @@ function highlightCartItemRow(idx) {
   }
 }
 
+function getCartDuplicateKey(item) {
+  if (!item || item.is_gift) return "";
+  const type = String(item.service_type || "");
+  if (!["mxh", "hotlike", "premium", "chungsuc"].includes(type)) return "";
+  const rawTarget = String(item.link || item.uid || item.target || "").trim();
+  if (!rawTarget) return "";
+  let target = rawTarget.replace(/^@/, "").toLowerCase();
+  try {
+    const url = new URL(rawTarget);
+    if (["http:", "https:"].includes(url.protocol)) {
+      url.hash = "";
+      target = url.hostname.toLowerCase() + url.pathname.replace(/\/+$/, "") + url.search;
+    }
+  } catch (_) {}
+  const service = type === "premium" ? `${item.platform}:${item.package_id}` :
+    String(item.service_id || item.service_key || item.package_id || "");
+  return `${type}:${service}:${target}`;
+}
+
+function findDuplicateCartRows(items) {
+  const seen = new Map(), dup = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const key = getCartDuplicateKey(items[i]);
+    if (!key) continue;
+    if (seen.has(key)) { dup.add(seen.get(key)); dup.add(i); }
+    else seen.set(key, i);
+  }
+  return dup;
+}
+
+function getEditableCartQuantity(item) {
+  if (item.service_type === "mxh" && !item.comments) {
+    const svc = gMxhServices.find(svc => String(svc.service_id) === String(item.service_id));
+    if (!svc || isMxhServiceMaintenance(svc) || isCommentService(svc)) return null;
+    const min = Math.max(1, Number(svc.min || svc.min_qty || 100));
+    const max = Math.max(min, Number(svc.max || svc.max_qty || 1000000));
+    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min === max || svc.is_fixed_qty || svc.is_fixed) return null;
+    return {
+      min, max, title: svc.name || "Dịch vụ MXH",
+      price: (quantity) => {
+        const base = roundMxhUnitPrice(svc.price_per_unit || svc.unit_price || 0.05) || 0.05;
+        const rate = svc.has_sale && svc.sale_price ? roundMxhUnitPrice(svc.sale_price) || base : base;
+        const preVip = Math.max(1000, Math.round(quantity * rate));
+        return applyVipDiscountVnd(preVip, Number(window.gMxhVipDiscountPct) || 0, 1000, 1000);
+      }
+    };
+  }
+  if (item.service_type === "hotlike") {
+    const svc = Array.from(document.querySelectorAll('input[name="hotLikeService"]')).find(el => String(el.value) === String(item.service_key));
+    if (!svc || svc.disabled || svc.dataset.maintenance === "true" || svc.dataset.fixed === "true") return null;
+    const min = Number(svc.dataset.minimum || 2000);
+    const max = Number(document.getElementById("hotLikeQuantity")?.max || 10000000);
+    return { min, max, title: svc.dataset.name || "Tăng Hot Liên Quân", price: qty => computeHotlikeCartEstimate(svc, qty) };
+  }
+  return null;
+}
+
+function updateCartQuantity(itemId, rawQuantity) {
+  const items = getCartItems();
+  const idx = items.findIndex(item => item.id === itemId);
+  if (idx < 0) return;
+  const item = items[idx], editable = getEditableCartQuantity(item);
+  const quantity = parsePositiveWholeNumber(rawQuantity);
+  if (!editable || quantity === null || quantity < editable.min || quantity > editable.max) {
+    showToast(editable ? `Số lượng phải là số nguyên từ ${editable.min.toLocaleString("vi-VN")} đến ${editable.max.toLocaleString("vi-VN")}.` : "Không thể sửa số lượng gói này.", "error");
+    return;
+  }
+  const price = editable.price(quantity);
+  if (!(Number.isFinite(price) && price > 0)) {
+    showToast("Chưa tính được giá mới. Hãy thử lại.", "error");
+    return;
+  }
+  item.quantity = quantity; item.raw_amount = price; item.amount = price;
+  item.title = `${editable.title} (${quantity.toLocaleString("vi-VN")}${item.service_type === "hotlike" ? " like" : ""})`;
+  saveCartItems(items);
+  window._dthCartItemErrors = {};
+  renderCartModalBody();
+}
+
 function addToCart(type) {
   const items = getCartItems();
   const cartTypeZaloMap = {
@@ -15443,8 +15755,10 @@ function addToCart(type) {
     }
     const targetInput = document.getElementById("premTargetInput") || document.getElementById("cartTargetInput");
     const target = (targetInput ? targetInput.value : "").trim();
-    if (!target) {
-      showToast("Vui lòng nhập tài khoản / Email nhận gói Premium trước khi thêm vào giỏ.", "error");
+    if (isSelectedPremiumOutOfStock()) { showToast("Gói hiện đã hết hàng.", "warning"); return; }
+    if (!validatePremiumTarget(target, svc)) {
+      setInputValidationState(targetInput, false, "Vui lòng nhập email hoặc tài khoản hợp lệ theo yêu cầu của gói.");
+      showToast("Vui lòng nhập tài khoản / Email nhận gói Premium hợp lệ trước khi thêm vào giỏ.", "error");
       targetInput?.focus();
       return;
     }
@@ -15470,6 +15784,11 @@ function addToCart(type) {
     const wishMessage = (document.getElementById("locketWishMessage")?.value || "").trim();
     if (!isGift && !normTarget) {
       showToast("Vui lòng nhập Username hoặc Link Locket trước khi thêm vào giỏ.", "error");
+      document.getElementById("locketUserInput")?.focus();
+      return;
+    }
+    if (!isGift && !hasVerifiedLocketProfile(gLocketUser, rawUser)) {
+      showToast("Vui lòng kiểm tra và xác minh tài khoản Locket trước khi thêm vào giỏ.", "warning");
       document.getElementById("locketUserInput")?.focus();
       return;
     }
@@ -15579,7 +15898,7 @@ function addToCart(type) {
     const isGift = Boolean(document.getElementById("mxhIsGift")?.checked);
     const senderName = (document.getElementById("mxhSenderName")?.value || "").trim();
     const wishMessage = (document.getElementById("mxhWishMessage")?.value || "").trim();
-    const qty = parseInt(document.getElementById("mxhQtyInput")?.value || "0", 10) || 0;
+    const qty = parsePositiveWholeNumber(document.getElementById("mxhQtyInput")?.value);
     const minQ = gMxhSelectedService.min || gMxhSelectedService.min_qty || 10;
     const maxQ = gMxhSelectedService.max || gMxhSelectedService.max_qty || 10000000;
     if (!isGift && !link) {
@@ -15590,7 +15909,7 @@ function addToCart(type) {
     if (!checkMxhLinkSafetyGate(link, isGift)) {
       return;
     }
-    if (qty < minQ || qty > maxQ) {
+    if (qty === null || qty < minQ || qty > maxQ) {
       showToast(`Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")}.`, "error");
       return;
     }
@@ -15611,7 +15930,7 @@ function addToCart(type) {
     const mxhAfterSale = qty > 0 ? Math.max(1000, Math.round(qty * mxhEffRate)) : 0;
     const mxhVipPct = Math.max(0, Math.min(50, Math.trunc(Number(window.gMxhVipDiscountPct) || 0)));
     const rawCalc = mxhAfterSale > 0 ? applyVipDiscountVnd(mxhAfterSale, mxhVipPct, 1000, 1000) : 0;
-    const rawAmount = Math.max(1000, Number(window.gMxhRawAmountBeforeFloor) || rawCalc || 0);
+    const rawAmount = Math.max(1000, rawCalc || 0);
     const mxhSnapCart = getMxhTargetStartCount(link, gMxhSelectedService?.action);
     newItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -15635,6 +15954,12 @@ function addToCart(type) {
   }
 
   if (!newItem) return;
+  const dupKey = getCartDuplicateKey(newItem);
+  if (dupKey && items.some(item => getCartDuplicateKey(item) === dupKey)) {
+    showToast("Gói và mục tiêu này đã có trong giỏ. Hãy sửa số lượng trong giỏ để tránh đặt trùng.", "warning");
+    openCartModal();
+    return;
+  }
   if (items.length >= DTH_CART_MAX_ITEMS) {
     showToast(`Giỏ hàng chỉ chứa tối đa ${DTH_CART_MAX_ITEMS} món. Vui lòng thanh toán bớt trước nhé!`, "warning");
     return;
@@ -15727,6 +16052,13 @@ function renderCartModalBody() {
   // Phát hiện & khóa thanh toán nếu localStorage cũ tồn sẵn >= 2 mục Locket cho cùng 1 tài khoản (không phải quà tặng)
   const { dupLocketUsers, duplicateIndices } = findDuplicateLocketCartGroups(items);
   const hasDupLocket = dupLocketUsers.size > 0;
+  const otherDupRows = findDuplicateCartRows(items);
+  if (otherDupRows.size) {
+    const warn = document.createElement("p");
+    warn.setAttribute("role", "alert");
+    warn.textContent = "Giỏ hàng có mục trùng gói và mục tiêu. Vui lòng xóa mục trùng trước khi thanh toán.";
+    listEl.appendChild(warn);
+  }
   if (hasDupLocket) {
     const warn = document.createElement("div");
     warn.id = "cartDupLocketBanner";
@@ -15749,11 +16081,20 @@ function renderCartModalBody() {
   const itemErrors = (window._dthCartItemErrors && typeof window._dthCartItemErrors === "object")
     ? window._dthCartItemErrors
     : {};
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "dth-cart-remove-btn";
+  clearBtn.textContent = "Xóa toàn bộ giỏ";
+  clearBtn.addEventListener("click", () => {
+    if (!window.confirm("Xóa toàn bộ dịch vụ trong giỏ hàng?")) return;
+    saveCartItems([]); window._dthCartItemErrors = {}; renderCartModalBody();
+  });
+  listEl.appendChild(clearBtn);
   items.forEach((item, idx) => {
     const amt = Math.max(0, Number(item.raw_amount ?? item.amount ?? item.price) || 0);
     total += amt;
     const itemErrText = itemErrors[idx] ? String(itemErrors[idx]) : "";
-    const isDupRow = duplicateIndices.has(idx);
+    const isDupRow = duplicateIndices.has(idx) || otherDupRows.has(idx);
     const row = document.createElement("div");
     row.className = (itemErrText || isDupRow) ? "dth-cart-item is-invalid" : "dth-cart-item";
     if (isDupRow) row.classList.add("is-dup-locket");
@@ -15781,12 +16122,34 @@ function renderCartModalBody() {
     }
 
     info.append(title, meta, price);
+    const editable = getEditableCartQuantity(item);
+    if (editable) {
+      const edit = document.createElement("div");
+      edit.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;";
+      const label = document.createElement("label");
+      label.textContent = "Số lượng:";
+      const input = document.createElement("input");
+      input.type = "number"; input.step = "1"; input.min = String(editable.min); input.max = String(editable.max);
+      input.value = String(item.quantity || editable.min);
+      input.className = "form-input"; input.style.cssText = "width:110px;min-width:90px;padding:6px 8px;";
+      input.setAttribute("aria-label", "Số lượng " + item.title);
+      const apply = document.createElement("button");
+      apply.type = "button"; apply.className = "dth-cart-remove-btn"; apply.textContent = "Cập nhật";
+      apply.addEventListener("click", () => updateCartQuantity(item.id, input.value));
+      edit.append(label, input, apply);
+      info.appendChild(edit);
+    }
 
     if (itemErrText) {
       const errBanner = document.createElement("div");
       errBanner.className = "dth-cart-item-error";
       errBanner.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> <span>${escapeHtmlSafe(itemErrText)}</span>`;
       info.appendChild(errBanner);
+    } else if (otherDupRows.has(idx)) {
+      const dupBanner = document.createElement("div");
+      dupBanner.className = "dth-cart-item-error";
+      dupBanner.textContent = "Trùng gói và mục tiêu";
+      info.appendChild(dupBanner);
     } else if (isDupRow) {
       const dupTarget = getLocketCartItemTarget(item);
       const dupBanner = document.createElement("div");
@@ -15825,8 +16188,8 @@ function renderCartModalBody() {
     renderMobileSheetCart();
   }
   if (checkoutBtn) {
-    checkoutBtn.disabled = hasDupLocket;
-    checkoutBtn.setAttribute("aria-disabled", hasDupLocket ? "true" : "false");
+    checkoutBtn.disabled = hasDupLocket || otherDupRows.size > 0;
+    checkoutBtn.setAttribute("aria-disabled", checkoutBtn.disabled ? "true" : "false");
     checkoutBtn.title = hasDupLocket
       ? "Vui lòng bấm Tự Động Gộp Bỏ Mục Locket Trùng trước khi tạo mã QR."
       : "";
@@ -15865,16 +16228,27 @@ function openCartModal() {
     if (fallbackZalo) zaloInput.value = fallbackZalo;
   }
   openModal("cartModal");
+  if (getCartItems().some(item => item.service_type === "mxh") && !gMxhServices.length) {
+    Promise.resolve(ensureMxhServicesLoaded(false, { background: true })).then(() => {
+      if (document.getElementById("cartModal")?.style.display !== "none") renderCartModalBody();
+    }).catch(() => {});
+  }
 }
 
 function closeCartModal() {
   closeModal("cartModal");
 }
 
+let isCartCheckoutSubmitting = false;
 async function checkoutCartBatch() {
+  if (isCartCheckoutSubmitting || isSubmittingOrder) return;
   const items = getCartItems();
   if (!items.length) {
     showToast("Giỏ hàng đang trống!", "warning");
+    return;
+  }
+  if (findDuplicateCartRows(items).size) {
+    showToast("Giỏ hàng có mục trùng. Vui lòng xóa mục trùng trước khi thanh toán.", "warning");
     return;
   }
   const { dupLocketUsers } = findDuplicateLocketCartGroups(items);
@@ -15895,6 +16269,7 @@ async function checkoutCartBatch() {
     items.forEach((it) => window.SmartTargetMemory.captureFromCartItem(it));
   }
 
+  isCartCheckoutSubmitting = true;
   const btn = document.getElementById("btnCheckoutCartBatch");
   const origHtml = btn ? btn.innerHTML : "";
   if (btn) {
@@ -15903,23 +16278,24 @@ async function checkoutCartBatch() {
   }
 
   window._dthCartItemErrors = {};
-  const idempotencyKey = generateOrderIdempotencyKey();
   const refCode = typeof getActiveAffiliateRefCode === "function" ? getActiveAffiliateRefCode() : "";
+  const payload = {
+    zalo,
+    items,
+    voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("cart") : "",
+    privacy_consent: true,
+    ...(refCode ? { ref_code: refCode } : {})
+  };
   try {
+    const retry = await getOrderRetryKey("cart", payload);
+    const idempotencyKey = retry.key;
     const { res, data } = await safeFetchJson("/api/cart/checkout", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Idempotency-Key": idempotencyKey
       },
-      body: JSON.stringify({
-        zalo,
-        items,
-        voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("cart") : "",
-        idempotency_key: idempotencyKey,
-        privacy_consent: true,
-        ...(refCode ? { ref_code: refCode } : {})
-      })
+      body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey })
     });
     if (!res.ok || data.success === false) {
       if (handleBackendZaloError(data, zaloInput)) {
@@ -15958,6 +16334,7 @@ async function checkoutCartBatch() {
       ? batchObj.gift_urls
       : (Array.isArray(data.gift_urls) ? data.gift_urls : []);
     if (typeof isVoucherPaidResponse === "function" && isVoucherPaidResponse(batchObj, data)) {
+      finishOrderRetry(retry);
       saveCartItems([]);
       closeCartModal();
       handleVoucherPaidOrderSuccess({
@@ -15990,6 +16367,7 @@ async function checkoutCartBatch() {
       created_at: nowLocalStr,
       created_time: nowLocalStr
     };
+    finishOrderRetry(retry);
     saveRecentOrder(batchRecord);
     if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(batchRecord);
 
@@ -16022,8 +16400,10 @@ async function checkoutCartBatch() {
   } catch (err) {
     showToast(err.message || "Lỗi thanh toán giỏ hàng gộp.", "error");
   } finally {
+    isCartCheckoutSubmitting = false;
     if (btn) {
-      const hasDupAfter = findDuplicateLocketCartGroups(getCartItems()).dupLocketUsers.size > 0;
+      const currentItems = getCartItems();
+      const hasDupAfter = !currentItems.length || findDuplicateLocketCartGroups(currentItems).dupLocketUsers.size > 0 || findDuplicateCartRows(currentItems).size > 0;
       btn.disabled = hasDupAfter;
       btn.setAttribute("aria-disabled", hasDupAfter ? "true" : "false");
       btn.innerHTML = btn.dataset.origVoucherBtnHtml || origHtml;
@@ -17546,9 +17926,8 @@ const SmartTargetMemory = (function () {
     }
     if (bucket === "locket_users") {
       const handle = `@${String(item.value || "").replace(/^@+/, "")}`;
-      return item.label && item.label.toLowerCase() !== String(item.value || "").toLowerCase()
-        ? `💛 ${handle} (${item.label})`
-        : `💛 ${handle}`;
+      // The handle is the verified identifier; avoid stale/profile display-name artefacts in chips.
+      return `💛 ${handle}`;
     }
     if (bucket === "mxh_links") {
       const meta = detectMxhPlatformMeta(item.value, item.platform);
@@ -18736,7 +19115,7 @@ function readStoredPrivacyConsent() {
     const raw = localStorage.getItem(PRIVACY_CONSENT_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.accepted === true) {
+    if (parsed && parsed.accepted === true && parsed.version === PRIVACY_CONSENT_VERSION && parsed.source === "explicit_checkbox" && Number.isFinite(Date.parse(parsed.accepted_at))) {
       return parsed;
     }
   } catch (_) {}
@@ -18784,6 +19163,7 @@ function recordPrivacyConsentAccepted() {
   const record = {
     accepted: true,
     version: PRIVACY_CONSENT_VERSION,
+    source: "explicit_checkbox",
     accepted_at: new Date().toISOString(),
   };
   try {
@@ -18800,14 +19180,11 @@ function ensurePrivacyConsentForOrder(scope) {
   }
   const row = document.getElementById(`privacyConsentRow_${scope}`);
   const cb = document.getElementById(`privacyConsentCb_${scope}`);
-  if (cb && cb.checked) {
+  if (cb && cb.checked && cb.dataset.explicitConsent === "1") {
     recordPrivacyConsentAccepted();
     return true;
   }
-  if (!row && !cb) {
-    // Allow isolated non-DOM harnesses where consent markup is absent
-    return true;
-  }
+
   const errMsg = "Vui lòng tích đồng ý với Chính sách Quyền riêng tư & Điều khoản Dịch vụ của DTHub trước khi đặt đơn.";
   if (row) {
     row.classList.add("is-error");
@@ -18836,7 +19213,8 @@ function initPrivacyConsentControls() {
     const target = e && e.target;
     if (!target || typeof target.matches !== "function") return;
     if (!target.matches("[data-privacy-consent-checkbox]")) return;
-    if (target.checked) {
+    if (target.checked && e.isTrusted) {
+      target.dataset.explicitConsent = "1";
       recordPrivacyConsentAccepted();
     } else {
       const row = typeof target.closest === "function" ? target.closest(".privacy-consent-row") : null;
@@ -19813,7 +20191,8 @@ function syncMobileStickyCheckout() {
   const mobile = window.matchMedia("(max-width: 768px)").matches;
   const context = Boolean(mobile && snap && primary && primary.closest(".tab-content-panel.active") &&
     primary.parentElement?.getClientRects().length);
-  bar.hidden = !snap || !primary;
+  // In-flow checkout: avoid iOS/PWA visual viewport overlays while browsing packages.
+  bar.hidden = true;
   document.body.classList.toggle("is-order-checkout-context", context);
   if (snap && primary) {
     if (labelEl) labelEl.textContent = snap.label || "Tổng thanh toán";
@@ -19874,6 +20253,7 @@ function renderMobileSheetCart() {
         <div style="min-width:0;flex:1;">
           <div style="font-weight:700;font-size:0.86rem;color:var(--text-primary);">${idx + 1}. ${escapeHtmlSafe(itemTitle)}</div>
           <div style="font-size:0.76rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtmlSafe(it.target || "—")}</div>
+          ${["mxh", "hotlike"].includes(it.service_type) && !it.comments ? '<button type="button" class="dth-cart-remove-btn" onclick="openCartModal()">Sửa số lượng</button>' : ""}
         </div>
         <strong class="vip-num" data-vnd="${amt}" style="color:var(--text-tint-gold);flex-shrink:0;">${escapeHtmlSafe(formatDthPrice(amt))}</strong>
         <button type="button" class="dth-cart-remove-btn" data-action="mobile-cart-remove" data-cart-idx="${idx}" aria-label="Xóa ${escapeHtmlSafe(itemTitle)} khỏi giỏ hàng" title="Xóa khỏi giỏ" style="flex-shrink:0;min-width:34px;min-height:34px;padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;">

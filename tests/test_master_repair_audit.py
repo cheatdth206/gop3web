@@ -90,7 +90,7 @@ def test_maintenance_blocks_legacy_order_endpoints(monkeypatch):
         ("/api/mxh/order", {"service_id": "1", "link": "https://tiktok.com/@test", "quantity": 100, "zalo": "0912345678"}),
         ("/api/premium/order", {"platform": "netflix", "package_id": "1m", "target": "test@example.com", "zalo": "0912345678"}),
     ]:
-        r = client.post(path, json=payload)
+        r = client.post(path, json={"privacy_consent": True, **payload})
         assert r.status_code == 503, f"{path} returned {r.status_code}"
         body = r.get_json()
         assert body["success"] is False

@@ -355,6 +355,7 @@ def test_part3_dual_watchdog_thresholds_cooldown_and_batch_retry(monkeypatch):
                 package_id="tt_like",
                 package_name="Tim TikTok",
                 amount=12000,
+                paid_at=models.now_gmt7(),
                 status="FAILED",
                 partner_status="FAILED",
                 partner_order_id=None,

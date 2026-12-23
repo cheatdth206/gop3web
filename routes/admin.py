@@ -258,7 +258,7 @@ def _get_admin_token_secret() -> bytes:
     return hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
 
 
-def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None) -> str:
+def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None, *, two_factor_passed: bool = False) -> str:
     """Issue a signed HMAC-SHA256 admin session token valid for up to 8 hours (28800s)."""
     try:
         effective_ttl = int(ttl)
@@ -275,6 +275,7 @@ def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None) -> str:
         "iat": iat_val,
         "exp": iat_val + effective_ttl,
         "tv": int(current_tv),
+        "2fa": bool(two_factor_passed),
         "nonce": secrets.token_hex(8),
     }
     if tg_id is not None and str(tg_id).strip():
@@ -345,11 +346,17 @@ def verify_admin_auth_token(token, return_payload: bool = False):
     if token_tv < int(current_tv):
         return invalid_ret
 
+    try:
+        from services.security_auth import is_admin_2fa_enabled
+        if is_admin_2fa_enabled("admin") and payload.get("2fa") is not True:
+            return invalid_ret
+    except Exception:
+        return invalid_ret
     return payload if return_payload else True
 
 
 def extract_admin_token_from_request() -> str:
-    """Extract admin token from X-Admin-Token header, Authorization: Bearer header, or ?at= query param."""
+    """Extract admin token from X-Admin-Token header or Authorization: Bearer header."""
     try:
         hdr_tok = (request.headers.get("X-Admin-Token") or "").strip()
         if hdr_tok:
@@ -359,15 +366,12 @@ def extract_admin_token_from_request() -> str:
             bearer_tok = auth_hdr[7:].strip()
             if bearer_tok:
                 return bearer_tok
-        query_tok = (request.args.get("at") or "").strip()
-        if query_tok:
-            return query_tok
     except RuntimeError:
         return ""
     return ""
 
 
-def _establish_admin_session(tg_id=None) -> float:
+def _establish_admin_session(tg_id=None, *, two_factor_passed: bool = False) -> float:
     """Establish Flask session cookie flags for Admin (8-hour TTL)."""
     revoked_at, current_tv = _get_admin_revocation_state()
     now_ts = time.time()
@@ -380,6 +384,7 @@ def _establish_admin_session(tg_id=None) -> float:
     session["admin_expires_at"] = expires_at
     session["admin_iat"] = iat_val
     session["admin_tv"] = int(current_tv)
+    session["admin_2fa_passed"] = bool(two_factor_passed)
     if tg_id is not None and str(tg_id).strip():
         session["admin_tg_id"] = str(tg_id).strip()
     return expires_at
@@ -399,7 +404,7 @@ def is_admin_authenticated():
                 if is_admin_2fa_enabled("admin") and not session.get("admin_2fa_passed"):
                     return False
             except Exception:
-                pass
+                return False
             has_rev_meta = ("admin_tv" in session) or ("admin_iat" in session)
             if not has_rev_meta:
                 return True
@@ -611,27 +616,30 @@ def admin_login():
         with _ADMIN_LOGIN_FAIL_LOCK:
             _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
         _clear_admin_login_fail_db(ip_key)
-        # #145 Login log + #153 Audit log
+        # Authentication must never succeed if checking or issuing a required OTP fails.
+        session.clear()
         try:
-            from services.security_auth import is_admin_2fa_enabled, issue_admin_otp, record_login_event
-            from services.security_ops import log_admin_action
-
-            ua = str(request.headers.get("User-Agent") or "")[:280]
-            record_login_event(user_id="admin", ip=client_ip, user_agent=ua, method="password", success=True)
-            log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"success": True})
-            # #146 If Admin 2FA is enabled, require 6-digit Telegram OTP step
+            from services.security_auth import is_admin_2fa_enabled, issue_admin_otp
             if is_admin_2fa_enabled("admin"):
-                session["admin_2fa_pending"] = True
-                session["admin_2fa_passed"] = False
-                issue_admin_otp(admin_id="admin", purpose="login")
+                otp_result, otp_status = issue_admin_otp(admin_id="admin", purpose="login")
+                if otp_status != 200 or not otp_result.get("ok") or not otp_result.get("delivered"):
+                    return jsonify({"ok": False, "success": False, "msg": "Không gửi được mã OTP. Vui lòng thử lại hoặc liên hệ quản trị."}), 503
+                session["admin_2fa_pending"] = time.time() + 300
                 return jsonify({
-                    "ok": False,
-                    "success": False,
-                    "requires_2fa": True,
+                    "ok": False, "success": False, "requires_2fa": True,
                     "msg": "Đã gửi mã xác thực 2FA 6 số qua Telegram. Vui lòng nhập mã để hoàn tất đăng nhập.",
                 }), 202
         except Exception:
-            pass
+            current_app.logger.exception("Admin 2FA check failed")
+            return jsonify({"ok": False, "success": False, "msg": "Không thể xác minh bảo mật đăng nhập."}), 503
+        try:
+            from services.security_auth import record_login_event
+            from services.security_ops import log_admin_action
+            ua = str(request.headers.get("User-Agent") or "")[:280]
+            record_login_event(user_id="admin", ip=client_ip, user_agent=ua, method="password", success=True)
+            log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"success": True})
+        except Exception:
+            current_app.logger.exception("Admin login audit log failed")
         expires_at = _establish_admin_session()
         admin_token = issue_admin_auth_token()
         return jsonify({
@@ -722,6 +730,12 @@ def admin_telegram_webapp_login():
             "msg": "Tài khoản Telegram này không có quyền quản trị.",
         }), 403
 
+    try:
+        from services.security_auth import is_admin_2fa_enabled
+        if is_admin_2fa_enabled("admin"):
+            return jsonify({"ok": False, "success": False, "msg": "Vui lòng đăng nhập bằng mật khẩu và 2FA."}), 403
+    except Exception:
+        return jsonify({"ok": False, "success": False, "msg": "Không thể xác minh bảo mật đăng nhập."}), 503
     expires_at = _establish_admin_session(tg_id=user_id)
     admin_token = issue_admin_auth_token(tg_id=user_id)
     return jsonify({
@@ -3589,11 +3603,27 @@ def _delete_orphan_links_and_empty_batches(db, deleted_order_codes: list[str], a
             models.cleanup_or_sync_cart_batch(db, bcode)
 
 
+def admin_order_has_payment(order):
+    """Require persisted payment evidence, not a client-supplied status."""
+    return bool(getattr(order, "paid_at", None) or getattr(order, "bank_trans_id", None))
+
+
+def admin_order_has_provider(order):
+    return bool(getattr(order, "partner_order_id", None) or
+                order.get_extra("partner_order_id") or order.get_extra("tangtim_order_id") or
+                order.get_extra("autonhanh_order_id"))
+
+
+_ADMIN_RETRY_STATES = ("PAID", "FAILED", "MANUAL_REVIEW")
+_ADMIN_COMPLETE_STATES = ("PAID", "FAILED", "MANUAL_REVIEW", "PROCESSING")
+_ADMIN_EDIT_STATES = ("PENDING", "WAITING_PAYMENT", "PAID", "FAILED", "MANUAL_REVIEW")
+
+
 def approve_admin_order_in_db(order_id):
     """
     Shared DB-first manual approval for Admin (SQLite & Postgres compatible).
-    Allows PENDING, WAITING_PAYMENT, EXPIRED, MANUAL_REVIEW, PARTIAL_PAID, FAILED.
-    Blocks duplicate run if already DONE/COMPLETED/SUCCESS/PROCESSING.
+    Requires reconciliation evidence and a paid/retryable state before approval.
+    Rejects terminal, in-flight, unpaid, and already submitted orders.
     """
     oid = str(order_id or "").strip().upper()
     if not oid:
@@ -3650,6 +3680,8 @@ def approve_admin_order_in_db(order_id):
                         if child_codes
                         else []
                     )
+                    if not child_orders or any(not admin_order_has_payment(ch) for ch in child_orders):
+                        return {"ok": False, "success": False, "msg": "Combo chưa được đối soát thanh toán."}, 409
                     for ch in child_orders:
                         if str(ch.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED"):
                             ch.status = "PAID"
@@ -3688,6 +3720,8 @@ def approve_admin_order_in_db(order_id):
             if hasattr(models, "CartBatch"):
                 cb_row = db.query(models.CartBatch).filter(models.CartBatch.batch_code == oid).first()
                 if cb_row is not None:
+                    if not getattr(cb_row, "paid_at", None) or str(cb_row.status or "").upper() not in _ADMIN_RETRY_STATES:
+                        return {"ok": False, "success": False, "msg": "Giỏ hàng chưa được đối soát thanh toán hoặc đã xử lý."}, 409
                     db.rollback()
                     from services.telegram_admin_bot import action_cart_batch_approve
                     res_cb = action_cart_batch_approve(oid)
@@ -3710,16 +3744,9 @@ def approve_admin_order_in_db(order_id):
             return {"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}, 404
 
         cur_status = str(order.status or "PENDING").strip().upper()
-        if cur_status in ("COMPLETED", "DONE", "SUCCESS", "PROCESSING"):
-            msg = f"Đơn #{oid} đang ở trạng thái {cur_status}, không thể duyệt trùng."
-            return {"ok": False, "success": False, "error": msg, "msg": msg}, 400
-        if cur_status == "DISPATCHING":
-            upd_dt = getattr(order, "updated_at", None)
-            if upd_dt is not None:
-                upd_vn = upd_dt if upd_dt.tzinfo is not None else upd_dt.replace(tzinfo=models.VN_TZ)
-                if (now_gmt7() - upd_vn).total_seconds() < 180:
-                    msg = f"Đơn #{oid} đang được đẩy sang đối tác, vui lòng đợi ít phút!"
-                    return {"ok": False, "success": False, "error": msg, "msg": msg}, 409
+        if cur_status not in _ADMIN_RETRY_STATES or not admin_order_has_payment(order) or admin_order_has_provider(order) or (cur_status == "PAID" and str(order.partner_status or "").upper() in ("APPROVED", "GIFT_READY")):
+            msg = f"Đơn #{oid} chưa được đối soát hoặc không thể duyệt ở trạng thái {cur_status}."
+            return {"ok": False, "success": False, "error": msg, "msg": msg}, 409
 
         now_dt = now_gmt7()
         # Atomic conditional UPDATE prevents concurrently COMPLETED/PROCESSING order from being reverted to PAID
@@ -3735,9 +3762,9 @@ def approve_admin_order_in_db(order_id):
             db.query(models.Order)
             .filter(
                 models.Order.order_id == oid,
-                ~sa_func.upper(sa_func.coalesce(models.Order.status, "PENDING")).in_(
-                    ("COMPLETED", "DONE", "SUCCESS", "PROCESSING")
-                ),
+                sa_func.upper(sa_func.coalesce(models.Order.status, "PENDING")) == cur_status,
+                models.Order.updated_at == order.updated_at,
+                models.Order.partner_order_id == order.partner_order_id,
             )
             .update(upd_payload, synchronize_session=False)
         )
@@ -3865,6 +3892,10 @@ def admin_approve_order_bp(order_id=None):
 @admin_bp.route("/api/admin/order/update-target", methods=["POST"])
 @admin_required
 def admin_update_order_target_bp():
+    return _admin_update_order_target_impl(safe_json_dict(request))
+
+
+def _admin_update_order_target_impl(data):
     """
     Admin cập nhật target (UID / mã mời / username / link / email) cho MỌI dịch vụ & MỌI trạng thái
     (bao gồm PENDING, Hotlike, Locket, Premium, Chung Sức, MXH).
@@ -3873,7 +3904,6 @@ def admin_update_order_target_bp():
     from sqlalchemy import func
     from utils import clean_locket_username, extract_invite_code, clean_mxh_link
 
-    data = safe_json_dict(request)
     oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
     raw_target = safe_str(
         data.get("new_target") if data.get("new_target") is not None else data.get("target"),
@@ -3886,10 +3916,12 @@ def admin_update_order_target_bp():
 
     db = models.SessionLocal()
     try:
-        order = db.query(models.Order).filter(func.upper(models.Order.order_id) == oid).first()
+        order = db.query(models.Order).filter(func.upper(models.Order.order_id) == oid).with_for_update().first()
         if not order:
             return jsonify({"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}), 404
 
+        if str(order.status or "PENDING").upper() not in _ADMIN_EDIT_STATES or admin_order_has_provider(order):
+            return jsonify({"ok": False, "success": False, "msg": "Không thể sửa mục tiêu đơn đã đẩy hoặc đã kết thúc."}), 409
         stype = _resolve_order_service_type(order, oid)
 
         if stype == "hotlike":
@@ -4303,68 +4335,22 @@ def admin_bulk_orders_bp():
         return jsonify(res_body), status_code
 
     if action == "complete":
-        succeeded = []
-        failed = []
-        remaining_codes = []
+        succeeded, failed, remaining_codes = [], [], []
         has_more = False
-        touched_batches = set()
-        if batch_code:
-            touched_batches.add(batch_code)
-        db = models.SessionLocal()
-        try:
-            now_dt = models.now_gmt7()
-            rows_map = {
-                str(r.order_id).upper(): r
-                for r in db.query(models.Order).filter(models.Order.order_id.in_(order_codes)).all()
-            }
-            for idx, code in enumerate(order_codes):
-                if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
-                    has_more = True
-                    remaining_codes = list(order_codes[idx:])
-                    break
-                db_order = rows_map.get(code)
-                if not db_order:
-                    failed.append({"order_id": code, "order_code": code, "error": "Không tìm thấy đơn hàng"})
-                    continue
-                db_order.status = "COMPLETED"
-                db_order.partner_status = "SUCCESS"
-                db_order.paid_at = db_order.paid_at or now_dt
-                db_order.completed_at = db_order.completed_at or now_dt
-                bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
-                if bcode:
-                    touched_batches.add(str(bcode).strip().upper())
+        from app import _admin_update_order_status_impl
+        # Use the same authenticated state machine as single-order completion.
+        for idx, code in enumerate(order_codes):
+            if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+                has_more = True
+                remaining_codes = order_codes[idx:]
+                break
+            result = _admin_update_order_status_impl({"order_id": code, "status": "COMPLETED"})
+            response = current_app.make_response(result)
+            payload = response.get_json() or {}
+            if response.status_code < 300 and payload.get("success"):
                 succeeded.append(code)
-            db.commit()
-            for code in succeeded:
-                if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
-                    break
-                ord_obj = rows_map.get(code)
-                _trigger_affiliate_commission_safe(db, ord_obj)
-                if ord_obj is not None:
-                    try:
-                        from services.telegram_customer_service import notify_customer_order_status
-                        notify_customer_order_status(ord_obj, "COMPLETED", db=db)
-                    except Exception:
-                        db.rollback()
-        except Exception as exc:
-            db.rollback()
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": str(exc) or "Không thể hoàn tất hàng loạt.",
-                "msg": str(exc) or "Không thể hoàn tất hàng loạt.",
-            }), 500
-        finally:
-            db.close()
-
-        for bcode in touched_batches:
-            try:
-                from services.fulfillment import sync_cart_batch_status
-                sync_cart_batch_status(None, bcode)
-            except Exception:
-                pass
-        _invalidate_runtime_caches_safe()
-
+            else:
+                failed.append({"order_id": code, "order_code": code, "error": payload.get("msg") or "Không thể hoàn thành."})
         remaining_count = len(remaining_codes)
         msg_complete = f"Đã hoàn tất {len(succeeded)}/{len(order_codes)} đơn hàng!"
         if has_more:
@@ -4405,6 +4391,8 @@ def admin_bulk_orders_bp():
                     .filter(models.Order.order_id.in_(order_codes))
                     .all()
                 )
+                if not b_children or any(not admin_order_has_payment(ch) for ch in b_children):
+                    return jsonify({"ok": False, "success": False, "msg": "Combo chưa được đối soát thanh toán."}), 409
                 for ch in b_children:
                     if str(ch.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED"):
                         ch.status = "PAID"
@@ -4483,7 +4471,11 @@ def admin_bulk_orders_bp():
     def _process_one_order(code: str):
         with app_obj.app_context():
             try:
-                res, sc = approve_admin_order_in_db(code)
+                if action == "push":
+                    from app import _admin_push_order_db_core
+                    res, sc = _admin_push_order_db_core(code)
+                else:
+                    res, sc = approve_admin_order_in_db(code)
                 return code, res, int(sc or 500), None
             except Exception as exc:
                 return code, None, 500, str(exc) or "Không thể xử lý đơn"

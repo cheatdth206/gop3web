@@ -67,6 +67,8 @@ class FakeServiceQuery:
 
 def test_manually_disabling_service_clears_reopen_schedule_and_hides_it(monkeypatch):
     database = FakeServiceDatabase()
+    # Fixture database models only service rows; explicitly mock 2FA configuration.
+    monkeypatch.setattr("services.security_auth.is_admin_2fa_enabled", lambda *_: False)
     monkeypatch.setattr(admin_module.models, "SessionLocal", lambda: database)
     monkeypatch.setattr(admin_module.config_manager, "get_data", lambda: {"services_enabled": {}})
     monkeypatch.setattr(
@@ -146,7 +148,7 @@ def test_premium_visibility_and_ordering_use_persisted_status(monkeypatch):
 
     client = app.test_client()
     services = client.get("/api/premium/services").get_json()
-    order = client.post("/api/premium/order", json={"platform": "chatgpt"}).get_json()
+    order = client.post("/api/premium/order", json={"privacy_consent": True, "platform": "chatgpt"}).get_json()
 
     assert services["market_enabled"] is False
     assert order["success"] is False

@@ -387,7 +387,7 @@ def test_public_bundle_order_creation_single_qr_exact_sum_and_privacy(isolated_e
     for bad_zalo in ("", "0123456789", "09123", "not-a-phone"):
         r_bad_z = pub.post(
             "/api/bundles/order",
-            json={
+            json={"privacy_consent": True,
                 "bundle_slug": "combo-pro-3-mon",
                 "zalo": bad_zalo,
                 "targets_map": {
@@ -406,7 +406,7 @@ def test_public_bundle_order_creation_single_qr_exact_sum_and_privacy(isolated_e
     # Invalid Hotlike UID -> 400
     r_bad_uid = pub.post(
         "/api/bundles/order",
-        json={
+        json={"privacy_consent": True,
             "bundle_slug": "combo-pro-3-mon",
             "zalo": "0912345678",
             "targets_map": {
@@ -422,7 +422,7 @@ def test_public_bundle_order_creation_single_qr_exact_sum_and_privacy(isolated_e
     # Valid Combo checkout
     r_ok = pub.post(
         "/api/bundles/order",
-        json={
+        json={"privacy_consent": True,
             "bundle_slug": "combo-pro-3-mon",
             "zalo": "0912345678",
             "targets_map": {
@@ -507,7 +507,7 @@ def test_public_bundle_order_rejects_inactive_and_respects_optional_firewall(iso
     # Inactive bundle rejected with 400
     r_inact = pub.post(
         "/api/bundles/order",
-        json={"bundle_slug": "combo-fw-test", "zalo": "0918273645", "targets_map": {"0": "123456789", "1": "myuser"}},
+        json={"privacy_consent": True, "bundle_slug": "combo-fw-test", "zalo": "0918273645", "targets_map": {"0": "123456789", "1": "myuser"}},
     )
     assert r_inact.status_code == 400
     assert "tạm ngưng" in (r_inact.get_json().get("msg") or "").lower()
@@ -515,7 +515,7 @@ def test_public_bundle_order_rejects_inactive_and_respects_optional_firewall(iso
     # Nonexistent bundle -> 404
     r_nf = pub.post(
         "/api/bundles/order",
-        json={"bundle_slug": "khong-ton-tai", "zalo": "0918273645", "targets_map": {}},
+        json={"privacy_consent": True, "bundle_slug": "khong-ton-tai", "zalo": "0918273645", "targets_map": {}},
     )
     assert r_nf.status_code == 404
 
@@ -531,7 +531,7 @@ def test_public_bundle_order_rejects_inactive_and_respects_optional_firewall(iso
 
     r_fw = pub.post(
         "/api/bundles/order",
-        json={"bundle_slug": "combo-fw-test", "zalo": "0918273645", "targets_map": {"0": "123456789", "1": "myuser"}},
+        json={"privacy_consent": True, "bundle_slug": "combo-fw-test", "zalo": "0918273645", "targets_map": {"0": "123456789", "1": "myuser"}},
     )
     assert r_fw.status_code == 403
     assert r_fw.get_json()["code"] == "FIREWALL_BLOCKED"
@@ -566,7 +566,7 @@ def test_dispatch_bundle_children_idempotent_and_concurrent_safe(isolated_env, m
 
     r_ord = pub.post(
         "/api/bundles/order",
-        json={
+        json={"privacy_consent": True,
             "bundle_slug": "combo-dispatch-test",
             "zalo": "0933445566",
             "targets_map": {
@@ -639,7 +639,7 @@ def test_dispatch_bundle_children_idempotent_and_concurrent_safe(isolated_env, m
     orders_routes._order_ip_tracker.clear()
     r_ord2 = pub.post(
         "/api/bundles/order",
-        json={
+        json={"privacy_consent": True,
             "bundle_slug": "combo-dispatch-test",
             "zalo": "0933445577",
             "targets_map": {
@@ -686,7 +686,7 @@ def test_dispatch_bundle_partial_failure_and_force_retry(isolated_env, monkeypat
 
     r_ord = pub.post(
         "/api/bundles/order",
-        json={
+        json={"privacy_consent": True,
             "bundle_slug": "combo-retry-test",
             "zalo": "0966778899",
             "targets_map": {"0": "556677889", "1": "retry_user"},

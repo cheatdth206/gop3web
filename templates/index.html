@@ -175,6 +175,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing_refresh.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_native.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/checkout_layout.css', v=asset_ver) }}">
 </head>
 <body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
@@ -294,16 +295,9 @@
       {% set _tk_en_lk = services_enabled.get('locket', True) and not _svc_map.get('locket', {}).get('is_maintenance') %}
       {% set _tk_en_mxh = services_enabled.get('mxh', True) and not _svc_map.get('mxh', {}).get('is_maintenance') %}
       {% set _tk_en_prem = services_enabled.get('premium', True) and not _svc_map.get('premium', {}).get('is_maintenance') %}
-      <div id="dthLiveOrderTicker" class="dth-order-ticker" aria-label="Đơn hàng hoàn thành gần đây">
+      <div id="dthLiveOrderTicker" class="dth-order-ticker" hidden aria-label="Đơn hàng hoàn thành gần đây">
         <span class="dth-order-ticker__badge"><span class="dth-live-dot" aria-hidden="true"></span>Đơn thực tế</span>
-        <div class="dth-order-ticker__track" id="dthLiveOrderTickerTrack">
-          {% if _tk_en_lk %}<span class="dth-ticker-pill">✓ 09***821 vừa kích hoạt <strong>Locket Gold</strong> • VietQR</span>{% endif %}
-          {% if _tk_en_hl %}<span class="dth-ticker-pill">✓ UID 294***08 hoàn tất <strong>Tăng Hot Liên Quân</strong> • Tự động</span>{% endif %}
-          {% if _tk_en_cs %}<span class="dth-ticker-pill">✓ 098***312 vừa nhận <strong>Chung Sức Liên Quân</strong> • Tự động</span>{% endif %}
-          {% if _tk_en_prem %}<span class="dth-ticker-pill">✓ 03***419 vừa nhận <strong>Chợ Premium</strong> • 10–30s</span>{% endif %}
-          {% if _tk_en_mxh %}<span class="dth-ticker-pill">✓ @kenh***88 hoàn tất <strong>Mạng Xã Hội</strong> • VietQR 24/7</span>{% endif %}
-          <span class="dth-ticker-pill">✓ 08***640 vừa thanh toán <strong>VietQR tự động</strong> • 15s</span>
-        </div>
+        <div class="dth-order-ticker__track" id="dthLiveOrderTickerTrack"></div>
       </div>
     </section>
 
@@ -384,7 +378,7 @@
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000) }}
         {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None)) }}
 {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min) }}
-        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
+        {{ render_service_card('Nạp tiền VietQR', 'Qua Bot Telegram', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
         {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None) }}
         {% if en_top %}
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None) }}
@@ -414,7 +408,7 @@
       {{ sakura_corner() }}
       <div class="dth-group-header">
         <h2 id="heading-nap" class="dth-group-title"><span>Nạp tiền tự động</span></h2>
-        <p class="dth-group-desc">Chọn nhanh mệnh giá hoặc nhập tay số tiền, hoàn tất qua 3 bước rõ ràng.</p>
+        <p class="dth-group-desc">Tạm ngưng nạp tiền trực tiếp tại website để tránh chuyển khoản không được đối soát. Vui lòng nạp qua <a href="https://t.me/huonglyai_bot" target="_blank" rel="noopener noreferrer">Bot Telegram chính thức</a>.</p>
       </div>
 
       <div id="dthTopupWizard" class="dth-topup-wizard" data-step="1">
@@ -436,7 +430,7 @@
           </div>
           <div class="dth-wizard-field">
             <label for="topupAmountInput">Số tiền muốn nạp (VNĐ)</label>
-            <input type="number" id="topupAmountInput" class="dth-wizard-input" inputmode="numeric" min="10000" max="50000000" step="1000" placeholder="Từ 10.000đ đến 50.000.000đ">
+            <input type="number" id="topupAmountInput" class="dth-wizard-input" inputmode="numeric" min="10000" max="50000000" step="1" placeholder="Từ 10.000đ đến 50.000.000đ">
           </div>
           <div class="dth-wizard-actions">
             <button type="button" id="btnTopupNext1" class="dth-btn-primary">Tiếp tục</button>
@@ -697,7 +691,7 @@
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="hotLikeZalo" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
               </div>
             </div>
-            <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+            <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
             <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="hotLikeZalo"{% if not _vip_enabled %} hidden{% endif %}>
               <span class="vip-hint-gem" aria-hidden="true">💎</span>
               <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
@@ -708,7 +702,7 @@
 
           <details class="dth-adv-collapse">
             <summary class="dth-adv-summary">
-              <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Tùy chọn thêm: Quà tặng ẩn danh, Thiệp 3D &amp; Voucher</span>
+              <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Quà tặng &amp; mã giảm giá</span>
               <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
             </summary>
           <div class="dth-gift-voucher-row">
@@ -944,7 +938,7 @@
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="csZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                 </div>
               </div>
-              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="csZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
                 <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
@@ -1091,20 +1085,20 @@
               <div class="locket-meta">
                 <h4 id="locketDisplayName">---</h4>
                 <p>Username: <strong id="locketUsernameText">@---</strong></p>
-                <p>UID: <code id="locketUidText">---</code></p>
+                <details class="locket-profile-technical"><summary>ID tài khoản</summary><code id="locketUidText">---</code></details>
                 <span id="locketStatusBadge" class="locket-badge">---</span>
               </div>
             </div>
 
             <!-- Locket Package Selection -->
             <div class="form-group" style="margin-top: 18px;">
-              <label><span class="step-num">2</span> Chọn Gói Nâng Cấp <span class="req">*</span></label>
+              <label><span class="step-num">2</span> Chọn gói nâng cấp <span class="req">*</span></label>
               <div class="locket-packages-grid">
                 {% set lpkgs = cfg.get('locket_packages', {}) if cfg else {} %}
                 {% set p_no = lpkgs.get('no_dns', {}) %}
                 {% set p_with = lpkgs.get('with_dns', {}) %}
                 <!-- Package 1: No DNS -->
-                <div class="pkg-card locket-pkg-item" data-pkg="no_dns" data-price="{{ p_no.get('price', 10000) }}" data-name="{{ p_no.get('name', 'Không Giữ Gold') }}">
+                <div class="pkg-card locket-pkg-item" role="button" tabindex="0" aria-pressed="false" data-pkg="no_dns" data-price="{{ p_no.get('price', 10000) }}" data-name="{{ p_no.get('name', 'Không Giữ Gold') }}">
                   <div class="pkg-badge text-dim">{{ p_no.get('badge', 'Tiết Kiệm') }}</div>
                   <div class="pkg-name">{{ p_no.get('name', 'Không Giữ Gold') }}</div>
                   <div class="pkg-price text-gold vip-num" data-vnd="{{ p_no.get('price', 10000) }}">{{ p_no.get('price_formatted') or (p_no.get('price', 10000) ~ 'đ') }}</div>
@@ -1112,7 +1106,7 @@
                 </div>
 
                 <!-- Package 2: With DNS (Recommended) -->
-                <div class="pkg-card locket-pkg-item active" data-pkg="with_dns" data-price="{{ p_with.get('price', 30000) }}" data-name="{{ p_with.get('name', 'Giữ Gold (Vĩnh Viễn)') }}">
+                <div class="pkg-card locket-pkg-item active" role="button" tabindex="0" aria-pressed="true" data-pkg="with_dns" data-price="{{ p_with.get('price', 30000) }}" data-name="{{ p_with.get('name', 'Giữ Gold (Vĩnh Viễn)') }}">
                   <div class="pkg-badge badge-popular">{{ p_with.get('badge', 'Khuyên Dùng ⭐') }}</div>
                   <div class="pkg-name">{{ p_with.get('name', 'Giữ Gold (Vĩnh Viễn)') }}</div>
                   <div class="pkg-price text-gold vip-num" data-vnd="{{ p_with.get('price', 30000) }}">{{ p_with.get('price_formatted') or (p_with.get('price', 30000) ~ 'đ') }}</div>
@@ -1124,7 +1118,7 @@
             <!-- Zalo Phone -->
             <div class="form-group">
               <label for="locketZaloInput">
-                <span class="step-num">3</span> Số Zalo Nhận Hỗ Trợ Kích Hoạt <span class="req text-danger" aria-hidden="true">*</span>
+                <span class="step-num">3</span> Số Zalo nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
                 <input type="tel" id="locketZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
@@ -1133,7 +1127,7 @@
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="locketZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                 </div>
               </div>
-              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="locketZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
                 <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
@@ -1144,7 +1138,7 @@
 
             <details class="dth-adv-collapse">
               <summary class="dth-adv-summary">
-                <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Tùy chọn thêm: Quà tặng ẩn danh, Thiệp 3D &amp; Voucher</span>
+                <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Quà tặng &amp; mã giảm giá</span>
                 <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
               </summary>
             <div class="dth-gift-voucher-row">
@@ -1448,12 +1442,14 @@
                 <div id="mxhSelectedSummary" class="mxh-selected-summary" hidden></div>
 
                 <div id="mxhPickerBody" class="mxh-picker-body">
-                  <!-- Compact search shown automatically by JS when > 12 packages -->
+                  <!-- Search within the current platform and service filters. -->
                   <div id="mxhPickerSearchWrap" class="mxh-picker-search-wrap" hidden>
                     <div class="mxh-picker-search">
                       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm nhanh mã gói, tên gói, Việt, Tây..." autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
+                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm mã, tên gói, Việt/Tây…" autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
+                      <button type="button" id="btnClearMxhPickerSearch" class="btn-copy" hidden aria-label="Xóa từ khóa tìm gói">Xóa</button>
                     </div>
+                    <p id="mxhPickerResultCount" role="status" aria-live="polite"></p>
                   </div>
 
                   <!-- 1-Line Full-Row-Clickable Radio Server List (Initial Skeleton Shimmer) -->
@@ -1490,7 +1486,7 @@
                     <label for="mxhQtyInput"><span class="step-num">3</span> Số lượng: <span class="req">*</span></label>
                     <span class="mxh-qty-hint-pill" id="mxhQtyHint">100 – 50.000</span>
                   </div>
-                  <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="100" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
+                  <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="1" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
                   <small id="mxhFixedQtyNote" class="mxh-fixed-qty-note" hidden></small>
                 </div>
               </div>
@@ -1543,7 +1539,7 @@
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="mxhZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                 </div>
               </div>
-              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="mxhZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
                 <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
@@ -1555,7 +1551,7 @@
 
             <details class="dth-adv-collapse">
               <summary class="dth-adv-summary">
-                <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Tùy chọn thêm: Quà tặng ẩn danh, Thiệp 3D &amp; Voucher</span>
+                <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Quà tặng &amp; mã giảm giá</span>
                 <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
               </summary>
             <div class="dth-gift-voucher-row">
@@ -1865,7 +1861,7 @@
                 <span class="step-num">2</span> Email / Tài Khoản Nhận Bản Quyền <span class="req">*</span>
               </label>
               <div class="dth-input-wrap">
-                <input type="text" id="premTargetInput" class="form-input" placeholder="Email hoặc tài khoản nhận..." aria-label="Email hoặc tài khoản nhận bản quyền" required>
+                <input type="text" id="premTargetInput" maxlength="256" class="form-input" placeholder="Email hoặc tài khoản nhận..." aria-label="Email hoặc tài khoản nhận bản quyền" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" id="btnPastePremTarget" data-action="paste" data-target="premTargetInput" aria-label="Dán tài khoản hoặc email"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="premTargetInput" aria-label="Xóa tài khoản hoặc email"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1888,7 +1884,7 @@
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="premZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                 </div>
               </div>
-              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="premZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
                 <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
@@ -1961,9 +1957,14 @@
             </div>
 
             <!-- Submit Button -->
-            <button type="submit" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
-              <i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>
-            </button>
+            <div class="dth-order-action-row">
+              <button type="submit" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
+                <i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>
+              </button>
+              <button type="button" id="btnAddPremiumToCart" class="dth-btn-cart-add" onclick="addToCart('premium')" aria-label="Thêm gói Premium vào giỏ hàng">
+                <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> <span>Thêm vào giỏ</span>
+              </button>
+            </div>
           </form>
         </div>
 
@@ -2270,17 +2271,17 @@
       <div class="hero-section hero-lookup">
         <div class="hero-badge purple-badge"><i class="fa-solid fa-magnifying-glass"></i> TRA CỨU ĐƠN HÀNG</div>
         <h2 class="hero-title">Kiểm Tra Tiến Độ Đơn Hàng</h2>
-        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng Mã Đơn hoặc Số Zalo.</p>
+        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng mã đơn để xem tóm tắt. Để xem đầy đủ, mở trang tra cứu và nhập mã đơn cùng SĐT đã đặt.</p>
       </div>
 
       <div class="lookup-card-wrapper">
         <div class="lookup-search-box">
           <form id="lookupSearchForm" class="input-with-action" onsubmit="event.preventDefault(); performLookup(); return false;">
-            <label for="lookupInput" class="sr-only">Mã đơn hàng hoặc Số Zalo</label>
+            <label for="lookupInput" class="sr-only">Mã đơn hàng</label>
             <div class="dth-input-wrap">
-              <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Mã đơn, UID hoặc SĐT Zalo..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
+              <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Mã đơn hàng..." aria-label="Mã đơn hàng cần tra cứu">
               <div class="dth-inline-actions">
-                <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lookupInput" aria-label="Dán mã đơn hoặc SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
+                <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lookupInput" aria-label="Dán mã đơn"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="lookupInput" aria-label="Xóa ô tra cứu"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
               </div>
             </div>
@@ -2317,7 +2318,7 @@
         <div id="lookupResultsContainer" class="lookup-results-list" style="margin-top: 24px;">
           <div class="empty-state dth-empty-state">
             <i class="fa-solid fa-receipt" aria-hidden="true"></i>
-            <p>Vui lòng nhập Mã đơn hàng hoặc Số Zalo để kiểm tra trạng thái đơn hàng của bạn.</p>
+            <p>Vui lòng nhập Mã đơn hàng để kiểm tra trạng thái đơn hàng của bạn.</p>
           </div>
         </div>
       </div>
@@ -2397,7 +2398,7 @@
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="gcZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                 </div>
               </div>
-              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
             </div>
 
             <button type="submit" id="btnRedeemGiftCode" class="btn-primary gc-redeem-submit-btn">
@@ -2480,7 +2481,7 @@
             {% set _href = t.get('tab_href') or t.get('url') or '#' %}
             {% set _pane_id = _pane_map.get(_subtool, 'toolPaneEmbed') %}
             {% set _tcat = 'affiliate' if _subtool == 'affiliate' else ('lienquan' if _subtool in ('lq-name', 'lq-pk', 'mod-aov', 'hotlike-check') else ('locket_photo' if _subtool in ('story-card', 'avatar-frame', 'qr-studio', 'bio-builder') else 'mxh_uid')) %}
-            <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}" data-tool-cat="{{ _tcat }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> {{ _tool_ns.idx }}. {{ t.get('short_label') or t.get('title') }}</a>
+            <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}" data-tool-cat="{{ _tcat }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> <span data-tool-number>{{ _tool_ns.idx }}.</span> {{ t.get('short_label') or t.get('title') }}</a>
           {% endfor %}
         </div>
 
@@ -2681,11 +2682,11 @@
 
         <!-- Tool 3: QR Generator -->
         <div class="tool-content-pane riffle-qr-tool" id="toolPaneQr" style="display: none;">
-          <form onsubmit="handleGenerateQR(event); return false;">
+          <form novalidate onsubmit="handleGenerateQR(event); return false;">
             <div class="qr-tool-form-grid">
-              <div class="form-group" style="margin: 0;">
+              <div class="form-group" style="margin: 0; grid-column: 1 / -1; min-width:0;">
                 <label for="toolQrContent" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Nội dung mã QR (Văn bản / Link):</label>
-                <input type="text" id="toolQrContent" class="form-input" placeholder="Nhập link website, số tài khoản, Zalo..." aria-label="Nội dung mã QR cần tạo" required>
+                <input type="text" id="toolQrContent" maxlength="1500" class="form-input" placeholder="Nhập link website, số tài khoản, Zalo..." aria-label="Nội dung mã QR cần tạo" required>
               </div>
               <div class="form-group" style="margin: 0;">
                 <label for="toolQrColor" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Màu mã QR:</label>
@@ -2706,7 +2707,7 @@
               </button>
             </div>
           </form>
-          <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
+          <div id="toolQrResult" class="hidden" hidden style="display: none; margin-top: 20px; text-align: center;">
             <div class="qr-scan-frame riffle-qr-card" style="display: inline-block; padding: 16px; border-radius: 16px; border: 1px solid rgba(12,18,19,.07);">
               <img src="/static/img/placeholder-qr.svg" id="toolQrImg" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="eager" decoding="async" hidden>
             </div>
@@ -2744,6 +2745,15 @@
                   <i class="fa-solid fa-link" aria-hidden="true"></i> <span>Lấy Link Giới Thiệu</span>
                 </button>
               </div>
+              <details class="affiliate-verification-fields">
+                <summary>Xác minh Ví Voucher (không bắt buộc khi chỉ lấy link)</summary>
+                <p>Chỉ xác minh bằng đơn đã thanh toán trên chính trình duyệt đã tạo đơn. Nếu không còn mã bảo mật / phiên trình duyệt, hãy liên hệ hỗ trợ.</p>
+                <label for="affiliateVerifyOrder">Mã đơn đã thanh toán</label>
+                <input id="affiliateVerifyOrder" class="form-input" maxlength="64" autocomplete="off" placeholder="Mã đơn">
+                <label for="affiliateVerifyToken">Mã bảo mật của đơn hàng (không bắt buộc nếu đã xác minh qua <a href="/tra-cuu">tra cứu đơn</a>)</label>
+                <input id="affiliateVerifyToken" type="password" class="form-input" maxlength="160" autocomplete="off" placeholder="Token bảo mật của đơn">
+                <button type="button" class="btn-outline-secondary" id="btnAffiliateUseLastOrder">Xác minh bằng đơn vừa thanh toán</button>
+              </details>
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đường dẫn giới thiệu dùng mã ẩn danh (không lộ SĐT Zalo của bạn). Hoa hồng tự động chống tự giới thiệu.</small>
             </form>
 
@@ -2760,6 +2770,8 @@
                 </div>
               </div>
 
+              <p id="affiliateWalletNotice" role="status">Xác minh bằng mã đơn đã thanh toán và mã bảo mật trên trình duyệt gốc để xem thống kê, mã Voucher và số dư. Nếu mất phiên, hãy liên hệ hỗ trợ.</p>
+              <div id="affiliatePrivateFields" hidden>
               <div class="affiliate-stats-grid" aria-label="Thống kê hiệu quả giới thiệu">
                 <div class="affiliate-stat-tile">
                   <span class="affiliate-stat-label"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i> Lượt bấm link</span>
@@ -2790,6 +2802,7 @@
               </div>
 
               <div id="affRecentLogsBox" class="affiliate-logs-box" hidden></div>
+              </div>
             </div>
           </div>
         </div>
@@ -3160,7 +3173,7 @@
           <ol class="guide-steps">
             <li class="guide-step">
               <span class="guide-step-num" aria-hidden="true">1</span>
-              <div class="guide-step-body"><strong>Tra cứu linh hoạt đa thông tin:</strong> Nhập Mã đơn lẻ ({{ lookup_code_examples | join(', ') }}, <code>GC...</code>), UID/Link hoặc <strong>SĐT Zalo</strong> của bạn vào tab <strong>Tra Cứu Đơn</strong>.</div>
+              <div class="guide-step-body"><strong>Tra cứu an toàn:</strong> Mở <a href="/tra-cuu">trang Tra Cứu Đơn</a> và nhập cả mã đơn ({{ lookup_code_examples | join(', ') }}) cùng <strong>SĐT Zalo đã đặt</strong> hoặc đăng nhập email để xem chi tiết.</div>
             </li>
             <li class="guide-step">
               <span class="guide-step-num" aria-hidden="true">2</span>
@@ -3770,7 +3783,7 @@
     </div>
   </div>
 
-  <div class="modal-backdrop riffle-qr-modal" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
+  <div class="modal-backdrop riffle-qr-modal" role="dialog" aria-modal="true" aria-labelledby="payModalServiceTitle" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
     <div class="modal-card">
       <button type="button" class="modal-close-btn" id="btnCloseModal" aria-label="Đóng cửa sổ modal">&times;</button>
       
@@ -3783,8 +3796,19 @@
       <div class="modal-body">
         <!-- QR Code Column -->
         <div class="qr-code-wrapper">
+          <div class="payment-amount-box">
+            <span class="field-label">Số tiền cần chuyển</span>
+            <div class="field-val-row">
+              <strong id="payModalAmount" class="field-highlight text-gold">---</strong>
+              <button type="button" class="btn-copy" onclick="copyRawAmount()" aria-label="Sao chép số tiền"><i class="fa-regular fa-copy"></i> Copy</button>
+            </div>
+          </div>
+
+          <div class="qr-timer">
+            <i class="fa-regular fa-clock"></i> Thời gian còn lại: <span id="payModalCountdown">--:--</span>
+          </div>
           <div class="qr-scan-frame qr-code-box">
-            <img src="/static/img/placeholder-vietqr.svg" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="eager" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;" hidden>
+            <img src="/static/img/placeholder-vietqr.svg" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="eager" decoding="async" style="aspect-ratio: 1/1; object-fit: contain;" hidden>
           </div>
           <button type="button" class="btn-download-qr" id="btnDownloadQr" onclick="downloadQrImage()" aria-label="Tải ảnh QR chuyển khoản về máy">
             <i class="fa-solid fa-download"></i> Tải ảnh QR
@@ -3792,15 +3816,7 @@
           <div class="qr-scan-hint">
             <i class="fa-solid fa-camera"></i> Quét mã bằng App Ngân hàng hoặc ZaloPay
           </div>
-          <ol class="riffle-steps">
-            <li>Mở app ngân hàng hoặc ZaloPay</li>
-            <li>Chọn quét mã QR chuyển khoản</li>
-            <li>Giữ nguyên nội dung chuyển khoản</li>
-          </ol>
-          <div class="qr-timer">
-            <i class="fa-regular fa-clock"></i> Thời gian còn lại: <span id="payModalCountdown">--:--</span>
-          </div>
-          <div id="payModalNotifyActions"></div>
+          <p class="payment-qr-note">Quét QR trong ứng dụng ngân hàng. Giữ nguyên số tiền và nội dung chuyển khoản.</p>
         </div>
 
         <div id="payModalGiftBox" class="dth-pay-gift-box" style="display: none;">
@@ -3853,14 +3869,6 @@
           </div>
 
           <div class="bank-field">
-            <span class="field-label">Số tiền:</span>
-            <div class="field-val-row">
-              <strong id="payModalAmount" class="field-highlight text-gold">---</strong>
-              <button type="button" class="btn-copy" onclick="copyRawAmount()" aria-label="Sao chép số tiền"><i class="fa-regular fa-copy"></i> Copy</button>
-            </div>
-          </div>
-
-          <div class="bank-field">
             <span class="field-label">Nội dung chuyển khoản (Bắt buộc):</span>
             <div class="field-val-row">
               <strong id="payModalContent" class="field-highlight text-pink">---</strong>
@@ -3877,7 +3885,7 @@
               <span><i class="fa-solid fa-mobile-screen-button"></i> MỞ THẲNG APP NGÂN HÀNG (1-CLICK VIETQR):</span>
               <span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">(Tự điền STK & Nội dung)</span>
             </div>
-            <div class="banking-apps-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
+            <div class="banking-apps-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px;">
               <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank">
                 <span class="dth-bank-pill dth-bank-pill--mb">MB</span>
                 <span class="dth-bank-label">MB Bank</span>
@@ -3900,6 +3908,8 @@
               </button>
             </div>
           </div>
+
+          <div id="payModalNotifyActions"></div>
 
           <!-- Pay-For-Me: Gửi Link Nhờ Người Khác Thanh Toán Hộ -->
           <div id="payModalPayForMeBox" style="margin-top: 12px; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-surface-2);">
@@ -4933,7 +4943,7 @@
               <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="cartZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
             </div>
           </div>
-          <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+          <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Dùng để hỗ trợ kích hoạt, bảo hành và tích ưu đãi VIP.</small>
           <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="cartZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
             <span class="vip-hint-gem" aria-hidden="true">💎</span>
             <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>

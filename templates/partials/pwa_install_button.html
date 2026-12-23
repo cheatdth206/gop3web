@@ -12,8 +12,8 @@
     width: 100% !important;
     max-width: 100% !important;
     min-height: 36px !important;
-    height: 36px !important;
-    padding: 0 12px !important;
+    height: auto !important;
+    padding: 4px 12px !important;
     margin: 0 !important;
     border: 0 !important;
     border-bottom: 1px solid rgba(99, 102, 241, 0.25) !important;
@@ -96,13 +96,14 @@
     cursor: pointer;
   }
   html.dth-install-banner-open body:has(#dthInstallAppBanner:not([hidden])) {
-    padding-top: 36px;
+    padding-top: var(--pwa-banner-height, 36px) !important;
   }
-  html.dth-install-banner-open .site-header {
-    top: 36px;
+  html.dth-install-banner-open :is(.site-header, .legal-topbar, .vip-header) {
+    top: var(--pwa-banner-height, 36px) !important;
   }
   @media (max-width: 639px) {
     #dthInstallAppBanner .dth-install-banner__desc { display: none; }
+    #dthInstallAppBanner .dth-install-banner__ios-guide { white-space: normal; min-width: 0; }
   }
 </style>
 <aside

@@ -215,9 +215,14 @@
     if (!fileInput || !grid) return;
 
     const items = []; // { id, previewUrl, blob, mime, width, height, uploadedUrl, progress, error }
+    const chooseBtn = document.getElementById("revPhotoChoose");
+    const countEl = document.getElementById("revPhotoCount");
+    chooseBtn?.addEventListener("click", () => fileInput.click());
 
     function renderPreviews() {
       grid.innerHTML = "";
+      if (countEl) countEl.textContent = items.length ? "Đã chọn " + items.length + " ảnh" : "Chưa chọn ảnh";
+      if (chooseBtn) chooseBtn.disabled = items.length >= MAX_FILES;
       items.forEach((it, idx) => {
         const card = document.createElement("div");
         card.className = "dth-photo-thumb";

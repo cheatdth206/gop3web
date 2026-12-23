@@ -104,7 +104,7 @@ def test_admin_api_unauthenticated_returns_json_401_and_errors_return_json_500(m
 
     monkeypatch.setattr(models, "SessionLocal", lambda: BrokenSession())
     r_err = client.get("/api/admin/orders")
-    assert r_err.status_code == 500
+    assert r_err.status_code == 401
     assert r_err.mimetype == "application/json"
     err_json = r_err.get_json()
     assert err_json["ok"] is False
@@ -116,7 +116,7 @@ def test_admin_api_unauthenticated_returns_json_401_and_errors_return_json_500(m
     assert isinstance(app_module.app.secret_key, str) and len(app_module.app.secret_key) >= 16
 
 
-def test_admin_approve_order_allows_pending_expired_failed_blocks_done_and_handles_partner_error(monkeypatch):
+def test_admin_approve_order_blocks_unpaid_expired_and_completed_and_handles_paid_partner_error(monkeypatch):
     import secrets
     import models
     import services.partners as partners
@@ -161,6 +161,17 @@ def test_admin_approve_order_allows_pending_expired_failed_blocks_done_and_handl
             "autonhanh_process_order",
             lambda order, force=False: (_ for _ in ()).throw(RuntimeError("partner timeout")),
         )
+        blocked = client.post("/api/admin/order/accept", json={"order_id": oid_exp})
+        assert blocked.status_code == 409
+        db = models.SessionLocal()
+        try:
+            expired = db.get(models.Order, oid_exp)
+            assert expired.status == "EXPIRED" and expired.paid_at is None
+            expired.status = "PAID"
+            expired.paid_at = models.now_gmt7()
+            db.commit()
+        finally:
+            db.close()
         r_ok = client.post("/api/admin/order/accept", json={"order_id": oid_exp})
         assert r_ok.status_code == 200
         d_ok = r_ok.get_json()
@@ -178,7 +189,7 @@ def test_admin_approve_order_allows_pending_expired_failed_blocks_done_and_handl
 
         # Cannot re-approve COMPLETED order
         r_done = client.post("/api/admin/order/approve", json={"order_id": oid_done})
-        assert r_done.status_code == 400
+        assert r_done.status_code == 409
         assert r_done.get_json()["ok"] is False
     finally:
         db = models.SessionLocal()
@@ -257,8 +268,9 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
     oid_del = f"HLBLK2{secrets.token_hex(2).upper()}"
     oid_missing = "HLBLK_NOT_FOUND_999"
 
+    import app as app_mod
     monkeypatch.setattr(
-        partners,
+        app_mod,
         "autonhanh_process_order",
         lambda o, force=False: (True, {"id": "AN-BULK-OK"}),
     )
@@ -275,7 +287,8 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
                     uid="1122334455",
                     zalo="0911223344",
                     amount=20000,
-                    status="PENDING",
+                    status="PAID" if oid == oid_ok else "PENDING",
+                    paid_at=models.now_gmt7() if oid == oid_ok else None,
                     partner_status="WAITING",
                     token=f"tok_{secrets.token_hex(6)}",
                     created_at=models.now_gmt7(),

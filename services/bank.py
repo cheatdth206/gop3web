@@ -1854,6 +1854,17 @@ def _process_single_incoming_tx_item(
                                 logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=MATCHED_ORDER order=%s", s_trans_id, amount, oid)
                                 # Critical #16: Notify Telegram first, then mark is_notified=True, then fulfill
                                 _fulfill_paid_order(db, order, s_trans_id, deadline_ts=deadline_ts)
+                        else:
+                            # Claim succeeded but a concurrent cancellation/expiry/approval won the order update.
+                            # Preserve incoming money in the manual reconciliation queue instead of losing it.
+                            fresh = db.get(models.Order, oid)
+                            fresh_status = str(getattr(fresh, "status", "") or "").strip().upper()
+                            _record_unmatched_with_stats(
+                                s_trans_id, amount, raw_desc,
+                                reason_code="CANCELLED_ORDER" if fresh_status in ("CANCELLED", "CANCELED") else "ORDER_STATE_CHANGED",
+                                mismatch_reason=f"Đã nhận tiền nhưng đơn #{oid} chuyển sang trạng thái {fresh_status or 'UNKNOWN'} trước khi đối soát. Cần xử lý thủ công.",
+                                matched_order_id=oid, status="PENDING", notify_telegram=True,
+                            )
 
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
@@ -1891,15 +1902,24 @@ def _process_single_incoming_tx_item(
                         db.expire_all()
 
                         remaining_amt = max(0, expected_amount - cumulative_paid)
+                        current_partial_order = db.get(models.Order, oid) if affected_partial != 1 else None
+                        current_partial_status = str(getattr(current_partial_order, "status", "") or "").strip().upper()
                         _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
                             raw_desc,
-                            reason_code="UNDERPAID",
-                            mismatch_reason=f"Chuyển thiếu {remaining_amt:,}đ cho đơn #{oid} (Đã nhận {cumulative_paid:,}đ / Cần {expected_amount:,}đ)",
+                            reason_code=(
+                                "UNDERPAID" if affected_partial == 1 else
+                                ("CANCELLED_ORDER" if current_partial_status in ("CANCELLED", "CANCELED") else "ORDER_STATE_CHANGED")
+                            ),
+                            mismatch_reason=(
+                                f"Chuyển thiếu {remaining_amt:,}đ cho đơn #{oid} (Đã nhận {cumulative_paid:,}đ / Cần {expected_amount:,}đ)"
+                                if affected_partial == 1 else
+                                f"Đã nhận tiền nhưng đơn #{oid} chuyển sang trạng thái {current_partial_status or 'UNKNOWN'} trước khi đối soát. Cần xử lý thủ công."
+                            ),
                             matched_order_id=oid,
                             status="PENDING",
-                            notify_telegram=False,
+                                notify_telegram=affected_partial != 1,
                         )
 
                         if affected_partial == 1:
@@ -1979,8 +1999,12 @@ def _process_single_incoming_tx_item(
 
             if not matched_this_item and amount > 0:
                 if already_paid_conflict_oid:
-                    r_code = "ALREADY_PAID_ORDER"
-                    r_msg = f"Đơn #{already_paid_conflict_oid} đã được thanh toán trước đó ({already_paid_status or 'PAID'})"
+                    if already_paid_status in ("CANCELLED", "CANCELED"):
+                        r_code = "CANCELLED_ORDER"
+                        r_msg = f"Đã nhận tiền cho đơn #{already_paid_conflict_oid} đã hủy. Cần đối soát thủ công."
+                    else:
+                        r_code = "ALREADY_PAID_ORDER"
+                        r_msg = f"Đơn #{already_paid_conflict_oid} đã được thanh toán trước đó ({already_paid_status or 'PAID'})"
                     m_oid = already_paid_conflict_oid
                 elif extracted_codes:
                     r_code = "WRONG_ORDER_CODE"

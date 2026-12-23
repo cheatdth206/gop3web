@@ -2952,3 +2952,50 @@
   global.shortLogPreview = shortLogPreview;
   global.runBulkOrderAction = runBulkOrderAction;
 })(window);
+
+// Mirror a long selection when native select controls cannot wrap its text.
+(() => {
+  const selector = ".admin-layout select:not([multiple])";
+  const labels = new WeakMap();
+  const update = (select) => {
+    const text = select.selectedOptions[0]?.textContent.trim() || "";
+    const measure = document.createElement("canvas").getContext("2d");
+    if (!measure) return;
+    const style = getComputedStyle(select);
+    measure.font = style.font || style.fontSize + " " + style.fontFamily;
+    const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    let label = labels.get(select);
+    if (!select.clientWidth || measure.measureText(text).width <= available) {
+      label?.remove();
+      return;
+    }
+    if (!label) {
+      label = document.createElement("small");
+      label.className = "select-full-label";
+      label.setAttribute("aria-hidden", "true");
+      labels.set(select, label);
+    }
+    label.textContent = text;
+    if (select.nextElementSibling !== label) select.after(label);
+  };
+  const resize = new ResizeObserver(entries => entries.forEach(entry => update(entry.target)));
+  document.querySelectorAll(selector).forEach(select => resize.observe(select));
+  document.addEventListener("change", event => {
+    if (event.target.matches(selector)) update(event.target);
+  });
+  new MutationObserver(records => {
+    for (const record of records) {
+      const select = record.target.closest?.(selector);
+      if (select) update(select);
+      for (const node of record.addedNodes) {
+        if (node.matches?.(selector)) resize.observe(node);
+        node.querySelectorAll?.(selector).forEach(item => resize.observe(item));
+      }
+      for (const node of record.removedNodes) {
+        labels.get(node)?.remove();
+        if (node.tagName === "SELECT") resize.unobserve(node);
+        node.querySelectorAll?.("select").forEach(item => resize.unobserve(item));
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+})();

@@ -189,3 +189,65 @@ def test_pg_serverless_pool_config_schema_meta_fastpath_and_hot_indexes(isolated
             assert not missing, f"Missing hot index(es) on {table_name}: {missing} (present={present})"
     finally:
         raw_conn.close()
+
+
+
+def test_admin_lightweight_badges_match_full_stats_and_skip_analytics(isolated_db, monkeypatch):
+    """All legacy gift markers are counted; no finance/traffic work or private cache exposure."""
+    db = models.SessionLocal()
+    cases = [
+        {},
+        {"service_type": "locket", "status": "PAID"},
+        {"partner_status": " gift_ready "},
+        {"target": " GIFT_PENDING "},
+        {"username": "gift_pending"},
+        {"uid": "\tGift_pending\n"},
+        {"code": "Gift_Pending"},
+        {"link": "gift_pending"},
+        {"extra_data": '{"is_gift": true}'},
+        {"partner_status": "GIFT_READY", "extra_data": '{"is_gift": true}'},
+        {"extra_data": "invalid JSON"},
+        {"extra_data": '{"is_gift": false}'},
+        {"extra_data": r'{"\u0069s_gift":true}'},
+    ]
+    try:
+        for i, case in enumerate(cases):
+            data = {"order_id": f"TESTBADGE{i}", "service_type": "mxh", "status": "PENDING",
+                    "amount": 10000, "token": f"badge-fixture-token-{i}"}
+            data.update(case)
+            db.add(models.Order(**data))
+        db.add(models.GiftLink(gift_token="fixture-gift-token", order_code=" testbadge1 ", service_code="locket"))
+        db.add(models.SupportTicket(ticket_code="BADGEOPEN", status="OPEN"))
+        db.add(models.SupportTicket(ticket_code="BADGECLOSED", status="CLOSED"))
+        db.commit()
+    finally:
+        db.close()
+
+    monkeypatch.setenv("ADMIN_PASSWORD", "badge-fixture-password")
+    client = app.test_client()
+    denied = client.get("/api/admin/stats?view=badges")
+    assert denied.status_code == 401
+    assert "no-store" in denied.headers.get("Cache-Control", "")
+    assert client.post("/api/admin/login", json={"password": "badge-fixture-password"}).status_code == 200
+
+    monkeypatch.setattr(models, "get_profit_summary", lambda *_a, **_kw: {})
+    monkeypatch.setattr(models, "get_traffic_analytics_summary", lambda *_a, **_kw: {})
+    full = client.get("/api/admin/stats")
+    assert full.status_code == 200
+    expected = full.get_json()
+    assert expected["counts"]["gifts"] == 10
+    assert expected["counts"]["inbox_open"] == 1
+
+    def fail_if_called(*_a, **_kw):
+        pytest.fail("Badge-only request must not compute profit or traffic")
+
+    monkeypatch.setattr(models, "get_profit_summary", fail_if_called)
+    monkeypatch.setattr(models, "get_traffic_analytics_summary", fail_if_called)
+    response = client.get("/api/admin/stats?view=badges")
+    assert response.status_code == 200
+    assert "private" in response.headers.get("Cache-Control", "")
+    assert "no-store" in response.headers.get("Cache-Control", "")
+    badge = response.get_json()
+    assert badge["counts"] == expected["counts"]
+    assert badge["status_counts"] == expected["status_counts"]
+    assert set(badge) == {"ok", "success", "view", "counts", "status_counts"}

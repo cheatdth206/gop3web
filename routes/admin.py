@@ -1488,6 +1488,42 @@ def admin_toggle_service():
 
 
 
+def _admin_is_gift_order(order, gift_order_codes, extra):
+    # Legacy gift markers and even malformed extra_data must agree with the full dashboard.
+    return (
+        str(order.order_id or "").strip().upper() in gift_order_codes
+        or str(order.partner_status or "").strip().upper() == "GIFT_READY"
+        or any(
+            str(getattr(order, attr, "") or "").strip().upper() == "GIFT_PENDING"
+            for attr in ("target", "username", "uid", "code", "link")
+        )
+        or bool(extra.get("is_gift"))
+    )
+
+
+def _admin_badge_counts(db, total_orders, svc_counts, gift_count):
+    inbox_open_count = 0
+    if hasattr(models, "SupportTicket"):
+        try:
+            with db.begin_nested():
+                inbox_open_count = int(
+                    db.query(models.SupportTicket)
+                    .filter(models.SupportTicket.status == "OPEN")
+                    .count()
+                    or 0
+                )
+        except Exception:
+            inbox_open_count = 0
+    return {
+        "all": total_orders,
+        **svc_counts,
+        "gifts": gift_count,
+        "gift": gift_count,
+        "inbox_open": inbox_open_count,
+        "support_open": inbox_open_count,
+    }
+
+
 @admin_bp.route("/api/admin/stats", methods=["GET"])
 @admin_required
 def admin_get_stats():
@@ -1523,6 +1559,31 @@ def admin_get_stats():
             for r in db.query(models.GiftLink.order_code).all()
             if r and r[0]
         }
+
+        if request.args.get("view") == "badges":
+            # Count legacy gift markers exactly without hydrating finance/traffic fields.
+            # Stream small batches instead of materializing all historical orders.
+            gift_count = 0
+            gift_rows = db.query(
+                models.Order.order_id,
+                models.Order.partner_status,
+                models.Order.target,
+                models.Order.username,
+                models.Order.uid,
+                models.Order.code,
+                models.Order.link,
+                models.Order.extra_data,
+            ).yield_per(200)
+            for order in gift_rows:
+                if _admin_is_gift_order(order, gift_order_codes, models._parse_order_extra_safe(order)):
+                    gift_count += 1
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "view": "badges",
+                "counts": _admin_badge_counts(db, total_orders, svc_counts, gift_count),
+                "status_counts": status_counts,
+            })
 
         paid_statuses = {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"}
         paid_orders_count = 0
@@ -1563,16 +1624,7 @@ def admin_get_stats():
             ex = models._parse_order_extra_safe(o)
             is_gc_order = oid_up.startswith("GC") or bool(ex.get("is_giftcode"))
 
-            is_g = (
-                oid_up in gift_order_codes
-                or str(o.partner_status or "").strip().upper() == "GIFT_READY"
-                or any(
-                    str(getattr(o, attr, "") or "").strip().upper() == "GIFT_PENDING"
-                    for attr in ("target", "username", "uid", "code", "link")
-                )
-                or bool(ex.get("is_gift"))
-            )
-            if is_g:
+            if _admin_is_gift_order(o, gift_order_codes, ex):
                 gift_count += 1
 
             if st not in paid_statuses:
@@ -1594,27 +1646,7 @@ def admin_get_stats():
                 if dt_vn.date() == today:
                     today_revenue += amt
 
-        inbox_open_count = 0
-        if hasattr(models, "SupportTicket"):
-            try:
-                with db.begin_nested():
-                    inbox_open_count = int(
-                        db.query(models.SupportTicket)
-                        .filter(models.SupportTicket.status == "OPEN")
-                        .count()
-                        or 0
-                    )
-            except Exception:
-                inbox_open_count = 0
-
-        counts = {
-            "all": total_orders,
-            **svc_counts,
-            "gifts": gift_count,
-            "gift": gift_count,
-            "inbox_open": inbox_open_count,
-            "support_open": inbox_open_count,
-        }
+        counts = _admin_badge_counts(db, total_orders, svc_counts, gift_count)
 
         cfg = config_manager.load_config() or {}
         profit_summary = models.get_profit_summary(db, orders=paid_rows, cfg=cfg)

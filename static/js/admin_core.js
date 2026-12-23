@@ -170,7 +170,11 @@
   let gSidebarCountsPromise = null;
   let gSidebarCountsData = null;
   let gSidebarCountsLastTs = 0;
+  let gBadgeCountsPromise = null;
+  let gBadgeCountsData = null;
+  let gBadgeCountsLastTs = 0;
   const SIDEBAR_COUNTS_THROTTLE_MS = 4000;
+  const BADGE_COUNTS_THROTTLE_MS = 60000;
   const AUTO_REFRESH_IDLE_LIMIT_MS = 5 * 60 * 1000; // Tự ngắt Auto sau 5 phút không thao tác
   const NON_REALTIME_ADMIN_PAGES = new Set([
     "settings",
@@ -1517,15 +1521,60 @@
         num > 0 ? `${num} phiếu hỗ trợ đang mở` : "Không có phiếu hỗ trợ đang mở"
       );
     }
-    if (gSidebarCountsData && typeof gSidebarCountsData === "object") {
-      if (!gSidebarCountsData.counts || typeof gSidebarCountsData.counts !== "object") {
-        gSidebarCountsData.counts = {};
+    for (const statsData of [gSidebarCountsData, gBadgeCountsData]) {
+      if (statsData && typeof statsData === "object") {
+        if (!statsData.counts || typeof statsData.counts !== "object") {
+          statsData.counts = {};
+        }
+        statsData.counts.inbox_open = num;
+        statsData.counts.support_open = num;
       }
-      gSidebarCountsData.counts.inbox_open = num;
-      gSidebarCountsData.counts.support_open = num;
     }
     writeCachedSidebarCounts({ inbox_open: num });
     return num;
+  }
+
+  function renderSharedAdminBadges(data) {
+    const c = (data && data.counts) || {};
+    const stCounts = (data && data.status_counts) || {};
+    const setB = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val !== undefined && val !== null) {
+        const num = Math.max(0, Math.round(Number(val) || 0));
+        el.textContent = String(num);
+        if (typeof el.setAttribute === "function") el.setAttribute("data-count", String(num));
+        if (el.classList && typeof el.classList.toggle === "function") el.classList.toggle("is-zero", num <= 0);
+      }
+    };
+    setB("badgeCountCs", c.chungsuc ?? 0);
+    setB("badgeCountHl", c.hotlike ?? 0);
+    setB("badgeCountLk", c.locket ?? 0);
+    setB("badgeCountMxh", c.mxh ?? 0);
+    setB("badgeCountPr", c.premium ?? 0);
+    setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
+    updateInboxBadgeCount(c.inbox_open ?? c.support_open ?? 0);
+
+    const pendingNum = Number(stCounts.PENDING ?? 0);
+    if (gLastPendingCount !== null && pendingNum > gLastPendingCount && isAlertSoundEnabled()) {
+      playNotifyBeep();
+      showToast(`Có ${pendingNum - gLastPendingCount} đơn chờ thanh toán mới!`, "info");
+    }
+    gLastPendingCount = pendingNum;
+
+    const pendingBadge = document.getElementById("topbarPendingBadge");
+    const pendingCountEl = document.getElementById("topbarPendingCount");
+    if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
+    if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
+    writeCachedSidebarCounts({
+      chungsuc: c.chungsuc ?? 0,
+      hotlike: c.hotlike ?? 0,
+      locket: c.locket ?? 0,
+      mxh: c.mxh ?? 0,
+      premium: c.premium ?? 0,
+      gifts: c.gifts ?? c.gift ?? 0,
+      inbox_open: c.inbox_open ?? c.support_open ?? 0,
+      pending: pendingNum,
+    });
   }
 
   async function fetchAdminStatsShared(maxAgeMsOrOptions = SIDEBAR_COUNTS_THROTTLE_MS) {
@@ -1586,46 +1635,7 @@
       try {
         const data = await adminFetch(`/api/admin/stats?t=${Date.now()}`);
         gSidebarCountsData = data;
-        const c = (data && data.counts) || {};
-        const stCounts = (data && data.status_counts) || {};
-        const setB = (id, val) => {
-          const el = document.getElementById(id);
-          if (el && val !== undefined && val !== null) {
-            const num = Math.max(0, Math.round(Number(val) || 0));
-            el.textContent = String(num);
-            if (typeof el.setAttribute === "function") el.setAttribute("data-count", String(num));
-            if (el.classList && typeof el.classList.toggle === "function") el.classList.toggle("is-zero", num <= 0);
-          }
-        };
-        setB("badgeCountCs", c.chungsuc ?? 0);
-        setB("badgeCountHl", c.hotlike ?? 0);
-        setB("badgeCountLk", c.locket ?? 0);
-        setB("badgeCountMxh", c.mxh ?? 0);
-        setB("badgeCountPr", c.premium ?? 0);
-        setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
-        updateInboxBadgeCount(c.inbox_open ?? c.support_open ?? 0);
-
-        const pendingNum = Number(stCounts.PENDING ?? 0);
-        if (gLastPendingCount !== null && pendingNum > gLastPendingCount && isAlertSoundEnabled()) {
-          playNotifyBeep();
-          showToast(`Có ${pendingNum - gLastPendingCount} đơn chờ thanh toán mới!`, "info");
-        }
-        gLastPendingCount = pendingNum;
-
-        const pendingBadge = document.getElementById("topbarPendingBadge");
-        const pendingCountEl = document.getElementById("topbarPendingCount");
-        if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
-        if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
-        writeCachedSidebarCounts({
-          chungsuc: c.chungsuc ?? 0,
-          hotlike: c.hotlike ?? 0,
-          locket: c.locket ?? 0,
-          mxh: c.mxh ?? 0,
-          premium: c.premium ?? 0,
-          gifts: c.gifts ?? c.gift ?? 0,
-          inbox_open: c.inbox_open ?? c.support_open ?? 0,
-          pending: pendingNum,
-        });
+        renderSharedAdminBadges(data);
         gSidebarCountsLastTs = Date.now();
         return data;
       } catch (err) {
@@ -1640,7 +1650,36 @@
   }
 
   async function refreshSidebarCounts(options = {}) {
-    return fetchAdminStatsShared(options);
+    const active = getActiveAdminPage();
+    // Dashboard consumers continue sharing the complete stats request and all financial data.
+    if (!active || active === "dashboard" || options?.trafficMonth) {
+      return fetchAdminStatsShared(options);
+    }
+    const opts = typeof options === "number"
+      ? { maxAgeMs: Math.max(0, options), force: options === 0 }
+      : (options || {});
+    const maxAgeMs = Number.isFinite(opts.maxAgeMs) ? Math.max(0, opts.maxAgeMs) : BADGE_COUNTS_THROTTLE_MS;
+    if (!opts.force && active === "settings") return gBadgeCountsData;
+    if (gBadgeCountsPromise) return gBadgeCountsPromise;
+    if (!opts.force && gBadgeCountsData && Date.now() - gBadgeCountsLastTs < maxAgeMs) {
+      return gBadgeCountsData;
+    }
+    gBadgeCountsPromise = (async () => {
+      try {
+        const data = await adminFetch("/api/admin/stats?view=badges");
+        if (!data || !data.counts || !data.status_counts) return gBadgeCountsData;
+        gBadgeCountsData = data;
+        gBadgeCountsLastTs = Date.now();
+        renderSharedAdminBadges(data);
+        return data;
+      } catch (err) {
+        if (err && err.isAuthRedirect) throw err;
+        return gBadgeCountsData;
+      }
+    })().finally(() => {
+      gBadgeCountsPromise = null;
+    });
+    return gBadgeCountsPromise;
   }
 
   function setBulkProgress(pct, label = "") {

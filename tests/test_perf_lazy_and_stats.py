@@ -48,6 +48,7 @@ const fs = require("fs");
 const vm = require("vm");
 
 let statsFetchCount = 0;
+const statsUrls = [];
 let resolvePendingFetch = null;
 
 const elements = {
@@ -90,6 +91,8 @@ const sandbox = {
   fetch: (url) => {
     if (String(url).startsWith("/api/admin/stats")) {
       statsFetchCount += 1;
+      statsUrls.push(String(url));
+      const badgesOnly = String(url).includes("view=badges");
       return new Promise((resolve) => {
         resolvePendingFetch = () => resolve({
           ok: true,
@@ -99,7 +102,7 @@ const sandbox = {
             success: true,
             counts: { chungsuc: 2, hotlike: 3, locket: 1, mxh: 4, premium: 1, gifts: 0, all: 11 },
             status_counts: { PENDING: 2 },
-            total_revenue: 500000,
+            ...(badgesOnly ? { view: "badges" } : { total_revenue: 500000 }),
           }),
         });
       });
@@ -143,6 +146,35 @@ vm.runInNewContext(coreCode, sandbox, { filename: "admin_core.js" });
   resolvePendingFetch();
   await pForce;
 
+  // Other admin pages request just badge counts; repeated requests coalesce
+  // and keep the complete dashboard payload isolated.
+  elements.adminLayout.dataset.adminPage = "stock-vault";
+  const pBadge1 = sandbox.AdminCore.refreshSidebarCounts();
+  const pBadge2 = sandbox.AdminCore.refreshSidebarCounts();
+  if (statsFetchCount !== 3 || !statsUrls[2].includes("view=badges")) {
+    throw new Error("Expected exactly one lightweight sidebar query");
+  }
+  resolvePendingFetch();
+  const [bd1, bd2] = await Promise.all([pBadge1, pBadge2]);
+  if (bd1 !== bd2 || bd1.view !== "badges" || "total_revenue" in bd1) {
+    throw new Error("Expected identical lightweight payload");
+  }
+  const cachedBadge = await sandbox.AdminCore.refreshSidebarCounts();
+  if (statsFetchCount !== 3 || cachedBadge !== bd1) {
+    throw new Error("Expected cached lightweight payload");
+  }
+  const forcedBadge = sandbox.AdminCore.refreshSidebarCounts({ force: true });
+  if (statsFetchCount !== 4 || !statsUrls[3].includes("view=badges")) {
+    throw new Error("Expected forced lightweight refresh");
+  }
+  resolvePendingFetch();
+  await forcedBadge;
+  elements.adminLayout.dataset.adminPage = "dashboard";
+  const full = await sandbox.AdminCore.getSharedStats();
+  if (statsFetchCount !== 4 || full.total_revenue !== 500000 || full.view === "badges") {
+    throw new Error("Lightweight cache must never replace dashboard finance data");
+  }
+
   console.log(JSON.stringify({ ok: true, statsFetchCount }));
 })().catch((err) => {
   console.error(err);
@@ -159,4 +191,4 @@ vm.runInNewContext(coreCode, sandbox, { filename: "admin_core.js" });
     assert proc.returncode == 0, f"Node test failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
     out = json.loads(proc.stdout.strip().splitlines()[-1])
     assert out["ok"] is True
-    assert out["statsFetchCount"] == 2
+    assert out["statsFetchCount"] == 4

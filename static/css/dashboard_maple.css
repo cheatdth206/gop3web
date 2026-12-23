@@ -318,3 +318,12 @@
     transition: none;
   }
 }
+
+/* Existing React utility classes are retained; map their legacy ink to theme tokens. */
+#mapleDashboardReactRoot [class~="text-[#4a4239]"],
+#mapleDashboardReactRoot [class~="text-[#5A5048]"],
+#mapleDashboardReactRoot .maple-card-title {color:var(--color-ink)}
+#mapleDashboardReactRoot [class~="text-[#756a60]"],
+#mapleDashboardReactRoot [class~="text-[#6b6258]"] {color:var(--color-ink-3)}
+#mapleDashboardReactRoot [class~="text-[#9a5a0e]"] {color:var(--color-warn)}
+#mapleDashboardReactRoot [class~="text-[#4f7c3c]"] {color:var(--color-success)}

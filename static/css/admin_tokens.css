@@ -78,8 +78,8 @@ html[data-theme="anime-paper"],
   /* Interactive & Brand (no gradient inside admin tables/forms — H11) */
   --admin-primary: var(--violet);
   --admin-primary-hover: var(--violet-press);
-  --admin-primary-btn-bg: var(--violet);
-  --admin-primary-btn-hover: var(--violet-press);
+  --admin-primary-btn-bg: var(--bb-indigo);
+  --admin-primary-btn-hover: var(--bb-hover);
   --admin-primary-gradient: var(--violet);
   --admin-primary-shadow: var(--sh-admin);
   --admin-primary-shadow-hover: var(--sh-admin);
@@ -241,8 +241,8 @@ body.dark-mode {
 
   --admin-primary: var(--violet);
   --admin-primary-hover: var(--violet-press);
-  --admin-primary-btn-bg: var(--violet);
-  --admin-primary-btn-hover: var(--violet-press);
+  --admin-primary-btn-bg: var(--bb-indigo);
+  --admin-primary-btn-hover: var(--bb-hover);
   --admin-primary-gradient: var(--violet);
   --admin-on-primary: var(--color-ink-inv);
 

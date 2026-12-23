@@ -57,6 +57,7 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/review_photos.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/public_review_filters.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 </head>
@@ -240,6 +241,12 @@
     <!-- Verified Reviews List -->
     <section class="review-section-block" aria-label="Danh sách đánh giá đã xác minh">
       <h2 class="review-section-heading"><i class="fa-solid fa-comments" aria-hidden="true"></i> Đánh Giá Xác Thực Thanh Toán VietQR</h2>
+      <div class="review-list-filters" id="reviewListFilters" role="group" aria-label="Lọc đánh giá đã xác minh">
+        <label for="reviewServiceFilter">Dịch vụ<select id="reviewServiceFilter"><option value="">Tất cả dịch vụ</option></select></label>
+        <label for="reviewRatingFilter">Số sao<select id="reviewRatingFilter"><option value="">Tất cả số sao</option>{% for stars in range(5, 0, -1) %}<option value="{{ stars }}">{{ stars }} sao</option>{% endfor %}</select></label>
+        <a href="#reviewSubmitForm" class="review-filter-write-btn">✎ Viết đánh giá</a>
+        <p id="reviewFilterResult" class="review-filter-result" aria-live="polite" hidden></p>
+      </div>
       <div class="reviews-grid" id="reviewsGrid">
         {% if rev_list %}
           {% for rv in rev_list %}
@@ -619,6 +626,7 @@
   <script>window.__DTH_LAZY_CFG = { v: {{ asset_ver | tojson }}, chunks: ["/static/js/vip_client_suite.js"] };</script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/review_photos.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/public_review_filters.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/lazy_loader.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
 </body>

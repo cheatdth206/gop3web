@@ -1524,3 +1524,23 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
   overflow-wrap: anywhere;
   font-size: .875rem;
 }
+
+.admin-layout .admin-table-responsive.table-wrap {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: auto;
+}
+.admin-layout :is(.admin-panel, .admin-card, .admin-content-area):has(.table-wrap) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 1024px) {
+  .table-wrap > :is(#svTgOrdersTable, #crmCustomersTable) {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+}

@@ -23,6 +23,7 @@
     document.querySelectorAll(".sv-tab-pane").forEach((pane) => {
       pane.classList.toggle("active", pane.id === `svTab-${gActiveTab}`);
     });
+    if (gActiveTab === "tg_orders") loadTgOrders();
     if (gActiveTab === "preorders") loadPreorders();
     if (gActiveTab === "usdt") loadUsdtDeposits();
     if (gActiveTab === "users") loadUsers();
@@ -168,6 +169,73 @@
       renderOverview(data);
     } catch (err) {
       toast(`Không thể tải dữ liệu kho số: ${err.message}`, "error");
+    }
+  }
+
+  async function loadTgOrders() {
+    const tbody = $("svTgOrdersBody");
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">Đang tải danh sách đơn Telegram...</td></tr>`;
+    const status = $("svTgOrderFilter")?.value || "ALL";
+    const q = ($("svTgOrderSearch")?.value || "").trim();
+    const params = new URLSearchParams({ status, q, limit: "120" });
+    try {
+      const data = await global.adminFetch(`/api/admin/stock-vault/telegram-orders?${params.toString()}`);
+      const st = data.stats || {};
+      if ($("svTgStatTotal")) $("svTgStatTotal").textContent = String(st.total || 0);
+      if ($("svTgStatWaiting")) $("svTgStatWaiting").textContent = String(st.paid_waiting || 0);
+      if ($("svTgStatCompleted")) $("svTgStatCompleted").textContent = String(st.completed || 0);
+      if ($("svTgStatRevenue")) $("svTgStatRevenue").textContent = fmtVnd(st.revenue_vnd || 0);
+      const rows = data.orders || [];
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">Chưa có đơn mua qua Telegram khớp bộ lọc.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows
+        .map((o) => {
+          const stUp = String(o.status || "").toUpperCase();
+          let badge = `<span class="badge badge-gray">${esc(stUp)}</span>`;
+          if (stUp === "COMPLETED" || stUp === "DONE" || stUp === "SUCCESS") {
+            badge = `<span class="badge badge-success">Hoàn tất</span>`;
+          } else if (stUp === "PAID" || stUp === "PROCESSING") {
+            badge = `<span class="badge badge-warning">Chờ giao</span>`;
+          } else if (stUp === "CANCELLED" || stUp === "EXPIRED") {
+            badge = `<span class="badge badge-gray">${o.tg_refunded ? "Đã hoàn ví" : "Đã hủy"}</span>`;
+          } else if (stUp === "FAILED") {
+            badge = `<span class="badge badge-danger">Lỗi</span>`;
+          } else {
+            badge = `<span class="badge badge-info">Chờ TT</span>`;
+          }
+          const modeTxt = o.fulfillment_mode === "manual_admin_dm" ? "Giao tay @dth260106" : "Tự giao kho";
+          const canComplete = stUp !== "COMPLETED" && stUp !== "DONE" && stUp !== "SUCCESS" && stUp !== "CANCELLED";
+          const canRefund = stUp !== "CANCELLED" && stUp !== "EXPIRED" && !o.tg_refunded && !!o.tg_chat_id;
+          return `
+            <tr>
+              <td class="font-mono col-nowrap"><strong>#${esc(o.order_id)}</strong></td>
+              <td>
+                <strong>${esc(o.package_name)}</strong> × ${esc(o.quantity)}
+                ${o.delivery_info ? `<div class="text-muted" style="font-size:0.78rem;margin-top:2px;">📝 ${esc(o.delivery_info)}</div>` : ""}
+              </td>
+              <td class="font-mono col-nowrap">
+                ${o.tg_chat_id ? `<code>${esc(o.tg_chat_id)}</code>` : `<span class="text-muted">—</span>`}
+                ${o.zalo ? `<div class="text-muted" style="font-size:0.76rem;">Zalo: ${esc(o.zalo)}</div>` : ""}
+              </td>
+              <td class="col-nowrap tabular-nums"><strong>${fmtVnd(o.amount)}</strong></td>
+              <td><span class="text-muted" style="font-size:0.8rem;">${esc(modeTxt)}</span></td>
+              <td>${badge}</td>
+              <td class="col-nowrap" style="font-size:0.8rem;">${esc(o.created_at || "—")}</td>
+              <td class="col-nowrap">
+                <div style="display:flex;gap:6px;flex-wrap:nowrap;">
+                  ${canComplete ? `<button type="button" class="btn-admin-primary btn-xs" data-sv-tg-done="${esc(o.order_id)}">✅ Đã giao</button>` : ""}
+                  ${canRefund ? `<button type="button" class="btn-admin-danger btn-xs" data-sv-tg-refund="${esc(o.order_id)}">↩️ Hoàn ví</button>` : ""}
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger">Lỗi tải đơn Telegram: ${esc(err.message)}</td></tr>`;
     }
   }
 
@@ -500,9 +568,18 @@
     });
     $("btnSvRefreshAll")?.addEventListener("click", () => {
       loadOverview();
+      if (gActiveTab === "tg_orders") loadTgOrders();
       if (gActiveTab === "preorders") loadPreorders();
       if (gActiveTab === "usdt") loadUsdtDeposits();
       if (gActiveTab === "users") loadUsers();
+    });
+    $("svTgOrderFilter")?.addEventListener("change", loadTgOrders);
+    $("btnSvSearchTgOrders")?.addEventListener("click", loadTgOrders);
+    $("svTgOrderSearch")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadTgOrders();
+      }
     });
     $("svBulkImportForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -670,6 +747,40 @@
         global.openModal("svPartnerModal");
         return;
       }
+      const btnTgDone = e.target.closest("[data-sv-tg-done]");
+      if (btnTgDone) {
+        const oid = btnTgDone.dataset.svTgDone;
+        const note = prompt(`Ghi chú bàn giao cho đơn #${oid} (để trống nếu đã gửi trực tiếp qua @dth260106):`, "") ?? null;
+        if (note === null) return;
+        try {
+          const data = await global.adminFetch(`/api/admin/stock-vault/telegram-orders/${encodeURIComponent(oid)}/complete`, {
+            method: "POST",
+            body: JSON.stringify({ delivery_info: note }),
+          });
+          toast(data.msg || `Đã hoàn tất đơn #${oid}!`, "success");
+          await loadTgOrders();
+        } catch (err) {
+          toast(`Lỗi cập nhật đơn #${oid}: ${err.message}`, "error");
+        }
+        return;
+      }
+      const btnTgRef = e.target.closest("[data-sv-tg-refund]");
+      if (btnTgRef) {
+        const oid = btnTgRef.dataset.svTgRefund;
+        if (!confirm(`Hủy & hoàn 100% tiền về ví Telegram khách cho đơn #${oid}?`)) return;
+        const reason = prompt("Lý do hoàn tiền:", "Admin hoàn tiền đơn Telegram") ?? "Admin hoàn tiền đơn Telegram";
+        try {
+          const data = await global.adminFetch(`/api/admin/stock-vault/telegram-orders/${encodeURIComponent(oid)}/refund`, {
+            method: "POST",
+            body: JSON.stringify({ reason }),
+          });
+          toast(data.msg || `Đã hoàn tiền đơn #${oid}!`, "success");
+          await loadTgOrders();
+        } catch (err) {
+          toast(`Lỗi hoàn tiền đơn #${oid}: ${err.message}`, "error");
+        }
+        return;
+      }
       const btnBan = e.target.closest("[data-sv-toggle-ban]");
       if (btnBan) {
         const cid = btnBan.dataset.svToggleBan;
@@ -695,6 +806,13 @@
       global.AdminCore.registerReloadHandler(loadOverview);
     }
     loadOverview();
+    try {
+      const qs = new URLSearchParams(window.location.search || "");
+      const reqTab = (qs.get("tab") || "").trim();
+      if (reqTab && document.getElementById(`svTab-${reqTab}`)) {
+        switchTab(reqTab);
+      }
+    } catch (_) {}
   }
 
   if (global.AdminCore && typeof global.AdminCore.registerPage === "function") {

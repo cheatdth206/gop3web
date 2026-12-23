@@ -1053,6 +1053,18 @@ def purchase_digital_stock(
                 try:
                     from services.telegram_bot import send_telegram_msg
 
+                    alert_kb = {
+                        "inline_keyboard": [
+                            [
+                                {"text": "✅ Đã giao cho khách", "callback_data": f"sh:odone:{order_code}"[:64]},
+                                {"text": "📋 Chi tiết", "callback_data": f"o:v:{order_code}"[:64]},
+                            ],
+                            [
+                                {"text": "↩️ Hoàn 100% về ví", "callback_data": f"sh:oref:{order_code}"[:64]},
+                                {"text": "🤖 DS Đơn Tele", "callback_data": "sh:ord:R:1"},
+                            ],
+                        ]
+                    }
                     send_telegram_msg(
                         f"🛍 <b>ĐƠN HÀNG MỚI — CHỜ KHÁCH NHẮN @dth260106 #{html.escape(order_code)}</b>\n"
                         "<blockquote>"
@@ -1060,7 +1072,8 @@ def purchase_digital_stock(
                         f"• Khách Tele: <code>{html.escape(cid)}</code>\n"
                         f"• Đã trừ ví: <b>{fmt_vnd(final_cost_vnd)}</b>\n"
                         "• Trạng thái: <b>ĐÃ THANH TOÁN — GIAO THỦ CÔNG QUA @dth260106</b>"
-                        "</blockquote>"
+                        "</blockquote>",
+                        reply_markup=alert_kb,
                     )
                 except Exception:
                     pass
@@ -1722,6 +1735,319 @@ def auto_fulfill_preorders_for_product(product_id: int, db=None) -> list[dict[st
 # ==============================================================================
 # 5. BULK STOCK IMPORT (DUPLICATE-SKIPPING + AUTO FIFO TRIGGER)
 # ==============================================================================
+
+
+# ==============================================================================
+# 6. TELEGRAM-PURCHASED ORDERS MANAGEMENT (SHARED BY WEB ADMIN & ADMIN BOT)
+# ==============================================================================
+
+
+def _is_telegram_order_row(order_obj) -> bool:
+    oid = str(getattr(order_obj, "order_id", "") or "").strip().upper()
+    if oid.startswith("BUY"):
+        return True
+    raw_extra = str(getattr(order_obj, "extra_data", "") or "")
+    if not raw_extra:
+        return False
+    low = raw_extra.lower()
+    return (
+        '"telegram_bot"' in low
+        or '"customer_tg_chat_id"' in low
+        or '"telegram_chat_id"' in low
+        or '"manual_admin_dm"' in low
+    )
+
+
+def list_telegram_orders(
+    status_filter: str = "",
+    search: str = "",
+    limit: int = 100,
+    db=None,
+) -> dict[str, Any]:
+    """List orders purchased through `@huonglyai_bot` with KPI summary."""
+    from sqlalchemy import or_
+
+    st_f = str(status_filter or "").strip().upper()
+    q_str = str(search or "").strip().lower().lstrip("#")
+    lim = max(1, min(int(limit or 100), 300))
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        rows = (
+            sess.query(models.Order)
+            .filter(
+                or_(
+                    models.Order.order_id.like("BUY%"),
+                    models.Order.extra_data.like("%telegram_bot%"),
+                    models.Order.extra_data.like("%customer_tg_chat_id%"),
+                    models.Order.extra_data.like("%telegram_chat_id%"),
+                    models.Order.extra_data.like("%manual_admin_dm%"),
+                )
+            )
+            .order_by(models.Order.created_at.desc())
+            .limit(400)
+            .all()
+        )
+        all_items: list[dict[str, Any]] = []
+        counts = {"total": 0, "paid_waiting": 0, "completed": 0, "pending": 0, "cancelled": 0, "revenue_vnd": 0}
+        for o in rows:
+            if not _is_telegram_order_row(o):
+                continue
+            st = str(o.status or "PENDING").upper()
+            amt = int(o.amount or 0)
+            counts["total"] += 1
+            if st in ("PAID", "PROCESSING"):
+                counts["paid_waiting"] += 1
+                counts["revenue_vnd"] += amt
+            elif st in ("COMPLETED", "DONE", "SUCCESS"):
+                counts["completed"] += 1
+                counts["revenue_vnd"] += amt
+            elif st in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"):
+                counts["pending"] += 1
+            elif st in ("CANCELLED", "EXPIRED", "FAILED"):
+                counts["cancelled"] += 1
+
+            tg_chat_id = ""
+            fulfillment_mode = ""
+            delivery_info = ""
+            tg_refunded = False
+            if hasattr(o, "get_extra"):
+                tg_chat_id = str(
+                    o.get_extra("tg_chat_id")
+                    or o.get_extra("customer_tg_chat_id")
+                    or o.get_extra("telegram_chat_id")
+                    or ""
+                ).strip()
+                fulfillment_mode = str(o.get_extra("fulfillment_mode") or "").strip()
+                delivery_info = str(o.get_extra("delivery_info") or "").strip()
+                tg_refunded = bool(o.get_extra("tg_refunded"))
+
+            item = {
+                "order_id": str(o.order_id or ""),
+                "service_type": str(o.service_type or ""),
+                "package_name": str(o.package_name or o.service_type or ""),
+                "quantity": int(getattr(o, "quantity", 1) or 1),
+                "amount": amt,
+                "amount_formatted": fmt_vnd(amt),
+                "status": st,
+                "tg_chat_id": tg_chat_id,
+                "zalo": str(getattr(o, "zalo", "") or ""),
+                "fulfillment_mode": fulfillment_mode or ("manual_admin_dm" if st == "PAID" else "auto"),
+                "delivery_info": delivery_info,
+                "tg_refunded": tg_refunded,
+                "created_at": models.format_datetime_vn(o.created_at) if o.created_at else "",
+                "completed_at": models.format_datetime_vn(o.completed_at) if getattr(o, "completed_at", None) else "",
+            }
+            all_items.append(item)
+
+        filtered = all_items
+        if st_f and st_f not in ("ALL", "A"):
+            if st_f in ("WAITING", "PAID", "R"):
+                filtered = [x for x in filtered if x["status"] in ("PAID", "PROCESSING")]
+            elif st_f in ("COMPLETED", "DONE", "C"):
+                filtered = [x for x in filtered if x["status"] in ("COMPLETED", "DONE", "SUCCESS")]
+            elif st_f in ("PENDING", "P"):
+                filtered = [x for x in filtered if x["status"] in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID")]
+            elif st_f in ("CANCELLED", "FAILED", "F"):
+                filtered = [x for x in filtered if x["status"] in ("CANCELLED", "EXPIRED", "FAILED")]
+            else:
+                filtered = [x for x in filtered if x["status"] == st_f]
+
+        if q_str:
+            filtered = [
+                x
+                for x in filtered
+                if q_str in x["order_id"].lower()
+                or q_str in x["tg_chat_id"].lower()
+                or q_str in x["package_name"].lower()
+                or q_str in x["zalo"].lower()
+            ]
+
+        return {"ok": True, "stats": counts, "orders": filtered[:lim]}
+    except Exception as exc:
+        logger.warning("[list_telegram_orders error] %s", exc)
+        return {"ok": False, "error": str(exc), "stats": {}, "orders": []}
+    finally:
+        if own_db:
+            sess.close()
+
+
+def complete_telegram_order(
+    order_code: str,
+    delivery_note: str = "",
+    admin_actor: str = "admin",
+    db=None,
+) -> dict[str, Any]:
+    """Mark a Telegram order COMPLETED, save optional delivery note, and notify the customer on Telegram."""
+    oid = str(order_code or "").strip().lstrip("#").upper()
+    if not oid:
+        return {"ok": False, "error": "Thiếu mã đơn hàng."}
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        o = sess.get(models.Order, oid)
+        if o is None:
+            return {"ok": False, "error": f"Không tìm thấy đơn #{oid}."}
+        o.status = "COMPLETED"
+        o.completed_at = now_gmt7()
+        clean_note = str(delivery_note or "").strip()[:2000]
+        if hasattr(o, "set_extra"):
+            if clean_note:
+                o.set_extra("delivery_info", clean_note)
+            o.set_extra("completed_by", str(admin_actor or "admin")[:64])
+        tg_chat_id = ""
+        if hasattr(o, "get_extra"):
+            tg_chat_id = str(
+                o.get_extra("tg_chat_id")
+                or o.get_extra("customer_tg_chat_id")
+                or o.get_extra("telegram_chat_id")
+                or ""
+            ).strip()
+        pkg_name = str(o.package_name or o.service_type or "Dịch vụ DTHub")
+        qty = int(getattr(o, "quantity", 1) or 1)
+        if own_db:
+            sess.commit()
+        else:
+            sess.flush()
+
+        notified = False
+        if tg_chat_id:
+            try:
+                from services.telegram_customer_service import send_customer_message
+
+                note_block = f"\n<blockquote>{html.escape(clean_note)}</blockquote>" if clean_note else ""
+                ok_msg, _ = send_customer_message(
+                    tg_chat_id,
+                    f"🎉 <b>ĐƠN HÀNG <code>#{html.escape(oid)}</code> ĐÃ HOÀN TẤT!</b>\n"
+                    f"• Sản phẩm: <b>{html.escape(pkg_name)}</b> × <b>{qty}</b>\n"
+                    f"• Trạng thái: <b>✅ Đã bàn giao thành công</b>{note_block}\n\n"
+                    "Cảm ơn bạn đã tin tưởng DTHub! Nếu cần bảo hành hoặc hỗ trợ thêm, nhắn Admin <b>@dth260106</b>.",
+                    reply_markup={
+                        "inline_keyboard": [
+                            [{"text": "📩 Nhắn Admin @dth260106", "url": "https://t.me/dth260106"}],
+                            [{"text": "🏠 Menu chính", "callback_data": "shop:home"}],
+                        ]
+                    },
+                )
+                notified = bool(ok_msg)
+            except Exception as exc:
+                logger.warning("[complete_telegram_order notify warning] %s: %s", oid, exc)
+        return {
+            "ok": True,
+            "order_id": oid,
+            "status": "COMPLETED",
+            "tg_chat_id": tg_chat_id,
+            "customer_notified": notified,
+            "msg": f"Đã đánh dấu hoàn tất đơn #{oid}" + (" & đã báo khách qua Telegram!" if notified else "."),
+        }
+    except Exception as exc:
+        if own_db:
+            sess.rollback()
+        logger.warning("[complete_telegram_order error] %s: %s", oid, exc)
+        return {"ok": False, "error": str(exc)}
+    finally:
+        if own_db:
+            sess.close()
+
+
+def refund_telegram_order(
+    order_code: str,
+    reason: str = "",
+    admin_actor: str = "admin",
+    db=None,
+) -> dict[str, Any]:
+    """Idempotently cancel a Telegram order and refund 100% back to the buyer's Telegram Wallet."""
+    oid = str(order_code or "").strip().lstrip("#").upper()
+    if not oid:
+        return {"ok": False, "error": "Thiếu mã đơn hàng."}
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        o = sess.get(models.Order, oid)
+        if o is None:
+            return {"ok": False, "error": f"Không tìm thấy đơn #{oid}."}
+        if hasattr(o, "get_extra") and bool(o.get_extra("tg_refunded")):
+            return {"ok": False, "error": f"Đơn #{oid} đã được hoàn tiền trước đó."}
+        cur_st = str(o.status or "").upper()
+        if cur_st in ("CANCELLED", "EXPIRED"):
+            return {"ok": False, "error": f"Đơn #{oid} đang ở trạng thái {cur_st}, không thể hoàn."}
+        tg_chat_id = ""
+        if hasattr(o, "get_extra"):
+            tg_chat_id = str(
+                o.get_extra("tg_chat_id")
+                or o.get_extra("customer_tg_chat_id")
+                or o.get_extra("telegram_chat_id")
+                or ""
+            ).strip()
+        if not tg_chat_id:
+            return {"ok": False, "error": f"Đơn #{oid} không có Telegram chat_id để hoàn ví."}
+        refund_amt = max(0, int(o.amount or 0))
+        if refund_amt <= 0:
+            return {"ok": False, "error": f"Số tiền đơn #{oid} không hợp lệ."}
+
+        clean_reason = str(reason or "Admin hoàn tiền đơn Telegram").strip()[:200]
+        cred_ok, bal_after, cred_msg = atomic_credit_wallet(
+            db=sess,
+            chat_id=tg_chat_id,
+            amount_vnd=refund_amt,
+            tx_type="refund",
+            tx_code=f"RFD{oid}"[:40],
+            note=f"Hoàn đơn #{oid}: {clean_reason}",
+            auto_commit=False,
+        )
+        if not cred_ok:
+            if own_db:
+                sess.rollback()
+            return {"ok": False, "error": f"Không thể hoàn ví: {cred_msg}"}
+
+        o.status = "CANCELLED"
+        if hasattr(o, "set_extra"):
+            o.set_extra("tg_refunded", True)
+            o.set_extra("tg_refund_reason", clean_reason)
+            o.set_extra("tg_refund_by", str(admin_actor or "admin")[:64])
+        if own_db:
+            sess.commit()
+        else:
+            sess.flush()
+
+        notified = False
+        try:
+            from services.telegram_customer_service import send_customer_message
+
+            ok_msg, _ = send_customer_message(
+                tg_chat_id,
+                f"↩️ <b>ĐÃ HOÀN TIỀN ĐƠN <code>#{html.escape(oid)}</code></b>\n"
+                "<blockquote>"
+                f"• Số tiền hoàn: <b>+{fmt_vnd(refund_amt)}</b>\n"
+                f"• Số dư ví mới: <b>{fmt_vnd(bal_after)}</b>\n"
+                f"• Lý do: {html.escape(clean_reason)}"
+                "</blockquote>",
+                reply_markup={"inline_keyboard": [[{"text": "💳 Xem Số Dư Ví", "callback_data": "wallet:bal"}]]},
+            )
+            notified = bool(ok_msg)
+        except Exception:
+            pass
+        return {
+            "ok": True,
+            "order_id": oid,
+            "status": "CANCELLED",
+            "refund_vnd": refund_amt,
+            "balance_after_vnd": bal_after,
+            "tg_chat_id": tg_chat_id,
+            "customer_notified": notified,
+            "msg": f"Đã hoàn +{fmt_vnd(refund_amt)} về ví khách {tg_chat_id} cho đơn #{oid}!",
+        }
+    except Exception as exc:
+        if own_db:
+            sess.rollback()
+        logger.warning("[refund_telegram_order error] %s: %s", oid, exc)
+        return {"ok": False, "error": str(exc)}
+    finally:
+        if own_db:
+            sess.close()
 
 
 def bulk_import_stock_items(

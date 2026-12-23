@@ -148,6 +148,7 @@
       <div class="status-pills-row" id="svTabPills" role="tablist" aria-label="Phân khu Kho Số">
         <button type="button" class="status-pill active" data-sv-tab="products">📦 Kho &amp; Sản Phẩm</button>
         <button type="button" class="status-pill" data-sv-tab="categories">📂 Danh Mục (VI/EN/ZH)</button>
+        <button type="button" class="status-pill" data-sv-tab="tg_orders">🤖 Đơn Telegram</button>
         <button type="button" class="status-pill" data-sv-tab="preorders">⏳ Đặt Trước FIFO</button>
         <button type="button" class="status-pill" data-sv-tab="usdt">💛 Duyệt Binance USDT</button>
         <button type="button" class="status-pill" data-sv-tab="users">💰 Ví User &amp; Đại Lý</button>
@@ -370,6 +371,58 @@
           </thead>
           <tbody id="svUsersBody">
             <tr><td colspan="7" class="text-center text-muted">Đang tải danh sách người dùng...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: TELEGRAM ORDERS MANAGEMENT -->
+  <div class="sv-tab-pane" id="svTab-tg_orders">
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between" style="flex-wrap:wrap;gap:12px;">
+        <div>
+          <h3><i class="fa-brands fa-telegram text-cyan"></i> Quản Lý Đơn Mua Qua Telegram (@huonglyai_bot)</h3>
+          <p class="card-subtitle">Theo dõi mọi đơn khách đặt trên bot, xác nhận <strong>Đã giao</strong> (báo ngay về Telegram khách) hoặc <strong>Hoàn 100% về ví</strong>.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="svTgOrderFilter" class="admin-select">
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="PAID">Chờ bàn giao (PAID)</option>
+            <option value="COMPLETED">Hoàn tất</option>
+            <option value="PENDING">Chờ thanh toán</option>
+            <option value="CANCELLED">Đã hủy / Hoàn tiền</option>
+          </select>
+          <input type="text" id="svTgOrderSearch" class="admin-input" placeholder="Tìm mã BUY, Tele ID, gói..." style="min-width:210px;">
+          <button type="button" class="btn-admin-secondary" id="btnSvSearchTgOrders">
+            <i class="fa-solid fa-magnifying-glass"></i> Lọc
+          </button>
+        </div>
+      </div>
+
+      <div id="svTgOrdersStatsBar" style="display:flex;gap:16px;flex-wrap:wrap;padding:0 0 12px 0;font-size:0.86rem;color:var(--color-ink-2);">
+        <span>Tổng đơn Tele: <strong id="svTgStatTotal">—</strong></span>
+        <span>Chờ bàn giao: <strong id="svTgStatWaiting" class="text-warning">—</strong></span>
+        <span>Hoàn tất: <strong id="svTgStatCompleted" class="text-emerald">—</strong></span>
+        <span>Doanh thu: <strong id="svTgStatRevenue" class="text-gold">—</strong></span>
+      </div>
+
+      <div class="admin-table-responsive table-responsive">
+        <table class="admin-table" id="svTgOrdersTable">
+          <thead>
+            <tr>
+              <th>Mã đơn</th>
+              <th>Sản phẩm × SL</th>
+              <th>Khách Tele</th>
+              <th class="col-nowrap">Số tiền</th>
+              <th>Chế độ</th>
+              <th>Trạng thái</th>
+              <th class="col-nowrap">Thời gian</th>
+              <th class="col-nowrap">Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="svTgOrdersBody">
+            <tr><td colspan="8" class="text-center text-muted">Đang tải danh sách đơn Telegram...</td></tr>
           </tbody>
         </table>
       </div>

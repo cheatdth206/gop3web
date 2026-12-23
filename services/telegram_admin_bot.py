@@ -48,6 +48,7 @@ _SVC_FILTER_MAP = {
     "mxh": "mxh",
     "pr": "premium",
     "premium": "premium",
+    "tg": "tg",
     "gf": "gf",
     "gift": "gf",
 }
@@ -1722,6 +1723,12 @@ def _render_orders_hub() -> tuple[str, dict]:
         for k in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
             counts[k] = db.query(models.Order).filter(models.Order.service_type == k).count()
         gift_cnt = db.query(models.GiftLink).count()
+        tg_wait_cnt = 0
+        try:
+            from services.tg_shop_stock_service import list_telegram_orders
+            tg_wait_cnt = int((list_telegram_orders(limit=200, db=db).get("stats") or {}).get("total") or 0)
+        except Exception:
+            tg_wait_cnt = 0
     finally:
         db.close()
 
@@ -1731,7 +1738,7 @@ def _render_orders_hub() -> tuple[str, dict]:
         f"• Tổng đơn: <b>{all_cnt:,}</b> (⏳ <b>{pending_cnt}</b> • ⚙️ <b>{running_cnt}</b> • ❌ <b>{failed_cnt}</b>)\n"
         f"• Chung Sức: <b>{counts['chungsuc']}</b> | Tăng Hot: <b>{counts['hotlike']}</b>\n"
         f"• Locket Gold: <b>{counts['locket']}</b> | MXH: <b>{counts['mxh']}</b>\n"
-        f"• Chợ Premium: <b>{counts['premium']}</b> | Quà Tặng: <b>{gift_cnt}</b>"
+        f"• Chợ Premium: <b>{counts['premium']}</b> | Quà Tặng: <b>{gift_cnt}</b> | 🤖 Tele: <b>{tg_wait_cnt}</b>"
         "</blockquote>\n"
         "👇 <i>Chọn mảng dịch vụ hoặc tìm nhanh đơn hàng:</i>"
     )
@@ -1750,11 +1757,14 @@ def _render_orders_hub() -> tuple[str, dict]:
                 {"text": f"🎁 Đơn Quà Tặng ({gift_cnt})", "callback_data": "ol:gf:A:1"},
             ],
             [
+                {"text": f"🤖 Đơn Mua Tele ({tg_wait_cnt})", "callback_data": "sh:ord:A:1"},
                 {"text": f"📋 Tất Cả ({all_cnt})", "callback_data": "ol:all:A:1"},
-                {"text": "🔍 Tìm Đơn (/tim)", "callback_data": "o:find"},
             ],
             [
+                {"text": "🔍 Tìm Đơn (/tim)", "callback_data": "o:find"},
                 {"text": "⚡ Đẩy/Xóa Hàng Loạt", "callback_data": "o:bulk"},
+            ],
+            [
                 {"text": "🏠 Menu Admin", "callback_data": "m:home"},
             ],
         ]
@@ -1813,6 +1823,17 @@ def _render_orders_list(svc: str = "all", st: str = "A", page: int = 1) -> tuple
             if gift_order_ids:
                 conds.append(models.Order.order_id.in_(list(gift_order_ids)))
             q = q.filter(or_(*conds))
+        elif mapped_svc == "tg":
+            from sqlalchemy import or_
+            q = q.filter(
+                or_(
+                    models.Order.order_id.like("BUY%"),
+                    models.Order.extra_data.like("%telegram_bot%"),
+                    models.Order.extra_data.like("%customer_tg_chat_id%"),
+                    models.Order.extra_data.like("%telegram_chat_id%"),
+                    models.Order.extra_data.like("%manual_admin_dm%"),
+                )
+            )
         elif mapped_svc != "all":
             q = q.filter(models.Order.service_type == mapped_svc)
 
@@ -4287,23 +4308,24 @@ def _render_shopadmin_home() -> tuple[str, dict]:
     kb = {
         "inline_keyboard": [
             [
+                {"text": "🤖 Đơn Mua Tele", "callback_data": "sh:ord:R:1"},
                 {"text": "📂 Danh Mục & SP", "callback_data": "sh:cats"},
+            ],
+            [
                 {"text": "📦 Nhập Kho Nhanh", "callback_data": "sh:stk"},
-            ],
-            [
                 {"text": f"💛 Duyệt USDT ({usdt_cnt})", "callback_data": "sh:usdt"},
+            ],
+            [
                 {"text": "💱 Đổi Tỷ Giá USDT", "callback_data": "sh:rate"},
-            ],
-            [
                 {"text": "💰 Cộng/Trừ Ví", "callback_data": "sh:wal"},
+            ],
+            [
                 {"text": "🤝 Đại Lý / Ban User", "callback_data": "sh:usr"},
-            ],
-            [
                 {"text": "➕ Thêm Danh Mục", "callback_data": "sh:addcat"},
-                {"text": "➕ Thêm Sản Phẩm", "callback_data": "sh:addprd"},
             ],
             [
-                {"text": f"∞ Kho Không Giới Hạn: {'🟢 BẬT' if unlim_on else 'Tắt (mặc định)'}", "callback_data": "sh:unlim"},
+                {"text": "➕ Thêm Sản Phẩm", "callback_data": "sh:addprd"},
+                {"text": f"∞ Không GH: {'🟢 BẬT' if unlim_on else 'Mặc định'}", "callback_data": "sh:unlim"},
             ],
             [
                 {"text": "🔄 Làm Mới", "callback_data": "sh:home"},
@@ -4312,6 +4334,78 @@ def _render_shopadmin_home() -> tuple[str, dict]:
         ]
     }
     return text, kb
+
+
+def _render_tg_orders_screen(st_code: str = "A", page: int = 1, banner: str = "") -> tuple[str, dict]:
+    from services.tg_shop_stock_service import list_telegram_orders
+
+    st_f = str(st_code or "A").strip().upper()
+    if st_f not in ("A", "R", "C", "P", "F"):
+        st_f = "A"
+    pg = max(1, int(page or 1))
+    per_page = 5
+
+    res = list_telegram_orders(status_filter=st_f, limit=200)
+    stats = res.get("stats") or {}
+    items_all = res.get("orders") or []
+    total = len(items_all)
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    pg = min(pg, total_pages)
+    slice_items = items_all[(pg - 1) * per_page : pg * per_page]
+
+    lines = []
+    if banner:
+        lines.append(banner)
+        lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.extend([
+        f"🤖 <b>QUẢN LÝ ĐƠN MUA QUA TELEGRAM</b> (Trang {pg}/{total_pages})",
+        "<blockquote>"
+        f"• Tổng: <b>{stats.get('total', 0)}</b> • Chờ giao: <b>{stats.get('paid_waiting', 0)}</b> • Xong: <b>{stats.get('completed', 0)}</b>\n"
+        f"• Doanh thu: <b>{_esc(_fmt_vnd(stats.get('revenue_vnd', 0)))}</b>"
+        "</blockquote>",
+    ])
+    kb_rows = [
+        [
+            {"text": ("• Tất cả •" if st_f == "A" else "Tất cả"), "callback_data": "sh:ord:A:1"},
+            {"text": ("• Chờ giao •" if st_f == "R" else "Chờ giao"), "callback_data": "sh:ord:R:1"},
+            {"text": ("• Hoàn tất •" if st_f == "C" else "Hoàn tất"), "callback_data": "sh:ord:C:1"},
+        ],
+        [
+            {"text": ("• Chờ TT •" if st_f == "P" else "Chờ TT"), "callback_data": "sh:ord:P:1"},
+            {"text": ("• Hủy/Lỗi •" if st_f == "F" else "Hủy/Lỗi"), "callback_data": "sh:ord:F:1"},
+        ],
+    ]
+    if not slice_items:
+        lines.append("<i>Không có đơn Telegram nào khớp bộ lọc.</i>")
+    else:
+        for o in slice_items:
+            oid = str(o.get("order_id") or "")
+            st_u = str(o.get("status") or "").upper()
+            lines.append(
+                f"{_status_icon(st_u)} <code>#{_esc(oid)}</code> — <b>{_esc(o.get('amount_formatted') or _fmt_vnd(o.get('amount')))}</b>\n"
+                f"   {_esc(str(o.get('package_name') or '')[:36])} × {o.get('quantity', 1)} • TG: <code>{_esc(o.get('tg_chat_id') or '—')}</code>"
+            )
+            act_row = [{"text": f"📋 #{oid}", "callback_data": _safe_cb("o:v:", oid)}]
+            if st_u not in ("COMPLETED", "DONE", "SUCCESS", "CANCELLED", "EXPIRED"):
+                act_row.append({"text": "✅ Đã giao", "callback_data": _safe_cb("sh:odone:", oid)})
+            if st_u not in ("CANCELLED", "EXPIRED") and not o.get("tg_refunded") and o.get("tg_chat_id"):
+                act_row.append({"text": "↩️ Hoàn ví", "callback_data": _safe_cb("sh:oref:", oid)})
+            kb_rows.append(act_row)
+
+    if total_pages > 1:
+        nav = []
+        if pg > 1:
+            nav.append({"text": "◀️ Trước", "callback_data": f"sh:ord:{st_f}:{pg - 1}"})
+        nav.append({"text": f"{pg}/{total_pages}", "callback_data": f"sh:ord:{st_f}:{pg}"})
+        if pg < total_pages:
+            nav.append({"text": "Sau ▶️", "callback_data": f"sh:ord:{st_f}:{pg + 1}"})
+        kb_rows.append(nav)
+
+    kb_rows.append([
+        {"text": "🔄 Làm mới", "callback_data": f"sh:ord:{st_f}:{pg}"},
+        {"text": "🔙 ShopAdmin", "callback_data": "sh:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
 
 
 def _render_shopadmin_catalog(pick_for_stock: bool = False) -> tuple[str, dict]:
@@ -4475,6 +4569,37 @@ def _render_shopadmin_user_card(target_chat_id: str, banner: str = "") -> tuple[
 def _handle_shopadmin_callback(cb_id, cb_data: str, chat_id, message_id, from_id: str) -> dict:
     import models
     from services.tg_shop_wallet_service import approve_usdt_deposit, reject_usdt_deposit
+
+    if cb_data.startswith("sh:ord:"):
+        parts = cb_data.split(":")
+        st_f = parts[2].strip().upper() if len(parts) >= 3 else "A"
+        pg = int(parts[3]) if (len(parts) >= 4 and parts[3].isdigit()) else 1
+        tg_answer_callback(cb_id)
+        text, kb = _render_tg_orders_screen(st_code=st_f, page=pg)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("sh:odone:"):
+        oid = cb_data.split("sh:odone:", 1)[1].strip().upper()
+        from services.tg_shop_stock_service import complete_telegram_order
+
+        res = complete_telegram_order(oid, admin_actor=f"tg:{from_id}")
+        tg_answer_callback(cb_id, res.get("msg") or res.get("error") or "Xong!", show_alert=not bool(res.get("ok")))
+        banner = f"✅ {_esc(res.get('msg'))}" if res.get("ok") else f"❌ {_esc(res.get('error'))}"
+        text, kb = _render_tg_orders_screen(st_code="A", page=1, banner=banner)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return res
+
+    if cb_data.startswith("sh:oref:"):
+        oid = cb_data.split("sh:oref:", 1)[1].strip().upper()
+        from services.tg_shop_stock_service import refund_telegram_order
+
+        res = refund_telegram_order(oid, reason="Admin hoàn từ bot", admin_actor=f"tg:{from_id}")
+        tg_answer_callback(cb_id, res.get("msg") or res.get("error") or "Xong!", show_alert=not bool(res.get("ok")))
+        banner = f"↩️ {_esc(res.get('msg'))}" if res.get("ok") else f"❌ {_esc(res.get('error'))}"
+        text, kb = _render_tg_orders_screen(st_code="A", page=1, banner=banner)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return res
 
     if cb_data == "sh:home":
         tg_answer_callback(cb_id)
@@ -6213,6 +6338,11 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
 
     if cmd in ("/system", "/hethong"):
         resp_text, kb = _render_system_screen(site_base_url)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/tgorders", "/dontele", "/don_tele"):
+        resp_text, kb = _render_tg_orders_screen(st_code="A", page=1)
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 

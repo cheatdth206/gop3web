@@ -34,9 +34,12 @@ from services.cache_headers import set_no_store
 from services.tg_shop_stock_service import (
     bulk_import_stock_items,
     cancel_digital_preorder,
+    complete_telegram_order,
     ensure_categories_seeded,
     list_categories_with_counts,
     list_products_in_category,
+    list_telegram_orders,
+    refund_telegram_order,
     sync_premium_catalog_to_stock_vault,
 )
 from services.tg_shop_wallet_service import (
@@ -171,6 +174,34 @@ def api_stock_vault_overview():
 # ==============================================================================
 # CATEGORIES CRUD
 # ==============================================================================
+
+
+@admin_stock_vault_bp.route("/api/admin/stock-vault/telegram-orders", methods=["GET"])
+@admin_required
+def api_stock_vault_list_tg_orders():
+    status_filter = safe_str(request.args.get("status"), max_len=24)
+    search = safe_str(request.args.get("q"), max_len=80)
+    limit = safe_int(request.args.get("limit"), default=100, min_v=1, max_v=300)
+    res = list_telegram_orders(status_filter=status_filter, search=search, limit=limit)
+    return jsonify(res), (200 if res.get("ok") else 500)
+
+
+@admin_stock_vault_bp.route("/api/admin/stock-vault/telegram-orders/<string:order_code>/complete", methods=["POST"])
+@admin_required
+def api_stock_vault_complete_tg_order(order_code: str):
+    data = safe_json_dict(request)
+    note = safe_str(data.get("delivery_info") or data.get("note"), max_len=2000)
+    res = complete_telegram_order(order_code, delivery_note=note, admin_actor="web_admin")
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@admin_stock_vault_bp.route("/api/admin/stock-vault/telegram-orders/<string:order_code>/refund", methods=["POST"])
+@admin_required
+def api_stock_vault_refund_tg_order(order_code: str):
+    data = safe_json_dict(request)
+    reason = safe_str(data.get("reason"), max_len=200) or "Admin hoàn tiền từ Web Admin"
+    res = refund_telegram_order(order_code, reason=reason, admin_actor="web_admin")
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @admin_stock_vault_bp.route("/api/admin/stock-vault/sync-premium", methods=["POST"])

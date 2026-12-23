@@ -380,3 +380,180 @@ def test_sync_self_heals_inactive_synced_products_and_hides_empty_placeholders(m
         ("YouTube Premium", 1, True, True),
     ]
     db.close()
+
+
+def test_telegram_orders_management_service_api_and_admin_bot(monkeypatch, tmp_path):
+    from services import telegram_admin_bot as admin_bot
+    from services import telegram_customer_service as cust_svc
+    from services.tg_shop_stock_service import (
+        complete_telegram_order,
+        list_telegram_orders,
+        purchase_digital_stock,
+        refund_telegram_order,
+    )
+    from services.tg_shop_wallet_service import atomic_credit_wallet
+
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    db.add(models.AppConfig(key="premium_services", value=json.dumps(_sample_web_premium(), ensure_ascii=False)))
+    db.commit()
+    sync_premium_catalog_to_stock_vault(db=db, force=True)
+    db.commit()
+
+    prods = list_products_in_category(category_id=None, lang="vi", active_only=True, db=db)
+    canva = next(p for p in prods if p["premium_service_key"] == "canva:canva_1m")
+    netflix = next(p for p in prods if p["premium_service_key"] == "netflix:netflix_1m")
+
+    # Seed wallet and create 2 Telegram-purchased orders
+    atomic_credit_wallet(db=db, chat_id="777001", amount_vnd=500000, tx_type="deposit_vietqr", tx_code="DEPTG1")
+    atomic_credit_wallet(db=db, chat_id="777002", amount_vnd=150000, tx_type="deposit_vietqr", tx_code="DEPTG2")
+    db.commit()
+
+    # Non-Telegram web order must NOT appear in Telegram order list
+    web_order = models.Order(
+        order_id="WEB99999",
+        service_type="locket",
+        package_name="Locket Web Only",
+        amount=30000,
+        status="PAID",
+        token="tok_web_99999",
+    )
+    db.add(web_order)
+    db.commit()
+
+    admin_alerts = []
+    monkeypatch.setattr(
+        "services.telegram_bot.send_telegram_msg",
+        lambda txt, reply_markup=None, **kw: (admin_alerts.append((txt, reply_markup)) or (True, "ok")),
+    )
+
+    o1 = purchase_digital_stock(chat_id="777001", product_id=canva["id"], quantity=1, db=db)
+    o2 = purchase_digital_stock(chat_id="777002", product_id=netflix["id"], quantity=1, db=db)
+    db.commit()
+    assert o1["ok"] is True and o2["ok"] is True
+    oid1 = o1["order_code"]
+    oid2 = o2["order_code"]
+
+    # New-order admin alert includes inline action buttons (<= 64 bytes each)
+    assert len(admin_alerts) == 2
+    alert_kb = admin_alerts[0][1]["inline_keyboard"]
+    alert_cbs = [b["callback_data"] for row in alert_kb for b in row if "callback_data" in b]
+    assert f"sh:odone:{oid1}" in alert_cbs
+    assert f"sh:oref:{oid1}" in alert_cbs
+    assert "sh:ord:R:1" in alert_cbs
+    assert all(len(cb.encode("utf-8")) <= 64 for cb in alert_cbs)
+
+    # list_telegram_orders stats + filters + search
+    lst_all = list_telegram_orders(status_filter="ALL", db=db)
+    assert lst_all["ok"] is True
+    assert lst_all["stats"]["total"] == 2
+    assert lst_all["stats"]["paid_waiting"] == 2
+    assert lst_all["stats"]["completed"] == 0
+    assert lst_all["stats"]["revenue_vnd"] == 155000
+    assert {x["order_id"] for x in lst_all["orders"]} == {oid1, oid2}
+    assert "WEB99999" not in {x["order_id"] for x in lst_all["orders"]}
+
+    lst_q = list_telegram_orders(status_filter="R", search=oid2.lower(), db=db)
+    assert [x["order_id"] for x in lst_q["orders"]] == [oid2]
+
+    # Complete o1 -> notifies buyer with @dth260106 and persists delivery_info
+    cust_msgs = []
+    monkeypatch.setattr(
+        cust_svc,
+        "send_customer_message",
+        lambda cid, txt, reply_markup=None, **kw: (cust_msgs.append((str(cid), txt, reply_markup)) or (True, "ok")),
+    )
+    comp = complete_telegram_order(oid1, delivery_note="canva@example.com|pass", admin_actor="tester", db=db)
+    db.commit()
+    assert comp["ok"] is True and comp["status"] == "COMPLETED" and comp["customer_notified"] is True
+    assert "@dth260106" in cust_msgs[-1][1]
+    assert "canva@example.com|pass" in cust_msgs[-1][1]
+    lst_done = list_telegram_orders(status_filter="C", db=db)
+    assert [x["order_id"] for x in lst_done["orders"]] == [oid1]
+    assert lst_done["orders"][0]["delivery_info"] == "canva@example.com|pass"
+
+    # Refund o2 -> credits 100% back, marks CANCELLED, rejects double-refund
+    def _bal(cid: str) -> int:
+        db.expire_all()
+        u = db.query(models.TelegramWalletUser).filter_by(chat_id=cid).first()
+        return int(u.balance_vnd or 0) if u else 0
+
+    bal_before = _bal("777002")
+    ref1 = refund_telegram_order(oid2, reason="Hết suất", admin_actor="tester", db=db)
+    db.commit()
+    assert ref1["ok"] is True and ref1["status"] == "CANCELLED" and ref1["refund_vnd"] == 75000
+    assert _bal("777002") == bal_before + 75000
+    assert ref1["customer_notified"] is True
+
+    ref2 = refund_telegram_order(oid2, reason="Trùng", admin_actor="tester", db=db)
+    assert ref2["ok"] is False
+    assert _bal("777002") == bal_before + 75000
+
+    # Admin API endpoints: auth guard + 200 GET/POST + 400 double-refund
+    client = app_mod.app.test_client()
+    assert client.get("/api/admin/stock-vault/telegram-orders").status_code in (401, 403)
+    assert client.post(f"/api/admin/stock-vault/telegram-orders/{oid1}/complete").status_code in (401, 403)
+    assert client.post(f"/api/admin/stock-vault/telegram-orders/{oid2}/refund").status_code in (401, 403)
+
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    api_list = client.get("/api/admin/stock-vault/telegram-orders?status=ALL")
+    assert api_list.status_code == 200
+    assert api_list.get_json()["stats"]["completed"] == 1
+    assert api_list.get_json()["stats"]["cancelled"] == 1
+
+    api_ref_dup = client.post(
+        f"/api/admin/stock-vault/telegram-orders/{oid2}/refund",
+        json={"reason": "double"},
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert api_ref_dup.status_code == 400
+
+    # Create a 3rd order to verify Web Admin complete endpoint & Admin Bot callbacks/commands
+    o3 = purchase_digital_stock(chat_id="777001", product_id=canva["id"], quantity=1, db=db)
+    o4 = purchase_digital_stock(chat_id="777001", product_id=netflix["id"], quantity=1, db=db)
+    db.commit()
+    oid3, oid4 = o3["order_code"], o4["order_code"]
+
+    api_comp = client.post(
+        f"/api/admin/stock-vault/telegram-orders/{oid3}/complete",
+        json={"delivery_info": "delivered-via-web"},
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert api_comp.status_code == 200 and api_comp.get_json()["status"] == "COMPLETED"
+
+    # Admin Bot screen, callbacks, orders hub & /tgorders command
+    hub_txt, hub_kb = admin_bot._render_orders_hub()
+    hub_cbs = [b["callback_data"] for row in hub_kb["inline_keyboard"] for b in row if "callback_data" in b]
+    assert "sh:ord:A:1" in hub_cbs
+    assert "Tele:" in hub_txt
+
+    scr_txt, scr_kb = admin_bot._render_tg_orders_screen(st_code="R", page=1)
+    assert oid4 in scr_txt
+    scr_cbs = [b["callback_data"] for row in scr_kb["inline_keyboard"] for b in row if "callback_data" in b]
+    assert f"sh:odone:{oid4}" in scr_cbs
+    assert f"sh:oref:{oid4}" in scr_cbs
+    assert all(len(cb.encode("utf-8")) <= 64 for cb in scr_cbs)
+
+    sent_bot, edited_bot, answered_cb = [], [], []
+    monkeypatch.setattr(admin_bot, "tg_send_message", lambda cid, txt, reply_markup=None, **kw: sent_bot.append((txt, reply_markup)) or True)
+    monkeypatch.setattr(admin_bot, "tg_edit_message", lambda cid, mid, txt, reply_markup=None, **kw: edited_bot.append((txt, reply_markup)) or True)
+    monkeypatch.setattr(admin_bot, "tg_answer_callback", lambda cbid, text="", show_alert=False, **kw: answered_cb.append((text, show_alert)) or True)
+
+    cb_list = admin_bot._handle_shopadmin_callback("cb1", "sh:ord:R:1", "999", 1, "999")
+    assert cb_list["ok"] is True and edited_bot
+
+    cb_done = admin_bot._handle_shopadmin_callback("cb2", f"sh:odone:{oid4}", "999", 1, "999")
+    assert cb_done["ok"] is True and cb_done["status"] == "COMPLETED"
+
+    # Verify /tgorders command handler (mock admin check)
+    monkeypatch.setattr(admin_bot, "_is_admin", lambda *a, **kw: True)
+    res_cmd = admin_bot.process_telegram_message(
+        {"chat": {"id": 999}, "from": {"id": 999}, "text": "/tgorders"},
+        cfg={},
+    )
+    assert res_cmd["ok"] is True and res_cmd["handled"] is True
+    assert any("QUẢN LÝ ĐƠN MUA QUA TELEGRAM" in t for t, _ in sent_bot)
+    db.close()

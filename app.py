@@ -7842,6 +7842,17 @@ def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
     finally:
         db.close()
 
+    try:
+        from services.tg_shop_stock_service import sync_premium_catalog_to_stock_vault
+
+        sync_premium_catalog_to_stock_vault(
+            premium_services=premium_services if isinstance(premium_services, dict) else None,
+            market_enabled=market_enabled,
+            force=True,
+        )
+    except Exception as exc:
+        logger.warning("sync_premium_catalog_to_stock_vault failed safely: %s", exc)
+
     if reopened_premium:
         try:
             from services.telegram_customer_service import notify_maintenance_reopen_for_service

@@ -4115,9 +4115,17 @@ def _render_wallet_history_view(db, chat_id: str, lang: str, page: int = 1, edit
 def _render_stock_categories_view(db, chat_id: str, user, lang: str, page: int = 1, edit_msg_id: int | None = None) -> dict:
     from services.tg_shop_i18n import fmt_usdt, fmt_vnd, t
     from services.tg_shop_keyboards import build_back_home_keyboard, build_categories_keyboard
-    from services.tg_shop_stock_service import list_categories_with_counts
+    from services.tg_shop_stock_service import list_categories_with_counts, sync_premium_catalog_to_stock_vault
     from services.tg_shop_wallet_service import get_exchange_rate_usdt
 
+    try:
+        sync_premium_catalog_to_stock_vault(db=db, force=False)
+        db.commit()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
     cats = list_categories_with_counts(lang=lang, active_only=True, db=db)
     rate = get_exchange_rate_usdt(db=db)
     bal = int(getattr(user, "balance_vnd", 0) or 0)

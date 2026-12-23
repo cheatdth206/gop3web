@@ -509,6 +509,21 @@
       handleBulkImport();
     });
     $("btnSvOpenCreateCategory")?.addEventListener("click", () => openCategoryModal(null));
+    $("btnSvSyncPremium")?.addEventListener("click", async () => {
+      const btn = $("btnSvSyncPremium");
+      if (btn) btn.disabled = true;
+      try {
+        const data = await global.adminFetch("/api/admin/stock-vault/sync-premium", {
+          method: "POST",
+        });
+        toast(data.msg || "Đã đồng bộ 1:1 từ Chợ Premium!", "success");
+        await loadOverview();
+      } catch (err) {
+        toast(`Lỗi đồng bộ Chợ Premium: ${err.message}`, "error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
     $("btnSvOpenCreateProduct")?.addEventListener("click", () => openProductModal(null));
     $("svCategoryForm")?.addEventListener("submit", (e) => {
       e.preventDefault();

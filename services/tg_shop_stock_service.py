@@ -15,6 +15,7 @@ Concurrency & DB Guardrails:
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import logging
@@ -74,6 +75,308 @@ def _is_sqlite_busy_error(exc: Exception) -> bool:
 # ==============================================================================
 # 1. CATALOG QUERIES (CATEGORIES, PRODUCTS, LIVE STOCK COUNTS)
 # ==============================================================================
+
+
+STOCK_VAULT_PREMIUM_SYNC_HASH_KEY = "stock_vault_premium_sync_hash"
+
+_PREMIUM_CAT_ALIASES: dict[str, tuple[str, ...]] = {
+    "canva": ("canva", "thiết kế"),
+    "youtube": ("youtube", "giải trí"),
+    "netflix": ("netflix",),
+    "spotify": ("spotify",),
+    "chatgpt": ("chatgpt", "openai", "ai"),
+    "claude": ("claude", "coding"),
+    "vpn": ("vpn", "bảo mật"),
+}
+
+
+def _iter_premium_packages(svc_dict: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    raw_pkgs = svc_dict.get("packages") or svc_dict.get("plans") or svc_dict.get("tiers") or {}
+    out: list[tuple[str, dict[str, Any]]] = []
+    if isinstance(raw_pkgs, dict):
+        for pid in sorted(raw_pkgs.keys()):
+            pdata = raw_pkgs.get(pid)
+            if isinstance(pdata, dict):
+                clean_pid = str(pdata.get("id") or pid).strip().lower()
+                if clean_pid:
+                    out.append((clean_pid, pdata))
+    elif isinstance(raw_pkgs, list):
+        for idx, pdata in enumerate(raw_pkgs):
+            if isinstance(pdata, dict):
+                clean_pid = str(pdata.get("id") or f"pkg_{idx + 1}").strip().lower()
+                if clean_pid:
+                    out.append((clean_pid, pdata))
+    return out
+
+
+def _read_live_premium_state(sess) -> tuple[dict[str, Any] | None, bool]:
+    """Read live (premium_services, market_enabled) from DB `app_config` / `service_configs`."""
+    prem_map: dict[str, Any] | None = None
+    market_enabled = True
+    try:
+        cfg_row = sess.query(models.AppConfig).filter_by(key="premium_services").first()
+        if cfg_row and cfg_row.value:
+            parsed = json.loads(cfg_row.value)
+            if isinstance(parsed, dict) and parsed:
+                prem_map = parsed
+    except Exception as exc:
+        logger.warning("[sync_premium_catalog] read app_config warning: %s", exc)
+    try:
+        svc_row = sess.query(models.ServiceConfig).filter_by(service_key="premium").first()
+        if svc_row is not None:
+            st_upper = str(getattr(svc_row, "status_state", "") or "").strip().upper()
+            market_enabled = bool(svc_row.is_active) and st_upper != "MAINTENANCE"
+    except Exception:
+        pass
+    return prem_map, market_enabled
+
+
+def sync_premium_catalog_to_stock_vault(
+    premium_services: dict[str, Any] | None = None,
+    market_enabled: bool | None = None,
+    db=None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """
+    Mirror 1:1 every service & package from Web Chợ Premium (`?tab=premium`) into
+    `DigitalStockCategory` + `DigitalStockProduct` using canonical `premium_service_key = "{svc_id}:{pkg_id}"`.
+
+    Guarantees:
+    - Idempotent: preserves product IDs, attached `DigitalStockItem` rows, and `DigitalPreOrder` rows.
+    - Zero drift: names, prices (VNĐ), warranty descriptions, and active flags match web 100%.
+    - Never deletes historical products/stock; removed packages are marked `is_active = False`.
+    - Hash-guarded on `force=False` so routine `/kho` calls incur negligible overhead.
+    """
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        live_map, live_market = _read_live_premium_state(sess)
+        prem_map = premium_services if isinstance(premium_services, dict) else live_map
+        if not isinstance(prem_map, dict) or not prem_map:
+            return {"ok": True, "synced": False, "reason": "no_premium_config"}
+
+        effective_market = bool(live_market) if market_enabled is None else bool(market_enabled)
+        normalized_services: list[tuple[str, dict[str, Any], list[tuple[str, dict[str, Any]]]]] = []
+        for raw_sid in sorted(prem_map.keys()):
+            svc = prem_map.get(raw_sid)
+            if not isinstance(svc, dict):
+                continue
+            sid = str(svc.get("id") or raw_sid).strip().lower()[:32]
+            if not sid:
+                continue
+            pkgs = _iter_premium_packages(svc)
+            normalized_services.append((sid, svc, pkgs))
+
+        sig_payload = {
+            "market_enabled": effective_market,
+            "services": [
+                {
+                    "id": sid,
+                    "name": str(svc.get("name") or sid).strip(),
+                    "active": bool(svc.get("active", True) is not False and svc.get("is_active", True) is not False),
+                    "guide_note": str(svc.get("guide_note") or "").strip(),
+                    "packages": [
+                        {
+                            "id": pid,
+                            "name": str(p.get("name") or p.get("duration") or pid).strip(),
+                            "price": max(0, int(round(float(p.get("price") or p.get("amount") or 0)))),
+                            "desc": str(p.get("desc") or "").strip(),
+                            "active": bool(p.get("active", True) is not False),
+                        }
+                        for pid, p in pkgs
+                    ],
+                }
+                for sid, svc, pkgs in normalized_services
+            ],
+        }
+        digest = hashlib.sha256(
+            json.dumps(sig_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()[:24]
+
+        if not force:
+            try:
+                hrow = sess.query(models.AppConfig).filter_by(key=STOCK_VAULT_PREMIUM_SYNC_HASH_KEY).first()
+                if hrow and str(hrow.value or "").strip() == digest:
+                    has_synced = (
+                        sess.query(models.DigitalStockProduct.id)
+                        .filter(models.DigitalStockProduct.premium_service_key.like("%:%"))
+                        .first()
+                        is not None
+                    )
+                    if has_synced:
+                        return {
+                            "ok": True,
+                            "synced": False,
+                            "reason": "up_to_date",
+                            "hash": digest,
+                            "services_count": len(normalized_services),
+                        }
+            except Exception:
+                pass
+
+        existing_cats = (
+            sess.query(models.DigitalStockCategory)
+            .order_by(models.DigitalStockCategory.sort_order.asc(), models.DigitalStockCategory.id.asc())
+            .all()
+        )
+        existing_prods = sess.query(models.DigitalStockProduct).all()
+
+        prod_by_key: dict[str, models.DigitalStockProduct] = {}
+        cat_id_by_svc: dict[str, int] = {}
+        for p in existing_prods:
+            pk = str(p.premium_service_key or "").strip().lower()
+            if pk:
+                prod_by_key[pk] = p
+                if ":" in pk:
+                    prefix = pk.split(":", 1)[0]
+                    cat_id_by_svc.setdefault(prefix, int(p.category_id))
+                else:
+                    cat_id_by_svc.setdefault(pk, int(p.category_id))
+
+        cat_by_id = {int(c.id): c for c in existing_cats}
+
+        def _find_or_create_category(svc_id: str, svc_name: str, svc_active: bool, order_idx: int) -> models.DigitalStockCategory:
+            mapped_cid = cat_id_by_svc.get(svc_id)
+            if mapped_cid and mapped_cid in cat_by_id:
+                cat_obj = cat_by_id[mapped_cid]
+            else:
+                cat_obj = None
+                low_name = svc_name.lower()
+                for c in existing_cats:
+                    c_low = str(c.name_vi or "").strip().lower()
+                    if c_low == low_name or c_low == svc_id:
+                        cat_obj = c
+                        break
+                if cat_obj is None:
+                    aliases = _PREMIUM_CAT_ALIASES.get(svc_id, ())
+                    for c in existing_cats:
+                        c_low = str(c.name_vi or "").strip().lower()
+                        if any(al in c_low for al in aliases):
+                            cat_obj = c
+                            break
+            if cat_obj is None:
+                cat_obj = models.DigitalStockCategory(
+                    name_vi=svc_name[:120],
+                    name_en=svc_name[:120],
+                    name_zh=svc_name[:120],
+                    sort_order=order_idx,
+                    is_active=bool(effective_market and svc_active),
+                )
+                sess.add(cat_obj)
+                sess.flush()
+                existing_cats.append(cat_obj)
+                cat_by_id[int(cat_obj.id)] = cat_obj
+            else:
+                cat_obj.name_vi = svc_name[:120]
+                cat_obj.name_en = svc_name[:120]
+                cat_obj.name_zh = svc_name[:120]
+                cat_obj.sort_order = order_idx
+                cat_obj.is_active = bool(effective_market and svc_active)
+            cat_id_by_svc[svc_id] = int(cat_obj.id)
+            return cat_obj
+
+        created_cnt = 0
+        updated_cnt = 0
+        deactivated_cnt = 0
+        active_keys_seen: set[str] = set()
+        sort_counter = 1
+
+        for svc_idx, (sid, svc, pkgs) in enumerate(normalized_services, start=1):
+            svc_name = str(svc.get("name") or sid).strip()
+            svc_active = bool(svc.get("active", True) is not False and svc.get("is_active", True) is not False)
+            svc_guide = str(svc.get("guide_note") or "").strip()
+            cat_obj = _find_or_create_category(sid, svc_name, svc_active, svc_idx)
+
+            for pid, p in pkgs:
+                pkg_name = str(p.get("name") or p.get("duration") or pid).strip()
+                try:
+                    price_vnd = max(0, int(round(float(p.get("price") or p.get("amount") or 0))))
+                except (TypeError, ValueError):
+                    price_vnd = 0
+                pkg_active = bool(p.get("active", True) is not False)
+                warranty = str(p.get("desc") or svc_guide or "").strip()[:1000]
+                full_name = f"{svc_name} — {pkg_name}"[:160] if pkg_name and pkg_name.lower() != svc_name.lower() else svc_name[:160]
+                canon_key = f"{sid}:{pid}"[:64]
+                active_keys_seen.add(canon_key)
+                target_active = bool(effective_market and svc_active and pkg_active)
+
+                existing = prod_by_key.get(canon_key)
+                if existing is None:
+                    new_prod = models.DigitalStockProduct(
+                        category_id=int(cat_obj.id),
+                        name_vi=full_name,
+                        name_en=full_name,
+                        name_zh=full_name,
+                        price_vnd=price_vnd,
+                        warranty_desc=warranty,
+                        is_active=target_active,
+                        sort_order=sort_counter,
+                        premium_service_key=canon_key,
+                    )
+                    sess.add(new_prod)
+                    sess.flush()
+                    prod_by_key[canon_key] = new_prod
+                    created_cnt += 1
+                else:
+                    changed = (
+                        int(existing.category_id) != int(cat_obj.id)
+                        or str(existing.name_vi or "") != full_name
+                        or str(existing.name_en or "") != full_name
+                        or str(existing.name_zh or "") != full_name
+                        or int(existing.price_vnd or 0) != price_vnd
+                        or str(existing.warranty_desc or "") != warranty
+                        or bool(existing.is_active) != target_active
+                        or int(existing.sort_order or 0) != sort_counter
+                    )
+                    existing.category_id = int(cat_obj.id)
+                    existing.name_vi = full_name
+                    existing.name_en = full_name
+                    existing.name_zh = full_name
+                    existing.price_vnd = price_vnd
+                    existing.warranty_desc = warranty
+                    existing.is_active = target_active
+                    existing.sort_order = sort_counter
+                    if changed:
+                        updated_cnt += 1
+                sort_counter += 1
+
+        # Deactivate (never delete) removed synced Premium products
+        for pk, p in prod_by_key.items():
+            if ":" in pk and pk not in active_keys_seen and bool(p.is_active):
+                p.is_active = False
+                deactivated_cnt += 1
+
+        hrow = sess.query(models.AppConfig).filter_by(key=STOCK_VAULT_PREMIUM_SYNC_HASH_KEY).first()
+        if hrow is None:
+            sess.add(models.AppConfig(key=STOCK_VAULT_PREMIUM_SYNC_HASH_KEY, value=digest))
+        else:
+            hrow.value = digest
+
+        sess.flush()
+        if own_db:
+            sess.commit()
+
+        return {
+            "ok": True,
+            "synced": True,
+            "hash": digest,
+            "created": created_cnt,
+            "updated": updated_cnt,
+            "deactivated": deactivated_cnt,
+            "services_count": len(normalized_services),
+            "products_count": len(active_keys_seen),
+        }
+    except Exception as exc:
+        logger.warning("[sync_premium_catalog_to_stock_vault error] %s", exc)
+        if own_db:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        return {"ok": False, "synced": False, "error": str(exc)}
+    finally:
+        if own_db:
+            sess.close()
 
 
 def ensure_categories_seeded(db=None) -> int:
@@ -148,17 +451,24 @@ def list_categories_with_counts(
 
         cat_prod_count: dict[int, int] = {}
         cat_stock_sum: dict[int, int] = {}
+        has_synced_premium = False
         for p in prods:
             cid = int(p.category_id)
             cat_prod_count[cid] = cat_prod_count.get(cid, 0) + 1
             cat_stock_sum[cid] = cat_stock_sum.get(cid, 0) + stock_map.get(int(p.id), 0)
+            if ":" in str(getattr(p, "premium_service_key", "") or ""):
+                has_synced_premium = True
 
         out = []
         for c in cats:
-            d = c.to_dict()
             cid = int(c.id)
+            pcnt = cat_prod_count.get(cid, 0)
+            # When live Premium products are synced, hide empty placeholder categories from customer bot
+            if active_only and has_synced_premium and pcnt == 0:
+                continue
+            d = c.to_dict()
             d["name"] = c.get_name(code)
-            d["product_count"] = cat_prod_count.get(cid, 0)
+            d["product_count"] = pcnt
             d["total_stock"] = cat_stock_sum.get(cid, 0)
             d["in_stock"] = d["total_stock"] > 0
             out.append(d)

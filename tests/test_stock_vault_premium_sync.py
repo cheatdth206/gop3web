@@ -1,0 +1,187 @@
+"""Tests for 1:1 mirror sync between Web Chợ Premium (?tab=premium) and Bot Stock Vault (/kho)."""
+
+from __future__ import annotations
+
+import json
+import time
+
+import app as app_mod
+import models
+from services.tg_shop_stock_service import (
+    list_categories_with_counts,
+    list_products_in_category,
+    sync_premium_catalog_to_stock_vault,
+)
+
+
+def _sample_web_premium() -> dict:
+    return {
+        "canva": {
+            "id": "canva",
+            "name": "Canva",
+            "active": True,
+            "guide_note": "Bảo hành trọn gói Canva.",
+            "packages": {
+                "canva_1m": {
+                    "id": "canva_1m",
+                    "name": "Gói 3 Tháng",
+                    "price": 80000,
+                    "desc": "Sử dụng Canva 3 Tháng bản quyền.",
+                    "active": True,
+                }
+            },
+        },
+        "netflix": {
+            "id": "netflix",
+            "name": "Netflix",
+            "active": True,
+            "packages": {
+                "netflix_1m": {
+                    "id": "netflix_1m",
+                    "name": "Gói 1 Tháng",
+                    "price": 75000,
+                    "desc": "Sử dụng Netflix 1 Tháng bản quyền.",
+                    "active": True,
+                }
+            },
+        },
+        "spotify": {
+            "id": "spotify",
+            "name": "Spotify",
+            "active": True,
+            "packages": {
+                "spotify_1m": {
+                    "id": "spotify_1m",
+                    "name": "Gói 3 Tháng",
+                    "price": 220000,
+                    "desc": "Sử dụng Spotify 3 Tháng bản quyền.",
+                    "active": True,
+                }
+            },
+        },
+        "youtube": {
+            "id": "youtube",
+            "name": "YouTube Premium",
+            "active": True,
+            "packages": {
+                "youtube_1m": {
+                    "id": "youtube_1m",
+                    "name": "Gói 3 Tháng",
+                    "price": 150000,
+                    "desc": "Sử dụng YouTube Premium 3 Tháng bản quyền.",
+                    "active": True,
+                }
+            },
+        },
+    }
+
+
+def _use_isolated_db(monkeypatch, tmp_path):
+    db_file = tmp_path / "sync_test.db"
+    engine = models.create_engine(
+        f"sqlite:///{db_file}",
+        connect_args={"check_same_thread": False},
+    )
+    models.Base.metadata.create_all(engine)
+    from sqlalchemy.orm import sessionmaker
+
+    LocalSess = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    monkeypatch.setattr(models, "SessionLocal", LocalSess)
+    return LocalSess
+
+
+def test_sync_mirrors_web_premium_100pct_and_preserves_stock(monkeypatch, tmp_path):
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    try:
+        # Seed default 5 placeholder categories (includes ChatGPT & AI, Claude & Coding, VPN & Security)
+        models.seed_default_digital_stock_categories(db=db)
+        prem = _sample_web_premium()
+        db.add(models.AppConfig(key="premium_services", value=json.dumps(prem, ensure_ascii=False)))
+        db.commit()
+
+        # 1. First sync creates exact 4 products linked by {svc_id}:{pkg_id}
+        r1 = sync_premium_catalog_to_stock_vault(db=db, force=False)
+        db.commit()
+        assert r1["ok"] is True and r1["synced"] is True
+        assert r1["created"] == 4
+        assert r1["services_count"] == 4
+        assert r1["products_count"] == 4
+
+        # 2. Customer bot view (active_only=True) hides empty placeholder categories & shows exact 4 web services
+        cust_cats = list_categories_with_counts(lang="vi", active_only=True, db=db)
+        assert [c["name"] for c in cust_cats] == ["Canva", "Netflix", "Spotify", "YouTube Premium"]
+
+        # Admin view (active_only=False) still sees all categories
+        admin_cats = list_categories_with_counts(lang="vi", active_only=False, db=db)
+        assert len(admin_cats) >= 6
+
+        prods = list_products_in_category(category_id=None, lang="vi", active_only=True, db=db)
+        by_key = {p["premium_service_key"]: p for p in prods}
+        assert by_key["canva:canva_1m"]["name"] == "Canva — Gói 3 Tháng"
+        assert by_key["canva:canva_1m"]["price_vnd"] == 80000
+        assert by_key["netflix:netflix_1m"]["price_vnd"] == 75000
+        assert by_key["spotify:spotify_1m"]["price_vnd"] == 220000
+        assert by_key["youtube:youtube_1m"]["price_vnd"] == 150000
+
+        # Attach 1 real stock item to Canva product to confirm updates preserve ID & stock
+        canva_id = by_key["canva:canva_1m"]["id"]
+        db.add(
+            models.DigitalStockItem(
+                product_id=canva_id,
+                secret_payload="canva-vip@example.com|secret123",
+                payload_hash=models.compute_stock_payload_hash("canva-vip@example.com|secret123"),
+                status="available",
+            )
+        )
+        db.commit()
+
+        # 3. Unchanged catalog skips write cleanly (hash guard)
+        r_noop = sync_premium_catalog_to_stock_vault(db=db, force=False)
+        assert r_noop["ok"] is True and r_noop["synced"] is False and r_noop["reason"] == "up_to_date"
+
+        # 4. Update price of Canva + remove Spotify package on web -> sync updates price & hides Spotify (no delete!)
+        prem["canva"]["packages"]["canva_1m"]["price"] = 99000
+        prem["canva"]["packages"]["canva_1m"]["name"] = "Gói 6 Tháng"
+        del prem["spotify"]["packages"]["spotify_1m"]
+        db.query(models.AppConfig).filter_by(key="premium_services").first().value = json.dumps(prem, ensure_ascii=False)
+        db.commit()
+
+        r2 = sync_premium_catalog_to_stock_vault(db=db, force=False)
+        db.commit()
+        assert r2["ok"] is True and r2["synced"] is True
+        assert r2["updated"] >= 1
+        assert r2["deactivated"] == 1
+
+        prods_after = list_products_in_category(category_id=None, lang="vi", active_only=True, db=db)
+        by_key_after = {p["premium_service_key"]: p for p in prods_after}
+        assert "spotify:spotify_1m" not in by_key_after
+        assert by_key_after["canva:canva_1m"]["id"] == canva_id
+        assert by_key_after["canva:canva_1m"]["price_vnd"] == 99000
+        assert by_key_after["canva:canva_1m"]["name"] == "Canva — Gói 6 Tháng"
+        assert by_key_after["canva:canva_1m"]["stock"] == 1
+    finally:
+        db.close()
+
+
+def test_admin_sync_premium_endpoint(monkeypatch, tmp_path):
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    db.add(models.AppConfig(key="premium_services", value=json.dumps(_sample_web_premium(), ensure_ascii=False)))
+    db.commit()
+    db.close()
+
+    client = app_mod.app.test_client()
+    # Unauthenticated rejected
+    assert client.post("/api/admin/stock-vault/sync-premium").status_code in (401, 403)
+
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    resp = client.post("/api/admin/stock-vault/sync-premium", headers={"X-Requested-With": "XMLHttpRequest"})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["ok"] is True
+    assert data["created"] == 4
+    assert data["products_count"] == 4

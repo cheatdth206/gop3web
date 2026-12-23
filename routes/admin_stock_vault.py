@@ -37,6 +37,7 @@ from services.tg_shop_stock_service import (
     ensure_categories_seeded,
     list_categories_with_counts,
     list_products_in_category,
+    sync_premium_catalog_to_stock_vault,
 )
 from services.tg_shop_wallet_service import (
     admin_adjust_wallet,
@@ -89,6 +90,7 @@ def api_stock_vault_overview():
     db = models.SessionLocal()
     try:
         ensure_categories_seeded(db=db)
+        sync_premium_catalog_to_stock_vault(db=db, force=False)
         db.commit()
         rate = get_exchange_rate_usdt(db=db)
         pay_id = get_binance_pay_id(db=db)
@@ -169,6 +171,42 @@ def api_stock_vault_overview():
 # ==============================================================================
 # CATEGORIES CRUD
 # ==============================================================================
+
+
+@admin_stock_vault_bp.route("/api/admin/stock-vault/sync-premium", methods=["POST"])
+@admin_required
+def api_stock_vault_sync_premium():
+    """Force 1:1 mirror sync of live Web Chợ Premium (?tab=premium) into Bot Stock Vault."""
+    db = models.SessionLocal()
+    try:
+        res = sync_premium_catalog_to_stock_vault(db=db, force=True)
+        if not res.get("ok"):
+            db.rollback()
+            return jsonify({"ok": False, "success": False, "error": res.get("error") or "Đồng bộ thất bại."}), 500
+        db.commit()
+        if res.get("reason") == "no_premium_config":
+            return jsonify({
+                "ok": True,
+                "success": True,
+                **res,
+                "msg": "Chưa có dữ liệu Chợ Premium trong DB để đồng bộ.",
+            })
+        return jsonify({
+            "ok": True,
+            "success": True,
+            **res,
+            "msg": (
+                f"Đã đồng bộ 1:1 từ Chợ Premium: {res.get('services_count', 0)} dịch vụ • "
+                f"{res.get('products_count', 0)} gói (Tạo mới {res.get('created', 0)}, "
+                f"Cập nhật {res.get('updated', 0)}, Tạm ẩn {res.get('deactivated', 0)})."
+            ),
+        })
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Internal error in api_stock_vault_sync_premium: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Lỗi hệ thống nội bộ khi đồng bộ Chợ Premium."}), 500
+    finally:
+        db.close()
 
 
 @admin_stock_vault_bp.route("/api/admin/stock-vault/categories", methods=["GET"])

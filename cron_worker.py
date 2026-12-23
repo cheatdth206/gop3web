@@ -49,6 +49,7 @@ def main():
     interval = 30
     last_expire_ts = 0.0
     last_watchdog_ts = 0.0
+    delay = interval
     while True:
         try:
             now_mono = time.monotonic()
@@ -63,6 +64,11 @@ def main():
             print(f"[{now_str}] Đang quét DB (Đơn chờ: {pending_count})...", end="", flush=True)
 
             res = fetch_and_sync_zalopay_bank(force=False) or {}
+            if not res.get("ok", res.get("success", False)):
+                delay = max(min(delay * 2, 300), int(res.get("wait_seconds") or 0))
+                print(f"Bank scan failed: {res.get('status')} HTTP={res.get('http_code')} retry={delay}s", flush=True)
+            else:
+                delay = interval
             matched = res.get("matched", [])
             if matched:
                 print(f" 🎉 Khớp {len(matched)} đơn: {matched}")
@@ -78,9 +84,10 @@ def main():
                     print(f" [Watchdog warn] {wd_err}")
 
         except Exception as e:
-            print(f" Lỗi: {e}")
+            delay = min(delay * 2, 300)
+            print(f"Worker error: {type(e).__name__} retry={delay}s", flush=True)
 
-        time.sleep(interval)
+        time.sleep(delay)
 
 if __name__ == "__main__":
     main()

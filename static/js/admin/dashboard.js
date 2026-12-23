@@ -766,7 +766,7 @@
     const stateStatus = String((stObj && stObj.status) || "").trim().toLowerCase();
     const resHasErr = res && (res.ok === false || res.success === false || resStatus === "error" || resStatus === "unconfigured" || resStatus === "disabled");
     const resErr = resHasErr ? String(res.error || res.msg || "Quét Bank API thất bại") : "";
-    const stateErr = !resErr && stObj && (stateStatus === "error" || stateStatus === "unconfigured" || stateStatus === "disabled")
+    const stateErr = !resErr && stObj && (stateStatus === "rate_limited" || stateStatus === "error" || stateStatus === "unconfigured" || stateStatus === "disabled")
       ? String(stObj.error || "Quét Bank API gần nhất gặp lỗi")
       : "";
     const errText = resErr || stateErr;
@@ -832,8 +832,10 @@
       return;
     }
 
-    banner.hidden = true;
-    banner.innerHTML = "";
+    banner.hidden = !stObj;
+    banner.textContent = stObj
+      ? `${stObj.running ? "Đang quét" : "Không quét trên tiến trình này"} · Lần quét cuối: ${stObj.last_success_at ? fmtTime(stObj.last_success_at) : "Chưa có"} · Lỗi cuối: ${stObj.error || "Không có"}`
+      : "";
     updateUnmatchedLastScanLabel();
   }
 

@@ -574,6 +574,7 @@ def get_last_bank_scan_state() -> dict:
         if isinstance(persisted_meta, dict):
             state = dict(persisted_meta)
     success_iso = get_last_bank_scan_at() or state.get("last_success_at")
+    state["running"] = _bank_fetch_lock.locked()
     state["last_success_at"] = success_iso
     return state
 

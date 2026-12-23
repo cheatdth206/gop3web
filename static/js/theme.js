@@ -3,10 +3,10 @@
   const THEMES = ["light", "dark", "anime-paper"];
   const TOGGLE_SELECTOR = "#btnThemeToggle, #adminThemeToggle, [data-theme-toggle]";
 
-  const NEXT_LABEL = {
-    light: "Giao diện hiện tại: Sáng — Chuyển sang giao diện tối",
-    dark: "Giao diện hiện tại: Tối — Chuyển sang giao diện giấy Anime",
-    "anime-paper": "Giao diện hiện tại: Giấy Anime — Chuyển sang giao diện sáng",
+  const ACTION_LABEL = {
+    light: "Chuyển sang giao diện sáng",
+    dark: "Chuyển sang giao diện tối",
+    "anime-paper": "Chuyển sang giao diện giấy Anime",
   };
 
   const BUTTON_TEXT = {
@@ -134,7 +134,7 @@
 
   function syncSingleToggleButton(button, mode) {
     const nextMode = getNextTheme(mode);
-    const actionLabel = NEXT_LABEL[mode] || NEXT_LABEL.light;
+    const actionLabel = ACTION_LABEL[nextMode];
     const iconSvg = ICONS[mode] || ICONS.light;
 
     const iconSlot = button.querySelector("[data-theme-icon]");

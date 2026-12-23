@@ -7,10 +7,16 @@
   const qa = (s, root = doc) => Array.from(root.querySelectorAll(s));
   const make = (tag, cls, value) => {const e=doc.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=value;return e;};
   function init() {
-    if (!doc.body.classList.contains("lh-landing-body")) return;
+    if (!doc.body.classList.contains("lh-landing-body")) {
+      if(location.pathname==="/tra-cuu") initLookupHelp();
+      return;
+    }
     const home = doc.body;
     const header = q(".ct-public-header");
     if(header){
+      if(!header.id)header.id="bentoSiteHeader";
+      const desktopNav=q(".dth-pc-nav",header);if(desktopNav&&!desktopNav.id)desktopNav.id="bentoDesktopNav";
+      const desktopCurrency=q(".dth-pc-currency-wrap",header);if(desktopCurrency&&!desktopCurrency.id)desktopCurrency.id="bentoDesktopCurrency";
       const title=q(".brand-title",header);
       if(title) title.textContent="DTH PORTAL"; const brandLink=q(".brand-link",header);if(brandLink)brandLink.setAttribute("aria-label","DTH Portal Trang chủ");
       const icon=q(".brand-icon", header);
@@ -56,8 +62,15 @@
       }
       const search=q("#heroQuickSearchForm");
       if(search){const field=q("#heroQuickSearchInput",search);if(field)field.placeholder="Dán UID, link hoặc tìm dịch vụ…";search.classList.add("bento-quick-search");}
-      picker.insertBefore(filter,grid);
-      if(search)picker.insertBefore(search,grid);
+      // Reuse the same live search form, not a duplicate. Desktop has a left
+      // quick-find panel and featured hero; mobile keeps hero above quick-find.
+      const intro=make("div","bento-intro");
+      const quick=make("section","BentoCard bento-quick-panel");
+      quick.setAttribute("aria-label","Tìm và lọc dịch vụ");
+      const quickTitle=make("h2","bento-quick-heading","Tìm đúng dịch vụ");
+      quick.append(quickTitle,filter);
+      if(search)quick.append(search);
+      if(hero){hero.before(intro);intro.append(hero,quick);}else picker.insertBefore(quick,grid);
       qa(".dth-svc-card",grid).forEach(card=>{card.classList.add("BentoCard");card.dataset.bentoKind=byKey(card);});
       // Keep full catalog available after leaving a filtered overview.
       const reset=()=>{if(home.classList.contains("lh-step2-open")){qa(".bento-filter-hidden",grid).forEach(c=>c.classList.remove("bento-filter-hidden"));qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bentoFilter==="all")));}};
@@ -79,6 +92,21 @@
     const pay=q("#paymentModal");
     if(pay){pay.classList.add("VietQRModal");const btn=q("#btnConfirmPaidNow",pay);if(btn){btn.classList.add("BrutalButton");const label=q("span",btn);if(label)label.textContent="KIỂM TRA ĐƠN — Tôi đã chuyển khoản";}}
     qa(".pkg-card,.hotlike-service-option").forEach(el=>el.classList.add("PackageOptionCard"));
+    // Present the existing four card-theme options without changing the
+    // selected field, validation, gifting or submit logic.
+    qa(".dth-gift3d-options select[id$=GiftTheme]").forEach(select=>{
+      const choices=make("div","bento-gift-choices");
+      choices.setAttribute("role","group");choices.setAttribute("aria-label",select.getAttribute("aria-label")||"Chủ đề thiệp quà");
+      const update=()=>qa("button",choices).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.option===select.value)));
+      Array.from(select.options).forEach(opt=>{
+        const button=make("button","bento-gift-choice",opt.textContent);
+        button.type="button";button.dataset.option=opt.value;button.disabled=opt.disabled;
+        button.addEventListener("click",()=>{select.value=opt.value;select.dispatchEvent(new Event("change",{bubbles:true}));update();});
+        choices.append(button);
+      });
+      select.after(choices);select.classList.add("bento-gift-select");select.setAttribute("aria-hidden","true");select.tabIndex=-1;
+      select.addEventListener("change",update);update();
+    });
     const receipt=q("#receiptModal");
     if(receipt){
       receipt.classList.add("DigitalReceipt");
@@ -91,6 +119,18 @@
       };
       new MutationObserver(update).observe(receipt,{attributes:true,attributeFilter:["style","class","aria-hidden"]});
     }
+  }
+  function initLookupHelp(){
+    const main=q("#main-content"),mount=q("#lookupResultMount");
+    if(!main||!mount||q("#bentoLookupFaq"))return;
+    const section=make("section","BentoCard bento-lookup-faq");section.id="bentoLookupFaq";
+    section.append(make("h2","","Câu hỏi thường gặp"));
+    [["Cần gì để tra cứu đơn?","Nhập mã đơn và số điện thoại đã dùng khi đặt hàng. Nếu đã đăng nhập, bạn có thể tra cứu đơn thuộc tài khoản của mình."],["Đã chuyển tiền nhưng chưa thấy cập nhật?","Giữ nguyên mã đơn và thông tin chuyển khoản. Sử dụng chức năng yêu cầu đối chiếu ngay trên trang này nếu giao dịch chưa được nhận diện."],["Tìm hỗ trợ ở đâu?","Kiểm tra trạng thái hệ thống hoặc xem phần hỗ trợ trên trang chủ."]].forEach(([title,body])=>{
+      const row=make("details","bento-faq-row");row.append(make("summary","",title),make("p","",body));section.append(row);
+    });
+    const links=make("div","bento-faq-links");
+    for(const [label,href] of [["Trạng thái hệ thống","/status"],["Hỗ trợ","/#khac"]]){const a=make("a","BrutalButton",label);a.href=href;links.append(a);}
+    section.append(links);mount.after(section);
   }
   // The original receipt action supplies the order and owns open/download/share.
   // Draw a visual ticket from that exact existing object, never a demo state.

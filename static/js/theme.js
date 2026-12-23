@@ -214,9 +214,9 @@
 
   function applyTheme(theme, options) {
     const opts = options || {};
-    const mode = normalizeTheme(theme);
-    const isDark = mode === "dark";
     const root = document.documentElement;
+    const mode = root.dataset.bentoLight === "1" ? "light" : normalizeTheme(theme);
+    const isDark = mode === "dark";
     const previous = root.dataset ? root.dataset.theme : root.getAttribute("data-theme");
 
     isSyncing = true;
@@ -250,11 +250,12 @@
       emit: opts.emit,
       forceEmit: Boolean(opts.forceEmit),
     });
-    saveTheme(mode);
+    if (document.documentElement.dataset.bentoLight !== "1") saveTheme(mode);
     return mode;
   }
 
   function resetTheme() {
+    if (document.documentElement.dataset.bentoLight === "1") return applyTheme("light", { animate: false, emit: false });
     try { localStorage.removeItem(STORAGE_KEY); } catch {}
     return applyTheme(getDefaultTheme(), { animate: false, emit: false });
   }

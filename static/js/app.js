@@ -7600,7 +7600,7 @@ function initPaymentModal() {
           data.is_paid ||
           st === "PAID" ||
           st === "COMPLETED" ||
-          st === "PROCESSING" ||
+          (st === "PROCESSING" && data.is_paid !== false) ||
           st === "DONE" ||
           ((st === "FAILED" || st === "MANUAL_REVIEW") &&
             (data.is_system_dispatching || (data.order && data.order.is_system_dispatching)))
@@ -8116,14 +8116,15 @@ async function checkPaymentStatus(orderId) {
         showToast(`Hệ thống đã tiếp nhận thanh toán cho đơn #${orderId} và đang điều phối xử lý ưu tiên.`, "info");
         return true;
       }
-      if (status === "EXPIRED" || status === "CANCELLED") {
+      if (["EXPIRED", "CANCELLED", "CANCELED", "REFUNDED"].includes(status)) {
         stopPaymentPolling();
         clearPendingOrder();
         if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
         if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
         const display = document.getElementById("payModalCountdown");
-        if (display) display.textContent = "HẾT HẠN";
-        showToast(`Đơn hàng #${orderId} đã ${status === "EXPIRED" ? "hết hạn" : "bị hủy"}.`, "warning");
+        const label = status === "EXPIRED" ? "hết hạn" : status === "REFUNDED" ? "được hoàn tiền" : "bị hủy";
+        if (display) display.textContent = label.toUpperCase();
+        showToast(`Đơn hàng #${orderId} đã ${label}.`, "warning");
         return true;
       }
     }

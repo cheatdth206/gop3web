@@ -147,3 +147,8 @@
 @media screen{
  body :is(.bio-brand-footer-link,.dth-btn-primary):not(.btn-danger){--color-brand:var(--bb-indigo)}
 }
+@media screen{
+ body.lh-landing-body .hero-section.hero-tools .hero-badge{color:var(--bb-hover)!important;background:var(--bb-lav)!important}
+ body .bio-brand-footer-link{color:var(--bb-action-ink);background:var(--bb-indigo);border-color:var(--bb-indigo)}
+ body .bio-brand-footer-link:hover{color:var(--bb-action-ink);background:var(--bb-hover)}
+}

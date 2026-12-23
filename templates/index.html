@@ -294,16 +294,9 @@
       {% set _tk_en_lk = services_enabled.get('locket', True) and not _svc_map.get('locket', {}).get('is_maintenance') %}
       {% set _tk_en_mxh = services_enabled.get('mxh', True) and not _svc_map.get('mxh', {}).get('is_maintenance') %}
       {% set _tk_en_prem = services_enabled.get('premium', True) and not _svc_map.get('premium', {}).get('is_maintenance') %}
-      <div id="dthLiveOrderTicker" class="dth-order-ticker" aria-label="Đơn hàng hoàn thành gần đây">
+      <div id="dthLiveOrderTicker" class="dth-order-ticker" hidden aria-label="Đơn hàng hoàn thành gần đây">
         <span class="dth-order-ticker__badge"><span class="dth-live-dot" aria-hidden="true"></span>Đơn thực tế</span>
-        <div class="dth-order-ticker__track" id="dthLiveOrderTickerTrack">
-          {% if _tk_en_lk %}<span class="dth-ticker-pill">✓ 09***821 vừa kích hoạt <strong>Locket Gold</strong> • VietQR</span>{% endif %}
-          {% if _tk_en_hl %}<span class="dth-ticker-pill">✓ UID 294***08 hoàn tất <strong>Tăng Hot Liên Quân</strong> • Tự động</span>{% endif %}
-          {% if _tk_en_cs %}<span class="dth-ticker-pill">✓ 098***312 vừa nhận <strong>Chung Sức Liên Quân</strong> • Tự động</span>{% endif %}
-          {% if _tk_en_prem %}<span class="dth-ticker-pill">✓ 03***419 vừa nhận <strong>Chợ Premium</strong> • 10–30s</span>{% endif %}
-          {% if _tk_en_mxh %}<span class="dth-ticker-pill">✓ @kenh***88 hoàn tất <strong>Mạng Xã Hội</strong> • VietQR 24/7</span>{% endif %}
-          <span class="dth-ticker-pill">✓ 08***640 vừa thanh toán <strong>VietQR tự động</strong> • 15s</span>
-        </div>
+        <div class="dth-order-ticker__track" id="dthLiveOrderTickerTrack"></div>
       </div>
     </section>
 
@@ -384,7 +377,7 @@
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000) }}
         {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None)) }}
 {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min) }}
-        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
+        {{ render_service_card('Nạp tiền VietQR', 'Qua Bot Telegram', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
         {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None) }}
         {% if en_top %}
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None) }}
@@ -414,7 +407,7 @@
       {{ sakura_corner() }}
       <div class="dth-group-header">
         <h2 id="heading-nap" class="dth-group-title"><span>Nạp tiền tự động</span></h2>
-        <p class="dth-group-desc">Chọn nhanh mệnh giá hoặc nhập tay số tiền, hoàn tất qua 3 bước rõ ràng.</p>
+        <p class="dth-group-desc">Tạm ngưng nạp tiền trực tiếp tại website để tránh chuyển khoản không được đối soát. Vui lòng nạp qua <a href="https://t.me/huonglyai_bot" target="_blank" rel="noopener noreferrer">Bot Telegram chính thức</a>.</p>
       </div>
 
       <div id="dthTopupWizard" class="dth-topup-wizard" data-step="1">
@@ -436,7 +429,7 @@
           </div>
           <div class="dth-wizard-field">
             <label for="topupAmountInput">Số tiền muốn nạp (VNĐ)</label>
-            <input type="number" id="topupAmountInput" class="dth-wizard-input" inputmode="numeric" min="10000" max="50000000" step="1000" placeholder="Từ 10.000đ đến 50.000.000đ">
+            <input type="number" id="topupAmountInput" class="dth-wizard-input" inputmode="numeric" min="10000" max="50000000" step="1" placeholder="Từ 10.000đ đến 50.000.000đ">
           </div>
           <div class="dth-wizard-actions">
             <button type="button" id="btnTopupNext1" class="dth-btn-primary">Tiếp tục</button>
@@ -1490,7 +1483,7 @@
                     <label for="mxhQtyInput"><span class="step-num">3</span> Số lượng: <span class="req">*</span></label>
                     <span class="mxh-qty-hint-pill" id="mxhQtyHint">100 – 50.000</span>
                   </div>
-                  <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="100" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
+                  <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="1" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
                   <small id="mxhFixedQtyNote" class="mxh-fixed-qty-note" hidden></small>
                 </div>
               </div>
@@ -1865,7 +1858,7 @@
                 <span class="step-num">2</span> Email / Tài Khoản Nhận Bản Quyền <span class="req">*</span>
               </label>
               <div class="dth-input-wrap">
-                <input type="text" id="premTargetInput" class="form-input" placeholder="Email hoặc tài khoản nhận..." aria-label="Email hoặc tài khoản nhận bản quyền" required>
+                <input type="text" id="premTargetInput" maxlength="256" class="form-input" placeholder="Email hoặc tài khoản nhận..." aria-label="Email hoặc tài khoản nhận bản quyền" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" id="btnPastePremTarget" data-action="paste" data-target="premTargetInput" aria-label="Dán tài khoản hoặc email"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="premTargetInput" aria-label="Xóa tài khoản hoặc email"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1961,9 +1954,14 @@
             </div>
 
             <!-- Submit Button -->
-            <button type="submit" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
-              <i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>
-            </button>
+            <div class="dth-order-action-row">
+              <button type="submit" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
+                <i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>
+              </button>
+              <button type="button" id="btnAddPremiumToCart" class="dth-btn-cart-add" onclick="addToCart('premium')" aria-label="Thêm gói Premium vào giỏ hàng">
+                <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> <span>Thêm vào giỏ</span>
+              </button>
+            </div>
           </form>
         </div>
 
@@ -2270,17 +2268,17 @@
       <div class="hero-section hero-lookup">
         <div class="hero-badge purple-badge"><i class="fa-solid fa-magnifying-glass"></i> TRA CỨU ĐƠN HÀNG</div>
         <h2 class="hero-title">Kiểm Tra Tiến Độ Đơn Hàng</h2>
-        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng Mã Đơn hoặc Số Zalo.</p>
+        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng mã đơn để xem tóm tắt. Để xem đầy đủ, mở trang tra cứu và nhập mã đơn cùng SĐT đã đặt.</p>
       </div>
 
       <div class="lookup-card-wrapper">
         <div class="lookup-search-box">
           <form id="lookupSearchForm" class="input-with-action" onsubmit="event.preventDefault(); performLookup(); return false;">
-            <label for="lookupInput" class="sr-only">Mã đơn hàng hoặc Số Zalo</label>
+            <label for="lookupInput" class="sr-only">Mã đơn hàng</label>
             <div class="dth-input-wrap">
-              <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Mã đơn, UID hoặc SĐT Zalo..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
+              <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Mã đơn hàng..." aria-label="Mã đơn hàng cần tra cứu">
               <div class="dth-inline-actions">
-                <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lookupInput" aria-label="Dán mã đơn hoặc SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
+                <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lookupInput" aria-label="Dán mã đơn"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="lookupInput" aria-label="Xóa ô tra cứu"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
               </div>
             </div>
@@ -2317,7 +2315,7 @@
         <div id="lookupResultsContainer" class="lookup-results-list" style="margin-top: 24px;">
           <div class="empty-state dth-empty-state">
             <i class="fa-solid fa-receipt" aria-hidden="true"></i>
-            <p>Vui lòng nhập Mã đơn hàng hoặc Số Zalo để kiểm tra trạng thái đơn hàng của bạn.</p>
+            <p>Vui lòng nhập Mã đơn hàng để kiểm tra trạng thái đơn hàng của bạn.</p>
           </div>
         </div>
       </div>
@@ -2480,7 +2478,7 @@
             {% set _href = t.get('tab_href') or t.get('url') or '#' %}
             {% set _pane_id = _pane_map.get(_subtool, 'toolPaneEmbed') %}
             {% set _tcat = 'affiliate' if _subtool == 'affiliate' else ('lienquan' if _subtool in ('lq-name', 'lq-pk', 'mod-aov', 'hotlike-check') else ('locket_photo' if _subtool in ('story-card', 'avatar-frame', 'qr-studio', 'bio-builder') else 'mxh_uid')) %}
-            <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}" data-tool-cat="{{ _tcat }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> {{ _tool_ns.idx }}. {{ t.get('short_label') or t.get('title') }}</a>
+            <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}" data-tool-cat="{{ _tcat }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> <span data-tool-number>{{ _tool_ns.idx }}.</span> {{ t.get('short_label') or t.get('title') }}</a>
           {% endfor %}
         </div>
 
@@ -2681,11 +2679,11 @@
 
         <!-- Tool 3: QR Generator -->
         <div class="tool-content-pane riffle-qr-tool" id="toolPaneQr" style="display: none;">
-          <form onsubmit="handleGenerateQR(event); return false;">
+          <form novalidate onsubmit="handleGenerateQR(event); return false;">
             <div class="qr-tool-form-grid">
-              <div class="form-group" style="margin: 0;">
+              <div class="form-group" style="margin: 0; grid-column: 1 / -1; min-width:0;">
                 <label for="toolQrContent" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Nội dung mã QR (Văn bản / Link):</label>
-                <input type="text" id="toolQrContent" class="form-input" placeholder="Nhập link website, số tài khoản, Zalo..." aria-label="Nội dung mã QR cần tạo" required>
+                <input type="text" id="toolQrContent" maxlength="1500" class="form-input" placeholder="Nhập link website, số tài khoản, Zalo..." aria-label="Nội dung mã QR cần tạo" required>
               </div>
               <div class="form-group" style="margin: 0;">
                 <label for="toolQrColor" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Màu mã QR:</label>
@@ -2706,7 +2704,7 @@
               </button>
             </div>
           </form>
-          <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
+          <div id="toolQrResult" class="hidden" hidden style="display: none; margin-top: 20px; text-align: center;">
             <div class="qr-scan-frame riffle-qr-card" style="display: inline-block; padding: 16px; border-radius: 16px; border: 1px solid rgba(12,18,19,.07);">
               <img src="/static/img/placeholder-qr.svg" id="toolQrImg" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="eager" decoding="async" hidden>
             </div>
@@ -2744,6 +2742,15 @@
                   <i class="fa-solid fa-link" aria-hidden="true"></i> <span>Lấy Link Giới Thiệu</span>
                 </button>
               </div>
+              <details class="affiliate-verification-fields">
+                <summary>Xác minh Ví Voucher (không bắt buộc khi chỉ lấy link)</summary>
+                <p>Chỉ xác minh bằng đơn đã thanh toán trên chính trình duyệt đã tạo đơn. Nếu không còn mã bảo mật / phiên trình duyệt, hãy liên hệ hỗ trợ.</p>
+                <label for="affiliateVerifyOrder">Mã đơn đã thanh toán</label>
+                <input id="affiliateVerifyOrder" class="form-input" maxlength="64" autocomplete="off" placeholder="Mã đơn">
+                <label for="affiliateVerifyToken">Mã bảo mật của đơn hàng (không bắt buộc nếu đã xác minh qua <a href="/tra-cuu">tra cứu đơn</a>)</label>
+                <input id="affiliateVerifyToken" type="password" class="form-input" maxlength="160" autocomplete="off" placeholder="Token bảo mật của đơn">
+                <button type="button" class="btn-outline-secondary" id="btnAffiliateUseLastOrder">Xác minh bằng đơn vừa thanh toán</button>
+              </details>
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đường dẫn giới thiệu dùng mã ẩn danh (không lộ SĐT Zalo của bạn). Hoa hồng tự động chống tự giới thiệu.</small>
             </form>
 
@@ -2760,6 +2767,8 @@
                 </div>
               </div>
 
+              <p id="affiliateWalletNotice" role="status">Xác minh bằng mã đơn đã thanh toán và mã bảo mật trên trình duyệt gốc để xem thống kê, mã Voucher và số dư. Nếu mất phiên, hãy liên hệ hỗ trợ.</p>
+              <div id="affiliatePrivateFields" hidden>
               <div class="affiliate-stats-grid" aria-label="Thống kê hiệu quả giới thiệu">
                 <div class="affiliate-stat-tile">
                   <span class="affiliate-stat-label"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i> Lượt bấm link</span>
@@ -2790,6 +2799,7 @@
               </div>
 
               <div id="affRecentLogsBox" class="affiliate-logs-box" hidden></div>
+              </div>
             </div>
           </div>
         </div>
@@ -3160,7 +3170,7 @@
           <ol class="guide-steps">
             <li class="guide-step">
               <span class="guide-step-num" aria-hidden="true">1</span>
-              <div class="guide-step-body"><strong>Tra cứu linh hoạt đa thông tin:</strong> Nhập Mã đơn lẻ ({{ lookup_code_examples | join(', ') }}, <code>GC...</code>), UID/Link hoặc <strong>SĐT Zalo</strong> của bạn vào tab <strong>Tra Cứu Đơn</strong>.</div>
+              <div class="guide-step-body"><strong>Tra cứu an toàn:</strong> Mở <a href="/tra-cuu">trang Tra Cứu Đơn</a> và nhập cả mã đơn ({{ lookup_code_examples | join(', ') }}) cùng <strong>SĐT Zalo đã đặt</strong> hoặc đăng nhập email để xem chi tiết.</div>
             </li>
             <li class="guide-step">
               <span class="guide-step-num" aria-hidden="true">2</span>

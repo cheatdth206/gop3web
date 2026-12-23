@@ -38,5 +38,7 @@ def test_locket_uid_input_skips_profile_lookup(monkeypatch):
 
     response = app.test_client().post("/api/locket/user-info", json={"username": uid})
 
-    assert response.status_code == 200
-    assert response.get_json()["user"]["uid"] == uid
+    # A syntactically valid UID is not evidence the provider verified the account.
+    # The profile resolver should still not be called for this raw UID.
+    assert response.status_code == 503
+    assert response.get_json().get("success") is False

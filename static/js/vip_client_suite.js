@@ -783,7 +783,16 @@
     }
 
     function renderPreview() {
-      const qty = Math.max(0, parseInt(String(qtyInput.value || "0").replace(/\D/g, ""), 10) || 0);
+      const rawQty = String(qtyInput.value || "").trim();
+      const qty = /^\d+$/.test(rawQty) ? Number(rawQty) : NaN;
+      const min = Math.max(1, Number(qtyInput.min) || 1);
+      const max = Number(qtyInput.max) || 10000000;
+      if (!Number.isSafeInteger(qty) || qty < min || qty > max || qtyInput.getAttribute("aria-invalid") === "true") {
+        box.hidden = true;
+        box.replaceChildren();
+        return;
+      }
+      box.hidden = false;
       const ctx = readSelectedMxhContext();
       const metric = resolveSocialProofMetric(ctx.serviceName, ctx.serviceType, ctx.explicitType);
       const numOrNull = function (v) {

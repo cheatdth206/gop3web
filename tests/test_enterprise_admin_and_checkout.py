@@ -101,7 +101,8 @@ def test_part_a_bulk_approve_and_complete_api(monkeypatch):
                     package_name="Tăng Hot Lửa",
                     amount=15000,
                     amount_formatted="15.000đ",
-                    status="PENDING",
+                    status="PAID",
+                    paid_at=models.now_gmt7(),
                     partner_status="WAITING",
                     zalo="0901234567",
                     uid="123456789",
@@ -350,6 +351,7 @@ def test_part_d_cart_checkout_per_item_400_and_autonhanh_retry(monkeypatch):
     r_bad = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": "0909123456",
             "items": [
                 {

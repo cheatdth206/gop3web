@@ -3,6 +3,7 @@ import re
 import sys
 import html
 import hmac
+import hashlib
 import importlib
 import math
 import time
@@ -15,7 +16,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 VN_TZ = timezone(timedelta(hours=7))
 import requests
-from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template, redirect, Response
+from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template, redirect, Response, session, has_request_context
 from config_manager import config_manager
 import models
 from utils import (
@@ -42,6 +43,7 @@ from validation import (
     validate_required_vn_zalo,
     build_zalo_error_payload,
     is_safe_avatar_proxy_url,
+    validate_premium_target,
 )
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
@@ -321,23 +323,8 @@ def _extract_raw_order_target(payload: dict) -> str:
 
 
 def is_privacy_consent_explicitly_rejected(data: dict) -> bool:
-    """
-    Trả True CHỈ KHI client gửi tường minh `privacy_consent` mang giá trị phủ định
-    (`False`, `0`, `"false"`, `"0"`, `"no"`, `"off"`, `""`).
-    Nếu không truyền trường `privacy_consent` hoặc truyền `True` -> cho qua (giữ tương thích ngược cho legacy API & tests).
-    """
-    if not isinstance(data, dict) or "privacy_consent" not in data:
-        return False
-    val = data.get("privacy_consent")
-    if val is None:
-        return False
-    if isinstance(val, bool):
-        return val is False
-    if isinstance(val, (int, float)):
-        return val == 0
-    if isinstance(val, str):
-        return val.strip().lower() in ("false", "0", "no", "off", "")
-    return False
+    """Require explicit affirmative consent; omission, null and arbitrary values are not consent."""
+    return not isinstance(data, dict) or data.get("privacy_consent") is not True
 
 
 def build_privacy_consent_error_payload() -> dict:
@@ -700,6 +687,68 @@ def _extract_idempotency_key(data):
     return cleaned or None
 
 
+def order_client_scope():
+    """Opaque per-browser scope, never accept a scope supplied directly in JSON."""
+    if not has_request_context():
+        return ""
+    value = session.get("order_client_scope")
+    if not isinstance(value, str) or not value:
+        value = secrets.token_hex(32)
+        session["order_client_scope"] = value
+    return value
+
+
+def idempotency_fingerprint(data, *, scope=None):
+    """Bind a replay to browser ownership, endpoint and original business payload."""
+    if scope is None:
+        scope = order_client_scope()
+    ignored = {"idempotency_key", "turnstile_token", "cf-turnstile-response", "fingerprint"}
+    payload = {k: v for k, v in (data or {}).items() if k not in ignored}
+    endpoint = request.path if has_request_context() else "internal-cart"
+    raw = json.dumps([scope, endpoint, payload], sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def idempotency_replay_matches(order, fingerprint):
+    old = str(order.get_extra("idem_fingerprint") or "")
+    return bool(old and fingerprint and hmac.compare_digest(old, str(fingerprint)))
+
+
+def order_owned_by_current_browser(order):
+    old = str(order.get_extra("order_client_scope_hash") or "")
+    scope = order_client_scope()
+    return bool(old and scope and hmac.compare_digest(old, hashlib.sha256(scope.encode()).hexdigest()))
+
+
+def stamp_order_replay_metadata(order, fingerprint=None):
+    scope = order_client_scope()
+    if scope:
+        order.set_extra("order_client_scope_hash", hashlib.sha256(scope.encode()).hexdigest())
+    if fingerprint:
+        order.set_extra("idem_fingerprint", fingerprint)
+    if has_request_context() and safe_json_dict(request).get("privacy_consent") is True:
+        order.set_extra("privacy_consent", True)
+        order.set_extra("privacy_consent_at", now_gmt7().isoformat())
+
+
+def idempotency_conflict_response():
+    msg = "Yêu cầu này đã được dùng cho một đơn khác. Vui lòng tạo yêu cầu mới."
+    return jsonify({"ok": False, "success": False, "code": "IDEMPOTENCY_CONFLICT", "msg": msg, "error": msg}), 409
+
+
+class IdempotencyConflictError(ValueError):
+    pass
+
+
+@orders_bp.route("/api/order/session", methods=["GET"])
+def initialize_order_client_scope():
+    """Establish the browser-bound replay scope before payment POSTs."""
+    order_client_scope()
+    res = jsonify({"ok": True})
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res
+
+
 @orders_bp.route("/api/order/create", methods=["POST"])
 def create_order():
     data = safe_json_dict(request)
@@ -714,6 +763,7 @@ def create_order():
         pass
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
+    idem_fingerprint = idempotency_fingerprint(data) if idem_key else None
 
     # 0a. Explicit privacy consent check (Nghị định 13/2023/NĐ-CP)
     if is_privacy_consent_explicitly_rejected(data):
@@ -725,6 +775,8 @@ def create_order():
         try:
             existing_by_key = db_idem.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
             if existing_by_key:
+                if not idempotency_replay_matches(existing_by_key, idem_fingerprint):
+                    return idempotency_conflict_response()
                 return _build_reused_qr_response(existing_by_key)
         finally:
             db_idem.close()
@@ -956,6 +1008,7 @@ def create_order():
                 ex_z_norm = normalize_phone_vn(getattr(existing_hl, "zalo", None)) if existing_hl else ""
                 if (
                     existing_hl
+                    and order_owned_by_current_browser(existing_hl)
                     and existing_hl.amount == amount
                     and str(existing_hl.package_id or "") == hl_service_key
                     and req_z_norm
@@ -1076,6 +1129,7 @@ def create_order():
                 ex_z_norm = normalize_phone_vn(getattr(existing_cs, "zalo", None)) if existing_cs else ""
                 if (
                     existing_cs
+                    and order_owned_by_current_browser(existing_cs)
                     and existing_cs.amount == amount
                     and str(existing_cs.package_id or "") == package_id
                     and req_z_norm
@@ -1162,6 +1216,7 @@ def create_order():
                 ex_pkg = str(getattr(existing_lk, "package_type", None) or getattr(existing_lk, "package_id", None) or "") if existing_lk else ""
                 if (
                     existing_lk
+                    and order_owned_by_current_browser(existing_lk)
                     and existing_lk.amount == amount
                     and ex_pkg == pkg_type
                     and req_z_norm
@@ -1339,6 +1394,7 @@ def create_order():
                 ex_z_norm = normalize_phone_vn(getattr(existing_mxh, "zalo", None)) if existing_mxh else ""
                 if (
                     existing_mxh
+                    and order_owned_by_current_browser(existing_mxh)
                     and existing_mxh.amount == amount
                     and str(existing_mxh.package_id or "") == str(service_id)
                     and req_z_norm
@@ -1398,8 +1454,8 @@ def create_order():
 
         prem_cfg = cfg.get("premium_services", {})
         plat_data = prem_cfg.get(platform)
-        if not plat_data:
-            return jsonify({"success": False, "msg": "Dịch vụ Premium không tồn tại."}), 400
+        if not isinstance(plat_data, dict) or plat_data.get("active", True) is False:
+            return jsonify({"success": False, "msg": "Dịch vụ Premium không tồn tại hoặc đang tạm ngưng."}), 400
 
         packages = plat_data.get("packages", [])
         if isinstance(packages, dict):
@@ -1412,10 +1468,14 @@ def create_order():
                 (p for p in (packages or []) if isinstance(p, dict) and str(p.get("id")) == str(pkg_id)),
                 None,
             )
-        if not pkg_obj:
-            return jsonify({"success": False, "msg": "Gói thời hạn không tồn tại."}), 400
-
-        amount = int(pkg_obj.get("price", 0))
+        if not isinstance(pkg_obj, dict) or pkg_obj.get("active", True) is False:
+            return jsonify({"success": False, "msg": "Gói thời hạn không tồn tại hoặc đang tạm ngưng."}), 400
+        target_error = validate_premium_target(target, platform, plat_data, is_gift=is_gift)
+        if target_error:
+            return jsonify({"success": False, "msg": target_error}), 400
+        ok_price, amount, price_error = parse_strict_int_bounded(pkg_obj.get("price"), min_v=1, max_v=500_000_000, label="Giá gói")
+        if not ok_price:
+            return jsonify({"success": False, "msg": price_error}), 400
         pkg_name = f"{plat_data.get('name')} - {pkg_obj.get('name')}"
 
         # VIP Discount
@@ -1433,6 +1493,7 @@ def create_order():
                 ex_z_norm = normalize_phone_vn(getattr(existing_pr, "zalo", None)) if existing_pr else ""
                 if (
                     existing_pr
+                    and order_owned_by_current_browser(existing_pr)
                     and existing_pr.amount == amount
                     and str(existing_pr.package_id or "") == str(pkg_id)
                     and req_z_norm
@@ -1519,6 +1580,8 @@ def create_order():
     # 9. Save to Database (with UNIQUE idempotency_key race-condition guard)
     from sqlalchemy.exc import IntegrityError
     db_order.idempotency_key = idem_key
+    stamp_order_replay_metadata(db_order, idem_fingerprint)
+    db_order.set_extra("privacy_consent", True)
     if hasattr(db_order, "ip_address"):
         db_order.ip_address = client_ip
     db = models.SessionLocal()
@@ -1582,6 +1645,8 @@ def create_order():
         existing_race = None
         if idem_key:
             existing_race = db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if existing_race and not idempotency_replay_matches(existing_race, idem_fingerprint):
+                return idempotency_conflict_response()
         if not existing_race and not is_gift and not voucher_code:
             existing_race = models.find_reusable_pending_qr_order(
                 db,
@@ -1590,7 +1655,12 @@ def create_order():
                 db_order.quantity,
                 min_remaining_sec=45,
             )
-        if existing_race:
+        if (
+            existing_race and order_owned_by_current_browser(existing_race)
+            and existing_race.amount == db_order.amount
+            and str(existing_race.package_id or "") == str(db_order.package_id or "")
+            and normalize_phone_vn(existing_race.zalo) == normalize_phone_vn(db_order.zalo)
+        ):
             return _build_reused_qr_response(existing_race, vip_info, vip_pct)
         raise
     finally:
@@ -2251,6 +2321,69 @@ def _consume_lookup_rate_limit(client_ip: str) -> bool:
         bucket.append(now_m)
         _LOOKUP_RATE_BUCKETS[key] = bucket
         return True
+
+
+@orders_bp.route("/api/order/cancel", methods=["POST"])
+def cancel_customer_order():
+    """Cancel a single, demonstrably unpaid order from its original checkout browser."""
+    if not request.is_json:
+        return jsonify({"ok": False, "msg": "Yêu cầu không hợp lệ."}), 415
+    fetch_site = str(request.headers.get("Sec-Fetch-Site") or "").lower()
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if fetch_site and fetch_site not in ("same-origin", "none"):
+        return jsonify({"ok": False, "msg": "Nguồn yêu cầu không được phép."}), 403
+    if origin and urllib.parse.urlsplit(origin).netloc.lower() != request.host.lower():
+        return jsonify({"ok": False, "msg": "Nguồn yêu cầu không được phép."}), 403
+    data = safe_json_dict(request)
+    oid = safe_str(data.get("order_id"), max_len=64).upper()
+    token = safe_str(data.get("token") or data.get("order_token"), max_len=160)
+    if not oid:
+        return jsonify({"ok": False, "msg": "Vui lòng cung cấp mã đơn."}), 400
+    from services.order_lookup_service import verify_lookup_session_cookie
+    verified_oid, _ = verify_lookup_session_cookie(request, expected_order_id=oid)
+    if not _consume_lookup_rate_limit(get_client_ip()):
+        return jsonify({"ok": False, "msg": "Bạn thao tác quá nhanh."}), 429
+    db = models.SessionLocal()
+    try:
+        from sqlalchemy import or_
+        order = db.query(models.Order).filter(models.Order.order_id == oid).with_for_update().first()
+        token_ok = bool(order and token and hmac.compare_digest(str(order.token or "").encode("utf-8"), token.encode("utf-8")))
+        if not order or not order_owned_by_current_browser(order) or not (token_ok or verified_oid == oid):
+            return jsonify({"ok": False, "msg": "Không xác minh được quyền hủy đơn."}), 403
+        if order.batch_code or order.get_extra("batch_code"):
+            return jsonify({"ok": False, "msg": "Giỏ hàng gộp cần được hỗ trợ hủy toàn bộ; hãy liên hệ DTHub."}), 409
+        if str(order.status or "").upper() == "CANCELLED":
+            return jsonify({"ok": True, "status": "CANCELLED", "order_id": oid, "msg": "Đơn đã được hủy."})
+        received_tx = db.query(models.ProcessedTransaction.transaction_id).filter(
+            models.ProcessedTransaction.matched_order_id == oid
+        ).first()
+        if received_tx or order.get_extra("partial_paid_total") or order.get_extra("paid_by_voucher"):
+            return jsonify({"ok": False, "msg": "Không thể hủy đơn đã nhận thanh toán. Vui lòng liên hệ hỗ trợ."}), 409
+        changed = db.query(models.Order).filter(
+            models.Order.order_id == oid,
+            models.Order.status.in_(("PENDING", "WAITING_PAYMENT")),
+            models.Order.paid_at.is_(None),
+            or_(models.Order.bank_trans_id.is_(None), models.Order.bank_trans_id == ""),
+            or_(models.Order.partner_order_id.is_(None), models.Order.partner_order_id == ""),
+            or_(models.Order.is_notified.is_(False), models.Order.is_notified.is_(None)),
+        ).update({
+            "status": "CANCELLED",
+            "partner_status": "CANCELLED",
+            "cancel_reason": safe_str(data.get("reason"), max_len=300) or "Khách hàng hủy trước thanh toán",
+            "updated_at": now_gmt7(),
+        }, synchronize_session=False)
+        if changed != 1:
+            db.rollback()
+            return jsonify({"ok": False, "msg": "Không thể hủy đơn ở trạng thái hiện tại. Vui lòng liên hệ hỗ trợ."}), 409
+        models.release_refund_voucher_for_order(db, oid)
+        db.commit()
+        return jsonify({"ok": True, "status": "CANCELLED", "order_id": oid, "msg": "Đã hủy đơn. Không chuyển tiền theo mã QR cũ."})
+    except Exception:
+        db.rollback()
+        current_app.logger.exception("Customer cancellation failed")
+        return jsonify({"ok": False, "msg": "Không thể hủy đơn lúc này."}), 500
+    finally:
+        db.close()
 
 
 @orders_bp.route("/api/orders/lookup", methods=["GET", "POST"])
@@ -5002,31 +5135,12 @@ def verify_existing_locket_order():
 # 1. BATCH CART CHECKOUT & STATUS (/api/cart/*)
 # ========================================================
 def _parse_cart_int(raw_val, default=0, max_v=10_000_000) -> int:
-    """Safely parse finite bounded integer quantity from numbers or formatted strings (e.g. '2.000', '2,000')."""
-    if isinstance(raw_val, bool):
-        raise ValueError("Số lượng không hợp lệ.")
+    """Strict integer parser; allow only well-formed thousands grouping."""
     if raw_val is None or raw_val == "":
-        return int(default)
-    if isinstance(raw_val, (int, float)):
-        if isinstance(raw_val, float) and (not math.isfinite(raw_val) or not raw_val.is_integer()):
-            raise ValueError("Số lượng không hợp lệ.")
-        val = int(raw_val)
-    elif isinstance(raw_val, str):
-        s = raw_val.strip()
-        if not s:
-            return int(default)
-        if re.search(r"(?i)inf|nan|e[+-]?\d", s):
-            raise ValueError("Số lượng không hợp lệ.")
-        cleaned = re.sub(r"[.,_\s]", "", s)
-        if not re.fullmatch(r"-?\d+", cleaned):
-            raise ValueError("Số lượng không hợp lệ.")
-        if len(cleaned.lstrip("-")) > 12:
-            raise ValueError("Số lượng vượt quá giới hạn cho phép.")
-        val = int(cleaned)
-    else:
         raise ValueError("Số lượng không hợp lệ.")
-    if val < 0 or val > max_v:
-        raise ValueError(f"Số lượng phải nằm trong khoảng 0..{max_v:,}.")
+    ok, val, error = parse_strict_int_bounded(raw_val, min_v=0, max_v=max_v, label="Số lượng", allow_formatted=True)
+    if not ok:
+        raise ValueError(error)
     return val
 
 
@@ -5147,7 +5261,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
 
         if package_id == "goi_tuy_chon":
             try:
-                custom_packs = _parse_cart_int(item.get("custom_packs") or item.get("quantity") or pkg.get("default_packs") or 4, 4)
+                raw_packs = item["custom_packs"] if "custom_packs" in item else item.get("quantity", pkg.get("default_packs") or 4)
+                custom_packs = _parse_cart_int(raw_packs, 4)
             except (TypeError, ValueError):
                 raise ValueError("Số lượng gói tùy chọn không hợp lệ.")
             if custom_packs < 1 or custom_packs > 500:
@@ -5537,8 +5652,11 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         raise ValueError("Vui lòng nhập tài khoản / Email nhận gói Premium.")
     prem_cfg = cfg.get("premium_services", {})
     plat_data = prem_cfg.get(platform)
-    if not isinstance(plat_data, dict):
-        raise ValueError("Dịch vụ Premium không tồn tại.")
+    if not isinstance(plat_data, dict) or plat_data.get("active", True) is False:
+        raise ValueError("Dịch vụ Premium không tồn tại hoặc đang tạm ngưng.")
+    target_error = validate_premium_target(target, platform, plat_data, is_gift=bool(item.get("is_gift")))
+    if target_error:
+        raise ValueError(target_error)
     packages = plat_data.get("packages", {})
     if isinstance(packages, dict):
         pkg_obj = packages.get(pkg_id) or next(
@@ -5550,11 +5668,11 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             (p for p in (packages or []) if isinstance(p, dict) and str(p.get("id")) == str(pkg_id)),
             None,
         )
-    if not isinstance(pkg_obj, dict):
-        raise ValueError("Gói thời hạn Premium không tồn tại.")
-    base_amount = int(pkg_obj.get("price", 0))
-    if base_amount <= 0:
-        raise ValueError("Giá gói Premium không hợp lệ.")
+    if not isinstance(pkg_obj, dict) or pkg_obj.get("active", True) is False:
+        raise ValueError("Gói thời hạn Premium không tồn tại hoặc đang tạm ngưng.")
+    ok_price, base_amount, price_error = parse_strict_int_bounded(pkg_obj.get("price"), min_v=1, max_v=500_000_000, label="Giá gói Premium")
+    if not ok_price:
+        raise ValueError(price_error)
     amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
     cost_amount = int(pkg_obj.get("cost_price") or pkg_obj.get("provider_cost") or 0)
     pkg_name = f"{plat_data.get('name', platform.title())} - {pkg_obj.get('name', pkg_id)}"
@@ -5948,7 +6066,7 @@ def _send_admin_cart_telegram_alert(msg_text: str, batch_code: str) -> None:
         sender(msg_text)
 
 
-def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="", ref_code="") -> dict:
+def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="", ref_code="", idem_fingerprint=None) -> dict:
     """Tạo một batch giỏ hàng (1..10 đơn con) chung 1 batch_code & 1 mã VietQR duy nhất."""
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         raise ValueError("Giỏ hàng phải chứa từ 1 đến 10 sản phẩm.")
@@ -5970,6 +6088,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         raise ValueError(zalo_err)
     cleaned_idem = str(idempotency_key or "").strip()[:64] or None
     cleaned_voucher = str(voucher_code or "").strip().upper()
+    if cleaned_idem and not idem_fingerprint:
+        idem_fingerprint = idempotency_fingerprint({"zalo": cleaned_zalo, "items": items, "voucher": cleaned_voucher, "ref": cleaned_ref_code})
 
     own_session = conn is None
     db = models.SessionLocal() if own_session else conn
@@ -5977,6 +6097,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         if cleaned_idem:
             existing_idem = db.query(models.Order).filter(models.Order.idempotency_key == cleaned_idem).first()
             if existing_idem:
+                if not idempotency_replay_matches(existing_idem, idem_fingerprint):
+                    raise IdempotencyConflictError()
                 existing_bcode = str(
                     getattr(existing_idem, "batch_code", None)
                     or existing_idem.get_extra("batch_code")
@@ -6164,6 +6286,9 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 order_kwargs["ip_address"] = client_ip
 
             db_order = models.Order(**order_kwargs)
+            stamp_order_replay_metadata(db_order, idem_fingerprint if idx == 1 else None)
+            if has_request_context():
+                db_order.set_extra("privacy_consent", True)
             db.add(db_order)
             created_orders.append(db_order)
             if is_item_gift:
@@ -6243,6 +6368,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             if cleaned_idem:
                 existing_race = db.query(models.Order).filter(models.Order.idempotency_key == cleaned_idem).first()
                 if existing_race:
+                    if not idempotency_replay_matches(existing_race, idem_fingerprint):
+                        raise IdempotencyConflictError()
                     existing_bcode = str(
                         getattr(existing_race, "batch_code", None)
                         or existing_race.get_extra("batch_code")
@@ -6305,6 +6432,7 @@ def cart_checkout():
     data = safe_json_dict(request)
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
+    idem_fingerprint = idempotency_fingerprint(data) if idem_key else None
     raw_zalo_input = (
         data.get("zalo")
         if data.get("zalo") is not None
@@ -6400,10 +6528,13 @@ def cart_checkout():
             items,
             customer_zalo=zalo,
             idempotency_key=idem_key,
+            idem_fingerprint=idem_fingerprint,
             client_ip=client_ip,
             voucher_code=voucher_code,
             ref_code=ref_code,
         )
+    except IdempotencyConflictError:
+        return idempotency_conflict_response()
     except CartFirewallBlockedError as exc:
         return _build_firewall_block_response(str(exc))
     except CartUpstreamMaintenanceError as exc:
@@ -7190,38 +7321,29 @@ def build_system_status_payload(conn=None) -> dict:
 
     _apply_service_config_rows(svc_configs, services_enabled, services_catalog)
 
-    def _window_avg(svc_key: str, hours: int):
+    from services.status_metrics import duration_samples, duration_median
+
+    def _window_samples(svc_key: str, hours: int):
         cutoff = now_vn - timedelta(hours=hours)
-        vals = []
-        for row in long_window_rows:
-            created_dt = _to_vn_dt(row.created_at)
-            paid_dt = _to_vn_dt(row.paid_at)
-            comp_dt = _to_vn_dt(row.completed_at)
-            if svc_key == "autobank":
-                if paid_dt and created_dt and paid_dt >= cutoff:
-                    vals.append(max(0.0, (paid_dt - created_dt).total_seconds()))
-                continue
-            if str(row.service_type or "").strip().lower() != svc_key:
-                continue
-            if str(row.status or "").strip().upper() not in ("COMPLETED", "DONE"):
-                continue
-            if comp_dt and comp_dt >= cutoff:
-                start_dt = paid_dt or created_dt
-                if start_dt:
-                    vals.append(max(0.0, (comp_dt - start_dt).total_seconds()))
-        return round(sum(vals) / len(vals), 1) if vals else None
+        return duration_samples(
+            recent_orders if hours == 1 else long_window_rows,
+            cutoff=cutoff, now=now_vn, service_key=svc_key, normalize_datetime=_to_vn_dt,
+        )
 
     def _avg_display_fields(svc_key: str, avg_1h):
-        fields = {"standard_eta_label": _STATUS_STANDARD_ETA.get(svc_key, "1–5 phút")}
+        # Legacy JSON keys avg_seconds* are retained for existing clients; metric_method
+        # explicitly identifies the statistic. Do not average service medians.
+        fields = {"standard_eta_label": _STATUS_STANDARD_ETA.get(svc_key, "1–5 phút"), "metric_method": "median"}
         if avg_1h is not None:
-            fields.update({"avg_seconds": avg_1h, "avg_window": "1h", "avg_window_label": "1 giờ qua"})
+            fields.update({"avg_seconds": avg_1h, "avg_window": "1h", "avg_window_label": "1 giờ qua", "sample_count": len(_window_samples(svc_key, 1))})
             return fields
         for hours, win, win_label in ((24, "24h", "24 giờ qua"), (168, "7d", "7 ngày qua")):
-            val = _window_avg(svc_key, hours)
+            values = _window_samples(svc_key, hours)
+            val = duration_median(values)
             if val is not None:
-                fields.update({"avg_seconds": val, "avg_window": win, "avg_window_label": win_label})
+                fields.update({"avg_seconds": val, "avg_window": win, "avg_window_label": win_label, "sample_count": len(values)})
                 return fields
-        fields.update({"avg_seconds": None, "avg_window": "standard", "avg_window_label": "tiêu chuẩn"})
+        fields.update({"avg_seconds": None, "avg_window": "standard", "avg_window_label": "tiêu chuẩn", "sample_count": 0})
         return fields
 
     hl_fire_maint = False
@@ -7270,14 +7392,13 @@ def build_system_status_payload(conn=None) -> dict:
     def _compute_service_stats(svc_key: str):
         total = 0
         failed = 0
-        durations = []
         for o in recent_orders:
             if str(o.service_type or "").strip().lower() != svc_key:
                 continue
             created_dt = _to_vn_dt(o.created_at)
             paid_dt = _to_vn_dt(o.paid_at)
             comp_dt = _to_vn_dt(o.completed_at)
-            in_window = any(dt is not None and dt >= one_hour_ago for dt in (created_dt, paid_dt, comp_dt))
+            in_window = any(dt is not None and one_hour_ago <= dt <= now_vn for dt in (created_dt, paid_dt, comp_dt))
             if not in_window:
                 continue
             st = str(o.status or "").strip().upper()
@@ -7285,11 +7406,7 @@ def build_system_status_payload(conn=None) -> dict:
                 total += 1
             if st in ("FAILED", "CANCELLED"):
                 failed += 1
-            if st in ("COMPLETED", "DONE") and comp_dt and comp_dt >= one_hour_ago:
-                start_dt = paid_dt or created_dt
-                if start_dt:
-                    durations.append(max(0.0, (comp_dt - start_dt).total_seconds()))
-        avg_sec = round(sum(durations) / len(durations), 1) if durations else None
+        avg_sec = duration_median(_window_samples(svc_key, 1))
         err_rate = (failed / total) if total > 0 else 0.0
         return total, failed, err_rate, avg_sec
 
@@ -7307,13 +7424,7 @@ def build_system_status_payload(conn=None) -> dict:
     result_services = []
     for code, svc_key, display_name in groups:
         if svc_key == "autobank":
-            bank_durations = []
-            for o in recent_orders:
-                created_dt = _to_vn_dt(o.created_at)
-                paid_dt = _to_vn_dt(o.paid_at)
-                if paid_dt and created_dt and paid_dt >= one_hour_ago:
-                    bank_durations.append(max(0.0, (paid_dt - created_dt).total_seconds()))
-            avg_sec = round(sum(bank_durations) / len(bank_durations), 1) if bank_durations else None
+            avg_sec = duration_median(_window_samples("autobank", 1))
             is_maint = thueapi_cfg.get("enabled", True) is False
             if is_maint:
                 state, label = "MAINTENANCE", "Bảo trì"
@@ -7405,6 +7516,19 @@ def build_system_status_payload(conn=None) -> dict:
     except Exception:
         studio_tools_count = 15
 
+    # Report a pooled median of actual durations from one common time window.
+    # Auto Bank records the very different customer create-to-paid interval.
+    visible_keys = {entry["service_key"] for entry in result_services if entry["enabled"] and entry["service_key"] != "autobank"}
+    if premium_status and premium_status["enabled"]:
+        visible_keys.add("premium")
+    system_duration = {"seconds": None, "window": "standard", "window_label": "tiêu chuẩn", "sample_count": 0, "metric_method": "median"}
+    for hours, window, label in ((1, "1h", "1 giờ qua"), (24, "24h", "24 giờ qua"), (168, "7d", "7 ngày qua")):
+        eligible_rows = [row for row in (recent_orders if hours == 1 else long_window_rows) if str(row.service_type or "").strip().lower() in visible_keys]
+        values = duration_samples(eligible_rows, cutoff=now_vn - timedelta(hours=hours), now=now_vn, normalize_datetime=_to_vn_dt)
+        if values:
+            system_duration.update({"seconds": duration_median(values), "window": window, "window_label": label, "sample_count": len(values)})
+            break
+
     return {
         "ok": True,
         "success": True,
@@ -7412,6 +7536,7 @@ def build_system_status_payload(conn=None) -> dict:
         "updated_at": now_vn.isoformat(),
         "services": result_services,
         "premium": premium_status,
+        "system_duration": system_duration,
         "services_catalog": services_catalog,
         "services_enabled": services_enabled,
         "free_tools_count": free_tools_count,
@@ -8648,15 +8773,36 @@ def public_affiliate_my_link():
     if zalo_err:
         return jsonify(build_zalo_error_payload(zalo_err)), 400
 
+    if not _consume_lookup_rate_limit(get_client_ip()):
+        return jsonify({"ok": False, "success": False, "msg": "Bạn thao tác quá nhanh."}), 429
     models.init_db()
     aff_cfg = models.get_affiliate_config()
 
     db = models.SessionLocal()
     try:
+        order_id = safe_str(data.get("order_id"), max_len=64).upper()
+        order_token = safe_str(data.get("order_token"), max_len=160)
+        wallet_verified = False
+        if order_id:
+            from services.order_lookup_service import verify_lookup_session_cookie
+            verified_oid, _ = verify_lookup_session_cookie(request, expected_order_id=order_id)
+            owner_order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
+            token_ok = bool(owner_order and order_token and hmac.compare_digest(str(owner_order.token or ""), order_token))
+            wallet_verified = bool(
+                owner_order and owner_order.token
+                and order_owned_by_current_browser(owner_order)
+                and (token_ok or verified_oid == order_id)
+                and normalize_phone_vn(owner_order.zalo) == normalize_phone_vn(zalo)
+                and models._is_order_paid_status(owner_order.status, owner_order.paid_at)
+            )
+        if (order_id or order_token) and not wallet_verified:
+            return jsonify({"ok": False, "success": False, "msg": "Không xác minh được quyền truy cập ví hoa hồng."}), 403
         acc = models.get_or_create_affiliate_account(db, zalo)
         db.commit()
         db.refresh(acc)
         try:
+            if not wallet_verified:
+                raise ValueError("Unverified affiliate owner")
             from services.anti_abuse import register_affiliate_owner_signal
             register_affiliate_owner_signal(
                 acc.ref_code,
@@ -8673,9 +8819,21 @@ def public_affiliate_my_link():
 
         effective_pct = (
             float(acc.custom_rate_pct)
-            if acc.custom_rate_pct is not None
+            if wallet_verified and acc.custom_rate_pct is not None
             else float(aff_cfg.get("default_commission_pct", 5.0))
         )
+
+        if not wallet_verified:
+            res = jsonify({
+                "ok": True, "success": True,
+                "enabled": bool(aff_cfg.get("enabled", True)),
+                "commission_pct": effective_pct,
+                "min_order_cash_amount": int(aff_cfg.get("min_order_cash_amount", 10000)),
+                "ref_code": acc.ref_code, "referral_url": referral_url,
+                "wallet_locked": True,
+            })
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res, 200
 
         voucher_balance = 0
         voucher_status = "NOT_ISSUED"
@@ -8710,6 +8868,7 @@ def public_affiliate_my_link():
             "clicks_count": int(acc.clicks_count or 0),
             "referred_orders_count": int(acc.referred_orders_count or 0),
             "total_commission_earned": int(acc.total_commission_earned or 0),
+            "wallet_locked": False,
             "reward_voucher_code": acc.reward_voucher_code or "",
             "voucher_balance": voucher_balance,
             "voucher_status": voucher_status,

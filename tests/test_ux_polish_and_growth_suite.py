@@ -709,6 +709,7 @@ def test_order_start_count_snapshot_and_review_url_on_completed(qa_env):
     r_create = client.post(
         "/api/order/create",
         json={
+            "privacy_consent": True,
             "service_type": "mxh",
             "service_id": "tt_view_101",
             "link": "https://www.tiktok.com/@creator/video/7400011223344",

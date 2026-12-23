@@ -62,7 +62,8 @@
 
         <div class="dth-wizard-field">
           <label for="lookupFullPhone">Số điện thoại đầy đủ {% if not current_user %}*{% else %}(chỉ cần với đơn cũ chưa gắn tài khoản){% endif %}</label>
-          <input type="tel" id="lookupFullPhone" name="phone" class="dth-wizard-input" inputmode="tel" autocomplete="tel" placeholder="VD: 0912345678 hoặc +84..." {% if not current_user %}required{% endif %}>
+          <input type="tel" id="lookupFullPhone" name="phone" aria-describedby="lookupPhoneError" class="dth-wizard-input" inputmode="tel" autocomplete="tel" placeholder="VD: 0912345678 hoặc +84..." {% if not current_user %}required{% endif %}>
+          <p class="dth-wizard-error" id="lookupPhoneError" role="alert" hidden></p>
         </div>
 
         <div class="dth-wizard-actions dth-lookup-actions">
@@ -154,7 +155,7 @@
         {% endif %}
         <div class="dth-state-actions dth-order-actions--spaced">
           <button type="button" class="dth-btn-outline" onclick="window.location.reload()">Tải lại</button>
-          {% if is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks') %}
+          {% if is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks') and order_data.status in ('PENDING', 'WAITING_PAYMENT', 'PARTIAL_PAID') %}
           <button type="button" class="dth-btn-primary" data-open-bank-picker="1" data-order-id="{{ order_data.order_id }}">Mở app ngân hàng</button>
           {% if order_qr_url %}
           <button type="button" class="dth-btn-outline" data-open-vietqr="1" data-qr-url="{{ order_qr_url }}" data-order-id="{{ order_data.order_id }}" data-order-amount="{{ order_data.amount_formatted }}">Mở VietQR</button>
@@ -173,12 +174,16 @@
             aria-pressed="false"
           >Bật thông báo khi đơn xong</button>
           {% endif %}
+          {% if can_cancel_order %}
+          <button type="button" class="dth-btn-outline" data-cancel-order="{{ order_data.order_id }}">Hủy đơn hàng</button>
+          {% endif %}
           {% if order_data.can_review %}
           <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
           {% endif %}
           {% set _sup_url = support_url|default('/tra-cuu', true) %}
           <a href="{{ _sup_url }}" {% if _sup_url.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %} class="dth-btn-ghost">Liên hệ hỗ trợ</a>
         </div>
+        <p class="dth-restock-feedback" data-cancel-feedback role="status" aria-live="polite" hidden></p>
         {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
         <p class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>
         {% endif %}
@@ -216,6 +221,11 @@
       var codeInput = document.getElementById("lookupOrderCode");
       var phoneInput = document.getElementById("lookupFullPhone");
       var mount = document.getElementById("lookupResultMount");
+      var phoneError = document.getElementById("lookupPhoneError");
+      if (phoneInput) phoneInput.addEventListener("input", function () {
+        phoneInput.removeAttribute("aria-invalid");
+        if (phoneError) phoneError.hidden = true;
+      });
       var submitBtn = document.getElementById("btnLookupSubmit");
       var isLoggedIn = {{ 'true' if current_user else 'false' }};
       var webPushOrderCompleted = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_push_order_completed')) else 'false' }};
@@ -243,7 +253,7 @@
         var upStatus = String(o.status || "").toUpperCase();
         var isTerminal = ["COMPLETED", "SUCCESS", "DONE", "CANCELLED", "CANCELED", "EXPIRED", "REFUNDED"].indexOf(upStatus) !== -1;
         var deepLinkBtns = "";
-        if (bankDeeplinksEnabled) {
+        if (bankDeeplinksEnabled && ["PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"].includes(upStatus)) {
           deepLinkBtns += '<button type="button" class="dth-btn-primary" data-open-bank-picker="1" data-order-id="' + esc(o.order_id) + '">Mở app ngân hàng</button>';
           if (meta.qr_url) {
             deepLinkBtns += '<button type="button" class="dth-btn-outline" data-open-vietqr="1" data-qr-url="' + esc(meta.qr_url) + '" data-order-id="' + esc(o.order_id) + '" data-order-amount="' + esc(o.amount_formatted) + '">Mở VietQR</button>';
@@ -306,10 +316,12 @@
               '<button type="button" class="dth-btn-outline" id="btnReloadOrder">Tải lại</button>' +
               deepLinkBtns +
               pushCta +
+              (meta.can_cancel && ["PENDING", "WAITING_PAYMENT"].includes(upStatus) ? '<button type="button" class="dth-btn-outline" data-cancel-order="' + esc(o.order_id) + '">Hủy đơn hàng</button>' : "") +
               reviewCta +
               '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
             '</div>' +
             pushFb +
+            '<p class="dth-restock-feedback" data-cancel-feedback role="status" aria-live="polite" hidden></p>' +
             shareBarHtml +
           '</article>';
         if (window.DTHPwa && typeof window.DTHPwa.syncOrderPushButtons === "function") {
@@ -362,6 +374,22 @@
             return;
           }
 
+          if (phone) {
+            var normalizedPhone = window.DTHPublicValidation.normalizeVietnamMobile(phone);
+            if (!normalizedPhone) {
+              if (phoneError) {
+                phoneError.textContent = window.DTHPublicValidation.PHONE_MESSAGE;
+                phoneError.hidden = false;
+              }
+              phoneInput.setAttribute("aria-invalid", "true");
+              phoneInput.focus();
+              return;
+            }
+            phone = normalizedPhone;
+            phoneInput.value = phone;
+            phoneInput.removeAttribute("aria-invalid");
+            if (phoneError) phoneError.hidden = true;
+          }
           if (mount && window.DTHSkeleton) {
             mount.innerHTML = window.DTHSkeleton.renderList(2);
           }
@@ -394,7 +422,7 @@
               return;
             }
             // Never store order payload in localStorage (Item D4)
-            renderOrderCard(data.order, { qr_url: data.qr_url, share_url: data.share_url, premium_delivery: data.premium_delivery });
+            renderOrderCard(data.order, { qr_url: data.qr_url, share_url: data.share_url, premium_delivery: data.premium_delivery, can_cancel: data.can_cancel === true });
             armSessionExpiry(data.expires_in_seconds);
           } catch (err) {
             if (mount && window.DTHStateUI) {
@@ -487,6 +515,15 @@
             fb.textContent = "Vui lòng nhập đủ Số tiền (≥ 1.000đ), Mã giao dịch FT và SĐT Zalo đặt đơn.";
             return;
           }
+          zl = window.DTHPublicValidation.normalizeVietnamMobile(zl);
+          if (!zl) {
+            fb.hidden = false;
+            fb.className = "dth-restock-feedback is-err";
+            fb.textContent = window.DTHPublicValidation.PHONE_MESSAGE;
+            document.getElementById("scZaloPhone")?.focus();
+            return;
+          }
+          document.getElementById("scZaloPhone").value = zl;
           if (sBtn) sBtn.disabled = true;
           fb.hidden = false;
           fb.className = "dth-restock-feedback";
@@ -530,6 +567,50 @@
 
       if (mount) {
         mount.addEventListener("click", async function (ev) {
+          var cancelBtn = ev.target.closest && ev.target.closest("[data-cancel-order]");
+          if (cancelBtn) {
+            if (!window.confirm("Chỉ hủy nếu bạn CHƯA chuyển khoản. Sau khi hủy, không thanh toán bằng mã QR cũ. Bạn chắc chắn muốn hủy đơn?")) return;
+            var cancelReason = window.prompt("Lý do hủy đơn (không bắt buộc):", "");
+            if (cancelReason === null) return;
+            var oid = cancelBtn.getAttribute("data-cancel-order");
+            var cancelFeedback = mount.querySelector("[data-cancel-feedback]");
+            cancelBtn.disabled = true;
+            if (cancelFeedback) {
+              cancelFeedback.hidden = false;
+              cancelFeedback.textContent = "Đang hủy đơn...";
+            }
+            try {
+              var cancelRes = await fetch("/api/order/cancel", {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "Accept": "application/json"},
+                body: JSON.stringify({order_id: oid, reason: cancelReason.slice(0, 300)})
+              });
+              var cancelData = await cancelRes.json().catch(function () { return {}; });
+              if (!cancelRes.ok || !cancelData.ok) {
+                throw new Error(cancelData.msg || cancelData.error || "Không thể hủy đơn. Vui lòng liên hệ DTHub.");
+              }
+              // Remove only the matching active QR from this browser.
+              ["dth_active_qr_order", "dth_pending_order"].forEach(function (key) {
+                try {
+                  var pending = JSON.parse(localStorage.getItem(key) || "null");
+                  if (pending && String(pending.order_id || pending.order_code).toUpperCase() === oid.toUpperCase()) {
+                    localStorage.removeItem(key);
+                  }
+                } catch (_) {}
+              });
+              // Remove stale payment actions immediately, including if a later lookup fails.
+              mount.innerHTML = '<article class="dth-auth-card"><h2>Đơn hàng #' + esc(oid) + ' đã hủy</h2><p>' +
+                esc(cancelData.msg || "Không chuyển khoản theo mã QR cũ.") + '</p><a class="dth-btn-outline" href="/tra-cuu?order=' +
+                encodeURIComponent(oid) + '">Kiểm tra lại đơn hàng</a></article>';
+            } catch (err) {
+              if (cancelFeedback) {
+                cancelFeedback.className = "dth-restock-feedback is-err";
+                cancelFeedback.textContent = err.message || "Không thể hủy đơn lúc này.";
+              }
+              cancelBtn.disabled = false;
+            }
+            return;
+          }
           var copyBtn = ev.target.closest && ev.target.closest("[data-copy-prem-cred]");
           if (copyBtn) {
             var box = copyBtn.closest(".dth-prem-delivery-box");

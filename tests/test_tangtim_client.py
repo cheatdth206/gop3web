@@ -221,6 +221,7 @@ def test_mxh_checkout_rejects_unmapped_service_and_hides_from_public_catalog(mon
     bad_resp = client.post(
         "/api/mxh/order",
         json={
+            "privacy_consent": True,
             "service_id": "S7",
             "link": "https://www.tiktok.com/@user/video/1234567890",
             "quantity": 1000,
@@ -273,6 +274,7 @@ def test_admin_push_order_override_service_id_rescues_invalid_service_order(monk
             package_name="Tim TikTok (1,000)",
             amount=31000,
             status="FAILED",
+            paid_at=models.now_gmt7(),
             partner_status="FAILED",
             link="https://www.tiktok.com/@user/video/123456",
             quantity=1000,

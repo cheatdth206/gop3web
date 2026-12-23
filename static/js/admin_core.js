@@ -110,7 +110,6 @@
       const urlObj = new URL(window.location.href);
       const at = String(urlObj.searchParams.get("at") || "").trim();
       if (at) {
-        setAdminToken(at);
         urlObj.searchParams.delete("at");
         const qs = urlObj.searchParams.toString();
         const cleanUrl = urlObj.pathname + (qs ? `?${qs}` : "") + urlObj.hash;
@@ -674,10 +673,13 @@
       }`;
     }
 
-    const canApprove = new Set(["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"]).has(st);
-    const canIssueVoucher = new Set(["FAILED", "MANUAL_REVIEW", "PAID"]).has(st);
+    const hasPayment = Boolean(order.paid_at || order.bank_trans_id);
+    const hasProvider = Boolean(order.partner_order_id || order.tangtim_order_id || order.autonhanh_order_id);
+    const canRetry = hasPayment && !hasProvider && ["PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+    const canApprove = canRetry && ["FAILED", "MANUAL_REVIEW"].includes(st);
+    const canIssueVoucher = hasPayment && ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
     const canCancel = !new Set(["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"]).has(st);
-    const canMarkRefunded = st !== "REFUNDED";
+    const canMarkRefunded = hasPayment && !["PENDING", "WAITING_PAYMENT", "EXPIRED", "REFUNDED", "DISPATCHING"].includes(st);
     const combinedLog = String(extraLog || order.partner_push_error || order.partner_log || order.error_log || order.error_msg || order.cancel_reason || "").trim();
     const diagHtml = diagnosePartnerErrorHtml(combinedLog);
     const refundAmt = Math.max(
@@ -752,7 +754,7 @@
            </div>
          </div>`
       : "";
-    const mxhRetryOverrideHtml = isMxhOrder
+    const mxhRetryOverrideHtml = isMxhOrder && canRetry
       ? `<div class="order-detail-item full" id="mxhRetryOverrideBox" style="background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:10px 12px;">
            <span class="order-detail-label" style="margin-bottom:6px;display:block;">Đẩy lại với Service ID đối tác (cứu đơn lỗi Invalid service)</span>
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -837,7 +839,7 @@
             ? `<button type="button" class="btn-admin-primary" data-action="approve-order" data-order-code="${escapeHtml(oid)}" data-close-modal="adminOrderDetailModal"><i class="fa-solid fa-check"></i> Duyệt Đơn</button>`
             : ""
         }
-        <button type="button" class="btn-admin-action" data-action="push-order" data-order-code="${escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy Web Mẹ</button>
+        <button type="button" class="btn-admin-action" ${canRetry ? "" : "disabled"} data-action="push-order" data-order-code="${escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy Web Mẹ</button>
         ${
           canCancel
             ? `<button type="button" class="btn-admin-action btn-cancel-order" data-action="cancel-order" data-order-code="${escapeHtml(oid)}" data-close-modal="adminOrderDetailModal"><i class="fa-solid fa-ban text-warning"></i> Hủy đơn</button>`
@@ -1329,7 +1331,7 @@
 
   async function markOrderComplete(orderCode, triggerBtn = null) {
     const cleanCode = String(orderCode || "").trim().toUpperCase();
-    if (!cleanCode) return false;
+    if (!cleanCode || !confirm("Đánh dấu hoàn thành đơn #" + cleanCode + "?")) return false;
     const origHtml = triggerBtn ? triggerBtn.innerHTML : "";
     if (triggerBtn) {
       triggerBtn.disabled = true;

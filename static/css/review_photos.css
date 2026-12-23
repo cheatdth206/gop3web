@@ -1180,3 +1180,6 @@ body.reviews-page .site-legal-link:focus-visible {
     display: none;
   }
 }
+
+.reviews-page .dth-photo-file-picker, .dth-photo-file-picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dth-photo-file-picker .dth-photo-file-input[hidden] { display: none !important; }

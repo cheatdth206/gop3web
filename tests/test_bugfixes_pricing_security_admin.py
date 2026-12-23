@@ -395,7 +395,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
     # 1a. Non-VIP: package_type vs package_id ("no_dns" = 30,000đ, "with_dns" = 50,000đ)
     r_lk_type = client.post(
         "/api/locket/order",
-        json={"username": "locket_user_a", "package_type": "no_dns", "zalo": normal_phone},
+        json={"privacy_consent": True, "username": "locket_user_a", "package_type": "no_dns", "zalo": normal_phone},
         environ_base={"REMOTE_ADDR": "10.21.1.1"},
     )
     assert r_lk_type.status_code == 200, r_lk_type.get_data(as_text=True)
@@ -405,7 +405,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
 
     r_lk_pkgid = client.post(
         "/api/locket/order",
-        json={"username": "locket_user_b", "package_id": "no_dns", "zalo": normal_phone},
+        json={"privacy_consent": True, "username": "locket_user_b", "package_id": "no_dns", "zalo": normal_phone},
         environ_base={"REMOTE_ADDR": "10.21.1.2"},
     )
     assert r_lk_pkgid.status_code == 200
@@ -415,6 +415,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
     r_cart_norm = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": normal_phone,
             "items": [
                 {"service_type": "locket", "package_id": "no_dns", "target": "cart_lk_1"},
@@ -433,7 +434,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
 
     r_lk_vip = client.post(
         "/api/locket/order",
-        json={"username": "locket_vip_u1", "package_type": "with_dns", "zalo": "+84 908 887 777"},
+        json={"privacy_consent": True, "username": "locket_vip_u1", "package_type": "with_dns", "zalo": "+84 908 887 777"},
         environ_base={"REMOTE_ADDR": "10.21.1.4"},
     )
     assert r_lk_vip.status_code == 200, r_lk_vip.get_data(as_text=True)
@@ -444,6 +445,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
     r_cart_vip = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": vip_phone,
             "items": [
                 {"service_type": "locket", "package_id": "with_dns", "target": "locket_vip_u2"},
@@ -481,6 +483,7 @@ def test_group1_mxh_pricing_sale_vip_and_real_cost_amount_parity(phase2_env):
     r_single = client.post(
         "/api/mxh/order",
         json={
+            "privacy_consent": True,
             "service_id": "tt_like_101",
             "link": "https://www.tiktok.com/@dthub_qa/video/7300000000000000001",
             "quantity": 2000,
@@ -495,6 +498,7 @@ def test_group1_mxh_pricing_sale_vip_and_real_cost_amount_parity(phase2_env):
     r_cart = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": normal_phone,
             "items": [
                 {
@@ -524,6 +528,7 @@ def test_group1_mxh_pricing_sale_vip_and_real_cost_amount_parity(phase2_env):
     r_mxh_vip = client.post(
         "/api/mxh/order",
         json={
+            "privacy_consent": True,
             "service_id": "tt_like_101",
             "link": "https://www.tiktok.com/@dthub_qa/video/7300000000000000003",
             "quantity": 2000,
@@ -538,6 +543,7 @@ def test_group1_mxh_pricing_sale_vip_and_real_cost_amount_parity(phase2_env):
     r_cart_vip = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": vip_phone,
             "items": [
                 {
@@ -620,7 +626,7 @@ def test_group2_anti_idor_strict_reuse_and_idempotency_key(
     phone_b = "0902228882"
 
     # 1. User A creates PENDING order
-    p_a = dict(base_payload, zalo=phone_a)
+    p_a = dict(base_payload, zalo=phone_a, privacy_consent=True)
     r1 = client.post(endpoint, json=p_a, environ_base={"REMOTE_ADDR": "10.22.1.1"})
     assert r1.status_code == 200, f"{endpoint} failed: {r1.get_data(as_text=True)}"
     d1 = r1.get_json()
@@ -628,7 +634,7 @@ def test_group2_anti_idor_strict_reuse_and_idempotency_key(
     oid_a = d1["order_code"]
 
     # 2. User B sends identical target/package/qty -> MUST NOT reuse User A's order or leak phone_a!
-    p_b = dict(base_payload, zalo=phone_b)
+    p_b = dict(base_payload, zalo=phone_b, privacy_consent=True)
     r_b = client.post(endpoint, json=p_b, environ_base={"REMOTE_ADDR": "10.22.1.2"})
     assert r_b.status_code == 200, r_b.get_data(as_text=True)
     raw_b = r_b.get_data(as_text=True)
@@ -711,7 +717,7 @@ def test_group3_firewall_403_blocks_all_5_homepage_order_endpoints(phase2_env, e
     session_local = phase2_env["session_local"]
 
     fw_svc.add_firewall_rule("phone", "0988777666", reason="QA Firewall Block Test", duration_hours=24)
-    res = client.post(endpoint, json=payload)
+    res = client.post(endpoint, json={"privacy_consent": True, **payload})
     assert res.status_code == 403, f"Expected 403 on {endpoint}, got {res.status_code}: {res.get_data(as_text=True)}"
     body = res.get_json()
     assert body.get("success") is False
@@ -736,6 +742,7 @@ def test_group4_mxh_cross_platform_domain_mismatch_returns_400(phase2_env):
     r1 = client.post(
         "/api/mxh/order",
         json={
+            "privacy_consent": True,
             "service_id": "tt_like_101",
             "platform": "tiktok",
             "link": fb_link,
@@ -750,6 +757,7 @@ def test_group4_mxh_cross_platform_domain_mismatch_returns_400(phase2_env):
     r2 = client.post(
         "/api/order/create",
         json={
+            "privacy_consent": True,
             "service_type": "mxh",
             "service_id": "tt_like_101",
             "platform": "tiktok",
@@ -764,6 +772,7 @@ def test_group4_mxh_cross_platform_domain_mismatch_returns_400(phase2_env):
     r3 = client.post(
         "/api/cart/checkout",
         json={
+            "privacy_consent": True,
             "zalo": "0901234567",
             "items": [
                 {
@@ -789,6 +798,7 @@ def test_group4_upstream_low_balance_guard_alerts_admin_and_returns_maintenance(
     r = client.post(
         "/api/mxh/order",
         json={
+            "privacy_consent": True,
             "service_id": "tt_like_101",
             "link": "https://www.tiktok.com/@lowbal_qa/video/7322222222222222222",
             "quantity": 2000,
@@ -843,7 +853,7 @@ def test_group5_3d_gift_options_preserved_on_single_orders(phase2_env, endpoint,
         riddle_answer="Xanh dương",
         unlock_at="2030-06-15T12:00:00+07:00",
     )
-    r = client.post(endpoint, json=payload)
+    r = client.post(endpoint, json={"privacy_consent": True, **payload})
     assert r.status_code == 200, f"{endpoint}: {r.get_data(as_text=True)}"
     d = r.get_json()
     assert d["success"] is True
@@ -1267,11 +1277,13 @@ def test_group8_csv_export_single_content_type_excel_safe_and_token_auth(phase2_
     assert data_row[5] == '="0899195660"'
     assert data_row[6] == '="4301234567890123"'
 
-    # 2. Cookie-free ?at=<token> auth (Telegram MiniApp / iframe fallback)
+    # URL token auth is rejected to avoid leaking credentials. Explicit header works.
     c2 = app_mod.app.test_client()
     r2 = c2.get(f"/api/admin/export-csv?at={admin_token}")
-    assert r2.status_code == 200
-    assert len(r2.headers.getlist("Content-Type")) == 1
+    assert r2.status_code == 401
+    r3 = c2.get("/api/admin/export-csv", headers={"X-Admin-Token": admin_token})
+    assert r3.status_code == 200
+    assert len(r3.headers.getlist("Content-Type")) == 1
 
 
 def test_group8_system_health_maintenance_msg_and_balance_dot_formatting(phase2_env, monkeypatch):

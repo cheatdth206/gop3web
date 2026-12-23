@@ -103,6 +103,12 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         db.expire_all()
         assert db.get(models.Order, oid).status == "PENDING"
 
+        # Mock successful bank reconciliation before a legitimate refund/approval.
+        paid_order = db.get(models.Order, oid)
+        paid_order.status = "PAID"
+        paid_order.paid_at = models.now_gmt7()
+        db.commit()
+
         # Valid secret + admin refund callback -> issues voucher into refund_vouchers.
         r_ref = client.post(
             "/api/telegram/webhook",
@@ -494,6 +500,7 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
         res = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": "0933445566",
                 "items": [
                     {"service_type": "locket", "username": "giftuser99", "package_type": "with_dns", "amount": 1},
@@ -594,6 +601,7 @@ def test_cart_gift_is_created_waiting_for_payment_and_becomes_ready(monkeypatch)
         response = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": "0933445566",
                 "items": [
                     {"service_type": "hotlike", "service_key": "fire", "quantity": 2000, "is_gift": True},
@@ -713,6 +721,7 @@ def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
         r_create = client.post(
             "/api/order/create",
             json={
+                "privacy_consent": True,
                 "service_type": "locket",
                 "package_type": "with_dns",
                 "zalo": "0988112233",
@@ -1041,7 +1050,8 @@ def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_f
                 package_type="with_dns",
                 package_name="Giữ Gold (Vĩnh Viễn)",
                 amount=30000,
-                status="PENDING",
+                status="PAID",
+                    paid_at=models.now_gmt7(),
                 partner_status="WAITING",
                 username="GIFT_PENDING",
                 target="GIFT_PENDING",
@@ -1208,6 +1218,7 @@ def test_gift_locket_mxh_and_hotlike_claim_e2e(monkeypatch):
         r_lk = client.post(
             "/api/locket/order",
             json={
+                "privacy_consent": True,
                 "username": "",
                 "package_type": "with_dns",
                 "zalo": "0988112233",
@@ -1247,6 +1258,7 @@ def test_gift_locket_mxh_and_hotlike_claim_e2e(monkeypatch):
         r_mxh = client.post(
             "/api/mxh/order",
             json={
+                "privacy_consent": True,
                 "service_id": "tt-gift-1",
                 "link": "",
                 "quantity": 100,
@@ -1456,7 +1468,7 @@ def test_locket_vip_isolation_and_hl_prefix(monkeypatch):
         )
         r_new_hl = client.post(
             "/api/hotlike/create-order",
-            json={"uid": "4300808049198199", "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
+            json={"privacy_consent": True, "uid": "4300808049198199", "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
         )
         assert r_new_hl.status_code == 200
         new_hl_oid = r_new_hl.get_json()["order_code"]
@@ -2450,7 +2462,8 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
                     package_name="Locket Gold VIP (Giữ Gold Vĩnh Viễn)",
                     amount=30000,
                     amount_formatted="30.000đ",
-                    status="PENDING",
+                    status="PAID",
+                    paid_at=models.now_gmt7(),
                     partner_status="WAITING",
                     username=f"user_{oid.lower()}",
                     target=f"user_{oid.lower()}",
@@ -2477,7 +2490,7 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
         assert r_unauth.status_code == 200
         assert r_unauth.get_json().get("ignored") is True
         db.expire_all()
-        assert db.get(models.Order, oid1).status == "PENDING"
+        assert db.get(models.Order, oid1).status == "PAID"
 
         r_adm = client.post(
             "/api/telegram/webhook",
@@ -2599,7 +2612,7 @@ def test_locket_idor_requires_matching_phone_and_blocks_username_lookup(monkeypa
         # (b) /api/locket/order with wrong phone (no force_new) -> verified=False, exists=True, no order_code leak
         r_order_bad = client.post(
             "/api/locket/order",
-            json={"username": "@dth206", "zalo": "0999888777", "package_type": "with_dns"},
+            json={"privacy_consent": True, "username": "@dth206", "zalo": "0999888777", "package_type": "with_dns"},
         )
         assert r_order_bad.status_code == 200
         order_bad_data = r_order_bad.get_json()
@@ -2631,7 +2644,7 @@ def test_locket_idor_requires_matching_phone_and_blocks_username_lookup(monkeypa
         # (d) /api/locket/order with matching normalized phone (no force_new) -> verified=True, order_code == oid
         r_order_ok = client.post(
             "/api/locket/order",
-            json={"username": "@dth206", "zalo": "+84 901 234 567", "package_type": "with_dns"},
+            json={"privacy_consent": True, "username": "@dth206", "zalo": "+84 901 234 567", "package_type": "with_dns"},
         )
         assert r_order_ok.status_code == 200
         order_ok_data = r_order_ok.get_json()

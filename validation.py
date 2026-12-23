@@ -131,7 +131,7 @@ def parse_strict_int_bounded(
         s = val.strip()
         if not s or len(s) > 32:
             return False, 0, f"{label} không hợp lệ."
-        if allow_formatted and re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", s):
+        if allow_formatted and re.fullmatch(r"\d{1,3}([.,])\d{3}(?:\1\d{3})*", s):
             s = re.sub(r"[.,]", "", s)
         if not re.fullmatch(r"[+-]?\d+", s):
             return False, 0, f"{label} phải là số nguyên hợp lệ."
@@ -575,3 +575,24 @@ def is_safe_avatar_proxy_url(url: str) -> tuple[bool, str]:
             return False, "Tên miền trỏ tới địa chỉ nội bộ không được phép truy cập."
 
     return True, ""
+
+
+def validate_premium_target(target, platform="", platform_config=None, *, is_gift=False):
+    """Validate required Premium target; account/username products need not use an email."""
+    cfg = platform_config if isinstance(platform_config, dict) else {}
+    val = str(target or "").strip()
+    if is_gift and val in ("", "GIFT_PENDING"):
+        return None
+    if not val or len(val) > 256 or val == "GIFT_PENDING":
+        return "Vui lòng nhập tài khoản / Email nhận gói Premium hợp lệ."
+    if any(ch.isspace() for ch in val) or any(ord(ch) < 32 for ch in val):
+        return "Tài khoản / Email nhận gói Premium không hợp lệ."
+    # Canva invitations need an email; other products can use account identifiers
+    # unless their configurable label explicitly requires only email.
+    platform = str(platform or "").lower()
+    label = str(cfg.get("input_label") or "").lower()
+    email_required = platform == "canva" or str(cfg.get("input_type") or "").lower() == "email"
+    email_required = email_required or ("email" in label and not any(word in label for word in ("tài khoản", "account", "username", "hoặc", "/")))
+    if (email_required or "@" in val) and not re.fullmatch(r"[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+", val):
+        return "Email nhận gói Premium không hợp lệ."
+    return None

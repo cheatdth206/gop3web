@@ -91,6 +91,7 @@ def test_locket_order_applies_partial_voucher_and_blocks_double_spend(monkeypatc
         r = client.post(
             "/api/locket/order",
             json={
+                "privacy_consent": True,
                 "username": f"vouchertest_{secrets.token_hex(3)}",
                 "package_type": "with_dns",
                 "zalo": "0988777666",
@@ -123,6 +124,7 @@ def test_locket_order_applies_partial_voucher_and_blocks_double_spend(monkeypatc
         r2 = client.post(
             "/api/locket/order",
             json={
+                "privacy_consent": True,
                 "username": f"vouchertest2_{secrets.token_hex(3)}",
                 "package_type": "with_dns",
                 "zalo": "0988777666",
@@ -176,6 +178,7 @@ def test_hotlike_order_saves_zalo_and_full_cover_voucher_marks_paid(monkeypatch)
         r = client.post(
             "/api/hotlike/create-order",
             json={
+                "privacy_consent": True,
                 "uid": "1234567890",
                 "service_key": "fire",
                 "quantity": 2000,

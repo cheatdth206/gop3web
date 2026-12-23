@@ -329,6 +329,7 @@
         "</div>";
     });
 
+    fieldsHtml += '<label class="dth-bundle-label" for="dthBundleConsent"><input id="dthBundleConsent" type="checkbox" required> Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> và <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a>.</label>';
     fieldsHtml += '<div class="dth-bundle-error" data-role="bundle-error" hidden role="alert"></div>';
     body.innerHTML = fieldsHtml;
 
@@ -349,6 +350,12 @@
 
     submitBtn.addEventListener("click", function () {
       errBox.hidden = true;
+      const consent = body.querySelector("#dthBundleConsent");
+      if (!consent?.checked) {
+        showErr("Vui lòng xác nhận đồng ý với Chính sách Quyền riêng tư và Điều khoản Dịch vụ.");
+        consent?.focus();
+        return;
+      }
       const rawZalo = String(zaloInput ? zaloInput.value : "").replace(/[\s.-]+/g, "");
       if (!ZALO_VN_RE.test(rawZalo)) {
         showErr("Vui lòng nhập SĐT Zalo Việt Nam hợp lệ (10 chữ số, bắt đầu 03/05/07/08/09).");
@@ -382,6 +389,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          privacy_consent: true,
           bundle_id: bundle.id,
           bundle_slug: bundle.slug,
           zalo: rawZalo,

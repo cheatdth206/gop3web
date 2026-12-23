@@ -4418,7 +4418,7 @@ def _compute_asset_version(cache_slot, rel_paths):
     return digest
 
 
-ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261205_v5"
+ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261223_qa1"
 
 
 _SEO_VERIFICATION_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
@@ -5988,7 +5988,7 @@ def _build_reused_public_order_json(existing_order, cfg: dict):
     return jsonify(reused_resp)
 
 
-def _lookup_app_idempotent_order(idem_key: str, cfg: dict):
+def _lookup_app_idempotent_order(idem_key: str, cfg: dict, fingerprint):
     if not idem_key:
         return None
     try:
@@ -5997,7 +5997,8 @@ def _lookup_app_idempotent_order(idem_key: str, cfg: dict):
         try:
             existing_by_key = db_idem.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
             if existing_by_key:
-                return _build_reused_public_order_json(existing_by_key, cfg)
+                from routes.orders import idempotency_replay_matches, idempotency_conflict_response
+                return _build_reused_public_order_json(existing_by_key, cfg) if idempotency_replay_matches(existing_by_key, fingerprint) else idempotency_conflict_response()
         except Exception as exc:
             db_idem.rollback()
             logger.warning("Idempotency lookup query warning: %s", exc)
@@ -6084,6 +6085,9 @@ def _find_strict_reusable_pending_order(
         min_ms = max(0, int(min_remaining_sec)) * 1000
 
         for cand in candidates:
+            from routes.orders import order_owned_by_current_browser
+            if not order_owned_by_current_browser(cand):
+                continue
             ex_zalo_norm = normalize_phone_vn(getattr(cand, "zalo", None))
             if not ex_zalo_norm or not hmac.compare_digest(ex_zalo_norm, req_zalo_norm):
                 continue
@@ -6175,7 +6179,9 @@ def create_hotlike_order():
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
-    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    from routes.orders import idempotency_fingerprint, stamp_order_replay_metadata, idempotency_replay_matches, idempotency_conflict_response
+    replay_fingerprint = idempotency_fingerprint(data)
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg, replay_fingerprint)
     if idem_resp is not None:
         return idem_resp
 
@@ -6447,6 +6453,7 @@ def create_hotlike_order():
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
         db_order = models.Order(**order_kwargs)
+        stamp_order_replay_metadata(db_order, replay_fingerprint if idem_key else None)
         db.add(db_order)
         db.commit()
         if is_gift:
@@ -6479,7 +6486,7 @@ def create_hotlike_order():
             else None
         )
         if existing_race is not None:
-            return _build_reused_public_order_json(existing_race, cfg)
+            return _build_reused_public_order_json(existing_race, cfg) if idempotency_replay_matches(existing_race, replay_fingerprint) else idempotency_conflict_response()
         if not is_gift and not voucher_code:
             existing_race = _find_strict_reusable_pending_order(
                 service_type="hotlike",
@@ -6573,7 +6580,9 @@ def create_chungsuc_order():
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
-    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    from routes.orders import idempotency_fingerprint, stamp_order_replay_metadata, idempotency_replay_matches, idempotency_conflict_response
+    replay_fingerprint = idempotency_fingerprint(data)
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg, replay_fingerprint)
     if idem_resp is not None:
         return idem_resp
 
@@ -6751,6 +6760,7 @@ def create_chungsuc_order():
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
         db_order = models.Order(**order_kwargs)
+        stamp_order_replay_metadata(db_order, replay_fingerprint if idem_key else None)
         db.add(db_order)
         db.commit()
     except IntegrityError:
@@ -6761,7 +6771,7 @@ def create_chungsuc_order():
             else None
         )
         if existing_race is not None:
-            return _build_reused_public_order_json(existing_race, cfg)
+            return _build_reused_public_order_json(existing_race, cfg) if idempotency_replay_matches(existing_race, replay_fingerprint) else idempotency_conflict_response()
         return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
@@ -6829,7 +6839,7 @@ def get_locket_user_info():
         if username and not direct_uid:
             profile = api.get_full_profile(username)
         
-        uid_val = direct_uid or (profile.get("uid") if profile else None) or uid_in
+        uid_val = profile.get("uid") if isinstance(profile, dict) else None
 
         # Kiểm tra Database Single Source of Truth (chỉ trả order_code khi xác minh SĐT Zalo khớp)
         exists, verified, matched_oid = check_locket_existing_with_phone(username, uid_val, phone_in)
@@ -6890,6 +6900,10 @@ def get_locket_user_info():
                 }
             })
 
+        if not uid_val:
+            return jsonify({"success": False, "found": False, "lookup_status": "unverified",
+                            "msg": "Chưa xác minh được tài khoản Locket. Kiểm tra lại username hoặc thử lại sau."}), 503
+
         return jsonify({
             "success": True,
             "exists": False,
@@ -6931,7 +6945,9 @@ def create_locket_order():
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
-    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    from routes.orders import idempotency_fingerprint, stamp_order_replay_metadata, idempotency_replay_matches, idempotency_conflict_response
+    replay_fingerprint = idempotency_fingerprint(data)
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg, replay_fingerprint)
     if idem_resp is not None:
         return idem_resp
 
@@ -7121,6 +7137,7 @@ def create_locket_order():
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
         db_order = models.Order(**order_kwargs)
+        stamp_order_replay_metadata(db_order, replay_fingerprint if idem_key else None)
         db.add(db_order)
         db.commit()
         if is_gift:
@@ -7153,7 +7170,7 @@ def create_locket_order():
             else None
         )
         if existing_race is not None:
-            return _build_reused_public_order_json(existing_race, cfg)
+            return _build_reused_public_order_json(existing_race, cfg) if idempotency_replay_matches(existing_race, replay_fingerprint) else idempotency_conflict_response()
         return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
@@ -7433,7 +7450,9 @@ def create_mxh_order():
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
-    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    from routes.orders import idempotency_fingerprint, stamp_order_replay_metadata, idempotency_replay_matches, idempotency_conflict_response
+    replay_fingerprint = idempotency_fingerprint(data)
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg, replay_fingerprint)
     if idem_resp is not None:
         return idem_resp
 
@@ -7714,6 +7733,7 @@ def create_mxh_order():
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
         db_order = models.Order(**order_kwargs)
+        stamp_order_replay_metadata(db_order, replay_fingerprint if idem_key else None)
         db.add(db_order)
         db.commit()
         if is_gift:
@@ -7746,7 +7766,7 @@ def create_mxh_order():
             else None
         )
         if existing_race is not None:
-            return _build_reused_public_order_json(existing_race, cfg)
+            return _build_reused_public_order_json(existing_race, cfg) if idempotency_replay_matches(existing_race, replay_fingerprint) else idempotency_conflict_response()
         return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
@@ -7952,7 +7972,9 @@ def create_premium_order():
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
-    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    from routes.orders import idempotency_fingerprint, stamp_order_replay_metadata, idempotency_replay_matches, idempotency_conflict_response
+    replay_fingerprint = idempotency_fingerprint(data)
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg, replay_fingerprint)
     if idem_resp is not None:
         return idem_resp
 
@@ -7994,6 +8016,11 @@ def create_premium_order():
     if not target:
         input_label = plat_info.get("input_label") or "Tài khoản / Email"
         return jsonify({"success": False, "msg": f"Vui lòng nhập {input_label}."}), 400
+
+    from validation import validate_premium_target
+    target_error = validate_premium_target(target, platform, plat_info)
+    if target_error:
+        return jsonify({"success": False, "msg": target_error}), 400
 
     fw_err = _check_firewall_after_target_extract(client_ip, zalo, target)
     if fw_err is not None:
@@ -8132,7 +8159,9 @@ def create_premium_order():
         )
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
-        db.add(models.Order(**order_kwargs))
+        db_order = models.Order(**order_kwargs)
+        stamp_order_replay_metadata(db_order, replay_fingerprint if idem_key else None)
+        db.add(db_order)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -8147,7 +8176,7 @@ def create_premium_order():
             else None
         )
         if existing_race is not None:
-            return _build_reused_public_order_json(existing_race, cfg)
+            return _build_reused_public_order_json(existing_race, cfg) if idempotency_replay_matches(existing_race, replay_fingerprint) else idempotency_conflict_response()
         return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
@@ -9746,9 +9775,16 @@ def admin_set_delivery_info():
 
     db = models.SessionLocal()
     try:
-        db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
+        db_order = db.query(models.Order).filter(models.Order.order_id == oid).with_for_update().first()
         if not db_order:
             return jsonify({"success": False, "msg": "Không tìm thấy đơn hàng."}), 404
+
+        from routes.admin import admin_order_has_payment, _ADMIN_COMPLETE_STATES
+        prior = str(db_order.status or "PENDING").upper()
+        if prior == "COMPLETED" and status == prior and db_order.get_extra("delivery_info") == delivery_info:
+            return jsonify({"success": True, "ok": True, "msg": "Đơn đã bàn giao."})
+        if status != "COMPLETED" or prior not in _ADMIN_COMPLETE_STATES or not admin_order_has_payment(db_order) or not delivery_info:
+            return jsonify({"success": False, "msg": "Đơn chưa thanh toán, đã kết thúc hoặc thiếu thông tin bàn giao."}), 409
 
         now_dt = models.now_gmt7()
         db_order.set_extra("delivery_info", delivery_info)
@@ -9796,8 +9832,8 @@ def admin_check_auth():
 # /api/admin/stats is registered via routes/admin.py (admin_bp.admin_get_stats)
 
 _ORDER_ALLOWED_TRANSITIONS = {
-    "PENDING": {"PENDING", "PARTIAL_PAID", "PAID", "CANCELLED", "CANCELED", "EXPIRED", "FAILED", "MANUAL_REVIEW", "COMPLETED", "DONE", "SUCCESS"},
-    "PARTIAL_PAID": {"PARTIAL_PAID", "PAID", "CANCELLED", "CANCELED", "EXPIRED", "FAILED", "REFUNDED", "MANUAL_REVIEW", "COMPLETED", "DONE", "SUCCESS"},
+    "PENDING": {"PENDING", "CANCELLED", "CANCELED", "EXPIRED", "FAILED", "MANUAL_REVIEW"},
+    "PARTIAL_PAID": {"PARTIAL_PAID", "CANCELLED", "CANCELED", "EXPIRED", "FAILED", "REFUNDED", "MANUAL_REVIEW"},
     "PAID": {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS", "FAILED", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW"},
     "DISPATCHING": {"DISPATCHING", "PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS", "FAILED", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW"},
     "PROCESSING": {"PROCESSING", "COMPLETED", "DONE", "SUCCESS", "FAILED", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW"},
@@ -9816,10 +9852,13 @@ _ORDER_ALLOWED_TRANSITIONS = {
 @app.route("/api/admin/order/update-status", methods=["POST"])
 @admin_required
 def admin_update_order_status():
-    data = safe_json_dict(request)
+    return _admin_update_order_status_impl(safe_json_dict(request))
+
+
+def _admin_update_order_status_impl(data):
     oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
     new_st = safe_str(data.get("status"), max_len=32).upper()
-    force_transition = bool(data.get("force"))
+    force_transition = data.get("force") is True
     transition_reason = safe_str(data.get("reason") or data.get("note"), max_len=240)
     if not oid or not new_st:
         return jsonify({"success": False, "msg": "Thiếu mã đơn hoặc trạng thái mới"}), 400
@@ -9836,22 +9875,21 @@ def admin_update_order_status():
     prev_st = ""
     db = models.SessionLocal()
     try:
-        db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
+        db_order = db.query(models.Order).filter(models.Order.order_id == oid).with_for_update().first()
         if not db_order:
             return jsonify({"success": False, "msg": "Đơn không tồn tại"}), 404
 
         prev_st = str(db_order.status or "PENDING").strip().upper()
-        # Backend State Machine guard: prevent illegal transitions (e.g. COMPLETED->PENDING, PENDING->REFUNDED, CANCELLED->PROCESSING)
-        allowed_next = _ORDER_ALLOWED_TRANSITIONS.get(prev_st)
-        if allowed_next is not None and new_st not in allowed_next:
-            # Never allow refunding an unpaid PENDING/EXPIRED order or double-refunding even with force
-            if (prev_st in ("PENDING", "EXPIRED") and new_st == "REFUNDED") or not (force_transition and transition_reason):
-                return jsonify({
-                    "ok": False,
-                    "success": False,
-                    "error": f"Không thể chuyển trạng thái đơn từ {prev_st} sang {new_st}.",
-                    "msg": f"Không thể chuyển trạng thái đơn từ {prev_st} sang {new_st}.",
-                }), 409
+        from routes.admin import admin_order_has_payment
+        complete_states = ("COMPLETED", "DONE", "SUCCESS")
+        if new_st == prev_st or (new_st in complete_states and prev_st in complete_states):
+            return jsonify({"ok": True, "success": True, "status": prev_st, "msg": "Đơn đã ở trạng thái yêu cầu."})
+        allowed_next = _ORDER_ALLOWED_TRANSITIONS.get(prev_st, set())
+        if new_st not in allowed_next or (
+            new_st in ("PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS", "REFUNDED")
+            and not admin_order_has_payment(db_order)
+        ) or prev_st == "DISPATCHING":
+            return jsonify({"ok": False, "success": False, "msg": f"Không thể chuyển trạng thái đơn từ {prev_st} sang {new_st} khi chưa đủ điều kiện."}), 409
 
         if new_st in ("CANCELLED", "CANCELED", "REFUNDED") and prev_st not in ("COMPLETED", "DONE", "SUCCESS", "REFUNDED"):
             v_res = models.refund_voucher_for_order_item(
@@ -9995,15 +10033,23 @@ def _admin_push_order_db_core(oid: str, override_service_id=None):
 
     db = models.SessionLocal()
     try:
-        db_order = db.query(models.Order).filter_by(order_id=oid_up).first()
+        db_order = db.query(models.Order).filter_by(order_id=oid_up).with_for_update().first()
         if not db_order:
             return {"success": False, "ok": False, "msg": f"Không tìm thấy đơn #{oid_up}"}, 404
 
         cur_st = str(db_order.status or "PENDING").strip().upper()
-        if cur_st in ("COMPLETED", "DONE", "SUCCESS"):
-            return {"success": False, "ok": False, "msg": f"Đơn #{oid_up} đã hoàn thành."}, 400
-
+        from routes.admin import admin_order_has_payment, admin_order_has_provider, _ADMIN_RETRY_STATES
+        if cur_st not in _ADMIN_RETRY_STATES or not admin_order_has_payment(db_order) or admin_order_has_provider(db_order):
+            return {"success": False, "ok": False, "msg": f"Đơn #{oid_up} chưa được đối soát hoặc không thể đẩy lại."}, 409
         stype = classify_order_service_type(db_order, oid_up) or "mxh"
+        if stype not in ("chungsuc", "hotlike", "mxh", "locket"):
+            return {"success": False, "ok": False, "msg": "Loại đơn không hỗ trợ đẩy tự động."}, 400
+
+        if not models.claim_order_for_dispatch(oid_up, allowed_statuses=_ADMIN_RETRY_STATES, db=db):
+            return {"success": False, "ok": False, "msg": "Đơn đang được tiến trình khác xử lý."}, 409
+        db.commit()
+        db.expire_all()
+        db_order = db.get(models.Order, oid_up)
 
         if parsed_override_sid is not None and stype == "mxh":
             prev_pkg = str(db_order.package_id or "").strip()
@@ -10034,20 +10080,6 @@ def _admin_push_order_db_core(oid: str, override_service_id=None):
                 "msg": lk_res.get("msg") or f"Đã hoàn thành đơn Locket #{oid_up}!",
             }, 200
 
-        claimed = models.claim_order_for_dispatch(
-            oid_up,
-            stale_seconds=180,
-            allowed_statuses=("PENDING", "PAID", "FAILED", "MANUAL_REVIEW", "PROCESSING"),
-        )
-        if not claimed:
-            return {
-                "success": False,
-                "ok": False,
-                "msg": f"Đơn #{oid_up} đang được tiến trình khác đẩy sang đối tác (DISPATCHING). Vui lòng thử lại sau tối đa 3 phút.",
-            }, 409
-
-        db.expire_all()
-        db_order = db.get(models.Order, oid_up)
         order_dict = db_order.to_dict() if db_order else {"order_id": oid_up, "service_type": stype}
 
         if stype in ("chungsuc", "hotlike"):

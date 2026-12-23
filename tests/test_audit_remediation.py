@@ -239,9 +239,10 @@ def test_critical_04_update_target_public_lockdown_and_admin_all_services():
             (oids["hotlike"], "2222222222", "uid"),
             (oids["locket"], "new_lk_user", "username"),
             (oids["pending_cs"], "ADMCS999", "code"),
-            (oids["processing_mxh"], "https://tiktok.com/@newadm", "link"),
             (oids["premium"], "new@example.com", "target"),
         ]
+        for locked in (oids["completed_cs"], oids["processing_mxh"]):
+            assert adm.post("/api/admin/order/update-target", json={"order_id": locked, "target": "ADMLOCK999"}).status_code == 409
         for oid, new_val, attr in admin_updates:
             r_adm = adm.post("/api/admin/order/update-target", json={"order_id": oid, "target": new_val})
             assert r_adm.status_code == 200, (oid, r_adm.get_data(as_text=True))
@@ -557,6 +558,7 @@ def test_critical_11_hotlike_create_order_db_failure_rolls_back_and_refunds_vouc
         res = app.test_client().post(
             "/api/hotlike/create-order",
             json={
+                "privacy_consent": True,
                 "uid": "1234567890",
                 "zalo": "0901234567",
                 "hotlike_type": "fire",
@@ -630,7 +632,7 @@ def test_critical_14_order_create_hotlike_and_rejects_zero_amount(monkeypatch):
         # 1. Hotlike works on /api/order/create (no longer falls through to Premium!)
         r_hl = client.post(
             "/api/order/create",
-            json={"service_type": "hotlike", "service_key": "fire", "uid": "4455667788", "quantity": 2000, "zalo": "0901234567"},
+            json={"privacy_consent": True, "service_type": "hotlike", "service_key": "fire", "uid": "4455667788", "quantity": 2000, "zalo": "0901234567"},
         )
         assert r_hl.status_code == 200, r_hl.get_data(as_text=True)
         d_hl = r_hl.get_json()
@@ -642,7 +644,7 @@ def test_critical_14_order_create_hotlike_and_rejects_zero_amount(monkeypatch):
         # 2. MXH service with price_per_unit == 0 (amount <= 0) MUST be rejected with 400
         r_zero = client.post(
             "/api/order/create",
-            json={"service_type": "mxh", "service_id": "zero_mxh", "link": "https://tiktok.com/@demo", "quantity": 100, "zalo": "0901234567"},
+            json={"privacy_consent": True, "service_type": "mxh", "service_id": "zero_mxh", "link": "https://tiktok.com/@demo", "quantity": 100, "zalo": "0901234567"},
         )
         assert r_zero.status_code == 400
     finally:

@@ -70,10 +70,23 @@
     const dismissBtn = document.getElementById("dthInstallAppDismiss");
     const dismissDays = Number(banner.getAttribute("data-dismiss-days")) || DISMISS_DAYS;
 
+    // Header offset follows the actual rendered banner, including wrapped iOS
+    // instructions, accessibility font size and a temporarily hidden banner.
+    const syncBannerHeight = () => {
+      const height = banner.hidden ? 0 : Math.ceil(banner.getBoundingClientRect().height);
+      document.documentElement.style.setProperty("--pwa-banner-height", `${height}px`);
+    };
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver(syncBannerHeight);
+      observer.observe(banner);
+    }
+    window.addEventListener("resize", syncBannerHeight);
+
     const hideBanner = () => {
       banner.hidden = true;
       banner.classList.remove("is-visible");
       document.documentElement.classList.remove("dth-install-banner-open");
+      syncBannerHeight();
     };
 
     const showChromiumBanner = () => {
@@ -87,6 +100,7 @@
       banner.hidden = false;
       banner.classList.add("is-visible");
       document.documentElement.classList.add("dth-install-banner-open");
+      syncBannerHeight();
     };
 
     const showIosBanner = () => {
@@ -100,6 +114,7 @@
       banner.hidden = false;
       banner.classList.add("is-visible");
       document.documentElement.classList.add("dth-install-banner-open");
+      syncBannerHeight();
     };
 
     if (dismissBtn) {

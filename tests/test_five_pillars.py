@@ -280,6 +280,7 @@ def test_pillar3_cart_batch_persist_lookup_and_admin_match(monkeypatch):
         r_co = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": "0912345678",
                 "items": [
                     {"service_type": "locket", "package_type": "no_dns", "username": "cart_user_a"},

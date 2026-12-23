@@ -1050,7 +1050,8 @@ def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bo
             .all()
         )
         for o in rows:
-            if o.partner_order_id:
+            from routes.admin import admin_order_has_payment, admin_order_has_provider
+            if not admin_order_has_payment(o) or admin_order_has_provider(o):
                 continue
             if models.is_gift_order(db, o) and str(o.partner_status or "").upper() == "GIFT_READY":
                 continue
@@ -1979,59 +1980,11 @@ def _action_order_approve(oid: str) -> tuple[bool, str]:
 
 
 def _action_order_retry(oid: str) -> tuple[bool, str]:
-    import models
-    from services.partners import LOCKET_SHADOW_MODULE_URL
-    from services.fulfillment import fulfill_single_order, sync_cart_batch_status
-
-    oid = str(oid or "").strip().upper()
-    db = models.SessionLocal()
-    try:
-        o = db.query(models.Order).filter_by(order_id=oid).first()
-        if not o:
-            return False, f"Không tìm thấy đơn #{oid}."
-        stype = str(o.service_type or "").strip().lower()
-        bcode = str(getattr(o, "batch_code", None) or o.get_extra("batch_code") or "").strip().upper()
-
-        if stype == "premium" or oid.startswith("PR"):
-            return True, f"Đơn Premium #{oid} cần dùng nút '🔑 Bàn Giao TK' để giao tài khoản."
-
-        if stype == "locket" or oid.startswith("LK"):
-            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(o.username or "").lstrip("@")) or "VIP"
-            pkg_type = str(o.package_type or o.package_id or "").strip().lower()
-            o.status = "COMPLETED"
-            o.partner_status = "SUCCESS"
-            if pkg_type != "no_dns":
-                o.dns_link = o.dns_link or f"/download-config?u={clean_u}&order_id={oid}"
-                o.module_link = o.module_link or LOCKET_SHADOW_MODULE_URL
-            o.completed_at = models.now_gmt7()
-            db.commit()
-            if bcode:
-                sync_cart_batch_status(None, bcode)
-            _sync_order_json_mirror(oid, {"status": "COMPLETED", "partner_status": "SUCCESS", "dns_link": o.dns_link, "module_link": o.module_link})
-            return True, f"Đã cấp DNS/Module Locket Gold cho đơn #{oid}."
-    except Exception as exc:
-        try:
-            db.rollback()
-        except Exception:
-            pass
-        return False, f"Lỗi xử lý đơn #{oid}: {exc}"
-    finally:
-        db.close()
-
-    try:
-        res = fulfill_single_order(oid, force=True, notify_fail=False)
-        if bcode:
-            try:
-                sync_cart_batch_status(None, bcode)
-            except Exception:
-                pass
-        partner_label = "TangTim" if (stype == "mxh" or oid.startswith("TT")) else "AutoNhanh"
-        if res.get("ok"):
-            pid = res.get("partner_order_id") or res.get("status") or "PROCESSING"
-            return True, f"Đã đẩy lại {partner_label} thành công đơn #{oid} ({pid})."
-        return False, f"Đẩy {partner_label} thất bại: {res.get('error') or 'Không rõ nguyên nhân'}"
-    except Exception as exc:
-        return False, f"Lỗi đẩy lại API: {exc}"
+    # Same paid/terminal/provider guards as the Web Admin endpoint.
+    from app import app, _admin_push_order_db_core
+    with app.app_context():
+        payload, sc = _admin_push_order_db_core(oid)
+    return bool(payload.get("ok")) and sc < 400, str(payload.get("msg") or payload.get("error") or "Không thể đẩy đơn.")
 
 
 def _render_delivery_menu(oid: str) -> tuple[str, dict]:
@@ -2075,6 +2028,12 @@ def _action_order_deliver(oid: str, delivery_info: str) -> tuple[bool, str]:
         o = db.query(models.Order).filter_by(order_id=oid).first()
         if not o:
             return False, f"Không tìm thấy đơn #{oid}."
+        from routes.admin import admin_order_has_payment, _ADMIN_COMPLETE_STATES
+        prior = str(o.status or "PENDING").upper()
+        if prior == "COMPLETED" and o.get_extra("delivery_info") == info:
+            return True, "Đơn đã bàn giao."
+        if not admin_order_has_payment(o) or prior not in _ADMIN_COMPLETE_STATES:
+            return False, "Đơn chưa được đối soát hoặc không thể bàn giao ở trạng thái hiện tại."
         now_dt = models.now_gmt7()
         o.set_extra("delivery_info", info)
         o.status = "COMPLETED"
@@ -2103,90 +2062,12 @@ def _action_order_deliver(oid: str, delivery_info: str) -> tuple[bool, str]:
 
 
 def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
-    import models
-    from utils import extract_invite_code, clean_locket_username, clean_mxh_link
-    from services.partners import autonhanh_process_order, tangtim_process_order
-
-    oid = str(oid or "").strip().upper()
-    raw_val = str(new_val or "").strip()
-    if not raw_val:
-        return False, "Giá trị mới không được để trống."
-
-    db = models.SessionLocal()
-    try:
-        o = db.query(models.Order).filter_by(order_id=oid).first()
-        if not o:
-            return False, f"Không tìm thấy đơn #{_esc(oid)}."
-        stype = str(o.service_type or "").strip().lower()
-        cur_st = str(o.status or "PENDING").upper()
-        mirror_upd = {}
-        retry_note = ""
-
-        if stype == "chungsuc" or oid.startswith("CS"):
-            clean_code = extract_invite_code(raw_val)
-            if not clean_code or len(clean_code) < 4:
-                return False, f"Mã mời Liên Quân không hợp lệ: {_esc(raw_val)}"
-            o.code = clean_code
-            o.raw_code = raw_val
-            o.target = clean_code
-            mirror_upd = {"code": clean_code, "raw_code": raw_val, "target": clean_code}
-            if cur_st in ("PAID", "PROCESSING", "FAILED"):
-                o.partner_status = "RETRYING"
-                db.commit()
-                ok_p, res_p = autonhanh_process_order(o.to_dict(), force=True)
-                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + _esc(res_p)}"
-            else:
-                db.commit()
-            _sync_order_json_mirror(oid, mirror_upd)
-            return True, f"Đã sửa mã mời #{_esc(oid)} thành <code>{_esc(clean_code)}</code>{retry_note}"
-
-        if stype == "hotlike" or oid.startswith("HL"):
-            clean_uid = re.sub(r"\s+", "", raw_val)
-            o.uid = clean_uid
-            o.target = clean_uid
-            mirror_upd = {"uid": clean_uid, "target": clean_uid}
-            if cur_st in ("PAID", "PROCESSING", "FAILED"):
-                o.partner_status = "RETRYING"
-                db.commit()
-                ok_p, res_p = autonhanh_process_order(o.to_dict(), force=True)
-                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + _esc(res_p)}"
-            else:
-                db.commit()
-            _sync_order_json_mirror(oid, mirror_upd)
-            return True, f"Đã sửa UID #{_esc(oid)} thành <code>{_esc(clean_uid)}</code>{retry_note}"
-
-        if stype == "locket" or oid.startswith("LK"):
-            clean_u = clean_locket_username(raw_val) or raw_val.lstrip("@")
-            o.username = clean_u
-            o.target = clean_u
-            db.commit()
-            _sync_order_json_mirror(oid, {"username": clean_u, "target": clean_u})
-            return True, f"Đã sửa username Locket #{_esc(oid)} thành <b>@{_esc(clean_u)}</b>"
-
-        if stype == "mxh" or oid.startswith("TT"):
-            clean_lk = clean_mxh_link(raw_val)
-            o.link = clean_lk
-            o.target = clean_lk
-            mirror_upd = {"link": clean_lk, "target": clean_lk}
-            if cur_st in ("PAID", "PROCESSING", "FAILED"):
-                o.partner_status = "RETRYING"
-                db.commit()
-                ok_p, res_p = tangtim_process_order(o.to_dict())
-                retry_note = f" | Đẩy TangTim: {'✅ OK' if ok_p else '❌ ' + _esc(res_p)}"
-            else:
-                db.commit()
-            _sync_order_json_mirror(oid, mirror_upd)
-            return True, f"Đã sửa link MXH #{_esc(oid)} thành <code>{_esc(clean_lk)}</code>{retry_note}"
-
-        o.target = raw_val
-        db.commit()
-        _sync_order_json_mirror(oid, {"target": raw_val})
-        return True, f"Đã cập nhật đích đơn #{_esc(oid)} thành <code>{_esc(raw_val)}</code>"
-    except Exception as exc:
-        db.rollback()
-        return False, f"Lỗi sửa đích đơn: {_esc(exc)}"
-    finally:
-        db.close()
+    from app import app
+    from routes.admin import _admin_update_order_target_impl
+    with app.app_context():
+        result = app.make_response(_admin_update_order_target_impl({"order_id": oid, "target": new_val}))
+        payload = result.get_json() or {}
+    return result.status_code < 400 and bool(payload.get("success")), str(payload.get("msg") or "Không thể cập nhật mục tiêu đơn.")
 
 
 def _render_order_status_menu(oid: str) -> tuple[str, dict]:
@@ -2224,51 +2105,11 @@ def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
     if not target_st:
         return False, "Trạng thái không hợp lệ."
 
-    oid = str(oid or "").strip().upper()
-    db = models.SessionLocal()
-    try:
-        o = db.query(models.Order).filter_by(order_id=oid).first()
-        if not o:
-            return False, f"Không tìm thấy đơn #{oid}."
-        prev_st = str(o.status or "PENDING").upper()
-        now_dt = models.now_gmt7()
-        voucher_note = ""
-        if target_st == "CANCELLED" and prev_st not in ("COMPLETED", "DONE", "SUCCESS"):
-            v_res = models.refund_voucher_for_order_item(
-                db, o, reason=f"Admin hủy đơn #{oid} qua Telegram"
-            )
-            if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
-                v_c = v_res.get("code") or ""
-                v_a = int(v_res.get("amount") or 0)
-                v_rem = int(v_res.get("remaining_after") or 0)
-                voucher_note = f"\n🎟 Đã hoàn {_fmt_vnd(v_a)} về voucher {v_c} (Số dư mới: {_fmt_vnd(v_rem)})."
-            elif prev_st == "PENDING":
-                models.release_refund_voucher_for_order(db, oid)
-                bcode = getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else None)
-                if bcode:
-                    models.release_refund_voucher_for_order(db, bcode)
-        o.status = target_st
-        if target_st == "COMPLETED":
-            o.partner_status = "SUCCESS"
-            o.completed_at = o.completed_at or now_dt
-        elif target_st == "PAID":
-            o.paid_at = o.paid_at or now_dt
-        if hasattr(o, "updated_at"):
-            o.updated_at = now_dt
-        db.commit()
-        _sync_order_json_mirror(oid, {"status": target_st})
-        if target_st in ("COMPLETED", "PAID") and prev_st != target_st:
-            try:
-                from services.telegram_customer_service import notify_customer_order_status
-                notify_customer_order_status(o, target_st, db=db)
-            except Exception:
-                pass
-        return True, f"Đã đổi trạng thái đơn #{oid}: {prev_st} → {target_st}{voucher_note}"
-    except Exception as exc:
-        db.rollback()
-        return False, f"Lỗi đổi trạng thái: {exc}"
-    finally:
-        db.close()
+    from app import app, _admin_update_order_status_impl
+    with app.app_context():
+        result = app.make_response(_admin_update_order_status_impl({"order_id": oid, "status": target_st, "reason": "Admin Telegram"}))
+        payload = result.get_json() or {}
+    return result.status_code < 400 and bool(payload.get("success")), str(payload.get("msg") or "Không thể cập nhật đơn.")
 
 
 def _action_order_refund(oid: str) -> tuple[bool, str]:
@@ -2277,6 +2118,9 @@ def _action_order_refund(oid: str) -> tuple[bool, str]:
     db = models.SessionLocal()
     try:
         o = db.query(models.Order).filter_by(order_id=oid).first()
+        from routes.admin import admin_order_has_payment
+        if not o or not admin_order_has_payment(o) or str(o.status or "").upper() in ("PENDING", "WAITING_PAYMENT", "EXPIRED", "DISPATCHING", "REFUNDED"):
+            return False, "Không thể hoàn tiền đơn chưa được đối soát hoặc đang ở trạng thái không hợp lệ."
         parts = []
         cash_amt = int(getattr(o, "amount", 0) or 0) if o else 0
         if o is not None:
@@ -2731,8 +2575,6 @@ def action_cart_batch_approve(batch_code: str) -> dict:
     if not bc:
         return {"ok": False, "text": "Thiếu mã giỏ hàng."}
 
-    allowed_pending_statuses = ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID")
-    now_dt = models.now_gmt7()
     claimed_batch = False
     is_bundle = bc.startswith("CARTB")
     has_bundle_maps = False
@@ -2752,92 +2594,29 @@ def action_cart_batch_approve(batch_code: str) -> dict:
             if batch is None and not children:
                 return {"ok": False, "not_found": True, "text": f"Không tìm thấy giỏ hàng #{bc}."}
 
+            from routes.admin import admin_order_has_payment, admin_order_has_provider
+            if not children or any(not admin_order_has_payment(ch) for ch in children) or (batch is not None and not batch.paid_at):
+                return {"ok": False, "batch_code": bc, "text": "Giỏ chưa được đối soát thanh toán.", "alert_text": "Cần đối soát thanh toán trước."}
+            eligible = [ch for ch in children if str(ch.status or "").upper() in ("PAID", "FAILED", "MANUAL_REVIEW") and not admin_order_has_provider(ch) and str(ch.partner_status or "").upper() not in ("APPROVED", "GIFT_READY")]
+            if not eligible:
+                return {"ok": False, "already_processed": True, "batch_code": bc, "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).", "alert_text": "Giỏ hàng này đã được duyệt trước đó!"}
             if batch is not None:
-                cur_st = str(batch.status or "PENDING").strip().upper()
-                if cur_st in ("PAID", "COMPLETED", "DONE", "SUCCESS", "PROCESSING", "PARTIAL_COMPLETED"):
-                    return {
-                        "ok": False,
-                        "already_processed": True,
-                        "status": cur_st,
-                        "batch_code": bc,
-                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc} — {cur_st}).",
-                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
-                    }
-                if cur_st in ("CANCELLED", "EXPIRED"):
-                    return {
-                        "ok": False,
-                        "already_processed": True,
-                        "status": cur_st,
-                        "batch_code": bc,
-                        "text": f"Giỏ hàng #{bc} đang ở trạng thái {cur_st}, không thể duyệt.",
-                        "alert_text": f"Giỏ hàng #{bc} đã {cur_st}, không thể duyệt.",
-                    }
-
-                upd_cnt = (
-                    db.query(models.CartBatch)
-                    .filter(
-                        models.CartBatch.batch_code == bc,
-                        models.CartBatch.status.in_(allowed_pending_statuses),
-                    )
-                    .update(
-                        {
-                            models.CartBatch.status: "PAID",
-                            models.CartBatch.paid_at: now_dt,
-                        },
-                        synchronize_session=False,
-                    )
-                )
+                cur_st = str(batch.status or "").upper()
+                if cur_st not in ("PAID", "FAILED", "MANUAL_REVIEW"):
+                    return {"ok": False, "already_processed": True, "batch_code": bc, "text": f"Giỏ hàng #{bc} đang ở trạng thái {cur_st}, không thể duyệt lại."}
+                upd_cnt = db.query(models.CartBatch).filter(models.CartBatch.batch_code == bc, models.CartBatch.status == cur_st, models.CartBatch.paid_at.is_not(None)).update({models.CartBatch.status: "PROCESSING"}, synchronize_session=False)
                 if upd_cnt != 1:
                     db.rollback()
-                    return {
-                        "ok": False,
-                        "already_processed": True,
-                        "batch_code": bc,
-                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
-                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
-                    }
+                    return {"ok": False, "already_processed": True, "batch_code": bc, "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc})."}
                 zalo_for_notify = str(batch.zalo or "").strip()
                 total_amt_for_notify = int(batch.total_amount or 0)
             else:
-                # Bundle-only batch without a CartBatch row: atomic CAS on PENDING child orders
-                pending_child_ids = [
-                    ch.order_id
-                    for ch in children
-                    if str(ch.status or "PENDING").strip().upper() in allowed_pending_statuses
-                ]
-                if not pending_child_ids:
-                    return {
-                        "ok": False,
-                        "already_processed": True,
-                        "batch_code": bc,
-                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
-                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
-                    }
-                upd_ch_only = (
-                    db.query(models.Order)
-                    .filter(
-                        models.Order.order_id.in_(pending_child_ids),
-                        models.Order.status.in_(allowed_pending_statuses),
-                    )
-                    .update(
-                        {
-                            models.Order.status: "PAID",
-                            models.Order.partner_status: "APPROVED",
-                            models.Order.paid_at: now_dt,
-                        },
-                        synchronize_session=False,
-                    )
-                )
-                if upd_ch_only <= 0:
-                    db.rollback()
-                    return {
-                        "ok": False,
-                        "already_processed": True,
-                        "batch_code": bc,
-                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
-                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
-                    }
                 total_amt_for_notify = sum(int(c.amount or 0) for c in children)
+            eligible_ids = [ch.order_id for ch in eligible]
+            claimed = db.query(models.Order).filter(models.Order.order_id.in_(eligible_ids), models.Order.status.in_(("PAID", "FAILED", "MANUAL_REVIEW")), ~models.Order.partner_status.in_(("APPROVED", "GIFT_READY"))).update({models.Order.partner_status: "APPROVED"}, synchronize_session=False)
+            if not claimed:
+                db.rollback()
+                return {"ok": False, "already_processed": True, "batch_code": bc, "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc})."}
 
             for ch in children:
                 child_ids.append(ch.order_id)
@@ -2849,13 +2628,6 @@ def action_cart_batch_approve(batch_code: str) -> dict:
                         or (ch.get_extra("customer_tg_chat_id") if hasattr(ch, "get_extra") else None)
                         or ""
                     ).strip()
-                ch_st = str(ch.status or "PENDING").strip().upper()
-                if ch_st in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED"):
-                    ch.status = "PAID"
-                    ch.partner_status = "APPROVED"
-                    ch.paid_at = ch.paid_at or now_dt
-                    if hasattr(ch, "updated_at"):
-                        ch.updated_at = now_dt
 
             db.commit()
             claimed_batch = True
@@ -4244,7 +4016,7 @@ def _action_health_check() -> tuple[str, dict]:
             icon = "🟢" if state == "OPERATIONAL" else ("🟡" if state == "DEGRADED" else "🔴")
             lines.append(
                 f"{icon} <b>{_esc(s.get('name') or s.get('code'))}</b>: {_esc(s.get('label') or state)}"
-                + (f" • TB {s.get('avg_seconds')}s" if s.get("avg_seconds") is not None else "")
+                + (f" • {'Trung vị' if s.get('metric_method') == 'median' else 'TB'} {s.get('avg_seconds')}s ({_esc(s.get('avg_window_label') or '1h')})" if s.get("avg_seconds") is not None else "")
             )
         if not svcs:
             lines.append("• Hệ thống đang hoạt động bình thường.")

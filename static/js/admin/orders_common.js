@@ -109,7 +109,7 @@
 
     const st = extractRowOrderStatus(tr);
     const canCancel = !["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"].includes(st);
-    const canRefund = st !== "REFUNDED";
+    const canRefund = tr.getAttribute("data-order-paid") === "1" && !["PENDING", "WAITING_PAYMENT", "EXPIRED", "REFUNDED", "DISPATCHING"].includes(st);
 
     const existingCancel = actionWrap.querySelector('[data-action="cancel-order"]');
     if (!canCancel && existingCancel) {

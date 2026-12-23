@@ -462,15 +462,16 @@ def test_order_endpoints_reject_explicit_false_privacy_consent(client, endpoint,
         "/api/premium/order",
     ],
 )
-@pytest.mark.parametrize("consent_payload", [{"privacy_consent": True}, {}])
-def test_order_endpoints_allow_true_or_omitted_privacy_consent_backwards_compat(
+@pytest.mark.parametrize("consent_payload", [{"privacy_consent": True}, {}, {"privacy_consent": None}, {"privacy_consent": "yes"}])
+def test_order_endpoints_require_explicit_true_privacy_consent(
     client, endpoint, consent_payload
 ):
     payload = {"zalo": "0912345678", **consent_payload}
     resp = client.post(endpoint, json=payload)
-    # Without full order fields these return normal validation 400s, NEVER PRIVACY_CONSENT_REQUIRED (and never 500)
     assert resp.status_code != 500
     data = resp.get_json(silent=True) or {}
-    assert data.get("code") != "PRIVACY_CONSENT_REQUIRED", (
-        f"{endpoint} unexpectedly blocked backwards-compatible payload {consent_payload!r}"
-    )
+    if consent_payload.get("privacy_consent") is True:
+        assert data.get("code") != "PRIVACY_CONSENT_REQUIRED"
+    else:
+        assert resp.status_code == 400
+        assert data.get("code") == "PRIVACY_CONSENT_REQUIRED"

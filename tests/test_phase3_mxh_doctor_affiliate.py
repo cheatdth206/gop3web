@@ -339,7 +339,7 @@ def test_affiliate_my_link_track_click_and_order_ref_code_persistence(monkeypatc
         # 3. Single-order creation persists ref_code in order.extra_data["ref_code"]
         r_hl = client.post(
             "/api/hotlike/create-order",
-            json={"uid": "1234567890", "service_key": "fire", "quantity": 2000, "zalo": buyer_zalo, "ref_code": ref_code},
+            json={"privacy_consent": True, "uid": "1234567890", "service_key": "fire", "quantity": 2000, "zalo": buyer_zalo, "ref_code": ref_code},
         )
         assert r_hl.status_code == 200, r_hl.get_data(as_text=True)
         oid_single = r_hl.get_json()["order_code"]
@@ -349,6 +349,7 @@ def test_affiliate_my_link_track_click_and_order_ref_code_persistence(monkeypatc
         r_cart = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": buyer_zalo,
                 "ref_code": ref_code,
                 "items": [
@@ -622,8 +623,9 @@ def test_affiliate_admin_settings_bundle_config_stats_and_mark_paid(monkeypatch)
         db.add(
             models.Order(
                 order_id=oid_adm, service_type="hotlike", package_id="fire", package_name="Hot",
-                uid="1234567890", zalo=buyer_zalo, quantity=2000, amount=40000, status="PENDING",
+                uid="1234567890", zalo=buyer_zalo, quantity=2000, amount=40000, status="PAID",
                 token=f"tok_{oid_adm}", extra_data=json.dumps({"ref_code": ref_code}),
+                paid_at=models.now_gmt7(), bank_trans_id=f"TESTPAID{tag}",
                 created_at=models.now_gmt7(),
             )
         )

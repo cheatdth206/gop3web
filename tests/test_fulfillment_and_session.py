@@ -296,6 +296,7 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
         r_dup = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": "0911002200",
                 "voucher_code": v_code,
                 "items": [
@@ -313,6 +314,7 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
         r_co = client.post(
             "/api/cart/checkout",
             json={
+                "privacy_consent": True,
                 "zalo": "0911002200",
                 "voucher_code": v_code,
                 "items": [

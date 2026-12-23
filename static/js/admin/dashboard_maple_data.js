@@ -13,10 +13,15 @@
     return Number.isFinite(num) ? num : 0;
   }
 
+  function parsePercentage(text) {
+    const match = String(text || "").match(/-?\d+(?:[.,]\d+)?/);
+    return match ? Number(match[0].replace(",", ".")) : 0;
+  }
+
   function clampPct(val) {
     const n = Number(val);
     if (!Number.isFinite(n)) return 0;
-    return Math.max(0, Math.min(100, Math.round(n)));
+    return Math.max(0, Math.min(100, n));
   }
 
   function readAdminDashboardSnapshot() {
@@ -27,7 +32,7 @@
     const todayProfit = readElText("statTodayProfit", "0đ");
     const todayCost = readElText("statTodayCost", "0đ");
     const marginText = readElText("statTodayMarginPct", "Biên lãi: 0%");
-    const marginPct = clampPct(parseFirstNumber(marginText));
+    const marginPct = parsePercentage(marginText);
 
     const monthVisitors = readElText("statMonthUniqueVisitors", "…");
     const onlineNow = readElText("statOnlineNow", "…");
@@ -91,8 +96,8 @@
     const activePeriodLabel = periodLabelMap[activePeriod] || "Hôm nay";
 
     const onlineNum = parseFirstNumber(onlineNow);
-    const returningPct = clampPct(parseFirstNumber(returningPctText));
-    const conversionPct = clampPct(parseFirstNumber(conversionPctText));
+    const returningPct = parsePercentage(returningPctText);
+    const conversionPct = parsePercentage(conversionPctText);
     const onlineGaugePct = clampPct(onlineNum > 0 ? Math.min(100, Math.max(12, onlineNum * 4)) : 0);
 
     return {
@@ -137,7 +142,7 @@
           label: "Biên Lãi",
           read: `${marginPct}`,
           unit: "%",
-          pct: marginPct,
+          pct: clampPct(marginPct),
           color: "#FF3D9A",
         },
         {
@@ -145,7 +150,7 @@
           label: "Quay Lại",
           read: `${returningPct}`,
           unit: "%",
-          pct: returningPct,
+          pct: clampPct(returningPct),
           color: "#1674E6",
         },
         {
@@ -153,7 +158,7 @@
           label: "Chốt Đơn",
           read: `${conversionPct}`,
           unit: "%",
-          pct: conversionPct,
+          pct: clampPct(conversionPct),
           color: "#2ED3B7",
         },
       ],

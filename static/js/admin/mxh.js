@@ -49,13 +49,17 @@
 
     let sumRev = 0;
     let sumQty = 0;
+    let collected = 0;
     filtered.forEach((o) => {
       sumRev += Number(o.amount || 0);
+      if ((o.paid_at || o.bank_trans_id) && !["CANCELLED", "CANCELED", "REFUNDED", "PENDING", "WAITING_PAYMENT", "EXPIRED", "PARTIAL_PAID"].includes(String(o.status || "").toUpperCase())) collected += Number(o.amount || 0);
       sumQty += Number(o.quantity || o.count || 0);
     });
 
     if (countEl) countEl.textContent = filtered.length.toLocaleString("vi-VN");
     if (revEl) revEl.textContent = C.formatVND(sumRev);
+    const cashEl = document.getElementById("mxhFilteredPaid");
+    if (cashEl) cashEl.textContent = C.formatVND(collected);
     if (qtyEl) qtyEl.textContent = sumQty.toLocaleString("vi-VN");
     if (clearBtn) {
       const hasFilter = platVal !== "all" || statusVal !== "ALL" || Boolean(q);
@@ -204,14 +208,18 @@
           `
           : "";
 
-        const canDone = !["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"].includes(st);
+        const hasPayment = Boolean(o.paid_at || o.bank_trans_id);
+        const hasProvider = Boolean(o.partner_order_id || o.tangtim_order_id || o.autonhanh_order_id);
+        const canRetry = hasPayment && !hasProvider && ["PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+        const canEdit = !hasProvider && ["PENDING", "WAITING_PAYMENT", "PAID", "FAILED", "MANUAL_REVIEW"].includes(st);
+        const canDone = hasPayment && ["PAID", "FAILED", "MANUAL_REVIEW", "PROCESSING"].includes(st);
         const pst = String(o.partner_status || "").toUpperCase();
         const showInlineRetryPush =
-          ["PAID", "FAILED", "MANUAL_REVIEW"].includes(st) &&
+          canRetry &&
           (pst === "FAILED" || Boolean(o.error_msg || o.tangtim_error || o.partner_push_error || o.needs_sync_verify));
-        const showInlineApprove = canApprove.has(st);
+        const showInlineApprove = canRetry && canApprove.has(st);
         const showInlineDone = !showInlineApprove && canDone;
-        const canIssueVoucher = ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
+        const canIssueVoucher = hasPayment && ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
         const refundAmt = Math.max(
           Math.round(Number(o.item_amount || 0)),
           Math.round(Number(o.amount || 0)) + Math.round(Number(o.voucher_discount || 0)),
@@ -219,7 +227,7 @@
         );
 
         return `
-          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}">
+          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}" data-order-paid="${hasPayment ? "1" : "0"}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<div style="margin-top:4px;"><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></div>${partnerSidHtml}</td>
@@ -258,14 +266,14 @@
                     <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                   </button>
                   <div class="admin-row-menu-panel" role="menu" hidden>
-                    <button type="button" class="admin-menu-item" role="menuitem" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(link)}" data-target-type="link">
+                    <button type="button" class="admin-menu-item" role="menuitem" ${canEdit ? "" : "disabled"} data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(link)}" data-target-type="link">
                       <i class="fa-solid fa-pen" aria-hidden="true"></i> <span>Sửa Link</span>
                     </button>
-                    <button type="button" class="admin-menu-item" role="menuitem" data-action="push-order" data-order-code="${C.escapeHtml(oid)}">
+                    <button type="button" class="admin-menu-item" role="menuitem" ${canRetry ? "" : "disabled"} data-action="push-order" data-order-code="${C.escapeHtml(oid)}">
                       <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span>Đẩy đơn</span>
                     </button>
                     ${
-                      !showInlineDone
+                      canDone && !showInlineDone
                         ? `<button type="button" class="admin-menu-item is-emerald" role="menuitem" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>Hoàn thành</span></button>`
                         : ""
                     }

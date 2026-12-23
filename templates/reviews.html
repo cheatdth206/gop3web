@@ -208,7 +208,11 @@
               <label for="revPhotoInput" class="seo-tool-label">Ảnh đánh giá thực tế (tối đa 5 ảnh, JPG/PNG/WebP ≤ 5MB)</label>
               <small class="dth-photo-hint">Ảnh được tự động nén gọn trước khi tải trực tiếp, xóa dữ liệu EXIF bảo mật.</small>
             </div>
-            <input type="file" id="revPhotoInput" class="dth-photo-file-input" accept="image/jpeg,image/png,image/webp" multiple>
+            <div class="dth-photo-file-picker">
+              <button type="button" id="revPhotoChoose" class="dth-btn-outline">Chọn ảnh</button>
+              <span id="revPhotoCount" class="dth-photo-hint" role="status" aria-live="polite">Chưa chọn ảnh</span>
+              <input type="file" id="revPhotoInput" class="dth-photo-file-input" accept="image/jpeg,image/png,image/webp" multiple hidden tabindex="-1">
+            </div>
           </div>
           <p id="revPhotoStatus" class="dth-wizard-error" role="alert" hidden></p>
           <div id="revPhotoPreviewGrid" class="dth-photo-preview-grid" aria-live="polite"></div>

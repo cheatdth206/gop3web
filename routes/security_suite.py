@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -124,7 +125,9 @@ def api_admin_2fa_disable():
 @security_suite_bp.route("/api/admin/2fa/verify", methods=["POST"])
 def api_admin_2fa_verify_login():
     """Step 2 of Admin login when 2FA is enabled (requires pending password step in session)."""
-    if not session.get("admin_2fa_pending") and not is_admin_authenticated():
+    pending_until = session.get("admin_2fa_pending")
+    if type(pending_until) not in (int, float) or pending_until <= time.time():
+        session.pop("admin_2fa_pending", None)
         return jsonify({"ok": False, "error": "Vui lòng đăng nhập mật khẩu trước."}), 401
     data = safe_json_dict(request)
     code = safe_str(data.get("code"), max_len=32).strip()
@@ -134,9 +137,8 @@ def api_admin_2fa_verify_login():
         from routes.admin import _establish_admin_session, issue_admin_auth_token
 
         session.pop("admin_2fa_pending", None)
-        session["admin_2fa_passed"] = True
-        expires_at = _establish_admin_session()
-        token = issue_admin_auth_token()
+        expires_at = _establish_admin_session(two_factor_passed=True)
+        token = issue_admin_auth_token(two_factor_passed=True)
         log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"2fa": payload.get("method")})
         return jsonify({
             "ok": True,

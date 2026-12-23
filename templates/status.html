@@ -1053,7 +1053,7 @@
             <strong id="operationalCountText" class="telemetry-val">-- / {{ expected_service_count|default(4) }}</strong>
           </div>
           <div class="telemetry-chip">
-            <span id="avgLatencyLabel">TB hệ thống:</span>
+            <span id="avgLatencyLabel">Trung vị hệ thống:</span>
             <strong id="avgLatencyText" class="telemetry-val">--</strong>
           </div>
         </div>
@@ -1357,7 +1357,7 @@
         return null;
       }
 
-      function updateOverallBanner(states, avgValues, avgWindows) {
+      function updateOverallBanner(states, systemDuration) {
         const totalCount = states.length;
         const greenCount = states.filter((s) => s.tone === "green").length;
         const redCount = states.filter((s) => s.tone === "red").length;
@@ -1387,32 +1387,21 @@
         overallSummaryText.textContent = summaryLabel;
         operationalCountEl.textContent = `${greenCount} / ${totalCount}`;
 
-        if (avgValues.length > 0) {
-          const mean = avgValues.reduce((acc, n) => acc + n, 0) / avgValues.length;
-          if (avgLatencyLabelEl) {
-            const winSet = Array.isArray(avgWindows) ? new Set(avgWindows) : new Set();
-            if (winSet.size === 1 && winSet.has("1h")) {
-              avgLatencyLabelEl.textContent = "TB hệ thống (1h):";
-            } else if (winSet.has("7d")) {
-              avgLatencyLabelEl.textContent = "TB hệ thống (7 ngày):";
-            } else if (winSet.has("24h")) {
-              avgLatencyLabelEl.textContent = "TB hệ thống (24h):";
-            } else {
-              avgLatencyLabelEl.textContent = "TB hệ thống:";
-            }
-          }
-          avgLatencyEl.textContent = formatAvgSeconds(mean);
+        const seconds = systemDuration && systemDuration.seconds;
+        if (seconds != null && Number.isFinite(Number(seconds)) && Number(seconds) >= 0) {
+          if (avgLatencyLabelEl) avgLatencyLabelEl.textContent = "Trung vị hệ thống (" + systemDuration.window_label + "):";
+          avgLatencyEl.textContent = formatAvgSeconds(seconds);
+          avgLatencyEl.title = "Từ lúc thanh toán đến hoàn thành; " + Number(systemDuration.sample_count || 0) + " đơn hợp lệ";
         } else {
-          if (avgLatencyLabelEl) avgLatencyLabelEl.textContent = "Thời gian tiêu chuẩn:";
-          avgLatencyEl.textContent = "~1–5 phút";
+          if (avgLatencyLabelEl) avgLatencyLabelEl.textContent = "Thời gian xử lý hệ thống:";
+          avgLatencyEl.textContent = "Chưa đủ dữ liệu";
+          avgLatencyEl.removeAttribute("title");
         }
       }
 
       function renderServices(payload) {
         gridEl.innerHTML = "";
         const states = [];
-        const avgValues = [];
-        const avgWindows = [];
         const enabledMap = resolveEnabledMap(payload);
 
         const resolvedToolsCount = payload ? (payload.free_tools_count ?? payload.studio_tools_count) : null;
@@ -1437,20 +1426,10 @@
           states.push(st);
 
           const avgSec = entry ? (entry.avg_seconds_1h ?? entry.avg_seconds ?? null) : null;
-          const avgWinKey = entry && entry.avg_seconds_1h == null && entry.avg_seconds != null
-            ? String(entry.avg_window || "7d")
-            : (entry && entry.avg_seconds_1h != null ? "1h" : "standard");
           const avgWindowLabel = entry && entry.avg_seconds_1h == null && entry.avg_seconds != null
             ? String(entry.avg_window_label || "7 ngày qua")
             : "1 giờ qua";
           const standardEta = String((entry && entry.standard_eta_label) || def.eta || "1–5 phút");
-          if (avgSec !== null && avgSec !== undefined && avgSec !== "") {
-            const parsedAvg = Number(avgSec);
-            if (Number.isFinite(parsedAvg) && parsedAvg >= 0) {
-              avgValues.push(parsedAvg);
-              avgWindows.push(avgWinKey);
-            }
-          }
 
           const hasAvgData = avgSec !== null && avgSec !== undefined && avgSec !== "" && Number.isFinite(Number(avgSec)) && Number(avgSec) >= 0;
           const rawEntryNote = entry ? (entry.note || entry.reason || entry.message || "") : "";
@@ -1504,8 +1483,8 @@
           card.querySelector(".service-name").textContent = svcDisplayName;
           card.querySelector(".status-label-text").textContent = st.label;
           card.querySelector(".metric-label").textContent = hasAvgData
-            ? `Xử lý trung bình (${avgWindowLabel})`
-            : "Thời gian xử lý tiêu chuẩn";
+            ? (def.key === "autobank" ? "Tạo đơn → nhận tiền" : "Xử lý") + " trung vị (" + avgWindowLabel + "; " + Number(entry.sample_count || 0) + " đơn)"
+            : (def.key === "autobank" ? "Thời gian nhận thanh toán tiêu chuẩn" : "Thời gian xử lý tiêu chuẩn");
           card.querySelector(".metric-val").textContent = hasAvgData ? formatAvgSeconds(avgSec) : `~${standardEta}`;
           card.querySelector(".service-note").textContent = noteText;
           const alertBtn = card.querySelector(".dth-maint-alert-btn");
@@ -1516,7 +1495,7 @@
           gridEl.appendChild(card);
         });
 
-        updateOverallBanner(states, avgValues, avgWindows);
+        updateOverallBanner(states, payload.system_duration);
 
         const updatedVal = payload.updated_at || payload.checked_at || "";
         const fmtVnDateTime = (dt) => {
@@ -1600,13 +1579,24 @@
           ev.preventDefault();
           const serviceKey = (maintSvcInp && maintSvcInp.value || "").trim();
           const emailVal = (maintEmailInp && maintEmailInp.value || "").trim();
-          const zaloPhone = (maintZaloInp && maintZaloInp.value || "").trim();
+          let zaloPhone = (maintZaloInp && maintZaloInp.value || "").trim();
           const tgUser = (maintTgInp && maintTgInp.value || "").trim();
           if (!emailVal && !zaloPhone && !tgUser) {
             maintFeedback.hidden = false;
             maintFeedback.className = "maint-feedback is-err";
             maintFeedback.textContent = "Vui lòng nhập Email, SĐT Zalo hoặc @username Telegram của bạn.";
             return;
+          }
+          if (zaloPhone) {
+            zaloPhone = window.DTHPublicValidation.normalizeVietnamMobile(zaloPhone);
+            if (!zaloPhone) {
+              maintFeedback.hidden = false;
+              maintFeedback.className = "maint-feedback is-err";
+              maintFeedback.textContent = window.DTHPublicValidation.PHONE_MESSAGE;
+              maintZaloInp?.focus();
+              return;
+            }
+            maintZaloInp.value = zaloPhone;
           }
           if (maintSubmitBtn) maintSubmitBtn.disabled = true;
           maintFeedback.hidden = false;

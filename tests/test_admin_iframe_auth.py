@@ -77,9 +77,8 @@ def test_layer1_chips_cookie_on_https_and_lax_fallback_on_local_http(monkeypatch
     assert "Partitioned" in joined_vercel
 
     # No X-Frame-Options blocking iframe embedding on /admin* routes
-    token = res_vercel.get_json()["admin_token"]
-    for path in ("/admin/login", f"/admin?at={token}", f"/admin/settings?at={token}"):
-        r = app_mod.app.test_client().get(path)
+    for path in ("/admin", "/admin/settings"):
+        r = vercel_client.get(path, headers={"X-Forwarded-Proto": "https"})
         assert r.status_code == 200
         assert "X-Frame-Options" not in r.headers
 
@@ -153,20 +152,13 @@ def test_layer2_signed_admin_token_lifecycle_and_cookie_free_access(monkeypatch)
     assert r_bearer.status_code == 200
     assert r_bearer.get_json()["ok"] is True
 
-    # 3) Query param ?at=<token> for HTML admin pages and CSV export
+    # URL-carried bearer credentials are intentionally rejected, even when valid.
     r_dash = cookieless.get(f"/admin?at={urllib.parse.quote(token, safe='')}")
-    assert r_dash.status_code == 200
-    dash_html = r_dash.get_data(as_text=True)
-    assert "adminLayout" in dash_html
-    assert "adminLoginForm" not in dash_html
-
+    assert r_dash.status_code == 302
     r_settings = cookieless.get(f"/admin/settings?at={urllib.parse.quote(token, safe='')}")
-    assert r_settings.status_code == 200
-    assert "adminLayout" in r_settings.get_data(as_text=True)
-
+    assert r_settings.status_code == 302
     r_csv = cookieless.get(f"/api/admin/export-csv?at={urllib.parse.quote(token, safe='')}")
-    assert r_csv.status_code == 200
-    assert "text/csv" in (r_csv.headers.get("Content-Type") or "")
+    assert r_csv.status_code == 401
 
     # Invalid token query param stays blocked
     r_bad_dash = cookieless.get("/admin?at=invalid.token")

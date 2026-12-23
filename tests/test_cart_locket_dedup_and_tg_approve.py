@@ -346,6 +346,20 @@ def test_cart_admin_telegram_alert_has_2x2_buttons_within_64_bytes(isolated_env)
 # ==============================================================================
 
 
+def _reconcile_test_cart(bcode):
+    db = models.SessionLocal()
+    try:
+        batch = db.get(models.CartBatch, bcode)
+        batch.status = "PAID"
+        batch.paid_at = models.now_gmt7()
+        for order in db.query(models.Order).filter_by(batch_code=bcode).all():
+            order.status = "PAID"
+            order.paid_at = batch.paid_at
+        db.commit()
+    finally:
+        db.close()
+
+
 def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, monkeypatch):
     client = isolated_env["client"]
     cfg = isolated_env["cfg"]
@@ -396,6 +410,10 @@ def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, mo
     assert unauth_res.get("forbidden") is True
     assert len(fulfill_calls) == 0
 
+    # Unpaid cart may not be approved directly, then simulate bank reconciliation.
+    assert not tg_admin.action_cart_batch_approve(bcode)["ok"]
+    assert not fulfill_calls
+    _reconcile_test_cart(bcode)
     # 1st authorized click -> approves & fulfills ONCE
     isolated_env["tg_api_calls"].clear()
     res1 = tg_admin.process_telegram_callback(
@@ -449,6 +467,7 @@ def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, mo
     r_race = _checkout(client, [_locket_item("@race_user", "with_dns")], ip="10.20.34.2")
     assert r_race.status_code == 200
     bcode_race = r_race.get_json()["batch_code"]
+    _reconcile_test_cart(bcode_race)
     fulfill_calls.clear()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -604,7 +623,8 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
     assert len(sent_tim) == 1
     assert bcode1 in sent_tim[0]["text"]
 
-    # 6C. /duyet <batch_code> approves batch atomically once
+    # 6C. /duyet <batch_code> approves reconciled batch atomically once
+    _reconcile_test_cart(bcode1)
     fulfill_calls = []
     monkeypatch.setattr(
         fulfillment_mod,
@@ -685,14 +705,9 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
 
     hdr = {"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}
     r_web_ap1 = client.post(f"/api/admin/order/{bcode2}/approve", headers=hdr)
-    assert r_web_ap1.status_code == 200
-    assert r_web_ap1.get_json()["ok"] is True
-    assert fulfill_calls == [bcode1, bcode2]
-
-    r_web_ap2 = client.post(f"/api/admin/order/{bcode2}/approve", headers=hdr)
-    assert r_web_ap2.status_code == 409
-    assert r_web_ap2.get_json()["already_processed"] is True
-    assert fulfill_calls == [bcode1, bcode2]
+    assert r_web_ap1.status_code == 409
+    assert r_web_ap1.get_json()["ok"] is False
+    assert fulfill_calls == [bcode1]
 
 
 # ==============================================================================

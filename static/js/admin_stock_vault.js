@@ -207,8 +207,8 @@
             badge = `<span class="badge badge-info">Chờ TT</span>`;
           }
           const modeTxt = o.fulfillment_mode === "manual_admin_dm" ? "Giao tay @dth260106" : "Tự giao kho";
-          const canComplete = stUp !== "COMPLETED" && stUp !== "DONE" && stUp !== "SUCCESS" && stUp !== "CANCELLED";
-          const canRefund = stUp !== "CANCELLED" && stUp !== "EXPIRED" && !o.tg_refunded && !!o.tg_chat_id;
+          const canComplete = ["PAID", "PROCESSING"].includes(stUp);
+          const canRefund = ["PAID", "PROCESSING", "FAILED", "COMPLETED", "DONE", "SUCCESS"].includes(stUp) && !o.tg_refunded && !!o.tg_chat_id;
           return `
             <tr>
               <td class="font-mono col-nowrap"><strong>#${esc(o.order_id)}</strong></td>

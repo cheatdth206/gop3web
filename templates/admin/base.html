@@ -17,7 +17,6 @@
         var urlObj = new URL(window.location.href);
         var at = (urlObj.searchParams.get('at') || '').trim();
         if (at) {
-          sessionStorage.setItem('dth_admin_token', at);
           urlObj.searchParams.delete('at');
           var cleanUrl = urlObj.pathname + (urlObj.searchParams.toString() ? '?' + urlObj.searchParams.toString() : '') + urlObj.hash;
           window.history.replaceState(null, '', cleanUrl);

@@ -140,3 +140,10 @@
  body.lh-landing-body .hero-badge.blue-badge {color:var(--bb-hover);background-color:var(--bb-lav)}
  body.lh-landing-body #panel-top .lb-period-btn.active :is(i,span,svg){color:var(--bb-ink)}
 }
+
+@media screen and (max-width:767.98px){
+ body.seo-page .sl-price-table tbody td.sl-col-price{color:var(--color-brand-ink)}
+}
+@media screen{
+ body :is(.bio-brand-footer-link,.dth-btn-primary):not(.btn-danger){--color-brand:var(--bb-indigo)}
+}

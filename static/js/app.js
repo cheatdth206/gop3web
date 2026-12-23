@@ -14087,6 +14087,48 @@ function syncToolEmbedIframeTheme(explicitTheme) {
 }
 window.syncToolEmbedIframeTheme = syncToolEmbedIframeTheme;
 
+// Same-origin fallback: resized tool results must remain fully visible even
+// when a mobile browser delays the child postMessage/ResizeObserver callback.
+function growToolIframeToFit(frame) {
+  try {
+    const doc = frame?.contentDocument;
+    if (!doc?.documentElement.classList.contains("is-embedded")) return;
+    if (!frame.getClientRects().length) return;
+    const main = doc.querySelector("main");
+    if (!main) return;
+    const bounds = main.getBoundingClientRect();
+    const contentHeight = Math.ceil(bounds.top + (frame.contentWindow.scrollY || 0) + Math.max(bounds.height, main.scrollHeight));
+    const required = Math.min(50000, Math.max(240, contentHeight));
+    if (required > frame.clientHeight + 2) frame.style.height = required + "px";
+  } catch (_) { /* Child's own authenticated height messages remain the primary path. */ }
+}
+function bindToolIframeContentFit(frame) {
+  frame._dthFitCleanup?.();
+  let observer, mutation, pending = 0;
+  try {
+    const doc = frame.contentDocument;
+    const main = doc?.querySelector("main");
+    if (!main) return;
+    const schedule = () => {
+      if (pending) return;
+      pending = requestAnimationFrame(() => { pending = 0; growToolIframeToFit(frame); });
+    };
+    if (typeof ResizeObserver === "function") {
+      observer = new ResizeObserver(schedule);
+      observer.observe(main);
+    }
+    if (typeof MutationObserver === "function") {
+      mutation = new MutationObserver(schedule);
+      mutation.observe(main, { subtree:true, childList:true, attributes:true, attributeFilter:["hidden","class","style","open"], characterData:true });
+    }
+    frame._dthFitCleanup = () => {
+      observer?.disconnect(); mutation?.disconnect();
+      if (pending) cancelAnimationFrame(pending);
+    };
+    schedule();
+  } catch (_) {}
+}
+
 function handleToolEmbedMessage(event) {
   // Strictly verify same-origin before processing any postMessage
   if (!event || event.origin !== window.location.origin) return;
@@ -14103,6 +14145,8 @@ function handleToolEmbedMessage(event) {
     const clampedHeight = Math.max(240, Math.min(50000, Math.ceil(rawHeight)));
     iframe.style.minHeight = "240px";
     iframe.style.height = `${clampedHeight}px`;
+    // Never let a stale, smaller child height clip already visible content.
+    growToolIframeToFit(iframe);
     hideToolEmbedLoader();
   }
 }
@@ -14172,6 +14216,7 @@ function initFreeTools() {
     embedIframe.addEventListener("load", () => {
       hideToolEmbedLoader();
       syncToolEmbedIframeTheme();
+      bindToolIframeContentFit(embedIframe);
       try {
         if (embedIframe.contentWindow && typeof embedIframe.contentWindow.postMessage === "function") {
           embedIframe.contentWindow.postMessage(
@@ -14298,6 +14343,7 @@ function switchFreeToolTab(tool, options = {}) {
       const existingSrc = iframeEl.getAttribute("src") || "";
 
       if (loadedSlug !== slug || !existingSrc) {
+        iframeEl._dthFitCleanup?.();
         if (loaderEl) {
           loaderEl.hidden = false;
           loaderEl.style.display = "flex";

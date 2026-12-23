@@ -2,6 +2,9 @@
 {% if not request.path.startswith('/admin') %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/public_mobile.css', v=asset_ver|default(asset_version|default('20261223', true), true)) }}">
 
+{# In Studio tool frames the parent owns navigation; avoid duplicate DOM and
+   fixed bars even before the child theme/resize scripts finish loading. #}
+{% if request.args.get('embed') != '1' %}
 {% set _p = request.path or '/' %}
 {% set _app_nav = (is_feature_enabled is defined and is_feature_enabled('mobile_bottom_nav_app_style')) %}
 {% set _orders_selected = _p.startswith(('/tra-cuu', '/track', '/don-hang')) %}
@@ -18,4 +21,5 @@
     <svg class="dth-sticky-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span class="dth-sticky-label">Tài khoản</span>
   </a>
 </nav>
+{% endif %}
 {% endif %}

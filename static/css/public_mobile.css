@@ -189,3 +189,16 @@
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-actions { gap:3px !important; }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .brand-title { font-size:18px !important; }
 }
+
+/* A Studio iframe must not establish a second mobile app shell. Match the
+   original high-specificity mobile rules, including old cached markup. */
+html.is-embedded[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.dth-native-home-nav:not(.is-keyboard-open),
+html.is-embedded[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header,
+html.is-embedded[data-theme] body.has-dth-sticky-bar footer.site-footer,
+html.is-embedded[data-theme] body.has-dth-sticky-bar .dth-subnav {
+  display: none !important;
+}
+html.is-embedded[data-theme] body.has-dth-sticky-bar {
+  padding-bottom: 0 !important;
+  scroll-padding-bottom: 0 !important;
+}

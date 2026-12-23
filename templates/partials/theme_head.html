@@ -12,6 +12,20 @@
       var SCALE_KEY = "dth:font-scale";
       var a11yEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale')) else 'false' }};
       var root = document.documentElement;
+      // Detect Studio frames before styles paint, not only in late per-tool scripts.
+      var embeddedTool = false;
+      try {
+        embeddedTool = window.parent !== window && window.parent.location.origin === window.location.origin &&
+          new URLSearchParams(window.location.search).get("embed") === "1";
+      } catch (e) {}
+      if (embeddedTool) {
+        root.classList.add("is-embedded");
+        var stripFrameNavState = function () {
+          if (document.body) document.body.classList.remove("has-dth-sticky-bar", "has-dth-app-bottom-nav");
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", stripFrameNavState, {once:true});
+        else stripFrameNavState();
+      }
       var saved = null;
       try { saved = localStorage.getItem(KEY); } catch (e) {}
       var pref = (saved === "light" || saved === "dark" || saved === "anime-paper" || saved === "system") ? saved : "light";

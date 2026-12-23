@@ -400,8 +400,9 @@
   function initMobileStickyBar() {
     const bar = document.getElementById("dthMobileStickyBar");
     if (!bar) return;
-    if (window.location.pathname.startsWith("/admin")) {
+    if (window.location.pathname.startsWith("/admin") || document.documentElement.classList.contains("is-embedded") || window.parent !== window) {
       bar.hidden = true;
+      document.body.classList.remove("has-dth-sticky-bar", "has-dth-app-bottom-nav");
       return;
     }
 

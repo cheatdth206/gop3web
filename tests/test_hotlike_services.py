@@ -497,15 +497,15 @@ def test_hotlike_checkout_uses_bank_defaults_and_returns_complete_vietqr(monkeyp
     assert all(data[key] for key in ("order_code", "amount", "qr_url", "bank_name", "account_no", "account_name"))
     assert data["order_code"] == order["order_id"]
     assert data["amount"] == order["amount"]
-    assert order["qr_url"].startswith("https://img.vietqr.io/image/970454-99ZP24261M43061759-compact2.png?")
+    assert order["qr_url"].startswith("https://img.vietqr.io/image/970454-QA000000000001-compact2.png?")
     assert parse_qs(urlparse(order["qr_url"]).query) == {
         "amount": [str(order["amount"])],
         "addInfo": [order["order_id"]],
-        "accountName": ["ZALOPAY_DINH TUAN HUNG"]
+        "accountName": ["QA TEST RECIPIENT"]
     }
     assert order["bank_name"] == "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    assert order["account_no"] == "99ZP24261M43061759"
-    assert order["account_name"] == "ZALOPAY_DINH TUAN HUNG"
+    assert order["account_no"] == "QA000000000001"
+    assert order["account_name"] == "QA TEST RECIPIENT"
 
 
 def test_hotlike_order_rejects_maintenance_before_creating_payment(monkeypatch):

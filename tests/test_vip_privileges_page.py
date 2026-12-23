@@ -370,7 +370,7 @@ def test_vip_check_9_tiers_max_tier_invalid_phone_private_no_store_and_zero_pii_
 # ==============================================================================
 
 
-def test_nine_tier_order_pricing_vip_enabled_false_and_crm_override(isolated_vip_env):
+def test_nine_tier_order_pricing_vip_enabled_false_and_crm_override(isolated_vip_env, mock_verified_locket_profiles):
     client = isolated_vip_env["client"]
     save_cfg = isolated_vip_env["save_cfg"]
 

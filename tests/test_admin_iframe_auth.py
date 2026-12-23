@@ -50,7 +50,7 @@ def test_layer1_chips_cookie_on_https_and_lax_fallback_on_local_http(monkeypatch
     assert "Partitioned" not in joined_local
     assert "; Secure" not in joined_local
 
-    # Proxied HTTPS (X-Forwarded-Proto: https) -> HttpOnly, Secure, SameSite=None, Partitioned (CHIPS)
+    # Standalone HTTPS is Secure, HttpOnly and Lax, not CHIPS.
     https_client = app_mod.app.test_client()
     res_https = https_client.post(
         "/api/admin/login",
@@ -63,24 +63,25 @@ def test_layer1_chips_cookie_on_https_and_lax_fallback_on_local_http(monkeypatch
     joined_https = " | ".join(https_cookies)
     assert "HttpOnly" in joined_https
     assert "Secure" in joined_https
-    assert "SameSite=None" in joined_https
-    assert "Partitioned" in joined_https
+    assert "SameSite=Lax" in joined_https
+    assert "Partitioned" not in joined_https
 
-    # Vercel Production env -> also emits CHIPS Partitioned cookie
+    # Vercel standalone login is also first-party Lax.
     monkeypatch.setenv("VERCEL", "1")
     vercel_client = app_mod.app.test_client()
     res_vercel = vercel_client.post("/api/admin/login", json={"password": "test-iframe-pw-1"})
     assert res_vercel.status_code == 200
     joined_vercel = " | ".join(res_vercel.headers.getlist("Set-Cookie"))
-    assert "SameSite=None" in joined_vercel
+    assert "SameSite=Lax" in joined_vercel
     assert "Secure" in joined_vercel
-    assert "Partitioned" in joined_vercel
+    assert "Partitioned" not in joined_vercel
 
     # No X-Frame-Options blocking iframe embedding on /admin* routes
     for path in ("/admin", "/admin/settings"):
         r = vercel_client.get(path, headers={"X-Forwarded-Proto": "https"})
         assert r.status_code == 200
         assert "X-Frame-Options" not in r.headers
+        assert r.headers["Content-Security-Policy"] == "frame-ancestors 'self' https://web.telegram.org"
 
 
 def test_layer2_signed_admin_token_lifecycle_and_cookie_free_access(monkeypatch):
@@ -266,10 +267,11 @@ def test_frontend_templates_and_admin_core_security_hygiene():
     admin_core_js = (ROOT_DIR / "static" / "js" / "admin_core.js").read_text(encoding="utf-8")
 
     # Telegram Mini App SDK embedded + ready/expand invoked
-    assert "https://telegram.org/js/telegram-web-app.js" in login_html
-    assert "https://telegram.org/js/telegram-web-app.js" in base_html
-    assert ".ready()" in login_html and ".expand()" in login_html
-    assert ".ready()" in base_html and ".expand()" in base_html
+    loader = (ROOT_DIR / "static" / "js" / "admin_telegram.js").read_text(encoding="utf-8")
+    assert "https://telegram.org/js/telegram-web-app.js" not in login_html + base_html
+    assert "admin_telegram.js" in login_html and "admin_telegram.js" in base_html
+    assert "https://telegram.org/js/telegram-web-app.js" in loader and "script.async = true" in loader
+    assert "hasSignal()" in loader and "app?.ready?.()" in loader and "app?.expand?.()" in loader
 
     # Zero-touch login endpoint & signed token stored ONLY in sessionStorage (never raw password)
     assert "/api/admin/telegram/webapp-login" in login_html
@@ -286,3 +288,56 @@ def test_frontend_templates_and_admin_core_security_hygiene():
     assert "clearAdminToken()" in admin_core_js
     assert "appendAdminTokenToUrl" in admin_core_js
     assert "logged_out=1" in admin_core_js
+
+
+def test_password_webapp_opt_in_requires_verified_telegram_admin(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-password")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "111:QA_ONLY_TOKEN")
+    monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "12345")
+    headers = {"X-Forwarded-Proto": "https", "Origin": "https://localhost", "X-Requested-With": "XMLHttpRequest"}
+    for init_data, expected in (
+        ("fabricated", False),
+        (_build_tg_webapp_init_data("111:QA_ONLY_TOKEN", {"id": 99999}), False),
+        (_build_tg_webapp_init_data("111:QA_ONLY_TOKEN", {"id": 12345}), True),
+    ):
+        c = app_mod.app.test_client()
+        r = c.post("/api/admin/login", json={"password": "qa-password", "initData": init_data}, headers=headers)
+        assert r.status_code == 200
+        cookies = " | ".join(r.headers.getlist("Set-Cookie"))
+        assert ("Partitioned" in cookies) == expected
+        assert ("SameSite=None" in cookies) == expected
+        assert c.get("/api/admin/check-auth").status_code == 200
+
+
+def test_admin_cookie_csrf_rejects_forged_header_and_wrong_scheme(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-password")
+    c = app_mod.app.test_client()
+    assert c.post("/api/admin/login", json={"password": "qa-password"}).status_code == 200
+    # A garbage token header must not bypass cookie CSRF.
+    assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Admin-Token": "fake"}).status_code == 403
+    # An HTTP origin cannot issue a request to HTTPS even with correct host.
+    assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Forwarded-Proto": "https", "X-Requested-With": "XMLHttpRequest"}).status_code == 403
+    assert c.get("/api/admin/check-auth").status_code == 200
+    assert app_mod.app.test_client().post("/api/admin/logout").status_code == 401
+    assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}).status_code == 200
+
+
+def test_verified_telegram_password_2fa_preserves_cookie_context(monkeypatch):
+    import services.security_auth as security
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-password")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "111:QA_ONLY_TOKEN")
+    monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "12345")
+    monkeypatch.setattr(security, "is_admin_2fa_enabled", lambda *_: True)
+    monkeypatch.setattr(security, "issue_admin_otp", lambda **_: ({"ok": True, "delivered": True}, 200))
+    import routes.security_suite as security_routes
+    monkeypatch.setattr(security_routes, "verify_admin_otp_or_backup", lambda **_: ({"ok": True, "method": "otp"}, 200))
+    c = app_mod.app.test_client()
+    hdr = {"X-Forwarded-Proto": "https", "Origin": "https://localhost", "X-Requested-With": "XMLHttpRequest"}
+    launch = _build_tg_webapp_init_data("111:QA_ONLY_TOKEN", {"id": 12345})
+    assert c.post("/api/admin/telegram/webapp-login", json={"initData": launch}, headers=hdr).status_code == 403
+    pending = c.post("/api/admin/login", json={"password": "qa-password", "initData": launch}, headers=hdr)
+    assert pending.status_code == 202 and "Partitioned" in pending.headers["Set-Cookie"]
+    assert c.get("/api/admin/check-auth").status_code == 401
+    r = c.post("/api/admin/2fa/verify", json={"code": "123456"}, headers=hdr)
+    assert r.status_code == 200 and "Partitioned" in r.headers["Set-Cookie"]
+    assert c.get("/api/admin/check-auth").status_code == 200

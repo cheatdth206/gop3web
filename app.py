@@ -52,7 +52,7 @@ VN_TZ = timezone(timedelta(hours=7))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-from config_manager import config_manager, format_currency_vnd, load_local_env_file
+from config_manager import config_manager, format_currency_vnd, load_local_env_file, payment_default
 load_local_env_file()
 
 import requests
@@ -390,7 +390,7 @@ app.config["JSON_AS_ASCII"] = False
 app.config["TEMPLATES_AUTO_RELOAD"] = not _IS_PROD_HTTPS
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "None" if _IS_PROD_HTTPS else "Lax"
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = _IS_PROD_HTTPS
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
 
@@ -424,7 +424,8 @@ def _append_partitioned_to_set_cookie_headers(response) -> None:
     updated = []
     changed = False
     sess_cookie_name = str(os.environ.get("SESSION_COOKIE_NAME") or "dth_session").strip().lower()
-    first_party_lax_cookies = ("dth_zalo_pkce=", f"{sess_cookie_name}=", "dth_session=")
+    flask_cookie = str(app.config.get("SESSION_COOKIE_NAME") or "session").lower() + "="
+    first_party_lax_cookies = ("dth_zalo_pkce=", f"{sess_cookie_name}=", "dth_session=", flask_cookie)
     for raw_cookie in cookies:
         val = str(raw_cookie or "")
         lower = val.lower()
@@ -626,28 +627,21 @@ from routes.seo import seo_bp
 
 app.register_blueprint(seo_bp)
 
-def _extract_host_from_url(url_val: str) -> str:
+def _is_same_origin_url(candidate: str) -> bool:
+    """Check scheme and exact host; permit only this request and configured public origin."""
     try:
-        parsed = urlparse(str(url_val or "").strip())
-        return (parsed.netloc or "").strip().lower()
-    except Exception:
-        return ""
-
-
-def _is_same_origin_host(candidate_host: str) -> bool:
-    cand = (candidate_host or "").strip().lower()
-    if not cand:
+        parsed = urlparse(str(candidate or "").strip())
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username or parsed.password:
+            return False
+        origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+        request_origin = f"{'https' if _is_https_request() else 'http'}://{request.host}".lower()
+        allowed = {request_origin}
+        trusted_base = resolve_trusted_public_base_url()
+        if trusted_base:
+            allowed.add(trusted_base.lower())
+        return origin in allowed
+    except (ValueError, TypeError):
         return False
-    allowed = set()
-    req_host = (request.host or "").strip().lower()
-    if req_host:
-        allowed.add(req_host)
-    trusted_base = resolve_trusted_public_base_url()
-    if trusted_base:
-        tb_host = _extract_host_from_url(trusted_base)
-        if tb_host:
-            allowed.add(tb_host)
-    return cand in allowed
 
 
 _TELEGRAM_WEBHOOK_PATHS = frozenset({
@@ -678,14 +672,12 @@ def _check_admin_csrf() -> tuple[bool, str]:
     if origin:
         if origin.lower() == "null":
             return False, "Yêu cầu có Origin không hợp lệ (CSRF)."
-        orig_host = _extract_host_from_url(origin)
-        if not orig_host or not _is_same_origin_host(orig_host):
+        if not _is_same_origin_url(origin):
             return False, "Origin không khớp tên miền máy chủ (CSRF)."
 
     referer = str(request.headers.get("Referer") or "").strip()
     if referer and not origin:
-        ref_host = _extract_host_from_url(referer)
-        if not ref_host or not _is_same_origin_host(ref_host):
+        if not _is_same_origin_url(referer):
             return False, "Referer không khớp tên miền máy chủ (CSRF)."
 
     # Login endpoints establish auth (still guarded by Origin/Referer/Sec-Fetch-Site above)
@@ -693,11 +685,8 @@ def _check_admin_csrf() -> tuple[bool, str]:
         return True, ""
 
     # Token-authenticated API calls (X-Admin-Token or Authorization: Bearer) are immune to cookie CSRF
-    has_token_header = bool(
-        str(request.headers.get("X-Admin-Token") or "").strip()
-        or str(request.headers.get("Authorization") or "").strip().lower().startswith("bearer ")
-    )
-    if has_token_header:
+    supplied_token = extract_admin_token_from_request()
+    if supplied_token and verify_admin_auth_token(supplied_token):
         return True, ""
 
     xrw = str(request.headers.get("X-Requested-With") or "").strip().lower()
@@ -742,7 +731,6 @@ def require_admin_authentication():
     if request.path.startswith("/api/admin/"):
         if request.path not in {
             "/api/admin/login",
-            "/api/admin/logout",
             "/api/admin/check-auth",
             "/api/admin/telegram/webapp-login",
             "/api/admin/digest",
@@ -1032,13 +1020,13 @@ def _strip_session_vary(response) -> None:
 
 
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
-    """Edge-safe session interface with CHIPS (SameSite=None; Secure; HttpOnly; Partitioned) support on HTTPS."""
+    """First-party Lax session; CHIPS only for a cryptographically verified Telegram admin context."""
 
     def get_cookie_secure(self, app_obj):
         return _is_https_request()
 
     def get_cookie_samesite(self, app_obj):
-        return "None" if _is_https_request() else "Lax"
+        return "None" if _is_https_request() and (session.get("admin_tg_id") or session.get("admin_2fa_tg_id")) else "Lax"
 
     def get_cookie_httponly(self, app_obj):
         return True
@@ -1071,6 +1059,15 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             response.headers.pop("Set-Cookie", None)
             return
         super().save_session(app_obj, sess, response)
+        if _is_https_request():
+            prefix = self.get_cookie_name(app_obj) + "="
+            cookies = response.headers.getlist("Set-Cookie")
+            if sess.get("admin_tg_id") or sess.get("admin_2fa_tg_id"):
+                cookies = [c + "; Partitioned" if c.startswith(prefix) and "Partitioned" not in c else c for c in cookies]
+            elif sess.modified and not sess:
+                # Also clear legacy/Telegram cookies on logout or expired sessions.
+                cookies += [c.replace("SameSite=Lax", "SameSite=None") + "; Partitioned" for c in cookies if c.startswith(prefix)]
+            response.headers.setlist("Set-Cookie", cookies)
         _append_partitioned_to_set_cookie_headers(response)
 
 
@@ -1454,7 +1451,9 @@ def add_cache_headers(response):
         set_no_store_fn(response)
 
     if req_path == "/admin" or req_path.startswith("/admin/"):
+        # Native Telegram opens a top-level WebView; only its web client needs framing.
         response.headers.pop("X-Frame-Options", None)
+        response.headers.add("Content-Security-Policy", "frame-ancestors 'self' https://web.telegram.org")
     else:
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
 
@@ -5137,8 +5136,12 @@ def public_config():
                 fresh_hl_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
             except TypeError:
                 fresh_hl_status = _get_public_hotlike_service_status()
+            cfg_cur = load_config()
+            fresh_flags = get_services_enabled(cfg_cur.get("services_enabled"))
             out = dict(cached)
             out["hotlike_service_status"] = fresh_hl_status
+            out["services_enabled"] = fresh_flags
+            out["catalog_version"] = _get_public_catalog_version(cfg=cfg_cur, services_enabled=fresh_flags)
             return jsonify(out)
 
     cfg = load_config()
@@ -5165,10 +5168,10 @@ def public_config():
         "payment": {
             "bank_id": pay.get("bank_id") or "970454",
             "bank_name": pay.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-            "account_number": pay.get("account_number") or "99ZP24261M43061759",
-            "account_name": pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG",
-            "display_name": pay.get("display_name") or "DINH TUAN HUNG",
-            "phone": pay.get("phone") or "0353680869"
+            "account_number": pay.get("account_number") or payment_default("account_number"),
+            "account_name": pay.get("account_name") or payment_default("account_name"),
+            "display_name": pay.get("display_name") or payment_default("display_name"),
+            "phone": pay.get("phone") or payment_default("phone")
         },
         "is_sale": is_sale,
         "sale_discount": sale_pct,
@@ -5594,12 +5597,14 @@ def _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name)
         pay = {}
     bank_id = str(bank_id or pay.get("bank_id") or "970454").strip() or "970454"
     bank_name = str(pay.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(acc_no or pay.get("account_number") or "99ZP24261M43061759").strip() or "99ZP24261M43061759"
-    acc_name = str(acc_name or pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(acc_no or pay.get("account_number") or payment_default("account_number")).strip() or payment_default("account_number")
+    acc_name = str(acc_name or pay.get("account_name") or payment_default("account_name")).strip() or payment_default("account_name")
     try:
         details = create_zalopay_qr(amount, order_code)
     except Exception as exc:
         logger.warning("ThueAPIBank ZaloPay QR generation failed for %s: %s", order_code, exc)
+        if not acc_no or not acc_name:
+            raise ValueError("Cổng thanh toán đang bảo trì, vui lòng thử lại sau.") from exc
         qr_params = urlencode({"amount": amount, "addInfo": order_code, "accountName": acc_name})
         details = {
             "qr_url": f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?{qr_params}",
@@ -5621,8 +5626,8 @@ def _build_order_payment_details(cfg, order_code, amount):
         pay = {}
     bank_id = str(pay.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(pay.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay.get("account_name") or "").strip() or payment_default("account_name")
 
     payment_details = _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name)
     if isinstance(payment_details, dict):
@@ -5651,8 +5656,8 @@ def _build_zero_payment_details(cfg):
     if not isinstance(pay, dict):
         pay = {}
     bank_name = str(pay.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(pay.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay.get("account_name") or "").strip() or payment_default("account_name")
     return {
         "qr_url": "",
         "bank_name": bank_name,
@@ -5942,8 +5947,8 @@ def _build_reused_public_order_json(existing_order, cfg: dict):
     server_ms = int(time.time() * 1000)
     pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
     b_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    b_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
-    b_holder = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+    b_no = pay_cfg.get("account_number") or payment_default("account_number")
+    b_holder = pay_cfg.get("account_name") or payment_default("account_name")
     reused_dict = _sanitize_public_order_response(
         existing_order.sanitize_for_client(exact_match=True, token_match=True)
     )
@@ -6683,8 +6688,8 @@ def create_chungsuc_order():
     pay = cfg.get("payment", {})
     bank_id = pay.get("bank_id") or "970454"
     bank_name = pay.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = pay.get("account_number") or "99ZP24261M43061759"
-    acc_name = pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = pay.get("account_number") or payment_default("account_number")
+    acc_name = pay.get("account_name") or payment_default("account_name")
 
     payment_details = _generate_payment_qr_url(cfg, order_id, amount, bank_id, acc_no, acc_name)
     if isinstance(payment_details, dict):
@@ -6840,6 +6845,9 @@ def get_locket_user_info():
             profile = api.get_full_profile(username)
         
         uid_val = profile.get("uid") if isinstance(profile, dict) else None
+        if uid_val:
+            from services.locket_identity import remember_verified_profile
+            remember_verified_profile(username, profile)
 
         # Kiểm tra Database Single Source of Truth (chỉ trả order_code khi xác minh SĐT Zalo khớp)
         exists, verified, matched_oid = check_locket_existing_with_phone(username, uid_val, phone_in)
@@ -7009,6 +7017,16 @@ def create_locket_order():
                 "message": msg,
                 "msg": msg,
             }), 200
+
+    if not is_gift:
+        from services.locket_identity import resolve_verified_uid
+        try:
+            uid = resolve_verified_uid(username, uid)
+        except ValueError as exc:
+            return jsonify({"success": False, "code": "LOCKET_UNVERIFIED", "msg": str(exc)}), 400
+        lim_ok, lim_msg = models.check_uid_activation_limit(uid)
+        if not lim_ok:
+            return jsonify({"success": False, "msg": lim_msg}), 429
 
     # Đồng bộ giá động Locket + VIP discount theo SĐT Zalo chuẩn hóa (không tự áp global sale_campaign)
     from services.partner_tiers import group_vip
@@ -8014,6 +8032,15 @@ def create_premium_order():
     pkg = pkgs[pkg_id]
     if not pkg.get("active", True):
         return jsonify({"success": False, "msg": f"Gói {pkg.get('name', pkg_id)} hiện đang tạm hết."}), 400
+
+    from routes.orders import _assert_premium_stock
+    try:
+        _assert_premium_stock(platform, pkg_id)
+    except ValueError as exc:
+        return jsonify({"success": False, "code": "PREMIUM_STOCK_UNAVAILABLE", "msg": str(exc)}), 409
+    except Exception:
+        logger.exception("Premium stock availability unavailable")
+        return jsonify({"success": False, "msg": "Chưa kiểm tra được tồn kho. Vui lòng thử lại."}), 503
 
     if not target:
         input_label = plat_info.get("input_label") or "Tài khoản / Email"
@@ -10844,9 +10871,9 @@ def payment_info_compat():
         "success": True,
         "bank_id": pay.get("bank_id") or "970454",
         "bank_name": pay.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-        "account_number": pay.get("account_number") or "99ZP24261M43061759",
-        "account_name": pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG",
-        "phone": pay.get("phone") or "0353680869"
+        "account_number": pay.get("account_number") or payment_default("account_number"),
+        "account_name": pay.get("account_name") or payment_default("account_name"),
+        "phone": pay.get("phone") or payment_default("phone")
     })
 
 @app.route("/api/locket/status")

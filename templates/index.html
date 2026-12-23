@@ -3858,7 +3858,7 @@
           <div class="bank-field">
             <span class="field-label">Số tài khoản:</span>
             <div class="field-val-row">
-              <strong id="payModalAccNo" class="field-highlight text-cyan">{{ cfg.payment.account_number or '99ZP24261M43061759' }}</strong>
+              <strong id="payModalAccNo" class="field-highlight text-cyan">{{ cfg.payment.account_number or '' }}</strong>
               <button type="button" class="btn-copy" onclick="copyToClipboard('payModalAccNo')" aria-label="Sao chép số tài khoản"><i class="fa-regular fa-copy"></i> Copy</button>
             </div>
           </div>
@@ -3866,7 +3866,7 @@
           <div class="bank-field">
             <span class="field-label">Chủ tài khoản:</span>
             <div class="field-val-row">
-              <strong id="payModalAccName">{{ cfg.payment.account_name or 'ZALOPAY_DINH TUAN HUNG' }}</strong>
+              <strong id="payModalAccName">{{ cfg.payment.account_name or '' }}</strong>
             </div>
           </div>
 

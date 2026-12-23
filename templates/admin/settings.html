@@ -41,7 +41,7 @@
         <div class="form-col">
           <label for="accountNumber">Số Tài Khoản Nhận:</label>
           <div class="inline-action-row" style="display:flex;width:100%;align-items:center;gap:8px;flex-wrap:nowrap;">
-            <input type="text" id="accountNumber" class="admin-input font-mono" value="99ZP24261M43061759" style="flex:1 1 auto;min-width:0;width:100%;">
+            <input type="text" id="accountNumber" class="admin-input font-mono" value="" style="flex:1 1 auto;min-width:0;width:100%;">
             <button type="button" class="btn-admin-action btn-sm" id="btnCopySettingsBankAcc" title="Sao chép STK nhận tiền" style="flex-shrink:0;">
               <i class="fa-regular fa-copy"></i>
             </button>
@@ -49,7 +49,7 @@
         </div>
         <div class="form-col">
           <label for="accountName">Tên Chủ Tài Khoản:</label>
-          <input type="text" id="accountName" class="admin-input" value="ZALOPAY_DINH TUAN HUNG">
+          <input type="text" id="accountName" class="admin-input" value="">
         </div>
       </div>
 
@@ -113,7 +113,7 @@
         </div>
         <div class="form-col">
           <label for="thueapiPhone">Số Điện Thoại Ví ZaloPay Nhận Tiền:</label>
-          <input type="text" id="thueapiPhone" class="admin-input font-mono" value="0353680869">
+          <input type="text" id="thueapiPhone" class="admin-input font-mono" value="">
           {% set _cskh_phone = ((cfg.get('shop_info', {}).get('support_phone') if (cfg is defined and cfg is mapping and cfg.get('shop_info') is mapping) else '') or '0899195660')|string|trim %}
           <small class="text-muted adm-hint-block" id="zaloPayVsCskhHint">
             <i class="fa-solid fa-circle-info text-cyan" aria-hidden="true"></i>
@@ -321,7 +321,7 @@
             type="text"
             id="leaderboardExcludedPhones"
             class="admin-input font-mono"
-            placeholder="VD: 0899195660, 0353680869 (cách nhau bằng dấu phẩy)"
+            placeholder="VD: SĐT nội bộ thứ nhất, SĐT thứ hai (cách nhau bằng dấu phẩy)"
           >
           <small class="text-muted hint-block-sm">
             Các số Admin, SĐT test đơn và SĐT hỗ trợ Shop sẽ tự động không xuất hiện trên Top Đại Gia (SĐT Zalo hỗ trợ Shop luôn được loại trừ mặc định).

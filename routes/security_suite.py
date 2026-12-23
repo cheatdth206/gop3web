@@ -128,6 +128,7 @@ def api_admin_2fa_verify_login():
     pending_until = session.get("admin_2fa_pending")
     if type(pending_until) not in (int, float) or pending_until <= time.time():
         session.pop("admin_2fa_pending", None)
+        session.pop("admin_2fa_tg_id", None)
         return jsonify({"ok": False, "error": "Vui lòng đăng nhập mật khẩu trước."}), 401
     data = safe_json_dict(request)
     code = safe_str(data.get("code"), max_len=32).strip()
@@ -137,8 +138,9 @@ def api_admin_2fa_verify_login():
         from routes.admin import _establish_admin_session, issue_admin_auth_token
 
         session.pop("admin_2fa_pending", None)
-        expires_at = _establish_admin_session(two_factor_passed=True)
-        token = issue_admin_auth_token(two_factor_passed=True)
+        tg_id = session.pop("admin_2fa_tg_id", None)
+        expires_at = _establish_admin_session(tg_id=tg_id, two_factor_passed=True)
+        token = issue_admin_auth_token(tg_id=tg_id, two_factor_passed=True)
         log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"2fa": payload.get("method")})
         return jsonify({
             "ok": True,

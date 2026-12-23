@@ -1,3 +1,12 @@
+import json
+import os
+# Test-only synthetic destination: never make actual payments in tests.
+os.environ.setdefault("DTH_PAYMENT_DEFAULTS_JSON", json.dumps({
+    "bank_id": "970454", "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
+    "account_number": "QA000000000001", "account_name": "QA TEST RECIPIENT",
+    "display_name": "QA TEST", "phone": "0900000000"
+}))
+
 import pytest
 
 
@@ -82,3 +91,16 @@ def _isolate_config_manager(tmp_path_factory):
         inst.config_path = str(tmp_path_factory.mktemp("cm_config") / "config.json")
         inst._data = None
     yield
+
+
+@pytest.fixture
+def mock_verified_locket_profiles(monkeypatch):
+    """Deterministic provider response for tests unrelated to Locket verification."""
+    import hashlib
+    from locket_api import LocketAPI
+
+    def get_full_profile(self, username, *args, **kwargs):
+        name = str(username).strip().lower()
+        return {"username": name, "uid": "QA_" + hashlib.sha256(name.encode()).hexdigest()[:24]}
+
+    monkeypatch.setattr(LocketAPI, "get_full_profile", get_full_profile)

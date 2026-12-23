@@ -77,7 +77,7 @@ def test_public_voucher_check_partial_full_and_bound_target():
         _cleanup_test_records(voucher_codes=[code_open, code_bound, code_revoked])
 
 
-def test_locket_order_applies_partial_voucher_and_blocks_double_spend(monkeypatch):
+def test_locket_order_applies_partial_voucher_and_blocks_double_spend(monkeypatch, mock_verified_locket_profiles):
     client = app.test_client()
     code = f"RFLK{secrets.token_hex(3).upper()}"
     created_oids = []

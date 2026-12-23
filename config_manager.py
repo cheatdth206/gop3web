@@ -212,12 +212,32 @@ if os.environ.get("VERCEL") == "1":
     if os.path.exists(TMP_CONFIG):
         CONFIG_FILE = TMP_CONFIG
 
+def payment_default(field):
+    """Server-only fallback; production values live in Vercel secret storage.
+    Never include the serialized environment value in logs or errors.
+    """
+    if field not in ("bank_id", "bank_name", "account_number", "account_name", "display_name", "phone"):
+        return ""
+    try:
+        data = json.loads(os.environ.get("DTH_PAYMENT_DEFAULTS_JSON", "{}"))
+    except (ValueError, TypeError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    value = data.get(field)
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return {"bank_id": "970454", "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)"}.get(field, "")
+
+
 DEFAULT_CONFIG = {
     "payment": {
         "bank_id": "970454",
         "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-        "account_number": "99ZP24261M43061759",
-        "account_name": "ZALOPAY_DINH TUAN HUNG",
+        "account_number": payment_default("account_number"),
+        "account_name": payment_default("account_name"),
+        "display_name": payment_default("display_name"),
+        "phone": payment_default("phone"),
         "packages": {
             "no_dns": {
                 "id": "no_dns",
@@ -490,6 +510,14 @@ class ConfigManager:
             self._deep_update(merged, gh_loaded)
         if db_loaded and isinstance(db_loaded, dict):
             self._deep_update(merged, db_loaded)
+
+        # A saved nonempty receiver always wins. If a legacy configuration
+        # has a blank field, restore the encrypted production fallback only.
+        if not isinstance(merged.get("payment"), dict):
+            merged["payment"] = {}
+        for field in ("bank_id", "bank_name", "account_number", "account_name", "display_name", "phone"):
+            if not str(merged["payment"].get(field) or "").strip():
+                merged["payment"][field] = payment_default(field)
 
         brand_changed = normalize_legacy_brand_fields(merged)
         global _BRAND_SETTING_MIGRATED_ONCE

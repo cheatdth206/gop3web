@@ -337,7 +337,7 @@ def test_a1_hotlike_low_balance_marks_fire_maintenance_everywhere(audit_env):
 # ==============================================================================
 # A.2 (P1): Cart Locket no_dns (10,000đ) + MXH S1 (1,060đ) == 11,060đ (server & JS)
 # ==============================================================================
-def test_a2_cart_locket_no_dns_plus_mxh_s1_equals_11060(audit_env):
+def test_a2_cart_locket_no_dns_plus_mxh_s1_equals_11060(audit_env, mock_verified_locket_profiles):
     client = audit_env["client"]
     res = client.post(
         "/api/cart/checkout",

@@ -378,8 +378,8 @@ def test_public_bundle_order_creation_single_qr_exact_sum_and_privacy(isolated_e
         return {
             "qr_url": f"data:image/png;base64,FAKEQR_{order_code}_{amount}",
             "bank_name": "BVBank - ZaloPay",
-            "bank_number": "99ZP24261M43061759",
-            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+            "bank_number": "QA000000000001",
+            "bank_holder_name": "QA TEST RECIPIENT",
         }
 
     tg_messages = []

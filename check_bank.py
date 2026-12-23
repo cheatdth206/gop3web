@@ -1,3 +1,4 @@
+from config_manager import payment_default
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -72,12 +73,12 @@ def run_single_check():
         or os.environ.get("THUEAPIBANK_TOKEN")
         or ""
     ).strip()
-    phone = tapi.get("phone") or "0353680869"
-    acc_no = pay.get("account_number") or "99ZP24261M43061759"
-    acc_name = pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+    phone = tapi.get("phone") or payment_default("phone")
+    acc_no = pay.get("account_number") or payment_default("account_number")
+    acc_name = pay.get("account_name") or payment_default("account_name")
 
     print(f"\n⏰ Thời gian: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print(f"🏦 Tài khoản nhận: {acc_no} ({acc_name}) | SĐT ZaloPay: {phone}")
+    print(f"🏦 Tài khoản nhận: {'đã cấu hình' if acc_no and acc_name else 'chưa cấu hình'} | SĐT ZaloPay: {'đã cấu hình' if phone else 'chưa cấu hình'}")
     masked_tok = f"{token[:6]}...{token[-4:]}" if len(token) > 12 else ("(chưa cấu hình)" if not token else "****")
     print(f"🔑 Token thueapibank: {masked_tok}")
 

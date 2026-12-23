@@ -29,7 +29,7 @@ from datetime import timedelta
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from config_manager import config_manager
+from config_manager import config_manager, payment_default
 import models
 from utils import (
     clean_locket_username,
@@ -1781,8 +1781,8 @@ def _create_bundle_qr_details(amount: int, parent_code: str) -> dict:
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
 
     qr_charge_amount = max(2000, int(amount)) if 0 < int(amount) < 2000 else int(amount)
     details = None

@@ -195,7 +195,7 @@ def test_all_8_endpoints_reject_missing_invalid_and_junk_zalo_with_400(monkeypat
 # ==============================================================================
 # 3. FORMATTED ZALO NORMALIZATION, CART PROPAGATION & GIFTCODE CRM PERSISTENCE
 # ==============================================================================
-def test_zalo_normalization_cart_propagation_and_giftcode_crm_persistence(monkeypatch):
+def test_zalo_normalization_cart_propagation_and_giftcode_crm_persistence(monkeypatch, mock_verified_locket_profiles):
     cfg = _base_cfg()
     monkeypatch.setattr(app_mod, "load_config", lambda: deepcopy(cfg))
     monkeypatch.setattr(orders_routes.config_manager, "load_config", lambda: deepcopy(cfg))

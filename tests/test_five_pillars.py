@@ -243,7 +243,7 @@ def test_pillar2_vn_tz_and_multi_format_datetime_parser():
         assert parse_fn(junk) is None, junk
 
 
-def test_pillar3_cart_batch_persist_lookup_and_admin_match(monkeypatch):
+def test_pillar3_cart_batch_persist_lookup_and_admin_match(monkeypatch, mock_verified_locket_profiles):
     """POST /api/cart/checkout persists CartBatch, GET /api/orders/lookup finds CARTxxxxxx, Admin searches & matches it."""
     models.init_db()
     cfg = {

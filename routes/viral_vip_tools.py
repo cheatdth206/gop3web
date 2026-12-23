@@ -23,7 +23,7 @@ from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 
 import models
-from config_manager import config_manager
+from config_manager import config_manager, payment_default
 from utils import format_currency_vnd, generate_order_id, now_gmt7
 from validation import (
     resolve_trusted_public_base_url,
@@ -244,8 +244,8 @@ def _build_pool_vietqr(amount: int, pay_code: str) -> dict:
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "970454").strip()
     bank_name = str(pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)").strip()
-    acc_no = str(pay_cfg.get("account_number") or "99ZP24261M43061759").strip()
-    acc_name = str(pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG").strip()
+    acc_no = str(pay_cfg.get("account_number") or payment_default("account_number")).strip()
+    acc_name = str(pay_cfg.get("account_name") or payment_default("account_name")).strip()
 
     try:
         import services.bank as bank_mod

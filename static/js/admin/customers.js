@@ -290,7 +290,7 @@
               <div class="crm-timeline-item">
                 <div class="crm-timeline-head">
                   <span><code class="voucher-code-pill">${C.escapeHtml(v.code)}</code> • <strong class="text-gold">${C.escapeHtml(C.formatVND(v.remaining_amount ?? v.amount ?? 0))} / ${C.escapeHtml(C.formatVND(v.initial_amount ?? v.amount ?? 0))}</strong></span>
-                  <span class="voucher-status-pill ${String(v.status || "").toUpperCase() === "ACTIVE" ? "is-full" : "is-used"}">${C.escapeHtml(v.status)}</span>
+                  <span class="voucher-status-pill ${String(v.status || "").toUpperCase() === "ACTIVE" ? "is-full" : "is-used"}">${C.escapeHtml(v.status === "NOT_ISSUED" ? "Chưa phát hành" : v.status)}</span>
                 </div>
                 <div class="crm-timeline-meta">
                   <span>${C.escapeHtml(v.note || "Mã hoàn tiền / tri ân")}</span>

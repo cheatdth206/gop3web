@@ -1060,7 +1060,7 @@
     else if (st === "PROCESSING" || st === "PAID" || st === "USED") cls = "status-processing";
     else if (st === "REFUNDED") cls = "status-refunded";
     else if (["FAILED", "ERROR", "CANCELLED", "CANCELED", "EXPIRED", "REVOKED"].includes(st)) cls = "status-failed";
-    return `<span class="admin-status-pill ${cls}">${escapeHtml(st)}</span>`;
+    return `<span class="admin-status-pill ${cls}">${escapeHtml(st === "NOT_ISSUED" ? "Chưa phát hành" : st)}</span>`;
   }
 
   function orderIdCellHtml(orderCode, orderObj = null) {

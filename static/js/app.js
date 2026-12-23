@@ -13352,9 +13352,9 @@ function renderAffiliateHubResult(data) {
   if (vCodeEl) vCodeEl.textContent = vCode || "Chưa phát sinh";
   if (vBalEl) vBalEl.textContent = `${vBal.toLocaleString("vi-VN")}đ`;
   if (vStatEl) {
-    if (vCode && vStat) {
+    if (vStat === "NOT_ISSUED" || (vCode && vStat)) {
       vStatEl.hidden = false;
-      vStatEl.textContent = vStat === "ACTIVE" ? "Đang hoạt động" : vStat;
+      vStatEl.textContent = vStat === "NOT_ISSUED" ? "Chưa phát hành" : vStat === "ACTIVE" ? "Đang hoạt động" : vStat;
     } else {
       vStatEl.hidden = true;
       vStatEl.textContent = "";

@@ -270,7 +270,9 @@
           : `<span class="text-dim">Không ràng buộc</span>${note ? `<br><small class="text-dim">${C.escapeHtml(note)}</small>` : ""}`;
 
         let statusBadgeHtml = "";
-        if (st === "REVOKED") {
+        if (st === "NOT_ISSUED") {
+          statusBadgeHtml = C.statusBadgeHtml(st);
+        } else if (st === "REVOKED") {
           statusBadgeHtml = '<span class="voucher-status-pill is-revoked">Đã thu hồi</span>';
         } else if (st === "USED" || remAmt <= 0) {
           statusBadgeHtml = '<span class="voucher-status-pill is-used">Đã dùng hết (0đ)</span>';
@@ -508,6 +510,7 @@
   }
 
   function getTopupStatusBadgeHtml(st, remAmt) {
+    if (st === "NOT_ISSUED") return C.statusBadgeHtml(st);
     if (st === "REVOKED") {
       return '<span class="voucher-status-pill is-revoked">Đã thu hồi</span>';
     }

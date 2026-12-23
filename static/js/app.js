@@ -11968,6 +11968,19 @@ function buildProfileUrlForPlatform(username, platformKey) {
   }
 }
 
+function normalizeInstagramContentUrl(rawURL) {
+  try {
+    const url = new URL(rawURL);
+    if (!["www.instagram.com", "instagram.com", "www.instagr.am", "instagr.am"].includes(url.hostname.toLowerCase()) || url.username || url.password || url.port) return rawURL;
+    if (/^\/share\//i.test(url.pathname) || !/^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]{3,64}\/?$/i.test(url.pathname)) return rawURL;
+    // Preserve the case-sensitive shortcode, strip ONLY Instagram content tracking.
+    const parts = url.pathname.split("/").filter(Boolean);
+    const kind = parts[parts.length - 2].toLowerCase();
+    const canonicalKind = kind === "reels" ? "reel" : kind;
+    return `https://www.instagram.com/${canonicalKind}/${parts[parts.length - 1]}/`;
+  } catch (_) { return rawURL; }
+}
+
 function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService = false) {
   const text = String(rawInput || "").trim();
   if (!text) return "";
@@ -11975,7 +11988,7 @@ function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService
   // 1. Explicit http(s):// URL embedded anywhere in noisy mobile copy-paste text
   const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
   if (urlMatch) {
-    return urlMatch[0].replace(/[.,!?;:)\]}"'»…]+$/, "");
+    return normalizeInstagramContentUrl(urlMatch[0].replace(/[.,!?;:)\]}"'»…]+$/, ""));
   }
 
   // 2. Schemeless known 9-service domain embedded anywhere in text (e.g. "Mua hàng Shopee s.shopee.vn/xyz")
@@ -11985,7 +11998,7 @@ function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService
     if (!tok || !/^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(tok)) continue;
     const candidate = `https://${tok}`;
     if (detectMxhPlatformFromUrl(candidate)) {
-      return candidate;
+      return normalizeInstagramContentUrl(candidate);
     }
   }
 
@@ -12390,8 +12403,11 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
     normalizeMxhPlatformKey(gLinkDoctorLastState.detected_platform || gLinkDoctorLastState.platform || "") ||
     detectMxhPlatformFromUrl(link, "");
   const isInstagramConfirmedPrivate =
-    (detectedPlat === "instagram" || detectedPlat === "threads") &&
-    String(gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type || "profile").toLowerCase() === "profile" &&
+    (detectedPlat === "instagram" || (
+      detectedPlat === "threads" &&
+      String(gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type || "profile").toLowerCase() === "profile"
+    )) &&
+    (status === "PRIVATE_OR_LOCKED" || publicStatus === "PRIVATE_OR_LOCKED") &&
     (gLinkDoctorLastState.isPrivate === true ||
       gLinkDoctorLastState.is_private === true ||
       String(gLinkDoctorLastState.ig_status || "").toLowerCase() === "private");
@@ -12414,7 +12430,7 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
     status === "PRIVATE_OR_LOCKED" ||
     status === "INVALID" ||
     publicStatus === "PRIVATE_OR_LOCKED" ||
-    gLinkDoctorLastState.is_public === false;
+    (detectedPlat !== "instagram" && gLinkDoctorLastState.is_public === false);
   if (!isExplicitlyLocked) {
     return true;
   }
@@ -12588,6 +12604,8 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   gLinkDoctorLastState = data;
   gLinkDoctorLastUrl = String(checkedUrl || document.getElementById("mxhLinkInput")?.value || "").trim();
   syncMxhDetectedFollowerCount(data);
+  const detectedPlatForStatus = normalizeMxhPlatformKey(data.detected_platform || data.platform || "") ||
+    detectMxhPlatformFromUrl(gLinkDoctorLastUrl, "");
   const rawStatus = String(data.status || data.public_status || "UNVERIFIED").toUpperCase();
   const publicStatus = String(data.public_status || "").toUpperCase();
   const status =
@@ -12597,7 +12615,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     rawStatus === "PRIVATE_OR_LOCKED" ||
     rawStatus === "INVALID"
       ? rawStatus
-      : (publicStatus || (data.is_public === false ? "PRIVATE_OR_LOCKED" : "UNVERIFIED"));
+      : (publicStatus || (detectedPlatForStatus !== "instagram" && data.is_public === false ? "PRIVATE_OR_LOCKED" : "UNVERIFIED"));
   const preview = data.preview && typeof data.preview === "object" ? data.preview : {};
   const msgInfo = combineLinkDoctorMessages(data);
   const safeThumb = getSafeLinkDoctorThumbUrl(preview.thumbnail);
@@ -12789,9 +12807,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             : (igKind === "tv"
               ? "Video IGTV Instagram"
               : (String(data.badge || "").trim() || "Bài viết Instagram"));
-        const contentSub =
-          String(data.message || "").trim() ||
-          `Đã nhận diện ${contentHeading} hợp lệ — hãy đảm bảo bài đăng ở chế độ Công khai trước khi đặt đơn.`;
+        const contentSub = String(data.reason || data.ig_reason || "").trim()
+          ? (String(data.message || data.warning || "").trim() || "Instagram chưa cung cấp đủ dữ liệu để kiểm tra tự động.")
+          : "Đã nhận diện đúng mã bài đăng, nhưng chưa thể xác minh Công khai. Điều này không có nghĩa bài đang riêng tư.";
+        const helpText = "Nếu mở được link trong cửa sổ ẩn danh, bạn vẫn có thể đặt đơn. Số liệu trước khi tăng chưa xác minh được.";
         box.hidden = false;
         box.innerHTML = `
           <div class="link-doctor-banner is-unverified" role="status">
@@ -12799,9 +12818,13 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
               <div class="link-doctor-title">
                 <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
                 ${platTagHtml}
-                <strong>${escapeHtmlSafe(contentHeading)}</strong>
+                <strong>${escapeHtmlSafe(contentHeading)} — chưa xác minh Công khai</strong>
               </div>
               <div class="link-doctor-sub">${escapeHtmlSafe(contentSub)}</div>
+              <div class="link-doctor-preview-meta">${escapeHtmlSafe(helpText)}</div>
+              <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i><span>Kiểm tra lại</span>
+              </button>
             </div>
           </div>
         `;
@@ -12954,10 +12977,10 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
             <span>Đã mở Công khai — Kiểm tra lại ngay</span>
           </button>
-          <label class="link-override-confirm" for="mxhLinkOverrideConfirm">
+          ${isInstagramPrivate ? "" : `<label class="link-override-confirm" for="mxhLinkOverrideConfirm">
             <input type="checkbox" id="mxhLinkOverrideConfirm"${gLinkDoctorAcknowledged ? " checked" : ""}>
             <span>${overrideLabelHtml}</span>
-          </label>
+          </label>`}
         </div>
       </div>
     `;
@@ -13127,7 +13150,7 @@ async function runMxhLinkDoctor(rawArg = null) {
         ok: true,
         status: "UNVERIFIED",
         public_status: "UNVERIFIED",
-        is_public: true,
+        is_public: null,
         warnings: [],
       }, url);
       return;
@@ -13184,8 +13207,11 @@ async function runMxhLinkDoctor(rawArg = null) {
     if (linkInput) {
       setInputValidationState(
         linkInput,
-        respStatus !== "INVALID",
-        respStatus === "INVALID" ? (data.message || data.error || "Link không hợp lệ hoặc không thể truy cập công khai.") : ""
+        detectedPlat === "instagram"
+          ? (respStatus === "PUBLIC" ? true : (respStatus === "INVALID" || respStatus === "PRIVATE_OR_LOCKED" ? false : null))
+          : respStatus !== "INVALID",
+        respStatus === "INVALID" || (detectedPlat === "instagram" && respStatus === "PRIVATE_OR_LOCKED")
+          ? (data.message || data.error || "Kiểm tra lại link.") : ""
       );
     }
     if (respStatus !== "INVALID") {
@@ -13203,7 +13229,7 @@ async function runMxhLinkDoctor(rawArg = null) {
       ok: true,
       status: "UNVERIFIED",
       public_status: "UNVERIFIED",
-      is_public: true,
+      is_public: null,
       warnings: [],
     }, url);
   } finally {

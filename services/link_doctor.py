@@ -4456,7 +4456,7 @@ def _ld_eval_ig_crawler_resp(res_og: dict | None, is_profile: bool = False) -> t
         return "LOGIN_WALL", {}, ""
     sc = int(res_og.get("status_code") or 0)
     if sc in (404, 410):
-        return "REFUSED", {}, "Tài khoản hoặc bài viết Instagram này không tồn tại hoặc đã bị xóa (Lỗi 404)."
+        return "INCONCLUSIVE", {}, "Instagram không trả về nội dung để kiểm tra (404/410)."
     if sc != 200 or not res_og.get("ok"):
         return "INCONCLUSIVE", {}, ""
 
@@ -4529,6 +4529,92 @@ def _ld_eval_ig_crawler_resp(res_og: dict | None, is_profile: bool = False) -> t
     return "INCONCLUSIVE", {}, ""
 
 
+def _ld_verify_ig_public_content(url: str, result: dict, deadline: float, http_get=None, dns_resolver=None) -> dict:
+    """Verify an Instagram post/reel using only the ordinary public page.
+    An unavailable, login-gated, deleted/unknown or non-specific response does not
+    prove that its owner is private. Never attempt to bypass an access restriction.
+    """
+    code = extract_social_object_id(url, "instagram")
+    parsed = parse_ig_checker_url(url) if callable(parse_ig_checker_url) else {}
+    kind = str(parsed.get("kind") or ("reel" if result.get("resolved_kind") == "video" else "post"))
+    label = {"reel": "Reels Instagram", "tv": "Video IGTV Instagram", "post": "Bài viết Instagram"}.get(kind, "Nội dung Instagram")
+    result.update({
+        "probe_status": "UNVERIFIED", "probe_source": "ig_content_unverified",
+        "preview": _normalize_preview({"title": f"{label} ({code})" if code else label}),
+        "ig_status": "content_link", "ig_kind": kind, "kind": kind,
+        "badge": label, "badge_color": "amber", "is_private": None, "isPrivate": None,
+        "can_order": True, "ig_reason": "unknown", "ig_lookup_status": "unverified",
+        "normalized_url": url,
+    })
+    def unverified(reason, detail):
+        result.update({"probe_warning": detail, "warning": detail, "reason": reason,
+                       "ig_reason": reason, "degraded": True})
+        return result
+
+    base = f"Đã nhận đúng định dạng {label}" + (f" (mã {code})" if code else "") + ". "
+    guidance = "Không có nghĩa là bài viết riêng tư. Nếu bạn mở được liên kết trong cửa sổ ẩn danh, bạn vẫn có thể đặt đơn."
+    if not code:
+        return unverified("unresolved_link", base + "Chưa xác minh được bài đăng đích. " + guidance)
+    response = _ld_safe_fetch(
+        url, max_hops=3, max_bytes=120000, headers=_LD_BROWSER_HEADERS,
+        deadline=deadline, http_get=http_get, dns_resolver=dns_resolver,
+    )
+    if response.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": response.get("error") or "URL chuyển hướng Instagram không hợp lệ."}
+    sc = int(response.get("status_code") or 0)
+    if response.get("login_redirect") or sc in (401, 403, 429):
+        reason = "rate_limited" if sc == 429 else "login_or_access_restricted"
+        return unverified(reason, base + "Instagram giới hạn trình kiểm tra tự động. " + guidance)
+    if response.get("timeout") or sc == 0 or sc >= 500 or not response.get("ok"):
+        return unverified("timeout_or_unavailable", base + "Chưa thể kết nối để kiểm tra tự động. " + guidance)
+    if sc != 200:
+        return unverified("not_available", base + "Instagram không trả về nội dung có thể kiểm tra; chưa thể kết luận bài bị xóa hay riêng tư. " + guidance)
+
+    def matches_code(candidate):
+        try:
+            p = urllib.parse.urlparse(candidate or "")
+            return ((p.hostname or "").lower() in ("instagram.com", "www.instagram.com", "instagr.am", "www.instagr.am")
+                    and _ld_classify_link_kind("instagram", p) in ("post", "video")
+                    and extract_social_object_id(candidate, "instagram") == code)
+        except Exception:
+            return False
+
+    final_url = str(response.get("final_url") or url)
+    if not matches_code(final_url):
+        return unverified("redirected", base + "Instagram chuyển sang trang khác thay vì bài đăng đích. " + guidance)
+    body = str(response.get("body") or "")
+    meta = _ld_extract_og_metadata(body)
+    title = (meta["og_title"] or meta["twitter_title"]).strip()
+    desc = (meta["og_description"] or meta["twitter_description"]).strip()
+    pic = (meta["og_image"] or meta["twitter_image"]).strip()
+    title_low = (title or meta["page_title"]).lower()
+    generic_title = not title or title_low in _LD_GENERIC_PLATFORM_TITLES or any(x in title_low for x in ("log in", "login", "sign up", "đăng nhập"))
+    visible = _ld_strip_html_visible_text(body).strip().lower()
+    # A platform-generated, explicit privacy notice, tied to the requested target.
+    # Generic "unavailable" pages or words in a user's caption are not proof.
+    private_text = ("this account is private", "this profile is private", "tài khoản này ở chế độ riêng tư")
+    explicit_private = title_low in private_text or any(
+        visible == phrase or visible.startswith(phrase + ".") or visible.startswith(phrase + " follow")
+        for phrase in private_text
+    )
+    if explicit_private and not any(x in title_low for x in ("login", "log in", "sign up", "đăng nhập")):
+        msg = f"Instagram xác nhận tài khoản chứa {label} đang ở chế độ Riêng tư. Hãy mở Công khai rồi kiểm tra lại."
+        result.update({"probe_status": "PRIVATE_OR_LOCKED", "probe_source": "ig_content_private_notice",
+                       "probe_warning": msg, "warning": msg, "ig_status": "private", "is_private": True,
+                       "isPrivate": True, "can_order": False, "badge_color": "red",
+                       "reason": "confirmed_private", "ig_reason": "confirmed_private"})
+        return result
+    good_image = pic.startswith("https://") and not any(x in pic.lower() for x in ("/rsrc", "favicon", "static.cdninstagram.com/rsrc"))
+    if matches_code(meta["og_url"]) and not generic_title and good_image and bool(desc):
+        result.update({"probe_status": "PUBLIC", "probe_source": "ig_content_public_metadata", "probe_warning": "",
+                       "preview": _normalize_preview({"title": title, "description": desc, "thumbnail": pic, "author": meta["author"]}),
+                       "ig_status": "public", "is_private": False, "isPrivate": False,
+                       "badge_color": "green", "reason": "public_metadata", "ig_reason": "public_metadata",
+                       "ig_lookup_status": "found", "warning": ""})
+        return result
+    return unverified("missing_public_evidence", base + "Instagram không cung cấp dữ liệu bài đăng để xác minh tự động. " + guidance)
+
+
 def _ld_probe_instagram(
     url: str,
     link_kind: str,
@@ -4567,7 +4653,7 @@ def _ld_probe_instagram(
     # Production multi-tier Instagram checker (`services.instagram_checker`).
     # Unit-test compatibility: when `http_get` is explicitly supplied by legacy tests,
     # keep the requests-based probe path below so existing platform tests remain untouched.
-    if http_get is None and callable(check_instagram_profile) and callable(parse_ig_checker_url):
+    if link_kind not in ("post", "video") and not _ld_is_shortlink(target_url, "instagram") and http_get is None and callable(check_instagram_profile) and callable(parse_ig_checker_url):
         parsed_ig = parse_ig_checker_url(target_url)
         ig_kind = str(parsed_ig.get("kind") or "")
         if parsed_ig.get("valid"):
@@ -4751,96 +4837,9 @@ def _ld_probe_instagram(
     result["resolved_url"] = clean_url
     result["resolved_kind"] = resolved_kind
 
-    # Post / Reel / Video: parallel /p/<code>/embed/captioned/ (Chrome UA) + TelegramBot + facebookexternalhit/1.1
+    # Direct public Instagram post/reel check, no alternate login-gated endpoints.
     if resolved_kind in ("post", "video"):
-        code = extract_social_object_id(clean_url, "instagram")
-        tasks = {
-            "crawler": lambda: _ld_safe_fetch(
-                clean_url,
-                max_hops=3,
-                max_bytes=98304,
-                headers=_LD_FB_CRAWLER_HEADERS,
-                deadline=deadline,
-                http_get=http_get,
-                dns_resolver=dns_resolver,
-            ),
-            "tg_crawler": lambda: _ld_safe_fetch(
-                clean_url,
-                max_hops=3,
-                max_bytes=98304,
-                headers=_LD_TELEGRAM_BOT_HEADERS,
-                deadline=deadline,
-                http_get=http_get,
-                dns_resolver=dns_resolver,
-            ),
-        }
-        if code:
-            embed_url = f"https://www.instagram.com/p/{code}/embed/captioned/"
-            tasks["embed"] = lambda: _ld_safe_fetch(
-                embed_url,
-                max_hops=3,
-                max_bytes=120000,
-                headers=_LD_BROWSER_HEADERS,
-                deadline=deadline,
-                http_get=http_get,
-                dns_resolver=dns_resolver,
-            )
-
-        outputs = _run_parallel_tasks(tasks, deadline)
-        for out in outputs.values():
-            if isinstance(out, dict) and out.get("ssrf_blocked"):
-                return {"ssrf_blocked": True, "error": out.get("error") or "URL chuyển hướng Instagram không hợp lệ."}
-
-        emb_v, emb_prev, emb_warn = _ld_eval_ig_embed_resp(outputs.get("embed")) if "embed" in outputs else ("INCONCLUSIVE", {}, "")
-        tg_v, tg_prev, tg_warn = _ld_eval_ig_crawler_resp(outputs.get("tg_crawler"), is_profile=False)
-        og_v, og_prev, og_warn = _ld_eval_ig_crawler_resp(outputs.get("crawler"), is_profile=False)
-
-        if emb_v == "PUBLIC":
-            result["probe_status"] = "PUBLIC"
-            result["probe_source"] = "ig_embed"
-            result["probe_warning"] = ""
-            result["preview"] = _normalize_preview(emb_prev)
-            return result
-        if tg_v == "PUBLIC":
-            result["probe_status"] = "PUBLIC"
-            result["probe_source"] = "instagram_telegram_crawler"
-            result["probe_warning"] = ""
-            result["preview"] = _normalize_preview(tg_prev)
-            return result
-        if og_v == "PUBLIC":
-            result["probe_status"] = "PUBLIC"
-            result["probe_source"] = "ig_og"
-            result["probe_warning"] = ""
-            result["preview"] = _normalize_preview(og_prev)
-            return result
-        if emb_v == "REFUSED":
-            result["probe_status"] = "PRIVATE_OR_LOCKED"
-            result["probe_source"] = "ig_embed"
-            result["probe_warning"] = emb_warn
-            return result
-        if tg_v == "REFUSED":
-            result["probe_status"] = "PRIVATE_OR_LOCKED"
-            result["probe_source"] = "instagram_telegram_crawler"
-            result["probe_warning"] = tg_warn
-            return result
-        if og_v == "REFUSED":
-            result["probe_status"] = "PRIVATE_OR_LOCKED"
-            result["probe_source"] = "ig_og"
-            result["probe_warning"] = og_warn
-            return result
-        if og_v == "LOGIN_WALL" and tg_v == "LOGIN_WALL" and (emb_v == "LOGIN_WALL" or "embed" not in outputs):
-            result["probe_status"] = "PRIVATE_OR_LOCKED"
-            result["probe_source"] = "ig_login_wall"
-            result["probe_warning"] = (
-                "Bài viết/Reels Instagram này yêu cầu đăng nhập hoặc thuộc tài khoản Riêng tư (Private). "
-                "Vui lòng bật Công khai (Public) trước khi đặt đơn!"
-            )
-            return result
-
-        result["probe_status"] = "UNVERIFIED"
-        result["probe_source"] = "ig_opaque"
-        result["degraded"] = emb_v == "TIMEOUT" or og_v == "TIMEOUT" or tg_v == "TIMEOUT"
-        return result
+        return _ld_verify_ig_public_content(clean_url, result, deadline, http_get=http_get, dns_resolver=dns_resolver)
 
     # Profile / Story: Instagram three-tier scanner (profile only)
     # Unit-test compatibility: when `http_get` is supplied, existing test mocks are
@@ -6144,7 +6143,7 @@ def analyze_link(
 
         # 5. Smart Bounded TTL Cache Lookup keyed by (canonical_url, selected_platform, selected_category)
         cache_cat = safe_str(selected_category or service_type_hint or service_name, max_len=120).lower()
-        cache_key = (clean_canon_initial, effective_selected_platform, cache_cat)
+        cache_key = (clean_canon_initial, effective_selected_platform, cache_cat + ("|ig-content-v2" if detected_platform == "instagram" else ""))
         if not force_refresh:
             hit = _cache_get(cache_key)
             if hit is not None:
@@ -6324,6 +6323,8 @@ def analyze_link(
             probe_source=str(probe_res.get("probe_source") or ""),
         )
         if final_platform == "instagram":
+            if link_kind in ("post", "video") and p_status == "UNVERIFIED":
+                payload["is_public"] = None
             default_ig_status = (
                 "public" if p_status == "PUBLIC" else ("private" if p_status == "PRIVATE_OR_LOCKED" else "unverified")
             )
@@ -6471,7 +6472,8 @@ def check_link_public(
     """
     Unified 9-Service Public Visibility Check (`GET /api/smm/check-public`).
     Invariant: `is_public` is False ONLY when `public_status == "PRIVATE_OR_LOCKED"` or `status == "INVALID"`,
-    and True for both `"PUBLIC"` and `"UNVERIFIED"`.
+    and True for both `"PUBLIC"` and `"UNVERIFIED"` except Instagram content,
+    where unknown visibility is represented by None.
     """
     raw_input = safe_str(raw_url, max_len=1000)
     try:
@@ -6548,7 +6550,11 @@ def check_link_public(
             diag["http_status"] = 400
             return diag
 
-        diag["is_public"] = pub_st != "PRIVATE_OR_LOCKED"
+        diag["is_public"] = (
+            None if diag.get("detected_platform") == "instagram"
+            and diag.get("link_kind") in ("post", "video") and pub_st == "UNVERIFIED"
+            else pub_st != "PRIVATE_OR_LOCKED"
+        )
         diag["unverified"] = pub_st == "UNVERIFIED"
         diag["http_status"] = 200
         diag["msg"] = diag.get("message") or ""

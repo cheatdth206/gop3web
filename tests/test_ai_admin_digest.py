@@ -51,7 +51,7 @@ def test_digest_feature_flag_and_cron_secret_protection(monkeypatch):
     assert "CRON_SECRET" in wf
 
 
-def test_digest_numbers_match_dashboard_100pct_and_ai_error_still_sends_raw_metrics(monkeypatch):
+def test_digest_numbers_match_dashboard_100pct_and_ai_error_still_sends_raw_metrics(monkeypatch, tmp_path):
     monkeypatch.setenv("GEMINI_API_KEY", "SERVER_DIGEST_KEY")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
@@ -62,7 +62,11 @@ def test_digest_numbers_match_dashboard_100pct_and_ai_error_still_sends_raw_metr
     oid_gc = f"GCDG3{secrets.token_hex(2).upper()}"
     tk_code = f"TKDG{secrets.token_hex(2).upper()}"
 
-    db = models.SessionLocal()
+    # Independent DB so unrelated earlier tests cannot fill the capped late-order sample.
+    from sqlalchemy.orm import sessionmaker
+    engine = models.build_db_engine(f"sqlite:///{tmp_path / 'digest.sqlite'}")
+    models.Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine)()
     orig_hist = None
     try:
         orig_row = db.query(models.AppConfig).filter_by(key=HISTORY_CONFIG_KEY).first()

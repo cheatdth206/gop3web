@@ -183,8 +183,9 @@ def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
     assert 'id="toggleServiceTop"' in homepage_html
     assert 'id="toggleServiceTop"' not in settings_html
     assert 'id="leaderboardExcludedPhones"' in settings_html
-    assert "⚡ Đồng Bộ Webhook Ngay" in tg_broadcast_html
-    assert "⚡ Đồng Bộ Webhook Ngay" not in settings_html
+    assert 'id="btnSetupTgWebhook"' in tg_broadcast_html
+    assert "Đồng Bộ Webhook Ngay" in tg_broadcast_html
+    assert 'id="btnSetupTgWebhook"' not in settings_html
     for cmd in ("/menu", "/don", "/duyet", "/sodu", "/voucher", "/baocao", "/giadichvu"):
         assert cmd in tg_broadcast_html
     assert "toggleServiceTop" in settings_js

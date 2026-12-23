@@ -155,6 +155,16 @@ def _universal_mock_http_get(url: str, **kw):
 
     # --- Instagram ---
     if "instagram.com" in u_low:
+        # Public post mocks must carry metadata bound to the requested shortcode.
+        parts = urllib.parse.urlparse(str(url)).path.strip("/").split("/")
+        if len(parts) >= 2 and parts[-2] in ("p", "reel", "reels", "tv"):
+            kind = "reel" if parts[-2] == "reels" else parts[-2]
+            canonical = f"https://www.instagram.com/{kind}/{parts[-1]}/"
+            return _FakeResp(200,
+                '<html><head><meta property="og:title" content="Public Instagram post" />'
+                '<meta property="og:description" content="Public QA Instagram content" />'
+                '<meta property="og:image" content="https://scontent.cdninstagram.com/v/ig.jpg" />'
+                f'<meta property="og:url" content="{canonical}" /></head><body>Public content</body></html>')
         if "/embed/captioned/" in u_low:
             return _FakeResp(
                 200,

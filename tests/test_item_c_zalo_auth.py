@@ -157,9 +157,11 @@ def test_magic_link_html_email_template_and_login_bundle(monkeypatch):
     # Verify theme.js fixes: aria-pressed strictly dark, aria-label names current theme
     theme_js = (PROJECT_ROOT / "static" / "js" / "theme.js").read_text(encoding="utf-8")
     assert 'String(mode === "dark")' in theme_js
-    assert "Giao diện hiện tại: Sáng" in theme_js
-    assert "Giao diện hiện tại: Tối" in theme_js
-    assert "Giao diện hiện tại: Giấy Anime" in theme_js
+    assert "Chuyển sang giao diện sáng" in theme_js
+    assert "Chuyển sang giao diện tối" in theme_js
+    assert "Chuyển sang giao diện giấy Anime" in theme_js
+    assert 'button.setAttribute("aria-label", actionLabel)' in theme_js
+    assert "button.dataset.themeState = mode" in theme_js
 
     # Verify tma_bridge.js fixes: timeout, retry button, fallback on failure, only hide Zalo when isInsideTma()
     tma_js = (PROJECT_ROOT / "static" / "js" / "tma_bridge.js").read_text(encoding="utf-8")

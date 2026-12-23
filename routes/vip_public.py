@@ -636,12 +636,6 @@ def _extract_order_code_from_input(raw_order_code: str, message: str) -> str:
             continue
         return cand_up
 
-    # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
-    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
-        return canonical
-    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
-        return canonical
-
     return ""
 
 

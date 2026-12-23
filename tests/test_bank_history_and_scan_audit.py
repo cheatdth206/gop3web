@@ -556,7 +556,7 @@ def test_dashboard_ui_contains_error_banner_and_bank_log_pagination():
     assert ".unmatched-scan-banner.is-error" in css_src
     assert ".unmatched-last-scan.is-error" in css_src
     assert "Quét lỗi — chưa đồng bộ" in js_src
-    assert "force=1" in js_src
+    assert 'qsParams.set("force", "1")' in js_src
     assert "parseTimestampMs(data.last_bank_scan_at) || parseTimestampMs(data.server_time)" not in js_src
 
 

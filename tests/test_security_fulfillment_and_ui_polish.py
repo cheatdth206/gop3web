@@ -459,7 +459,7 @@ def test_voucher_balance_restored_on_admin_delete_cancel_and_telegram_refund():
 
         o_tg = _make_order(
             order_id=oid_tg, service_type="mxh", package_name="Tim TikTok",
-            amount=0, status="FAILED", partner_status="FAILED",
+            amount=0, paid_at=models.now_gmt7(), status="FAILED", partner_status="FAILED",
         )
         o_tg.set_extra("voucher_code", vcode)
         o_tg.set_extra("voucher_discount", 10000)

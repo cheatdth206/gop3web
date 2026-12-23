@@ -3390,7 +3390,11 @@ def smm_check_public():
             out["is_public"] = False
             http_status = 400
         else:
-            out["is_public"] = pub_upper != "PRIVATE_OR_LOCKED"
+            out["is_public"] = (
+                None if out.get("detected_platform") == "instagram"
+                and out.get("link_kind") in ("post", "video") and pub_upper == "UNVERIFIED"
+                else pub_upper != "PRIVATE_OR_LOCKED"
+            )
             out.setdefault("unverified", pub_upper == "UNVERIFIED")
         out.setdefault("msg", out.get("message") or "")
         out.setdefault("message", out.get("msg") or "")

@@ -710,7 +710,7 @@
         <li>Chuyển sang tab <strong>2. Cài Module &amp; DNS Giữ Gold</strong> phía trên để thêm Module VIP giữ Locket Gold vĩnh viễn.</li>
       </ol>
       <ol class="track-video-steps" id="trackVidSteps2" hidden>
-        <li>Bấm nút <strong>"Cài Module Shadowrocket (1-Chạm)"</strong> (hoặc mở Shadowrocket ➔ Config ➔ Modules ➔ dấu <strong>+</strong> và dán link <code>dth.sgmodule</code>).</li>
+        <li>Bấm nút <strong>"Cài Module Shadowrocket (1-Chạm)"</strong> (hoặc mở Shadowrocket ➔ Config ➔ Modules ➔ dấu <strong>+</strong> và dán liên kết module từ đơn VIP).</li>
         <li>Tải thêm <strong>File DNS Profile (.mobileconfig)</strong> ➔ Mở Cài đặt iPhone ➔ Đã tải về hồ sơ ➔ Cài đặt để chống quét tụt Gold.</li>
         <li>Bật công tắc kết nối Shadowrocket và mở lại Locket để tận hưởng full huy hiệu Gold vĩnh viễn!</li>
       </ol>
@@ -1423,7 +1423,7 @@
           const fullMod = /^https?:\/\//i.test(rawMod) ? rawMod : (window.location.origin + (rawMod.startsWith("/") ? rawMod : "/" + rawMod));
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(fullMod).then(() => {
-              showIgCopyToast("Đã sao chép link Module Shadowrocket (dth.sgmodule)!");
+              showIgCopyToast("Đã sao chép link Module Shadowrocket!");
             }).catch(() => {});
           } else {
             showIgCopyToast(fullMod);

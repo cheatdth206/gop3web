@@ -484,7 +484,7 @@ def test_youtube_and_instagram_multiprobe(monkeypatch):
     assert r_yt_to.get_json()["status"] == "UNVERIFIED"
     assert r_yt_to.get_json()["degraded"] is True
 
-    # Instagram redirect to /accounts/login/ -> PRIVATE_OR_LOCKED
+    # Instagram login wall is not proof of privacy -> UNVERIFIED
     orders_routes._LINK_DOCTOR_CACHE.clear()
     monkeypatch.setattr(
         orders_routes.requests,
@@ -496,7 +496,7 @@ def test_youtube_and_instagram_multiprobe(monkeypatch):
         json={"url": ig_post, "selected_platform": "instagram", "service_name": "Tăng Tim Instagram"},
     )
     assert r_ig_login.status_code == 200
-    assert r_ig_login.get_json()["status"] == "PRIVATE_OR_LOCKED"
+    assert r_ig_login.get_json()["status"] == "UNVERIFIED"
 
     # Instagram generic empty shell -> UNVERIFIED (NEVER PUBLIC!)
     orders_routes._LINK_DOCTOR_CACHE.clear()

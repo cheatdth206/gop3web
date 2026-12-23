@@ -1,0 +1,367 @@
+/* Native mobile homepage. Preserve all server-rendered cards, handlers and
+   checkout IDs; only the compact overview changes. Desktop is untouched. */
+.dth-native-hero-top, .dth-native-hero-copy { display: contents; }
+.dth-native-hero-badge, .dth-native-hero-art, .dth-native-mobile-only,
+.dth-native-step-icon, .dth-native-svc-icon, .dth-native-drawer-notif { display: none; }
+
+@media (max-width: 768px) {
+  html:has(body.lh-landing-body), body.lh-landing-body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  body.lh-landing-body {
+    --native-paper: #FFFFFF;
+    --native-card: #F6F7FB;
+    --native-soft: #EEF2FF;
+    --native-topup: #EAE8FF;
+    --native-muted-card: #ECEEF3;
+    --native-primary: #4F46E5;
+    --native-ink: #111827;
+    --native-muted: #6B7280;
+    --native-line: #E5E7EB;
+    --native-icon: #111827;
+  }
+  /* Keep a deliberate dark-mode selection usable. Default is the clean light design. */
+  html[data-theme="dark"] body.lh-landing-body {
+    --native-paper: #111827;
+    --native-card: #172133;
+    --native-soft: #26334D;
+    --native-topup: #292655;
+    --native-muted-card: #26334D;
+    --native-primary: #A5B4FC;
+    --native-ink: #F8FAFC;
+    --native-muted: #CBD5E1;
+    --native-line: #334155;
+    --native-icon: #F8FAFC;
+  }
+  html body.lh-landing-body:not(.lh-step2-open):not(.admin-page):not(.admin-login-page) {
+    --bg-page: var(--native-paper);
+    --bg-canvas: var(--native-paper);
+    background: var(--native-paper) !important;
+  }
+  html:has(body.lh-landing-body:not(.lh-step2-open)) { background:#FFFFFF !important; }
+  html[data-theme="dark"]:has(body.lh-landing-body:not(.lh-step2-open)) { background:#111827 !important; }
+  body.lh-landing-body:not(.lh-step2-open)::before { display: none !important; }
+  html body.lh-landing-body.has-dth-sticky-bar { padding-bottom: calc(84px + env(safe-area-inset-bottom,0px)) !important; }
+  html body.lh-landing-body main#main-content.main-content.container {
+    width: calc(100% - 32px) !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 0 10px !important;
+  }
+  body.lh-landing-body .dth-native-mobile-only { display: inline; }
+  body.lh-landing-body .dth-desktop-copy { display: none !important; }
+  body.lh-landing-body .dth-mobile-copy { display: inline !important; }
+  html body.lh-landing-body :is(#lhAnnounceBanner,.announcement-bar,section#dthTrustBar.dth-trust-bar,#dthLiveOrderTicker,.dth-mobile-trust-chips) {
+    display: none !important;
+  }
+
+  /* 1. Sticky native header: menu + logo, search + cart. */
+  html body.lh-landing-body header.site-header.ct-public-header {
+    position: sticky !important;
+    top: 0 !important;
+    height: 56px !important;
+    background: var(--native-paper) !important;
+    border-bottom: 1px solid var(--native-line) !important;
+    border-top: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  html body.lh-landing-body:has(.site-header.ct-public-header) header.site-header.ct-public-header .header-container {
+    box-sizing: border-box;
+    min-height: 56px !important;
+    height: 56px !important;
+    padding: 0 16px !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    gap: 8px !important;
+  }
+  html body.lh-landing-body:has(.site-header.ct-public-header) header.site-header.ct-public-header .header-left {
+    display: flex !important; align-items: center; gap: 10px !important;
+    flex: 1 1 auto !important; min-width: 0;
+  }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-wrapper {
+    flex: 0 1 auto !important; min-width: 0;
+  }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-link { gap: 6px !important; }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-icon {
+    display: inline-flex !important;
+    width: 28px !important; height: 28px !important;
+    min-width: 28px !important; flex: 0 0 28px !important;
+    border-radius: 8px !important;
+    background: linear-gradient(135deg,#6366F1,#4F46E5) !important;
+    border: 0 !important; box-shadow: none !important;
+  }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-icon svg { width: 28px; height: 28px; }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-icon .dthub-logo-bg { fill: transparent !important; }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-title {
+    font-family: inherit !important; color: var(--native-ink) !important;
+    font-size: 20px !important; font-weight: 800 !important;
+    line-height: 1.15; letter-spacing: -0.04em; overflow: visible;
+  }
+  html body.lh-landing-body header.site-header.ct-public-header::before, html body.lh-landing-body header.site-header.ct-public-header::after { display:none !important; }
+  html body.lh-landing-body header.site-header.ct-public-header .header-actions { gap: 8px !important; flex: 0 0 auto !important; }
+  html body.lh-landing-body header.site-header.ct-public-header :is(#dthMenuToggleBtn,#btnHeaderCmdPalette,.dth-mobile-search-fallback,#headerCartBtn) {
+    display: inline-flex !important; justify-content: center !important; align-items: center !important;
+    flex: 0 0 40px !important; width: 40px !important; min-width: 40px !important;
+    height: 40px !important; min-height: 40px !important; padding: 0 !important;
+    background: transparent !important; color: var(--native-icon) !important;
+    border: 0 !important; box-shadow: none !important; outline-offset: 2px;
+  }
+  html body.lh-landing-body header.site-header.ct-public-header :is(#dthMenuToggleBtn,#btnHeaderCmdPalette,.dth-mobile-search-fallback,#headerCartBtn) svg { width: 21px; height: 21px; color: var(--native-icon) !important; }
+  html body.lh-landing-body header.site-header.ct-public-header #headerNotifWrap:not(:has(#headerNotifDropdown:not([hidden]))),
+  html body.lh-landing-body header.site-header.ct-public-header :is(#headerNotifBtn,#btnHeaderFontScale,#btnThemeToggle,#btnHeaderLogin,#btnHeaderLookup,.dth-pc-nav,.dth-pc-currency-wrap,.dth-cmdk-trigger-kbd,.dth-cart-label) { display: none !important; }
+  html body.lh-landing-body header.site-header.ct-public-header #headerNotifWrap:has(#headerNotifDropdown:not([hidden])) { display: contents !important; }
+  body.lh-landing-body .dth-native-drawer-notif { display: flex; width: 100%; }
+
+  /* 2. Hero: illustration, heading, accessible search and lookup. */
+  html body.lh-landing-body section.dth-ux-hero {
+    margin: 0 !important; padding: 16px 0 0 !important;
+    background: transparent !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    min-height: 0 !important; height: auto !important; overflow: visible !important;
+  }
+  html body.lh-landing-body section.dth-ux-hero::before,
+  html body.lh-landing-body section.dth-ux-hero::after,
+  html body.lh-landing-body section.dth-ux-hero > .sakura-corner { display: none !important; }
+  html body.lh-landing-body section.dth-ux-hero :is(.dth-ux-hero-eyebrow,.dth-ux-hero-aside) { display:none !important; }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-grid { display: block !important; min-height: 0 !important; height:auto !important; }
+  body.lh-landing-body .dth-native-hero-top {
+    display: grid; grid-template-columns: minmax(0, 2.12fr) minmax(0, 1fr);
+    align-items: center; gap: 12px; width: 100%;
+  }
+  body.lh-landing-body .dth-native-hero-copy { display: block; min-width: 0; }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-title .dth-mobile-copy { white-space: nowrap; }
+  body.lh-landing-body .dth-native-hero-badge {
+    display: inline-flex; align-items: center; max-width: 100%;
+    padding: 4px 10px; border-radius: 999px;
+    color: #5B4BFF; background: #EDE9FE;
+    font-size: 11px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+  }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-title {
+    margin: 10px 0 6px !important; color: var(--native-ink) !important;
+    font-size: 26px !important; line-height: 1.22 !important; font-weight: 800 !important;
+    letter-spacing: -0.04em;
+  }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-sub {
+    display: block !important; margin: 0 !important; color: var(--native-muted) !important;
+    font-size: 14px !important; font-weight: 400 !important; line-height: 1.4; letter-spacing: -0.02em;
+  }
+  body.lh-landing-body .dth-native-hero-art {
+    display: block; width: 100%; max-width: 146px; height: auto; justify-self: end;
+  }
+  html body.lh-landing-body #heroQuickSearchForm {
+    display: flex !important; align-items: center; gap: 10px;
+    margin: 14px 0 0 !important; padding: 0 12px !important;
+    box-sizing: border-box; width: 100% !important; min-height: 44px !important; height: 44px !important;
+    border: 1px solid #D1D5DB !important; border-radius: 12px !important;
+    background: var(--native-paper) !important; color: var(--native-muted);
+    box-shadow: none !important;
+  }
+  html body.lh-landing-body #heroQuickSearchInput {
+    flex: 1 1 auto; min-width: 0; width: 100%; border: 0 !important;
+    font-size: 16px !important; padding: 0 !important; background: transparent !important;
+    color: var(--native-ink) !important; min-height: 42px !important;
+    box-shadow: none !important; outline-offset: 3px;
+  }
+  html body.lh-landing-body #heroQuickSearchForm .dth-hero-search__btn { display: none !important; }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-actions { display: block !important; margin: 10px 0 0 !important; }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-actions #heroPrimaryCta { display: none !important; }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-actions .dth-btn-ghost {
+    display: inline-flex !important; min-height: 30px !important; padding: 0 !important;
+    border: 0 !important; background: transparent !important; box-shadow: none !important;
+    color: var(--native-primary) !important; font-size: 14px !important; font-weight: 600 !important;
+  }
+
+  /* 3. Compact overview: keep canonical service cards and their click handlers. */
+  html body.lh-landing-body #dthBentoStation { margin: 0 !important; min-width: 0; width: 100%; }
+  html body.lh-landing-body #dthServicePicker { padding: 0 !important; margin: 22px 0 0 !important; scroll-margin-top: 70px !important; }
+  html body.lh-landing-body #dthServicePicker .dth-sec-head { margin: 0 0 12px !important; }
+  html body.lh-landing-body #dthServicePicker .dth-sec-head h2 {
+    font-size: 19px !important; font-weight: 800 !important; color: var(--native-ink) !important;
+  }
+  html body.lh-landing-body #dthServicePicker .dth-sec-head :is(p,.dth-btn-outline) { display: none !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-grid {
+    display: flex !important; flex-direction: column !important; gap: 10px !important;
+    width: 100%; min-width: 0;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card {
+    display: none !important;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card:is(
+    [data-service-card-tab="locket"],[data-tab-target="locket"],[data-service-card-tab="mxh"],[data-tab-target="mxh"],
+    [data-service-card-tab="premium"],[data-tab-target="premium"],[data-service-card-tab="nap"],
+    [data-service-card-tab="hotlike"],[data-tab-target="hotlike"]) {
+    box-sizing: border-box; display: flex !important; flex-direction: row !important;
+    align-items: center !important; justify-content: flex-start !important;
+    min-height: 68px !important; width: 100% !important; min-width: 0 !important;
+    gap: 12px !important; margin: 0 !important; padding: 12px 14px !important;
+    background: var(--native-card) !important; border: 0 !important; border-radius: 16px !important;
+    box-shadow: none !important; opacity: 1 !important; text-align: left !important;
+  }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card__top {
+    display: flex !important; width: auto !important; flex: 0 0 auto; align-items: center;
+  }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card__top .dth-chip { display: none !important; }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card__ico {
+    display: inline-flex !important; align-items: center; justify-content: center;
+    width: 44px !important; height: 44px !important; min-width: 44px !important;
+    border: 0 !important; border-radius: 12px !important; color: #FFF !important;
+    background: var(--native-primary) !important; box-shadow: none !important;
+  }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card__ico:has(.dth-native-svc-icon) > i { display: none !important; }
+  html body.lh-landing-body #dthServicePicker .dth-native-svc-icon { display: block; }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="locket"],[data-tab-target="locket"]) .dth-svc-card__ico { background: #FBBF24 !important; }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="mxh"],[data-tab-target="mxh"]) .dth-svc-card__ico { background: #2563EB !important; }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="premium"],[data-tab-target="premium"]) .dth-svc-card__ico { background: #8B5CF6 !important; }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card > div:nth-child(2) { min-width: 0; flex: 1 1 0; }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card__title {
+    display: block !important; font-family: inherit !important; font-weight: 700 !important;
+    color: var(--native-ink) !important; font-size: 16px !important; line-height: 1.25 !important; margin: 0 !important;
+    overflow: visible !important; overflow-wrap: anywhere;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker button.dth-svc-card[data-service-state="active"]:not([data-service-card-tab="nap"]) .dth-svc-card__title::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+    vertical-align: 2px; border-radius: 50%; background: #22C55E;
+  }
+  html body.lh-landing-body #dthServicePicker .dth-svc-card__price {
+    display: block; font-family: inherit !important; color: var(--native-muted) !important;
+    font-size: 13.5px !important; font-weight: 400 !important; margin-top: 3px !important;
+    line-height: 1.25; white-space: normal;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker button.dth-svc-card[data-service-state="active"]::after {
+    content: "Xem gói →" !important; display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; white-space: nowrap; color: var(--native-primary); background: #E8E7FF;
+    padding: 7px 12px; border-radius: 999px; font-family: inherit; font-size: 13px; font-weight: 600;
+  }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="locket"],[data-tab-target="locket"]) { order: 1 !important; }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="mxh"],[data-tab-target="mxh"]) { order: 2 !important; }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="premium"],[data-tab-target="premium"]) { order: 3 !important; }
+  html body.lh-landing-body #dthServicePicker [data-service-card-tab="nap"] { order: 4 !important; }
+  html body.lh-landing-body #dthServicePicker :is([data-service-card-tab="hotlike"],[data-tab-target="hotlike"]) { order: 5 !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker [data-service-card-tab="nap"] {
+    background: var(--native-topup) !important; padding: 14px !important;
+  }
+  html body.lh-landing-body #dthServicePicker [data-service-card-tab="nap"] .dth-svc-card__ico { background: #DCD9FF !important; color: #4F46E5 !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker [data-service-card-tab="nap"] .dth-svc-card__top::after { content:""; width:1px; height:32px; margin-left:8px; background:#C7D2FE; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker button.dth-svc-card[data-service-card-tab="nap"]::after {
+    content: "Nạp tiền" !important; color: #FFF; background: #4F46E5;
+    padding: 9px 16px; border-radius: 10px;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card.is-maintenance {
+    min-height: 48px !important; background: var(--native-muted-card) !important;
+    padding: 10px 14px !important; border-radius: 12px !important; gap: 8px !important;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .is-maintenance .dth-svc-card__ico {
+    width: 22px !important; height: 22px !important; min-width: 22px !important;
+    color: var(--native-muted) !important; background: transparent !important;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .is-maintenance .dth-svc-card__title { font-size: 13px !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .is-maintenance .dth-svc-card__price { display: none !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .is-maintenance .dth-svc-card__title::after {
+    content: " · Đang bảo trì"; color: var(--native-muted); font-size:12px; font-weight:400;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .is-maintenance .dth-svc-card__maint-link {
+    position: static !important; inset: auto !important; display: inline-flex !important; align-items: center;
+    width: auto !important; height: auto !important; min-height: 32px !important; padding: 0 !important;
+    flex: 0 0 auto; max-width: none !important; color: var(--native-primary) !important;
+    font-size: 13px !important; font-weight: 600; text-decoration: underline; white-space: nowrap;
+  }
+
+  /* 4. Three-step overview. Other routes are still available in the drawer. */
+  html body.lh-landing-body :is(.dth-service-groups,section[aria-labelledby="headingFeaturedTools"]) { display: none !important; }
+  html body.lh-landing-body:not(.lh-step2-open) footer.site-footer { display: none !important; }
+  html body.lh-landing-body .dth-native-howto { margin: 24px 0 12px !important; padding: 0 !important; }
+  html body.lh-landing-body .dth-native-howto .dth-sec-head { margin: 0 0 14px !important; }
+  html body.lh-landing-body .dth-native-howto .dth-sec-head h2 { font-size: 18px !important; font-weight: 800 !important; color: var(--native-ink) !important; }
+  html body.lh-landing-body .dth-native-howto .dth-sec-head p { display: none !important; }
+  html body.lh-landing-body .dth-native-howto .dth-steps-3 {
+    display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px !important; align-items: start;
+  }
+  html body.lh-landing-body .dth-native-howto .dth-step-tile {
+    display: flex !important; flex-direction: column !important; align-items: center !important;
+    gap: 8px !important; min-width: 0; padding: 0 !important;
+    background: transparent !important; border: 0 !important; box-shadow: none !important; text-align: center;
+  }
+  html body.lh-landing-body .dth-native-howto .dth-step-tile__num { display: none !important; }
+  body.lh-landing-body .dth-native-step-icon {
+    display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 12px; background: var(--native-soft); color: var(--native-primary);
+  }
+  html body.lh-landing-body .dth-native-howto .dth-step-tile strong {
+    color: var(--native-ink) !important; font-size: 13px !important; font-weight: 700 !important;
+  }
+  html body.lh-landing-body .dth-native-howto .dth-step-tile p {
+    display: block !important; color: var(--native-muted) !important; font-size: 11.5px !important;
+    white-space: normal; overflow: visible !important; line-height: 1.35;
+  }
+  html body.lh-landing-body .dth-native-howto .dth-step-tile:not(:last-child)::after {
+    content: "›"; position: absolute; width: auto; height: auto;
+    top: 9px; left: auto; right: -11px; bottom: auto;
+    border: 0; font-size: 24px; color: #CBD5E1; line-height: 1;
+  }
+
+  /* 5. Four tabs, only while browsing. Preserve checkout's exclusive bottom placement. */
+  html body.lh-landing-body:not(.is-order-checkout-context) #dthMobileStickyBar.dth-native-home-nav:not(.is-keyboard-open) {
+    position: fixed !important; inset: auto 0 0 !important; z-index: 45 !important;
+    display: grid !important; grid-template-columns: repeat(4, minmax(0,1fr)) !important;
+    min-height: calc(64px + env(safe-area-inset-bottom,0px)) !important;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom,0px)) !important;
+    height: auto !important; overflow: visible !important; box-sizing: border-box;
+    background: var(--native-paper) !important; border-top: 1px solid var(--native-line) !important;
+    box-shadow: none !important;
+  }
+  html body.lh-landing-body #dthMobileStickyBar.dth-native-home-nav .dth-sticky-btn {
+    position: relative; display: flex !important; flex-direction: column !important;
+    justify-content: center !important; gap: 3px !important; align-items: center !important;
+    height: auto !important; min-height: 48px !important; min-width: 0 !important;
+    padding: 0 0 4px !important; overflow: visible !important; background: transparent !important;
+    font-size: 12px !important; line-height: 1.3 !important; font-weight: 500 !important;
+    color: var(--native-muted) !important; text-decoration: none !important;
+  }
+  html body.lh-landing-body #dthMobileStickyBar.dth-native-home-nav .dth-sticky-ico { background: transparent !important; color: inherit !important; }
+  html body.lh-landing-body #dthMobileStickyBar.dth-native-home-nav .dth-sticky-btn.is-active { color: var(--native-primary) !important; font-weight: 700 !important; }
+  html body.lh-landing-body #dthMobileStickyBar.dth-native-home-nav .dth-sticky-btn.is-active::after {
+    content: ""; position: absolute; width: 36px; height: 3px; border-radius: 6px; bottom: -5px;
+    left: calc(50% - 18px); background: var(--native-primary);
+  }
+  html body.lh-landing-body #dthMobileStickyBar.dth-native-home-nav a[aria-label="Trang chủ"].is-active svg { fill: currentColor; }
+  html body.lh-landing-body :is(#mobileBottomNav,.dth-mobile-bottom-nav) { display: none !important; }
+  html body.lh-landing-body #dthServicePicker .dth-mobile-tools-card { order:9; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-mobile-tools-card { display:flex !important; }
+  html body.lh-landing-body.is-order-checkout-context #dthMobileStickyBar,
+  html body.lh-landing-body #dthMobileStickyBar.is-keyboard-open { display: none !important; }
+  html body.lh-landing-body.is-order-checkout-context #mobileStickyCheckoutBar:not([hidden]) {
+    display:flex !important; bottom:0 !important; z-index:46 !important;
+  }
+  html body.lh-landing-body.is-order-checkout-context .tab-content-panel.active
+    :is(.order-summary-box,#mxhTotalHeroBox,.dth-summary-tier-top,#btnBuyHotlike,#btnSubmitCS,#btnSubmitLocket,#btnSubmitMXH,#btnSubmitPremium) { display:none !important; }
+  html body.lh-landing-body :is(#dthSpeedDialRoot,#dthAssistantLauncher) { z-index: 47 !important; }
+  html body.lh-landing-body:not(.lh-step2-open) :is(#dthSpeedDialRoot,#dthAssistantLauncher) {
+    display: none !important;
+  }
+
+  /* Service detail view: use the existing panel and checkout implementation. */
+  html body.lh-landing-body.lh-step2-open section.dth-ux-hero,
+  html body.lh-landing-body.lh-step2-open .dth-native-howto { display: none !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker { margin-top: 8px !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-grid { display:flex !important; overflow-x:auto; flex-direction:row; scrollbar-width:none; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card { width:auto !important; flex:0 0 auto; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__title { font-size:13px !important; white-space:nowrap; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__ico { width:28px !important; height:28px !important; min-width:28px !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__price { display:none !important; }
+  html body.lh-landing-body.lh-step2-open #lhStep2Bar { display:flex !important; padding:0 !important; margin:0 0 10px !important; background:transparent !important; border:0 !important; box-shadow:none !important; }
+  html body.lh-landing-body.lh-step2-open #lhStep2Bar .lh-flow-steps { display:none !important; }
+  html body.lh-landing-body.lh-step2-open #lhStep2BackBtn { color:var(--native-primary) !important; min-height:44px; padding:0 4px !important; }
+}
+@media (max-width: 359px) {
+  html body.lh-landing-body header.site-header.ct-public-header .header-left { gap: 4px !important; }
+  html body.lh-landing-body header.site-header.ct-public-header .header-actions { gap: 4px !important; }
+  html body.lh-landing-body header.site-header.ct-public-header .brand-title { font-size: 18px !important; }
+  html body.lh-landing-body section.dth-ux-hero .dth-ux-hero-title { font-size: 23px !important; }
+  body.lh-landing-body .dth-native-hero-top { gap: 8px; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card { gap: 8px !important; padding: 10px !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__title { font-size: 14px !important; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker button.dth-svc-card[data-service-state="active"]::after { font-size: 12px; padding: 7px 8px; }
+}

@@ -11,7 +11,7 @@
   const TAB_RE = /^(hotlike|chungsuc|locket|mxh|premium|nap|top|vip|giftcode|lookup|tools|guide)$/;
   const doc = document, $ = (id) => doc.getElementById(id);
   const mqR = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const isD = () => innerWidth >= 768, isFD = () => innerWidth >= 768;
+  const isD = () => innerWidth > 768, isFD = () => innerWidth >= 768;
   const isLand = () => !!(doc.body?.classList.contains("lh-landing-body") || doc.body?.dataset.lhRefresh === "1");
   const obs = (el, fn, attrs, sub) => el && typeof MutationObserver === "function" && new MutationObserver(fn).observe(el, { attributes: true, subtree: !!sub, attributeFilter: attrs });
   const tKey = (el) => (el.getAttribute("data-service-card-tab") || el.getAttribute("data-tab-target") || el.getAttribute("data-tab") || (el.getAttribute("onclick") || "").match(/'(\w+)'/)?.[1] || "").trim().toLowerCase();
@@ -46,6 +46,15 @@
     const p = $("dthServicePicker");
     if (!p) return;
     const open = !isLand() || doc.body.classList.contains(S2);
+    const homeNav = doc.querySelector("#dthMobileStickyBar.dth-native-home-nav");
+    if (homeNav && isLand()) {
+      homeNav.querySelectorAll("a").forEach(a => {
+        const selected = a.getAttribute("aria-label") === (open ? "Dịch vụ" : "Trang chủ");
+        a.classList.toggle("is-active", selected);
+        if (selected) a.setAttribute("aria-current", "page");
+        else a.removeAttribute("aria-current");
+      });
+    }
     let key = open ? (nTab(exp) || (doc.body.classList.contains(S2N) ? "nap" : "")) : "";
     if (open && !key) {
       const t = $("mainServiceNav")?.querySelector('[role="tab"][aria-selected="true"],.service-tab-btn.active');

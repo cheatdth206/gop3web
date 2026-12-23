@@ -169,12 +169,7 @@
         }
       } catch (_) {}
     }
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (tz && tz !== "Asia/Ho_Chi_Minh" && tz !== "Asia/Saigon") {
-        return "USD";
-      }
-    } catch (_) {}
+    // Currency follows an explicit choice only, never the browser locale/timezone.
     return "VND";
   }
 

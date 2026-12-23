@@ -20,14 +20,18 @@ def test_mobile_bottom_nav_feature_flag_defaults_false(monkeypatch):
     assert is_feature_enabled("mobile_bottom_nav_app_style") is True
 
 
-def test_bottom_nav_renders_exact_5_app_items_and_active_states(monkeypatch):
+def test_bottom_nav_renders_home_four_items_and_other_app_items(monkeypatch):
     client = app_mod.app.test_client()
 
     # Flag False -> preserves legacy bar (no data-app-bottom-nav)
     monkeypatch.delenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", raising=False)
     r_off = client.get("/")
     assert r_off.status_code == 200
-    assert 'data-app-bottom-nav="1"' not in r_off.get_data(as_text=True)
+    html_off = r_off.get_data(as_text=True)
+    assert 'data-app-bottom-nav="1"' not in html_off
+    nav_off = re.search(r'<nav[^>]*id="dthMobileStickyBar"[^>]*>(.*?)</nav>', html_off, re.S).group(1)
+    assert nav_off.count('class="dth-sticky-btn') == 4
+    assert 'href="/tra-cuu"' in nav_off
 
     # Flag True -> renders exact 5 app items with Lucide SVG + prefetch + correct active item
     monkeypatch.setenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", "true")
@@ -47,9 +51,13 @@ def test_bottom_nav_renders_exact_5_app_items_and_active_states(monkeypatch):
         nav_html = m.group(0)
         assert 'data-app-bottom-nav="1"' in nav_html
         assert "dth-mobile-sticky-bar--app" in nav_html
-        for label in ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tra cứu", "Tài khoản"):
+        labels = ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tài khoản") if path == "/" else ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tra cứu", "Tài khoản")
+        for label in labels:
             assert f">{label}</span>" in nav_html, f"Missing item {label} on {path}"
-        assert nav_html.count('data-prefetch="1"') == 5
+        assert nav_html.count('data-prefetch="1"') == len(labels)
+        if path == "/":
+            assert 'href="/tra-cuu"' in nav_html
+            assert ">Tra cứu</span>" not in nav_html
         assert re.search(
             rf'aria-current="page"[^>]*aria-label="{re.escape(active_label)}"',
             nav_html,
@@ -75,3 +83,25 @@ def test_bottom_nav_css_height_safe_area_main_padding_scale_and_desktop_hide():
     assert "KEYBOARD_HEIGHT_DROP_PX = 150" in ux_js
     assert "heightDrop > KEYBOARD_HEIGHT_DROP_PX" in ux_js
     assert 'rel = "prefetch"' in ux_js
+
+
+def test_native_home_currency_defaults_to_vnd_independent_of_timezone():
+    import os
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is required for the browser currency module test")
+    js = """
+    require('./static/js/vip_client_suite.js');
+    const c = global.DTHCurrency;
+    if (c.getCurrency() !== 'VND' || c.formatPrice(75000) !== '75.000đ') process.exit(1);
+    c.setCurrency('USD', { persist: false, silent: true });
+    if (c.getCurrency() !== 'USD') process.exit(2);
+    """
+    result = subprocess.run([node, "-e", js], cwd=PROJECT_ROOT,
+                            env={**os.environ, "TZ": "America/New_York"},
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr

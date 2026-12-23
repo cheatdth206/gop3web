@@ -1,40 +1,52 @@
 {# Shared service card for homepage picker & related service grids #}
 {% from 'partials/status_chip.html' import render_status_chip %}
+{% macro native_service_icon(tab) -%}
+{% if tab in ['locket', 'mxh', 'premium', 'nap', 'hotlike'] %}
+<svg class="dth-native-svc-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if tab == 'locket' %}<path d="M20.8 8.6c0 4.2-8.8 9.9-8.8 9.9S3.2 12.8 3.2 8.6a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z"/>
+{% elif tab == 'mxh' %}<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v1"/>
+{% elif tab == 'premium' %}<path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>
+{% elif tab == 'nap' %}<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4v4h-7v-3"/>
+{% elif tab == 'hotlike' %}<path d="M7 7h10a4 4 0 0 1 4 3.5l1 5.3a3 3 0 0 1-5 2.8l-3-2.6h-4l-3 2.6a3 3 0 0 1-5-2.8l1-5.3A4 4 0 0 1 7 7Z"/><path d="M6 12h5m-2.5-2.5v5m8-2.5h.01m3 2h.01"/>
+{% endif %}
+</svg>
+{% endif %}
+{%- endmacro %}
 {% macro render_service_card(title, price_text, icon_class='fa-solid fa-bolt', status='active', status_label=None, href=None, data_tab=None, onclick_js=None, is_selected=False, maint_url='/status', min_price_vnd=None) -%}
 {%- set _is_maint = (status in ['maintenance', 'maint', 'paused']) -%}
 {%- set _has_vnd = (min_price_vnd is not none and (min_price_vnd|string)|length > 0) -%}
 {%- if _is_maint -%}
 <div class="dth-svc-card is-maintenance" data-service-state="maintenance"{% if data_tab %} data-tab-target="{{ data_tab }}"{% endif %}>
   <div class="dth-svc-card__top">
-    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i></span>
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
     {{ render_status_chip('maintenance', status_label or 'Đang bảo trì') }}
   </div>
   <div>
-    <h3 class="dth-svc-card__title">{{ title }}</h3>
-    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="Từ "{% endif %}>{{ price_text }}</div>
+    <h3 class="dth-svc-card__title">{% if data_tab == "nap" %}<span class="dth-desktop-copy">{{ title }}</span><span class="dth-native-mobile-only">Nạp tiền VietQR</span>{% else %}{{ title }}{% endif %}</h3>
+    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="{{ 'Nạp từ ' if data_tab == 'nap' else 'Từ ' }}"{% endif %}>{{ price_text }}</div>
   </div>
   <a href="{{ maint_url }}" class="dth-svc-card__maint-link">🔔 Nhắn tôi qua Telegram khi mở lại</a>
 </div>
 {%- elif href -%}
 <a href="{{ href }}" class="dth-svc-card{% if is_selected %} is-selected{% endif %}" data-service-state="{{ status }}">
   <div class="dth-svc-card__top">
-    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i></span>
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
     {{ render_status_chip(status, status_label) }}
   </div>
   <div>
-    <h3 class="dth-svc-card__title">{{ title }}</h3>
-    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="Từ "{% endif %}>{{ price_text }}</div>
+    <h3 class="dth-svc-card__title">{% if data_tab == "nap" %}<span class="dth-desktop-copy">{{ title }}</span><span class="dth-native-mobile-only">Nạp tiền VietQR</span>{% else %}{{ title }}{% endif %}</h3>
+    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="{{ 'Nạp từ ' if data_tab == 'nap' else 'Từ ' }}"{% endif %}>{{ price_text }}</div>
   </div>
 </a>
 {%- else -%}
 <button type="button" class="dth-svc-card{% if is_selected %} is-selected{% endif %}" data-service-state="{{ status }}"{% if data_tab %} data-service-card-tab="{{ data_tab }}"{% endif %}{% if onclick_js %} onclick="{{ onclick_js }}"{% endif %}>
   <div class="dth-svc-card__top">
-    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i></span>
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
     {{ render_status_chip(status, status_label) }}
   </div>
   <div>
-    <h3 class="dth-svc-card__title">{{ title }}</h3>
-    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="Từ "{% endif %}>{{ price_text }}</div>
+    <h3 class="dth-svc-card__title">{% if data_tab == "nap" %}<span class="dth-desktop-copy">{{ title }}</span><span class="dth-native-mobile-only">Nạp tiền VietQR</span>{% else %}{{ title }}{% endif %}</h3>
+    <div class="dth-svc-card__price num"{% if _has_vnd %} data-vnd="{{ min_price_vnd|int }}" data-vnd-prefix="{{ 'Nạp từ ' if data_tab == 'nap' else 'Từ ' }}"{% endif %}>{{ price_text }}</div>
   </div>
 </button>
 {%- endif -%}

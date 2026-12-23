@@ -2173,9 +2173,14 @@ function initMaintenanceServiceCards() {
     card.setAttribute("role", "button");
     card.setAttribute("tabindex", "0");
     const link = card.querySelector(".dth-svc-card__maint-link");
-    if (link) link.textContent = "🔔 Báo khi mở lại";
+    if (link) link.textContent = "Báo khi mở lại";
     const open = (ev) => {
       if (ev) ev.preventDefault();
+      if (ev?.target?.closest(".dth-svc-card__maint-link") && window.matchMedia("(max-width: 768px)").matches &&
+          typeof openMaintenanceAlertModal === "function") {
+        openMaintenanceAlertModal(tab, card.querySelector(".dth-svc-card__title")?.textContent.trim() || "");
+        return;
+      }
       const panelEl = document.getElementById(`panel-${tab}`);
       if (!panelEl) {
         const titleEl = card.querySelector(".dth-svc-card__title");
@@ -19800,7 +19805,7 @@ function syncMobileStickyCheckout() {
   const snap = !isLandingStep1() && !document.body.classList.contains("lh-step2-nap")
     ? getActiveTabCheckoutSnapshot() : null;
   const primary = snap && document.getElementById(snap.submitId);
-  const mobile = window.matchMedia("(max-width: 767.98px)").matches;
+  const mobile = window.matchMedia("(max-width: 768px)").matches;
   const context = Boolean(mobile && snap && primary && primary.closest(".tab-content-panel.active") &&
     primary.parentElement?.getClientRects().length);
   bar.hidden = !snap || !primary;

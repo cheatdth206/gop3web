@@ -1,8 +1,6 @@
-{# Unified Speed-Dial FAB + AI Package Consultant Widget (Phase 2.6)
-   Replaces overlapping floating buttons in bottom-right corner with ONE clean Speed-Dial. #}
+{# Single AI package consultant: no legacy support assistant or support menu. #}
 <style>
-  #aiConsultPanel[hidden],
-  #dthSpeedDialMenu[hidden] { display: none !important; }
+  #aiConsultPanel[hidden] { display: none !important; }
   #aiConsultPanel .sr-only {
     position: absolute !important;
     width: 1px !important;
@@ -13,14 +11,6 @@
     clip: rect(0, 0, 0, 0) !important;
     white-space: nowrap !important;
     border: 0 !important;
-  }
-
-  /* Hide standalone support launcher so only the single unified Speed-Dial renders at bottom-right */
-  body:has(#dthSpeedDialRoot) #dthAssistantLauncher.dth-assistant-launcher {
-    opacity: 0 !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-    transform: scale(0.5) !important;
   }
 
   body:has(dialog[open], .modal-backdrop:is(.active, .lh-modal-open),
@@ -44,40 +34,6 @@
       right: 16px;
       bottom: calc(82px + env(safe-area-inset-bottom, 0px));
     }
-  }
-  .dth-speed-dial__menu {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-  }
-  .dth-speed-dial__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 0 16px;
-    border-radius: 999px;
-    border: 1px solid var(--border-subtle, #E2E8F0);
-    background: var(--bg-card, #FFFFFF);
-    color: var(--text-primary, #0F172A);
-    font-family: inherit;
-    font-size: 0.85rem;
-    font-weight: 700;
-    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.22);
-    cursor: pointer;
-    white-space: nowrap;
-    transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-  }
-  .dth-speed-dial__item:hover {
-    transform: translateY(-1px);
-    border-color: #6366F1;
-  }
-  .dth-speed-dial__item--ai .dth-sd-ico {
-    color: #6366F1;
-  }
-  .dth-speed-dial__item--support .dth-sd-ico {
-    color: #10B981;
   }
   .dth-speed-dial__trigger {
     width: 54px;
@@ -140,61 +96,18 @@
 </style>
 
 <div id="dthAiConsultRoot" class="dth-ai-root" data-ai-consult-root="1">
-  <!-- Single Unified Speed-Dial FAB -->
-  <div id="dthSpeedDialRoot" class="dth-speed-dial" data-speed-dial="1">
-    <div id="dthSpeedDialMenu" class="dth-speed-dial__menu" role="menu" aria-label="Tùy chọn hỗ trợ nhanh" hidden>
-      <button
-        type="button"
-        id="btnOpenAiConsult"
-        class="dth-speed-dial__item dth-speed-dial__item--ai"
-        role="menuitem"
-        aria-haspopup="dialog"
-        aria-expanded="false"
-        aria-controls="aiConsultPanel"
-      >
-        <span class="dth-sd-ico" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3l1.9 5.8L20 10l-5.2 3.4L16.4 20 12 16.5 7.6 20l1.6-6.6L4 10l6.1-1.2L12 3z"></path>
-          </svg>
-        </span>
-        <span>Trợ lý AI báo giá</span>
-      </button>
-
-      <button
-        type="button"
-        id="btnSpeedDialHumanSupport"
-        class="dth-speed-dial__item dth-speed-dial__item--support"
-        role="menuitem"
-      >
-        <span class="dth-sd-ico" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
-            <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"></path>
-            <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
-          </svg>
-        </span>
-        <span>Chat Hỗ trợ viên</span>
-      </button>
-    </div>
-
-    <button
-      type="button"
-      id="btnDthSpeedDialToggle"
-      class="dth-speed-dial__trigger"
-      aria-haspopup="menu"
-      aria-expanded="false"
-      aria-controls="dthSpeedDialMenu"
-      aria-label="Mở menu hỗ trợ & Trợ lý AI DTHub"
-      title="Trợ lý AI & Hỗ trợ 24/7"
-    >
+  <!-- One AI button. Mobile moves it into the header; desktop keeps it floating. -->
+  <div id="dthSpeedDialRoot" class="dth-speed-dial">
+    <button type="button" id="btnOpenAiConsult" class="dth-speed-dial__trigger"
+      aria-haspopup="dialog" aria-expanded="false" aria-controls="aiConsultPanel"
+      aria-label="Mở trợ lý AI báo giá DTHub" title="Trợ lý AI báo giá">
       <svg class="dth-sd-ico-open" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-        <circle cx="9.5" cy="10.5" r="1" fill="currentColor" stroke="none"></circle>
-        <circle cx="14.5" cy="10.5" r="1" fill="currentColor" stroke="none"></circle>
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        <path d="m10 8 1.5 3 3.5 1-3.5 1-1.5 3-1.5-3L5 12l3.5-1L10 8Z" stroke-width="1.4"/>
+        <path d="M17 6v4m-2-2h4" stroke-width="1.5"/>
       </svg>
-      <svg class="dth-sd-ico-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="18" y1="6" x2="6" y2="18"></line>
-        <line x1="6" y1="6" x2="18" y2="18"></line>
+      <svg class="dth-sd-ico-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+        <path d="m18 6-12 12M6 6l12 12"/>
       </svg>
     </button>
   </div>

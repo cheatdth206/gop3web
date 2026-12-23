@@ -572,7 +572,6 @@
 
   <!-- SSR Bootstrap Payload for Instant Hydration & Live Sync -->
   <script id="vipTiersBootstrap" type="application/json">{{ _vip_payload | tojson }}</script>
-  <script>window.__DTH_LAZY_CFG = { v: {{ _asset_ver | tojson }}, chunks: ["/static/js/support_assistant.js"] };</script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/vip_privileges.js', v=_asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/lazy_loader.js', v=_asset_ver) }}" defer></script>

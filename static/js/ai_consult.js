@@ -91,9 +91,6 @@
 
     const fab = document.getElementById("btnOpenAiConsult");
     const sdRoot = document.getElementById("dthSpeedDialRoot");
-    const sdToggle = document.getElementById("btnDthSpeedDialToggle");
-    const sdMenu = document.getElementById("dthSpeedDialMenu");
-    const sdSupportBtn = document.getElementById("btnSpeedDialHumanSupport");
     const panel = document.getElementById("aiConsultPanel");
     const closeBtn = document.getElementById("btnCloseAiConsult");
     const clearBtn = document.getElementById("btnClearAiConsult");
@@ -365,50 +362,9 @@
       }
     }
 
-    function setSpeedDialOpen(open) {
-      if (!sdToggle || !sdMenu) return;
-      sdMenu.hidden = !open;
-      sdToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    }
-
-    function openHumanSupport() {
-      setSpeedDialOpen(false);
-      setOpen(false);
-      if (window.DTHAssistant && typeof window.DTHAssistant.open === "function") {
-        window.DTHAssistant.open();
-        return;
-      }
-      const launcher = document.getElementById("dthAssistantLauncher");
-      if (launcher && typeof launcher.click === "function") {
-        launcher.click();
-        return;
-      }
-      const existing = document.querySelector('script[src*="support_assistant.js"]');
-      if (existing) {
-        existing.addEventListener("load", () => {
-          if (window.DTHAssistant && typeof window.DTHAssistant.open === "function") {
-            window.DTHAssistant.open();
-          }
-        }, { once: true });
-        return;
-      }
-      const sc = document.createElement("script");
-      sc.src = "/static/js/support_assistant.js";
-      sc.async = true;
-      sc.addEventListener("load", () => {
-        if (window.DTHAssistant && typeof window.DTHAssistant.open === "function") {
-          window.DTHAssistant.open();
-        }
-      }, { once: true });
-      sc.addEventListener("error", () => {
-        window.open("https://zalo.me/0899195660", "_blank", "noopener,noreferrer");
-      }, { once: true });
-      document.head.appendChild(sc);
-    }
-
-    // Move the existing support/AI launcher rather than adding a second floating control.
+    // Dock the single AI launcher in the header on mobile.
     // Keep the dialog attached to the document so it can overlay the full viewport.
-    if (sdRoot && sdToggle) {
+    if (sdRoot) {
       const mobileQuery = window.matchMedia("(max-width: 768px)");
       const originalParent = sdRoot.parentElement;
       const syncLauncher = () => {
@@ -420,31 +376,12 @@
           if (originalParent && sdRoot.parentElement !== originalParent) originalParent.insertBefore(sdRoot, originalParent.firstChild);
           sdRoot.classList.remove("dth-speed-dial--header");
         }
-        setSpeedDialOpen(false);
       };
       syncLauncher();
       if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", syncLauncher);
       else if (mobileQuery.addListener) mobileQuery.addListener(syncLauncher);
     }
-    if (sdToggle && sdMenu) {
-      sdToggle.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        setSpeedDialOpen(sdMenu.hidden);
-      });
-    }
-    if (sdSupportBtn) {
-      sdSupportBtn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        openHumanSupport();
-      });
-    }
-    fab.addEventListener("click", () => {
-      setSpeedDialOpen(false);
-      if (window.DTHAssistant && typeof window.DTHAssistant.close === "function") {
-        try { window.DTHAssistant.close(); } catch (_) {}
-      }
-      setOpen(panel.hidden);
-    });
+    fab.addEventListener("click", () => setOpen(panel.hidden));
     if (closeBtn) {
       closeBtn.addEventListener("click", () => setOpen(false));
     }
@@ -460,23 +397,12 @@
         sendPrompt(starter.getAttribute("data-ai-starter") || starter.textContent || "");
       }
     });
-    document.addEventListener("click", (ev) => {
-      if (sdRoot && sdMenu && !sdMenu.hidden && !sdRoot.contains(ev.target)) {
-        setSpeedDialOpen(false);
-      }
-    });
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       sendPrompt(input.value);
     });
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape") {
-        if (sdMenu && !sdMenu.hidden) {
-          setSpeedDialOpen(false);
-        } else if (!panel.hidden) {
-          setOpen(false);
-        }
-      }
+      if (ev.key === "Escape" && !panel.hidden) setOpen(false);
     });
 
     window.DTHAiConsult = {

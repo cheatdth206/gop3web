@@ -19831,7 +19831,6 @@ function syncMobileStickyCheckout() {
       if (text) text.textContent = out ? "Hết hàng" : "Thanh toán";
     }
   }
-  try { window.DTHAssistant?.reposition?.(); } catch (_) {}
 }
 
 function triggerActiveTabPrimarySubmit() {

@@ -53,12 +53,13 @@ with sync_playwright() as p:
    assert data['width']==data['scroll'] and data['theme']==theme and data['heroBorder']=='0px'
    assert data['chatHeader'] and data['chat']>0 and data['chatVisible']=='visible' and data['nav']==4
    page.screenshot(path=str(artifacts / f'dth-{w}-{theme}-home.png'))
-   page.locator('#btnDthSpeedDialToggle').click(timeout=3000)
    assert page.locator('#btnOpenAiConsult').is_visible()
+   assert page.locator('#btnSpeedDialHumanSupport').count()==0
+   assert page.locator('#dthAssistantLauncher').count()==0
    page.locator('#btnOpenAiConsult').click(timeout=3000)
    assert page.locator('#aiConsultPanel').is_visible()
    page.locator('#btnCloseAiConsult').click(timeout=3000)
-   print(w,theme,'AI menu/panel PASS',flush=True)
+   print(w,theme,'AI direct open PASS',flush=True)
    page.goto(base+'/?tab=locket',wait_until='domcontentloaded');page.wait_for_timeout(500)
    assert page.locator('#panel-locket').is_visible()
    assert page.locator('#mobileStickyCheckoutBar').is_visible()

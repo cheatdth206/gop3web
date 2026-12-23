@@ -605,7 +605,7 @@
     })();
   </script>
   {% include 'partials/mobile_sticky_bar.html' %}
-  <script>window.__DTH_LAZY_CFG = { v: {{ asset_ver | tojson }}, chunks: ["/static/js/vip_client_suite.js", "/static/js/support_assistant.js"] };</script>
+  <script>window.__DTH_LAZY_CFG = { v: {{ asset_ver | tojson }}, chunks: ["/static/js/vip_client_suite.js"] };</script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/review_photos.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/lazy_loader.js', v=asset_ver) }}" defer></script>

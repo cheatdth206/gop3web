@@ -11,11 +11,14 @@ def test_native_theme_default_is_light_with_explicit_system_option(monkeypatch):
     assert 'data-a11y-theme-opt="system"' in html
     assert 'data-a11y-theme-opt="dark"' in html
 
-def test_ai_consult_support_menu_remains_available(monkeypatch):
+def test_ai_consult_is_the_only_chat_launcher(monkeypatch):
     monkeypatch.setenv("FEATURE_AI_PACKAGE_CONSULTANT", "true")
     html = app_mod.app.test_client().get("/").get_data(as_text=True)
-    for id_ in ("dthSpeedDialRoot", "btnDthSpeedDialToggle", "btnOpenAiConsult", "btnSpeedDialHumanSupport", "aiConsultPanel"):
+    for id_ in ("dthSpeedDialRoot", "btnOpenAiConsult", "aiConsultPanel"):
         assert f'id="{id_}"' in html
+    assert 'id="btnSpeedDialHumanSupport"' not in html
+    assert 'id="dthSpeedDialMenu"' not in html
+    assert "support_assistant.js" not in html
     js = (ROOT / "static/js/ai_consult.js").read_text()
     assert "actions.appendChild(sdRoot)" in js
     assert "dth-speed-dial--header" in js

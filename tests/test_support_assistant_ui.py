@@ -1,51 +1,25 @@
-import os
-import re
+"""Regression: remove the retired support chat from every public route."""
+from pathlib import Path
+import app as app_mod
 
+ROOT = Path(__file__).resolve().parent.parent
 
-def test_support_assistant_js_preserves_ids_and_no_hardcoded_hex():
-    js_path = os.path.join(os.path.dirname(__file__), "..", "static", "js", "support_assistant.js")
-    with open(js_path, "r", encoding="utf-8") as f:
-        src = f.read()
-
-    required_ids = [
-        "dthAssistantLauncher",
-        "dthAssistantPanel",
-        "dthAssistantTitle",
-        "dthAsstToggleTicketBtn",
-        "dthAsstCloseBtn",
-        "dthAsstFaqBar",
-        "dthAsstPricePills",
-        "dthAsstFaqToggleBtn",
-        "dthAsstFaqDrawer",
-        "dthAsstChips",
-        "dthAsstMessages",
-        "dthAsstTicketForm",
-        "dthAsstTicketCancelBtn",
-        "dthAsstTicketPhone",
-        "dthAsstTicketOrder",
-        "dthAsstTicketBody",
-        "dthAsstTicketFeedback",
-        "dthAsstTicketSubmitBtn",
-        "dthAssistantForm",
-        "dthAssistantInput",
-        "dthAssistantSendBtn",
-    ]
-    for elem_id in required_ids:
-        assert elem_id in src, f"Missing preserved ID {elem_id}"
-
-    assert 'data-asst-chip="' in src
-    assert 'data-order-lookup' in src
-    assert 'data-faq-idx="' in src
-    assert "/api/public/assistant/faq" in src
-    assert "/api/public/assistant" in src
-    assert "/api/public/support-tickets" in src
-    assert "renderSafeReplyNode" in src
-
-    # Ensure injectStyles() contains zero hardcoded hex colors (#...)
-    m = re.search(r"function injectStyles\(\)\s*\{(.*?)\n  \}", src, re.S)
-    assert m, "injectStyles() not found"
-    styles_body = m.group(1)
-    # Strip CSS selector IDs like #dthAssistantLauncher and #mobileBottomNav
-    css_vals_only = re.sub(r"#[a-zA-Z_-][a-zA-Z0-9_-]*", "", styles_body)
-    hex_matches = re.findall(r"#[0-9a-fA-F]{3,8}\b", css_vals_only)
-    assert not hex_matches, f"Hardcoded hex found in injectStyles(): {hex_matches}"
+def test_legacy_assistant_frontend_removed(monkeypatch):
+    assert not (ROOT / "static/js/support_assistant.js").exists()
+    for path in (ROOT / "templates").rglob("*.html"):
+        html = path.read_text()
+        assert "support_assistant.js" not in html, str(path)
+        assert 'id="btnSpeedDialHumanSupport"' not in html, str(path)
+    js = (ROOT / "static/js/ai_consult.js").read_text()
+    assert "openHumanSupport" not in js
+    assert "support_assistant.js" not in js
+    monkeypatch.setenv("FEATURE_AI_PACKAGE_CONSULTANT", "true")
+    client = app_mod.app.test_client()
+    for url in ("/", "/blog", "/status", "/tra-cuu", "/danh-gia", "/dac-quyen-vip"):
+        response = client.get(url)
+        assert response.status_code == 200, url
+        html = response.get_data(as_text=True)
+        assert "support_assistant.js" not in html, url
+        assert 'id="btnSpeedDialHumanSupport"' not in html, url
+        assert 'id="btnOpenAiConsult"' in html, url
+        assert 'id="dthSpeedDialMenu"' not in html, url

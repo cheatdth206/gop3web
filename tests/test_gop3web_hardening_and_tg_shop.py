@@ -126,8 +126,8 @@ def wal_env(tmp_path, monkeypatch):
             "payment": {
                 "bank_id": "970454",
                 "bank_name": "BVBank - ZaloPay",
-                "account_number": "99ZP24261M43061759",
-                "account_name": "ZALOPAY_DINH TUAN HUNG",
+                "account_number": "QA000000000001",
+                "account_name": "QA TEST RECIPIENT",
             },
             "tg_shop": {
                 "exchange_rate_usdt": 25500,

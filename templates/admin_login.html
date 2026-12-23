@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Đăng nhập quản trị - DTHub Admin</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   {% include 'partials/theme_head.html' %}
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
@@ -84,6 +83,7 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
+  <script src="{{ url_for('static', filename='js/admin_telegram.js', v=asset_ver) }}"></script>
   <script>
     (function () {
       const ADMIN_TOKEN_KEY = "dth_admin_token";
@@ -165,13 +165,7 @@
         if (tgBanner) tgBanner.hidden = true;
       }
 
-      const tgWebApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-      if (tgWebApp) {
-        try {
-          if (typeof tgWebApp.ready === "function") tgWebApp.ready();
-          if (typeof tgWebApp.expand === "function") tgWebApp.expand();
-        } catch (_) {}
-      }
+      let manualLogin = false;
 
       if (toggleBtn && pwInput) {
         toggleBtn.addEventListener("click", () => {
@@ -236,7 +230,14 @@
           hideAutoBanner();
         }
 
-        const initData = tgWebApp && typeof tgWebApp.initData === "string" ? tgWebApp.initData.trim() : "";
+        const bridge = window.DTHAdminTelegram;
+        const sdk = bridge?.load();
+        let initData = bridge?.getInitData() || "";
+        if (!initData) {
+          await sdk;
+          initData = bridge?.getInitData() || "";
+        }
+        if (manualLogin || pwInput.value) return;
         if (!initData) return;
 
         showAutoBanner("Đang tự động xác thực chính chủ Telegram Admin...");
@@ -266,6 +267,7 @@
 
       loginForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
+        manualLogin = true;
         if (needsOtp && !otpInput.value.trim()) {
           loginError.textContent = "Vui lòng nhập mã xác thực.";
           otpInput.focus(); return;
@@ -295,7 +297,7 @@
               "Content-Type": "application/json",
               "X-Requested-With": "XMLHttpRequest",
             },
-            body: JSON.stringify(needsOtp ? { code: otpInput.value.trim() } : { password: pwInput.value }),
+            body: JSON.stringify(needsOtp ? { code: otpInput.value.trim() } : { password: pwInput.value, initData: window.DTHAdminTelegram?.getInitData() || "" }),
           });
           const data = await response.json().catch(() => ({}));
           if (response.status === 202 && data.requires_2fa) {

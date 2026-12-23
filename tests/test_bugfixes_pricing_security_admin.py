@@ -81,8 +81,8 @@ def _build_base_test_config(*, sale_active: bool = True, sale_discount_pct: int 
         "payment": {
             "bank_id": "970454",
             "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-            "account_number": "99ZP24261M43061759",
-            "account_name": "ZALOPAY_DINH TUAN HUNG",
+            "account_number": "QA000000000001",
+            "account_name": "QA TEST RECIPIENT",
         },
         "services_enabled": {
             "chungsuc": True,
@@ -380,7 +380,7 @@ def _seed_vip_spend(session_local, zalo_phone: str, amount: int = 1_200_000):
 # ==============================================================================
 
 
-def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env):
+def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env, mock_verified_locket_profiles):
     client = phase2_env["client"]
     session_local = phase2_env["session_local"]
     vip_phone = "0908887777"
@@ -619,7 +619,7 @@ def test_group2_ast_zero_load_orders_in_homepage_order_endpoints():
     ],
 )
 def test_group2_anti_idor_strict_reuse_and_idempotency_key(
-    phase2_env, endpoint, base_payload, diff_field_patch
+    phase2_env, endpoint, base_payload, diff_field_patch, mock_verified_locket_profiles
 ):
     client = phase2_env["client"]
     phone_a = "0901119991"

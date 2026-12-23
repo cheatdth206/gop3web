@@ -1476,6 +1476,10 @@
               <span class="metric-label"></span>
               <span class="metric-val"></span>
             </div>
+            <div class="metric-row dispatch-metric-row" hidden>
+              <span class="metric-label"></span>
+              <span class="metric-val"></span>
+            </div>
             <p class="service-note"></p>
             ${showMaintBtn ? `<button type="button" class="dth-maint-alert-btn" data-service-key="" data-service-label="">🔔 Nhắn tôi qua Telegram khi mở lại</button>` : ""}
           `;
@@ -1483,9 +1487,17 @@
           card.querySelector(".service-name").textContent = svcDisplayName;
           card.querySelector(".status-label-text").textContent = st.label;
           card.querySelector(".metric-label").textContent = hasAvgData
-            ? (def.key === "autobank" ? "Tạo đơn → nhận tiền" : "Xử lý") + " trung vị (" + avgWindowLabel + "; " + Number(entry.sample_count || 0) + " đơn)"
+            ? (def.key === "autobank" ? "Tạo đơn → nhận tiền" : "Nhận tiền → hoàn tất") + " trung vị (" + avgWindowLabel + "; " + Number(entry.sample_count || 0) + " đơn)"
             : (def.key === "autobank" ? "Thời gian nhận thanh toán tiêu chuẩn" : "Thời gian xử lý tiêu chuẩn");
           card.querySelector(".metric-val").textContent = hasAvgData ? formatAvgSeconds(avgSec) : `~${standardEta}`;
+          const dispatchRow = card.querySelector(".dispatch-metric-row");
+          if (def.key !== "autobank" && entry && entry.dispatch_seconds != null && Number.isFinite(Number(entry.dispatch_seconds)) && Number(entry.dispatch_seconds) >= 0) {
+            dispatchRow.hidden = false;
+            dispatchRow.querySelector(".metric-label").textContent = "Nhận tiền → bắt đầu điều phối, trung vị (" + String(entry.dispatch_window_label || "") + "; " + Number(entry.dispatch_sample_count || 0) + " đơn)";
+            dispatchRow.querySelector(".metric-val").textContent = formatAvgSeconds(entry.dispatch_seconds);
+          } else {
+            dispatchRow.remove();
+          }
           card.querySelector(".service-note").textContent = noteText;
           const alertBtn = card.querySelector(".dth-maint-alert-btn");
           if (alertBtn) {

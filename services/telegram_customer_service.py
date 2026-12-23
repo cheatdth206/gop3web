@@ -30,7 +30,7 @@ from datetime import datetime, timedelta
 import requests
 from sqlalchemy.exc import IntegrityError
 
-from config_manager import config_manager
+from config_manager import config_manager, payment_default
 import models
 from services.http_pool import pooled_get, pooled_post
 from utils import (
@@ -2725,8 +2725,8 @@ def _create_qr_for_bot_order(amount: int, order_id: str) -> dict:
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
 
     qr_amount = max(2000, int(amount)) if 0 < int(amount) < 2000 else int(amount)
     details = None

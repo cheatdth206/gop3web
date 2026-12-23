@@ -496,7 +496,7 @@ def test_pay_for_me_uses_order_column_qr_url_even_without_config_account(isolate
     """Regression: Order.qr_url column must be honored even if local config lacks account_number."""
     monkeypatch.setattr(config_manager, "load_config", lambda: {"payment": {}})
     now_vn = models.now_gmt7()
-    stored_qr = "https://img.vietqr.io/image/970454-99ZP24261M43061759-compact2.png?amount=25000&addInfo=HL17QRCOL"
+    stored_qr = "https://img.vietqr.io/image/970454-QA000000000001-compact2.png?amount=25000&addInfo=HL17QRCOL"
     db = isolated_db()
     try:
         order = models.Order(
@@ -532,4 +532,4 @@ def test_pay_for_me_uses_order_column_qr_url_even_without_config_account(isolate
     html = client.get(f"/pay/{tok}").get_data(as_text=True)
     assert 'id="pfmQrImg"' in html
     assert "pfm-qr-fallback" not in html
-    assert "970454-99ZP24261M43061759" in html
+    assert "970454-QA000000000001" in html

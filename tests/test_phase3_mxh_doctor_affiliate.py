@@ -272,7 +272,7 @@ def test_link_doctor_mismatch_ssrf_oembed_cache_private_and_timeout(monkeypatch)
 # ==============================================================================
 # 3. AFFILIATE MY-LINK, TRACK-CLICK IP DEDUP & ORDER/CART REF_CODE PERSISTENCE
 # ==============================================================================
-def test_affiliate_my_link_track_click_and_order_ref_code_persistence(monkeypatch):
+def test_affiliate_my_link_track_click_and_order_ref_code_persistence(monkeypatch, mock_verified_locket_profiles):
     cfg = {
         "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},
         "services_enabled": {"hotlike": True, "locket": True},

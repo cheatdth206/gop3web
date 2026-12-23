@@ -144,3 +144,13 @@ def test_failures_expire_after_window(unique_ip, monkeypatch):
     fake.monotonic = _FakeTime.monotonic
     monkeypatch.setattr(admin_routes, "time", fake)
     assert _post(client, PASSWORD).status_code == 200
+
+
+def test_empty_malformed_password_does_not_consume_attempts(unique_ip):
+    c = _client_for(unique_ip)
+    for body in ({}, {"password": None}, {"password": []}, {"password": 4}, {"password": "   "}, {"password": "a" * 4097}, {"password": "\ud800"}):
+        assert c.post("/api/admin/login", json=body).status_code == 400
+    assert c.post("/api/admin/login", data="{broken", content_type="application/json").status_code == 400
+    assert admin_routes._get_admin_login_fails_db(admin_routes._admin_login_ip_key(unique_ip), __import__("time").time()) == []
+    assert _post(c, "wrong").get_json()["remaining_attempts"] == 4
+    assert _post(c, PASSWORD).status_code == 200

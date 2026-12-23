@@ -557,6 +557,16 @@ def admin_required(f):
 
 @admin_bp.route("/api/admin/login", methods=["POST"])
 def admin_login():
+    data = safe_json_dict(request)
+    password = data.get("password")
+    if not isinstance(password, str) or not password.strip() or len(password) > 4096:
+        return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mật khẩu quản trị hợp lệ."}), 400
+    try:
+        pwd = password.strip()
+        pwd.encode("utf-8")
+    except UnicodeError:
+        return jsonify({"ok": False, "success": False, "msg": "Mật khẩu không hợp lệ."}), 400
+
     from routes.orders import get_client_ip
     client_ip = get_client_ip()
     ip_key = _admin_login_ip_key(client_ip)
@@ -595,9 +605,6 @@ def admin_login():
             resp.headers["Retry-After"] = str(retry_after)
             return resp, 429
 
-    data = safe_json_dict(request)
-    password = data.get("password")
-    pwd = password.strip() if isinstance(password, str) else ""
     correct_pwd = get_admin_password()
     if correct_pwd is None:
         return jsonify({"ok": False, "success": False, "msg": "Chưa cấu hình ADMIN_PASSWORD."}), 503
@@ -618,6 +625,18 @@ def admin_login():
         _clear_admin_login_fail_db(ip_key)
         # Authentication must never succeed if checking or issuing a required OTP fails.
         session.clear()
+        # A password alone does not grant cross-site cookie access. Verify the
+        # Telegram assertion and admin allowlist before opting in to CHIPS.
+        tg_id = None
+        init_data = safe_str(data.get("initData"), max_len=4096)
+        if init_data:
+            from services.telegram_bot import is_telegram_admin_user
+            cfg = config_manager.load_config() or {}
+            tg_cfg = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
+            bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or tg_cfg.get("bot_token") or "").strip()
+            ok, verified, _ = verify_telegram_webapp_init_data(init_data, bot_token)
+            if ok and verified and is_telegram_admin_user(verified["user_id"], cfg):
+                tg_id = verified["user_id"]
         try:
             from services.security_auth import is_admin_2fa_enabled, issue_admin_otp
             if is_admin_2fa_enabled("admin"):
@@ -625,6 +644,8 @@ def admin_login():
                 if otp_status != 200 or not otp_result.get("ok") or not otp_result.get("delivered"):
                     return jsonify({"ok": False, "success": False, "msg": "Không gửi được mã OTP. Vui lòng thử lại hoặc liên hệ quản trị."}), 503
                 session["admin_2fa_pending"] = time.time() + 300
+                if tg_id:
+                    session["admin_2fa_tg_id"] = tg_id
                 return jsonify({
                     "ok": False, "success": False, "requires_2fa": True,
                     "msg": "Đã gửi mã xác thực 2FA 6 số qua Telegram. Vui lòng nhập mã để hoàn tất đăng nhập.",
@@ -640,8 +661,8 @@ def admin_login():
             log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"success": True})
         except Exception:
             current_app.logger.exception("Admin login audit log failed")
-        expires_at = _establish_admin_session()
-        admin_token = issue_admin_auth_token()
+        expires_at = _establish_admin_session(tg_id=tg_id)
+        admin_token = issue_admin_auth_token(tg_id=tg_id)
         return jsonify({
             "ok": True,
             "success": True,

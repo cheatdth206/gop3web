@@ -459,7 +459,7 @@ def test_telegram_bot_username_is_resolved_and_cached_from_env_token(monkeypatch
     assert calls[0][0] == f"https://api.telegram.org/bot{bot_token}/getMe"
 
 
-def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypatch):
+def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypatch, mock_verified_locket_profiles):
     import config_manager
     import routes.orders as orders_routes
     import services.bank as bank_service

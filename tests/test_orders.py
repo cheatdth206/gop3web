@@ -53,8 +53,8 @@ def test_reuse_pending_qr_order_same_service_uid_quantity_and_new_on_diff_or_exp
         "payment": {
             "bank_id": "970454",
             "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-            "account_number": "99ZP24261M43061759",
-            "account_name": "ZALOPAY_DINH TUAN HUNG",
+            "account_number": "QA000000000001",
+            "account_name": "QA TEST RECIPIENT",
         },
         "hotlike_services": {
             "fire": {
@@ -164,8 +164,8 @@ def test_idempotency_key_prevents_duplicate_orders_and_allows_distinct_keys(monk
         "payment": {
             "bank_id": "970454",
             "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-            "account_number": "99ZP24261M43061759",
-            "account_name": "ZALOPAY_DINH TUAN HUNG",
+            "account_number": "QA000000000001",
+            "account_name": "QA TEST RECIPIENT",
         },
         "hotlike_services": {
             "fire": {
@@ -270,8 +270,8 @@ def test_qr_countdown_remaining_decreases_by_10s_without_resetting_expires_at(mo
         "payment": {
             "bank_id": "970454",
             "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-            "account_number": "99ZP24261M43061759",
-            "account_name": "ZALOPAY_DINH TUAN HUNG",
+            "account_number": "QA000000000001",
+            "account_name": "QA TEST RECIPIENT",
         },
         "hotlike_services": {
             "fire": {

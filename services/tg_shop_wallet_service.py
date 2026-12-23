@@ -24,7 +24,7 @@ from typing import Any
 
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from config_manager import config_manager
+from config_manager import config_manager, payment_default
 import models
 from services.tg_shop_i18n import (
     DEFAULT_EXCHANGE_RATE_USDT,
@@ -702,8 +702,8 @@ def _build_vietqr_details(amount_vnd: int, tx_code: str) -> dict[str, str]:
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay_cfg.get("bank_name") or "").strip() or "BVBank - ZaloPay (970454)"
-    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
 
     details = None
     try:
@@ -900,7 +900,7 @@ def reconcile_vietqr_wallet_deposit(
                 trans_id=gw_id,
                 amount=amt,
                 description=(raw_desc or "")[:500],
-                bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                bank_name="BVBank - ZaloPay",
                 matched_order_id=matched_code[:32],
             )
         )
@@ -958,7 +958,7 @@ def reconcile_vietqr_wallet_deposit(
             trans_id=gw_id,
             amount=amt,
             description=(raw_desc or "")[:500],
-            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+            bank_name="BVBank - ZaloPay",
             matched_order_id=matched_code[:32],
         )
     )

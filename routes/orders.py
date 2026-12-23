@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 VN_TZ = timezone(timedelta(hours=7))
 import requests
 from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template, redirect, Response, session, has_request_context
-from config_manager import config_manager
+from config_manager import config_manager, payment_default
 import models
 from utils import (
     now_gmt7, format_currency_vnd, round_price_vnd, generate_order_id,
@@ -437,7 +437,8 @@ def check_service_active(service_key):
     db = models.SessionLocal()
     try:
         cfg_row = db.query(models.ServiceConfig).filter_by(service_key=key_norm).first()
-        if cfg_row and not getattr(cfg_row, "is_active", True):
+        if cfg_row and (not getattr(cfg_row, "is_active", True)
+                        or str(getattr(cfg_row, "status_state", "") or "").upper() == "MAINTENANCE"):
             return False, getattr(cfg_row, "maintenance_msg", None) or default_msg
     finally:
         db.close()
@@ -904,8 +905,10 @@ def create_order():
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
+    if not acc_no or not acc_name:
+        return jsonify({"success": False, "msg": "Cổng thanh toán đang bảo trì, vui lòng thử lại sau."}), 503
 
     # 7. Check VIP Tier for Phone / Zalo / UID (luôn tính tại server)
     req_uid = safe_str(data.get("uid") or data.get("code") or data.get("target"), max_len=120)
@@ -1192,6 +1195,13 @@ def create_order():
             username = clean_locket_username(val)
             if not username:
                 return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket hợp lệ."}), 400
+
+        if not is_gift:
+            from services.locket_identity import resolve_verified_uid
+            try:
+                uid = resolve_verified_uid(username, uid)
+            except ValueError as exc:
+                return jsonify({"success": False, "code": "LOCKET_UNVERIFIED", "msg": str(exc)}), 400
 
         # Rate limit UID activation check
         if uid and not is_gift:
@@ -5311,7 +5321,67 @@ def _get_resolved_services_enabled(cfg: dict) -> dict:
         }
 
 
-def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, group_discounts=None) -> dict:
+
+def _load_cart_pricing_config():
+    """Use the same persisted premium catalog as direct checkout."""
+    cfg = dict(_load_live_checkout_config())
+    if "load_config" not in getattr(config_manager, "__dict__", {}):
+        from app import _load_premium_services_from_db
+        cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    return cfg
+
+
+class CartPriceChangedError(ValueError):
+    """A fresh pre-voucher quote must be confirmed before checkout."""
+
+
+def _assert_cart_quote_matches(calculated_items, quoted_amounts=None, quoted_total_amount=None):
+    expected = [int(c["amount"]) for c in calculated_items]
+    if quoted_amounts is not None:
+        if (not isinstance(quoted_amounts, list) or len(quoted_amounts) != len(expected)
+                or any(type(v) is not int or v < 0 for v in quoted_amounts)
+                or quoted_amounts != expected):
+            raise CartPriceChangedError("Giá giỏ hàng đã thay đổi. Vui lòng kiểm tra lại giá trước khi thanh toán.")
+    if quoted_total_amount is not None and (type(quoted_total_amount) is not int
+            or quoted_total_amount != sum(expected)):
+        raise CartPriceChangedError("Tổng giá giỏ hàng đã thay đổi. Vui lòng kiểm tra lại trước khi thanh toán.")
+
+
+def _assert_premium_stock(platform, package_id, *, stock=None, needed=1):
+    """Only explicitly mapped finite stock is constrained; manual/unlimited products remain available."""
+    if stock is None:
+        from services.revenue_automation import get_public_stock_availability
+        stock = get_public_stock_availability()
+    if not isinstance(stock, dict) or not stock.get("ok"):
+        raise ValueError("Chưa kiểm tra được tồn kho. Vui lòng thử lại.")
+    by_key = stock.get("by_premium_key") or {}
+    platform, package_id = str(platform or "").lower(), str(package_id or "").lower()
+    # Prefer the exact package mapping over a generic platform fallback.
+    stock_key = next((k for k in (f"{platform}:{package_id}", f"{platform}_{package_id}", package_id, platform)
+                      if k and k in by_key), None)
+    entry = by_key.get(stock_key)
+    if entry and not entry.get("unlimited") and int(entry.get("available_stock") or 0) < needed:
+        raise ValueError("Gói Premium đã hết hàng hoặc không đủ số lượng trong giỏ. Vui lòng chọn gói khác.")
+    return stock_key
+
+
+def _assert_cart_premium_stock(calculated_items):
+    counts = {}
+    stock = None
+    for calc in calculated_items:
+        if calc.get("service_type") != "premium":
+            continue
+        if stock is None:
+            from services.revenue_automation import get_public_stock_availability
+            stock = get_public_stock_availability()
+        pkg = (calc.get("package_type"), calc.get("package_id"))
+        key = _assert_premium_stock(*pkg, stock=stock)
+        if key is not None:
+            counts[key] = counts.get(key, 0) + 1
+            _assert_premium_stock(*pkg, stock=stock, needed=counts[key])
+
+
+def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, group_discounts=None, *, quote_only=False) -> dict:
     """Tính giá bán & giá vốn trên server cho từng item trong giỏ hàng (không bao giờ tin giá client)."""
     if not isinstance(item, dict):
         raise ValueError("Dữ liệu sản phẩm trong giỏ hàng không hợp lệ.")
@@ -5371,7 +5441,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         package_id = str(item.get("package_id") or "full_3_ruong").strip()
         raw_code = str(item.get("code") or item.get("invite_code") or item.get("target") or "").strip()
         clean_code = extract_invite_code(raw_code)
-        if not clean_code or len(clean_code) < 4:
+        if not quote_only and (not clean_code or len(clean_code) < 4):
             raise ValueError("Vui lòng nhập đúng mã mời hoặc link chia sẻ Sự Kiện Chung Sức.")
 
         pkgs = cfg.get("chungsuc_packages", {})
@@ -5404,7 +5474,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
 
         amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
         bal_ok, bal_msg = check_upstream_balance_guard(
-            cfg, "autonhanh", cost_amount, context_label=f"Cart ChungSuc {package_id}"
+            cfg, "autonhanh", cost_amount, context_label=f"Cart ChungSuc {package_id}", **({"send_msg_fn": None} if quote_only else {})
         )
         if not bal_ok:
             raise CartUpstreamMaintenanceError(bal_msg)
@@ -5459,7 +5529,11 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         except Exception:
             pass
         try:
-            hl_up = get_autonanh_service_status("FOLLOWHOT", force_refresh=False)
+            if quote_only:
+                from services.partners import get_cached_autonanh_service_status
+                hl_up = get_cached_autonanh_service_status("FOLLOWHOT")
+            else:
+                hl_up = get_autonanh_service_status("FOLLOWHOT", force_refresh=False)
             if isinstance(hl_up, dict) and (
                 hl_up.get(f"{service_key}_maintenance") is True
                 or (hl_up.get("is_maintenance") is True and f"{service_key}_maintenance" not in hl_up)
@@ -5493,7 +5567,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             uid = "GIFT_PENDING"
         else:
             uid = re.sub(r"\s+", "", raw_hl_uid)
-            if not re.fullmatch(r"\d{5,25}", uid):
+            if not quote_only and not re.fullmatch(r"\d{5,25}", uid):
                 raise ValueError("UID Liên Quân phải gồm 5–25 chữ số.")
 
         try:
@@ -5548,7 +5622,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             sale_price_per_k = max(1000, mother_price * 2)
         cost_amount = max(0, math.ceil(quantity * mother_price / 1000))
         bal_ok, bal_msg = check_upstream_balance_guard(
-            cfg, "autonhanh", cost_amount, context_label=f"Cart Hotlike {service_key} x{quantity}"
+            cfg, "autonhanh", cost_amount, context_label=f"Cart Hotlike {service_key} x{quantity}", **({"send_msg_fn": None} if quote_only else {})
         )
         if not bal_ok:
             raise CartUpstreamMaintenanceError(bal_msg)
@@ -5595,10 +5669,6 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         is_gift = bool(item.get("is_gift"))
         val = safe_str(item.get("username") or item.get("target_user") or item.get("target") or item.get("link"), max_len=256)
         lk_uid = safe_str(item.get("uid"), max_len=120)
-        if lk_uid and not is_gift:
-            lim_ok, lim_msg = models.check_uid_activation_limit(lk_uid)
-            if not lim_ok:
-                raise ValueError(lim_msg or "UID đã vượt quá giới hạn kích hoạt.")
         if is_gift:
             username = "GIFT_PENDING"
         else:
@@ -5613,8 +5683,14 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
                 username = clean_locket_username(val_for_clean)
             if username and _LOCKET_BARE_HOST_RE.match(username):
                 username = ""
-        if not username:
+        if not username and not quote_only:
             raise ValueError("Vui lòng nhập Username Locket hợp lệ.")
+        if not is_gift and not quote_only:
+            from services.locket_identity import resolve_verified_uid
+            lk_uid = resolve_verified_uid(username, lk_uid)
+            lim_ok, lim_msg = models.check_uid_activation_limit(lk_uid)
+            if not lim_ok:
+                raise ValueError(lim_msg or "UID đã vượt quá giới hạn kích hoạt.")
         pkg_type_raw = item.get("package_type") or item.get("package_id") or "with_dns"
         lk_pricing = resolve_locket_package_pricing(cfg, pkg_type_raw, vip_pct=vip_pct)
         if not lk_pricing.get("found"):
@@ -5638,7 +5714,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             "remains": 1,
             "code": None,
             "raw_code": None,
-            "uid": str(item.get("uid") or "").strip() or None,
+            "uid": lk_uid if not is_gift else None,
             "username": username,
             "link": None,
             "target": username,
@@ -5663,7 +5739,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         if not is_gift and _has_dangerous_url_scheme(raw_link):
             raise ValueError("Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://).")
         link = "GIFT_PENDING" if is_gift else clean_mxh_link(raw_link)
-        if not link or (not is_gift and _has_dangerous_url_scheme(link)):
+        if not quote_only and (not link or (not is_gift and _has_dangerous_url_scheme(link))):
             raise ValueError("Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.")
         try:
             quantity = _parse_cart_int(item.get("quantity"), 1000)
@@ -5693,7 +5769,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             raise ValueError("Gói dịch vụ MXH này chưa được gắn mã máy chủ đối tác hợp lệ, vui lòng chọn gói khác.")
         resolved_tt_sid = resolve_tangtim_service_id(s_target, cfg=cfg)
 
-        if not is_gift:
+        if not is_gift and not quote_only:
             plat_ok, plat_err = validate_mxh_link_platform(
                 link,
                 s_target,
@@ -5716,7 +5792,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         amount = int(mxh_pricing["amount"])
         cost_amount = int(mxh_pricing["cost_amount"])
         bal_ok, bal_msg = check_upstream_balance_guard(
-            cfg, "tangtim", cost_amount, context_label=f"Cart MXH #{service_id} x{quantity}"
+            cfg, "tangtim", cost_amount, context_label=f"Cart MXH #{service_id} x{quantity}", **({"send_msg_fn": None} if quote_only else {})
         )
         if not bal_ok:
             raise CartUpstreamMaintenanceError(bal_msg)
@@ -5768,13 +5844,13 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
     platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
     pkg_id = str(item.get("package_id") or "").strip()
     target = str(item.get("target") or item.get("email") or item.get("account") or "").strip()
-    if not target:
+    if not target and not quote_only:
         raise ValueError("Vui lòng nhập tài khoản / Email nhận gói Premium.")
     prem_cfg = cfg.get("premium_services", {})
     plat_data = prem_cfg.get(platform)
     if not isinstance(plat_data, dict) or plat_data.get("active", True) is False:
         raise ValueError("Dịch vụ Premium không tồn tại hoặc đang tạm ngưng.")
-    target_error = validate_premium_target(target, platform, plat_data, is_gift=bool(item.get("is_gift")))
+    target_error = None if quote_only else validate_premium_target(target, platform, plat_data, is_gift=bool(item.get("is_gift")))
     if target_error:
         raise ValueError(target_error)
     packages = plat_data.get("packages", {})
@@ -6194,7 +6270,7 @@ def _send_admin_cart_telegram_alert(msg_text: str, batch_code: str) -> None:
         sender(msg_text)
 
 
-def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="", ref_code="", idem_fingerprint=None) -> dict:
+def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="", ref_code="", idem_fingerprint=None, quoted_amounts=None, quoted_total_amount=None) -> dict:
     """Tạo một batch giỏ hàng (1..10 đơn con) chung 1 batch_code & 1 mã VietQR duy nhất."""
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         raise ValueError("Giỏ hàng phải chứa từ 1 đến 10 sản phẩm.")
@@ -6203,13 +6279,15 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
 
     cleaned_ref_code = models.normalize_affiliate_ref_code(ref_code)
 
-    cfg = _load_live_checkout_config()
+    cfg = _load_cart_pricing_config()
     se_flags = _get_resolved_services_enabled(cfg)
     pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
-    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
+    if not acc_no or not acc_name:
+        raise ValueError("Cổng thanh toán đang bảo trì, vui lòng thử lại sau.")
 
     cleaned_zalo, zalo_err = validate_required_vn_zalo(customer_zalo)
     if zalo_err:
@@ -6257,6 +6335,12 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     raw_reason=raw_reason,
                 ) from item_exc
             calculated_items.append(calc)
+        _validate_no_duplicate_locket_items([
+            {**calc, "is_gift": bool((calc.get("extra_fields") or {}).get("is_gift"))}
+            for calc in calculated_items
+        ])
+        _assert_cart_quote_matches(calculated_items, quoted_amounts, quoted_total_amount)
+        _assert_cart_premium_stock(calculated_items)
         for c in calculated_items:
             c["item_amount"] = int(c["amount"] or 0)
             c["voucher_discount"] = 0
@@ -6558,6 +6642,76 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             db.close()
 
 
+
+_CART_QUOTE_ITEM_FIELDS = frozenset((
+    "service_type", "type", "package_id", "package_type", "service_id",
+    "service_key", "platform", "hotlike_type", "quantity", "custom_packs", "is_gift",
+))
+
+
+@orders_bp.route("/api/cart/quote", methods=["POST"])
+def quote_cart():
+    """Price and availability preview only: never reserve vouchers, create orders, send alerts or query partners."""
+    def reply(payload, status=200):
+        res = jsonify(payload)
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, status
+
+    if not request.is_json:
+        return reply({"ok": False, "msg": "Yêu cầu không hợp lệ."}, 415)
+    data = safe_json_dict(request)
+    items = data.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 10:
+        return reply({"ok": False, "msg": "Giỏ hàng phải có từ 1 đến 10 sản phẩm."}, 400)
+    if not _consume_lookup_rate_limit("quote:" + get_client_ip()):
+        return reply({"ok": False, "msg": "Bạn thao tác quá nhanh. Vui lòng thử lại."}, 429)
+    zalo = ""
+    if data.get("zalo"):
+        zalo, err = validate_required_vn_zalo(data["zalo"])
+        if err:
+            return reply(build_zalo_error_payload(err), 400)
+    db = models.SessionLocal()
+    try:
+        cfg = _load_cart_pricing_config()
+        flags = _get_resolved_services_enabled(cfg)
+        vip_info = models.get_vip_discount(db, phone=zalo) if zalo else {"discount_pct": 0}
+        from services.partner_tiers import GROUPS, group_vip, enabled
+        discounts = ({g: group_vip(vip_info, cfg, g, phone=zalo, db=db).get("discount_pct", 0)
+                      for g in GROUPS} if zalo and enabled(cfg) else None)
+        results = []
+        stock = None
+        stock_counts = {}
+        for idx, raw in enumerate(items):
+            try:
+                if not isinstance(raw, dict):
+                    raise ValueError("Dữ liệu sản phẩm không hợp lệ.")
+                item = {k: v for k, v in raw.items() if k in _CART_QUOTE_ITEM_FIELDS}
+                if not (item.get("service_type") or item.get("type")):
+                    raise ValueError("Chưa xác định được loại dịch vụ.")
+                calc = calculate_cart_item_server(cfg, item, vip_pct=vip_info.get("discount_pct", 0),
+                                                  services_enabled=flags, group_discounts=discounts, quote_only=True)
+                if calc.get("service_type") == "premium":
+                    if stock is None:
+                        from services.revenue_automation import get_public_stock_availability
+                        stock = get_public_stock_availability()
+                    key = (calc.get("package_type"), calc.get("package_id"))
+                    stock_counts[key] = stock_counts.get(key, 0) + 1
+                    _assert_premium_stock(*key, stock=stock, needed=stock_counts[key])
+                from app import _sanitize_public_catalog_obj
+                results.append({"index": idx, "eligible": True, "amount": int(calc["amount"]),
+                                "quantity": int(calc.get("quantity") or 1),
+                                "package_name": _sanitize_public_catalog_obj(calc.get("package_name") or "")})
+            except (ValueError, CartUpstreamMaintenanceError) as exc:
+                results.append({"index": idx, "eligible": False, "amount": None, "reason": str(exc)})
+        return reply({"ok": True, "items": results,
+                      "total_amount": sum(r["amount"] for r in results) if all(r["eligible"] for r in results) else None})
+    except Exception:
+        current_app.logger.exception("Cart quote failed")
+        return reply({"ok": False, "msg": "Chưa cập nhật được giá giỏ hàng. Vui lòng thử lại."}, 503)
+    finally:
+        db.close()
+
+
 @orders_bp.route("/api/cart/checkout", methods=["POST"])
 def cart_checkout():
     data = safe_json_dict(request)
@@ -6663,7 +6817,11 @@ def cart_checkout():
             client_ip=client_ip,
             voucher_code=voucher_code,
             ref_code=ref_code,
+            quoted_amounts=data.get("quoted_amounts"),
+            quoted_total_amount=data.get("quoted_total_amount"),
         )
+    except CartPriceChangedError as exc:
+        return jsonify({"ok": False, "success": False, "code": "CART_PRICE_CHANGED", "msg": str(exc)}), 409
     except IdempotencyConflictError:
         return idempotency_conflict_response()
     except CartFirewallBlockedError as exc:
@@ -7418,6 +7576,7 @@ def build_system_status_payload(conn=None) -> dict:
                 models.Order.created_at >= cutoff_query,
                 models.Order.completed_at >= one_hour_ago,
                 models.Order.paid_at >= one_hour_ago,
+                models.Order.updated_at >= one_hour_ago,
             )
         ).all()
         # Wider window (24h / 7 ngày) for the public "average processing time" metric so low-traffic
@@ -7429,10 +7588,12 @@ def build_system_status_payload(conn=None) -> dict:
                 models.Order.paid_at,
                 models.Order.completed_at,
                 models.Order.status,
+                models.Order.extra_data,
             ).filter(
                 or_(
                     models.Order.completed_at >= week_cutoff,
                     models.Order.paid_at >= week_cutoff,
+                    models.Order.updated_at >= week_cutoff,
                 )
             ).order_by(models.Order.created_at.desc()).limit(5000).all()
         except Exception:
@@ -7452,7 +7613,7 @@ def build_system_status_payload(conn=None) -> dict:
 
     _apply_service_config_rows(svc_configs, services_enabled, services_catalog)
 
-    from services.status_metrics import duration_samples, duration_median
+    from services.status_metrics import dispatch_samples, duration_samples, duration_median
 
     def _window_samples(svc_key: str, hours: int):
         cutoff = now_vn - timedelta(hours=hours)
@@ -7461,10 +7622,28 @@ def build_system_status_payload(conn=None) -> dict:
             cutoff=cutoff, now=now_vn, service_key=svc_key, normalize_datetime=_to_vn_dt,
         )
 
+    def _dispatch_display_fields(svc_key):
+        fields = {"dispatch_seconds": None, "dispatch_window_label": None, "dispatch_sample_count": 0}
+        if svc_key == "autobank":
+            return fields
+        for hours, label in ((1, "1 giờ qua"), (24, "24 giờ qua"), (168, "7 ngày qua")):
+            samples = dispatch_samples(
+                recent_orders if hours == 1 else long_window_rows,
+                cutoff=now_vn - timedelta(hours=hours), now=now_vn,
+                service_key=svc_key, normalize_datetime=_to_vn_dt,
+            )
+            if samples:
+                fields.update(dispatch_seconds=duration_median(samples), dispatch_window_label=label,
+                              dispatch_sample_count=len(samples))
+                break
+        return fields
+
     def _avg_display_fields(svc_key: str, avg_1h):
         # Legacy JSON keys avg_seconds* are retained for existing clients; metric_method
         # explicitly identifies the statistic. Do not average service medians.
-        fields = {"standard_eta_label": _STATUS_STANDARD_ETA.get(svc_key, "1–5 phút"), "metric_method": "median"}
+        fields = {"standard_eta_label": _STATUS_STANDARD_ETA.get(svc_key, "1–5 phút"), "metric_method": "median",
+                  "completion_metric": "create_to_paid" if svc_key == "autobank" else "paid_to_completed",
+                  **_dispatch_display_fields(svc_key)}
         if avg_1h is not None:
             fields.update({"avg_seconds": avg_1h, "avg_window": "1h", "avg_window_label": "1 giờ qua", "sample_count": len(_window_samples(svc_key, 1))})
             return fields
@@ -8006,7 +8185,8 @@ def public_leaderboard():
                     ex = extra_raw if isinstance(extra_raw, dict) else json.loads(extra_raw)
                 except Exception:
                     ex = None
-            if isinstance(ex, dict) and (ex.get("is_giftcode") or ex.get("paid_by_voucher")):
+            if isinstance(ex, dict) and (ex.get("is_giftcode") or ex.get("paid_by_voucher")
+                    or ex.get("is_test_order") is True or ex.get("exclude_from_leaderboard") is True):
                 continue
             if isinstance(ex, dict) and ex.get("cash_paid_amount") is not None:
                 try:

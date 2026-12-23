@@ -529,8 +529,8 @@ def _make_base_cfg() -> dict:
         "payment": {
             "bank_id": "970454",
             "bank_name": "BVBank - ZaloPay",
-            "account_number": "99ZP24261M43061759",
-            "account_name": "ZALOPAY_DINH TUAN HUNG",
+            "account_number": "QA000000000001",
+            "account_name": "QA TEST RECIPIENT",
             "thueapibank": {"enabled": True},
         },
         "tg_shop": {
@@ -720,8 +720,8 @@ def audit_env(tmp_path, monkeypatch, caplog):
         lambda amount, order_id: {
             "qr_url": TINY_PNG_DATA_URI,
             "bank_name": "BVBank - ZaloPay",
-            "bank_number": "99ZP24261M43061759",
-            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+            "bank_number": "QA000000000001",
+            "bank_holder_name": "QA TEST RECIPIENT",
         },
     )
     monkeypatch.setattr(
@@ -730,8 +730,8 @@ def audit_env(tmp_path, monkeypatch, caplog):
         lambda amount, order_id: {
             "qr_url": f"https://img.vietqr.io/test/{order_id}?amount={amount}",
             "bank_name": "BVBank - ZaloPay",
-            "bank_number": "99ZP24261M43061759",
-            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+            "bank_number": "QA000000000001",
+            "bank_holder_name": "QA TEST RECIPIENT",
         },
     )
 
@@ -1707,7 +1707,7 @@ def test_06_admin_webhook_security_console_menus_slash_and_dead_buttons(audit_en
     ledger.assert_clean()
 
 
-def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env):
+def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, mock_verified_locket_profiles):
     client = audit_env["client"]
     post_cust = audit_env["post_cust"]
     post_admin = audit_env["post_admin"]

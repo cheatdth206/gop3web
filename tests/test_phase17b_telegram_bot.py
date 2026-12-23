@@ -394,8 +394,8 @@ def test_full_tiktok_order_flow_creates_real_order_and_sends_vietqr_photo(bot_en
         return {
             "qr_url": f"data:image/png;base64,{TINY_PNG_B64}",
             "bank_name": "BVBank - ZaloPay",
-            "bank_number": "99ZP24261M43061759",
-            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+            "bank_number": "QA000000000001",
+            "bank_holder_name": "QA TEST RECIPIENT",
         }
 
     monkeypatch.setattr(bank_svc, "create_zalopay_qr", _fake_qr)
@@ -461,7 +461,7 @@ def test_full_tiktok_order_flow_creates_real_order_and_sends_vietqr_photo(bot_en
     assert pc["files"] is not None and "photo" in pc["files"]
     caption = pc["data"]["caption"]
     assert oid in caption
-    assert "99ZP24261M43061759" in caption
+    assert "QA000000000001" in caption
     for forbidden in ("autonhanh", "tangtim", "tikwm"):
         assert forbidden not in caption.lower()
 
@@ -616,8 +616,8 @@ def test_customer_bot_auto_registers_subscriber_syncs_zalo_and_mute_unmute(bot_e
         lambda amount, code: {
             "qr_url": f"data:image/png;base64,{TINY_PNG_B64}",
             "bank_name": "BVBank - ZaloPay",
-            "bank_number": "99ZP24261M43061759",
-            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+            "bank_number": "QA000000000001",
+            "bank_holder_name": "QA TEST RECIPIENT",
         },
     )
 

@@ -79,7 +79,7 @@ def _test_cfg() -> dict:
 
 
 @pytest.fixture()
-def isolated_env(tmp_path, monkeypatch):
+def isolated_env(tmp_path, monkeypatch, mock_verified_locket_profiles):
     """Isolated per-test SQLite DB + stubbed outbound QR/Telegram HTTP calls (zero pollution of dth_services.db)."""
     db_file = tmp_path / f"wave1_cart_tg_{uuid.uuid4().hex[:8]}.db"
     temp_engine = create_engine(

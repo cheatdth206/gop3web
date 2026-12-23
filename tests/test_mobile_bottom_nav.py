@@ -20,7 +20,7 @@ def test_mobile_bottom_nav_feature_flag_defaults_false(monkeypatch):
     assert is_feature_enabled("mobile_bottom_nav_app_style") is True
 
 
-def test_bottom_nav_renders_three_items_everywhere(monkeypatch):
+def test_bottom_nav_renders_four_items_everywhere(monkeypatch):
     client = app_mod.app.test_client()
 
     # Flag False -> preserves legacy bar (no data-app-bottom-nav)
@@ -30,18 +30,18 @@ def test_bottom_nav_renders_three_items_everywhere(monkeypatch):
     html_off = r_off.get_data(as_text=True)
     assert 'data-app-bottom-nav="1"' not in html_off
     nav_off = re.search(r'<nav[^>]*id="dthMobileStickyBar"[^>]*>(.*?)</nav>', html_off, re.S).group(1)
-    assert nav_off.count('class="dth-sticky-btn') == 3
+    assert nav_off.count('class="dth-sticky-btn') == 4
     assert 'href="/tra-cuu"' in nav_off
     assert 'data-mobile-sheet="services"' not in nav_off
-    assert '/#dthServicePicker' not in nav_off
+    assert '/#dthServicePicker' in nav_off
 
-    # Flag True -> same three public tabs with Lucide SVG + prefetch + correct active item
+    # Flag True -> same four public tabs with Lucide SVG + prefetch + correct active item
     monkeypatch.setenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", "true")
 
     route_expected_active = [
         ("/", "Trang chủ"),
         ("/blog", "Trang chủ"),
-        ("/?tab=nap", "Trang chủ"),
+        ("/?tab=nap", "Dịch vụ"),
         ("/tra-cuu", "Đơn hàng"),
         ("/dang-nhap", "Tài khoản"),
     ]
@@ -54,14 +54,14 @@ def test_bottom_nav_renders_three_items_everywhere(monkeypatch):
         nav_html = m.group(0)
         assert 'data-app-bottom-nav="1"' in nav_html
         assert "dth-mobile-sticky-bar--app" in nav_html
-        labels = ("Trang chủ", "Đơn hàng", "Tài khoản")
+        labels = ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tài khoản")
         for label in labels:
             assert f">{label}</span>" in nav_html, f"Missing item {label} on {path}"
         assert nav_html.count('data-prefetch="1"') == len(labels)
-        assert nav_html.count('class="dth-sticky-btn') == 3
+        assert nav_html.count('class="dth-sticky-btn') == 4
         assert 'href="/track"' not in nav_html
-        assert 'href="/#dthServicePicker"' not in nav_html
-        assert '>Dịch vụ</span>' not in nav_html
+        assert 'href="/#dthServicePicker"' in nav_html
+        assert '>Dịch vụ</span>' in nav_html
         assert ">Tra cứu</span>" not in nav_html
         if path == "/":
             assert 'href="/tra-cuu"' in nav_html

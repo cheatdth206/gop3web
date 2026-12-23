@@ -47,6 +47,7 @@
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_nav.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_phase3.css', v=asset_ver) }}">
 </head>
 <body>
   <a href="#adminMainContent" class="ct-skip-link">Bỏ qua tới nội dung</a>
@@ -146,11 +147,11 @@
               <span>Chợ Premium</span>
               <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountPr">0</span>
             </a>
-            <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' else '' }}" title="Kho Tài Khoản"{% if current_page == 'stock_vault' %} aria-current="page"{% endif %}>
+            <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' and request.args.get('tab') != 'tg_orders' else '' }}" title="Kho Tài Khoản"{% if current_page == 'stock_vault' and request.args.get('tab') != 'tg_orders' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-boxes-stacked text-emerald"></i>
               <span>Kho Tài Khoản</span>
             </a>
-            <a href="/admin/stock-vault?tab=tg_orders" class="sidebar-tab" title="Quản lý đơn mua qua Telegram Bot">
+            <a href="/admin/stock-vault?tab=tg_orders" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' and request.args.get('tab') == 'tg_orders' else '' }}" title="Quản lý đơn mua qua Telegram Bot"{% if current_page == 'stock_vault' and request.args.get('tab') == 'tg_orders' %} aria-current="page"{% endif %}>
               <i class="fa-brands fa-telegram text-cyan"></i>
               <span>Đơn Telegram</span>
             </a>

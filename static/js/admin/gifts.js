@@ -193,7 +193,7 @@
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">
               ${C.orderIdCellHtml(oid, o)}
-              <div style="margin-top:4px;">${C.statusBadgeHtml(st)}</div>
+              <div style="margin-top:4px;">${st === "COMPLETED" || st === "DONE" ? '<span class="admin-status-pill status-completed">Hoàn tất</span>' : C.statusBadgeHtml(st)}</div>
             </td>
             <td data-label="Dịch Vụ &amp; Gói">
               <span class="admin-badge ${svcMeta.cls}">${C.escapeHtml(svcMeta.label)}</span>

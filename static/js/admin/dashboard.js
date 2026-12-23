@@ -142,7 +142,8 @@
     setText("statVoucherOrdersBadge", `${vouchOrders.toLocaleString("vi-VN")} đơn áp mã`);
 
     const profitSign = netProfit > 0 ? "+" : "";
-    const profitText = `${profitSign}${C.formatVND(netProfit)}`;
+    const unknownCost = Number(bucket.unknown_cost_orders || 0);
+    const profitText = unknownCost ? "Chưa đủ giá vốn" : `${profitSign}${C.formatVND(netProfit)}`;
     const profitEl = document.getElementById("statTodayProfit");
     if (profitEl) {
       profitEl.textContent = profitText;
@@ -150,7 +151,7 @@
       profitEl.classList.toggle("text-green", netProfit >= 0);
     }
     setText("dashTodayProfit", profitText);
-    setText(["statTodayCost", "dashTodayCost"], bucket.cost_formatted || C.formatVND(costVal));
+    setText(["statTodayCost", "dashTodayCost"], unknownCost ? `${C.formatVND(costVal)} + ${unknownCost} đơn chưa rõ vốn` : (bucket.cost_formatted || C.formatVND(costVal)));
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
     setText(["statMonthRev", "dashMonthRevenue"], monthP.cash_revenue_formatted || C.formatVND(monthP.cash_revenue ?? monthP.revenue ?? 0));
 
@@ -163,7 +164,7 @@
 
     const marginBadge = document.getElementById("statTodayMarginPct");
     if (marginBadge) {
-      marginBadge.textContent = `Biên lãi: ${marginPct > 0 ? "+" : ""}${marginPct.toFixed(1)}%`;
+      marginBadge.textContent = unknownCost ? "Biên lãi: chưa đủ giá vốn" : `Biên lãi: ${marginPct > 0 ? "+" : ""}${marginPct.toFixed(1)}%`;
       marginBadge.classList.toggle("is-negative", marginPct < 0);
     }
     formatMarginBadge("statMonthMarginPct", monthProfitVal, monthP.gross_revenue ?? monthP.revenue ?? 0, "Lãi tháng");

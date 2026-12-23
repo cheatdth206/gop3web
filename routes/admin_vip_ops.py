@@ -13,7 +13,7 @@ import logging
 from datetime import timedelta
 
 from flask import Blueprint, Response, jsonify, redirect, render_template, request
-from sqlalchemy import or_, text
+from sqlalchemy import or_, text, func
 
 import models
 from routes.admin import admin_required
@@ -47,12 +47,21 @@ def _require_admin_page():
 # ==============================================================================
 
 
+def _normalize_inbox_status(value):
+    key = str(value or "").strip().upper()
+    if key in ("ANSWERED", "REPLIED", "RESPONDED"):
+        return "ANSWERED"
+    if key in ("CLOSED", "RESOLVED", "DONE", "COMPLETED"):
+        return "CLOSED"
+    return "OPEN"
+
+
 def _compute_ticket_needs_reply(status: str, last_message_sender: str) -> bool:
     """
     True when status == 'OPEN' OR (status != 'CLOSED' and last_message_sender == 'customer');
     False when status == 'CLOSED' or (status == 'ANSWERED' and last_message_sender == 'admin').
     """
-    st = str(status or "OPEN").strip().upper()
+    st = _normalize_inbox_status(status)
     sender = str(last_message_sender or "").strip().lower()
     if st == "CLOSED":
         return False
@@ -78,6 +87,8 @@ def _load_ticket_messages_map(db, ticket_ids: list[int]) -> dict[int, list]:
 
 def _enrich_ticket_dict(ticket, messages: list) -> dict:
     d = ticket.to_dict()
+    d["status"] = _normalize_inbox_status(d.get("status"))
+    d["source"] = str(d.get("source") or "web").strip().lower()
     msgs = list(messages or [])
     last_msg = msgs[-1] if msgs else None
     last_body = str(last_msg.body or "") if last_msg is not None else str(ticket.subject or "")
@@ -108,7 +119,7 @@ def _count_needs_reply_tickets(db) -> int:
     open_ids = []
     check_ids = []
     for tid, st in active_rows:
-        st_up = str(st or "OPEN").strip().upper()
+        st_up = _normalize_inbox_status(st)
         if st_up == "OPEN":
             open_ids.append(tid)
         elif st_up != "CLOSED":
@@ -139,14 +150,22 @@ def api_admin_inbox_list():
     source_filter = safe_str(request.args.get("source"), max_len=24).lower()
     q_text = safe_str(request.args.get("q"), max_len=80)
     limit = safe_int(request.args.get("limit"), default=60, min_v=1, max_v=200)
+    page = safe_int(request.args.get("page"), default=1, min_v=1, max_v=100000)
 
     db = models.SessionLocal()
     try:
         q = db.query(models.SupportTicket)
-        if status_filter in ("OPEN", "ANSWERED", "CLOSED"):
-            q = q.filter(models.SupportTicket.status == status_filter)
+        status_expr = func.upper(func.trim(func.coalesce(models.SupportTicket.status, "")))
+        answered = ("ANSWERED", "REPLIED", "RESPONDED")
+        closed = ("CLOSED", "RESOLVED", "DONE", "COMPLETED")
+        if status_filter == "OPEN":
+            q = q.filter(status_expr.notin_(answered + closed))
+        elif status_filter == "ANSWERED":
+            q = q.filter(status_expr.in_(answered))
+        elif status_filter == "CLOSED":
+            q = q.filter(status_expr.in_(closed))
         if source_filter in ("web", "telegram"):
-            q = q.filter(models.SupportTicket.source == source_filter)
+            q = q.filter(func.lower(func.trim(models.SupportTicket.source)) == source_filter)
         if q_text:
             like_q = f"%{q_text}%"
             q = q.filter(
@@ -158,16 +177,21 @@ def api_admin_inbox_list():
                     models.SupportTicket.subject.ilike(like_q),
                 )
             )
-        rows = q.order_by(models.SupportTicket.updated_at.desc(), models.SupportTicket.id.desc()).limit(limit).all()
+        total = q.count()
+        rows = q.order_by(models.SupportTicket.updated_at.desc(), models.SupportTicket.id.desc()).offset((page - 1) * limit).limit(limit).all()
         msgs_map = _load_ticket_messages_map(db, [r.id for r in rows])
         enriched = [_enrich_ticket_dict(r, msgs_map.get(r.id, [])) for r in rows]
-        open_cnt = db.query(models.SupportTicket).filter(models.SupportTicket.status == "OPEN").count()
+        open_cnt = db.query(models.SupportTicket).filter(status_expr.notin_(answered + closed)).count()
         needs_reply_cnt = _count_needs_reply_tickets(db)
         return jsonify({
             "ok": True,
             "open_count": open_cnt,
             "needs_reply_count": needs_reply_cnt,
             "tickets": enriched,
+            "total": total,
+            "page": page,
+            "limit": limit,
+            "has_more": page * limit < total,
         })
     except Exception:
         db.rollback()

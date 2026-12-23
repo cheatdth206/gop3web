@@ -281,6 +281,7 @@ def submit_payment_self_claim(
     client_ip: str = "127.0.0.1",
     current_user: dict[str, Any] | None = None,
     reconcile_fn: Callable[..., tuple[dict[str, Any], int]] | None = None,
+    checkout_claim: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """
     Process a customer's Self-Claim for a bank transfer missing/mistyping the order code.
@@ -314,7 +315,7 @@ def submit_payment_self_claim(
 
     raw_ft = _FT_CLEAN_RE.sub("", str(payload.get("bank_ft_code") or payload.get("ft_code") or "").strip().upper())[:128]
     ft_norm = _normalize_ft_token(raw_ft)
-    if len(ft_norm) < 4:
+    if len(ft_norm) < 4 and (not checkout_claim or bool(raw_ft)):
         return {"ok": False, "error": "Vui lòng nhập mã giao dịch ngân hàng (mã FT / mã tham chiếu tối thiểu 4 ký tự)."}, 400
 
     bank_name = str(payload.get("bank_name") or "").strip()[:64] or None
@@ -337,6 +338,7 @@ def submit_payment_self_claim(
             .filter(
                 models.PaymentSelfClaim.bank_ft_code == raw_ft,
                 models.PaymentSelfClaim.zalo_phone == norm_phone,
+                *([models.PaymentSelfClaim.order_code == order_code] if checkout_claim else []),
                 models.PaymentSelfClaim.status.in_(("PENDING_REVIEW", "AUTO_MATCHED", "APPROVED")),
             )
             .order_by(models.PaymentSelfClaim.id.desc())
@@ -399,7 +401,7 @@ def submit_payment_self_claim(
             if str(tx.status or "").strip().upper() == "IGNORED":
                 continue
             tx_amt = int(tx.amount or 0)
-            ft_hit = _ft_matches_unmatched_tx(ft_norm, tx)
+            ft_hit = bool(ft_norm) and _ft_matches_unmatched_tx(ft_norm, tx)
             amt_exact = tx_amt == amount
 
             if ft_hit and amt_exact:
@@ -1092,7 +1094,7 @@ def try_instant_fulfill_premium_from_vault(
     qty = max(1, int(order.quantity or 1))
     now_dt = now_gmt7()
     buyer_cid = _resolve_customer_telegram_chat_id(sess, order=order)
-    from services.tg_shop_stock_service import _claim_available_stock_items_in_tx
+    from services.tg_shop_stock_service import _claim_available_stock_items_in_tx, read_claimed_stock_cost
 
     claimed_ok, payloads, remaining_after = _claim_available_stock_items_in_tx(
         sess=sess,
@@ -1112,6 +1114,11 @@ def try_instant_fulfill_premium_from_vault(
     delivery_text = "\n".join(payloads)
     warranty_desc = str(prod.warranty_desc or "Bảo hành 1 đổi 1 trong suốt thời hạn gói").strip()
 
+    stock_cost = read_claimed_stock_cost(sess, str(order.order_id), qty)
+    if stock_cost is not None:
+        order.cost_amount = stock_cost
+        order.set_extra("partner_cost_amount", stock_cost)
+        order.set_extra("stock_cost_verified", True)
     order.status = "COMPLETED"
     order.partner_status = "SUCCESS"
     order.completed_at = now_dt

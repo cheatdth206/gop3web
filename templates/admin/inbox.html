@@ -54,6 +54,11 @@
       <div id="inboxTicketsList" class="inbox-list" role="region" aria-label="Danh sách phiếu hỗ trợ">
         <p class="inbox-loading-state" data-loading="1">Đang tải danh sách ticket...</p>
       </div>
+      <nav aria-label="Phân trang phiếu hỗ trợ" class="inbox-pagination" style="display:flex;gap:8px;align-items:center;justify-content:center;padding:8px">
+        <button type="button" id="inboxPagePrev" class="btn-admin-action btn-sm" disabled>Trước</button>
+        <span id="inboxPageLabel" role="status">Trang 1</span>
+        <button type="button" id="inboxPageNext" class="btn-admin-action btn-sm" disabled>Sau</button>
+      </nav>
     </div>
 
     <!-- Middle Column: Conversation Thread -->

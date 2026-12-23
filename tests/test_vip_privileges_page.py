@@ -67,6 +67,9 @@ def _make_wave4_config(vip_enabled: bool = True) -> dict:
 
 @pytest.fixture()
 def isolated_vip_env(tmp_path, monkeypatch):
+    # Simulate the historical nine-tier program solely in these legacy regression cases.
+    from services import partner_tiers
+    monkeypatch.setattr(partner_tiers, "enabled", lambda cfg: False)
     """Isolated temp SQLite DB + temp config.json with 9 dynamic VIP tiers and stubbed outbound QR/Telegram."""
     db_file = tmp_path / f"wave4_vip_{uuid.uuid4().hex[:8]}.db"
     temp_engine = create_engine(

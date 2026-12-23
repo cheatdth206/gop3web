@@ -541,7 +541,7 @@ def test_bonus_telegram_customer_bot_order_applies_dynamic_vip_discount(isolated
 
     db = models.SessionLocal()
     try:
-        # Seed 600,000đ paid spend -> qualifies for VIP Vàng (15% in _wave5_cfg)
+        # Seed 600,000đ paid spend -> CTV, 25% Locket discount
         db.add(
             models.Order(
                 order_id="SEEDVIP01",
@@ -588,7 +588,7 @@ def test_bonus_telegram_customer_bot_order_applies_dynamic_vip_discount(isolated
         assert oid, res
         created = db.get(models.Order, oid)
         assert created is not None
-        assert int(created.discount_pct or 0) == 15
-        assert int(created.amount or 0) == 85_000
+        assert int(created.discount_pct or 0) == 25
+        assert int(created.amount or 0) == 75_000
     finally:
         db.close()

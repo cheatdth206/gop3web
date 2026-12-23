@@ -60,7 +60,7 @@
   function renderOverview(data) {
     const st = data.stats || {};
     if ($("svStatAvail")) $("svStatAvail").textContent = String(st.available_stock_count ?? 0);
-    if ($("svStatSoldSub")) $("svStatSoldSub").textContent = `Đã bán: ${st.sold_stock_count ?? 0} items`;
+    if ($("svStatSoldSub")) $("svStatSoldSub").textContent = `Đã bán: ${st.sold_stock_count ?? 0} mục`;
     if ($("svStatProds")) $("svStatProds").textContent = String(st.products_count ?? 0);
     if ($("svStatCatsSub")) $("svStatCatsSub").textContent = `${st.categories_count ?? 0} danh mục`;
     if ($("svStatPending")) {
@@ -68,7 +68,7 @@
     }
     if ($("svStatWalletTotal")) $("svStatWalletTotal").textContent = fmtVnd(st.total_wallet_balance_vnd || 0);
     if ($("svStatUsersSub")) {
-      $("svStatUsersSub").textContent = `${st.wallet_users_count ?? 0} users • ${st.partners_count ?? 0} đại lý`;
+      $("svStatUsersSub").textContent = `${st.wallet_users_count ?? 0} người dùng • ${st.partners_count ?? 0} đại lý`;
     }
 
     const cfg = data.settings || {};
@@ -379,6 +379,11 @@
   async function handleBulkImport() {
     const prodId = $("svImportProductSelect")?.value;
     const textVal = $("svImportTextarea")?.value || "";
+    const acquisitionCost = $("svImportCostVnd")?.value || "";
+    if (acquisitionCost && (!/^\d+$/.test(acquisitionCost) || Number(acquisitionCost) > 500000000)) {
+      toast("Giá vốn phải là số nguyên VNĐ không âm.", "warning");
+      return;
+    }
     const fileInput = $("svImportFile");
     const fileObj = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
     if (!prodId) {
@@ -396,6 +401,7 @@
       if (fileObj) {
         const fd = new FormData();
         fd.append("file", fileObj);
+        fd.append("acquisition_cost_vnd", acquisitionCost);
         if (textVal.trim()) fd.append("items_text", textVal);
         data = await global.adminFetch(`/api/admin/stock-vault/products/${encodeURIComponent(prodId)}/import`, {
           method: "POST",
@@ -404,7 +410,7 @@
       } else {
         data = await global.adminFetch(`/api/admin/stock-vault/products/${encodeURIComponent(prodId)}/import`, {
           method: "POST",
-          body: JSON.stringify({ items_text: textVal }),
+          body: JSON.stringify({ items_text: textVal, acquisition_cost_vnd: acquisitionCost }),
         });
       }
       const box = $("svImportResult");

@@ -23,12 +23,13 @@
         <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt &amp; Sắp Thứ Tự Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
         <p class="card-subtitle">Gạt công tắc để bật/tắt tức thì hoặc bấm nút mũi tên để đổi thứ tự ưu tiên hiển thị các mảng dịch vụ trên trang chủ khách hàng.</p>
       </div>
-      <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle">
+      <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle" disabled>
         <i class="fa-solid fa-floppy-disk"></i> Lưu Bố Cục Dịch Vụ
       </button>
     </div>
 
-    <div class="services-toggle-grid" id="homepageServicesGrid">
+    <div id="homepageServicesLoading" class="admin-loading-skeleton" role="status">Đang tải bố cục dịch vụ…</div>
+    <div class="services-toggle-grid" id="homepageServicesGrid" aria-busy="true" hidden>
       <div class="service-toggle-item" data-service-key="chungsuc">
         <div class="service-toggle-info">
           <span class="svc-order-rank tabular-nums" data-svc-rank>#1</span>

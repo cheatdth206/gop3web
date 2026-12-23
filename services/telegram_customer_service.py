@@ -2826,6 +2826,17 @@ def _build_shop_welcome_text(db, user, lang: str = "vi", prefix_notice: str = ""
         balance_usdt=fmt_usdt(bal, rate),
         rate_vnd=fmt_vnd(rate),
     )
+    if user is not None and lang == "vi":
+        try:
+            from services.partner_tiers import get_partner_profile
+            profile = get_partner_profile(db, chat_id=user.chat_id)
+            rates = profile["discounts"]
+            body += (f"\n\n🏅 <b>{_esc(profile['tier_name'])}</b>"
+                     f"\nGiá sỉ: Locket -{rates['locket']}% · Premium -{rates['premium']}% · MXH -{rates['mxh']}%"
+                     "\nChọn dịch vụ, nhập đích nhận và xác nhận giá để đặt nhanh. Giá cuối phụ thuộc giá vốn."
+                     f'\n<a href="{_esc(get_public_shop_url() + "/ctv")}">Quyền lợi CTV / Đại lý</a>')
+        except Exception:
+            pass
     if prefix_notice:
         return f"{prefix_notice}\n\n{header}\n{body}"
     return f"{header}\n{body}"
@@ -2854,6 +2865,10 @@ def _handle_start_or_cancel(
         first_name=first_name,
         zalo_phone=str(sess_row.zalo_phone or ""),
     )
+
+    # Explicit user-triggered CTV VietQR quote; no money moved until bank reconciliation.
+    if not cancelled and raw_arg.lower() == "ctv300":
+        return _send_vietqr_deposit_card(db, chat_id, user_lang, 300_000)
 
     # Signed order deep-link: /start ord_<order_code>_<hmac8>
     if not cancelled and raw_arg.lower().startswith("ord_"):
@@ -3928,6 +3943,8 @@ def _handle_zalo_and_create_order(
                 )
                 or {}
             )
+            from services.partner_tiers import group_vip
+            vip_info = group_vip(vip_info, config_manager.load_config() or {}, stype, phone=zalo_norm, chat_id=chat_id, db=db)
             vip_pct = max(0, min(50, int(vip_info.get("discount_pct", 0) or 0)))
             vip_tier_name = str(
                 vip_info.get("current_tier_name") or vip_info.get("tier_label") or ""
@@ -3943,6 +3960,12 @@ def _handle_zalo_and_create_order(
             from utils import apply_vip_discount_vnd as vip_disc_fn
         round_step = 0 if stype == "hotlike" else 1000
         amount = int(vip_disc_fn(base_amount, vip_pct, min_amount=1000, round_step=round_step))
+
+    from services.partner_tiers import GROUPS, enabled, protect_price
+    if stype in GROUPS and enabled(config_manager.load_config() or {}):
+        quote = protect_price(base_amount, vip_pct, cost_amount if cost_amount > 0 else None)
+        amount = quote["amount"]
+        vip_pct = quote["discount_pct"]
 
     prefix_map = {
         "hotlike": "HL",
@@ -4460,6 +4483,8 @@ def _render_stock_products_view(
     cat_name = cat.get_name(lang) if cat is not None else f"#{category_id}"
     rate = get_exchange_rate_usdt(db=db)
     disc_pct = float(getattr(user, "partner_discount_pct", 0.0) or 0.0) if bool(getattr(user, "is_partner", False)) else 0.0
+    from services.tg_shop_stock_service import _stock_partner_rate
+    disc_pct = _stock_partner_rate(db, user, disc_pct) if user is not None else 0
     prods = list_products_in_category(
         category_id=int(category_id),
         lang=lang,
@@ -4516,6 +4541,9 @@ def _render_stock_product_detail_view(
     rate = get_exchange_rate_usdt(db=db)
     is_partner = bool(getattr(user, "is_partner", False))
     disc_pct = float(getattr(user, "partner_discount_pct", 0.0) or 0.0) if is_partner else 0.0
+    from services.tg_shop_stock_service import _stock_partner_rate
+    disc_pct = _stock_partner_rate(db, user, disc_pct) if user is not None else 0
+    is_partner = is_partner or disc_pct > 0
     detail = get_product_detail(
         product_id=int(product_id),
         lang=lang,
@@ -4753,6 +4781,16 @@ def _render_partner_view(db, chat_id: str, user, lang: str, edit_msg_id: int | N
         key_status=_esc(key_status),
         base_url=_esc(get_public_shop_url()),
     )
+    if lang == "vi":
+        try:
+            from services.partner_tiers import get_partner_profile
+            profile = get_partner_profile(db, chat_id=chat_id)
+            rates = profile["discounts"]
+            msg += (f"\n\nHạng: <b>{_esc(profile['tier_name'])}</b>"
+                    f"\nLocket -{rates['locket']}% | Premium -{rates['premium']}% | MXH -{rates['mxh']}%"
+                    "\nGiá sỉ được xác nhận khi chọn gói và có giá vốn hợp lệ.")
+        except Exception:
+            pass
     _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_partner_keyboard(has_key, lang=lang))
     return {"action": "partner_shown", "has_api_key": has_key, "state": STATE_IDLE}
 

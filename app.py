@@ -7011,7 +7011,8 @@ def create_locket_order():
             }), 200
 
     # Đồng bộ giá động Locket + VIP discount theo SĐT Zalo chuẩn hóa (không tự áp global sale_campaign)
-    vip_info = models.get_vip_discount(None, phone=zalo, uid=uid or username)
+    from services.partner_tiers import group_vip
+    vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=uid or username), cfg, "locket", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
     lk_pricing = resolve_locket_package_pricing(cfg, pkg_type_raw, vip_pct=vip_pct)
     pkg_type = lk_pricing["package_type"]
@@ -7560,7 +7561,8 @@ def create_mxh_order():
     if quantity < min_q or quantity > max_q:
         return jsonify({"success": False, "msg": f"Số lượng không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,})."}), 400
 
-    vip_info = models.get_vip_discount(None, phone=zalo, uid=link)
+    from services.partner_tiers import group_vip
+    vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=link), cfg, "mxh", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
     mxh_pricing = compute_mxh_unit_and_total(
         s_target,
@@ -8030,9 +8032,16 @@ def create_premium_order():
     if amount <= 0:
         return jsonify({"success": False, "msg": "Giá gói không hợp lệ."}), 400
 
-    vip_info = models.get_vip_discount(None, phone=zalo, uid=target)
+    from services.partner_tiers import group_vip, enabled, premium_cost, protect_price
+    vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=target), cfg, "premium", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
-    amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
+    quoted_cost = premium_cost(platform, pkg_id, pkg) if enabled(cfg) else None
+    if enabled(cfg):
+        quote = protect_price(amount, vip_pct, quoted_cost)
+        amount = max(1000, quote["amount"])
+        vip_pct = quote["discount_pct"]
+    else:
+        amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
 
     pkg_name = pkg.get("name", f"Gói {platform.title()}")
     duration = pkg.get("duration", "1 Tháng")
@@ -8149,7 +8158,7 @@ def create_premium_order():
             token=secrets.token_hex(16),
             qr_url=qr_url,
             idempotency_key=idem_key,
-            cost_amount=safe_amount(pkg.get("cost_price") or pkg.get("provider_cost"), default=0),
+            cost_amount=int(quoted_cost) if quoted_cost is not None else safe_amount(pkg.get("cost_price") or pkg.get("provider_cost"), default=0),
             discount_pct=vip_pct,
             vip_tier=vip_info.get("tier"),
             extra_data=json.dumps(extra_payload),
@@ -11856,32 +11865,58 @@ def _query_public_reviews_summary():
         nonlocal reviews_list, total_reviews, avg_rating, dist_counts, total_completed_orders
         db = models.SessionLocal()
         try:
-            all_revs = (
-                db.query(models.Review)
-                .order_by(models.Review.created_at.desc(), models.Review.id.desc())
-                .all()
-            )
+            # Unify legacy, verified VietQR and photo reviews by order ID (never double count).
+            entries = {}
+            def add_review(order_code, created_at, item, rank):
+                key = str(order_code or "").strip().upper()
+                if not key:
+                    return
+                dt = created_at or now_gmt7()
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=models.VN_TZ)
+                prev = entries.get(key)
+                if prev is None or (rank, dt) > (prev[0], prev[1]):
+                    entries[key] = (rank, dt, item)
+
+            for r in db.query(models.Review).all():
+                svc_key = str(r.service_type or "mxh").strip().lower()
+                display = _mask_reviewer_display(r.customer_name)
+                add_review(r.order_id, r.created_at, {
+                    "id": r.id, "order_id_masked": _mask_order_id_public(r.order_id),
+                    "service_type": svc_key, "service_label": _REVIEW_SERVICE_LABELS.get(svc_key, svc_key.upper()),
+                    "rating": r.rating, "comment": str(r.comment or "").strip(),
+                    "customer_name": display, "zalo_masked": display,
+                    "created_at": format_datetime_vn(r.created_at) if r.created_at else "",
+                }, 1)
+
+            for r in db.query(models.VerifiedReview).filter(models.VerifiedReview.is_approved.is_(True)).all():
+                display = str(r.masked_buyer or "Khách DTHub")
+                add_review(r.order_code, r.created_at, {
+                    "id": f"verified:{r.id}", "order_id_masked": _mask_order_id_public(r.order_code),
+                    "service_label": str(r.service_name or "Dịch vụ DTHub"),
+                    "rating": r.rating, "comment": str(r.comment or ""),
+                    "customer_name": display, "zalo_masked": display,
+                    "created_at": format_datetime_vn(r.created_at) if r.created_at else "",
+                }, 2)
+
+            for r in db.query(models.OrderPhotoReview).filter_by(moderation_status="approved").all():
+                item = r.to_public_dict()
+                item.update({"id": f"photo:{r.id}", "order_id_masked": _mask_order_id_public(r.order_id),
+                             "service_label": _REVIEW_SERVICE_LABELS.get(r.service_type, r.service_type),
+                             "customer_name": _mask_reviewer_display(r.reviewer_label),
+                             "zalo_masked": _mask_reviewer_display(r.reviewer_label)})
+                add_review(r.order_id, r.created_at, item, 3)
+
+            all_revs = [item for _, _, item in sorted(entries.values(), key=lambda row: row[1], reverse=True)]
             total_reviews = len(all_revs)
             rating_sum = 0
-            for idx, r in enumerate(all_revs):
-                star = max(1, min(5, safe_int(r.rating, default=5, min_v=1, max_v=5)))
+            for idx, item in enumerate(all_revs):
+                star = max(1, min(5, safe_int(item.get("rating"), default=5, min_v=1, max_v=5)))
                 dist_counts[star] = dist_counts.get(star, 0) + 1
                 rating_sum += star
                 if idx < 100:
-                    svc_key = str(r.service_type or "mxh").strip().lower()
-                    masked_disp = _mask_reviewer_display(r.customer_name)
-                    reviews_list.append({
-                        "id": r.id,
-                        "order_id_masked": _mask_order_id_public(r.order_id),
-                        "service_type": svc_key,
-                        "service_label": _REVIEW_SERVICE_LABELS.get(svc_key, svc_key.upper()),
-                        "rating": star,
-                        "comment": str(r.comment or "").strip(),
-                        "customer_name": masked_disp,
-                        "zalo_masked": masked_disp,
-                        "created_at": format_datetime_vn(r.created_at) if r.created_at else "",
-                    })
-            avg_rating = round(rating_sum / total_reviews, 1) if total_reviews > 0 else 0.0
+                    reviews_list.append(dict(item, rating=star))
+            avg_rating = round(rating_sum / total_reviews, 1) if total_reviews else 0.0
             total_completed_orders = (
                 db.query(models.Order)
                 .filter(models.Order.status.in_(("COMPLETED", "DONE")))
@@ -12007,6 +12042,12 @@ def serve_indexnow_key_txt(key_name):
         abort(404)
     g._seo_edge_cacheable = True
     return Response(expected_key, mimetype="text/plain")
+
+
+@app.route("/ctv", methods=["GET"])
+def ctv_landing_page():
+    from services.partner_tiers import TIERS
+    return render_template("ctv.html", tiers=TIERS)
 
 
 @app.route("/danh-gia", methods=["GET"])
@@ -12567,6 +12608,13 @@ def serve_seo_slug_page(seo_slug):
     related_pages = (same_cat + other_pool)[:6]
 
     json_ld_blocks, schema_json = _build_seo_page_schemas(page, base_url=base_url)
+    if slug == "tao-anh-the-locket-lien-quan":
+        try:
+            maintenance = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+            if maintenance.get("is_maintenance"):
+                page = dict(page, cta_url="/?tab=locket", cta_label="Xem gói Locket Gold")
+        except Exception:
+            pass
     template_name = "seo_tool_page.html" if page.get("is_tool") else "seo_page.html"
     seo_free_tools_count = len(all_tool_pages)
     try:

@@ -214,7 +214,7 @@ def test_modular_admin_pages_require_auth_and_render_200_with_core_elements():
         ("/admin/vouchers", "vouchersTableBody", "vouchers.js"),
         ("/admin/settings", "paymentConfigForm", "settings.js"),
         ("/admin/homepage", "homepageServicesGrid", "settings.js"),
-        ("/admin/firewall", "blacklistForm", "settings.js"),
+        ("/admin/firewall", "firewallCreateForm", "admin_firewall_advisor.js"),
     ]
 
     anon = app.test_client()

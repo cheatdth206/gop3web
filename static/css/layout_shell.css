@@ -6009,6 +6009,6 @@ html.is-embedded body {
   padding-bottom: 0 !important;
   scroll-padding-bottom: 0 !important;
 }
-html.is-embedded[data-theme] body :is(#dthMobileStickyBar, #mobileBottomNav, #mobileStickyCheckoutBar, .dth-tool-mobile-bar, #dthInstallAppBanner, #dthSpeedDialRoot, #dthAiConsultRoot, #dthAssistantLauncher, #dthAssistantPanel, .dth-assistant-launcher, .dth-assistant-panel) {
+html.is-embedded[data-theme] body :is(#dthMobileStickyBar, #mobileStickyCheckoutBar, .dth-tool-mobile-bar, #dthInstallAppBanner, #dthSpeedDialRoot, #dthAiConsultRoot, #dthAssistantLauncher, #dthAssistantPanel, .dth-assistant-launcher, .dth-assistant-panel) {
   display: none !important;
 }

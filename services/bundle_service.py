@@ -608,6 +608,41 @@ def _parse_bundle_write_payload(payload: dict, partial: bool = False, existing: 
     }
 
 
+def seed_starter_drafts(db=None):
+    """Create disabled draft combos from the real catalog only when no bundles exist."""
+    sess = _new_session() if db is None else db
+    try:
+        if sess.query(models.ServiceBundle.id).first() is not None:
+            return {"ok": True, "created": 0, "msg": "Đã có gói Combo, không tạo thêm."}, 200
+        catalog = get_unified_bundle_catalog(db=sess)
+        groups = catalog.get("categories") or {}
+        names = [("locket", "premium", "locket-premium"), ("locket", "mxh", "locket-mxh"), ("premium", "mxh", "premium-mxh")]
+        created = 0
+        for left, right, slug in names:
+            if not groups.get(left) or not groups.get(right):
+                continue
+            items = []
+            for item in (groups[left][0], groups[right][0]):
+                qty = int(item.get("default_qty") or 1)
+                price = max(1, int(round(int(item.get("unit_price") or 0) * qty / max(1,int(item.get("price_per") or 1)))))
+                items.append({"service_type":item["service_type"], "package_id":item["package_id"],
+                    "package_type":item.get("package_type"), "package_name":item.get("name") or item.get("package_name"),
+                    "quantity":qty, "unit_price":price, "input_type":item.get("default_input_type") or "text"})
+            total = sum(i["unit_price"] for i in items)
+            sess.add(models.ServiceBundle(slug="mau-"+slug, title="Combo mẫu "+left.title()+" + "+right.title(),
+                description="Bản nháp từ danh mục hiện hành. Xác minh giá vốn trước khi bật bán.",
+                items_json=json.dumps(items, ensure_ascii=False), promo_price=total, original_price=total, is_active=False))
+            created += 1
+        sess.commit()
+        return {"ok": True,"created":created,"msg":f"Đã tạo {created} Combo nháp từ danh mục hoạt động."}, 201
+    except Exception:
+        sess.rollback()
+        return {"ok":False,"msg":"Không thể tạo Combo mẫu."},500
+    finally:
+        if db is None:
+            sess.close()
+
+
 def create_bundle(payload: dict, db=None) -> tuple[dict, int]:
     try:
         cleaned = _parse_bundle_write_payload(payload, partial=False, existing=None)
@@ -2014,6 +2049,18 @@ def create_bundle_order(
 
         # 4. Allocate promo_price exactly across children (0đ rounding drift)
         child_amounts = allocate_bundle_promo_price(items, promo_price)
+        from services.partner_tiers import enabled, protect_price
+        from types import SimpleNamespace
+        cfg = config_manager.load_config() or {}
+        child_costs = []
+        for item, child_amt in zip(items, child_amounts):
+            sample = SimpleNamespace(service_type=item.get("service_type"), package_id=item.get("package_id"),
+                package_type=item.get("package_type"), quantity=item.get("quantity"), cost_amount=0, amount=0,
+                extra_data={"platform":item.get("package_type"), "service_id":item.get("package_id")})
+            cost = models.estimate_order_partner_cost(sample, cfg=cfg)
+            child_costs.append(cost)
+            if enabled(cfg) and cost > 0 and child_amt < protect_price(child_amt, 0, cost)["floor"]:
+                return {"ok":False,"success":False,"msg":"Giá Combo dưới ngưỡng giá vốn +15%. Vui lòng liên hệ Admin.","code":"BUNDLE_MARGIN_FLOOR"},400
         parent_code = _generate_unique_bundle_parent_code(sess)
         qr_details = _create_bundle_qr_details(promo_price, parent_code)
         qr_url = qr_details["qr_url"]
@@ -2084,7 +2131,7 @@ def create_bundle_order(
                 qr_url=qr_url,
                 quantity=qty,
                 remains=qty if stype in ("hotlike", "mxh") else 0,
-                cost_amount=0,
+                cost_amount=child_costs[idx-1],
                 discount_pct=0,
                 extra_data=json.dumps(extra_obj, ensure_ascii=False),
                 created_at=created_dt,

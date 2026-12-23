@@ -400,6 +400,21 @@
 {% endblock %}
 
 {% block content %}
+<div class="admin-card"><button type="button" id="btnSeedBundleDrafts" class="btn-admin-action">Tạo 3 Combo nháp nếu kho Combo trống</button><p id="bundleSeedFeedback" role="status"></p></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const btn=document.getElementById("btnSeedBundleDrafts");
+  btn?.addEventListener("click", async () => {
+    btn.disabled=true;
+    try {
+      const data=await window.adminFetch("/api/admin/bundles/seed-drafts",{method:"POST",body:"{}"});
+      document.getElementById("bundleSeedFeedback").textContent=data.msg;
+      if(data.created) window.location.reload();
+    } catch(e) { document.getElementById("bundleSeedFeedback").textContent=e.message; }
+    finally {btn.disabled=false;}
+  });
+});
+</script>
 <section class="admin-panel active" id="panel-bundles" data-screen-label="admin-bundles">
   <!-- 4 Summary Stat Cards -->
   <div class="stats-cards-grid">

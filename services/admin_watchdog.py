@@ -2,7 +2,7 @@
 
 Monitors 3 critical operational signals and notifies Admin privately via Telegram:
   (a) Partner wallet (TangTim) balance drops below configured safe threshold in /admin/settings.
-  (b) Bank scan gateway (Cổng Quét Bank) has not recorded a fresh scan for > 10 minutes.
+  (b) Bank scan gateway (Cổng Quét Bank) has not recorded a fresh scan for > 5 minutes.
   (c) A newly created/dispatched MXH order fails due to missing or invalid Service ID mapping.
 """
 
@@ -23,7 +23,7 @@ _VN_TZ = timezone(timedelta(hours=7))
 _COOLDOWN_LOCK = threading.Lock()
 _LAST_ALERT_TS: dict[str, float] = {}
 DEFAULT_COOLDOWN_SEC = 1800  # 30 minutes per alert key to prevent Telegram spam
-DEFAULT_BANK_STALE_SEC = 600  # 10 minutes
+DEFAULT_BANK_STALE_SEC = 300  # 5 minutes
 DEFAULT_TANGTIM_MIN_VND = 50_000
 
 
@@ -149,7 +149,7 @@ def check_bank_scan_stale_watchdog(
     cfg: dict | None = None,
     sender: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
-    """(b) Alert Admin when Cổng Quét Bank has no fresh scan for > 10 minutes."""
+    """(b) Alert Admin when Cổng Quét Bank has no fresh scan for > 5 minutes."""
     if last_scan_at is None:
         try:
             from services.bank import get_last_bank_scan_at
@@ -174,13 +174,17 @@ def check_bank_scan_stale_watchdog(
 
     age_label = "chưa có nhịp quét nào" if age_sec is None else f"{age_sec // 60} phút {age_sec % 60} giây"
     msg = (
-        "🚨 <b>[WATCHDOG] CỔNG QUÉT BANK NGỪNG QUÉT (&gt;10P)</b>\n"
+        "🚨 <b>[WATCHDOG] CỔNG QUÉT BANK NGỪNG QUÉT (&gt;5P)</b>\n"
         f"• Trạng thái: Không ghi nhận nhịp quét mới trong <b>{age_label}</b>.\n"
         f"• Lần quét cuối: <code>{last_scan_at or 'Chưa có dữ liệu'}</code>\n"
         "• Hành động: Kiểm tra ngay Bank API Token hoặc cron worker trên /admin/settings."
     )
     send_fn = sender or (lambda t: _default_send_admin(t, cfg))
     sent = bool(send_fn(msg))
+    if not sent:
+        # A failed Telegram delivery must not suppress the next recovery attempt.
+        with _COOLDOWN_LOCK:
+            _LAST_ALERT_TS.pop("bank_scan_stale", None)
     return {"alerted": sent, "reason": "stale", "age_seconds": age_sec}
 
 

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Đối tác, CTV & Đại lý | DTHub</title>
+  {% include 'partials/theme_head.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ctv.css', v=asset_ver) }}">
+</head>
+<body class="has-dth-sticky-bar ctv-page">
+{% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
+{{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
+{{ public_header(brand_name='DTHub', active_nav='services', is_home=False) }}
+<main id="main-content" class="ctv-main">
+  <section class="ctv-hero">
+    <span class="ctv-eyebrow">DTHub · ĐỐI TÁC 24/7</span>
+    <h1>Giá sỉ theo hạng. Đặt đơn nhanh.</h1>
+    <p>Trở thành đối tác DTHub từ 300.000đ nạp một lần qua VietQR, hoặc tự động nâng hạng theo giá trị đơn đã thanh toán.</p>
+    <div class="ctv-actions">
+      <a class="ctv-primary" href="https://t.me/huonglyai_bot?start=ctv300">Nạp 300.000đ kích hoạt CTV</a>
+      <a class="ctv-secondary" href="https://t.me/dth260106">Trao đổi với chủ shop</a>
+    </div>
+    <p class="ctv-note">Mã VietQR được tạo trong bot chính thức; hạng chỉ cập nhật khi ngân hàng xác nhận tiền đã vào ví. Không phải phí tham gia.</p>
+  </section>
+  <section class="ctv-section" aria-labelledby="tierHeading">
+    <h2 id="tierHeading">Bốn cấp quyền lợi</h2>
+    <div class="ctv-tier-grid">
+      {% for tier in tiers %}
+      <article class="ctv-tier">
+        <h3>{{ tier.name }}</h3>
+        <p>Tích lũy từ <strong>{{ '{:,}'.format(tier.spent)|replace(',', '.') }}đ</strong>{% if tier.deposit %}<br>hoặc nạp một lần từ <strong>{{ '{:,}'.format(tier.deposit)|replace(',', '.') }}đ</strong>{% endif %}</p>
+        <dl><div><dt>Locket Gold</dt><dd>-{{ tier.locket }}%</dd></div><div><dt>Chợ Premium</dt><dd>-{{ tier.premium }}%</dd></div><div><dt>Mạng Xã Hội</dt><dd>-{{ tier.mxh }}%</dd></div></dl>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="ctv-note">Mức giảm tối đa theo hạng; giá cuối có sàn bảo vệ giá vốn +15%. Gói chưa ghi nhận giá vốn xác thực sẽ không áp dụng giá sỉ.</p>
+  </section>
+  <section class="ctv-section ctv-calculator" aria-labelledby="calcHeading">
+    <h2 id="calcHeading">Ước tính thu nhập CTV</h2>
+    <label for="ctvDailyOrders">Số đơn bán mỗi ngày: <output id="ctvDailyValue">5</output></label>
+    <input type="range" id="ctvDailyOrders" min="1" max="100" value="5">
+    <label for="ctvProfitPerOrder">Lợi nhuận bạn dự kiến mỗi đơn (VNĐ)</label>
+    <input type="number" id="ctvProfitPerOrder" min="0" max="1000000" step="1000" value="10000">
+    <p>Ước tính 30 ngày: <output id="ctvMonthlyEstimate" aria-live="polite">1.500.000đ</output></p>
+    <small>Chỉ là phép tính theo số đơn và lợi nhuận bạn nhập, không đảm bảo thu nhập.</small>
+  </section>
+  <section class="ctv-section">
+    <h2>Bắt đầu đặt đơn qua bot</h2>
+    <ol><li>Mở bot @huonglyai_bot và chọn dịch vụ.</li><li>Nhập thông tin nhận hàng và xem giá theo hạng.</li><li>Thanh toán bằng ví hoặc VietQR, theo dõi đơn.</li></ol>
+    <a class="ctv-primary" href="https://t.me/huonglyai_bot">Mở bot đặt hàng</a>
+  </section>
+</main>
+{{ public_footer(brand_name='DTHub') }}
+{% include 'partials/mobile_sticky_bar.html' %}
+<script src="{{ url_for('static',filename='js/ctv.js',v=asset_ver) }}" defer></script>
+<script src="{{ url_for('static',filename='js/ux_upgrade.js',v=asset_ver) }}" defer></script>
+</body>
+</html>

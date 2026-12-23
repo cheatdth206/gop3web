@@ -181,6 +181,7 @@
           <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
           {% endif %}
           {% set _sup_url = support_url|default('/tra-cuu', true) %}
+          {% if order_data.can_review %}<button type="button" class="dth-btn-outline" data-verified-support="{{ order_data.order_id }}">Yêu cầu bảo hành / Hỗ trợ đơn này</button>{% endif %}
           <a href="{{ _sup_url }}" {% if _sup_url.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %} class="dth-btn-ghost">Liên hệ hỗ trợ</a>
         </div>
         <p class="dth-restock-feedback" data-cancel-feedback role="status" aria-live="polite" hidden></p>
@@ -233,6 +234,22 @@
       var webShareEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_share_api')) else 'false' }};
       var supportUrl = {{ support_url|default('/tra-cuu', true) | tojson }};
       var expireTimer = null;
+      mount?.addEventListener("click", async function(event) {
+        const btn = event.target.closest("[data-verified-support]");
+        if (!btn) return;
+        const reason = window.prompt("Mô tả vấn đề cần hỗ trợ (không nhập mật khẩu hoặc mã OTP):");
+        if (!reason || reason.trim().length < 4) return;
+        btn.disabled = true;
+        try {
+          const response = await fetch("/api/public/orders/support-ticket", {
+            method: "POST", credentials:"same-origin", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({order_code:btn.dataset.verifiedSupport,reason:reason.trim()})
+          });
+          const data = await response.json();
+          window.alert(data.msg || data.error || "Không thể gửi phiếu hỗ trợ.");
+        } catch (_) { window.alert("Kết nối tạm gián đoạn."); }
+        finally { btn.disabled=false; }
+      });
 
       function esc(s) {
         return String(s == null ? "" : s)
@@ -318,6 +335,7 @@
               pushCta +
               (meta.can_cancel && ["PENDING", "WAITING_PAYMENT"].includes(upStatus) ? '<button type="button" class="dth-btn-outline" data-cancel-order="' + esc(o.order_id) + '">Hủy đơn hàng</button>' : "") +
               reviewCta +
+              (o.can_review ? '<button type="button" class="dth-btn-outline" data-verified-support="' + esc(o.order_id) + '">Yêu cầu bảo hành / Hỗ trợ đơn này</button>' : "") +
               '<a href="' + esc(supportUrl) + '"' + supTarget + ' class="dth-btn-ghost">Liên hệ hỗ trợ</a>' +
             '</div>' +
             pushFb +

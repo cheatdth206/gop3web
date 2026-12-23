@@ -1,3 +1,4 @@
+import math
 import string
 import os
 import re
@@ -541,6 +542,10 @@ def resolve_locket_package_pricing(cfg, pkg_type_raw=None, vip_pct: int = 0) -> 
         max_v=500_000_000,
         default=0,
     )
+    from services.partner_tiers import enabled, configured_cost, protect_price
+    if enabled(cfg_dict):
+        quote = protect_price(amount_after_sale, vip_pct, configured_cost(pkg))
+        final_amount = max(1000, quote["amount"])
     default_name = "Giữ Gold (Vĩnh Viễn)" if pkg_type == "with_dns" else "Không Giữ Gold"
     pkg_name = safe_str(pkg.get("name"), max_len=160) or default_name
     return {
@@ -647,7 +652,10 @@ def compute_mxh_unit_and_total(
             base_unit_cost = rate_usd * usd_rate / 1000.0
 
     raw_cost = qty * base_unit_cost
-    cost_amount = max(1, int(round(raw_cost))) if raw_cost > 0 else 0
+    cost_amount = max(1, int(math.ceil(raw_cost))) if raw_cost > 0 else 0
+    from services.partner_tiers import enabled, protect_price
+    if enabled(cfg_dict):
+        final_amount = max(1000, protect_price(base_amount, vip_pct, raw_cost if raw_cost > 0 else None)["amount"])
 
     return {
         "unit_price": unit_price,

@@ -49,7 +49,7 @@
     const homeNav = doc.querySelector("#dthMobileStickyBar.dth-native-home-nav");
     if (homeNav && isLand()) {
       homeNav.querySelectorAll("a").forEach(a => {
-        const selected = a.getAttribute("aria-label") === "Trang chủ";
+        const selected = a.getAttribute("aria-label") === (open ? "Dịch vụ" : "Trang chủ");
         a.classList.toggle("is-active", selected);
         if (selected) a.setAttribute("aria-current", "page");
         else a.removeAttribute("aria-current");
@@ -60,6 +60,7 @@
       const t = $("mainServiceNav")?.querySelector('[role="tab"][aria-selected="true"],.service-tab-btn.active');
       key = nTab(t ? (t.getAttribute("data-tab") || String(t.id || "").replace(/^tab-/, "")) : doc.documentElement.getAttribute("data-active-tab"));
     }
+    doc.body.classList.toggle("lh-non-checkout-step", ["giftcode","top","tools","guide","nap"].includes(key));
     p.querySelectorAll(TILE).forEach((el) => {
       const on = open && !el.classList.contains("is-maintenance") && el.getAttribute("data-service-state") !== "maintenance" && !!(key && nTab(tKey(el)) === key);
       el.classList.toggle("lh-tile--active", on);
@@ -188,6 +189,18 @@
     const t = ev.target;
     if (!t?.closest || !isLand()) return;
     const stop = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+    if (t.closest("[data-nav-services]")) {
+      stop();
+      if (doc.body.classList.contains(S2)) closeStep2();
+      go($("dthServicePicker"));
+      const nav = doc.querySelector("#dthMobileStickyBar");
+      nav?.querySelectorAll("a").forEach(a => {
+        const on = a.hasAttribute("data-nav-services");
+        a.classList.toggle("is-active", on);
+        if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+      return;
+    }
     const cta = t.closest("#heroPrimaryCta");
     if (cta) {
       const h = (cta.getAttribute("href") || "").trim();
@@ -264,11 +277,35 @@
     const heroSearchInput = $("heroQuickSearchInput");
     if (heroSearchForm && heroSearchInput && !heroSearchForm.dataset.bound) {
       heroSearchForm.dataset.bound = "1";
+      heroSearchInput.addEventListener("paste", (event) => {
+        const pasted = (event.clipboardData?.getData("text") || "").trim();
+        if (!/^https?:\/\//i.test(pasted)) return;
+        let host = "";
+        try { host = new URL(pasted).hostname.toLowerCase(); } catch (_) { return; }
+        if (["locket.cam","locket.link"].some(d => host === d || host.endsWith("." + d)) || window.detectMxhPlatformFromUrl?.(pasted)) {
+          event.preventDefault(); heroSearchInput.value = pasted; heroSearchForm.requestSubmit();
+        }
+      });
       heroSearchForm.addEventListener("submit", (ev) => {
         ev.preventDefault();
         const q = String(heroSearchInput.value || "").trim();
         if (!q) return;
         const ql = q.toLowerCase();
+        if (/^https?:\/\//i.test(q)) {
+          let host = "";
+          try { host = new URL(q).hostname.toLowerCase(); } catch (_) {}
+          const isLocket = ["locket.cam","locket.link"].some(d => host === d || host.endsWith("." + d));
+          if (isLocket) {
+            location.href = "/?tab=locket&prefill=" + encodeURIComponent(q.split("?")[0].split("#")[0]);
+            return;
+          }
+          const platform = window.detectMxhPlatformFromUrl?.(q);
+          if (platform) {
+            const clean = window.extractCleanUrlClient?.(q, platform) || q;
+            location.href = "/?tab=mxh&platform=" + encodeURIComponent(platform) + "&prefill=" + encodeURIComponent(clean);
+            return;
+          }
+        }
         if (/^(dth|hl|lk|cs|mxh|tt|pr|gc|cart|ttk|fb|ig|yt|nap)[a-z0-9_-]{3,}$/i.test(q) || /^0\d{8,10}$/.test(q)) {
           window.location.href = "/tra-cuu?order=" + encodeURIComponent(q);
           return;

@@ -4849,6 +4849,19 @@ function updateMxhRadioSelectionInPlace(selectedId) {
   });
 }
 
+function syncMxhLinkPlaceholder(platform) {
+  const field = document.getElementById("mxhLinkInput");
+  if (!field) return;
+  const key = normalizeMxhPlatformKey(platform) || String(platform || "").toLowerCase();
+  const labels = {
+    tiktok:"Dán link video hoặc hồ sơ TikTok...", facebook:"Dán link bài viết hoặc trang Facebook...",
+    instagram:"Dán link bài viết hoặc hồ sơ Instagram...", shopee:"Dán link sản phẩm hoặc shop Shopee...",
+    youtube:"Dán link video hoặc kênh YouTube...", telegram:"Dán link kênh hoặc nhóm Telegram...",
+    threads:"Dán link bài viết hoặc hồ sơ Threads...", twitter:"Dán link bài viết hoặc hồ sơ X..."
+  };
+  field.placeholder = labels[key] || "Dán link của nền tảng đã chọn...";
+}
+
 function selectMxhServiceFromPicker(serviceId) {
   const s = gMxhServices.find((x) => String(x.service_id) === String(serviceId));
   if (!s) return;
@@ -5189,6 +5202,7 @@ function initMxh() {
       platformBtns.forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       gMxhPlatform = normalizeMxhPlatformKey(btn.dataset.platform) || btn.dataset.platform;
+      syncMxhLinkPlaceholder(gMxhPlatform);
       gMxhPickerCollapsed = false;
       clearMxhPickerSearch();
 
@@ -5522,6 +5536,7 @@ function populateMxhCatalogSelect(searchTerm = "", options = {}) {
 }
 
 function selectMxhService(service, options = {}) {
+  syncMxhLinkPlaceholder(service?.platform || gMxhPlatform);
   if (!service) {
     gMxhSelectedService = null;
     setMxhSummaryLoading(Boolean(gTabDataLoading && gTabDataLoading.mxh));
@@ -7637,6 +7652,32 @@ function initPaymentModal() {
   const closeBtn = document.getElementById("btnCloseModal");
   const confirmBtn = document.getElementById("btnConfirmPaidNow");
   let lastManualCheckAt = 0;
+  const priorityBtn = document.getElementById("btnPaymentPriorityClaim");
+  priorityBtn?.addEventListener("click", async () => {
+    const order = gCurrentOrder;
+    if (!order || order.is_cart_batch || order.batch_code) {
+      showToast("Vui lòng đối soát giỏ hàng tại trang Tra cứu đơn hàng.", "warning");
+      return;
+    }
+    priorityBtn.disabled = true;
+    const feedback = document.getElementById("payPriorityFeedback");
+    try {
+      const res = await fetch("/api/public/checkout-payment-claim", {
+        method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          order_code: order.order_id, token: order.token || order.order_token,
+          zalo_phone: order.zalo || order.phone,
+          bank_ft_code: document.getElementById("payPriorityFT")?.value || ""
+        })
+      });
+      const data = await res.json();
+      if (feedback) feedback.textContent = data.msg || data.error || "Không thể gửi yêu cầu.";
+      if (!res.ok || !data.ok) priorityBtn.disabled = false;
+    } catch (_) {
+      if (feedback) feedback.textContent = "Không thể kết nối. Vui lòng thử lại.";
+      priorityBtn.disabled = false;
+    }
+  });
 
   closeBtn.addEventListener("click", closePaymentModal);
   confirmBtn.addEventListener("click", () => {
@@ -7747,7 +7788,7 @@ function initPaymentModal() {
         const cooldownRemaining = Math.max(0, 3000 - (Date.now() - requestStartedAt));
         window.setTimeout(() => {
           confirmBtn.disabled = false;
-          confirmBtn.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Tôi Đã Chuyển Khoản Thành Công</span>`;
+          confirmBtn.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Tôi Đã Chuyển Khoản - Kiểm Tra Ngay</span>`;
         }, cooldownRemaining);
       });
   });
@@ -7778,6 +7819,21 @@ function openPaymentModal(order) {
   };
   gCurrentOrder = order;
   gCurrentOrderId = orderId;
+  const priorityPanel = document.getElementById("payPriorityClaim");
+  const priorityBtn = document.getElementById("btnPaymentPriorityClaim");
+  const priorityFT = document.getElementById("payPriorityFT");
+  const priorityFeedback = document.getElementById("payPriorityFeedback");
+  if (priorityPanel) priorityPanel.hidden = true;
+  if (priorityBtn) priorityBtn.disabled = false;
+  if (priorityFT) priorityFT.value = "";
+  if (priorityFeedback) priorityFeedback.textContent = "";
+  window.clearTimeout(window.dthPriorityClaimTimer);
+  const createdMs = Number(order.created_at) > 0 ? Number(order.created_at) * (Number(order.created_at) < 1e12 ? 1000 : 1) : Date.now() + clockOffset;
+  window.dthPriorityClaimTimer = window.setTimeout(() => {
+    if (gCurrentOrderId === orderId && priorityPanel && !order.is_cart_batch && !order.batch_code && document.getElementById("paymentModal")?.classList.contains("active")) {
+      priorityPanel.hidden = false;
+    }
+  }, Math.max(0, 60000 - (Date.now() + clockOffset - createdMs)));
   gPaymentClockOffset = clockOffset;
   gPaymentEndTime = expiresAtMs;
   savePendingOrder(order);
@@ -9316,6 +9372,24 @@ function selectPremiumPlatform(sid) {
     const label = String(svc.input_label || "").toLowerCase();
     targetInput.type = label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)/i.test(label) ? "email" : "text";
     targetInput.maxLength = 256;
+    const reuseLabel = document.getElementById("premReuseZaloLabel");
+    const reuse = document.getElementById("premReuseZalo");
+    const contact = document.getElementById("premZaloInput");
+    const acceptsZalo = /(zalo|số điện thoại|phone)/i.test(label);
+    if (reuseLabel && reuse && contact) {
+      reuseLabel.hidden = !acceptsZalo;
+      reuse.checked = false;
+      targetInput.readOnly = false;
+      const syncReuse = () => {
+        targetInput.readOnly = acceptsZalo && reuse.checked;
+        if (targetInput.readOnly) {
+          targetInput.value = contact.value;
+          targetInput.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+      };
+      reuse.onchange = syncReuse;
+      contact.oninput = syncReuse;
+    }
     if (targetInput.value.trim()) targetInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
@@ -9379,9 +9453,9 @@ function selectPremiumPlatform(sid) {
       const svEntry = svMap[`${sidLow}:${kLow}`] || svMap[`${sidLow}_${kLow}`] || svMap[kLow] || svMap[sidLow] || null;
       if (svEntry) {
         const availCnt = Number(svEntry.available_stock || 0);
-        if (availCnt > 0 && !(p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) === 0)) {
+        if (availCnt > 0 && !(p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) <= 0)) {
           stockRowHtml = `<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-in">⚡ Giao tự động ngay (${availCnt} sẵn kho)</span></div>`;
-        } else if (svEntry.unlimited === true && !(p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) === 0)) {
+        } else if (svEntry.unlimited === true && !(p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) <= 0)) {
           stockRowHtml = '<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-in">Có thể đặt · bàn giao qua hỗ trợ</span></div>';
         } else {
           const alertKey = escapeHtmlSafe(svEntry.alert_key || `premium:${sidLow}:${kLow}`);
@@ -9391,13 +9465,13 @@ function selectPremiumPlatform(sid) {
       }
     }
 
-    if (!stockRowHtml && p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) === 0) {
+    if (!stockRowHtml && p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) <= 0) {
       stockRowHtml = '<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-out">Hết hàng</span></div>';
     }
     card.innerHTML = `
       <div class="pkg-header">
         <span class="pkg-duration">${escapeHtmlSafe(p.duration || p.name)}</span>
-        ${p.badge ? `<span class="pkg-badge">${escapeHtmlSafe(p.badge)}</span>` : ""}
+        ${p.badge && pkgKeys.length > 1 ? `<span class="pkg-badge">${escapeHtmlSafe(p.badge)}</span>` : ""}
       </div>
       <div class="pkg-price" ${pkgPriceNum > 0 ? `data-vnd="${pkgPriceNum}"` : ""}>${escapeHtmlSafe(formattedPrice)}</div>
       <div class="pkg-name">${escapeHtmlSafe(p.name || "")}</div>
@@ -9428,7 +9502,36 @@ function selectPremiumPackage(pkgId) {
   updatePremiumSummary();
 }
 
+function syncPremiumStockCTA() {
+  const button = document.getElementById("btnSubmitPremium");
+  const add = document.getElementById("btnAddPremiumToCart");
+  const out = isSelectedPremiumOutOfStock();
+  if (button) {
+    const label = button.querySelector("span");
+    if (out && !button.dataset.restockLabel) {
+      button.dataset.restockLabel = label?.textContent || "Thanh toán ngay";
+      button.type = "button";
+      button.onclick = () => openSelectedPremiumRestock();
+      if (label) label.textContent = "🔔 Báo khi có hàng";
+    } else if (!out && button.dataset.restockLabel) {
+      if (label) label.textContent = button.dataset.restockLabel;
+      button.type = "submit";
+      button.onclick = null;
+      delete button.dataset.restockLabel;
+    }
+  }
+  if (add) add.disabled = out;
+}
+
+function openSelectedPremiumRestock() {
+  const svc = gPremiumServices[gSelectedPremPlatform];
+  const pkg = svc?.packages?.[gSelectedPremPkg];
+  const alertKey = `premium:${String(gSelectedPremPlatform).toLowerCase()}:${String(gSelectedPremPkg).toLowerCase()}`;
+  window.DTHRevenueAutomation?.openRestockAlertModal(alertKey, `${svc?.name || ""} - ${pkg?.name || ""}`);
+}
+
 function updatePremiumSummary() {
+  syncPremiumStockCTA();
   const svc = gPremiumServices[gSelectedPremPlatform];
   const pkg = svc ? (svc.packages || {})[gSelectedPremPkg] : null;
 
@@ -10176,6 +10279,7 @@ window.gHotlikeVipDiscountPct = 0;
 window.gHotlikeUidVipPct = 0;
 window.gHotlikePhoneVipPct = 0;
 window.gMxhVipDiscountPct = 0;
+    window.gDthPartnerProfile = null;
 window.gMxhRawAmountBeforeFloor = 0;
 
 function formatVipMoneyNumber(value) {
@@ -10484,6 +10588,7 @@ function applyPublicVipMeta(payload) {
     window.gHotlikeUidVipPct = 0;
     window.gHotlikeVipDiscountPct = 0;
     window.gMxhVipDiscountPct = 0;
+    window.gDthPartnerProfile = null;
     if (typeof window.updateHotLikeSummary === "function") {
       window.updateHotLikeSummary();
     }
@@ -11301,6 +11406,7 @@ function applyResolvedHomeVipCheck(rawData, phone, badgeEl = null, badgeId = "mx
     window.gHotlikePhoneVipPct = 0;
     window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, 0);
     window.gMxhVipDiscountPct = 0;
+    window.gDthPartnerProfile = null;
     if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
     if (typeof updateMxhSummary === "function") updateMxhSummary();
     if (typeof renderCartModalBody === "function") renderCartModalBody();
@@ -11326,7 +11432,8 @@ function applyResolvedHomeVipCheck(rawData, phone, badgeEl = null, badgeId = "mx
   const pct = norm.discountPct;
   window.gHotlikePhoneVipPct = pct;
   window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
-  window.gMxhVipDiscountPct = pct;
+  window.gMxhVipDiscountPct = Number(rawData.partner_discounts?.mxh ?? pct);
+  window.gDthPartnerProfile = rawData.partner_discounts ? {tier:rawData.partner_tier, next:Number(rawData.partner_amount_to_next_tier || 0), rates:rawData.partner_discounts} : null;
   if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
   if (typeof updateMxhSummary === "function") updateMxhSummary();
   if (typeof renderCartModalBody === "function") renderCartModalBody();
@@ -11724,6 +11831,7 @@ function checkVipForInput(inputEl, immediate = false) {
     window.gHotlikePhoneVipPct = 0;
     window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
     window.gMxhVipDiscountPct = 0;
+    window.gDthPartnerProfile = null;
     if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
     if (typeof updateMxhSummary === "function") updateMxhSummary();
     if (typeof renderCartModalBody === "function") renderCartModalBody();
@@ -16234,6 +16342,31 @@ function renderCartModalBody() {
   const clearBtn = document.createElement("button");
   clearBtn.type = "button";
   clearBtn.className = "dth-cart-remove-btn";
+  const next = Number(window.gDthPartnerProfile?.next || 0);
+  if (next > 0) {
+    const tierHint = document.createElement("p");
+    tierHint.className = "dth-cart-tier-hint";
+    tierHint.textContent = "Chỉ cần thêm " + formatDthPrice(next) + " tích lũy để lên hạng ưu đãi tiếp theo.";
+    const a = document.createElement("a");
+    a.href = "/ctv"; a.textContent = " Xem quyền lợi";
+    tierHint.append(a); listEl.append(tierHint);
+  }
+  const comboBox = document.createElement("div");
+  comboBox.className = "dth-cart-combos";
+  listEl.append(comboBox);
+  fetch("/api/public/bundle-offers", {cache:"no-store"}).then(r=>r.json()).then(data=>{
+    if(!comboBox.isConnected || !Array.isArray(data.bundles)) return;
+    data.bundles.forEach(bundle=>{
+      const label=document.createElement("label");
+      const checkbox=document.createElement("input"); checkbox.type="checkbox";
+      label.append(checkbox,document.createTextNode(" Xem thêm Combo "+bundle.title+" · "+formatDthPrice(bundle.promo_price)));
+      checkbox.addEventListener("change",()=>{
+        if (checkbox.checked && window.DthTrendingPackages?.openBundleModal) { closeCartModal(); window.DthTrendingPackages.openBundleModal(bundle); }
+        checkbox.checked=false;
+      });
+      comboBox.append(label);
+    });
+  }).catch(()=>{});
   clearBtn.textContent = "Xóa toàn bộ giỏ";
   clearBtn.addEventListener("click", () => {
     if (!window.confirm("Xóa toàn bộ dịch vụ trong giỏ hàng?")) return;
@@ -19395,6 +19528,7 @@ function renderLegalInlineFeedback(el, variant, htmlContent) {
 function resetLocalUiStateAfterPurge() {
   gCurrentOrder = gCurrentOrderId = gVipPaidOrder = gHomeVipLastCheck = gNotifFetchPromise = gLeaderboardCache = gLocketUser = gExistingCustomerData = gTickerItemsMem = window.__dthAuthUser = null;
   gPaymentEndTime = gNotifLoadedAt = gLeaderboardCacheTs = gTickerTsMem = window.gHotlikeUidVipPct = window.gHotlikePhoneVipPct = window.gHotlikeVipDiscountPct = window.gMxhVipDiscountPct = 0;
+    window.gDthPartnerProfile = null;
   gHomeVipActivePhone = gKnownCatalogVersion = gTrackedOrderId = gTrackedOrderStatus = window.__dthAuthPhone = "";
   gNotifItemsCache = []; gLeaderboardPrevSnapshot.month = gLeaderboardPrevSnapshot.all_time = null;
   try { gVipCheckInFlight.clear(); window._dthLookupOrderStore?.clear?.(); } catch (_) {}
@@ -20320,13 +20454,13 @@ function isSelectedPremiumOutOfStock() {
   const svc = gPremiumServices[gSelectedPremPlatform];
   const pkg = svc?.packages?.[gSelectedPremPkg];
   if (!pkg) return false;
-  if (pkg.stock !== undefined && pkg.stock !== null && String(pkg.stock).trim() !== "" && Number(pkg.stock) === 0) return true;
+  if (pkg.stock !== undefined && pkg.stock !== null && String(pkg.stock).trim() !== "" && Number(pkg.stock) <= 0) return true;
   const map = window.gPremiumStockVault?.by_premium_key;
   if (!map) return false;
   const sid = String(gSelectedPremPlatform || "").toLowerCase();
   const key = String(gSelectedPremPkg || "").toLowerCase();
   const entry = map[sid + ":" + key] || map[sid + "_" + key] || map[key] || map[sid];
-  return Boolean(entry && entry.unlimited === false && Number(entry.available_stock) === 0);
+  return Boolean(entry && entry.unlimited === false && Number(entry.available_stock) <= 0);
 }
 
 function syncMobileStickyCheckout() {
@@ -20355,9 +20489,9 @@ function syncMobileStickyCheckout() {
     }
     if (button) {
       const out = snap.tab === "premium" && isSelectedPremiumOutOfStock();
-      button.disabled = out || primary.disabled;
+      button.disabled = !out && primary.disabled;
       const text = button.querySelector("span");
-      if (text) text.textContent = out ? "Hết hàng" : "Thanh toán";
+      if (text) text.textContent = out ? "🔔 Báo khi có hàng" : "Thanh toán";
     }
   }
 }
@@ -20366,7 +20500,7 @@ function triggerActiveTabPrimarySubmit() {
   const snap = getActiveTabCheckoutSnapshot();
   if (!snap || !snap.submitId) return;
   if (snap.tab === "premium" && isSelectedPremiumOutOfStock()) {
-    showToast("Gói hiện đã hết hàng. Vui lòng chọn gói khác hoặc đăng ký nhận thông báo.", "warning");
+    openSelectedPremiumRestock();
     return;
   }
   if (typeof closeMobileBottomSheet === "function") closeMobileBottomSheet();
@@ -20437,7 +20571,7 @@ function renderMobileSheetSummary() {
       return `<div class="summary-row"><span>${escapeHtmlSafe(label)}</span><strong>${escapeHtmlSafe(value)}</strong></div>`;
     }).join("");
   const out = snap.tab === "premium" && isSelectedPremiumOutOfStock();
-  const disabled = out || Boolean(document.getElementById(snap.submitId)?.disabled);
+  const disabled = !out && Boolean(document.getElementById(snap.submitId)?.disabled);
   bodyEl.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:10px;">
       ${detailRows || `<div class="summary-row"><span>Gói đã chọn:</span><strong>${escapeHtmlSafe(snap.label)}</strong></div>`}
@@ -20446,7 +20580,7 @@ function renderMobileSheetSummary() {
         <strong class="vip-num" data-vnd="${snap.amount}" style="color:var(--text-tint-gold);">${escapeHtmlSafe(formatDthPrice(snap.amount))}</strong>
       </div>
       <button type="button" class="btn-primary-gradient" data-action="mobile-sticky-submit" style="width:100%;margin-top:6px;" ${disabled ? "disabled" : ""}>
-        <i class="fa-solid fa-qrcode"></i> ${out ? "Hết hàng" : "Thanh Toán Ngay"}
+        <i class="fa-solid fa-qrcode"></i> ${out ? "🔔 Báo khi có hàng" : "Thanh Toán Ngay"}
       </button>
     </div>
   `;

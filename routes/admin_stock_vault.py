@@ -520,7 +520,14 @@ def api_stock_vault_bulk_import(prod_id: int):
     if not combined_text.strip():
         return jsonify({"ok": False, "error": "Không có dữ liệu nào để nạp kho."}), 400
 
-    res = bulk_import_stock_items(prod_id, combined_text, trigger_fifo=True)
+    raw_cost = (data.get("acquisition_cost_vnd") if request.is_json else request.form.get("acquisition_cost_vnd"))
+    acquisition_cost = None
+    if raw_cost is not None and str(raw_cost).strip() != "":
+        cost_str = str(raw_cost).strip()
+        if not cost_str.isascii() or not cost_str.isdigit() or len(cost_str) > 9 or int(cost_str) > 500_000_000:
+            return jsonify({"ok": False, "error": "Giá vốn mỗi tài khoản phải là số nguyên VNĐ từ 0 đến 500.000.000đ."}), 400
+        acquisition_cost = int(cost_str)
+    res = bulk_import_stock_items(prod_id, combined_text, trigger_fifo=True, acquisition_cost_vnd=acquisition_cost)
     if not res.get("ok"):
         return jsonify(res), 400
     try:

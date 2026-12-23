@@ -991,11 +991,6 @@ html[data-theme="anime-paper"] .dth-service-group {
     font-weight: 700;
   }
 
-  /* Keep legacy #mobileBottomNav hidden on pages using the single Clean Trust bottom tab bar */
-  body.has-dth-sticky-bar #mobileBottomNav {
-    display: none !important;
-  }
-
   /* Keep Support FAB cleanly positioned above the bottom bar with zero overlap */
   body.has-dth-sticky-bar #dthAssistantLauncher.dth-assistant-launcher {
     bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;

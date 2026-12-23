@@ -27,7 +27,7 @@
     position: fixed;
     right: 24px;
     bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-    z-index: 9525;
+    z-index: 900;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -39,6 +39,18 @@
       bottom: calc(82px + env(safe-area-inset-bottom, 0px));
     }
   }
+  body:has(
+    dialog[open],
+    .modal-backdrop:is(.active, .show, .open),
+    .modal-backdrop:is([style*="display: flex"], [style*="display:flex"], [style*="display: block"], [style*="display:block"]),
+    [aria-modal="true"]:not([hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]),
+    .dth-bottom-sheet-backdrop.active
+  ) .dth-speed-dial,
+  body.modal-open .dth-speed-dial {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
   .dth-speed-dial__menu {
     display: flex;
     flex-direction: column;

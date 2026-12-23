@@ -5,14 +5,14 @@
     max-width:100%; overflow-x:clip;
   }
   html[data-theme] body.has-dth-sticky-bar {
-    --pm-bg:#fff; --pm-card:#f6f7fb; --pm-soft:#eef2ff; --pm-line:#e5e7eb;
-    --pm-ink:#111827; --pm-muted:#64748b; --pm-primary:#4f46e5;
+    --pm-bg:var(--bb-paper, #fff); --pm-card:var(--bb-surface, #f6f7fb); --pm-soft:var(--bb-lav, #eef2ff); --pm-line:var(--bb-ink, #e5e7eb);
+    --pm-ink:var(--bb-ink, #111827); --pm-muted:var(--bb-muted, #64748b); --pm-primary:var(--bb-indigo, #4f46e5);
     background:var(--pm-bg) !important;
     padding-bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important;
   }
   html[data-theme="dark"] body.has-dth-sticky-bar {
-    --pm-bg:#111827; --pm-card:#1e293b; --pm-soft:#292f50; --pm-line:#334155;
-    --pm-ink:#f8fafc; --pm-muted:#cbd5e1; --pm-primary:#a5b4fc;
+    --pm-bg:var(--bb-paper, #111827); --pm-card:var(--bb-surface, #1e293b); --pm-soft:var(--bb-lav, #292f50); --pm-line:var(--bb-ink, #334155);
+    --pm-ink:var(--bb-ink, #f8fafc); --pm-muted:var(--bb-muted, #cbd5e1); --pm-primary:var(--bb-indigo, #a5b4fc);
   }
   html[data-theme] body.has-dth-sticky-bar::before { display:none !important; }
   html:has(body.has-dth-sticky-bar) { background:var(--color-bg,#fff) !important; }
@@ -37,7 +37,7 @@
   }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header :is(#dthMenuToggleBtn,#btnHeaderCmdPalette,.dth-mobile-search-fallback,#headerCartBtn) {
     display:inline-flex !important; position:relative !important; align-items:center !important; justify-content:center !important;
-    width:40px !important; height:40px !important; min-width:40px !important; min-height:40px !important; flex:0 0 40px !important;
+    width:44px !important; height:44px !important; min-width:44px !important; min-height:44px !important; flex:0 0 44px !important;
     padding:0 !important; color:var(--pm-ink) !important; background:transparent !important; border:0 !important; box-shadow:none !important;
   }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .brand-link { gap:6px !important; }

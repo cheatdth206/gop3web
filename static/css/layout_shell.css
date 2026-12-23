@@ -26,6 +26,17 @@
   --primary-bg: var(--color-brand, #6459DB);
 }
 
+/* Preserve old class hooks outside the public Bento route. On storefront they
+   resolve to canonical indigo CTA, mint and maintenance tokens, not champagne. */
+html[data-bento-light="1"] body.lh-landing-body {
+  --chip-active-bg: var(--bb-mint-light); --chip-active-ink: var(--bb-mint-ink); --chip-active-line: var(--bb-mint);
+  --chip-slow-bg: var(--bb-warning); --chip-slow-ink: var(--bb-warning-ink); --chip-slow-line: var(--bb-warning-ink);
+  --chip-maint-bg: var(--bb-warning); --chip-maint-ink: var(--bb-warning-ink); --chip-maint-line: var(--bb-warning-ink);
+  --chip-champagne-bg: var(--bb-lav); --chip-champagne-ink: var(--bb-ink); --chip-champagne-line: var(--bb-ink);
+  --cta-champagne-bg: var(--bb-indigo); --cta-champagne-hover: var(--bb-hover); --cta-champagne-ink: var(--bb-surface); --cta-champagne-border: var(--bb-ink);
+  --primary-bg: var(--bb-indigo);
+}
+
 .dth-btn-champagne {
   display: inline-flex;
   align-items: center;

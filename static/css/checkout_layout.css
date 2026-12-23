@@ -13,7 +13,7 @@
   overflow: hidden;
   padding: 18px 20px 0;
   margin: 0;
-  border-radius: 22px;
+  border-radius: var(--bb-radius-card, 22px);
 }
 #paymentModal.riffle-qr-modal .modal-header {
   flex: none; padding: 0 46px; margin-bottom: 14px;
@@ -73,7 +73,7 @@
   #paymentModal.riffle-qr-modal { padding: 10px; }
   #paymentModal.riffle-qr-modal > .modal-card {
     width: min(100%, 560px); max-width: 560px; max-height: calc(100dvh - 20px);
-    padding: 14px 14px 0 !important; border-radius: 20px;
+    padding: 14px 14px 0 !important; border-radius: var(--bb-radius-card, 20px);
   }
   #paymentModal.riffle-qr-modal .modal-body { grid-template-columns: minmax(0, 1fr); }
   #paymentModal.riffle-qr-modal .bank-details-box { grid-column: 1; grid-row: auto; }
@@ -81,7 +81,7 @@
 }
 @media (max-width: 479px) {
   #paymentModal.riffle-qr-modal { padding: 0; align-items: flex-end; }
-  #paymentModal.riffle-qr-modal > .modal-card { width: 100%; max-height: 96dvh; border-radius: 22px 22px 0 0; }
+  #paymentModal.riffle-qr-modal > .modal-card { width: 100%; max-height: 96dvh; border-radius: var(--bb-radius-card, 22px) var(--bb-radius-card, 22px) 0 0; }
   #paymentModal.riffle-qr-modal > .modal-card::before { margin: 0 auto 8px; flex: none; }
   #paymentModal.riffle-qr-modal .modal-title { font-size: 1.15rem; }
   #paymentModal.riffle-qr-modal .modal-badge { font-size: .65rem; }

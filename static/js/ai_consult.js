@@ -104,6 +104,10 @@
 
     let messages = loadHistory();
     let isStreaming = false;
+    form.noValidate = true;
+    function syncSendButton() { if (sendBtn) sendBtn.disabled = isStreaming || !input.value.trim(); }
+    input.addEventListener("input", syncSendButton);
+    syncSendButton();
 
     function scrollBottom() {
       listEl.scrollTop = listEl.scrollHeight;
@@ -357,7 +361,7 @@
         scrollBottom();
       } finally {
         isStreaming = false;
-        if (sendBtn) sendBtn.disabled = false;
+        syncSendButton();
         input.focus();
       }
     }

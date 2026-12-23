@@ -120,12 +120,8 @@
       const titleScore = scoreTokenAgainstList(tok, entry.titleTokens);
       const kwScore = scoreTokenAgainstList(tok, entry.kwTokens);
       const anyScore = Math.max(titleScore, kwScore, scoreTokenAgainstList(tok, entry.allTokens));
-      if (anyScore <= 0) {
-        if (tok.length >= 3 && isSubsequence(tok, entry.fullNorm.replace(/\s+/g, ""))) {
-          total += 16;
-        } else {
-          return 0;
-        }
+      if (anyScore < 60) {
+        return 0;
       } else {
         total += anyScore + (titleScore > 0 ? 18 : 0) + (kwScore > 0 ? 10 : 0);
       }
@@ -136,6 +132,7 @@
   function search(query) {
     const index = ensureIndex();
     const qNorm = normalizeVi(query);
+    if (!qNorm && String(query || "").trim()) return [];
     if (!qNorm) {
       // Featured starter selection when query is empty (top items per group)
       const picked = [];
@@ -281,13 +278,14 @@
     results.innerHTML = htmlParts.join("");
   }
 
-  function openPalette() {
+  function openPalette(query) {
     const { overlay, input } = getEls();
     if (!overlay) return;
     lastFocusEl = document.activeElement;
     ensureIndex();
     overlay.hidden = false;
     document.body.classList.add("dth-cmdk-open");
+    if (input && typeof query === "string") input.value = query;
     renderResults(input ? input.value : "");
     if (input) {
       input.focus();

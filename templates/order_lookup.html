@@ -234,6 +234,10 @@
       var webShareEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_share_api')) else 'false' }};
       var supportUrl = {{ support_url|default('/tra-cuu', true) | tojson }};
       var expireTimer = null;
+      var verifiedClaimOrder = null;
+      function clearVerifiedClaim() { verifiedClaimOrder = null; }
+      codeInput?.addEventListener("input",clearVerifiedClaim);
+      phoneInput?.addEventListener("input",clearVerifiedClaim);
       mount?.addEventListener("click", async function(event) {
         const btn = event.target.closest("[data-verified-support]");
         if (!btn) return;
@@ -357,6 +361,7 @@
         if (expireTimer) clearTimeout(expireTimer);
         var ms = Math.max(10000, (Number(ttlSec) || 900) * 1000);
         expireTimer = setTimeout(function () {
+          clearVerifiedClaim();
           fetch("/api/tra-cuu/clear", { method: "POST" }).catch(function () {});
           if (mount && window.DTHStateUI) {
             mount.innerHTML = window.DTHStateUI.render({
@@ -374,6 +379,7 @@
       if (form) {
         form.addEventListener("submit", async function (e) {
           e.preventDefault();
+          clearVerifiedClaim();
           var code = (codeInput ? codeInput.value : "").trim();
           var phone = (phoneInput ? phoneInput.value : "").trim();
           if (!code || (!isLoggedIn && !phone)) {
@@ -438,6 +444,10 @@
                 });
               }
               return;
+            }
+            // Only a freshly verified, eligible order may be auto-filled.
+            if (["PENDING","WAITING_PAYMENT","EXPIRED"].includes(String(data.order.status || "").toUpperCase()) && String(codeInput?.value || "").trim().toUpperCase() === code.toUpperCase() && String(phoneInput?.value || "").trim() === phone) {
+              verifiedClaimOrder = {code: String(data.order.order_id || code).toUpperCase(), phone: phone};
             }
             // Never store order payload in localStorage (Item D4)
             renderOrderCard(data.order, { qr_url: data.qr_url, share_url: data.share_url, premium_delivery: data.premium_delivery, can_cancel: data.can_cancel === true });
@@ -506,8 +516,8 @@
           if (willOpen) {
             var scOrd = document.getElementById("scOrderCode");
             var scPh = document.getElementById("scZaloPhone");
-            if (scOrd && !scOrd.value && codeInput && codeInput.value) scOrd.value = codeInput.value.trim();
-            if (scPh && !scPh.value && phoneInput && phoneInput.value) scPh.value = phoneInput.value.trim();
+            if (verifiedClaimOrder && scOrd && !scOrd.value) scOrd.value = verifiedClaimOrder.code;
+            if (verifiedClaimOrder && scPh && !scPh.value) scPh.value = verifiedClaimOrder.phone;
           }
         });
         if (window.location.search.indexOf("self_claim=1") !== -1) {
@@ -527,20 +537,19 @@
           var fb = document.getElementById("selfClaimFeedback");
           var sBtn = document.getElementById("btnSubmitSelfClaim");
 
-          if (!amt || amt < 1000 || !ft || !zl) {
+          function fail(field, message) {
             fb.hidden = false;
             fb.className = "dth-restock-feedback is-err";
-            fb.textContent = "Vui lòng nhập đủ Số tiền (≥ 1.000đ), Mã giao dịch FT và SĐT Zalo đặt đơn.";
-            return;
+            fb.textContent = message;
+            const el = document.getElementById(field);
+            el?.setAttribute("aria-invalid", "true");
+            el?.focus();
           }
+          ["scClaimAmount","scBankFtCode","scZaloPhone"].forEach(id => document.getElementById(id)?.removeAttribute("aria-invalid"));
+          if (!Number.isSafeInteger(amt) || amt < 1000) { fail("scClaimAmount", "Số tiền chuyển khoản phải là số nguyên từ 1.000đ."); return; }
+          if (!ft || ft.length > 64) { fail("scBankFtCode", "Vui lòng nhập mã giao dịch ngân hàng FT / mã tham chiếu."); return; }
           zl = window.DTHPublicValidation.normalizeVietnamMobile(zl);
-          if (!zl) {
-            fb.hidden = false;
-            fb.className = "dth-restock-feedback is-err";
-            fb.textContent = window.DTHPublicValidation.PHONE_MESSAGE;
-            document.getElementById("scZaloPhone")?.focus();
-            return;
-          }
+          if (!zl) { fail("scZaloPhone", "Vui lòng nhập đúng SĐT Zalo đặt đơn (10 chữ số)."); return; }
           document.getElementById("scZaloPhone").value = zl;
           if (sBtn) sBtn.disabled = true;
           fb.hidden = false;

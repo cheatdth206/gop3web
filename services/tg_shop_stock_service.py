@@ -246,6 +246,7 @@ def sync_premium_catalog_to_stock_vault(
             normalized_services.append((sid, svc, pkgs))
 
         sig_payload = {
+            "v": 2,
             "market_enabled": effective_market,
             "services": [
                 {
@@ -275,13 +276,12 @@ def sync_premium_catalog_to_stock_vault(
             try:
                 hrow = sess.query(models.AppConfig).filter_by(key=STOCK_VAULT_PREMIUM_SYNC_HASH_KEY).first()
                 if hrow and str(hrow.value or "").strip() == digest:
-                    has_synced = (
-                        sess.query(models.DigitalStockProduct.id)
-                        .filter(models.DigitalStockProduct.premium_service_key.like("%:%"))
-                        .first()
-                        is not None
+                    has_synced_q = sess.query(models.DigitalStockProduct.id).filter(
+                        models.DigitalStockProduct.premium_service_key.like("%:%")
                     )
-                    if has_synced:
+                    if effective_market:
+                        has_synced_q = has_synced_q.filter(models.DigitalStockProduct.is_active == True)  # noqa: E712
+                    if has_synced_q.first() is not None:
                         return {
                             "ok": True,
                             "synced": False,
@@ -437,6 +437,16 @@ def sync_premium_catalog_to_stock_vault(
         if own_db:
             sess.commit()
 
+        logger.info(
+            "[sync_premium_catalog] synced=True effective_market=%s created=%s updated=%s deactivated=%s services=%s products=%s",
+            effective_market,
+            created_cnt,
+            updated_cnt,
+            deactivated_cnt,
+            len(normalized_services),
+            len(active_keys_seen),
+        )
+
         # Auto-notify all Telegram-linked customers when brand-new items arrive from Web Chợ Premium
         for new_pid in created_product_ids:
             try:
@@ -544,6 +554,13 @@ def list_categories_with_counts(
         cat_stock_sum: dict[int, int] = {}
         cat_has_unlimited: dict[int, bool] = {}
         has_synced_premium = False
+        if active_only:
+            has_synced_premium = (
+                sess.query(models.DigitalStockProduct.id)
+                .filter(models.DigitalStockProduct.premium_service_key.like("%:%"))
+                .first()
+                is not None
+            )
         raw_unlim = _get_unlimited_mode_raw(sess)
         for p in prods:
             cid = int(p.category_id)

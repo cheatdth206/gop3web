@@ -105,7 +105,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "stock_cats_title": (
             "🛒 <b>KHO TÀI KHOẢN GIAO NGAY 24/7</b>\n"
             "• Ví của bạn: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
-            "• 🟢 Còn hàng giao ngay • 🔴 Tạm hết (hỗ trợ Đặt trước FIFO)\n\n"
+            "• 🟢 Còn hàng / ∞ Không giới hạn • 🔴 Tạm hết (Đặt trước FIFO)\n\n"
             "Chọn danh mục sản phẩm bên dưới:"
         ),
         "stock_cats_empty": "⚠️ Hiện chưa có danh mục sản phẩm nào đang mở bán.",

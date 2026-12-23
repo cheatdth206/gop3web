@@ -316,3 +316,38 @@ def test_unlimited_stock_purchase_and_new_stock_broadcast(monkeypatch, tmp_path)
     assert len(sent_msgs) == 2
     assert "BỔ SUNG HÀNG MỚI" in sent_msgs[0][1]
     db.close()
+
+
+def test_sync_self_heals_inactive_synced_products_and_hides_empty_placeholders(monkeypatch, tmp_path):
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    models.seed_default_digital_stock_categories(db=db)
+    db.add(models.AppConfig(key="premium_services", value=json.dumps(_sample_web_premium(), ensure_ascii=False)))
+    db.commit()
+
+    # Initial sync
+    sync_premium_catalog_to_stock_vault(db=db, force=False)
+    db.commit()
+
+    # Simulate the exact production symptom: all 4 synced products stuck is_active=False while hash already matches
+    for p in db.query(models.DigitalStockProduct).all():
+        p.is_active = False
+    db.commit()
+
+    # Even while inactive, empty default placeholders (ChatGPT/Claude/VPN) must NOT leak into customer view
+    assert list_categories_with_counts(lang="vi", active_only=True, db=db) == []
+
+    # Next routine call (force=False) MUST detect 0 active synced products and self-heal all 4 back to is_active=True
+    heal = sync_premium_catalog_to_stock_vault(db=db, force=False)
+    db.commit()
+    assert heal["ok"] is True and heal["synced"] is True
+    assert heal["updated"] == 4
+
+    cats = list_categories_with_counts(lang="vi", active_only=True, db=db)
+    assert [(c["name"], c["product_count"], c["in_stock"], c["has_unlimited"]) for c in cats] == [
+        ("Canva", 1, True, True),
+        ("Netflix", 1, True, True),
+        ("Spotify", 1, True, True),
+        ("YouTube Premium", 1, True, True),
+    ]
+    db.close()

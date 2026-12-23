@@ -4405,9 +4405,12 @@ def _render_stock_categories_view(db, chat_id: str, user, lang: str, page: int =
     from services.tg_shop_wallet_service import get_exchange_rate_usdt
 
     try:
-        sync_premium_catalog_to_stock_vault(db=db, force=False)
+        sync_res = sync_premium_catalog_to_stock_vault(db=db, force=False)
         db.commit()
-    except Exception:
+        if sync_res.get("synced"):
+            logger.info("[_render_stock_categories_view] auto-synced premium vault: %s", sync_res)
+    except Exception as sync_exc:
+        logger.warning("[_render_stock_categories_view] sync warning: %s", sync_exc)
         try:
             db.rollback()
         except Exception:
@@ -5006,7 +5009,7 @@ def _handle_shop_or_wallet_callback(
     if cb_data.startswith("shop:cqty:"):
         pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
         detail = get_product_detail(pid, lang=lang, db=db)
-        if detail is None or int(detail.get("stock") or 0) <= 0:
+        if detail is None or (int(detail.get("stock") or 0) <= 0 and not bool(detail.get("unlimited_stock"))):
             return _render_stock_product_detail_view(db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id)
         draft = sess_row.get_draft()
         draft["stock_product_id"] = pid

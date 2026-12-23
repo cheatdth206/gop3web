@@ -1485,3 +1485,16 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
   max-height: none;
   height: auto;
 }
+
+#unmatchedTransTable .unmatched-action-cluster > .btn-unmatched-voucher {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding-inline: .75rem;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+@media (max-width: 960px) {
+  #unmatchedTransTable tbody td .unmatched-action-cluster {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+}

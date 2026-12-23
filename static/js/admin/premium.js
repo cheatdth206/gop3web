@@ -327,6 +327,24 @@
     badge.className = "badge-status " + (isEnabled ? "badge-green" : "badge-red");
   }
 
+  function detectPkgIdDurationMismatch(pkgKey, pkgName, pkgDuration) {
+    const idMatch = String(pkgKey || "").toLowerCase().match(/(?:^|[_-])(\d+)\s*(m|thang|y|nam|d|ngay)$/);
+    if (!idMatch) return "";
+    const idNum = parseInt(idMatch[1], 10);
+    const idUnitRaw = idMatch[2];
+    const idUnit = (idUnitRaw === "y" || idUnitRaw === "nam") ? "năm" : ((idUnitRaw === "d" || idUnitRaw === "ngay") ? "ngày" : "tháng");
+    const combined = `${pkgName || ""} ${pkgDuration || ""}`.toLowerCase();
+    const durMatch = combined.match(/(\d+)\s*(tháng|thang|năm|nam|ngày|ngay)/i);
+    if (!durMatch) return "";
+    const txtNum = parseInt(durMatch[1], 10);
+    const txtUnitRaw = durMatch[2].toLowerCase();
+    const txtUnit = txtUnitRaw.startsWith("n") && !txtUnitRaw.startsWith("ng") ? "năm" : (txtUnitRaw.startsWith("ng") ? "ngày" : "tháng");
+    if (idNum !== txtNum || idUnit !== txtUnit) {
+      return `Mã "${pkgKey}" (${idNum} ${idUnit}) đang lệch với Tên/Thời hạn (${txtNum} ${txtUnit})`;
+    }
+    return "";
+  }
+
   function renderPackagesRows(sid, pkgs) {
     const entries = Object.entries(pkgs || {});
     if (entries.length === 0) {
@@ -335,22 +353,26 @@
     return entries
       .map(([k, pkg]) => {
         const p = pkg || {};
+        const mismatchWarn = detectPkgIdDurationMismatch(k, p.name, p.duration);
         return `
           <tr data-pkg-id="${C.escapeHtml(k)}">
-            <td data-label="Mã Gói"><code>${C.escapeHtml(k)}</code></td>
-            <td data-label="Tên Gói"><input type="text" class="admin-input pkg-input-name" value="${C.escapeHtml(p.name || "")}" style="width:128px;min-width:110px;"></td>
-            <td data-label="Thời Hạn"><input type="text" class="admin-input pkg-input-duration" value="${C.escapeHtml(p.duration || "")}" style="width:86px;"></td>
-            <td data-label="Ghi Chú"><textarea class="admin-input pkg-input-desc" maxlength="500" rows="2" style="width:140px;min-width:120px;">${C.escapeHtml(p.desc || "")}</textarea></td>
-            <td data-label="Huy Hiệu"><input type="text" class="admin-input pkg-input-badge" value="${C.escapeHtml(p.badge || "")}" style="width:94px;"></td>
-            <td data-label="Giá Bán"><input type="number" class="admin-input pkg-input-price" value="${Number(p.price || 0)}" step="1000" style="width:98px;"></td>
-            <td data-label="Kích Hoạt" style="text-align:center;">
+            <td data-label="Mã Gói" class="pr-col-code">
+              <code>${C.escapeHtml(k)}</code>
+              ${mismatchWarn ? `<div class="pr-pkg-mismatch-hint" title="${C.escapeHtml(mismatchWarn)}"><i class="fa-solid fa-triangle-exclamation"></i> Lệch mã vs thời hạn</div>` : ""}
+            </td>
+            <td data-label="Tên Gói" class="pr-col-name"><input type="text" class="admin-input pkg-input-name" value="${C.escapeHtml(p.name || "")}"></td>
+            <td data-label="Thời Hạn" class="pr-col-dur"><input type="text" class="admin-input pkg-input-duration" value="${C.escapeHtml(p.duration || "")}"></td>
+            <td data-label="Ghi Chú" class="pr-col-desc"><textarea class="admin-input pkg-input-desc" maxlength="500" rows="2">${C.escapeHtml(p.desc || "")}</textarea></td>
+            <td data-label="Huy Hiệu" class="pr-col-badge"><input type="text" class="admin-input pkg-input-badge" value="${C.escapeHtml(p.badge || "")}"></td>
+            <td data-label="Giá Bán" class="pr-col-price"><input type="number" class="admin-input pkg-input-price" value="${Number(p.price || 0)}" step="1000"></td>
+            <td data-label="Kích Hoạt" class="pr-col-toggle" style="text-align:center;">
               <label class="switch-toggle" style="display:inline-block;">
                 <input type="checkbox" class="pkg-input-active" data-svc-id="${C.escapeHtml(sid)}" data-pkg-id="${C.escapeHtml(k)}" ${p.active !== false ? "checked" : ""}>
                 <span class="slider round"></span>
               </label>
             </td>
-            <td data-label="Thao Tác" style="text-align:center;">
-              <button type="button" class="btn-sm btn-delete" data-action="delete-pkg" data-svc-id="${C.escapeHtml(sid)}" data-pkg-id="${C.escapeHtml(k)}"><i class="fa-solid fa-trash"></i></button>
+            <td data-label="Thao Tác" class="pr-col-del" style="text-align:center;">
+              <button type="button" class="btn-sm btn-delete" data-action="delete-pkg" data-svc-id="${C.escapeHtml(sid)}" data-pkg-id="${C.escapeHtml(k)}" title="Xóa gói ${C.escapeHtml(k)}" aria-label="Xóa gói ${C.escapeHtml(k)}"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
         `;

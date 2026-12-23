@@ -79,15 +79,19 @@
     cursor: pointer;
   }
   #svTabPills {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    overflow-x: visible;
     max-width: 100%;
-    padding-bottom: 4px;
-    scrollbar-width: thin;
+    flex: 1 1 0%;
+    min-width: 0;
   }
   #svTabPills .status-pill {
     white-space: nowrap;
     flex-shrink: 0;
+    padding: 6px 11px;
+    font-size: 0.81rem;
   }
   #svImportProductSelect {
     color: var(--admin-text);
@@ -105,8 +109,8 @@
       <div class="stat-icon icon-today"><i class="fa-solid fa-boxes-stacked"></i></div>
       <div class="stat-data">
         <span class="stat-label">Tồn kho giao ngay</span>
-        <strong class="stat-value text-emerald tabular-nums" id="svStatAvail">0</strong>
-        <small class="sv-sub-note" id="svStatSoldSub">Đã bán: 0 items</small>
+        <strong class="stat-value text-emerald tabular-nums" id="svStatAvail">…</strong>
+        <small class="sv-sub-note" id="svStatSoldSub">Đang tải…</small>
       </div>
     </div>
 
@@ -114,8 +118,8 @@
       <div class="stat-icon icon-orders"><i class="fa-solid fa-layer-group"></i></div>
       <div class="stat-data">
         <span class="stat-label">Danh mục &amp; Sản phẩm</span>
-        <strong class="stat-value text-cyan tabular-nums" id="svStatProds">0</strong>
-        <small class="sv-sub-note" id="svStatCatsSub">0 danh mục</small>
+        <strong class="stat-value text-cyan tabular-nums" id="svStatProds">…</strong>
+        <small class="sv-sub-note" id="svStatCatsSub">Đang tải…</small>
       </div>
     </div>
 
@@ -123,7 +127,7 @@
       <div class="stat-icon icon-pending"><i class="fa-solid fa-hourglass-half"></i></div>
       <div class="stat-data">
         <span class="stat-label">Đặt trước FIFO / USDT chờ</span>
-        <strong class="stat-value text-warning tabular-nums" id="svStatPending">0 / 0</strong>
+        <strong class="stat-value text-warning tabular-nums" id="svStatPending">…</strong>
         <small class="sv-sub-note">Tự giao FIFO khi nhập kho</small>
       </div>
     </div>
@@ -132,8 +136,8 @@
       <div class="stat-icon icon-revenue"><i class="fa-solid fa-wallet"></i></div>
       <div class="stat-data">
         <span class="stat-label">Tổng số dư ví Bot</span>
-        <strong class="stat-value text-gold tabular-nums" id="svStatWalletTotal">0đ</strong>
-        <small class="sv-sub-note" id="svStatUsersSub">0 users • 0 đại lý</small>
+        <strong class="stat-value text-gold tabular-nums" id="svStatWalletTotal">…</strong>
+        <small class="sv-sub-note" id="svStatUsersSub">Đang tải…</small>
       </div>
     </div>
   </div>

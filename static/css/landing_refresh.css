@@ -181,6 +181,12 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]):not(.admin-page):
   --color-ink: #F8FAFC;
   --color-ink-2: #E2E8F0;
   --color-ink-3: #94A3B8;
+  --color-brand: #818CF8;
+  --color-brand-hover: #6366F1;
+  --color-brand-press: #4F46E5;
+  --color-brand-soft: rgba(99, 102, 241, 0.20);
+  --color-brand-ink: #C7D2FE;
+  --color-brand-border: rgba(129, 140, 248, 0.38);
   --bg-canvas: #0B0F19;
   --bg-surface: #111827;
   --bg-surface-1: #111827;
@@ -1046,6 +1052,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 /* ---------- 7B. 3-STEP PROGRESSIVE WORKSPACE (#lhStep2Bar & STEP 1/2/3 STATES) ---------- */
 /* STEP 1 DEFAULT: hide all Step-2 workspace blocks until customer picks a service */
 :is(body.lh-landing-body, body[data-lh-refresh="1"]):not(.lh-step2-open) :is(
+  #dthOrderWorkbench,
   #lhStep2Bar,
   section#nap,
   section#nap.lh-standalone-nap,
@@ -1861,19 +1868,17 @@ html.dark .dth-currency-pill {
   box-shadow: none;
 }
 
-/* Horizontal scroll right-edge fade hint on MXH platform & action pill tracks */
-#mxhPlatformFilter.dth-scroll-fade-x,
-#mxhActionFilter.dth-scroll-fade-x {
-  position: relative;
-  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
-  padding-right: 32px;
-}
-
-#mxhPlatformFilter.dth-scroll-fade-x.is-at-end,
-#mxhActionFilter.dth-scroll-fade-x.is-at-end {
-  -webkit-mask-image: none;
-  mask-image: none;
+/* Wrap MXH & Premium platform/action pill tracks cleanly so zero pills (Threads, Comment, Netflix...) are clipped */
+#mxhPlatformFilter,
+#mxhActionFilter,
+#premPlatformFilter {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  overflow: visible !important;
+  padding-right: 0 !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
 }
 
 /* Minimum skeleton height for Premium / MXH package list to prevent blank flash */
@@ -1883,18 +1888,77 @@ html.dark .dth-currency-pill {
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-input-wrap .dth-inline-actions {
-  top: 2px !important;
-  right: 2px !important;
-  transform: none !important;
-  gap: 2px !important;
+  top: 50% !important;
+  right: 6px !important;
+  transform: translateY(-50%) !important;
+  gap: 4px !important;
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-inline-action-btn {
-  min-width: 44px !important;
-  min-height: 44px !important;
-  height: 44px !important;
-  padding: 0 8px !important;
-  border-radius: 10px !important;
+  min-width: 40px !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 9px !important;
+  border-radius: 9px !important;
+}
+
+:is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-inline-action-btn.is-clear {
+  color: var(--text-secondary, #334155) !important;
+  border-color: var(--border-strong, #CBD5E1) !important;
+}
+
+:is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) .dth-inline-action-btn.is-clear {
+  color: #E2E8F0 !important;
+  background: #1E293B !important;
+  border-color: #475569 !important;
+}
+
+/* GiftCode input: reserve space for Dán + Xóa inline buttons & prevent uppercase clipping on placeholder */
+#giftCodeInput.gc-code-input {
+  padding-right: 128px !important;
+}
+#giftCodeInput.gc-code-input::placeholder {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  font-weight: 500 !important;
+  font-size: 0.9rem !important;
+}
+@media (max-width: 767px) {
+  #giftCodeInput.gc-code-input {
+    padding-right: 96px !important;
+  }
+}
+
+/* Cart Modal (#cartModal): strictly single-column flex layout, zero 2-column grid or mid-dialog scrollbar */
+#cartModal .modal-card {
+  max-width: 540px !important;
+  width: 100% !important;
+}
+#cartModal .modal-body {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  align-items: stretch !important;
+  width: 100% !important;
+}
+#cartModal #cartItemsList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+#cartModal #cartItemsList:has(.dth-cart-item) {
+  max-height: min(44dvh, 340px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+#cartModal .dth-empty-cart-box {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
 }
 
 @media (max-width: 767px) {
@@ -3134,33 +3198,44 @@ html.dark .dth-order-ticker__badge { color: #34D399; }
   font-variant-numeric: tabular-nums;
 }
 
-/* Bento 2-column order station on Desktop >= 1024px (5:7 ratio) */
+/* Bento station on Desktop >= 1024px:
+ * - Step 1 (default Home `/` before user picks a service): full-width 3-4 column Service Picker ONLY.
+ * - Step 2 (`body.lh-step2-open`, after user picks a service): 5:7 2-column Bento station + visible "Đổi dịch vụ" bar.
+ */
 @media (min-width: 1024px) {
-  #dthBentoStation.dth-bento-station {
+  body:not(.lh-step2-open) #dthBentoStation.dth-bento-station {
+    display: block;
+    margin-top: 20px;
+  }
+  body:not(.lh-step2-open) #dthBentoStation #dthServicePicker .dth-svc-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+  body.lh-step2-open #dthBentoStation.dth-bento-station {
     display: grid;
-    grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr);
+    grid-template-columns: minmax(300px, 4.5fr) minmax(0, 7.5fr);
     gap: 20px;
     align-items: start;
     margin-top: 20px;
   }
-  #dthBentoStation .dth-bento-station__picker {
+  body.lh-step2-open #dthBentoStation .dth-bento-station__picker {
     position: sticky;
     top: 76px;
     margin-top: 0 !important;
   }
-  #dthBentoStation #dthServicePicker .dth-svc-grid {
+  body.lh-step2-open #dthBentoStation #dthServicePicker .dth-svc-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
   }
-  #dthBentoStation .dth-bento-station__workbench {
+  body.lh-step2-open #dthBentoStation .dth-bento-station__workbench {
     min-width: 0;
   }
-  #dthBentoStation .dth-bento-station__workbench .order-grid {
+  body.lh-step2-open #dthBentoStation .dth-bento-station__workbench .order-grid {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 16px !important;
   }
-  #dthBentoStation #lhStep2Bar {
-    display: none !important;
+  body.lh-step2-open #dthBentoStation #lhStep2Bar {
+    margin-top: 0 !important;
   }
 }
 

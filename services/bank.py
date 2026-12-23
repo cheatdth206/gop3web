@@ -476,19 +476,103 @@ def classify_bank_transaction(tx_dict=None, description=None) -> str:
     return "INCOMING_CUSTOMER_PAYMENT"
 
 
+_PERSISTED_SCAN_CACHE = {"iso": None, "meta": None, "checked_at": 0.0}
+
+
+def _persist_bank_scan_heartbeat_to_db(success_iso: str, meta_dict: dict | None = None) -> None:
+    """Lưu nhịp quét Bank thành công gần nhất vào bảng app_config để chia sẻ giữa các worker Vercel Serverless."""
+    if not success_iso:
+        return
+    _PERSISTED_SCAN_CACHE["iso"] = success_iso
+    if isinstance(meta_dict, dict):
+        _PERSISTED_SCAN_CACHE["meta"] = dict(meta_dict)
+    _PERSISTED_SCAN_CACHE["checked_at"] = time.time()
+    db = None
+    try:
+        db = models.SessionLocal()
+        row = db.query(models.AppConfig).filter_by(key="bank_last_success_scan_at").first()
+        if row is None:
+            row = models.AppConfig(key="bank_last_success_scan_at", value=str(success_iso))
+            db.add(row)
+        else:
+            row.value = str(success_iso)
+        if isinstance(meta_dict, dict):
+            meta_json = json.dumps(meta_dict, ensure_ascii=False)
+            mrow = db.query(models.AppConfig).filter_by(key="bank_last_scan_meta").first()
+            if mrow is None:
+                mrow = models.AppConfig(key="bank_last_scan_meta", value=meta_json)
+                db.add(mrow)
+            else:
+                mrow.value = meta_json
+        db.commit()
+    except Exception:
+        if db is not None:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+    finally:
+        if db is not None:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
+def _read_persisted_bank_scan_from_db() -> tuple[str | None, dict | None]:
+    now_ts = time.time()
+    if (now_ts - float(_PERSISTED_SCAN_CACHE.get("checked_at") or 0.0)) < 15.0:
+        return _PERSISTED_SCAN_CACHE.get("iso"), _PERSISTED_SCAN_CACHE.get("meta")
+    _PERSISTED_SCAN_CACHE["checked_at"] = now_ts
+    db = None
+    try:
+        db = models.SessionLocal()
+        rows = (
+            db.query(models.AppConfig.key, models.AppConfig.value)
+            .filter(models.AppConfig.key.in_(("bank_last_success_scan_at", "bank_last_scan_meta")))
+            .all()
+        )
+        kv = {str(k): str(v or "").strip() for k, v in rows}
+        iso_val = kv.get("bank_last_success_scan_at") or None
+        meta_val = None
+        if kv.get("bank_last_scan_meta"):
+            try:
+                parsed = json.loads(kv["bank_last_scan_meta"])
+                if isinstance(parsed, dict):
+                    meta_val = parsed
+            except Exception:
+                pass
+        _PERSISTED_SCAN_CACHE["iso"] = iso_val
+        _PERSISTED_SCAN_CACHE["meta"] = meta_val
+        return iso_val, meta_val
+    except Exception:
+        return _PERSISTED_SCAN_CACHE.get("iso"), _PERSISTED_SCAN_CACHE.get("meta")
+    finally:
+        if db is not None:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
 def get_last_bank_scan_at() -> str | None:
     """Trả thời điểm quét ngân hàng THÀNH CÔNG gần nhất dạng ISO-8601 (GMT+7) hoặc None nếu chưa từng thành công."""
-    if not _last_bank_fetch or _last_bank_fetch <= 0:
-        return None
-    try:
-        return datetime.fromtimestamp(float(_last_bank_fetch), tz=models.VN_TZ).isoformat()
-    except Exception:
-        return None
+    if _last_bank_fetch and _last_bank_fetch > 0:
+        try:
+            return datetime.fromtimestamp(float(_last_bank_fetch), tz=models.VN_TZ).isoformat()
+        except Exception:
+            pass
+    persisted_iso, _ = _read_persisted_bank_scan_from_db()
+    return persisted_iso
 
 
 def get_last_bank_scan_state() -> dict:
     """Trả trạng thái quét Bank gần nhất (phân biệt rõ lần thành công gần nhất vs lỗi nếu có)."""
     state = dict(_last_bank_scan_meta or {})
+    if not state:
+        _, persisted_meta = _read_persisted_bank_scan_from_db()
+        if isinstance(persisted_meta, dict):
+            state = dict(persisted_meta)
     success_iso = get_last_bank_scan_at() or state.get("last_success_at")
     state["last_success_at"] = success_iso
     return state
@@ -2584,6 +2668,7 @@ def fetch_and_sync_zalopay_bank(
                 "latest_tx_time": latest_iso,
                 "latest_tx_time_formatted": latest_fmt,
             }
+            _persist_bank_scan_heartbeat_to_db(success_iso, _last_bank_scan_meta)
 
             msg_parts = [f"Bank API trả về {fetched_total} GD"]
             if new_saved_count > 0:

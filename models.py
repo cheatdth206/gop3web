@@ -4551,6 +4551,8 @@ def get_popup_announcement(db=None, *, target_engine=None) -> dict:
             )
             title = kv[POPUP_KEY_TITLE] if POPUP_KEY_TITLE in kv else DEFAULT_POPUP_TITLE
             content = kv[POPUP_KEY_CONTENT] if POPUP_KEY_CONTENT in kv else DEFAULT_POPUP_CONTENT
+            if not str(content or "").strip():
+                enabled = False
             updated_at = kv.get(POPUP_KEY_UPDATED_AT, "").strip() or DEFAULT_POPUP_UPDATED_AT
             return {
                 "enabled": bool(enabled),
@@ -4641,6 +4643,10 @@ def save_popup_announcement(
                 )
                 new_title = str(title).strip() if title is not None else cur_title
                 new_content = str(content).strip() if content is not None else cur_content
+
+            # Không bao giờ cho phép trạng thái Bật (enabled=True) khi nội dung thông báo trống 0 ký tự
+            if not str(new_content or "").strip():
+                new_enabled = False
 
             new_updated_at = _generate_unique_popup_updated_at(prev_updated_at)
             ts_col = now_gmt7() if _is_postgres_bind(bind) else now_gmt7().isoformat()
@@ -6639,10 +6645,25 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
     if stype == "chungsuc":
         an_cfg = cfg_map.get("autonhanh") if isinstance(cfg_map.get("autonhanh"), dict) else {}
         xu_per_pack = max(0, int(an_cfg.get("price_per_pack_xu") or 760))
-        pack_map = {"ruong_1": 1, "ruong_2": 4, "full_3_ruong": 9}
+        pack_map = {
+            "ruong_1": 1,
+            "ruong_2": 4,
+            "ruong_ss": 4,
+            "full_3_ruong": 9,
+            "san_sss_700": 27,
+            "goi_1k2_sss": 32,
+        }
         packs = pack_map.get(pkg_id.lower()) or pack_map.get(pkg_type)
         if not packs:
-            packs = max(1, int(ex.get("packs") or ex.get("custom_packs") or (qty if 0 < qty <= 50 else 1)))
+            explicit_packs = int(ex.get("packs") or ex.get("custom_packs") or 0)
+            if explicit_packs > 0:
+                packs = explicit_packs
+            elif 0 < qty <= 50:
+                packs = qty
+            elif qty > 50:
+                packs = max(1, (qty + 37) // 38)
+            else:
+                packs = 1
         return packs * xu_per_pack
 
     if stype == "hotlike":

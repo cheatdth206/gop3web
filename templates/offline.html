@@ -291,19 +291,36 @@
       var retryBtn = document.getElementById("btnOfflineRetry");
 
       async function refreshServiceWorkers() {
+        try {
+          if ("caches" in window) {
+            var keys = await caches.keys();
+            for (var k = 0; k < keys.length; k++) {
+              if (keys[k].indexOf("dthub-pages-") === 0 || keys[k].indexOf("dthub-api-") === 0) {
+                await caches.delete(keys[k]).catch(function () {});
+              }
+            }
+          }
+        } catch (_) {}
         if (!("serviceWorker" in navigator)) return;
         try {
-          await navigator.serviceWorker.register("/static/sw.js", { scope: "/", updateViaCache: "none" }).catch(function () {});
+          navigator.serviceWorker.register("/static/sw.js", { scope: "/", updateViaCache: "none" }).catch(function () {});
           var regs = await navigator.serviceWorker.getRegistrations();
           for (var i = 0; i < regs.length; i++) {
             try {
-              await regs[i].update();
+              regs[i].update().catch(function () {});
               if (regs[i].waiting) {
                 regs[i].waiting.postMessage({ type: "SKIP_WAITING" });
               }
             } catch (_) {}
           }
         } catch (_) {}
+      }
+
+      function waitWithCap(promise, capMs) {
+        return Promise.race([
+          promise,
+          new Promise(function (resolve) { setTimeout(resolve, capMs); })
+        ]);
       }
 
       function buildFreshReloadUrl() {
@@ -324,9 +341,9 @@
           retryBtn.disabled = true;
           retryBtn.textContent = "Đang kết nối lại...";
         }
-        await refreshServiceWorkers();
+        await waitWithCap(refreshServiceWorkers(), 550);
         if (manualClick) {
-          window.location.replace(buildFreshReloadUrl());
+          window.location.href = buildFreshReloadUrl();
           return;
         }
         // Auto-heal if user was falsely routed to offline fallback while actually online
@@ -339,7 +356,7 @@
         }
         try {
           var lastHeal = Number(sessionStorage.getItem("dth:offline_auto_heal_ts") || 0);
-          if (Date.now() - lastHeal >= 12000 && navigator.onLine) {
+          if (Date.now() - lastHeal >= 6000 && navigator.onLine) {
             sessionStorage.setItem("dth:offline_auto_heal_ts", String(Date.now()));
             window.location.replace(buildFreshReloadUrl());
             return;

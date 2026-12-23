@@ -198,8 +198,14 @@
     nav.setAttribute("role", "tablist");
 
     if (!handleHash(true)) {
-      const saved = safeGet(TAB_STATE_PREFIX + key);
-      activate(saved && names.includes(saved) ? saved : names[0], { persist: false });
+      // Thói quen vận hành thống nhất: các trang dịch vụ hằng ngày (có tab "orders" / Đơn hàng)
+      // luôn mở mặc định vào tab "Đơn hàng" khi không có hash chỉ định (#tab=pricing, #sec-...).
+      if (names.includes("orders")) {
+        activate("orders", { persist: false });
+      } else {
+        const saved = safeGet(TAB_STATE_PREFIX + key);
+        activate(saved && names.includes(saved) ? saved : names[0], { persist: false });
+      }
     }
 
     return { key, activate, handleHash };

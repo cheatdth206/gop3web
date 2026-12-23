@@ -2797,12 +2797,11 @@ html.dark .dth-hb-kicker {
 
 .dth-hb-nav {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
+  overflow-x: visible;
   padding: 4px 2px 12px;
   margin-bottom: 12px;
-  scrollbar-width: none;
 }
 
 .dth-hb-nav::-webkit-scrollbar {

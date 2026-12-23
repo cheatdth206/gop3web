@@ -70,6 +70,7 @@ html[data-theme="anime-paper"] {
   --blue-press: #0B4796;
 
   --g-pink: linear-gradient(92deg, #D6197E 0%, #584CD1 100%);
+  --g-violet: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
 
   --color-bg: #F8FAFC;
   --color-bg-subtle: #F1F5F9;
@@ -157,6 +158,7 @@ body.dark-mode {
   --blue-press: #0B4796;
 
   --g-pink: linear-gradient(92deg, #FF78BA 0%, #B4ACFF 100%);
+  --g-violet: linear-gradient(135deg, #818CF8 0%, #6366F1 100%);
 
   --color-bg: #0B0F19;
   --color-bg-subtle: #111827;

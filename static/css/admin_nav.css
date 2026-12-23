@@ -762,3 +762,135 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
     animation: none !important;
   }
 }
+
+/* ---------- H. 1280PX DESKTOP CLIPPING & OVERFLOW FIXES + DD/MM/YYYY DATE DISPLAY ---------- */
+/* 1. Left Sidebar: prevent "Khách Hàng VIP (CRM)" truncation */
+.admin-sidebar .sidebar-tab {
+  gap: 9px;
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 0.84rem;
+}
+.admin-sidebar .sidebar-tab > span:not(.badge-count):not(.tab-count) {
+  white-space: normal;
+  line-height: 1.25;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+}
+
+/* 2. /admin/premium: fit all 8 package table columns cleanly at 1280px without cutting XÓA or Ghi chú */
+#adminPremiumServicesList .admin-service-block .admin-table {
+  width: 100%;
+  table-layout: fixed;
+  min-width: 760px;
+}
+#adminPremiumServicesList .admin-service-block .admin-table th,
+#adminPremiumServicesList .admin-service-block .admin-table td {
+  padding: 8px 6px;
+  vertical-align: middle;
+}
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(1),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-code { width: 11%; word-break: break-all; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(2),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-name { width: 17%; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(3),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-dur { width: 11%; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(4),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-desc { width: 25%; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(5),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-badge { width: 12%; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(6),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-price { width: 12%; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(7),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-toggle { width: 6%; text-align: center; }
+#adminPremiumServicesList .admin-service-block .admin-table th:nth-child(8),
+#adminPremiumServicesList .admin-service-block .admin-table td.pr-col-del { width: 6%; text-align: center; }
+#adminPremiumServicesList .admin-service-block .admin-table .admin-input {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  padding: 6px 8px;
+  font-size: 0.82rem;
+}
+.pr-pkg-mismatch-hint {
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.36);
+  color: #B45309;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: normal;
+}
+:is(html[data-theme="dark"], html.dark) .pr-pkg-mismatch-hint {
+  color: #FCD34D;
+}
+
+/* 3. /admin/gifts: compact table padding at 1280px so HÀNH ĐỘNG column never clips to ỘNG */
+#giftOrdersTable th,
+#giftOrdersTable td {
+  padding: 8px 8px;
+  font-size: 0.82rem;
+}
+#giftOrdersTable th:last-child,
+#giftOrdersTable td:last-child {
+  white-space: nowrap;
+  min-width: 96px;
+}
+
+/* 4. /admin/seo: prevent "AI Search (llms.txt)" quick-link card header truncation at 1280px */
+#panel-seo .seo-quick-links > div > .flex-between {
+  flex-wrap: wrap !important;
+  gap: 6px 8px !important;
+}
+#panel-seo .seo-quick-links > div > .flex-between > strong {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  min-width: 0;
+}
+
+/* 5. /admin/cashflow: Vietnamese dd/mm/yyyy date display wrapper */
+.vn-date-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 148px;
+}
+.vn-date-picker-wrap .vn-date-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.vn-date-picker-wrap .vn-date-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 11px;
+  border-radius: var(--radius-control, 10px);
+  border: 1px solid var(--admin-input-border, #CBD5E1);
+  background: var(--admin-input-bg, #FFFFFF);
+  color: var(--admin-text, #0F172A);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.vn-date-picker-wrap .vn-date-display.is-empty {
+  color: var(--admin-muted, #64748B);
+  font-weight: 500;
+}
+.vn-date-picker-wrap:focus-within .vn-date-display {
+  box-shadow: var(--admin-focus-ring, 0 0 0 2px rgba(99, 102, 241, 0.35));
+  border-color: var(--admin-primary, #6366F1);
+}

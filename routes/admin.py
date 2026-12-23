@@ -881,6 +881,15 @@ def admin_popup_announcement_bp():
     enabled = data.get("enabled")
     title = data.get("title")
     content = data.get("content")
+    want_enabled = str(enabled).strip().lower() in ("1", "true", "yes", "on") if enabled is not None else False
+    if action == "save" and want_enabled and not str(content or "").strip():
+        err_msg = "Không thể bật Popup thông báo toàn website khi nội dung đang trống (0 ký tự)."
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": err_msg,
+            "msg": err_msg,
+        }), 400
     updated = models.save_popup_announcement(
         enabled=enabled,
         title=title,

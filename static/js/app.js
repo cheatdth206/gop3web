@@ -1662,6 +1662,10 @@ function switchTab(tabId) {
   try {
     const tabKey = normalizeTabKey(tabId);
     if (!tabKey) return;
+    if (tabKey === "lookup") {
+      window.location.href = "/tra-cuu";
+      return;
+    }
 
     document.documentElement.setAttribute("data-active-tab", tabKey);
     if (document.body) document.body.setAttribute("data-active-tab", tabKey);
@@ -2212,6 +2216,11 @@ function bootstrapApp() {
   const resolvedSubtool = normalizeSubtoolSlug(rawToolParam || rawHashTool);
   const rawReq = gcParam ? "giftcode" : (params.get("tab") || (resolvedSubtool ? "tools" : (hasValidMxhPlatHint ? "mxh" : "")) || window.location.hash);
   const reqTab = rawReq ? normalizeTabKey(rawReq) : "";
+  if (reqTab === "lookup") {
+    const qOrd = (params.get("order") || params.get("code") || params.get("q") || "").trim();
+    window.location.replace(qOrd ? `/tra-cuu?order=${encodeURIComponent(qOrd)}` : "/tra-cuu");
+    return;
+  }
   const hadExplicitUrlTarget = Boolean(reqTab && allowedTabs.includes(reqTab));
   window.__dthInitialUrlTarget = hadExplicitUrlTarget ? reqTab : "";
 
@@ -2262,30 +2271,55 @@ function bootstrapApp() {
       resolvedTab = firstEnabledTab;
     }
 
-    if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
-      gGuideActiveTopic = guideTopicParam;
+    const isLandingStep1Default = Boolean(
+      !hadExplicitUrlTarget &&
+      document.body &&
+      (document.body.classList.contains("lh-landing-body") || document.body.dataset.lhRefresh === "1")
+    );
+
+    if (!isLandingStep1Default) {
+      if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
+        gGuideActiveTopic = guideTopicParam;
+      }
+
+      if (resolvedTab === "mxh") {
+        applyMxhDeepLinkParams(params, { renderIfLoaded: true });
+      }
+      ensureTabModuleInited(resolvedTab);
+      if (resolvedTab === "hotlike") {
+        applyHotlikeDeepLinkParams(params, { forceDispatch: true });
+      }
+      gIsInitialBootSwitch = window.__dthBootSwitching = true;
+      try {
+        switchTab(resolvedTab);
+      } finally {
+        gIsInitialBootSwitch = window.__dthBootSwitching = false;
+      }
+
+      if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
+        openGuideTopic(guideTopicParam, { scroll: true, syncUrl: false });
+      }
+      if (resolvedTab === "tools" && resolvedSubtool) {
+        switchFreeToolTab(resolvedSubtool, { scrollPill: true, syncUrl: false });
+        scrollToolsSectionIntoView();
+      }
+    } else {
+      document.documentElement.removeAttribute("data-active-tab");
+      if (document.body) document.body.removeAttribute("data-active-tab");
+      document.querySelectorAll(".tab-content-panel").forEach((p) => {
+        p.classList.remove("active");
+        p.setAttribute("aria-hidden", "true");
+      });
+      document.querySelectorAll(".dth-svc-card[data-service-card-tab]").forEach((card) => {
+        card.classList.remove("is-selected", "lh-tile--active");
+        card.removeAttribute("aria-current");
+      });
     }
 
-    if (resolvedTab === "mxh") {
-      applyMxhDeepLinkParams(params, { renderIfLoaded: true });
-    }
-    ensureTabModuleInited(resolvedTab);
-    if (resolvedTab === "hotlike") {
-      applyHotlikeDeepLinkParams(params, { forceDispatch: true });
-    }
-    gIsInitialBootSwitch = window.__dthBootSwitching = true;
-    try {
-      switchTab(resolvedTab);
-    } finally {
-      gIsInitialBootSwitch = window.__dthBootSwitching = false;
-    }
-
-    if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
-      openGuideTopic(guideTopicParam, { scroll: true, syncUrl: false });
-    }
-    if (resolvedTab === "tools" && resolvedSubtool) {
-      switchFreeToolTab(resolvedSubtool, { scrollPill: true, syncUrl: false });
-      scrollToolsSectionIntoView();
+    if (params.get("cart") === "open") {
+      setTimeout(() => {
+        try { openCartModal(); } catch (_) {}
+      }, 60);
     }
   } catch (e) {
     console.error("Initial tab resolution error:", e);
@@ -4148,8 +4182,8 @@ function parseMxhWarrantyInfo(svc) {
   const negativeResult = {
     has_warranty: false,
     label: "Không bảo hành",
-    badge: "Đọc lưu ý bảo hành",
-    detail: "Không bảo hành — cân nhắc trước khi đặt",
+    badge: "Không bảo hành",
+    detail: "Không bảo hành — kiểm tra kỹ link công khai trước khi đặt",
   };
 
   // 1. Honor explicit backend false flag first
@@ -4261,8 +4295,14 @@ function cleanMxhRadioName(rawName, serviceId) {
   if (!title) {
     title = `Gói dịch vụ #${serviceId || ""}`;
   }
-  // Remove any leftover stray "~" unconditionally
-  title = title.replace(/~+/g, "").replace(/\s{2,}/g, " ").trim();
+  // Remove any leftover stray "~" unconditionally & normalize VIP casing + rough upstream phrasing
+  title = title
+    .replace(/~+/g, "")
+    .replace(/\bvip\b/gi, "VIP")
+    .replace(/\bVIP\s+Nhất\b/g, "VIP nhất")
+    .replace(/lên từ từ chứ không lên ngay/gi, "Tăng đều tự nhiên")
+    .replace(/\s{2,}/g, " ")
+    .trim();
   if (title.length > 74) {
     title = `${title.slice(0, 71).trim()}…`;
   }
@@ -4364,7 +4404,7 @@ function pickMxhRadioBadge(service, meta, rowIndex) {
   if (warranty.has_warranty) {
     return { text: warranty.badge, cls: "badge-warranty" };
   }
-  return { text: "Đọc lưu ý bảo hành", cls: "badge-nowarranty" };
+  return { text: "Không bảo hành", cls: "badge-nowarranty" };
 }
 
 function parseMxhServiceMeta(service) {
@@ -8421,25 +8461,62 @@ function initLiveTicker() {
   }
 }
 
+function isTickerItemBlockedByMaintenance(item) {
+  const txt = `${(item && item.user) || ""} ${(item && item.desc) || ""}`.toLowerCase();
+  const se = window.gServicesEnabled || {};
+  const hlCardMaint = Boolean(
+    window.gHotlikeInMaintenance ||
+    se.hotlike === false ||
+    document.querySelector('#dthServicePicker .dth-svc-card[data-service-card-tab="hotlike"].is-maintenance')
+  );
+  if (hlCardMaint && /(?:tăng\s*hot|tang\s*hot|followhot|hot\s*liên\s*quân|like\s*liên\s*quân)/i.test(txt)) {
+    return true;
+  }
+  const csCardMaint = Boolean(
+    se.chungsuc === false ||
+    document.querySelector('#dthServicePicker .dth-svc-card[data-service-card-tab="chungsuc"].is-maintenance')
+  );
+  if (csCardMaint && /(?:chung\s*sức|mở\s*rương\s*sss|gói\s*tùy\s*chọn)/i.test(txt)) {
+    return true;
+  }
+  if (se.locket === false && /locket|shadowrocket/i.test(txt)) return true;
+  if (se.mxh === false && /tiktok|facebook|instagram|mxh/i.test(txt)) return true;
+  if (se.premium === false && /premium|canva|netflix|spotify|youtube/i.test(txt)) return true;
+  return false;
+}
+
+function pickSafeFallbackTicker() {
+  const valid = MOCK_FALLBACK_TICKERS.filter((it) => !isTickerItemBlockedByMaintenance(it));
+  if (!valid.length) return null;
+  return valid[Math.floor(Math.random() * valid.length)];
+}
+
 function fetchRecentTicker() {
+  // Do not pop floating toast over Step 1 service cards while user is choosing a service
+  if (typeof isLandingStep1 === "function" && isLandingStep1()) {
+    return;
+  }
   const cachedItems = getCachedRecentTickerItems();
   if (cachedItems) {
-    const item = cachedItems[Math.floor(Math.random() * cachedItems.length)];
+    const safeCached = cachedItems.filter((it) => !isTickerItemBlockedByMaintenance(it));
+    const item = safeCached[Math.floor(Math.random() * safeCached.length)];
     if (item) showLiveTickerToast(item.user, item.desc);
     return;
   }
 
   const handleItems = (items) => {
     if (Array.isArray(items) && items.length > 0) {
-      gTickerItemsMem = items;
+      const safeItems = items.filter((it) => !isTickerItemBlockedByMaintenance(it));
+      if (!safeItems.length) return false;
+      gTickerItemsMem = safeItems;
       gTickerTsMem = Date.now();
       if (canPersistPassiveStorage()) {
         try {
-          sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(items));
+          sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(safeItems));
           sessionStorage.setItem(TICKER_CACHE_TS_KEY, String(gTickerTsMem));
         } catch (_) {}
       }
-      const item = items[Math.floor(Math.random() * items.length)];
+      const item = safeItems[Math.floor(Math.random() * safeItems.length)];
       if (item) showLiveTickerToast(item.user, item.desc);
       return true;
     }
@@ -8453,13 +8530,13 @@ function fetchRecentTicker() {
           ? feed.recent_history.items
           : null;
         if (!handleItems(rhItems)) {
-          const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
-          showLiveTickerToast(fallback.user, fallback.desc);
+          const fallback = pickSafeFallbackTicker();
+          if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
         }
       })
       .catch(() => {
-        const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
-        showLiveTickerToast(fallback.user, fallback.desc);
+        const fallback = pickSafeFallbackTicker();
+        if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
       });
     return;
   }
@@ -8468,13 +8545,13 @@ function fetchRecentTicker() {
     .then(r => r.json())
     .then(data => {
       if (!handleItems(data && data.success ? data.items : null)) {
-        const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
-        showLiveTickerToast(fallback.user, fallback.desc);
+        const fallback = pickSafeFallbackTicker();
+        if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
       }
     })
     .catch(() => {
-      const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
-      showLiveTickerToast(fallback.user, fallback.desc);
+      const fallback = pickSafeFallbackTicker();
+      if (fallback) showLiveTickerToast(fallback.user, fallback.desc);
     });
 }
 
@@ -8972,14 +9049,24 @@ function initPremium() {
     });
   }
 
-  // Nếu trang đã có sẵn cờ window.gServicesEnabled thì đồng bộ trạng thái ẩn/hiện tab ngay mà KHÔNG fetch API;
-  // chỉ lazy-load /api/premium/services khi panel Chợ Premium đang active hoặc chưa có window.gServicesEnabled.
+  // Hydrate immediately from SSR window.gInitialPremiumServices so ?tab=premium is NEVER blank,
+  // then refresh /api/premium/services in background for live Stock Vault availability.
+  if (
+    window.gInitialPremiumServices &&
+    typeof window.gInitialPremiumServices === "object" &&
+    Object.keys(window.gInitialPremiumServices).length > 0 &&
+    (!gPremiumServices || Object.keys(gPremiumServices).length === 0)
+  ) {
+    gPremiumServices = window.gInitialPremiumServices;
+    renderPremiumPlatforms();
+  }
+
   const hasServerFlag = Boolean(
     window.gServicesEnabled && typeof window.gServicesEnabled.premium === "boolean"
   );
   if (hasServerFlag) {
     applyMarketEnabledState(window.gServicesEnabled.premium !== false);
-    if (isPanelActive("panel-premium")) {
+    if (window.gServicesEnabled.premium !== false) {
       ensurePremiumServicesLoaded(false);
     }
   } else {
@@ -9004,12 +9091,14 @@ function renderPremiumPlatforms() {
   const filterWrap = document.getElementById("premPlatformFilter");
   if (!filterWrap) return;
 
-  // Chỉ hiển thị dịch vụ đang bật VÀ có ít nhất 1 gói đang bán để không chọn nhầm dịch vụ rỗng (Dich vụ: -- / 0đ).
   const hasLivePackage = (svc) => {
     const pk = (svc && svc.packages) || {};
     return Object.keys(pk).some(id => pk[id] && pk[id].active !== false && Number(pk[id].price || 0) > 0);
   };
-  const sids = Object.keys(gPremiumServices).filter(k => gPremiumServices[k] && gPremiumServices[k].active !== false && hasLivePackage(gPremiumServices[k]));
+  // Hiển thị đầy đủ tất cả nền tảng đang bật (Canva, Netflix, Spotify, YouTube...), ưu tiên chọn mặc định nền tảng có gói đang bán
+  const activeSids = Object.keys(gPremiumServices).filter(k => gPremiumServices[k] && gPremiumServices[k].active !== false);
+  const livePkgSids = activeSids.filter(k => hasLivePackage(gPremiumServices[k]));
+  const sids = activeSids;
   const orderGrid = document.querySelector("#panel-premium .order-grid");
   const premSkel = document.getElementById("premSkeletonBox");
   if (premSkel) premSkel.hidden = true;
@@ -9047,12 +9136,15 @@ function renderPremiumPlatforms() {
     orderGrid.removeAttribute("data-prem-awaiting");
     orderGrid.style.removeProperty("display");
   }
+  const preferredSid = (gSelectedPremPlatform && sids.includes(gSelectedPremPlatform))
+    ? gSelectedPremPlatform
+    : (livePkgSids[0] || sids[0]);
   filterWrap.innerHTML = "";
-  sids.forEach((sid, idx) => {
+  sids.forEach((sid) => {
     const svc = gPremiumServices[sid];
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `platform-pill ${idx === 0 ? "active" : ""}`;
+    btn.className = `platform-pill ${sid === preferredSid ? "active" : ""}`;
     btn.dataset.platform = sid;
     const icon = String(svc.icon || "fa-solid fa-gem").replace(/[^a-zA-Z0-9 _-]/g, "");
     btn.innerHTML = `<i class="${escapeHtmlSafe(icon)}"></i> <span>${escapeHtmlSafe(svc.name)}</span>`;
@@ -9060,12 +9152,8 @@ function renderPremiumPlatforms() {
     filterWrap.appendChild(btn);
   });
 
-  if (sids.length > 0) {
-    if (!gSelectedPremPlatform || !sids.includes(gSelectedPremPlatform)) {
-      selectPremiumPlatform(sids[0]);
-    } else {
-      selectPremiumPlatform(gSelectedPremPlatform);
-    }
+  if (preferredSid) {
+    selectPremiumPlatform(preferredSid);
   }
 }
 
@@ -9125,7 +9213,15 @@ function selectPremiumPlatform(sid) {
   const pkgKeys = Object.keys(pkgs).filter(k => pkgs[k] && pkgs[k].active !== false && Number(pkgs[k].price || 0) > 0);
 
   if (pkgKeys.length === 0) {
-    pkgGrid.innerHTML = `<div class="text-muted py-3">Dịch vụ này đang cập nhật thêm các gói mới.</div>`;
+    const safeRestockKey = escapeHtmlSafe(`premium:${String(sid || "").toLowerCase()}`);
+    const safeRestockLbl = escapeHtmlSafe(svc.name || sid);
+    pkgGrid.innerHTML = `
+      <div style="grid-column:1 / -1;padding:16px;border-radius:14px;border:1.5px dashed var(--border-strong);background:var(--bg-surface-2);display:flex;flex-direction:column;gap:8px;">
+        <div style="font-weight:700;color:var(--text-primary);font-size:0.92rem;">Dịch vụ ${safeRestockLbl} đang tạm hết gói giao ngay.</div>
+        <div style="font-size:0.82rem;color:var(--text-muted);">Đăng ký để Bot Telegram @huonglyai_bot hoặc Email báo ngay khi có hàng lại!</div>
+        <div><button type="button" class="dth-prem-restock-btn" data-restock-alert-key="${safeRestockKey}" data-restock-label="${safeRestockLbl}">🔔 Báo có hàng lại</button></div>
+      </div>
+    `;
     gSelectedPremPkg = "";
     updatePremiumSummary();
     return;
@@ -19305,7 +19401,8 @@ function renderNotificationDropdown(items) {
           ? "fa-solid fa-box-open text-cyan"
           : "fa-solid fa-bullhorn text-blue";
     const orderCode = String(it.order_id || it.order_code || "").trim();
-    const descText = String(it.desc || it.message || "").trim();
+    const rawDescText = String(it.desc || it.message || "").trim();
+    const descText = rawDescText.replace(/\s+•\s+/g, "\n• ");
     const timeText = formatNotifTimeLabel(it.created_at || it.time || "");
     const rawLink = String(it.url || it.action_url || "").trim();
     const candidateHref = rawLink ? safeHrefUrl(rawLink, false) : "";
@@ -19444,12 +19541,10 @@ function initHeaderNotificationBell() {
     const lookupBtn = e.target.closest("[data-notif-lookup]");
     if (lookupBtn) {
       e.preventDefault();
-      const oid = lookupBtn.getAttribute("data-notif-lookup") || "";
+      const oid = (lookupBtn.getAttribute("data-notif-lookup") || "").trim();
       dropdown.hidden = true;
       btn.setAttribute("aria-expanded", "false");
-      if (oid && typeof runOrderLookup === "function") {
-        runOrderLookup(oid);
-      }
+      window.location.href = oid ? `/tra-cuu?order=${encodeURIComponent(oid)}` : "/tra-cuu";
     }
   });
 

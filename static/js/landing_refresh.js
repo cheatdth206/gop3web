@@ -70,7 +70,12 @@
 
   function openStep2(tabName, opts) {
     if (!doc.body) return;
-    const o = opts || {}, key = nTab(tabName) || "hotlike", isNap = key === "nap" && !!$("nap");
+    const o = opts || {}, key = nTab(tabName) || "hotlike";
+    if (key === "lookup") {
+      window.location.href = "/tra-cuu";
+      return;
+    }
+    const isNap = key === "nap" && !!$("nap");
     doc.body.classList.add(S2);
     doc.body.classList.toggle(S2N, isNap);
     if (isNap) {
@@ -98,9 +103,9 @@
   const toHomeUrl = (st) => {
     try {
       const u = new URL(location.href);
-      "tab topic platform action tool subtool giftcode gc".split(" ").forEach((p) => u.searchParams.delete(p));
+      "tab topic platform action tool subtool giftcode gc cart".split(" ").forEach((p) => u.searchParams.delete(p));
       if (u.hash && u.hash !== "#dthServicePicker") u.hash = "";
-      u.pathname = "/home";
+      u.pathname = "/";
       history?.replaceState?.(st, "", u.pathname + u.search + u.hash);
     } catch (_) {}
   };
@@ -195,25 +200,38 @@
   function init() {
     initAnn(); showNap(); wrapSw();
     if (isLand()) {
+      const spInit = new URLSearchParams(location.search);
+      const wantOpenCart = spInit.get("cart") === "open";
       const it = getUrlTab();
-      const isDesktopBento = window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
+      if (it === "lookup") {
+        window.location.replace("/tra-cuu");
+        return;
+      }
       if (it) {
-        // Respect explicit ?tab=... (including maintenance services so user sees maintenance card + notify form)
+        // Only open Step 2 when customer explicitly requested ?tab=<service>
         openStep2(it, { scroll: false });
+      } else {
+        // Clean Home landing: show ONLY Step 1 Service Picker until customer chooses a service
+        resetStep1();
+        if (location.pathname === "/home" || wantOpenCart) toHomeUrl(null);
       }
-      else if (isDesktopBento) {
-        // Desktop Bento 2-column station: always open first active (non-maintenance) service on right pane
-        const firstCard = doc.querySelector("#dthServicePicker .dth-svc-card:not(.is-maintenance)[data-service-card-tab]");
-        const defaultTab = (firstCard && firstCard.getAttribute("data-service-card-tab")) || "locket";
-        openStep2(defaultTab, { scroll: false });
+      if (wantOpenCart) {
+        setTimeout(() => {
+          try { window.openCartModal?.(); } catch (_) {}
+        }, 80);
       }
-      else { resetStep1(); if (location.pathname === "/") toHomeUrl(null); }
       syncStep3();
       obs($("paymentModal"), syncStep3, ["style", "class", "aria-hidden", "hidden"]);
-      addEventListener("hashchange", () => { const h = location.hash; if (h === "#dthServicePicker") return; const k = /^#tool-/i.test(h) ? "tools" : nTab(h); if (k) openStep2(k); });
+      addEventListener("hashchange", () => {
+        const h = location.hash;
+        if (h === "#dthServicePicker") return;
+        const k = /^#tool-/i.test(h) ? "tools" : nTab(h);
+        if (k === "lookup") { window.location.href = "/tra-cuu"; return; }
+        if (k) openStep2(k);
+      });
     }
 
-    // Hero Quick Search: order code -> /tra-cuu?q=..., service keyword -> open service tab
+    // Hero Quick Search: order code -> /tra-cuu?order=..., service keyword -> open service tab
     const heroSearchForm = $("heroQuickSearchForm");
     const heroSearchInput = $("heroQuickSearchInput");
     if (heroSearchForm && heroSearchInput && !heroSearchForm.dataset.bound) {
@@ -223,8 +241,8 @@
         const q = String(heroSearchInput.value || "").trim();
         if (!q) return;
         const ql = q.toLowerCase();
-        if (/^(dth|hl|lk|cs|mxh|pr|gc|ttk|fb|ig|yt|nap)[a-z0-9_-]{3,}$/i.test(q) || /^0\d{8,10}$/.test(q)) {
-          window.location.href = "/tra-cuu?q=" + encodeURIComponent(q);
+        if (/^(dth|hl|lk|cs|mxh|tt|pr|gc|cart|ttk|fb|ig|yt|nap)[a-z0-9_-]{3,}$/i.test(q) || /^0\d{8,10}$/.test(q)) {
+          window.location.href = "/tra-cuu?order=" + encodeURIComponent(q);
           return;
         }
         const kwMap = [
@@ -234,7 +252,8 @@
           [/premium|canva|youtube|spotify|netflix|chatgpt|ai/, "premium"],
           [/n[aạ]p|vietqr|zalopay|v[ií]/, "nap"],
           [/gift|qu[aà]|code/, "giftcode"],
-          [/tiktok|facebook|instagram|follow|tim|view|sub|mxh/, "mxh"],
+          [/top|x[eế]p\s*h[aạ]ng|đ[aạ]i\s*gia/, "top"],
+          [/tiktok|facebook|instagram|follow|tim|view|sub|mxh|threads/, "mxh"],
           [/c[oô]ng\s*c[uụ]|uid|affiliate|hoa\s*h[oồ]ng|shadowban|qr/, "tools"],
         ];
         for (const [re, tabKey] of kwMap) {
@@ -243,7 +262,7 @@
             return;
           }
         }
-        window.location.href = "/tra-cuu?q=" + encodeURIComponent(q);
+        window.location.href = "/tra-cuu?order=" + encodeURIComponent(q);
       });
     }
 

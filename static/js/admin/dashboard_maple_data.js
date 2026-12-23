@@ -29,15 +29,18 @@
     const marginText = readElText("statTodayMarginPct", "Biên lãi: 0%");
     const marginPct = clampPct(parseFirstNumber(marginText));
 
-    const monthVisitors = readElText("statMonthUniqueVisitors", "0");
-    const onlineNow = readElText("statOnlineNow", "0");
-    const totalOrders = readElText("statTotalOrders", "0");
-    const pendingOrders = readElText("statPendingOrders", "0");
+    const monthVisitors = readElText("statMonthUniqueVisitors", "…");
+    const onlineNow = readElText("statOnlineNow", "…");
+    const totalOrders = readElText("statTotalOrders", "…");
+    const pendingOrders = readElText("statPendingOrders", "…");
     const giftOrders = Math.max(0, Math.round(parseFirstNumber(readElText("badgeCountGifts", "0"))));
+    const isOrdersLoading = totalOrders === "…" || /đang tải/i.test(totalOrders);
     const totalOrdersNum = Math.max(0, Math.round(parseFirstNumber(totalOrders)));
-    const totalOrdersNote = giftOrders > 0
-      ? `${totalOrdersNum} đơn mua • +${giftOrders} đơn quà`
-      : `Tổng ${totalOrdersNum} đơn`;
+    const totalOrdersNote = isOrdersLoading
+      ? "Đang tải số đơn…"
+      : (giftOrders > 0
+          ? `${totalOrdersNum} mua • +${giftOrders} quà`
+          : `Tổng ${totalOrdersNum} đơn`);
     const returningPctText = readElText("trMetricReturningPct", "0%");
     const conversionPctText = readElText("trMetricConversionRate", "0%");
 
@@ -45,8 +48,9 @@
     const balTt = readElText("balTangTim", "—");
     const anStatus = readElText("anWalletStatusPill", "Chưa kiểm tra");
     const ttStatus = readElText("ttWalletStatusPill", "Chưa kiểm tra");
+    const isWalletValUnchecked = (v) => !v || v === "—" || v === "-" || /chưa kiểm tra|đang tải/i.test(String(v));
 
-    const unmatchedCount = readElText("unmatchedCountBadge", "0 chờ gán");
+    const unmatchedCount = readElText("unmatchedCountBadge", "Đang tải…");
     const rawScanText = readElText("unmatchedLastScanText", "Quét lần cuối: —");
     const scanBanner = document.getElementById("unmatchedScanStatusBanner");
     let hasBankErr = Boolean(
@@ -70,11 +74,21 @@
     }
     const lowBalBanner = document.getElementById("dashLowBalanceBanner");
     const hasLowBalAlert = Boolean(lowBalBanner && !lowBalBanner.hidden);
+    const walletsUnchecked = Boolean(
+      !hasLowBalAlert && (
+        isWalletValUnchecked(balAn) ||
+        isWalletValUnchecked(balTt) ||
+        /chưa kiểm tra/i.test(anStatus) ||
+        /chưa kiểm tra/i.test(ttStatus)
+      )
+    );
 
     const activePeriodBtn = document.querySelector("#dashProfitPeriodTabs .status-pill.active");
     const activePeriod = activePeriodBtn
       ? String(activePeriodBtn.getAttribute("data-profit-period") || "today")
       : "today";
+    const periodLabelMap = { today: "Hôm nay", month: "Tháng này", all_time: "Toàn thời gian" };
+    const activePeriodLabel = periodLabelMap[activePeriod] || "Hôm nay";
 
     const onlineNum = parseFirstNumber(onlineNow);
     const returningPct = clampPct(parseFirstNumber(returningPctText));
@@ -83,6 +97,7 @@
 
     return {
       activePeriod,
+      activePeriodLabel,
       cashRev,
       grossRev,
       monthRev,
@@ -100,6 +115,7 @@
       balTt,
       anStatus,
       ttStatus,
+      walletsUnchecked,
       unmatchedCount,
       lastScanText,
       hasBankErr,

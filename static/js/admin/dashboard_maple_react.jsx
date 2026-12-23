@@ -186,11 +186,16 @@
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h4 className="maple-font-display font-semibold text-xl text-[#4a4239] m-0">
-                      Thực Thu VietQR
-                    </h4>
-                    <p className="maple-font-body text-sm text-[#756a60] mt-0.5">
-                      Tổng gộp: {snap.grossRev} · Tháng: {snap.monthRev}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="maple-font-display font-semibold text-xl text-[#4a4239] m-0">
+                        Thực Thu VietQR
+                      </h4>
+                      <span className="maple-font-body text-[11px] font-semibold px-2.5 py-0.5 rounded-full maple-recessed-sm text-[#9a5a0e]">
+                        Kỳ: {snap.activePeriodLabel || "Hôm nay"}
+                      </span>
+                    </div>
+                    <p className="maple-font-body text-xs sm:text-sm text-[#756a60] mt-1">
+                      Gộp ({snap.activePeriodLabel || "Hôm nay"}): {snap.grossRev} · Tích lũy tháng này: {snap.monthRev}
                     </p>
                   </div>
                   <button
@@ -391,29 +396,29 @@
               <article
                 className={`${
                   cardStates.pending ? "maple-raised" : "maple-dim"
-                } rounded-[20px] p-5 flex flex-col`}
+                } rounded-[20px] p-4 xl:p-5 flex flex-col min-w-0`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="maple-card-title maple-font-display font-semibold text-base text-[#6b6258] m-0 whitespace-nowrap">Đơn Chờ TT</h4>
+                <div className="flex items-center justify-between gap-1.5">
+                  <h4 className="maple-card-title maple-font-display font-semibold text-sm xl:text-[15px] text-[#6b6258] m-0 whitespace-nowrap leading-tight">Đơn Chờ TT</h4>
                   <button
                     type="button"
                     onClick={() => toggleCard("pending")}
                     aria-label="Đổi trạng thái thẻ Đơn Chờ Thanh Toán"
-                    className={`maple-press w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 ${
+                    className={`maple-press w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
                       cardStates.pending ? "maple-glow-amber" : "maple-raised-sm"
                     }`}
                   >
                     <i
-                      className={`fa-regular fa-clock text-base ${
+                      className={`fa-regular fa-clock text-sm ${
                         cardStates.pending ? "text-[#9a5a0e]" : "text-[#8a7f73]"
                       }`}
                       aria-hidden="true"
                     ></i>
                   </button>
                 </div>
-                <div className="mt-auto">
+                <div className="mt-auto min-w-0">
                   <p className="maple-font-mono text-2xl font-semibold text-[#4a4239] m-0">{snap.pendingOrders}</p>
-                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5 truncate" title={snap.totalOrdersNote || `Tổng ${snap.totalOrders} đơn`}>{snap.totalOrdersNote || `Tổng ${snap.totalOrders} đơn`}</p>
+                  <p className="maple-font-body text-[11px] leading-snug text-[#756a60] mt-1 break-words" title={snap.totalOrdersNote || `Tổng ${snap.totalOrders} đơn`}>{snap.totalOrdersNote || `Tổng ${snap.totalOrders} đơn`}</p>
                 </div>
               </article>
 
@@ -465,7 +470,7 @@
                   className={`maple-font-body text-xs px-3 py-1 rounded-full maple-recessed-sm font-semibold ${
                     snap.hasBankErr
                       ? "maple-tone-err"
-                      : snap.bankScanMissing || snap.hasLowBalAlert
+                      : snap.bankScanMissing || snap.hasLowBalAlert || snap.walletsUnchecked
                         ? "maple-tone-warn"
                         : "maple-tone-ok"
                   }`}
@@ -478,7 +483,9 @@
                         ? "CHƯA CÓ NHỊP QUÉT"
                         : snap.hasLowBalAlert
                           ? "CẦN XỬ LÝ"
-                          : "ỔN ĐỊNH"}
+                          : snap.walletsUnchecked
+                            ? "CHƯA KIỂM TRA VÍ"
+                            : "ỔN ĐỊNH"}
                 </span>
               </div>
 
@@ -533,20 +540,40 @@
                   <div className="maple-recessed-sm w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0">
                     <i
                       className={`fa-solid fa-shield-halved ${
-                        snap.hasLowBalAlert ? "text-[#9a5a0e]" : "text-[#4f7c3c]"
+                        snap.hasLowBalAlert
+                          ? "maple-tone-err"
+                          : snap.walletsUnchecked
+                            ? "maple-tone-warn"
+                            : "text-[#4f7c3c]"
                       }`}
                       aria-hidden="true"
                     ></i>
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="maple-font-display font-semibold text-sm text-[#4a4239] m-0">Số Dư Web Mẹ</p>
-                    <p className="maple-font-body text-xs text-[#756a60] m-0">
-                      {snap.hasLowBalAlert ? "Dưới ngưỡng cảnh báo" : "Đang đủ vốn"}
+                    <p
+                      className={`maple-font-body text-xs m-0 ${
+                        snap.hasLowBalAlert
+                          ? "maple-tone-err font-semibold"
+                          : snap.walletsUnchecked
+                            ? "maple-tone-warn font-semibold"
+                            : "text-[#756a60]"
+                      }`}
+                    >
+                      {snap.hasLowBalAlert
+                        ? "Dưới ngưỡng cảnh báo"
+                        : snap.walletsUnchecked
+                          ? "Chưa kiểm tra số dư"
+                          : "Đang đủ vốn"}
                     </p>
                   </div>
                   <i
                     className={`fa-solid ${
-                      snap.hasLowBalAlert ? "fa-triangle-exclamation text-[#9a5a0e]" : "fa-check text-[#4f7c3c]"
+                      snap.hasLowBalAlert
+                        ? "fa-triangle-exclamation maple-tone-err"
+                        : snap.walletsUnchecked
+                          ? "fa-circle-exclamation maple-tone-warn"
+                          : "fa-check text-[#4f7c3c]"
                     }`}
                     aria-hidden="true"
                   ></i>

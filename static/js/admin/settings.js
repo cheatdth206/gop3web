@@ -1473,6 +1473,21 @@
     const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
     const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
 
+    const trimmedContent = String(contentEl?.value || "").trim();
+    if (action === "save" && Boolean(tEl?.checked) && !trimmedContent) {
+      if (tEl) tEl.checked = false;
+      const pActiveEl = document.getElementById("popup-active");
+      if (pActiveEl) pActiveEl.checked = false;
+      const badge = document.getElementById("popupStatusBadge");
+      if (badge) {
+        badge.textContent = "ĐÃ TẮT";
+        badge.className = "badge-status badge-red";
+      }
+      C.showToast("Không thể bật Popup khi nội dung đang để trống (0 ký tự). Vui lòng nhập nội dung thông báo trước!", "warning");
+      contentEl?.focus();
+      return;
+    }
+
     const btn =
       action === "clear"
         ? document.getElementById("btnClearPopupAnnouncement")
@@ -1828,7 +1843,14 @@
     document.getElementById("popupContentInput")?.addEventListener("input", syncLivePopupPreview);
     document.getElementById("togglePopupAnnouncement")?.addEventListener("change", (e) => {
       if (isReloadingSettings) return;
-      const isChecked = Boolean(e.target.checked);
+      const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
+      let isChecked = Boolean(e.target.checked);
+      if (isChecked && !String(contentEl?.value || "").trim()) {
+        e.target.checked = false;
+        isChecked = false;
+        C.showToast("Vui lòng nhập Nội Dung Popup trước khi bật trạng thái ĐANG BẬT!", "warning");
+        contentEl?.focus();
+      }
       const pActiveEl = document.getElementById("popup-active");
       if (pActiveEl) pActiveEl.checked = isChecked;
       const badge = document.getElementById("popupStatusBadge");

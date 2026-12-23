@@ -23,12 +23,40 @@
 .dth-photo-file-input {
   max-width: 100%;
   min-height: 44px;
-  padding: 8px 10px;
-  font-size: max(16px, 0.9375rem);
-  color: var(--color-ink-2);
+  padding: 7px 10px;
+  font-size: max(15px, 0.9rem);
+  color: var(--color-ink, #0F172A);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
+  border: 1.5px solid var(--color-line-strong, #CBD5E1);
+  background: var(--color-surface, #FFFFFF);
+}
+
+.dth-photo-file-input::file-selector-button,
+input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #C7D2FE;
+  background: #EEF2FF;
+  color: #3730A3;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+:is(html[data-theme="dark"], html.dark) .dth-photo-file-input {
+  color: #E2E8F0;
+  background: #111827;
+  border-color: #475569;
+}
+
+:is(html[data-theme="dark"], html.dark) .dth-photo-file-input::file-selector-button,
+:is(html[data-theme="dark"], html.dark) input[type="file"]::file-selector-button {
+  background: #312E81;
+  border-color: #6366F1;
+  color: #EEF2FF;
 }
 
 .dth-photo-hint {

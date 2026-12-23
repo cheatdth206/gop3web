@@ -149,7 +149,7 @@
       <nav class="ct-header-nav dth-pc-nav" aria-label="Điều hướng chính">
         <a href="{{ '#dthServicePicker' if is_home else '/#dthServicePicker' }}" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
         <a href="/blog" class="ct-header-nav-link{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
-        <a href="/tra-cuu" class="ct-header-nav-link{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %}>Đơn hàng</a>
+        <a href="/tai-khoan" class="ct-header-nav-link{% if active_nav == 'orders' %} is-active{% endif %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>Đơn hàng</a>
       </nav>
     </div>
 
@@ -168,15 +168,6 @@
         <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
       </div>
 
-      {% if is_home %}
-      <button type="button" id="btnHeaderLookup" class="action-btn lookup-header-btn" onclick="switchTab('lookup'); setTimeout(() => document.getElementById('lookupInput')?.focus(), 80);" aria-label="Tra cứu đơn hàng">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <span class="lookup-label-pc">Tra cứu</span>
-      </button>
-      {% else %}
       <a href="/tra-cuu" id="btnHeaderLookup" class="action-btn lookup-header-btn{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %} aria-label="Tra cứu đơn hàng">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
@@ -184,7 +175,6 @@
         </svg>
         <span class="lookup-label-pc">Tra cứu</span>
       </a>
-      {% endif %}
 
       {% if is_home %}
       <button type="button" id="headerCartBtn" class="dth-header-cart-btn" onclick="openCartModal()" aria-label="Mở giỏ hàng thanh toán gộp">
@@ -197,7 +187,7 @@
         <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
       </button>
       {% else %}
-      <a href="/#dthServicePicker" id="headerCartBtn" class="dth-header-cart-btn" aria-label="Giỏ hàng thanh toán gộp">
+      <a href="/?cart=open" id="headerCartBtn" class="dth-header-cart-btn" aria-label="Mở giỏ hàng thanh toán gộp">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="9" cy="21" r="1"></circle>
           <circle cx="20" cy="21" r="1"></circle>

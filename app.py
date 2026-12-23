@@ -4832,7 +4832,7 @@ def _build_home_card_prices(cfg, hotlike_services=None, premium_services=None) -
                 price = _safe_positive_int(pkg.get("price"))
             if price:
                 cs_prices.append(price)
-    chungsuc_min = min(cs_prices) if cs_prices else 0
+    chungsuc_min = min(cs_prices) if cs_prices else 8000
 
     # Chợ Premium: chỉ dịch vụ đang bật và có ít nhất 1 gói đang bán; thứ tự khớp JSON (sort_keys) phía client.
     prem_items = []
@@ -4872,6 +4872,20 @@ def _build_home_card_prices(cfg, hotlike_services=None, premium_services=None) -
 @app.route("/")
 @app.route("/home")
 def index():
+    req_tab_raw = (request.args.get("tab") or "").strip().lower()
+    if req_tab_raw == "lookup":
+        order_hint = (
+            request.args.get("order")
+            or request.args.get("code")
+            or request.args.get("q")
+            or ""
+        ).strip()
+        dest = "/tra-cuu"
+        if order_hint:
+            from urllib.parse import quote as _url_quote
+            dest = f"/tra-cuu?order={_url_quote(order_hint, safe='')}"
+        return redirect(dest, code=302)
+
     from services.catalog_registry import (
         get_free_tools_catalog,
         get_free_tools_count,
@@ -4912,6 +4926,10 @@ def index():
     except Exception:
         home_premium_services = cfg.get("premium_services", {})
     try:
+        home_premium_services_public = _sanitize_public_catalog_obj(home_premium_services)
+    except Exception:
+        home_premium_services_public = {}
+    try:
         home_card_prices = _build_home_card_prices(cfg, hotlike_services, home_premium_services)
     except Exception as exc:
         logger.warning("Không tính được giá thẻ trang chủ: %s", exc)
@@ -4921,6 +4939,7 @@ def index():
         "index.html",
         cfg=cfg,
         home_card_prices=home_card_prices,
+        home_premium_services_public=home_premium_services_public,
         is_sale=is_sale,
         sale_pct=sale_pct,
         services_enabled=services_enabled,

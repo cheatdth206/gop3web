@@ -10,8 +10,12 @@
   const PACK_MULTIPLIER_HINTS = {
     ruong_1: 1,
     ruong_2: 4,
+    ruong_ss: 4,
     full_3_ruong: 9,
+    san_sss_700: 27,
+    goi_1k2_sss: 32,
   };
+  const DEFAULT_TURNS_PER_PACK = 38;
 
   let gOrders = [];
   let gConfig = {};
@@ -246,18 +250,28 @@
       if (!hintEl) return;
 
       const pkgObj = (gConfig.chungsuc_packages && gConfig.chungsuc_packages[key]) || {};
-      const packs =
-        PACK_MULTIPLIER_HINTS[key] ||
-        Number(pkgObj.packs || pkgObj.min_packs || 0) ||
-        (key === "goi_tuy_chon" ? 4 : (turnsVal > 0 ? Math.max(1, Math.round(turnsVal / 150)) : 0));
-      const parts = [`Hiển thị: ${C.formatVND(priceVal)}`];
+      const turnsPerPack = Math.max(1, Number(pkgObj.turns_per_pack || DEFAULT_TURNS_PER_PACK));
+      const minPacks = Math.max(1, Number(pkgObj.min_packs || 4));
+      let packs = 0;
+      if (key === "goi_tuy_chon") {
+        packs = turnsVal > 0 ? Math.max(minPacks, Math.ceil(turnsVal / turnsPerPack)) : minPacks;
+      } else if (turnsVal > 0) {
+        // Khớp 100% với công thức autonhanh_calculate_packs ở backend (1 gói AutoNhanh = 38 lượt: 150->4, 340->9, 1000->27, 1200->32)
+        packs = Math.max(1, Math.ceil(turnsVal / turnsPerPack));
+      } else {
+        packs = PACK_MULTIPLIER_HINTS[key] || Number(pkgObj.packs || 0);
+      }
+      const effPrice = key === "goi_tuy_chon" && priceVal <= 0
+        ? Number(pkgObj.price_per_pack || 2222) * packs
+        : priceVal;
+      const parts = [`Hiển thị: ${C.formatVND(effPrice)}`];
       if (turnsVal > 0) parts.push(`${turnsVal.toLocaleString("vi-VN")} lượt`);
       if (packs && xuPerPack > 0) {
         const xuCost = packs * xuPerPack;
-        const unitLabel = key === "goi_tuy_chon" ? `${packs} gói tối thiểu` : `${packs} gói`;
+        const unitLabel = key === "goi_tuy_chon" ? `${packs} gói tối thiểu` : `${packs} gói (~${turnsPerPack} lượt/gói)`;
         parts.push(`Tiêu tốn: ~${xuCost.toLocaleString("vi-VN")} Xu (${unitLabel})`);
-        if (priceVal > 0) {
-          const estProfit = priceVal - xuCost;
+        if (effPrice > 0) {
+          const estProfit = effPrice - xuCost;
           const sign = estProfit >= 0 ? "+" : "";
           parts.push(`Lãi dự kiến: ${sign}${C.formatVND(estProfit)}`);
         }
@@ -278,12 +292,18 @@
     container.innerHTML = entries
       .map(([key, pkg]) => {
         const p = pkg || {};
+        const turnsNum = Number(p.turns || 0);
+        const legacyIdHint =
+          key === "san_sss_700" && turnsNum > 0 && turnsNum !== 700
+            ? `<span class="badge-status badge-blue" style="font-size:11px;" title="Mã định danh giữ cố định để tương thích đơn cũ, số lượt thực chạy theo ô Lượt buff (${turnsNum.toLocaleString("vi-VN")} lượt)">ID lịch sử • chạy ${turnsNum.toLocaleString("vi-VN")} lượt</span>`
+            : "";
         return `
           <div class="pkg-edit-row" data-pkg-key="${C.escapeHtml(key)}">
             <div class="pkg-edit-info">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <strong>${C.escapeHtml(p.name || key)}</strong>
                 <code>${C.escapeHtml(key)}</code>
+                ${legacyIdHint}
               </div>
               <small class="text-muted pkg-live-hint" style="display:block;margin-top:4px;"></small>
             </div>
@@ -291,7 +311,7 @@
               <label>Giá (VNĐ):</label>
               <input type="number" class="admin-input cs-price-input" data-id="${C.escapeHtml(key)}" value="${Number(p.price || 0)}" min="0" step="500">
               <label>Lượt buff:</label>
-              <input type="number" class="admin-input cs-turns-input" data-id="${C.escapeHtml(key)}" value="${Number(p.turns || 0)}" min="0" step="1">
+              <input type="number" class="admin-input cs-turns-input" data-id="${C.escapeHtml(key)}" value="${turnsNum}" min="0" step="1">
             </div>
           </div>
         `;

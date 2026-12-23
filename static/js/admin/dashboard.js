@@ -1360,7 +1360,21 @@
       }
       gUnmatchedLastScanResult = data.scan_result || null;
       gUnmatchedLastScanState = data.last_bank_scan_state || null;
+      updateUnmatchedLastScanLabel();
       renderUnmatchedScanBanner(gUnmatchedLastScanResult, gUnmatchedLastScanState);
+
+      if (
+        !liveScan &&
+        !window.__dthAutoBootBankScanTriggered &&
+        (!gUnmatchedLastScanTs || Date.now() - gUnmatchedLastScanTs > 90000)
+      ) {
+        window.__dthAutoBootBankScanTriggered = true;
+        setTimeout(() => {
+          if (!document.hidden) {
+            loadUnmatchedTransactions({ liveScan: true, silent: true }).catch(() => {});
+          }
+        }, 1200);
+      }
 
       // Phát hiện giao dịch PENDING mới sau lần tải đầu tiên -> highlight + toast
       const newlyArrived = [];
@@ -2083,7 +2097,35 @@
     }
     const dateFromEl = document.getElementById("cashflowDateFrom");
     const dateToEl = document.getElementById("cashflowDateTo");
+    const formatIsoToVnDmy = (isoStr) => {
+      const m = String(isoStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+    };
+    const syncVnDateDisplays = () => {
+      [
+        { el: dateFromEl, prefix: "Từ" },
+        { el: dateToEl, prefix: "Đến" },
+      ].forEach(({ el, prefix }) => {
+        if (!el || !el.id) return;
+        const disp = document.querySelector(`[data-vn-date-for="${el.id}"]`);
+        if (!disp) return;
+        const txtSpan = disp.querySelector("span") || disp;
+        const fmt = formatIsoToVnDmy(el.value);
+        disp.classList.toggle("is-empty", !fmt);
+        txtSpan.textContent = fmt ? `${prefix}: ${fmt}` : `${prefix}: dd/mm/yyyy`;
+      });
+    };
+    [dateFromEl, dateToEl].forEach((el) => {
+      if (!el) return;
+      el.addEventListener("click", () => {
+        if (typeof el.showPicker === "function") {
+          try { el.showPicker(); } catch (_) {}
+        }
+      });
+    });
+    syncVnDateDisplays();
     const onDateFilterChange = () => {
+      syncVnDateDisplays();
       renderUnmatchedRows();
       if (gUnmatchedFilter !== "BANK_LOG") {
         loadUnmatchedTransactions({ silent: true });
@@ -2095,6 +2137,7 @@
       if (searchUnmatched) searchUnmatched.value = "";
       if (dateFromEl) dateFromEl.value = "";
       if (dateToEl) dateToEl.value = "";
+      syncVnDateDisplays();
       gUnmatchedFilter = "UNMATCHED";
       document.querySelectorAll("#unmatchedStatusPills .status-pill").forEach((el) => {
         const isAct = (el.getAttribute("data-unmatched-filter") || "").toUpperCase() === "UNMATCHED";

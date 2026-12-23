@@ -5,18 +5,29 @@
    ========================================================================== */
 
 #headerNotifWrap {
-  --ast-ink: var(--color-ink);
-  --ast-ink-soft: var(--color-ink-2);
-  --ast-ink-faint: var(--color-ink-3);
-  --ast-line: var(--color-line);
-  --ast-surface: var(--color-surface);
-  --ast-surface-alt: var(--color-bg-subtle);
-  --ast-highlight: var(--color-brand-soft);
-  --ast-accent: var(--color-brand);
-  --ast-pos: var(--color-success);
-  --ast-neg: var(--color-danger);
+  --ast-ink: var(--color-ink, #0F172A);
+  --ast-ink-soft: var(--color-ink-2, #334155);
+  --ast-ink-faint: var(--color-ink-3, #64748B);
+  --ast-line: var(--color-line, #E2E8F0);
+  --ast-surface: var(--color-surface, #FFFFFF);
+  --ast-surface-alt: var(--color-bg-subtle, #F1F5F9);
+  --ast-highlight: var(--color-brand-soft, #EEF2FF);
+  --ast-accent: var(--color-brand, #6366F1);
+  --ast-pos: var(--color-success, #10B981);
+  --ast-neg: var(--color-danger, #EF4444);
   --ast-ease: var(--ease);
   position: relative;
+}
+
+:is(html[data-theme="dark"], html.dark, body.dark-mode) #headerNotifWrap {
+  --ast-ink: #F8FAFC;
+  --ast-ink-soft: #CBD5E1;
+  --ast-ink-faint: #94A3B8;
+  --ast-line: #334155;
+  --ast-surface: #111827;
+  --ast-surface-alt: #1E293B;
+  --ast-highlight: rgba(99, 102, 241, 0.20);
+  --ast-accent: #818CF8;
 }
 
 #headerNotifWrap .dth-notif-bell-btn {
@@ -212,9 +223,10 @@
 
 #headerNotifDropdown .dth-notif-item-desc {
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--ast-ink-soft);
-  margin-top: 3px;
+  margin-top: 4px;
+  white-space: pre-line;
 }
 
 /* Mobile Bottom Sheet (< 768px) */

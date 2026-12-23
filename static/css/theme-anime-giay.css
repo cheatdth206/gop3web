@@ -589,10 +589,38 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-prima
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-announcement-close,
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submit-btn {
   min-height: 48px;
-  background: var(--g-violet);
+  background: var(--g-violet, linear-gradient(135deg, #6459DB 0%, #5246C4 100%));
   color: #FFFFFF;
-  border: var(--bw-card) solid var(--ink);
+  border: var(--bw-card, 2px) solid var(--ink, #27253A);
   box-shadow: var(--sh-btn);
+}
+
+/* Unified Public Header Controls across /, /tra-cuu, /so-tay, /dang-nhap (no thick comic-border mismatch) */
+header.site-header .header-actions :is(.action-btn, .dth-header-cart-btn, .dth-notif-bell-btn, .theme-toggle-btn, .dth-font-scale-btn) {
+  border-width: 1.5px !important;
+  border-style: solid !important;
+  border-color: var(--color-line-strong, #CBD5E1) !important;
+  box-shadow: none !important;
+}
+header.site-header .header-actions .lookup-header-btn.is-active {
+  background: var(--color-brand, #6366F1) !important;
+  border-color: var(--color-brand, #6366F1) !important;
+  color: #FFFFFF !important;
+}
+:is(html[data-theme="dark"], html.dark) header.site-header .header-actions :is(.action-btn:not(.is-active), .dth-header-cart-btn, .dth-notif-bell-btn, .theme-toggle-btn, .dth-font-scale-btn) {
+  background: rgba(30, 41, 59, 0.88) !important;
+  border-color: rgba(148, 163, 184, 0.30) !important;
+  color: #F8FAFC !important;
+}
+:is(html[data-theme="dark"], html.dark) input[type="file"]::file-selector-button {
+  background: #312E81;
+  border: 1px solid #6366F1;
+  border-radius: 8px;
+  color: #EEF2FF;
+  padding: 6px 12px;
+  margin-right: 10px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .btn-primary:hover:not(:disabled),

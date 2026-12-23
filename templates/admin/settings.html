@@ -112,8 +112,13 @@
           </small>
         </div>
         <div class="form-col">
-          <label for="thueapiPhone">Số Điện Thoại ZaloPay:</label>
+          <label for="thueapiPhone">Số Điện Thoại Ví ZaloPay Nhận Tiền:</label>
           <input type="text" id="thueapiPhone" class="admin-input font-mono" value="0353680869">
+          {% set _cskh_phone = ((cfg.get('shop_info', {}).get('support_phone') if (cfg is defined and cfg is mapping and cfg.get('shop_info') is mapping) else '') or '0899195660')|string|trim %}
+          <small class="text-muted adm-hint-block" id="zaloPayVsCskhHint">
+            <i class="fa-solid fa-circle-info text-cyan" aria-hidden="true"></i>
+            Đây là SĐT ví ZaloPay kết nối API đối soát ngân hàng (tách riêng với SĐT Zalo CSKH hiển thị ngoài trang khách: <code>{{ _cskh_phone }}</code>).
+          </small>
         </div>
       </div>
 

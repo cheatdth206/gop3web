@@ -83,11 +83,17 @@
 
       <div class="cashflow-controls-row">
         <div class="cashflow-date-group">
-          <label for="cashflowDateFrom" class="sr-only">Từ ngày</label>
-          <input type="date" id="cashflowDateFrom" class="admin-input" aria-label="Lọc từ ngày" title="Từ ngày">
+          <div class="vn-date-picker-wrap">
+            <label for="cashflowDateFrom" class="sr-only">Từ ngày (dd/mm/yyyy)</label>
+            <input type="date" id="cashflowDateFrom" class="admin-input vn-date-native" lang="vi-VN" aria-label="Lọc từ ngày (dd/mm/yyyy)" title="Từ ngày (dd/mm/yyyy)">
+            <span class="vn-date-display" data-vn-date-for="cashflowDateFrom" aria-hidden="true"><i class="fa-regular fa-calendar"></i> <span>Từ: dd/mm/yyyy</span></span>
+          </div>
           <span class="text-muted" aria-hidden="true">→</span>
-          <label for="cashflowDateTo" class="sr-only">Đến ngày</label>
-          <input type="date" id="cashflowDateTo" class="admin-input" aria-label="Lọc đến ngày" title="Đến ngày">
+          <div class="vn-date-picker-wrap">
+            <label for="cashflowDateTo" class="sr-only">Đến ngày (dd/mm/yyyy)</label>
+            <input type="date" id="cashflowDateTo" class="admin-input vn-date-native" lang="vi-VN" aria-label="Lọc đến ngày (dd/mm/yyyy)" title="Đến ngày (dd/mm/yyyy)">
+            <span class="vn-date-display" data-vn-date-for="cashflowDateTo" aria-hidden="true"><i class="fa-regular fa-calendar"></i> <span>Đến: dd/mm/yyyy</span></span>
+          </div>
         </div>
 
         <div class="unmatched-search-wrap cashflow-search-wrap">

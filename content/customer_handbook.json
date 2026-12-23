@@ -27,8 +27,8 @@
           "detail": "Kiểm tra đơn giá tạm tính, nhập SĐT/Zalo để tự cộng chiết khấu thành viên VIP (tới 25%) hoặc áp dụng mã GiftCode nếu có."
         },
         {
-          "title": "Xác nhận tạo đơn & lưu mã đơn DTH",
-          "detail": "Bấm tạo đơn để nhận mã giao dịch (dạng DTH...). Bạn có thể bật thông báo trình duyệt để nhận báo ngay khi đơn hoàn tất."
+          "title": "Xác nhận tạo đơn & lưu mã đơn",
+          "detail": "Bấm tạo đơn để nhận mã giao dịch (VD: LK..., HL..., CS..., PR..., CART...). Bạn có thể bật thông báo trình duyệt để nhận báo ngay khi đơn hoàn tất."
         }
       ],
       "tip": "Mẹo: Nên copy trực tiếp UID/link từ ứng dụng gốc thay vì gõ tay để tránh nhầm ký tự."

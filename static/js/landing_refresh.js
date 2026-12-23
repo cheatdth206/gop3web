@@ -290,7 +290,7 @@
         ev.preventDefault();
         const q = String(heroSearchInput.value || "").trim();
         if (!q) return;
-        const ql = q.toLowerCase();
+        const ql = q.toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
         if (/^https?:\/\//i.test(q)) {
           let host = "";
           try { host = new URL(q).hostname.toLowerCase(); } catch (_) {}
@@ -306,20 +306,20 @@
             return;
           }
         }
-        if (/^(dth|hl|lk|cs|mxh|tt|pr|gc|cart|ttk|fb|ig|yt|nap)[a-z0-9_-]{3,}$/i.test(q) || /^0\d{8,10}$/.test(q)) {
-          window.location.href = "/tra-cuu?order=" + encodeURIComponent(q);
+        if (/^#?(?:(HL|LK|TT|CS|PR|GC)[A-Z0-9]{4,}|CART[A-Z0-9]{6}(?:-\d+)?)$/i.test(q) || (/^0[35789]\d{8}$/.test(q) && Boolean(window.DTHPublicValidation?.isVietnamMobile(q, { rejectJunk: true })))) {
+          window.location.href = "/tra-cuu?order=" + encodeURIComponent(q.replace(/^#/, ""));
           return;
         }
         const kwMap = [
-          [/locket|gold|dns|shadowrocket/, "locket"],
-          [/chung\s*s[uứ]c|cs\b/, "chungsuc"],
-          [/hot|li[eê]n\s*qu[aâ]n|lq|like\s*lq/, "hotlike"],
-          [/premium|canva|youtube|spotify|netflix|chatgpt|ai/, "premium"],
-          [/n[aạ]p|vietqr|zalopay|v[ií]/, "nap"],
-          [/gift|qu[aà]|code/, "giftcode"],
-          [/top|x[eế]p\s*h[aạ]ng|đ[aạ]i\s*gia/, "top"],
-          [/tiktok|facebook|instagram|follow|tim|view|sub|mxh|threads/, "mxh"],
-          [/c[oô]ng\s*c[uụ]|uid|affiliate|hoa\s*h[oồ]ng|shadowban|qr/, "tools"],
+          [/\b(locket|gold|dns|shadowrocket)\b/, "locket"],
+          [/\b(chung\s*suc|cs)\b/, "chungsuc"],
+          [/\b(hot|lien\s*quan|lq|like\s*lq)\b/, "hotlike"],
+          [/\b(premium|canva|spotify|netflix|chatgpt|capcut)\b/, "premium"],
+          [/\b(nap|vietqr|zalopay|vi)\b/, "nap"],
+          [/\b(gift|qua|giftcode|code)\b/, "giftcode"],
+          [/\b(top|xep\s*hang|dai\s*gia)\b/, "top"],
+          [/\b(tiktok|facebook|instagram|follow|tim|view|like|sub|mxh|threads|youtube)\b/, "mxh"],
+          [/\b(cong\s*cu|uid|affiliate|hoa\s*hong|shadowban|qr)\b/, "tools"],
         ];
         for (const [re, tabKey] of kwMap) {
           if (re.test(ql)) {
@@ -327,7 +327,21 @@
             return;
           }
         }
-        window.location.href = "/tra-cuu?order=" + encodeURIComponent(q);
+        const overlay = $("dthCmdkOverlay") || doc.querySelector(".dth-cmdk-overlay");
+        if (window.DTHCmdK?.open && overlay) {
+          window.DTHCmdK.open(q);
+        } else {
+          let feedback = $("heroQuickSearchFeedback");
+          if (!feedback) {
+            feedback = doc.createElement("p");
+            feedback.id = "heroQuickSearchFeedback";
+            feedback.setAttribute("role", "status");
+            feedback.setAttribute("aria-live", "polite");
+            feedback.className = "dth-restock-feedback is-err";
+            heroSearchForm.insertAdjacentElement("afterend", feedback);
+          }
+          feedback.textContent = "Không tìm thấy dịch vụ phù hợp. Thử Locket, TikTok, Liên Quân hoặc Premium.";
+        }
       });
     }
 
@@ -358,6 +372,7 @@
     }
     obs($("nap"), showNap, ["style", "hidden", "aria-hidden"]);
     syncPicker();
+    try { window.refreshAllCurrencyDisplays?.(); } catch (_) {}
     obs($("mainServiceNav"), () => syncPicker(), ["aria-selected", "class"], true);
     obs(doc.documentElement, () => syncPicker(), ["data-active-tab"]);
     syncSheet(); obs($("mobileBottomSheet"), syncSheet, ["hidden", "class", "style", "aria-hidden"]);

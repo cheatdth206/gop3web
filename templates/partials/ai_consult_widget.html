@@ -23,11 +23,17 @@
     transform: scale(0.5) !important;
   }
 
+  body:has(dialog[open], .modal-backdrop:is(.active, .lh-modal-open),
+    .modal-backdrop:is([style*="display: flex"], [style*="display:flex"], [style*="display: block"], [style*="display:block"]),
+    .unmatched-modal-backdrop:not([hidden]), [aria-modal="true"][aria-hidden="false"]) .dth-speed-dial {
+    visibility: hidden;
+    pointer-events: none;
+  }
   .dth-speed-dial {
     position: fixed;
     right: 24px;
     bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-    z-index: 9525;
+    z-index: 900;
     display: flex;
     flex-direction: column;
     align-items: flex-end;

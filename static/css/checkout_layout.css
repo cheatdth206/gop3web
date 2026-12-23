@@ -137,12 +137,6 @@ html[data-theme] body.lh-landing-body #mxhServerList .mxh-radio-price { grid-col
     min-width: 0; min-height: 44px !important; white-space: normal !important; padding: 7px 6px !important;
     text-align: center; justify-content: center; font-size: .8rem !important;
   }
-  #locketForm .dth-order-action-row, #mxhForm .dth-order-action-row {
-    display: grid !important; grid-template-columns: minmax(0,1fr); gap: 8px !important;
-  }
-  #locketForm .dth-order-action-row > button, #mxhForm .dth-order-action-row > button {
-    width: 100% !important; max-width: none !important; min-height: 48px !important;
-  }
 }
 @media (min-width: 530px) and (max-width: 899px) {
   html[data-theme] body.lh-landing-body #locketForm .locket-packages-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 10px !important; }
@@ -165,3 +159,102 @@ html[data-theme] body.lh-landing-body #mxhServerList .mxh-radio-price { grid-col
 }
 #mxhSmartPicker #mxhSelectedSummary[hidden] { display: none; }
 #mxhSmartPicker #mxhSelectedSummary { font-size: .83rem; padding: 9px 12px; margin-bottom: 8px; }
+
+/* Shared checkout action rows: use bounded grid tracks, never allow the
+   full-width secondary button to crush or overflow the primary action. */
+html[data-theme] body.lh-landing-body .tab-content-panel .dth-order-action-row {
+  box-sizing: border-box; display: grid !important;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  width: 100%; min-width: 0; max-width: 100%; gap: 10px !important;
+  align-items: stretch; margin-top: 10px;
+}
+html[data-theme] body.lh-landing-body .tab-content-panel .dth-order-action-row > button {
+  box-sizing: border-box; width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+  height: auto !important; min-height: 48px !important;
+  padding: 11px 12px !important; white-space: normal !important;
+  line-height: 1.35; text-align: center;
+  justify-content: center; overflow-wrap: anywhere;
+}
+html[data-theme] body.lh-landing-body .tab-content-panel .dth-order-action-row > button > span {
+  display: inline !important; min-width: 0; white-space: normal !important;
+}
+html[data-theme] body.lh-landing-body .tab-content-panel .dth-order-action-row > button[hidden] { display: none !important; }
+@media (max-width: 899px) {
+  html[data-theme] body.lh-landing-body .tab-content-panel .dth-order-action-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Premium: distinguish input, totals and optional information. */
+#premiumOrderForm { min-width: 0; }
+#premiumOrderForm > .form-group {
+  min-width: 0; margin: 0 0 16px !important;
+}
+#premiumOrderForm > .form-group > label {
+  margin-bottom: 8px !important; line-height: 1.4;
+}
+#premiumOrderForm .zalo-trust-hint, #premiumOrderForm #premTargetHint {
+  display: block; line-height: 1.45; margin: 7px 0 4px;
+}
+#premiumOrderForm .vip-zalo-inline-hint {
+  box-sizing: border-box; max-width: 100%; min-width: 0;
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px;
+  line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+}
+#premiumOrderForm .vip-zalo-inline-hint[hidden] { display: none !important; }
+#premiumOrderForm .vip-hint-text { min-width: 0; color: var(--text-secondary); }
+#premiumOrderForm .premium-optional-details {
+  border: 1px solid var(--border-subtle); border-radius: 12px;
+  margin: 10px 0; padding: 0 12px; background: var(--bg-surface-2);
+}
+#premiumOrderForm .premium-optional-details[open] { padding-bottom: 12px; }
+#premiumOrderForm .premium-optional-details summary,
+#panel-premium .premium-info-details summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  cursor: pointer; list-style: none; min-height: 44px;
+  font-weight: 650; color: var(--text-primary); line-height: 1.4;
+}
+#premiumOrderForm .premium-optional-details summary::-webkit-details-marker,
+#panel-premium .premium-info-details summary::-webkit-details-marker { display: none; }
+#premiumOrderForm .premium-optional-details summary::after,
+#panel-premium .premium-info-details summary::after {
+  content: ""; width: 9px; height: 9px; flex: none;
+  border-right: 2px solid var(--text-secondary); border-bottom: 2px solid var(--text-secondary);
+  transform: rotate(45deg); margin-right: 4px;
+}
+#premiumOrderForm .premium-optional-details[open] summary::after,
+#panel-premium .premium-info-details[open] summary::after { transform: rotate(225deg); }
+#premiumOrderForm .premium-optional-details small { color: var(--text-secondary); font-weight: 400; }
+#premiumOrderForm .premium-checkout-summary { padding: 14px !important; margin: 14px 0 10px !important; min-width: 0; }
+#premiumOrderForm .premium-summary-heading { font-size: .95rem; margin: 0 0 8px; color: var(--text-primary); }
+#premiumOrderForm .premium-checkout-summary .summary-row:not(.total-row) {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 6px; padding: 4px 0 !important; min-height: 0; line-height: 1.4;
+}
+#premiumOrderForm .premium-checkout-summary .summary-row strong {
+  min-width: 0; text-align: right; white-space: normal; overflow-wrap: anywhere;
+}
+#premiumOrderForm .premium-checkout-summary .total-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 8px 0 0 !important; margin: 8px 0 0;
+}
+#premiumOrderForm #premSummaryTotal { font-size: clamp(1.25rem, 3.5vw, 1.6rem) !important; }
+#premiumOrderForm .privacy-consent-row { padding: 10px 12px !important; margin: 10px 0 !important; }
+#premiumOrderForm .privacy-consent-label, #premiumOrderForm .privacy-consent-saved {
+  align-items: flex-start; white-space: normal; line-height: 1.5; overflow-wrap: anywhere;
+}
+#premiumOrderForm .privacy-consent-label > input { flex-shrink: 0; }
+html[data-theme] body.lh-landing-body #panel-premium .dth-summary-tier-meta { display: grid; gap: 10px !important; }
+html[data-theme] body.lh-landing-body #panel-premium .premium-info-details { min-width: 0; padding: 6px 14px !important; }
+#panel-premium .premium-info-details .info-card-title { margin: 0 !important; padding: 0 !important; border: 0 !important; font-size: .95rem; }
+#panel-premium .premium-info-details[open] { padding-bottom: 14px !important; }
+#panel-premium .premium-info-details .policy-list { margin: 6px 0 0; }
+@media (max-width: 899px) {
+  html[data-theme] body.lh-landing-body #panel-premium #premPlatformFilter {
+    display: grid !important; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+    gap: 6px !important; overflow: visible !important; mask-image: none !important; margin-bottom: 14px !important;
+  }
+  html[data-theme] body.lh-landing-body #panel-premium #premPlatformFilter button {
+    min-width: 0; min-height: 44px; white-space: normal !important; padding: 7px !important; justify-content: center;
+  }
+}

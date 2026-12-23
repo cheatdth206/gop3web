@@ -20761,9 +20761,8 @@ html body #dthAssistantLauncher.dth-assistant-launcher:hover,
   box-shadow: var(--shadow-3);
 }
 
-/* Never show legacy #mobileBottomNav or stacked sticky checkout at >=768px */
+/* Never show stacked sticky checkout at >=768px */
 @media (min-width: 768px) {
-  body.has-dth-sticky-bar #mobileBottomNav,
   body.has-dth-sticky-bar #mobileStickyCheckoutBar,
   body.has-dth-sticky-bar .dth-mobile-sticky-checkout {
     display: none;

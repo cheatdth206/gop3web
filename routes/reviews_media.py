@@ -297,7 +297,14 @@ def api_reviews_v2_create():
             db.rollback()
             return jsonify({"ok": False, "error": "Đơn hàng này đã được đánh giá trước đó."}), 409
 
-        return jsonify({"ok": True, "review": review.to_public_dict()}), 201
+        reward = None
+        if clean_photos:
+            try:
+                from services.growth_rewards import issue_review_reward_voucher
+                reward = issue_review_reward_voucher(db, order, 3) # same reward regardless of score
+            except Exception:
+                db.rollback()
+        return jsonify({"ok": True, "review": review.to_public_dict(), "reward_voucher": reward}), 201
     finally:
         db.close()
 

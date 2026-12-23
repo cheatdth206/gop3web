@@ -100,6 +100,42 @@ def api_public_payment_self_claim():
     return resp, status
 
 
+@revenue_automation_bp.route("/api/public/checkout-payment-claim", methods=["POST"])
+def api_checkout_payment_claim():
+    """Queue verified single-order checkout after 60 seconds; no client-supplied amount."""
+    import hmac
+    from datetime import timezone, datetime
+    from utils import normalize_phone_vn
+    data = safe_json_dict(request)
+    order_code = safe_str(data.get("order_code"), max_len=32).upper()
+    token = safe_str(data.get("token"), max_len=160)
+    phone = normalize_phone_vn(data.get("zalo_phone") or "")
+    user = get_current_user()
+    db = models.SessionLocal()
+    try:
+        order = db.query(models.Order).filter_by(order_id=order_code).first()
+        if not order or not (
+            (token and order.token and hmac.compare_digest(token, str(order.token)))
+            or (phone and phone == normalize_phone_vn(order.zalo or ""))
+            or (user and order.user_id and str(user.get("id")) == str(order.user_id))
+        ):
+            return _no_store(jsonify({"ok": False, "error": "Không xác minh được đơn hàng."})), 404
+        if str(order.status or "").upper() not in ("PENDING", "PARTIAL_PAID"):
+            return _no_store(jsonify({"ok": False, "error": "Đơn không còn chờ thanh toán."})), 409
+        created = order.created_at
+        if not created:
+            return _no_store(jsonify({"ok": False, "error": "Không xác định được thời gian tạo đơn."})), 409
+        created = created if created.tzinfo else created.replace(tzinfo=models.VN_TZ)
+        if (datetime.now(timezone.utc) - created).total_seconds() < 60:
+            return _no_store(jsonify({"ok": False, "error": "Vui lòng đợi đủ 60 giây để ngân hàng đối soát."})), 409
+        payload = {"order_code": order.order_id, "zalo_phone": order.zalo, "amount": order.amount,
+                   "bank_ft_code": data.get("bank_ft_code"), "transfer_note": "Khách yêu cầu kiểm tra ưu tiên từ VietQR"}
+    finally:
+        db.close()
+    body, status = submit_payment_self_claim(payload, client_ip=_client_ip(), current_user=user, checkout_claim=True)
+    return _no_store(jsonify(body)), status
+
+
 @revenue_automation_bp.route("/api/public/restock-alert", methods=["POST"])
 def api_public_restock_alert():
     """Feature 3: Subscribe Email & Telegram (@huonglyai_bot) for service reopen or stock-0 restock."""
@@ -167,6 +203,33 @@ def api_public_restock_alert():
 def api_public_stock_availability():
     """Feature 3 & 4: Live available stock counts for Chợ Premium / Stock Vault items (zero secrets)."""
     return _no_store(jsonify(get_public_stock_availability())), 200
+
+
+@revenue_automation_bp.route("/api/public/orders/support-ticket", methods=["POST"])
+def api_public_verified_order_support():
+    data = safe_json_dict(request)
+    order_code = safe_str(data.get("order_code"), max_len=32).upper()
+    reason = safe_str(data.get("reason"), max_len=500)
+    if len(reason) < 4:
+        return _no_store(jsonify({"ok": False, "error": "Vui lòng mô tả yêu cầu hỗ trợ."})), 400
+    cookie_oid, _ = verify_lookup_session_cookie(request, expected_order_id=order_code)
+    from services.order_lookup_service import authorize_order_lookup
+    db = models.SessionLocal()
+    try:
+        order = db.query(models.Order).filter_by(order_id=order_code).first() if cookie_oid else authorize_order_lookup(
+            db, order_code=order_code, phone="", current_user=get_current_user())
+        if not order:
+            return _no_store(jsonify({"ok": False, "error": "Vui lòng xác minh lại đơn hàng."})), 404
+        if str(order.status or "").upper() not in ("COMPLETED", "DONE", "SUCCESS", "PROCESSING", "PAID"):
+            return _no_store(jsonify({"ok": False, "error": "Đơn chưa đủ điều kiện yêu cầu hỗ trợ."})), 409
+        from services.telegram_customer_service import upsert_customer_support_message
+        result = upsert_customer_support_message(db, source="web", body=reason, subject="Hỗ trợ đơn hàng đã xác minh",
+            zalo_phone=order.zalo or "", order_code=order.order_id, reuse_window_hours=24, notify_admin=True)
+        if not result.get("ok"):
+            return _no_store(jsonify({"ok": False, "error": "Không thể gửi phiếu hỗ trợ."})), 500
+        return _no_store(jsonify({"ok": True, "ticket_code": result.get("ticket_code"), "msg": "Đã gửi yêu cầu đến Hộp thư hỗ trợ."})), 201
+    finally:
+        db.close()
 
 
 @revenue_automation_bp.route("/api/public/orders/warranty-claim", methods=["POST"])

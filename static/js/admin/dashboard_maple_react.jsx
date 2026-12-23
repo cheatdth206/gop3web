@@ -218,7 +218,7 @@
                 <div className="maple-hero-mid-strip">
                   <div className="maple-hero-mini">
                     <p className="maple-font-body text-[11px] text-[#756a60] m-0">Lãi ròng kỳ này</p>
-                    <p className="maple-font-mono text-base font-semibold text-[#4a4239] m-0 truncate">{snap.todayProfit}</p>
+                    <p className="maple-font-mono text-base font-semibold text-[#4a4239] m-0 maple-kpi-money">{snap.todayProfit}</p>
                   </div>
                   <div className="maple-hero-mini">
                     <p className="maple-font-body text-[11px] text-[#756a60] m-0">Đơn chờ TT / Tổng</p>
@@ -226,17 +226,17 @@
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="flex flex-col justify-between gap-4">
                   <div>
                     <p className="maple-font-body text-xs text-[#756a60] mb-1">Tiền vào thực tế</p>
-                    <p className="maple-font-mono text-2xl sm:text-3xl font-semibold text-[#4a4239] m-0">
+                    <p className="maple-font-mono text-2xl sm:text-3xl font-semibold text-[#4a4239] m-0 maple-kpi-money">
                       {snap.cashRev}
                     </p>
                   </div>
-                  <div className="w-full sm:w-1/2">
+                  <div className="w-full maple-progress-block">
                     <div className="flex justify-between maple-font-body text-xs text-[#756a60] mb-1.5">
                       <span>Biên lãi ròng</span>
-                      <span className="maple-font-mono text-[#9a5a0e]">{snap.marginPct}%</span>
+                      <span className="maple-font-mono text-[#9a5a0e]">{snap.marginKnown ? snap.marginPct + "%" : "Chưa rõ"}</span>
                     </div>
                     <div className="maple-recessed-sm h-4 rounded-full p-1">
                       <div
@@ -283,10 +283,10 @@
                   </button>
                 </div>
                 <div className="mt-auto">
-                  <p className="maple-font-mono text-xl font-semibold text-[#4a4239] m-0 truncate" title={snap.todayProfit}>
+                  <p className="maple-font-mono text-xl font-semibold text-[#4a4239] m-0 maple-kpi-money" title={snap.todayProfit}>
                     {snap.todayProfit}
                   </p>
-                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5 truncate">Vốn: {snap.todayCost}</p>
+                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5 maple-kpi-money">Vốn: {snap.todayCost}</p>
                 </div>
               </article>
 

@@ -507,7 +507,7 @@
         <h2><i class="fa-solid fa-fire" aria-hidden="true"></i> Phổ Biến Nhất</h2>
         <span class="blog-tool-badge-sub blog-lux-num">4 tiện ích dùng nhiều nhất</span>
       </div>
-      <div class="dth-tools-4">
+      <div class="dth-tools-4 blog-cards-grid">
         {% for tp in tools_list[:4] %}
         {% set tp_key = tp.key|default(tp.tool_key|default('tool', true), true) %}
         {% set tp_url = tp.url|default('/' ~ tp.slug|default('', true), true) %}
@@ -534,7 +534,7 @@
         {% else %}
           {% set feat_icon_cls = 'fa-solid fa-wand-magic-sparkles' %}
         {% endif %}
-        <a href="{{ tp_url }}" class="dth-tool-mini-card">
+        <a href="{{ tp_url }}" class="dth-tool-mini-card blog-card">
           <div class="blog-tool-meta-row" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <i class="{{ feat_icon_cls }}" aria-hidden="true" style="color:var(--color-brand);"></i>
             <span class="dth-chip dth-chip--champagne">{{ tp.badge|default('Phổ biến', true) }}</span>
@@ -713,7 +713,9 @@
           var hay = normalizeSearch(card.getAttribute("data-search"));
           var catOk = activeFilter === "all" || activeFilter === "tool";
           var qOk = !q || hay.indexOf(q) !== -1;
-          var show = catOk && qOk;
+          var duplicated = featuredSec && !featuredSec.hidden &&
+            Array.from(featuredSec.querySelectorAll("a[href]")).some(a => a.href === card.href);
+          var show = catOk && qOk && !duplicated;
           card.hidden = !show;
           if (show) visibleTools += 1;
         });
@@ -721,7 +723,10 @@
           toolsSec.hidden = visibleTools === 0;
           toolsSec.setAttribute("aria-label", visibleTools + " công cụ miễn phí phù hợp");
         }
-        if (toolMatchCount) toolMatchCount.textContent = visibleTools + " Công Cụ Miễn Phí";
+        if (toolMatchCount) {
+          const featuredCount = featuredSec && !featuredSec.hidden ? featuredSec.querySelectorAll("a[href]").length : 0;
+          toolMatchCount.textContent = (visibleTools + featuredCount) + " Công Cụ Miễn Phí";
+        }
 
         document.querySelectorAll("#blogGuidesGrid .blog-card").forEach(function (card) {
           var cat = (card.getAttribute("data-category") || "").toLowerCase();

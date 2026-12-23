@@ -106,6 +106,13 @@ def api_admin_create_bundle():
     return _no_store_response(payload, status_code)
 
 
+@bundles_bp.route("/api/admin/bundles/seed-drafts", methods=["POST"])
+@admin_required
+def api_admin_seed_bundle_drafts():
+    payload, status = bundle_service.seed_starter_drafts()
+    return _no_store_response(payload, status)
+
+
 @bundles_bp.route("/api/admin/bundles/<int:bundle_id>", methods=["PUT"])
 @admin_required
 def api_admin_update_bundle(bundle_id: int):
@@ -139,6 +146,18 @@ def api_admin_toggle_bundle(bundle_id: int):
 # ==============================================================================
 # PUBLIC COMBO CHECKOUT ENDPOINT
 # ==============================================================================
+
+
+@bundles_bp.route("/api/public/bundle-offers", methods=["GET"])
+def api_public_bundle_offers():
+    rows = bundle_service.list_bundles(active_only=True)
+    return _no_store_response({"ok": True, "bundles": [{
+        "id": r.get("id"), "slug": r.get("slug"), "title": r.get("title"), "promo_price": r.get("promo_price"), "original_price": r.get("original_price"),
+        "items": [{"service_type": i.get("service_type"), "package_name": i.get("package_name"),
+                    "package_id": i.get("package_id"), "package_type": i.get("package_type"),
+                    "quantity": i.get("quantity"), "input_type": i.get("input_type")}
+                  for i in (r.get("items") or [])]
+    } for r in rows[:3]]}, 200)
 
 
 @bundles_bp.route("/api/bundles/order", methods=["POST"])

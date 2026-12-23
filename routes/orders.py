@@ -909,7 +909,8 @@ def create_order():
 
     # 7. Check VIP Tier for Phone / Zalo / UID (luôn tính tại server)
     req_uid = safe_str(data.get("uid") or data.get("code") or data.get("target"), max_len=120)
-    vip_info = models.get_vip_discount(None, phone=zalo_raw, uid=req_uid)
+    from services.partner_tiers import group_vip
+    vip_info = group_vip(models.get_vip_discount(None, phone=zalo_raw, uid=req_uid), cfg, service_type, phone=zalo_raw)
     vip_pct = int(vip_info.get("discount_pct", 0))
 
     # 8. Process according to service type with SERVER-SIDE PRICE CALCULATION
@@ -1478,8 +1479,14 @@ def create_order():
             return jsonify({"success": False, "msg": price_error}), 400
         pkg_name = f"{plat_data.get('name')} - {pkg_obj.get('name')}"
 
-        # VIP Discount
-        if vip_pct > 0:
+        # Server-side quote; unknown acquisition cost disables wholesale discounts.
+        from services.partner_tiers import enabled, premium_cost, protect_price
+        quoted_cost = premium_cost(platform, pkg_id, pkg_obj) if enabled(cfg) else None
+        if enabled(cfg):
+            quote = protect_price(amount, vip_pct, quoted_cost)
+            amount = max(1000, quote["amount"])
+            vip_pct = quote["discount_pct"]
+        elif vip_pct > 0:
             amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
 
         # Tái sử dụng mã VietQR cũ nếu trùng SĐT Zalo + dịch vụ + gói + target + số tiền
@@ -1532,7 +1539,7 @@ def create_order():
                 "sender_name": sender_name,
                 "wish_message": wish_message,
             }),
-            cost_amount=int(pkg_obj.get("cost_price") or pkg_obj.get("provider_cost") or 0),
+            cost_amount=int(quoted_cost) if quoted_cost is not None else int(pkg_obj.get("cost_price") or pkg_obj.get("provider_cost") or 0),
             discount_pct=vip_pct,
             vip_tier=vip_info.get("tier"),
             created_at=now_gmt7(),
@@ -2265,6 +2272,25 @@ def is_authorized_cron_request() -> bool:
     )
 
 
+@orders_bp.route("/api/cron/bank-watchdog", methods=["GET", "POST"])
+def cron_bank_watchdog():
+    """Independent watchdog for the external worker; requires the existing cron secret."""
+    if not is_authorized_cron_request():
+        return jsonify({"ok": False, "msg": "Unauthorized"}), 401
+    from services.admin_watchdog import run_admin_watchdog_checks
+    from services.bank import fetch_and_sync_zalopay_bank
+    result = run_admin_watchdog_checks()
+    # Do not force past distributed bank scan throttling or local concurrency guard.
+    recovery = None
+    if result["bank_scan"].get("reason") in ("stale", "cooldown"):
+        try:
+            scan = fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + 8)
+            recovery = bool(scan and scan.get("ok", scan.get("success", False)))
+        except Exception:
+            recovery = False
+    return jsonify({"ok": True, "watchdog": result, "recovery_ok": recovery})
+
+
 @orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
 def cron_expire_orders():
     """Cron endpoint to atomically expire stale (>15m) PENDING VietQR orders."""
@@ -2272,6 +2298,14 @@ def cron_expire_orders():
         return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
 
     expired_count = models.expire_stale_qr_orders()
+    try:
+        from services.admin_watchdog import run_admin_watchdog_checks
+        wd = run_admin_watchdog_checks()
+        if wd.get("bank_scan", {}).get("reason") in ("stale", "cooldown"):
+            from services.bank import fetch_and_sync_zalopay_bank
+            fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + 8)
+    except Exception:
+        pass
     mother_balance = None
     try:
         from services.partners import fetch_mother_balance_and_alert
@@ -2286,6 +2320,15 @@ def cron_expire_orders():
             catalog_sync = auto_sync_fn(max_age_seconds=600)
     except Exception:
         catalog_sync = None
+    try:
+        from services.revenue_automation import run_premium_renewal_reminders
+        # This existing daily cron is idempotent; only run once per local day even when
+        # invoked every five minutes by the independent GitHub workflow.
+        from datetime import datetime
+        if now_gmt7().hour == 9 and now_gmt7().minute < 10:
+            run_premium_renewal_reminders(days_before=3)
+    except Exception:
+        pass
     return jsonify({
         "success": True,
         "expired_count": expired_count,
@@ -4390,6 +4433,11 @@ def check_vip_tier():
         return resp_400
 
     vip_data = models.get_vip_discount(None, phone=norm_phone, uid=uid)
+    from services.partner_tiers import get_partner_profile, enabled
+    try:
+        partner_profile = get_partner_profile(phone=norm_phone, spent_hint=vip_data.get("total_spent")) if vip_data.get("vip_enabled", True) and enabled(config_manager.load_config() or {}) else {}
+    except Exception:
+        partner_profile = {}
     current_tier_name = str(vip_data.get("current_tier_name") or vip_data.get("tier_label") or "Thành viên")
     current_discount_pct = int(vip_data.get("current_discount_pct", vip_data.get("discount_pct", 0)) or 0)
     next_tier_name = vip_data.get("next_tier_name")
@@ -4406,6 +4454,9 @@ def check_vip_tier():
         "success": True,
         "vip_enabled": bool(vip_data.get("vip_enabled", True)),
         "masked_phone": _mask_vip_phone(norm_phone),
+        "partner_tier": partner_profile.get("tier_name"),
+        "partner_discounts": partner_profile.get("discounts"),
+        "partner_amount_to_next_tier": partner_profile.get("amount_to_next_tier"),
         "current_tier_name": current_tier_name,
         "current_discount_pct": current_discount_pct,
         "next_tier_name": next_tier_name,
@@ -5260,7 +5311,7 @@ def _get_resolved_services_enabled(cfg: dict) -> dict:
         }
 
 
-def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> dict:
+def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, group_discounts=None) -> dict:
     """Tính giá bán & giá vốn trên server cho từng item trong giỏ hàng (không bao giờ tin giá client)."""
     if not isinstance(item, dict):
         raise ValueError("Dữ liệu sản phẩm trong giỏ hàng không hợp lệ.")
@@ -5306,6 +5357,9 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         stype = "locket"
     else:
         raise ValueError("Không xác định được loại dịch vụ trong giỏ hàng.")
+
+    if isinstance(group_discounts, dict) and stype in group_discounts:
+        vip_pct = int(group_discounts[stype] or 0)
 
     # Kiểm tra độc lập từng dịch vụ: hotlike CHỈ kiểm tra cờ hotlike (tuyệt đối KHÔNG kiểm tra chungsuc)
     if stype == "chungsuc":
@@ -5739,8 +5793,16 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
     ok_price, base_amount, price_error = parse_strict_int_bounded(pkg_obj.get("price"), min_v=1, max_v=500_000_000, label="Giá gói Premium")
     if not ok_price:
         raise ValueError(price_error)
+    from services.partner_tiers import enabled, premium_cost, protect_price
     amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
     cost_amount = int(pkg_obj.get("cost_price") or pkg_obj.get("provider_cost") or 0)
+    if enabled(cfg):
+        quoted_cost = premium_cost(platform, pkg_id, pkg_obj)
+        quote = protect_price(base_amount, vip_pct, quoted_cost)
+        amount = max(1000, quote["amount"])
+        vip_pct = quote["discount_pct"]
+        if quoted_cost is not None:
+            cost_amount = int(quoted_cost)
     pkg_name = f"{plat_data.get('name', platform.title())} - {pkg_obj.get('name', pkg_id)}"
     return {
         "service_type": "premium",
@@ -6175,11 +6237,14 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
 
         vip_info = models.get_vip_discount(db, phone=cleaned_zalo)
         vip_pct = int(vip_info.get("discount_pct", 0))
+        from services.partner_tiers import GROUPS, group_vip, enabled
+        group_discounts = {g: group_vip(vip_info, cfg, g, phone=cleaned_zalo, db=db).get("discount_pct", 0)
+                           for g in GROUPS} if enabled(cfg) else None
 
         calculated_items = []
         for idx, it in enumerate(items, start=1):
             try:
-                calc = calculate_cart_item_server(cfg, it, vip_pct=vip_pct, services_enabled=se_flags)
+                calc = calculate_cart_item_server(cfg, it, vip_pct=vip_pct, services_enabled=se_flags, group_discounts=group_discounts)
             except ValueError as item_exc:
                 raw_svc = str((it.get("service_type") if isinstance(it, dict) else "") or "").strip().lower()
                 svc_label = _CART_SERVICE_LABELS.get(raw_svc, raw_svc.upper() or "Sản phẩm")
@@ -6336,7 +6401,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 quantity=c["quantity"],
                 remains=c["remains"],
                 cost_amount=c["cost_amount"],
-                discount_pct=vip_pct,
+                discount_pct=int(c.get("discount_pct", vip_pct)),
                 vip_tier=vip_info.get("tier"),
                 idempotency_key=cleaned_idem if idx == 1 else None,
                 extra_data=json.dumps(extra_obj),

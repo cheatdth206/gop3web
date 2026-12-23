@@ -185,6 +185,8 @@
           </div>
         </div>
         <div class="form-group">
+          <label for="svImportCostVnd">Giá vốn mỗi tài khoản (VNĐ, để trống nếu chưa rõ)</label>
+          <input type="number" min="0" max="500000000" step="1" id="svImportCostVnd" class="admin-input" inputmode="numeric">
           <label for="svImportTextarea">Danh sách tài khoản / key (1 dòng = 1 item)</label>
           <textarea id="svImportTextarea" class="sv-textarea" placeholder="user1@mail.com|Pass123|2FAKEY&#10;user2@mail.com|Pass456|2FAKEY"></textarea>
         </div>
@@ -385,7 +387,7 @@
           <h3><i class="fa-brands fa-telegram text-cyan"></i> Quản Lý Đơn Mua Qua Telegram (@huonglyai_bot)</h3>
           <p class="card-subtitle">Theo dõi mọi đơn khách đặt trên bot, xác nhận <strong>Đã giao</strong> (báo ngay về Telegram khách) hoặc <strong>Hoàn 100% về ví</strong>.</p>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <div class="sv-tg-filters">
           <select id="svTgOrderFilter" class="admin-select">
             <option value="ALL">Tất cả trạng thái</option>
             <option value="PAID">Chờ bàn giao (PAID)</option>
@@ -407,7 +409,7 @@
         <span>Doanh thu: <strong id="svTgStatRevenue" class="text-gold">—</strong></span>
       </div>
 
-      <div class="admin-table-responsive table-responsive table-wrap">
+      <div class="admin-table-responsive table-responsive table-wrap admin-wide-data" tabindex="0" role="region" aria-label="Bảng đơn Telegram cuộn ngang">
         <table class="admin-table" id="svTgOrdersTable">
           <thead>
             <tr>

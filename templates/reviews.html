@@ -239,7 +239,7 @@
 
     <!-- Verified Reviews List -->
     <section class="review-section-block" aria-label="Danh sách đánh giá đã xác minh">
-      <h2 class="review-section-heading"><i class="fa-solid fa-comments" aria-hidden="true"></i> Phản Hồi Gần Đây Từ Khách Hàng</h2>
+      <h2 class="review-section-heading"><i class="fa-solid fa-comments" aria-hidden="true"></i> Đánh Giá Xác Thực Thanh Toán VietQR</h2>
       <div class="reviews-grid" id="reviewsGrid">
         {% if rev_list %}
           {% for rv in rev_list %}
@@ -274,7 +274,14 @@
               {% endfor %}
             </div>
             {% endif %}
-            <p class="review-comment-text">{{ rv.comment|default('Dịch vụ nhanh chóng, tự động và uy tín.', true) }}</p>
+            <p class="review-comment-text">{{ rv.comment|default('', true) }}</p>
+            {% if rv.photos %}
+            <div class="dth-photo-preview-grid" aria-label="Ảnh đánh giá">
+              {% for photo in rv.photos %}
+              <figure class="dth-photo-thumb"><img src="{{ photo.url if photo is mapping else photo }}" alt="Ảnh đánh giá đã xác minh" loading="lazy"></figure>
+              {% endfor %}
+            </div>
+            {% endif %}
             <div class="rev-lux-num review-card-meta num">
               <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>
               {% if rv.created_at %}<span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ rv.created_at }}</span>{% endif %}
@@ -296,7 +303,7 @@
         <div>
           <h2 class="review-vietqr-title">
             <i class="fa-solid fa-certificate" aria-hidden="true"></i>
-            Đánh Giá Xác Thực Thanh Toán VietQR
+            Viết đánh giá từ đơn hàng đã hoàn tất
           </h2>
           <p class="review-vietqr-sub">
             Chỉ hiển thị phản hồi từ đơn hàng trạng thái <strong>COMPLETED</strong> đã đối soát mã đơn &amp; 4 số cuối Zalo.
@@ -306,7 +313,7 @@
           <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Viết Đánh Giá Xác Thực
         </button>
       </div>
-      <div id="vipVerifiedReviewsList"></div>
+      <p><a href="#reviewsGrid">Xem tất cả đánh giá đã xác thực ở trên ↑</a></p>
     </section>
   </main>
 
@@ -586,7 +593,7 @@
               '</div>' +
               (rv.service_label || rv.service_type ? '<div class="review-service-row"><span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> ' + esc(rv.service_label || rv.service_type) + '</span></div>' : '') +
               badgesHtml +
-              '<p class="review-comment-text">' + esc(rv.comment || "Dịch vụ nhanh chóng, tự động và uy tín.") + '</p>' +
+              '<p class="review-comment-text">' + esc(rv.comment || "") + '</p>' +
               '<div class="rev-lux-num review-card-meta num">' +
                 '<span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>' +
                 '<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(rv.created_at || "Vừa xong") + '</span>' +

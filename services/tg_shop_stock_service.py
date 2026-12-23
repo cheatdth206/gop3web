@@ -15,6 +15,7 @@ Concurrency & DB Guardrails:
 
 from __future__ import annotations
 
+from config_manager import config_manager
 import hashlib
 import html
 import json
@@ -599,6 +600,28 @@ def list_categories_with_counts(
             sess.close()
 
 
+def _stock_partner_rate(sess, user, legacy_pct):
+    from services.partner_tiers import enabled, get_partner_profile
+    if not enabled(config_manager.load_config() or {}):
+        return legacy_pct
+    try:
+        rates = get_partner_profile(sess, chat_id=user.chat_id)["discounts"]
+        return max(float(legacy_pct or 0), rates["premium"]) if bool(user.is_partner) else rates["premium"]
+    except Exception:
+        return 0
+
+
+def _guard_stock_price(sess, product_id, retail, pct):
+    from services.partner_tiers import enabled, protect_price
+    if not enabled(config_manager.load_config() or {}):
+        return _compute_discounted_unit_price(retail, pct)
+    costs = sess.query(models.DigitalStockItem.acquisition_cost_vnd).filter(
+        models.DigitalStockItem.product_id == int(product_id), models.DigitalStockItem.status == "available"
+    ).all()
+    cost = max(int(r[0]) for r in costs) if costs and all(r[0] is not None for r in costs) else None
+    return protect_price(retail, pct, cost)["amount"]
+
+
 def _compute_discounted_unit_price(base_price_vnd: int, partner_discount_pct: float = 0.0) -> int:
     base = max(0, int(base_price_vnd or 0))
     pct = max(0.0, min(90.0, float(partner_discount_pct or 0.0)))
@@ -641,7 +664,7 @@ def list_products_in_category(
             d = p.to_dict()
             pid = int(p.id)
             list_p = int(p.price_vnd or 0)
-            partner_p = _compute_discounted_unit_price(list_p, partner_discount_pct)
+            partner_p = _guard_stock_price(sess, pid, list_p, partner_discount_pct)
             avail = avail_map.get(pid, 0)
             is_prem_prod = ":" in str(getattr(p, "premium_service_key", "") or "")
             unlim = raw_unlim in ("1", "true", "yes", "on") or (raw_unlim == "" and is_prem_prod)
@@ -694,7 +717,7 @@ def get_product_detail(
             or 0
         )
         list_p = int(prod.price_vnd or 0)
-        partner_p = _compute_discounted_unit_price(list_p, partner_discount_pct)
+        partner_p = _guard_stock_price(sess, prod.id, list_p, partner_discount_pct)
         raw_unlim = _get_unlimited_mode_raw(sess)
         is_prem_prod = ":" in str(getattr(prod, "premium_service_key", "") or "")
         unlim = raw_unlim in ("1", "true", "yes", "on") or (raw_unlim == "" and is_prem_prod)
@@ -801,6 +824,17 @@ def _claim_available_stock_items_in_tx(
     return True, items, 0
 
 
+def read_claimed_stock_cost(sess, order_code: str, quantity: int) -> int | None:
+    """Return acquisition cost of the exact FIFO items claimed for an order, if all are known."""
+    costs = sess.query(models.DigitalStockItem.acquisition_cost_vnd).filter(
+        models.DigitalStockItem.order_code == str(order_code)[:64],
+        models.DigitalStockItem.status == "sold",
+    ).all()
+    if len(costs) != int(quantity) or any(row[0] is None or int(row[0]) < 0 for row in costs):
+        return None
+    return sum(int(row[0]) for row in costs)
+
+
 def _sync_digital_order_record(
     sess,
     order_code: str,
@@ -816,6 +850,7 @@ def _sync_digital_order_record(
 ) -> None:
     """Create a synced `models.Order` row inside the active DB transaction."""
     ts = now_dt or now_gmt7()
+    stock_cost = read_claimed_stock_cost(sess, order_code, quantity)
     extra = {
         "source": source,
         "product_id": int(product.id),
@@ -825,6 +860,8 @@ def _sync_digital_order_record(
         "voucher_code": coupon_code or None,
         "voucher_discount": int(coupon_discount_vnd or 0),
         "digital_stock_auto": True,
+        "stock_cost_verified": stock_cost is not None,
+        "partner_cost_amount": stock_cost,
     }
     order = models.Order(
         order_id=str(order_code)[:32],
@@ -842,7 +879,7 @@ def _sync_digital_order_record(
         quantity=int(quantity),
         delivered=int(quantity),
         remains=0,
-        cost_amount=0,
+        cost_amount=stock_cost or 0,
         discount_pct=0,
         telegram_chat_id=str(chat_id)[:64],
         extra_data=json.dumps(extra, ensure_ascii=False),
@@ -927,7 +964,8 @@ def purchase_digital_stock(
                 else 0.0
             )
             list_unit_price = int(prod.price_vnd or 0)
-            unit_price = _compute_discounted_unit_price(list_unit_price, disc_pct)
+            disc_pct = _stock_partner_rate(sess, user, disc_pct) if apply_partner_discount else 0
+            unit_price = _guard_stock_price(sess, prod.id, list_unit_price, disc_pct)
             subtotal_vnd = unit_price * qty
 
             order_code = f"BUY{secrets.token_hex(4).upper()}"
@@ -1345,7 +1383,8 @@ def create_digital_preorder(
             return {"ok": False, "error_code": "banned", "error": "Tài khoản đang bị khóa."}
 
         disc_pct = float(user.partner_discount_pct or 0.0) if bool(user.is_partner) else 0.0
-        unit_price = _compute_discounted_unit_price(int(prod.price_vnd or 0), disc_pct)
+        disc_pct = _stock_partner_rate(sess, user, disc_pct)
+        unit_price = _guard_stock_price(sess, prod.id, int(prod.price_vnd or 0), disc_pct)
         total_paid = unit_price * qty
         preorder_code = f"PRE{secrets.token_hex(4).upper()}"
         rate = get_exchange_rate_usdt(db=sess)
@@ -2071,6 +2110,7 @@ def bulk_import_stock_items(
     raw_text: str,
     trigger_fifo: bool = True,
     db=None,
+    acquisition_cost_vnd: int | None = None,
 ) -> dict[str, Any]:
     """
     Bulk import digital stock items (1 line = 1 item, e.g. `email|pass|2fa`).
@@ -2079,6 +2119,10 @@ def bulk_import_stock_items(
     - Automatically triggers FIFO Pre-Order fulfillment after commit!
     """
     pid = int(product_id)
+    if acquisition_cost_vnd is not None and (
+        isinstance(acquisition_cost_vnd, bool) or not isinstance(acquisition_cost_vnd, int) or not 0 <= acquisition_cost_vnd <= 500_000_000
+    ):
+        return {"ok": False, "error": "Giá vốn mỗi tài khoản phải là số nguyên VNĐ không âm."}
     lines = [ln.strip() for ln in str(raw_text or "").replace("\r\n", "\n").splitlines() if ln.strip()]
     if not lines:
         return {"ok": False, "error": "Danh sách nạp kho trống.", "added": 0, "skipped_duplicates": 0}
@@ -2132,6 +2176,7 @@ def bulk_import_stock_items(
                         models.DigitalStockItem(
                             product_id=pid,
                             secret_payload=payload,
+                            acquisition_cost_vnd=acquisition_cost_vnd,
                             payload_hash=ph,
                             status="available",
                             created_at=now_dt,

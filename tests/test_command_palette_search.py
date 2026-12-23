@@ -46,7 +46,8 @@ def test_command_palette_html_and_css_gating(monkeypatch):
     monkeypatch.delenv("FEATURE_COMMAND_PALETTE_SEARCH", raising=False)
     for path in ("/", "/tra-cuu"):
         html_off = client.get(path).get_data(as_text=True)
-        assert 'id="btnHeaderCmdPalette"' not in html_off
+        assert 'id="btnHeaderCmdPalette" class="action-btn dth-mobile-search-fallback"' in html_off
+        assert 'data-open-cmdk="1"' not in html_off
         assert 'id="dthCmdkOverlay"' not in html_off
         assert "js/command_palette.js" not in html_off
 

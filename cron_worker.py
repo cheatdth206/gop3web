@@ -75,7 +75,7 @@ def main():
             else:
                 print(f" {res.get('msg') or res.get('status') or 'OK'}")
 
-            if now_mono - last_watchdog_ts >= 300:
+            if now_mono - last_watchdog_ts >= 30:
                 last_watchdog_ts = now_mono
                 try:
                     from services.admin_watchdog import run_admin_watchdog_checks
@@ -87,7 +87,17 @@ def main():
             delay = min(delay * 2, 300)
             print(f"Worker error: {type(e).__name__} retry={delay}s", flush=True)
 
-        time.sleep(delay)
+        # Keep the watchdog responsive even during provider backoff.
+        remaining = delay
+        while remaining > 0:
+            wait = min(30, remaining)
+            time.sleep(wait)
+            remaining -= wait
+            try:
+                from services.admin_watchdog import check_bank_scan_stale_watchdog
+                check_bank_scan_stale_watchdog()
+            except Exception:
+                pass
 
 if __name__ == "__main__":
     main()

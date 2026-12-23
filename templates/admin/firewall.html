@@ -556,7 +556,7 @@
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-table-list text-cyan"></i> Danh Sách Quy Tắc Tường Lửa</h3>
-        <p class="card-subtitle">Hỗ trợ lọc theo loại, trạng thái hiệu lực, bật/tắt nhanh hoặc gỡ chặn tức thì.</p>
+        <p class="card-subtitle">Quy tắc mới và danh sách chặn cũ cùng hiển thị ở đây. Quy tắc cũ là chặn vĩnh viễn, có thể gỡ bằng nút Xóa.</p>
       </div>
       <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnReloadFirewall">
@@ -612,71 +612,6 @@
 
   <!-- Cố vấn giá đã gom về một nơi duy nhất: Tổng Quan → tab Phân tích & Tối ưu -->
 
-  <!-- Blacklist UID / IP / SĐT (chuyển từ Cài đặt về đây — một nơi duy nhất) -->
-  <!-- 6. Blacklist UID / IP -->
-  <div class="admin-card section-gap-top" id="sec-blacklist">
-    <div class="card-header flex-between">
-      <div>
-        <h3>
-          <i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)
-          <span class="admin-badge badge-red inline-badge-offset" id="blacklistCountBadge">0 mục</span>
-        </h3>
-        <p class="card-subtitle">Chặn các UID, địa chỉ IP hoặc số Zalo spam, phá hoại đơn hàng.</p>
-      </div>
-      <div class="inline-action-row">
-        <input type="text" id="blacklistSearchInput" class="admin-input blacklist-search-input" placeholder="Lọc nhanh UID / IP / SĐT...">
-        <button type="button" class="btn-admin-action" data-export-table="#blacklistTable" data-export-filename="blacklist_dth.csv" title="Xuất danh sách chặn ra CSV">
-          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
-        </button>
-      </div>
-    </div>
-
-    <form id="blacklistForm" class="admin-form" onsubmit="return false;">
-      <div class="form-row">
-        <div class="form-col">
-          <label for="blType">Loại đối tượng:</label>
-          <select id="blType" class="admin-select">
-            <option value="uid">UID / Tài khoản / Link</option>
-            <option value="ip">Địa chỉ IP</option>
-            <option value="phone">Số Zalo / SĐT</option>
-          </select>
-        </div>
-        <div class="form-col">
-          <label for="blValue">Giá trị cần chặn: <span class="text-danger">*</span></label>
-          <input type="text" id="blValue" class="admin-input" placeholder="Nhập UID, IP hoặc SĐT..." required>
-        </div>
-        <div class="form-col">
-          <label for="blReason">Lý do chặn:</label>
-          <input type="text" id="blReason" class="admin-input" placeholder="Spam đơn, gian lận...">
-        </div>
-      </div>
-
-      <div class="form-actions">
-        <button type="submit" id="btnAddBlacklist" class="btn-admin-primary">
-          <i class="fa-solid fa-shield-halved"></i> Thêm Vào Blacklist
-        </button>
-      </div>
-    </form>
-
-    <div class="admin-table-responsive table-responsive section-gap-top">
-      <table class="admin-table" id="blacklistTable">
-        <thead>
-          <tr>
-            <th class="col-nowrap" data-label="Loại">Loại</th>
-            <th data-label="Giá Trị">Giá Trị</th>
-            <th data-label="Lý Do">Lý Do</th>
-            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
-            <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
-          </tr>
-        </thead>
-        <tbody id="blacklistTableBody">
-          <tr>
-            <td colspan="5" class="text-center text-muted" data-label="Trạng thái">Chưa có mục nào trong Blacklist</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
 </section>
 {% endblock %}
 

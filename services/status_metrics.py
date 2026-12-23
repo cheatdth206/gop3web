@@ -15,6 +15,8 @@ def duration_samples(rows, *, cutoff, now, normalize_datetime, service_key=None)
         paid = normalize_datetime(row.paid_at)
         completed = normalize_datetime(row.completed_at)
         if service_key == "autobank":
+            if str(row.status or "").strip().upper() in {"CANCELLED", "CANCELED", "EXPIRED", "FAILED"}:
+                continue
             start, end = created, paid
         else:
             if service_key and str(row.service_type or "").strip().lower() != service_key:

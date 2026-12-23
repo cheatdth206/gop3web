@@ -3791,7 +3791,7 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
     if not upstream_map:
         return {"ok": False, "skipped": False, "changed": False, "error": "no_valid_upstream_services"}
 
-    margin_percent = max(0.0, _safe_float_val(tt_cfg.get("margin_percent"), 50.0))
+    margin_percent = max(45.0, _safe_float_val(tt_cfg.get("margin_percent"), 45.0))
     usd_rate = max(1.0, _safe_float_val(tt_cfg.get("usd_rate"), 25500.0))
     mg_cfg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
     mg_enabled = mg_cfg.get("enabled", True) is not False

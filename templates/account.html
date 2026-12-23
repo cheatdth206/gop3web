@@ -28,6 +28,9 @@
 
   <main id="main-content" class="dth-account-main">
     {{ public_subnav([{'label': 'Tài khoản của tôi'}], back_href='/', back_label='Trang chủ') }}
+    <section class="dth-auth-card" aria-label="Chương trình đối tác">
+      <a href="/ctv" class="dth-btn-outline">Cộng tác viên &amp; Đại lý →</a>
+    </section>
     <section class="dth-auth-card dth-sakura-card" aria-labelledby="accountHeading">
       {{ sakura_corner() }}
       <div class="dth-profile-row">

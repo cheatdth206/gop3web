@@ -468,13 +468,14 @@
             "</td>" +
             '<td class="col-nowrap" data-label="Thao tác">' +
             '<div class="fw-row-actions">' +
+            (rule.source === "legacy_blacklist" ? '<span class="text-muted">Chặn cũ</span>' :
             '<button type="button" class="btn-admin-action btn-sm js-fw-toggle" data-id="' +
             escHtml(rule.id) +
             '"><i class="fa-solid ' +
             toggleIcon +
             '"></i> ' +
             toggleLabel +
-            "</button>" +
+            "</button>") +
             '<button type="button" class="btn-admin-danger btn-sm js-fw-delete" data-id="' +
             escHtml(rule.id) +
             '"><i class="fa-solid fa-trash-can"></i> Xóa</button>' +
@@ -646,7 +647,8 @@
           if (!window.confirm("Xác nhận xóa vĩnh viễn quy tắc tường lửa này?")) return;
           delBtn.disabled = true;
           try {
-            const data = await apiRequest("/api/admin/firewall/" + encodeURIComponent(rid), {
+            const endpoint = rid.startsWith("legacy:") ? "/api/admin/blacklist/" + encodeURIComponent(rid.slice(7)) : "/api/admin/firewall/" + encodeURIComponent(rid);
+            const data = await apiRequest(endpoint, {
               method: "DELETE",
             });
             toast(data.msg || "Đã xóa quy tắc.", "success");

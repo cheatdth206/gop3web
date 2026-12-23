@@ -84,6 +84,10 @@
     const liveIndicatorEl = document.getElementById("inboxLiveIndicator");
     const liveStatusTextEl = document.getElementById("inboxLiveStatusText");
 
+    let page = 1;
+    const prevPageBtn = document.getElementById("inboxPagePrev");
+    const nextPageBtn = document.getElementById("inboxPageNext");
+    const pageLabel = document.getElementById("inboxPageLabel");
     let activeTicketId = null;
     let renderedThreadTicketId = null;
     let renderedMessageKeys = new Set();
@@ -564,6 +568,7 @@
       const reqId = ++listReqSeq;
 
       const qs = new URLSearchParams();
+      qs.set("page", String(page));
       if (statusSel && statusSel.value) qs.set("status", statusSel.value);
       if (sourceSel && sourceSel.value) qs.set("source", sourceSel.value);
       if (searchInput && searchInput.value.trim()) qs.set("q", searchInput.value.trim());
@@ -580,6 +585,9 @@
 
         const openCount = Math.max(0, Math.round(Number(d.open_count || 0)));
         const rows = Array.isArray(d.tickets) ? d.tickets : [];
+        if (prevPageBtn) prevPageBtn.disabled = page <= 1;
+        if (nextPageBtn) nextPageBtn.disabled = !d.has_more;
+        if (pageLabel) pageLabel.textContent = "Trang " + page + " · " + (Number(d.total) || rows.length) + " phiếu";
         const needsReplyCount =
           typeof d.needs_reply_count === "number"
             ? Math.max(0, Math.round(d.needs_reply_count))
@@ -965,10 +973,13 @@
       });
     }
 
+    if (prevPageBtn) prevPageBtn.addEventListener("click", () => { if (page > 1) { page--; loadTickets({ isLiveSync: false }); } });
+    if (nextPageBtn) nextPageBtn.addEventListener("click", () => { page++; loadTickets({ isLiveSync: false }); });
     if (statusSel) {
       syncStatusChips(statusSel.value);
       statusSel.addEventListener("change", function () {
         syncStatusChips(statusSel.value);
+        page = 1;
         loadTickets({ isLiveSync: false });
       });
     }
@@ -979,11 +990,13 @@
         const nextVal = chip.getAttribute("data-inbox-status") || "";
         if (statusSel) statusSel.value = nextVal;
         syncStatusChips(nextVal);
+        page = 1;
         loadTickets({ isLiveSync: false });
       });
     }
     if (sourceSel) {
       sourceSel.addEventListener("change", function () {
+        page = 1;
         loadTickets({ isLiveSync: false });
       });
     }
@@ -991,6 +1004,7 @@
       searchInput.addEventListener("input", function () {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(function () {
+          page = 1;
           loadTickets({ isLiveSync: false });
         }, 250);
       });

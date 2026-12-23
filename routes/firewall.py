@@ -81,6 +81,33 @@ def api_admin_list_firewall():
     status = safe_str(request.args.get("status"), max_len=24) or "all"
     q = safe_str(request.args.get("q"), max_len=160)
     result = list_firewall_rules(rule_type=rule_type, status=status, q=q)
+    # Legacy rules remain enforced by their original guard. Present them in the
+    # same table with explicit source and their original authenticated removal route.
+    import models
+    db = models.SessionLocal()
+    try:
+        legacy = db.query(models.Blacklist).order_by(models.Blacklist.id.desc()).all()
+        for row in legacy:
+            rt = "target" if row.type == "uid" else str(row.type or "").lower()
+            if rt not in ("ip", "phone", "target"):
+                continue
+            counts = result["counts"]
+            counts["total"] += 1
+            counts["active"] += 1
+            counts["permanent"] += 1
+            counts["by_type"][rt] = counts["by_type"].get(rt, 0) + 1
+            if rule_type not in ("", "all", rt) or status not in ("", "all", "active"):
+                continue
+            if q.lower() not in f"{row.value} {row.reason or ''} {rt}".lower():
+                continue
+            result["rules"].append({
+                "id": f"legacy:{row.id}", "rule_type": rt, "value": row.value,
+                "reason": row.reason or "", "is_active": True, "is_expired": False,
+                "is_permanent": True, "created_at": row.to_dict().get("created_at"),
+                "source": "legacy_blacklist",
+            })
+    finally:
+        db.close()
     return _no_store_json({
         "ok": True,
         "success": True,

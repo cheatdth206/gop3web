@@ -28,6 +28,7 @@
     min-height:56px !important; padding:0 16px !important; align-items:center !important;
     justify-content:space-between !important; gap:6px !important; flex-wrap:nowrap !important;
   }
+  html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header #dthMenuToggleBtn { order:-2 !important; }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-left {
     display:flex !important; align-items:center !important; gap:8px !important; min-width:0; flex:1 1 auto !important;
   }
@@ -55,7 +56,7 @@
   html[data-theme] body.has-dth-sticky-bar .dth-mobile-notif-link { display:flex; width:100%; }
   html[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.dth-native-home-nav:not(.is-keyboard-open) {
     position:fixed !important; inset:auto 0 0 !important; z-index:45 !important;
-    display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:0 !important;
+    display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)) !important; gap:0 !important;
     min-height:calc(64px + env(safe-area-inset-bottom,0px)) !important; height:auto !important;
     padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px)) !important;
     background:var(--pm-bg) !important; border:0 !important; border-top:1px solid var(--pm-line) !important;
@@ -76,8 +77,7 @@
     border-radius:8px; background:var(--pm-primary);
   }
   html[data-theme] body.has-dth-sticky-bar:is(.is-order-checkout-context) #dthMobileStickyBar,
-  html[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.is-keyboard-open,
-  html[data-theme] body.has-dth-sticky-bar :is(#mobileBottomNav,.mobile-bottom-nav.tier-mobile-5) { display:none !important; }
+  html[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.is-keyboard-open { display:none !important; }
   /* AI/social support uses a compact header anchor on mobile, avoiding form/QR overlap. */
   html[data-theme] body.has-dth-sticky-bar .dth-subnav {
     display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:8px !important;
@@ -201,4 +201,26 @@ html.is-embedded[data-theme] body.has-dth-sticky-bar .dth-subnav {
 html.is-embedded[data-theme] body.has-dth-sticky-bar {
   padding-bottom: 0 !important;
   scroll-padding-bottom: 0 !important;
+}
+
+
+/* Mobile geometry and overlay isolation: shared by all public pages. */
+@media(max-width:768px) {
+  html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-container { min-width:0 !important; box-sizing:border-box !important; max-width:100% !important; }
+  html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-left { min-width:0 !important; flex:1 1 0 !important; }
+  html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-actions { min-width:0 !important; max-width:88px !important; }
+  html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .brand-wrapper { min-width:0 !important; flex:0 1 auto !important; }
+  html[data-theme] body.has-dth-sticky-bar #dthSpeedDialRoot.dth-speed-dial {
+    position:fixed !important; right:16px !important; bottom:calc(88px + env(safe-area-inset-bottom, 0px)) !important; z-index:47 !important;
+  }
+  html[data-theme] body.has-dth-sticky-bar:has(#dthSideDrawer.is-open,#mobileBottomSheet:not([hidden]),#headerNotifDropdown:not([hidden]),#aiConsultPanel:not([hidden]),dialog[open],.modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) #dthSpeedDialRoot {
+    display:none !important;
+  }
+  #headerNotifDropdown #headerNotifChips { overflow-x:auto !important; flex-wrap:nowrap !important; max-width:100% !important; -webkit-overflow-scrolling:touch; touch-action:pan-x; }
+  #headerNotifDropdown .dth-notif-chip { flex:0 0 auto; white-space:nowrap; max-width:none; }
+  #cartModal:has(.dth-empty-cart-box) .modal-body, #cartModal:has(.dth-empty-cart-box) #cartItemsList { overflow:visible !important; max-height:none !important; }
+  #cartModal .dth-empty-cart-box { display:flex; min-height:220px; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  #paymentModal .modal-body { padding-bottom:calc(24px + env(safe-area-inset-bottom,0px)) !important; }
+  body.lh-non-checkout-step #lhStep2Bar .lh-flow-steps { display:none !important; }
+  body.legal-page .legal-doc-tab:is(.is-active,[aria-current="page"]) :is(svg,i) { color:#4f46e5 !important; stroke:currentColor; }
 }

@@ -352,6 +352,9 @@ def test_admin_bundle_crud_and_validation_fuzz(isolated_env):
 
 
 def test_public_bundle_order_creation_single_qr_exact_sum_and_privacy(isolated_env, monkeypatch):
+    # These pre-v2 scenarios deliberately exercise arbitrary legacy promo amounts.
+    from services import partner_tiers
+    monkeypatch.setattr(partner_tiers, "enabled", lambda cfg: False)
     adm = isolated_env["admin_client"]
     pub = isolated_env["public_client"]
 
@@ -543,6 +546,9 @@ def test_public_bundle_order_rejects_inactive_and_respects_optional_firewall(iso
 
 
 def test_dispatch_bundle_children_idempotent_and_concurrent_safe(isolated_env, monkeypatch):
+    # These pre-v2 scenarios deliberately exercise arbitrary legacy promo amounts.
+    from services import partner_tiers
+    monkeypatch.setattr(partner_tiers, "enabled", lambda cfg: False)
     adm = isolated_env["admin_client"]
     pub = isolated_env["public_client"]
 
@@ -664,6 +670,9 @@ def test_dispatch_bundle_children_idempotent_and_concurrent_safe(isolated_env, m
 
 
 def test_dispatch_bundle_partial_failure_and_force_retry(isolated_env, monkeypatch):
+    # These pre-v2 scenarios deliberately exercise arbitrary legacy promo amounts.
+    from services import partner_tiers
+    monkeypatch.setattr(partner_tiers, "enabled", lambda cfg: False)
     adm = isolated_env["admin_client"]
     pub = isolated_env["public_client"]
 

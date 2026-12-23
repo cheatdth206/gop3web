@@ -985,7 +985,7 @@ def test_13_partner_rest_api_v1_sha256_auth_cache_control_and_partner_discount(w
 
     _, prod_id = _create_category_and_product(session_local, price_vnd=100000, name="Partner Stock VIP")
     stock_svc.bulk_import_stock_items(
-        prod_id, "partner_acc_1|pw1\npartner_acc_2|pw2\npartner_acc_3|pw3\n", trigger_fifo=False
+        prod_id, "partner_acc_1|pw1\npartner_acc_2|pw2\npartner_acc_3|pw3\n", trigger_fifo=False, acquisition_cost_vnd=50_000
     )
 
     # Create Partner with 15% wholesale discount & 500,000đ balance

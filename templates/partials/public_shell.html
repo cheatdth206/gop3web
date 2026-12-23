@@ -53,6 +53,7 @@
 
     <div class="dth-drawer-group">
       <div class="dth-drawer-group-title">Tiện ích &amp; Ưu đãi</div>
+      <a href="/ctv" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span>Cộng tác viên &amp; Đại lý</span></a>
       <a href="/dac-quyen-vip" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-gem" aria-hidden="true"></i><span>Đặc Quyền VIP</span></a>
       <a href="/?tab=top" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-trophy" aria-hidden="true"></i><span>Top Đại Gia</span></a>
       <a href="/?tab=tools&amp;tool=affiliate" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Affiliate Hoa Hồng</span></a>
@@ -169,7 +170,7 @@
         <span class="dth-cmdk-trigger-kbd" aria-hidden="true">⌘K</span>
       </button>
       {% else %}
-      <a href="/#heroQuickSearchInput" class="action-btn dth-mobile-search-fallback" aria-label="Tìm dịch vụ">
+      <a href="/#heroQuickSearchInput" id="btnHeaderCmdPalette" class="action-btn dth-mobile-search-fallback" aria-label="Tìm dịch vụ">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
       </a>
       {% endif %}
@@ -178,6 +179,7 @@
         <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
       </div>
 
+      {% if is_home %}
       <a href="/tra-cuu" id="btnHeaderLookup" class="action-btn lookup-header-btn{% if active_nav == 'lookup' %} is-active{% endif %}"{% if active_nav == 'lookup' %} aria-current="page"{% endif %} aria-label="Tra cứu đơn hàng">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
@@ -185,6 +187,7 @@
         </svg>
         <span class="lookup-label-pc">Tra cứu</span>
       </a>
+      {% endif %}
 
       {% if is_home %}
       <button type="button" id="headerCartBtn" class="dth-header-cart-btn" onclick="openCartModal()" aria-label="Mở giỏ hàng thanh toán gộp">
@@ -336,6 +339,7 @@
             <a href="/dich-vu/tang-hot-lien-quan">Tăng Hot Liên Quân</a>
             <a href="/dich-vu/locket-gold">Nâng cấp Locket Gold</a>
             <a href="/dich-vu/tang-follow-tiktok">Dịch vụ Mạng Xã Hội</a>
+            <a href="/?tab=premium">Chợ Premium</a>
             <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc Quyền VIP</a>
           </div>
         </details>
@@ -373,6 +377,8 @@
           </summary>
           <div class="ct-footer-link-list">
             <a href="/tra-cuu">Tra cứu đơn hàng</a>
+            <a href="/danh-gia" class="site-legal-link">Đánh giá khách hàng</a>
+            <a href="/status" class="site-legal-link">Trạng thái hệ thống</a>
             {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
             <a href="/so-tay">Sổ tay khách hàng</a>
             {% endif %}
@@ -390,8 +396,6 @@
             </span>
           </summary>
           <div class="ct-footer-link-list">
-            <a href="/danh-gia" class="site-legal-link">Đánh giá khách hàng</a>
-            <a href="/status" class="site-legal-link">Trạng thái hệ thống</a>
             <a href="/privacy" class="site-legal-link">Quyền riêng tư</a>
             <a href="/terms" class="site-legal-link">Điều khoản dịch vụ</a>
             <a href="/refund-policy" class="site-legal-link">Bảo hành &amp; Hoàn tiền</a>

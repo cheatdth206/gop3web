@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_23_revenue_automation_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_23_stock_cost_v2"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2039,6 +2039,7 @@ class DigitalStockItem(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     product_id = Column(Integer, ForeignKey("digital_stock_products.id"), index=True, nullable=False)
     secret_payload = Column(Text, nullable=False)
+    acquisition_cost_vnd = Column(BIGINT_VND, nullable=True)
     payload_hash = Column(String(64), index=True, default=_default_stock_payload_hash, nullable=False)
     status = Column(String(24), default="available", index=True, nullable=False)
     order_code = Column(String(64), index=True, nullable=True)
@@ -2063,6 +2064,7 @@ class DigitalStockItem(Base):
             "id": self.id,
             "product_id": self.product_id,
             "payload_hash": str(self.payload_hash or ""),
+            "acquisition_cost_vnd": int(self.acquisition_cost_vnd) if self.acquisition_cost_vnd is not None else None,
             "status": str(self.status or "available"),
             "order_code": self.order_code,
             "buyer_chat_id": self.buyer_chat_id,
@@ -3263,6 +3265,7 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
         "digital_stock_items": [
             ("product_id", "INTEGER NOT NULL DEFAULT 0"),
             ("secret_payload", "TEXT NOT NULL DEFAULT ''"),
+            ("acquisition_cost_vnd", amt_def),
             ("payload_hash", "VARCHAR(64) NOT NULL DEFAULT ''"),
             ("status", "VARCHAR(24) NOT NULL DEFAULT 'available'"),
             ("order_code", "VARCHAR(64)"),
@@ -3824,6 +3827,7 @@ def init_db(force: bool = False):
             f"id {pk_def}, "
             f"product_id INTEGER NOT NULL REFERENCES digital_stock_products(id), "
             f"secret_payload TEXT NOT NULL, "
+            f"acquisition_cost_vnd {amt_def}, "
             f"payload_hash VARCHAR(64) NOT NULL, "
             f"status VARCHAR(24) NOT NULL DEFAULT 'available', "
             f"order_code VARCHAR(64), "
@@ -6651,7 +6655,7 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
     if explicit_extra is not None:
         try:
             v = int(round(float(explicit_extra)))
-            if v >= 0:
+            if v > 0 or (v == 0 and ex.get("stock_cost_verified") is True):
                 return v
         except (TypeError, ValueError):
             pass
@@ -6710,13 +6714,20 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
         tt_cfg = cfg_map.get("tangtim") if isinstance(cfg_map.get("tangtim"), dict) else {}
         margin_pct = float(tt_cfg.get("margin_percent") if tt_cfg.get("margin_percent") is not None else 50.0)
         sid = str(ex.get("service_id") or pkg_id or "").strip()
-        mxh_list = cfg_map.get("mxh_services") if isinstance(cfg_map.get("mxh_services"), list) else []
+        mxh_list = []
+        for list_key in ("services", "mxh_services", "featured_packages"):
+            if isinstance(cfg_map.get(list_key), list):
+                mxh_list.extend(cfg_map[list_key])
         rate_cost_1k = 0.0
         for s in mxh_list:
             if not isinstance(s, dict):
                 continue
-            if str(s.get("service_id") or s.get("id") or "").strip() == sid:
-                if s.get("cost_vnd_per_1k") or s.get("provider_rate_vnd") or s.get("rate_vnd"):
+            from services.tangtim_client import resolve_tangtim_service_id
+            if sid in {str(s.get("id") or "").strip(), str(s.get("service_id") or "").strip(), str(resolve_tangtim_service_id(s) or "")}:
+                if s.get("base_price") or s.get("cost_price"):
+                    # TangTim sync stores VND per unit, not per thousand.
+                    rate_cost_1k = float(s.get("base_price") or s.get("cost_price")) * 1000
+                elif s.get("cost_vnd_per_1k") or s.get("provider_rate_vnd") or s.get("rate_vnd"):
                     rate_cost_1k = float(s.get("cost_vnd_per_1k") or s.get("provider_rate_vnd") or s.get("rate_vnd") or 0)
                 elif s.get("price_per_1k") or s.get("sale_price_per_1k"):
                     sale_1k = float(s.get("price_per_1k") or s.get("sale_price_per_1k") or 0)
@@ -6732,7 +6743,7 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
     if stype == "locket":
         lk_pkgs = cfg_map.get("locket_packages") if isinstance(cfg_map.get("locket_packages"), dict) else {}
         p_cfg = lk_pkgs.get(pkg_type or pkg_id) if isinstance(lk_pkgs.get(pkg_type or pkg_id), dict) else {}
-        return max(0, int(p_cfg.get("cost") or 0))
+        return max(0, int(p_cfg.get("cost_price") or p_cfg.get("provider_cost") or p_cfg.get("cost") or 0))
 
     if stype == "premium":
         prem_svcs = cfg_map.get("premium_services") if isinstance(cfg_map.get("premium_services"), dict) else {}
@@ -6740,7 +6751,7 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
         p_svc = prem_svcs.get(plat) if isinstance(prem_svcs.get(plat), dict) else {}
         p_pkgs = p_svc.get("packages") if isinstance(p_svc.get("packages"), dict) else {}
         p_pkg = p_pkgs.get(pkg_id) if isinstance(p_pkgs.get(pkg_id), dict) else {}
-        return max(0, int(p_pkg.get("cost") or 0))
+        return max(0, int(p_pkg.get("cost_price") or p_pkg.get("provider_cost") or p_pkg.get("cost") or 0))
 
     return 0
 
@@ -6783,6 +6794,7 @@ def extract_order_financials(order_obj, cfg: dict = None) -> dict:
         "cash_paid_amount": cash_paid,
         "partner_cost_amount": partner_cost,
         "real_net_profit": net_profit,
+        "cost_verified": bool(ex.get("stock_cost_verified")),
     }
 
 
@@ -6794,6 +6806,7 @@ def _make_empty_profit_bucket():
         "gross_revenue": 0,
         "cost": 0,
         "paid_orders": 0,
+        "unknown_cost_orders": 0,
         "voucher_orders_count": 0,
         "by_service": {
             s: {
@@ -6803,6 +6816,7 @@ def _make_empty_profit_bucket():
                 "voucher_revenue": 0,
                 "gross_revenue": 0,
                 "cost": 0,
+                "unknown_cost_orders": 0,
             }
             for s in svcs
         },
@@ -6838,7 +6852,8 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
             "gross_revenue": s_gross,
             "cost": s_cost,
             "real_net_profit": s_profit,
-            "profit_margin_pct": s_margin,
+            "profit_margin_pct": None if sb["unknown_cost_orders"] else s_margin,
+            "unknown_cost_orders": sb["unknown_cost_orders"],
             "cash_revenue_formatted": format_currency_vnd(s_cash),
             "cost_formatted": format_currency_vnd(s_cost),
             "profit_formatted": format_currency_vnd(s_profit),
@@ -6855,7 +6870,8 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
         "cost": cost,
         "profit": net_profit,
         "real_net_profit": net_profit,
-        "profit_margin_pct": margin_pct,
+        "profit_margin_pct": None if bucket["unknown_cost_orders"] else margin_pct,
+        "unknown_cost_orders": bucket["unknown_cost_orders"],
         "paid_orders": int(bucket["paid_orders"]),
         "voucher_orders_count": int(bucket["voucher_orders_count"]),
         "cash_revenue_formatted": format_currency_vnd(cash_rev),
@@ -6905,6 +6921,9 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
             bucket["voucher_revenue"] += fin["voucher_used_amount"]
             bucket["gross_revenue"] += fin["gross_amount"]
             bucket["cost"] += fin["partner_cost_amount"]
+            unknown = stype in (*bucket["by_service"], "digital_stock") and fin["partner_cost_amount"] <= 0 and not fin.get("cost_verified")
+            if unknown:
+                bucket["unknown_cost_orders"] += 1
             if not is_gc:
                 bucket["paid_orders"] += 1
             if fin["voucher_used_amount"] > 0:
@@ -6917,6 +6936,8 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
                 sb["voucher_revenue"] += fin["voucher_used_amount"]
                 sb["gross_revenue"] += fin["gross_amount"]
                 sb["cost"] += fin["partner_cost_amount"]
+                if unknown:
+                    sb["unknown_cost_orders"] += 1
 
         for o in paid_orders:
             stype = str(getattr(o, "service_type", "") or "").strip().lower()

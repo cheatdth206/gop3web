@@ -238,11 +238,11 @@ def test_firewall_routes_auth_401_csrf_403_and_admin_crud(isolated_db, monkeypat
         "panel-firewall",
         "firewallCreateForm",
         "firewallRulesTable",
-        "blacklistForm",
         "admin_firewall_advisor.js",
         'data-label="Giá trị chặn"',
     ):
         assert marker in html, f"Missing expected marker {marker} in /admin/firewall"
+    assert "blacklistForm" not in html
     assert "firewallPricingAdvisorMount" not in html
 
     # Pricing Advisor lives exclusively on /admin (Tab 2: Phân tích & Tối ưu)

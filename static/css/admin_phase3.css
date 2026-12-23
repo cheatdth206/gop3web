@@ -1,0 +1,39 @@
+
+/* Scoped dense-admin layouts. Keep columns readable and scroll inside each region. */
+#adminMainContent, .admin-panel, .admin-card { min-width:0; }
+.admin-wide-data { width:100%; max-width:100%; min-width:0; overflow-x:auto !important; overflow-y:auto; background:var(--admin-surface); isolation:isolate; border:1px solid var(--admin-card-border); }
+.admin-wide-data > .admin-table { width:100%; min-width:1050px !important; table-layout:auto; border-collapse:separate; border-spacing:0; display:table !important; }
+.admin-wide-data > #giftOrdersTable { min-width:1320px !important; }
+.admin-wide-data > #crmCustomersTable { min-width:1250px !important; }
+.admin-wide-data > .admin-table thead { display:table-header-group !important; }
+.admin-wide-data > .admin-table tbody { display:table-row-group !important; }
+.admin-wide-data > .admin-table tr { display:table-row !important; margin:0; padding:0; border:0; box-shadow:none; }
+.admin-wide-data > .admin-table :is(th,td) { display:table-cell !important; width:auto !important; min-width:90px; max-width:none; white-space:normal; text-align:left; vertical-align:middle; padding:10px 12px; overflow-wrap:anywhere; }
+.admin-wide-data > .admin-table td::before { display:none !important; content:none !important; }
+#giftOrdersTable :is(th,td):nth-child(4) { min-width:230px; max-width:360px; }
+#giftOrdersTable :is(th,td):nth-child(5) { min-width:160px; }
+#giftOrdersTable :is(th,td):nth-child(6) { min-width:180px; }
+.admin-wide-data table :is(th,td):last-child { position:static !important; min-width:160px; background:var(--admin-surface); }
+@media(min-width:1024px) {
+  #giftOrdersTable :is(th,td):last-child { position:sticky !important; right:0; z-index:5; background:var(--admin-surface); box-shadow:-5px 0 9px -7px #0008; }
+  #giftOrdersTable th:last-child { z-index:8; background:var(--admin-table-head-bg); }
+}
+.sv-tg-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.sv-tg-filters :is(input,select) { width:auto !important; flex:1 1 160px; min-width:0 !important; }
+#panel-giftcodes .filter-actions, #panel-giftcodes .inline-action-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#panel-giftcodes .filter-actions > button, #panel-giftcodes .inline-action-row > button { flex:0 1 auto; min-width:0; }
+#panel-vouchers .voucher-preset-row, #panel-vouchers :has(> .btn-voucher-preset) { display:grid; grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); gap:8px; }
+#panel-seo :has(> #seoOpenLlms) { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#panel-seo #seoOpenLlms { min-width:64px; text-align:center; }
+#panel-telegram-broadcast .tgbc-connect-grid > *, #panel-telegram-broadcast input[type=url] { width:100%; min-width:0; }
+#panel-db-health .dbh-grid > * { min-width:0; }
+#panel-db-health .dbh-grid { align-items:stretch; }
+@media(min-width:1024px) { #qrCardsPrintSheet:not(.is-print-a4-grid) { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+#statCashRev,#statTodayProfit,.maple-kpi-money { font-size:clamp(.92rem,2.1vw,1.75rem) !important; text-overflow:clip !important; white-space:normal !important; overflow:visible !important; overflow-wrap:anywhere; line-height:1.3 !important; max-width:100%; }
+.maple-progress-block { min-width:0; }
+.maple-progress-block > div:first-child, .maple-progress-block > div:nth-child(3) { gap:6px; flex-wrap:nowrap; }
+.maple-progress-block span:first-child { white-space:nowrap; }
+#dashProfitPeriodTabs { display:flex; flex-wrap:wrap; align-items:center; }
+#dashProfitPeriodTabs .status-pill { white-space:nowrap; }
+#homepageServicesGrid[hidden], .admin-loading-skeleton[hidden] { display:none !important; }
+.admin-loading-skeleton { color:var(--admin-muted); padding:18px; min-height:96px; border-radius:12px; background:var(--admin-surface); border:1px solid var(--admin-card-border); }

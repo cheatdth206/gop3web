@@ -288,6 +288,11 @@
         });
       }
       refreshServicesOrderRanks();
+      if (grid) { grid.hidden = false; grid.setAttribute("aria-busy", "false"); }
+      const skeleton = document.getElementById("homepageServicesLoading");
+      if (skeleton) skeleton.hidden = true;
+      const save = document.getElementById("btnSaveServicesToggle");
+      if (save) save.disabled = false;
     });
   }
 

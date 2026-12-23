@@ -32,7 +32,8 @@
     const todayProfit = readElText("statTodayProfit", "0đ");
     const todayCost = readElText("statTodayCost", "0đ");
     const marginText = readElText("statTodayMarginPct", "Biên lãi: 0%");
-    const marginPct = parsePercentage(marginText);
+    const marginKnown = /%/.test(marginText);
+    const marginPct = marginKnown ? parsePercentage(marginText) : 0;
 
     const monthVisitors = readElText("statMonthUniqueVisitors", "…");
     const onlineNow = readElText("statOnlineNow", "…");
@@ -110,6 +111,7 @@
       todayProfit,
       todayCost,
       marginPct,
+      marginKnown,
       monthVisitors,
       onlineNow,
       totalOrders,
@@ -140,7 +142,7 @@
         {
           id: "margin",
           label: "Biên Lãi",
-          read: `${marginPct}`,
+          read: marginKnown ? `${marginPct}` : "—",
           unit: "%",
           pct: clampPct(marginPct),
           color: "#FF3D9A",

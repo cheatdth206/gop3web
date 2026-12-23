@@ -557,13 +557,20 @@ def _read_persisted_bank_scan_from_db() -> tuple[str | None, dict | None]:
 
 def get_last_bank_scan_at() -> str | None:
     """Trả thời điểm quét ngân hàng THÀNH CÔNG gần nhất dạng ISO-8601 (GMT+7) hoặc None nếu chưa từng thành công."""
+    persisted_iso, _ = _read_persisted_bank_scan_from_db()
+    candidates = []
     if _last_bank_fetch and _last_bank_fetch > 0:
         try:
-            return datetime.fromtimestamp(float(_last_bank_fetch), tz=models.VN_TZ).isoformat()
+            candidates.append(datetime.fromtimestamp(float(_last_bank_fetch), tz=models.VN_TZ))
         except Exception:
             pass
-    persisted_iso, _ = _read_persisted_bank_scan_from_db()
-    return persisted_iso
+    if persisted_iso:
+        try:
+            ts = datetime.fromisoformat(str(persisted_iso).replace("Z", "+00:00"))
+            candidates.append(ts if ts.tzinfo else ts.replace(tzinfo=models.VN_TZ))
+        except (ValueError, TypeError):
+            pass
+    return max(candidates).astimezone(models.VN_TZ).isoformat() if candidates else None
 
 
 def get_last_bank_scan_state() -> dict:

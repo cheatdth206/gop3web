@@ -260,7 +260,7 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ..." aria-label="Tìm dịch vụ hoặc dán link, UID, mã đơn" enterkeyhint="search" autocomplete="off">
+            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ..." aria-label="Tìm kiếm dịch vụ" enterkeyhint="search" autocomplete="off">
             <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
           </form>
           <div class="dth-mobile-trust-chips" aria-label="Cam kết dịch vụ"><span>⚡ VietQR 24/7</span><span>🛡️ Không mật khẩu</span><span>💬 Bảo hành 24/7</span></div>
@@ -379,7 +379,7 @@
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000) }}
         {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None)) }}
 {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min) }}
-        {{ render_service_card('Nạp tiền VietQR', 'Qua Bot Telegram', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
+        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
         {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None) }}
         {% if en_top %}
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None) }}
@@ -1119,7 +1119,7 @@
             <!-- Zalo Phone -->
             <div class="form-group">
               <label for="locketZaloInput">
-                <span class="step-num">3</span> Số Zalo nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span>
+                <span class="step-num">2</span> Số Zalo nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
                 <input type="tel" id="locketZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
@@ -1845,7 +1845,7 @@
                     {% set _pprice = _pk.get('price', 0)|int %}
                     {% set _pprice_fmt = '{:,}'.format(_pprice)|replace(',', '.') ~ 'đ' %}
                     <div class="pkg-card prem-pkg-card{% if _prem_pkg_ns.rendered == 0 %} active{% endif %}" data-pkg-id="{{ _pkid }}">
-                      {% if _pk.get('badge') %}<div class="pkg-badge">{{ _pk.get('badge') }}</div>{% endif %}
+                      {% if _pk.get('badge') and (_prem_first_pkgs|length > 1) %}<div class="pkg-badge">{{ _pk.get('badge') }}</div>{% endif %}
                       <div class="pkg-name">{{ _pk.get('name') or _pk.get('duration') or _pkid }}</div>
                       <div class="pkg-price prem-pkg-price vip-num" data-vnd="{{ _pprice }}">{{ _pprice_fmt }}</div>
                       {% if _pk.get('desc') %}<div class="pkg-desc">{{ _pk.get('desc') }}</div>{% endif %}
@@ -1868,6 +1868,7 @@
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="premTargetInput" aria-label="Xóa tài khoản hoặc email"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                 </div>
               </div>
+              <label id="premReuseZaloLabel" hidden><input type="checkbox" id="premReuseZalo"> Dùng số Zalo hỗ trợ bên dưới làm thông tin nhận bàn giao</label>
               <small class="form-text-hint" id="premTargetHint">
                 <i class="fa-solid fa-shield-halved text-green"></i> Chỉ cần gửi Email/Tài khoản, tuyệt đối KHÔNG cần mật khẩu.
               </small>
@@ -3936,6 +3937,12 @@
       </div>
 
       <div class="modal-footer">
+        <div id="payPriorityClaim" hidden style="width:100%;margin-bottom:8px">
+          <label for="payPriorityFT">Mã giao dịch ngân hàng (không bắt buộc)</label>
+          <input type="text" id="payPriorityFT" class="form-input" maxlength="128" placeholder="Mã FT hoặc mã tham chiếu">
+          <button type="button" id="btnPaymentPriorityClaim" class="btn-copy" style="width:100%;margin-top:6px">Gửi yêu cầu đối soát ưu tiên</button>
+          <p id="payPriorityFeedback" role="status"></p>
+        </div>
         <button type="button" class="btn-primary-gradient btn-paid-confirm" id="btnConfirmPaidNow">
           <i class="fa-solid fa-circle-check"></i> <span>Tôi Đã Chuyển Khoản - Kiểm Tra Ngay</span>
         </button>
@@ -4148,35 +4155,6 @@
       </div>
     </div>
   </section>
-
-  <!-- Mobile Sticky Bottom Navigation (5 Thumb-Reachable Actions) -->
-  <nav class="mobile-bottom-nav tier-mobile-5" id="mobileBottomNav" aria-label="Thanh điều hướng di động" role="tablist" data-screen-label="Thanh Điều Hướng Di Động">
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab in ['hotlike', 'locket', 'mxh', 'chungsuc', 'premium'] %}active{% endif %}" id="mobile-tab-services" data-mobile-sheet="services" aria-label="Chọn dịch vụ">
-      <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
-      <span>Dịch vụ</span>
-    </button>
-
-    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-cart" data-mobile-sheet="cart" aria-label="Mở giỏ hàng">
-      <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
-      <span>Giỏ hàng</span>
-      <span id="mobileCartBadge" class="dth-mobile-nav-badge" hidden>0</span>
-    </button>
-
-    <a href="/tra-cuu" class="mobile-bottom-nav-btn" id="mobile-tab-lookup" aria-label="Tra Cứu Đơn Hàng" style="text-decoration:none;">
-      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <span>Tra cứu</span>
-    </a>
-
-    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-tools" data-tab="tools" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
-      <i class="fa-solid fa-wand-magic-sparkles text-pink" aria-hidden="true"></i>
-      <span>Tools</span>
-    </button>
-
-    <button type="button" class="mobile-bottom-nav-btn tab-vip js-vip-touchpoint" id="mobile-tab-vip" data-tab="vip" role="tab" aria-selected="false" aria-controls="panel-vip" aria-label="Đặc Quyền VIP và {{ _vip_tier_count }} Mốc Hạng Thành Viên"{% if not _vip_enabled %} hidden{% endif %}>
-      <span class="tab-vip-gem" aria-hidden="true">💎</span>
-      <span>VIP</span>
-    </button>
-  </nav>
 
   <script>
     window.gServicesEnabled = {{ services_enabled | tojson }};

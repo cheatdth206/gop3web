@@ -362,24 +362,10 @@
       }
     }
 
-    // Dock the single AI launcher in the header on mobile.
-    // Keep the dialog attached to the document so it can overlay the full viewport.
-    if (sdRoot) {
-      const mobileQuery = window.matchMedia("(max-width: 768px)");
-      const originalParent = sdRoot.parentElement;
-      const syncLauncher = () => {
-        const actions = document.querySelector(".site-header .header-actions");
-        if (mobileQuery.matches && actions) {
-          if (sdRoot.parentElement !== actions) actions.appendChild(sdRoot);
-          sdRoot.classList.add("dth-speed-dial--header");
-        } else {
-          if (originalParent && sdRoot.parentElement !== originalParent) originalParent.insertBefore(sdRoot, originalParent.firstChild);
-          sdRoot.classList.remove("dth-speed-dial--header");
-        }
-      };
-      syncLauncher();
-      if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", syncLauncher);
-      else if (mobileQuery.addListener) mobileQuery.addListener(syncLauncher);
+    // Keep one floating launcher outside the header so only search/cart occupy it.
+    if (sdRoot && document.body) {
+      document.body.appendChild(sdRoot);
+      sdRoot.classList.remove("dth-speed-dial--header");
     }
     fab.addEventListener("click", () => setOpen(panel.hidden));
     if (closeBtn) {

@@ -100,11 +100,13 @@ def build_daily_executive_brief(db=None) -> dict:
         svc_rev_today: dict[str, int] = {}
         svc_cnt_today: dict[str, int] = {}
 
+        from config_manager import config_manager
+        cost_cfg = config_manager.load_config() or {}
         for o in recent_orders:
             odate = _to_vn_date(o.created_at)
             st = str(o.status or "").upper()
             amt = int(o.amount or 0)
-            cost = int(getattr(o, "cost_amount", 0) or 0)
+            cost = models.estimate_order_partner_cost(o, cfg=cost_cfg)
             is_paid = st in _PAID_STATUSES
 
             if odate == today:

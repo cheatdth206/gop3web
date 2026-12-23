@@ -1,22 +1,22 @@
-.ctv-page { background:#fff; color:#111827; }
+.ctv-page { background:var(--color-bg); color:var(--color-ink); }
 .ctv-main { max-width:960px; margin:0 auto; padding:20px 16px 32px; box-sizing:border-box; }
-.ctv-hero,.ctv-section { padding:24px; margin-bottom:16px; border-radius:20px; background:#f6f7fb; }
+.ctv-hero,.ctv-section { padding:24px; margin-bottom:16px; border-radius:20px; background:var(--color-bg-subtle); }
 .ctv-eyebrow { color:#4338ca; background:#eae8ff; padding:6px 10px; border-radius:99px; display:inline-block; font-size:12px; font-weight:700; }
 .ctv-hero h1 { font-size:clamp(28px,4vw,46px); line-height:1.13; margin:12px 0; }
-.ctv-main p { line-height:1.55; color:#6b7280; }
+.ctv-main p { line-height:1.55; color:var(--color-ink-3); }
 .ctv-actions { display:flex; gap:10px; flex-wrap:wrap; }
 .ctv-primary,.ctv-secondary { min-height:44px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; padding:10px 16px; text-decoration:none; border-radius:12px; font-weight:700; }
 .ctv-primary { color:#fff !important; background:#4f46e5; }
-.ctv-secondary { color:#4f46e5; background:#eae8ff; }
+.ctv-secondary { color:var(--bb-ink); background:var(--bb-lav); }
 .ctv-tier-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.ctv-tier { border:1px solid #e5e7eb; padding:18px; border-radius:14px; background:#fff; }
+.ctv-tier { border:1px solid var(--color-line); padding:18px; border-radius:14px; background:var(--color-surface); }
 .ctv-tier h3 { margin:0; font-size:18px; }
 .ctv-tier dl { display:grid; gap:8px; }
 .ctv-tier dl div { display:flex; justify-content:space-between; gap:8px; }
-.ctv-tier dd { margin:0; font-weight:700; color:#4f46e5; }
+.ctv-tier dd { margin:0; font-weight:700; color:var(--color-brand-ink); }
 .ctv-note { font-size:13px; }
 .ctv-calculator { display:grid; gap:9px; }
 .ctv-calculator input { font-size:16px; min-height:44px; max-width:100%; }
-.ctv-calculator output { color:#4f46e5; font-weight:800; }
+.ctv-calculator output { color:var(--color-brand-ink); font-weight:800; }
 .ctv-calculator #ctvMonthlyEstimate { font-size:clamp(19px,4vw,28px); }
 @media(max-width:768px) { .ctv-main { padding:14px 16px; } .ctv-tier-grid { grid-template-columns:minmax(0,1fr); } .ctv-hero,.ctv-section { padding:18px; } .ctv-actions>* { width:100%; } }

@@ -267,7 +267,7 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
   font-family: var(--font-mono);
   font-size: 0.6rem;
   font-weight: 800;
-  background: var(--admin-danger, #dc2626);
+  background: var(--bb-danger, #B91C1C);
   color: #fff;
 }
 

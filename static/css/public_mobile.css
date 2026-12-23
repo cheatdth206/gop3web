@@ -11,8 +11,8 @@
     padding-bottom:var(--bb-dock-reserve) !important;
   }
   html[data-theme="dark"] body.has-dth-sticky-bar {
-    --pm-bg:var(--bb-paper, #111827); --pm-card:var(--bb-surface, #1e293b); --pm-soft:var(--bb-lav, #292f50); --pm-line:var(--bb-ink, #334155);
-    --pm-ink:var(--bb-ink, #f8fafc); --pm-muted:var(--bb-muted, #cbd5e1); --pm-primary:var(--bb-indigo, #a5b4fc);
+    --pm-bg:var(--color-bg, #0B0F19); --pm-card:var(--color-surface, #111827); --pm-soft:#292451; --pm-line:var(--color-line-strong, #475569);
+    --pm-ink:var(--color-ink, #F8FAFC); --pm-muted:var(--color-ink-3, #CBD5E1); --pm-primary:var(--color-brand-ink, #A5B4FC);
   }
   html[data-theme] body.has-dth-sticky-bar::before { display:none !important; }
   html:has(body.has-dth-sticky-bar) { background:var(--color-bg,#fff) !important; }

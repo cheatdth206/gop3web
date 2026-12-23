@@ -33,7 +33,7 @@
       var t = pref === "system" ? (sysDark ? "dark" : "light") : pref;
       // Bento storefront and its order lookup have an intentionally light palette.
       // Preserve the stored preference for all other pages (including Admin).
-      {% if request.path in ['/', '/tra-cuu'] %}
+      {% if request.path in ['/', '/home', '/tra-cuu'] %}
       root.dataset.bentoLight = "1";
       t = "light";
       {% endif %}

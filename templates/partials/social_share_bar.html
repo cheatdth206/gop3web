@@ -9,13 +9,13 @@
 {% set _zl_url = _s_url ~ _sep ~ 'utm_source=zalo&utm_medium=share&utm_campaign=' ~ _s_slug %}
 {% set _tg_url = _s_url ~ _sep ~ 'utm_source=telegram&utm_medium=share&utm_campaign=' ~ _s_slug %}
 <div class="dth-share-bar" data-share-slug="{{ _s_slug }}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0">
-  <span style="font-size:.875rem;font-weight:600;color:#475569">Chia sẻ:</span>
+  <span style="font-size:.875rem;font-weight:600;color:var(--color-ink-3,#475569)">Chia sẻ:</span>
   <a class="dth-sh-btn" data-channel="facebook" target="_blank" rel="noopener noreferrer"
      href="https://www.facebook.com/sharer/sharer.php?u={{ _fb_url|urlencode }}&quote={{ _s_text|urlencode }}"
-     style="padding:7px 12px;border-radius:8px;background:#1877f2;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Facebook</a>
+     style="padding:7px 12px;border-radius:8px;background:#125BB8;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Facebook</a>
   <a class="dth-sh-btn" data-channel="zalo" target="_blank" rel="noopener noreferrer"
      href="https://share.zalo.me/?url={{ _zl_url|urlencode }}&title={{ _s_text|urlencode }}"
-     style="padding:7px 12px;border-radius:8px;background:#0068ff;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Zalo</a>
+     style="padding:7px 12px;border-radius:8px;background:#0054CC;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Zalo</a>
   <a class="dth-sh-btn" data-channel="telegram" target="_blank" rel="noopener noreferrer"
      href="https://t.me/share/url?url={{ _tg_url|urlencode }}&text={{ _s_text|urlencode }}"
      style="padding:7px 12px;border-radius:8px;background:#0369a1;color:#fff;text-decoration:none;font-size:.85rem;font-weight:600">Telegram</a>

@@ -178,7 +178,7 @@ pre,
 }
 
 .dthub-brand-dot {
-  color: var(--color-brand);
+  color: var(--color-brand-ink);
 }
 
 /* 2. Sidebar (248px desktop, 72px collapsed, white surface, 1px hairline border) */

@@ -73,3 +73,82 @@
  html[data-theme] body header.ct-public-header.site-header .header-actions{grid-column:3;grid-row:1}
  html[data-theme] body header.ct-public-header.site-header .dth-pc-nav{grid-column:1/-1;grid-row:2;display:flex;justify-content:center;gap:6px;margin:0;max-width:100%;width:100%;overflow-x:auto;padding:0 2px 4px}
 }
+
+/* Contrast pairs: dark mode keeps the same service hue on a dark face.
+   The storefront is deliberately light; these rules handle the other route families. */
+@media screen {
+ html:is([data-theme="dark"],.dark) body :is(.vip-hero-section,.vip-tier-grid .vip-tier-card:nth-child(4n+3),.reviews-overview) {
+  background:#42370F;color:var(--bento-type)
+ }
+ html:is([data-theme="dark"],.dark) body .vip-tier-grid .vip-tier-card:nth-child(4n+1) {
+  background:#16334C;color:var(--bento-type)
+ }
+ html:is([data-theme="dark"],.dark) body :is(.vip-tier-grid .vip-tier-card:nth-child(4n),.blog-hero,.dth-hb-hero,.dth-cap-form,.seo-page[data-page="seo-tool"] .seo-hero) {
+  background:#292451;color:var(--bento-type)
+ }
+ .seo-tool-cta-bar.seo-cta-banner:not(.seo-t2-cta-card) {
+  background:var(--bb-indigo);color:var(--bb-action-ink);border:2px solid var(--bento-edge)
+ }
+ .seo-tool-cta-bar.seo-cta-banner:not(.seo-t2-cta-card) :is(h2,h3,strong,p) {color:var(--bb-action-ink)}
+ body.seo-page .seo-t2-cta-card {background:var(--bento-face);color:var(--bento-type)}
+ body.seo-page .seo-t2-cta-card :is(h2,h3,strong) {color:var(--bento-type)}
+ body.seo-page .seo-t2-cta-card p {color:var(--color-ink-2)}
+ /* Legacy labels sometimes use the primary link accent as a button fill.
+    Keep the primary surface dark enough for white, regardless of theme. */
+ :is(.ct-skip-link,.dth-utility-strip-badge,.vip-preset-btn.is-active,.vip-cta-primary,.blog-filter-pill.is-active,.vip-verify-review-btn,.btn-refresh,.dth-ctx-upsell-btn.is-primary,.pkg-badge.badge-popular,.g3d-open-btn,.pfm-copy-btn.is-primary,.pfm-btn-primary,.btn-admin-primary,.bundle-item-idx,.status-pill.active .pill-count,.sidebar-tab.active .badge-count,.sidebar-tab.active .tab-count) {
+  background-color:var(--bb-indigo);color:var(--bb-action-ink)
+ }
+ body :is(#headerNotifBadge,#headerCartBadge) {background-color:var(--bb-danger)!important;color:var(--bb-action-ink)!important}
+ body .ct-skip-link {background:var(--bb-indigo);color:var(--bb-action-ink)}
+ :is(.reviews-community-sub,.dth-photo-hint,.vt-sym-hint,.mh-kpi-label,.meta-label,.pfm-summary-label,.sc-theme-tone,.bio-slug-prefix,.bio-views-chip,.kbd-hint,.adm-serp-url) {color:var(--color-ink-3)}
+ :is(.dth-cb-input,.dth-cap-textarea)::placeholder {color:var(--color-ink-3);opacity:1}
+ .ct-badge--pending.num {color:var(--bb-warning-ink)!important;background:var(--bb-warning)!important}
+ html:is([data-theme="dark"],.dark) :is(.dthub-brand-dot,.sidebar-tab.active,.sidebar-tab.active > span:not(.badge-count):not(.tab-count),.adm-serp-title) {color:var(--color-brand-ink)}
+ html:is([data-theme="dark"],.dark) .review-section-block a:not(.seo-tool-btn):not(.ct-btn) {color:var(--color-brand-ink)}
+ html:is([data-theme="dark"],.dark) .dth-share-bar > span {color:var(--color-ink-3)}
+ .dth-hb-kicker {background:var(--bb-lav);color:var(--bb-ink)}
+}
+
+/* Named control pairs, including states from route-specific stylesheets. */
+@media screen {
+ body :is(.dth-chip.dth-chip--champagne,.dth-hb-kicker){background:var(--bb-lav);color:var(--bb-ink)}
+ body.blog-page .dth-chip.dth-chip--champagne{color:var(--bb-ink)}
+ body.reviews-page .review-filter-write-btn{color:var(--bb-action-ink);background:var(--bb-indigo)}
+ body.gift-clay-page .btn-primary,body.gift-clay-page .btn-primary:hover:not(:disabled),
+ body :is(#btnShareCardDownload,#btnShareCardFetch,.sc-group-pill.active,.pp-btn:not(.pp-btn--secondary),.sb-mode-btn.is-active,.inc-plat-btn.is-active,.offline-btn--primary,.track-search-submit,.btn-action.btn-primary,#genBtn.btn-primary){
+  background:var(--bb-indigo);color:var(--bb-action-ink);border-color:var(--bb-indigo)
+ }
+ body :is(#btnShareCardDownload,#btnShareCardFetch,.sc-group-pill.active,.pp-btn:not(.pp-btn--secondary),.sb-mode-btn.is-active,.inc-plat-btn.is-active,.offline-btn--primary,.track-search-submit,.btn-action.btn-primary,#genBtn.btn-primary):hover:not(:disabled){
+  background:var(--bb-hover);color:var(--bb-action-ink)
+ }
+ body .sidebar-tab.active :is(.badge-count,.tab-count){background:var(--bb-indigo);color:var(--bb-action-ink)}
+ html:is([data-theme="dark"],.dark) .admin-layout .text-blue{color:#7DD3FC}
+ body :is(input:not([type=range]):not([type=color]),textarea)::placeholder{color:var(--color-ink-3,#475569);opacity:1}
+ body.lh-landing-body #panel-top .lb-period-btn.active{color:var(--bb-ink)}
+ body.lh-landing-body #panel-mxh .mxh-qty-chip:is(.active,.is-active,[aria-pressed="true"]){background:var(--bb-indigo);color:var(--bb-action-ink);border-color:var(--bb-indigo)}
+ body.lh-landing-body #panel-mxh .hero-badge.blue-badge{color:var(--bb-hover);background:var(--bb-lav)}
+}
+
+/* White action ink never inherits the navigation-link tint. */
+@media screen {
+ html[data-theme] body.reviews-page .review-filter-write-btn:link,
+ html[data-theme] body.reviews-page .review-filter-write-btn:visited {color:var(--bb-action-ink)!important}
+ html[data-theme] body :is(.ht-btn-primary,.ht-fbtn.active,.mh-btn-primary,.bio-btn-primary,.vt-btn-primary,.vt-btn-fire,.vt-cat-chip.is-active,.tta-submit-btn) {
+  color:var(--bb-action-ink);background-color:var(--bb-indigo);border-color:var(--bb-indigo)
+ }
+ body.lh-landing-body :is(#panel-mxh,#panel-chungsuc,#panel-tools) .hero-badge,
+ body.lh-landing-body .hero-badge.blue-badge {color:var(--bb-hover);background-color:var(--bb-lav)}
+ body.lh-landing-body #panel-top .lb-period-btn.active :is(i,span,svg){color:var(--bb-ink)}
+}
+
+@media screen and (max-width:767.98px){
+ body.seo-page .sl-price-table tbody td.sl-col-price{color:var(--color-brand-ink)}
+}
+@media screen{
+ body :is(.bio-brand-footer-link,.dth-btn-primary):not(.btn-danger){--color-brand:var(--bb-indigo)}
+}
+@media screen{
+ body.lh-landing-body .hero-section.hero-tools .hero-badge{color:var(--bb-hover)!important;background:var(--bb-lav)!important}
+ body .bio-brand-footer-link{color:var(--bb-action-ink);background:var(--bb-indigo);border-color:var(--bb-indigo)}
+ body .bio-brand-footer-link:hover{color:var(--bb-action-ink);background:var(--bb-hover)}
+}

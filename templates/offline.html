@@ -265,8 +265,8 @@
     </div>
 
     <div class="offline-actions">
-      <button type="button" class="offline-btn offline-btn--primary" onclick="window.location.reload()">Thử kết nối lại</button>
-      <a href="/" class="offline-btn offline-btn--secondary">Về trang chủ</a>
+      <button type="button" id="btnOfflineRetry" class="offline-btn offline-btn--primary">Thử kết nối lại</button>
+      <a href="/?fresh=1" id="btnOfflineHome" class="offline-btn offline-btn--secondary">Về trang chủ</a>
       {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
       <a href="/so-tay" class="offline-btn offline-btn--handbook">Mở Sổ tay khách hàng dùng offline</a>
       {% endif %}
@@ -288,6 +288,69 @@
   <script>
     (function () {
       var badge = document.getElementById("offlineNetStatus");
+      var retryBtn = document.getElementById("btnOfflineRetry");
+
+      async function refreshServiceWorkers() {
+        if (!("serviceWorker" in navigator)) return;
+        try {
+          await navigator.serviceWorker.register("/static/sw.js", { scope: "/", updateViaCache: "none" }).catch(function () {});
+          var regs = await navigator.serviceWorker.getRegistrations();
+          for (var i = 0; i < regs.length; i++) {
+            try {
+              await regs[i].update();
+              if (regs[i].waiting) {
+                regs[i].waiting.postMessage({ type: "SKIP_WAITING" });
+              }
+            } catch (_) {}
+          }
+        } catch (_) {}
+      }
+
+      function buildFreshReloadUrl() {
+        try {
+          var u = new URL(window.location.href);
+          if (u.pathname === "/offline") {
+            return "/?fresh=" + Date.now();
+          }
+          u.searchParams.set("fresh", String(Date.now()));
+          return u.pathname + u.search + u.hash;
+        } catch (_) {
+          return "/?fresh=" + Date.now();
+        }
+      }
+
+      async function attemptLiveRecovery(manualClick) {
+        if (retryBtn) {
+          retryBtn.disabled = true;
+          retryBtn.textContent = "Đang kết nối lại...";
+        }
+        await refreshServiceWorkers();
+        if (manualClick) {
+          window.location.replace(buildFreshReloadUrl());
+          return;
+        }
+        // Auto-heal if user was falsely routed to offline fallback while actually online
+        if (window.location.pathname === "/offline" || !navigator.onLine) {
+          if (retryBtn) {
+            retryBtn.disabled = false;
+            retryBtn.textContent = "Thử kết nối lại";
+          }
+          return;
+        }
+        try {
+          var lastHeal = Number(sessionStorage.getItem("dth:offline_auto_heal_ts") || 0);
+          if (Date.now() - lastHeal >= 12000 && navigator.onLine) {
+            sessionStorage.setItem("dth:offline_auto_heal_ts", String(Date.now()));
+            window.location.replace(buildFreshReloadUrl());
+            return;
+          }
+        } catch (_) {}
+        if (retryBtn) {
+          retryBtn.disabled = false;
+          retryBtn.textContent = "Thử kết nối lại";
+        }
+      }
+
       function syncStatus() {
         if (!badge) return;
         if (navigator.onLine) {
@@ -298,9 +361,21 @@
           badge.textContent = "Không có kết nối Internet";
         }
       }
-      window.addEventListener("online", syncStatus);
+
+      if (retryBtn) {
+        retryBtn.addEventListener("click", function () {
+          attemptLiveRecovery(true);
+        });
+      }
+      window.addEventListener("online", function () {
+        syncStatus();
+        attemptLiveRecovery(false);
+      });
       window.addEventListener("offline", syncStatus);
       syncStatus();
+      if (navigator.onLine) {
+        attemptLiveRecovery(false);
+      }
     })();
   </script>
 </body>

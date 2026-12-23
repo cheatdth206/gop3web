@@ -509,7 +509,19 @@
     window.__dthSwRegistering = true;
     const registerSw = () => {
       try {
-        navigator.serviceWorker.register("/static/sw.js", { scope: "/" }).catch(() => {});
+        // Clean up temporary ?fresh=... recovery param from URL bar without reloading
+        if (window.location.search && window.location.search.indexOf("fresh=") !== -1) {
+          try {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete("fresh");
+            window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          } catch {}
+        }
+        navigator.serviceWorker.register("/static/sw.js", { scope: "/", updateViaCache: "none" })
+          .then((reg) => {
+            if (reg) reg.update().catch(() => {});
+          })
+          .catch(() => {});
       } catch {}
     };
     if (document.readyState === "complete") {

@@ -84,7 +84,7 @@
     try {
       const existing = await navigator.serviceWorker.getRegistration("/");
       if (!existing) {
-        await navigator.serviceWorker.register("/static/sw.js", { scope: "/" });
+        await navigator.serviceWorker.register("/static/sw.js", { scope: "/", updateViaCache: "none" });
       }
       return await navigator.serviceWorker.ready;
     } catch {

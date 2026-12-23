@@ -8,8 +8,8 @@
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v5';
-const PAGES_CACHE = 'dthub-pages-v5';
+const SHELL_CACHE = 'dthub-shell-v6';
+const PAGES_CACHE = 'dthub-pages-v6';
 const IMAGE_CACHE = 'dthub-img-v4';
 const FONT_CACHE = 'dthub-fonts-v4';
 const API_CACHE = 'dthub-api-v4';
@@ -273,19 +273,28 @@ async function offlineFallbackResponse() {
   });
 }
 
+async function fetchWithTimeout(request, timeoutMs) {
+  if (!timeoutMs || timeoutMs <= 0 || typeof AbortController === 'undefined') {
+    return fetch(request);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function apiNetworkFirstWithTimeout(request) {
   const cache = await caches.open(API_CACHE);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
-    const response = await fetch(request, { signal: controller.signal });
-    clearTimeout(timer);
+    const response = await fetchWithTimeout(request, API_TIMEOUT_MS);
     if (isResponseCacheable(response)) {
       await cache.put(request, response.clone()).catch(() => {});
     }
     return response;
   } catch {
-    clearTimeout(timer);
     const cached = await cache.match(request);
     if (cached) return cached;
     return new Response(JSON.stringify({ ok: false, error: 'Đang ngoại tuyến, không thể tải dữ liệu mới.' }), {
@@ -297,9 +306,15 @@ async function apiNetworkFirstWithTimeout(request) {
 
 async function pageStaleWhileRevalidate(event, request) {
   const cache = await caches.open(PAGES_CACHE);
-  // Network-first for HTML navigations so fresh deploys & theme/CSS fixes show immediately on reload.
+  const cached = await cache.match(request);
+  // Network-first for HTML navigations:
+  // - Only apply an 8s timeout when we ALREADY have a cached copy of the real page to fall back to.
+  // - When cache is empty (first visit or post-cache-bump), NEVER abort a live Vercel cold-start request
+  //   with an artificial short timeout, so an online user never sees a false /offline screen!
   try {
-    const response = await fetchWithTimeout(request, 3500);
+    const response = cached
+      ? await fetchWithTimeout(request, 8000)
+      : await fetch(request);
     if (isResponseCacheable(response)) {
       event.waitUntil(
         cache.put(request, response.clone())
@@ -309,9 +324,17 @@ async function pageStaleWhileRevalidate(event, request) {
     }
     return response;
   } catch {
-    const cached = await cache.match(request);
     if (cached) return cached;
-    return offlineFallbackResponse();
+    // Double-check with a direct fetch in case an intermediate controller aborted while user is online
+    try {
+      const retryResp = await fetch(request);
+      if (isResponseCacheable(retryResp)) {
+        event.waitUntil(cache.put(request, retryResp.clone()).catch(() => {}));
+      }
+      return retryResp;
+    } catch {
+      return offlineFallbackResponse();
+    }
   }
 }
 

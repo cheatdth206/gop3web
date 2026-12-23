@@ -1317,10 +1317,13 @@
         const sec = Number(val);
         if (!Number.isFinite(sec) || sec < 0) return "~1–3 phút (tự động)";
         if (sec === 0) return "Tức thì (0s)";
-        if (sec < 60) return `${Math.round(sec)} giây`;
-        const mins = Math.floor(sec / 60);
-        const rem = Math.round(sec % 60);
-        return rem > 0 ? `${mins} phút ${rem}s` : `${mins} phút`;
+        const total = Math.round(sec);
+        if (total < 60) return `${total} giây`;
+        const hours = Math.floor(total / 3600);
+        const mins = Math.floor(total / 60) % 60;
+        const rem = total % 60;
+        if (hours) return mins ? `${hours} giờ ${mins} phút` : `${hours} giờ`;
+        return rem ? `${mins} phút ${rem} giây` : `${mins} phút`;
       }
 
       function findServiceEntry(payload, def) {

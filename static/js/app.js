@@ -3451,10 +3451,15 @@ function initLocket() {
   // Package selector
   document.querySelectorAll(".locket-pkg-item").forEach(card => {
     card.addEventListener("click", () => {
-      document.querySelectorAll(".locket-pkg-item").forEach(c => c.classList.remove("active"));
-      card.classList.add("active");
+      document.querySelectorAll(".locket-pkg-item").forEach(c => {
+        c.classList.toggle("active", c === card);
+        c.setAttribute("aria-pressed", String(c === card));
+      });
       gLocketSelectedPkg = card.dataset.pkg;
       updateLocketSummary();
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); card.click(); }
     });
   });
 
@@ -4686,8 +4691,10 @@ function renderMxhSelectedSummary() {
   const summaryEl = document.getElementById("mxhSelectedSummary");
   const bodyEl = document.getElementById("mxhPickerBody");
   if (summaryEl) {
-    summaryEl.hidden = true;
-    summaryEl.innerHTML = "";
+    const selected = gMxhSelectedService;
+    const searching = Boolean(String(gMxhPickerSearch || "").trim());
+    summaryEl.hidden = !selected || !searching;
+    summaryEl.textContent = selected && searching ? "Đang chọn: " + parseMxhServiceMeta(selected).radioName : "";
   }
   if (bodyEl) {
     bodyEl.hidden = false;
@@ -4696,8 +4703,9 @@ function renderMxhSelectedSummary() {
 
 function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   const { service, meta } = entry;
+  const displayIndex = entry.displayIndex ?? rowIndex;
   const isSel = meta.serviceId === selectedId;
-  const badge = pickMxhRadioBadge(service, meta, rowIndex);
+  const badge = pickMxhRadioBadge(service, meta, displayIndex);
   const row = document.createElement("div");
   row.className = `mxh-radio-row${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
   row.setAttribute("role", "radio");
@@ -4709,7 +4717,7 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   row.innerHTML = `
     <span class="mxh-radio-dot" aria-hidden="true"></span>
     <span class="mxh-radio-main">
-      <span class="mxh-radio-code">S${rowIndex + 1}</span>
+      <span class="mxh-radio-code">S${displayIndex + 1}</span>
       <span class="mxh-radio-name">${escapeHtmlSafe(meta.radioName)}</span>
     </span>
     <span class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatMxhUnitPriceText(meta.unitPrice)}/lượt`)}</span>
@@ -4774,14 +4782,18 @@ function renderMxhSmartPicker() {
   const baseList = Array.isArray(gMxhLastFilteredServices) ? gMxhLastFilteredServices : [];
   const selectedId = gMxhSelectedService ? String(gMxhSelectedService.service_id) : "";
 
-  // Show #mxhPickerSearchWrap ONLY when current filtered group has > 12 packages
+  // Search remains available even for small filtered groups.
   const searchWrap = document.getElementById("mxhPickerSearchWrap");
   if (searchWrap) {
-    const shouldShowSearch = baseList.length > 12;
+    const shouldShowSearch = baseList.length > 0;
     searchWrap.hidden = !shouldShowSearch;
     searchWrap.style.display = shouldShowSearch ? "" : "none";
   }
 
+  const resultCount = document.getElementById("mxhPickerResultCount");
+  const clearButton = document.getElementById("btnClearMxhPickerSearch");
+  if (clearButton) clearButton.hidden = !gMxhPickerSearch;
+  if (resultCount) resultCount.textContent = "";
   if (baseList.length === 0) {
     gMxhFilteredServices = [];
     gMxhRenderedCount = 0;
@@ -4792,16 +4804,20 @@ function renderMxhSmartPicker() {
 
   const q = String(gMxhPickerSearch || "").trim().toLowerCase();
   const qNorm = stripVietnameseDiacriticsMxh(q);
-  let visible = baseList.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }));
+  let visible = baseList.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }))
+    .sort((a, b) => a.meta.unitPrice - b.meta.unitPrice)
+    .map((entry, displayIndex) => ({ ...entry, displayIndex }));
 
   if (q) {
-    visible = visible.filter(({ service, meta }, idx) => {
-      const hay = `s${idx + 1} ${meta.serviceId} ${meta.radioName} ${meta.originLabel} ${meta.speedLabel} ${meta.warrantyLabel} ${service.name || ""} ${service.category || ""} ${service.description || ""}`.toLowerCase();
-      return hay.includes(q) || stripVietnameseDiacriticsMxh(hay).includes(qNorm);
+    const words = qNorm.split(/\s+/).filter(Boolean);
+    visible = visible.filter(({ service, meta, displayIndex }) => {
+      const hay = `s${displayIndex + 1} ${meta.serviceId} ${meta.radioName} ${meta.originLabel} ${meta.speedLabel} ${meta.warrantyLabel} ${service.name || ""} ${service.category || ""} ${service.description || ""}`.toLowerCase();
+      const hayNorm = stripVietnameseDiacriticsMxh(hay);
+      return words.every(word => /^s\d+$/.test(word) ? word === `s${displayIndex + 1}` : hayNorm.includes(word));
     });
   }
 
-  visible.sort((a, b) => a.meta.unitPrice - b.meta.unitPrice);
+  if (resultCount) resultCount.textContent = q ? `${visible.length} / ${baseList.length} gói phù hợp` : `${visible.length} gói · Giá từ thấp đến cao`;
   gMxhFilteredServices = visible;
   gMxhRenderedCount = 0;
   listEl.setAttribute("role", "radiogroup");
@@ -4892,6 +4908,12 @@ function initMxhSmartPicker() {
       renderMxhSmartPicker();
     });
   }
+
+  document.getElementById("btnClearMxhPickerSearch")?.addEventListener("click", () => {
+    clearMxhPickerSearch();
+    renderMxhSmartPicker();
+    searchInput?.focus();
+  });
 
   picker.addEventListener("click", (e) => {
     const loadMoreBtn = e.target.closest(".mxh-load-more-btn, [data-action='mxh-load-more']");
@@ -7808,6 +7830,8 @@ function openPaymentModal(order) {
   paymentModal.style.display = "flex";
   paymentModal.style.opacity = "1";
   paymentModal.style.visibility = "visible";
+  const scrollBody = paymentModal.querySelector(".modal-body");
+  if (scrollBody) scrollBody.scrollTop = 0;
   paymentModal.style.setProperty("z-index", "99999", "important");
   document.body.style.overflow = "hidden";
   const notifyMount = document.getElementById("payModalNotifyActions");
@@ -8289,6 +8313,8 @@ function handlePaymentSuccess(order) {
   if (qrWrap) qrWrap.style.display = "none";
   if (bankBox) bankBox.style.display = "none";
   if (footer) footer.style.display = "none";
+  const scrollBody = modal.querySelector(".modal-body");
+  if (scrollBody) scrollBody.scrollTop = 0;
 
   const isCartBatch = Boolean(
     order.is_cart_batch ||
@@ -20165,7 +20191,8 @@ function syncMobileStickyCheckout() {
   const mobile = window.matchMedia("(max-width: 768px)").matches;
   const context = Boolean(mobile && snap && primary && primary.closest(".tab-content-panel.active") &&
     primary.parentElement?.getClientRects().length);
-  bar.hidden = !snap || !primary;
+  // In-flow checkout: avoid iOS/PWA visual viewport overlays while browsing packages.
+  bar.hidden = true;
   document.body.classList.toggle("is-order-checkout-context", context);
   if (snap && primary) {
     if (labelEl) labelEl.textContent = snap.label || "Tổng thanh toán";

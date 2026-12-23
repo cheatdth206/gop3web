@@ -3683,7 +3683,6 @@ body.dark-mode {
   #mobileStickyCheckoutBar .dth-mobile-sticky-actions { flex: 0 0 auto; display: flex; gap: 5px; }
   #mobileStickyCheckoutBar #btnMobileStickySummary { min-width: 72px !important; width: auto !important; min-height: 44px !important; padding: 0 8px !important; white-space: nowrap; }
   #mobileStickyCheckoutBar #btnMobileStickySubmit { min-width: 90px; min-height: 44px; padding: 0 8px; white-space: nowrap; }
-  body.lh-landing-body.is-order-checkout-context .tab-content-panel.active :is(.order-summary-box,#mxhTotalHeroBox,.dth-summary-tier-top,#btnBuyHotlike,#btnSubmitCS,#btnSubmitLocket,#btnSubmitMXH,#btnSubmitPremium) { display: none !important; }
   body.lh-landing-body #locketForm .input-with-action { display: flex !important; flex-direction: column !important; gap: 8px; align-items: stretch; }
   body.lh-landing-body #locketForm .input-with-action > .dth-input-wrap,
   body.lh-landing-body #btnCheckLocketUser { width: 100% !important; max-width: 100% !important; flex: 0 0 auto !important; min-width: 0 !important; }

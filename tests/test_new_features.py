@@ -464,6 +464,10 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
     import routes.orders as orders_routes
     import services.bank as bank_service
     import services.telegram_bot as tg_bot
+    from locket_api import LocketAPI
+
+    # Simulated Locket provider, not a network or deadline-dependent lookup.
+    monkeypatch.setattr(LocketAPI, "resolve_uid", lambda self, username, **kwargs: "qa_test_uid_1234567890123456")
 
     test_cfg = {
         "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},

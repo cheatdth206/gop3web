@@ -4418,7 +4418,7 @@ def _compute_asset_version(cache_slot, rel_paths):
     return digest
 
 
-ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261223_qa1"
+ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261223_qa2"
 
 
 _SEO_VERIFICATION_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")

@@ -341,8 +341,6 @@
   html[data-theme] body.lh-landing-body.is-order-checkout-context #mobileStickyCheckoutBar:not([hidden]) {
     display:flex !important; bottom:0 !important; z-index:46 !important;
   }
-  html[data-theme] body.lh-landing-body.is-order-checkout-context .tab-content-panel.active
-    :is(.order-summary-box,#mxhTotalHeroBox,.dth-summary-tier-top,#btnBuyHotlike,#btnSubmitCS,#btnSubmitLocket,#btnSubmitMXH,#btnSubmitPremium) { display:none !important; }
   html[data-theme] body.lh-landing-body #dthSpeedDialRoot { z-index: 47 !important; }
 
 

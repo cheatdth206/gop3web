@@ -136,3 +136,10 @@ def test_theme_contrast_and_dashboard_watchdog_assets():
 
     maple_data = (PROJECT_ROOT / "static" / "js" / "admin" / "dashboard_maple_data.js").read_text(encoding="utf-8")
     assert "walletsUnchecked" in maple_data
+
+    landing_css = (PROJECT_ROOT / "static" / "css" / "landing_refresh.css").read_text(encoding="utf-8")
+    assert "background: var(--lh-ink)" not in landing_css
+    assert "4px 5px 0 #B8B3FF" not in landing_css
+    assert "--lh-border: #26334D;" in landing_css
+    assert "--success-bg: rgba(16, 185, 129, 0.16);" in landing_css
+

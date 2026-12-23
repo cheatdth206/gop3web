@@ -8,8 +8,8 @@
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v7';
-const PAGES_CACHE = 'dthub-pages-v7';
+const SHELL_CACHE = 'dthub-shell-v8';
+const PAGES_CACHE = 'dthub-pages-v8';
 const IMAGE_CACHE = 'dthub-img-v4';
 const FONT_CACHE = 'dthub-fonts-v4';
 const API_CACHE = 'dthub-api-v5';

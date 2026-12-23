@@ -111,9 +111,12 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
   --info: #0EA5E9;
   --info-bg: #F0F9FF;
   --info-line: #BAE6FD;
-  --sh-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 6px 18px -8px rgba(15, 23, 42, 0.08);
+  --bw-card: 1px;
+  --bw-soft: 1px;
+  --sh-card: 0 4px 18px -6px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
   --sh-card-hover: 0 8px 24px -10px rgba(99, 102, 241, 0.18);
-  --sh-btn: 0 2px 6px -1px rgba(99, 102, 241, 0.25);
+  --sh-hero: 0 6px 22px -8px rgba(15, 23, 42, 0.08);
+  --sh-btn: 0 3px 10px -2px rgba(79, 70, 229, 0.25);
   --color-bg: #F8FAFC;
   --color-bg-subtle: #F1F5F9;
   --color-surface: #FFFFFF;
@@ -134,32 +137,48 @@ html.dark body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) 
   color-scheme: dark;
   --bg-page: #0B0F19;
   --bg-card: #111827;
-  --bg-elevated: #1E293B;
-  --border-subtle: #334155;
+  --bg-elevated: #172133;
+  --border-subtle: #26334D;
   --paper: #0B0F19;
   --paper-2: #111827;
   --surface: #111827;
-  --surface-2: #1E293B;
-  --ink: #334155;
+  --surface-2: #172133;
+  --ink: #26334D;
   --ink-soft: #CBD5E1;
   --text: #F8FAFC;
   --text-body: #E2E8F0;
   --text-muted: #94A3B8;
-  --line-soft: #334155;
+  --line-soft: #26334D;
+  --bw-card: 1px;
+  --bw-soft: 1px;
+  --success: #34D399;
+  --success-bg: rgba(16, 185, 129, 0.16);
+  --success-line: rgba(52, 211, 153, 0.38);
+  --warning: #FBBF24;
+  --warning-bg: rgba(245, 158, 11, 0.16);
+  --warning-line: rgba(251, 191, 36, 0.38);
+  --danger: #F87171;
+  --danger-bg: rgba(239, 68, 68, 0.16);
+  --danger-line: rgba(248, 113, 113, 0.38);
+  --info: #38BDF8;
+  --info-bg: rgba(14, 165, 233, 0.16);
+  --info-line: rgba(56, 189, 248, 0.38);
   --color-bg: #0B0F19;
   --color-bg-subtle: #111827;
   --color-surface: #111827;
-  --color-surface-hover: #1E293B;
+  --color-surface-hover: #172133;
   --color-ink: #F8FAFC;
   --color-ink-2: #E2E8F0;
   --color-ink-3: #94A3B8;
-  --color-line: #334155;
-  --color-line-strong: #475569;
-  --color-brand: #6366F1;
-  --color-brand-hover: #4F46E5;
-  --ct-header-bg: rgba(11, 15, 25, 0.88);
-  --sh-card: 0 6px 20px -8px rgba(0, 0, 0, 0.5);
-  --sh-card-hover: 0 10px 28px -8px rgba(99, 102, 241, 0.28);
+  --color-line: #26334D;
+  --color-line-strong: #364769;
+  --color-brand: #818CF8;
+  --color-brand-hover: #6366F1;
+  --ct-header-bg: rgba(11, 15, 25, 0.90);
+  --sh-card: 0 10px 28px -10px rgba(0, 0, 0, 0.65);
+  --sh-card-hover: 0 12px 30px -8px rgba(99, 102, 241, 0.28);
+  --sh-hero: 0 12px 32px -10px rgba(0, 0, 0, 0.65);
+  --sh-btn: 0 4px 12px -2px rgba(79, 70, 229, 0.35);
   background-color: #0B0F19;
   color: #E2E8F0;
 }
@@ -1081,7 +1100,7 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) div.mxh-pi
   color: var(--ink-soft);
 }
 
-/* ---------- 4.9 STICKY HEADER (56px/64px + 4-segment comic stripe + crisp ink border) ---------- */
+/* ---------- 4.9 STICKY HEADER (56px/64px + 4-segment brand stripe + refined border) ---------- */
 .topbar,
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header,
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-topbar,
@@ -1089,10 +1108,18 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
   position: sticky;
   top: 0;
   z-index: var(--z-header);
-  background: #FFFFFF;
-  border-bottom: 2.5px solid #1D1A4A;
-  box-shadow: 0 4px 0 #B8B3FF;
+  background: var(--ct-header-bg, rgba(255, 255, 255, 0.92));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--color-line, #E2E8F0);
+  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.08);
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+:is(html[data-theme="dark"], html.dark, body.dark-mode) body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) :is(.site-header, .legal-topbar, .vip-header) {
+  background: rgba(11, 15, 25, 0.92);
+  border-bottom-color: #26334D;
+  box-shadow: 0 4px 18px -6px rgba(0, 0, 0, 0.55);
 }
 
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header::before {

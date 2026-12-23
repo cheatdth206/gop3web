@@ -597,6 +597,17 @@ def sync_customer_bot_webhook(
     webhook_secret = str(cur_cfg.get("webhook_secret") or "").strip() or secrets.token_urlsafe(32)
     webhook_url = _resolve_customer_webhook_url()
 
+    # Persist generated secret BEFORE calling Telegram setWebhook so the DB is always in sync
+    # with the secret sent to Telegram (prevents 403 mismatch if DB write fails after setWebhook).
+    if not str(cur_cfg.get("webhook_secret") or "").strip() or using_new_token:
+        pre_updates = {
+            SETTING_KEY_WEBHOOK_SECRET: webhook_secret,
+            SETTING_KEY_BOT_USERNAME: real_username,
+        }
+        if using_new_token:
+            pre_updates[SETTING_KEY_BOT_TOKEN] = token
+        _write_db_settings_map(pre_updates, db=db)
+
     ok_set, code_set, _body_set, err_set = _call_telegram_bot_method_with_retry(
         token=token,
         method="setWebhook",
@@ -1067,7 +1078,7 @@ def send_customer_photo(
         return False, safe_err
 
 
-def send_customer_chat_action(chat_id: str, action: str = "typing", timeout: float = 2.0) -> bool:
+def send_customer_chat_action(chat_id: str, action: str = "typing", timeout: float = 1.5) -> bool:
     """Send live typing/upload indicator so the customer bot feels responsive."""
     token = _get_customer_bot_token()
     cid = str(chat_id or "").strip()

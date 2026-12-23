@@ -246,6 +246,7 @@ def classify_customer_message(
                 system_prompt=system_prompt,
                 messages=[{"role": "user", "content": clean_text}],
                 json_schema=_GEMINI_CLASSIFY_SCHEMA,
+                timeout=4.0,
                 http_post=http_post,
             )
         except Exception:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 import threading
 
 from flask import Blueprint, current_app, jsonify, request
@@ -71,6 +72,11 @@ def customer_telegram_webhook_receive():
         provided_secret.encode("utf-8"),
         expected_secret.encode("utf-8"),
     ):
+        logger.warning(
+            "[customer_telegram_webhook 403] secret mismatch (has_header=%s secret_source=%s)",
+            bool(provided_secret),
+            cfg.get("secret_source") or "none",
+        )
         return _no_store_json({
             "ok": False,
             "success": False,
@@ -87,11 +93,21 @@ def customer_telegram_webhook_receive():
             "msg": "Invalid Telegram update payload.",
         }, 400)
 
+    is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+    msg_obj = update.get("message") if isinstance(update.get("message"), dict) else {}
+    msg_text = str(msg_obj.get("text") or "").strip()
+    is_fast_interactive = bool(isinstance(update.get("callback_query"), dict) or msg_text.startswith("/"))
+
+    # CRITICAL: Never spawn a daemon thread on Vercel/AWS Lambda serverless — returning HTTP 200
+    # freezes the execution container immediately and kills the thread before the bot replies!
+    # Also execute slash commands (/start, /menu, ...) & callback queries synchronously.
     if (
-        is_feature_enabled("ai_telegram_complaint_router")
+        not is_serverless
+        and not is_fast_interactive
+        and is_feature_enabled("ai_telegram_complaint_router")
         and str(request.args.get("sync") or "").strip() != "1"
     ):
-        # Return HTTP 200 immediately so Telegram webhook never hangs while AI classifies asynchronously
+        # Persistent server only: return HTTP 200 immediately while AI classifies free-text async
         app_obj = current_app._get_current_object()
 
         def _bg_worker(upd: dict) -> None:
@@ -110,6 +126,12 @@ def customer_telegram_webhook_receive():
         }, 200)
 
     result = cust_bot_svc.process_customer_telegram_update(update)
+    logger.info(
+        "[customer_telegram_webhook] update_id=%s mode=sync handled=%s action=%s",
+        update.get("update_id"),
+        bool((result or {}).get("handled")) if isinstance(result, dict) else False,
+        (result or {}).get("action") if isinstance(result, dict) else None,
+    )
     return _no_store_json({
         "ok": True,
         "success": True,

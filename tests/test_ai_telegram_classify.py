@@ -197,3 +197,55 @@ def test_webhook_returns_200_immediately_async_and_classify_http_route(monkeypat
     assert r_hook.get_json().get("queued") is True
     assert elapsed < 0.2, f"Webhook blocked instead of returning 200 async! elapsed={elapsed:.3f}s"
     assert done_ev.wait(timeout=2.0), "Async background webhook worker did not complete"
+
+
+def test_webhook_runs_synchronously_on_vercel_and_for_commands_and_callbacks(monkeypatch):
+    """Vercel serverless freezes containers immediately after HTTP 200, so daemon threads die mid-flight."""
+    monkeypatch.setenv("FEATURE_AI_TELEGRAM_COMPLAINT_ROUTER", "true")
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN")
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", "TEST_WEBHOOK_SECRET_76")
+
+    client = app_mod.app.test_client()
+    calls = []
+
+    def sync_processor(update):
+        calls.append(update.get("update_id"))
+        return {"handled": True, "action": "ok"}
+
+    monkeypatch.setattr("services.telegram_customer_service.process_customer_telegram_update", sync_processor)
+    hdrs = {"X-Telegram-Bot-Api-Secret-Token": "TEST_WEBHOOK_SECRET_76"}
+
+    # 1. Non-serverless /start command runs synchronously (no daemon thread)
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    r_cmd = client.post(
+        "/api/telegram/customer-webhook",
+        json={"update_id": 8001, "message": {"chat": {"id": 555123}, "text": "/start"}},
+        headers=hdrs,
+    )
+    assert r_cmd.status_code == 200
+    assert r_cmd.get_json().get("queued") is None
+    assert r_cmd.get_json()["result"]["handled"] is True
+    assert 8001 in calls
+
+    # 2. Non-serverless callback_query runs synchronously
+    r_cb = client.post(
+        "/api/telegram/customer-webhook",
+        json={"update_id": 8002, "callback_query": {"id": "cb1", "data": "shop:home", "from": {"id": 555123}}},
+        headers=hdrs,
+    )
+    assert r_cb.status_code == 200
+    assert r_cb.get_json().get("queued") is None
+    assert 8002 in calls
+
+    # 3. On Vercel serverless (VERCEL=1), even free-text AI messages MUST run synchronously
+    monkeypatch.setenv("VERCEL", "1")
+    r_vercel = client.post(
+        "/api/telegram/customer-webhook",
+        json={"update_id": 8003, "message": {"chat": {"id": 555123}, "text": "đơn 1234 chưa lên view"}},
+        headers=hdrs,
+    )
+    assert r_vercel.status_code == 200
+    assert r_vercel.get_json().get("queued") is None
+    assert r_vercel.get_json()["result"]["handled"] is True
+    assert 8003 in calls

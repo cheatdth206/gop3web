@@ -3719,3 +3719,21 @@ body.dark-mode {
   body.lh-landing-body #mobileStickyCheckoutBar .dth-mobile-sticky-label,
   body.lh-landing-body #mobileStickyCheckoutBar .dth-mobile-sticky-total { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* The tools studio is a workspace; unlike order forms it does not need the
+   service picker to take half its width on desktop. The existing back control
+   and site navigation still provide access to service selection. */
+@media (min-width: 1024px) {
+  body.lh-step2-open:has(#panel-tools.active) #dthBentoStation.dth-bento-station {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.lh-step2-open:has(#panel-tools.active) #dthBentoStation .dth-bento-station__picker {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  #panel-tools .tools-studio-shell { padding-inline: 6px; }
+  #panel-tools .tool-embed-toolbar { padding-inline: 8px; }
+  #panel-tools .tool-embed-actions { width: 100%; min-width: 0; }
+  #panel-tools .tool-embed-actions > * { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; text-align: center; }
+}

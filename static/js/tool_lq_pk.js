@@ -14,6 +14,9 @@
   let activeMode = "fire";
   let activeRatio = "feed";
   let lastPkData = null;
+  let renderSerial = 0;
+  let canvasReady = false;
+  let lookupSerial = 0;
   let toastTimer = null;
 
   function showToast(msg) {
@@ -61,6 +64,19 @@
     if (!clean) return fallback || "A";
     const chars = Array.from(clean);
     return chars.slice(0, 2).join("").toUpperCase();
+  }
+
+  function invalidatePkResult() {
+    ++lookupSerial;
+    ++renderSerial;
+    lastPkData = null;
+    canvasReady = false;
+    const result = document.getElementById("pkResultSection");
+    if (result) result.hidden = true;
+    const button = document.getElementById("btnDownloadPkCard");
+    if (button) button.disabled = true;
+    const start = document.getElementById("btnStartPk");
+    if (start) start.disabled = false;
   }
 
   function setError(msg) {
@@ -229,7 +245,7 @@
     }
     if (ctaBtn) {
       const targetHref = String(v.cta_url || data.cta_url || "/?tab=lq");
-      ctaBtn.setAttribute("href", targetHref.startsWith("/") ? targetHref : "/?tab=lq");
+      ctaBtn.setAttribute("href", targetHref.startsWith("/") && !targetHref.startsWith("//") && !targetHref.includes("\\") ? targetHref : "/?tab=lq");
     }
 
     renderPkCanvasCard(data, activeRatio);
@@ -360,6 +376,10 @@
   async function renderPkCanvasCard(data, ratioKey) {
     const canvas = document.getElementById("pkShareCanvas");
     if (!canvas || !data) return;
+    const version = ++renderSerial;
+    canvasReady = false;
+    const downloadBtn = document.getElementById("btnDownloadPkCard");
+    if (downloadBtn) downloadBtn.disabled = true;
     const spec = RATIOS[ratioKey] || RATIOS.feed;
     const W = spec.width;
     const H = spec.height;
@@ -380,6 +400,7 @@
       loadProxiedAvatarImage(pA.avatar_proxy_url),
       loadProxiedAvatarImage(pB.avatar_proxy_url),
     ]);
+    if (version !== renderSerial) return;
 
     // 1. Deep Esports Arena Background
     const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -591,11 +612,13 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "700 24px 'Be Vietnam Pro', sans-serif";
     ctx.fillText("dth206.vercel.app/pk-do-hot-lien-quan • Hệ thống Dịch Vụ Liên Quân Uy Tín", W / 2, H - (isStory ? 90 : 54));
+    canvasReady = true;
+    if (downloadBtn) downloadBtn.disabled = false;
   }
 
   function downloadCanvasPng() {
     const canvas = document.getElementById("pkShareCanvas");
-    if (!canvas || !lastPkData) {
+    if (!canvas || !lastPkData || !canvasReady) {
       showToast("Hãy thực hiện PK 2 UID trước khi tải ảnh!");
       return;
     }
@@ -624,7 +647,9 @@
     const inputA = document.getElementById("pkUidA");
     const inputB = document.getElementById("pkUidB");
     const submitBtn = document.getElementById("btnStartPk");
-    if (!inputA || !inputB) return;
+    if (!inputA || !inputB || submitBtn?.disabled) return;
+    invalidatePkResult();
+    const requestVersion = lookupSerial;
 
     const uidA = inputA.value.replace(/\s+/g, "");
     const uidB = inputB.value.replace(/\s+/g, "");
@@ -657,6 +682,7 @@
         body: JSON.stringify({ uid_a: uidA, uid_b: uidB, mode: activeMode }),
       });
       const data = await res.json().catch(function () { return {}; });
+      if (requestVersion !== lookupSerial) return;
       if (!res.ok || !data.ok) {
         setError(data.error || data.msg || "Không thể so kè 2 UID lúc này, vui lòng thử lại.");
         return;
@@ -672,19 +698,22 @@
         showToast("Đã hoàn tất phân tích PK Độ Hot!");
       }
     } catch (_) {
-      setError("Lỗi kết nối máy chủ, vui lòng thử lại sau.");
+      if (requestVersion === lookupSerial) setError("Lỗi kết nối máy chủ, vui lòng thử lại sau.");
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      if (submitBtn && requestVersion === lookupSerial) submitBtn.disabled = false;
     }
   }
 
   function init() {
     const form = document.getElementById("pkCompareForm");
     if (form) form.addEventListener("submit", runPkCompare);
+    ["pkUidA", "pkUidB"].forEach(id => document.getElementById(id)?.addEventListener("input", invalidatePkResult));
 
     document.querySelectorAll("[data-pk-mode]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        activeMode = btn.getAttribute("data-pk-mode") || "fire";
+        const nextMode = btn.getAttribute("data-pk-mode") || "fire";
+        if (nextMode !== activeMode) invalidatePkResult();
+        activeMode = nextMode;
         document.querySelectorAll("[data-pk-mode]").forEach(function (b) {
           b.classList.toggle("is-active", b === btn);
         });
@@ -700,6 +729,7 @@
         const tmp = a.value;
         a.value = b.value;
         b.value = tmp;
+        invalidatePkResult();
       });
     }
 

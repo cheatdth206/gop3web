@@ -455,7 +455,7 @@
         <span>MIỄN PHÍ 100% • 0 MẬT KHẨU • PHÁT HIỆN BÓP TƯƠNG TÁC</span>
       </div>
       <h1>Kiểm Tra Shadowban TikTok &amp; Tính Mốc Mở Shop 1K / Kiếm Tiền 10K</h1>
-      <p>Phát hiện ngay các dấu hiệu kênh bị bóp tương tác (kẹt 200 view, tỷ lệ Tim/View thấp, rớt phân phối) và ước tính chính xác số Follow / View còn thiếu để mở <strong>TikTok Shop (1.000 Follow)</strong> &amp; <strong>Bật Kiếm Tiền (10.000 Follow)</strong>.</p>
+      <p>Đánh giá các dấu hiệu phân phối thấp (tỷ lệ Tim/View, lượt xem) và ước tính khoảng cách đến các mốc tham khảo 1K / 10K Follow. Kết quả không xác nhận Shadowban hay đủ điều kiện TikTok Shop/kiếm tiền; điều kiện còn tùy khu vực, tài khoản và quy định nền tảng.</p>
       {% from 'partials/share_button.html' import share_button %}
       {{ share_button(title=p_title, text=p_desc, url=canon_url) }}
     </section>
@@ -499,23 +499,23 @@
             </div>
             <div>
               <label for="sbFollowersInput" class="seo-tool-label">Follow hiện tại <span aria-hidden="true">*</span></label>
-              <input type="number" id="sbFollowersInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="650" placeholder="650">
+              <input required step="1" max="10000000000" type="number" id="sbFollowersInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="650" placeholder="650">
             </div>
             <div>
               <label for="sbAvgViewsInput" class="seo-tool-label">View TB / video <span aria-hidden="true">*</span></label>
-              <input type="number" id="sbAvgViewsInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="220" placeholder="220">
+              <input required step="1" max="10000000000" type="number" id="sbAvgViewsInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="220" placeholder="220">
             </div>
             <div>
               <label for="sbAvgLikesInput" class="seo-tool-label">Tim TB / video</label>
-              <input type="number" id="sbAvgLikesInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="8" placeholder="8">
+              <input required step="1" max="10000000000" type="number" id="sbAvgLikesInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="8" placeholder="8">
             </div>
             <div>
               <label for="sbAvgCommentsInput" class="seo-tool-label">Comment TB / video</label>
-              <input type="number" id="sbAvgCommentsInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="1" placeholder="1">
+              <input required step="1" max="10000000000" type="number" id="sbAvgCommentsInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="1" placeholder="1">
             </div>
             <div>
               <label for="sbAvgSharesInput" class="seo-tool-label">Share TB / video</label>
-              <input type="number" id="sbAvgSharesInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="0" placeholder="0">
+              <input required step="1" max="10000000000" type="number" id="sbAvgSharesInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="0" placeholder="0">
             </div>
           </div>
           <div class="sb-manual-actions">
@@ -670,6 +670,28 @@
       var statusBox = document.getElementById("sbStatusBox");
       var resultSec = document.getElementById("sbResultSection");
       var isManual = false;
+      var runGeneration = 0;
+      var activeController = null;
+      var btnAuto = document.getElementById("btnSbCheck");
+      var btnMan = document.getElementById("btnSbCheckManual");
+
+      function resetReport(clearMessage) {
+        runGeneration++;
+        if (activeController) activeController.abort();
+        activeController = null;
+        if (resultSec) resultSec.hidden = true;
+        if (btnAuto) btnAuto.disabled = false;
+        if (btnMan) btnMan.disabled = false;
+        if (clearMessage && statusBox) statusBox.hidden = true;
+      }
+
+      function invalidField(el, message) {
+        statusBox.hidden = false;
+        statusBox.className = "seo-tool-result is-warning";
+        statusBox.textContent = message;
+        el.setAttribute("aria-invalid", "true");
+        el.focus();
+      }
 
       function esc(v) {
         return String(v ?? "")
@@ -685,6 +707,7 @@
       }
 
       function setMode(manual) {
+        resetReport(true);
         isManual = Boolean(manual);
         if (modeAutoBtn) {
           modeAutoBtn.classList.toggle("is-active", !isManual);
@@ -745,7 +768,7 @@
         document.getElementById("sbShopPctLabel").textContent = shopPct + "%";
         document.getElementById("sbShopProgressFill").style.width = shopPct + "%";
         document.getElementById("sbShopDetailText").innerHTML = shop.unlocked
-          ? '<strong class="sb-unlocked-ok">✓ Đã đạt mốc 1.000 Follow mở TikTok Shop &amp; LIVE!</strong>'
+          ? '<strong class="sb-unlocked-ok">✓ Đã đạt mốc tham khảo 1.000 Follow (chưa xác minh đủ điều kiện Shop/LIVE).</strong>'
           : 'Hiện có <strong>' + esc(fmt(shop.current_followers)) + '</strong> / 1.000 Follow • Còn thiếu <strong>' + esc(fmt(shop.missing_followers)) + ' Follow</strong> (ước tính cần ~' + esc(fmt(shop.estimated_organic_views_needed)) + ' view tự nhiên nếu chạy organic).';
 
         var monFollowPct = Math.min(100, Math.max(0, Number(mon.progress_pct || 0)));
@@ -756,7 +779,7 @@
         document.getElementById("sbMonetizeViewsText").textContent = fmt(mon.estimated_recent_views) + " / 100.000";
         document.getElementById("sbMonetizeViewsFill").style.width = monViewsPct + "%";
         document.getElementById("sbMonetizeDetailText").innerHTML = mon.unlocked
-          ? '<strong class="sb-unlocked-ok">✓ Đã vượt cả 2 mốc Follow &amp; View bật kiếm tiền!</strong>'
+          ? '<strong class="sb-unlocked-ok">✓ Đã vượt 2 mốc Follow &amp; View tham khảo (chưa xác minh quyền kiếm tiền).</strong>'
           : 'Còn thiếu <strong>' + esc(fmt(mon.missing_followers)) + ' Follow</strong> và <strong>' + esc(fmt(mon.missing_views_30d)) + ' View</strong> để chạm mốc Creator Rewards 10K.';
 
         if (ctas.follow && ctas.follow.url) {
@@ -788,31 +811,42 @@
       }
 
       async function runCheck() {
-        var btnAuto = document.getElementById("btnSbCheck");
-        var btnMan = document.getElementById("btnSbCheckManual");
+        resetReport(false);
+        var run = runGeneration;
+        var manualRun = isManual;
         var payload = {};
-
-        if (isManual) {
-          payload = {
-            manual_mode: true,
-            username: (document.getElementById("sbHandleManualInput").value || "").trim(),
-            followers: Number(document.getElementById("sbFollowersInput").value || 0),
-            avg_views: Number(document.getElementById("sbAvgViewsInput").value || 0),
-            avg_likes: Number(document.getElementById("sbAvgLikesInput").value || 0),
-            avg_comments: Number(document.getElementById("sbAvgCommentsInput").value || 0),
-            avg_shares: Number(document.getElementById("sbAvgSharesInput").value || 0)
-          };
+        if (manualRun) {
+          payload = { manual_mode: true, username: (document.getElementById("sbHandleManualInput").value || "").trim() };
+          var fields = [
+            ["followers", "sbFollowersInput", "Số Follow"],
+            ["avg_views", "sbAvgViewsInput", "View trung bình"],
+            ["avg_likes", "sbAvgLikesInput", "Tim trung bình"],
+            ["avg_comments", "sbAvgCommentsInput", "Bình luận trung bình"],
+            ["avg_shares", "sbAvgSharesInput", "Chia sẻ trung bình"]
+          ];
+          for (var item of fields) {
+            var field = document.getElementById(item[1]);
+            var raw = field.value.trim();
+            var number = Number(raw);
+            if (!/^\d+$/.test(raw) || !Number.isSafeInteger(number) || number < 0 || number > 10000000000) {
+              invalidField(field, item[2] + " phải là số nguyên từ 0 đến 10.000.000.000.");
+              return;
+            }
+            field.removeAttribute("aria-invalid");
+            payload[item[0]] = number;
+          }
         } else {
-          var rawCh = (document.getElementById("sbChannelInput").value || "").trim();
+          var channel = document.getElementById("sbChannelInput");
+          var rawCh = (channel.value || "").trim();
           if (!rawCh) {
-            statusBox.hidden = false;
-            statusBox.className = "seo-tool-result is-warning";
-            statusBox.textContent = "Vui lòng nhập @username hoặc dán link kênh TikTok cần kiểm tra.";
+            invalidField(channel, "Vui lòng nhập @username hoặc dán link kênh TikTok cần kiểm tra.");
             return;
           }
+          channel.removeAttribute("aria-invalid");
           payload = { username: rawCh };
         }
 
+        activeController = new AbortController();
         if (btnAuto) btnAuto.disabled = true;
         if (btnMan) btnMan.disabled = true;
         statusBox.hidden = false;
@@ -823,15 +857,17 @@
           var res = await fetch("/api/tools/shadowban-check", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Accept": "application/json" },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            signal: activeController.signal
           });
           var data = await res.json().catch(function () { return {}; });
-          if (!res.ok || data.ok === false) {
+          if (run !== runGeneration) return;
+          if (!res.ok || data.ok !== true || !data.profile || typeof data.shadowban_risk_score !== "number" || !Number.isFinite(data.shadowban_risk_score)) {
             statusBox.className = "seo-tool-result is-warning";
             var errMsg = esc(data.msg || data.error || "Không thể đọc dữ liệu TikTok trực tuyến lúc này.");
             statusBox.innerHTML =
               '<div>' + errMsg + '</div>' +
-              (!isManual ? '<div class="sb-fallback-row"><button type="button" id="sbFallbackManualBtn" class="action-btn">Chuyển sang Nhập chỉ số thủ công</button></div>' : '');
+              (!manualRun ? '<div class="sb-fallback-row"><button type="button" id="sbFallbackManualBtn" class="action-btn">Chuyển sang Nhập chỉ số thủ công</button></div>' : '');
             var fbBtn = document.getElementById("sbFallbackManualBtn");
             if (fbBtn) {
               fbBtn.addEventListener("click", function () {
@@ -844,16 +880,25 @@
           }
           statusBox.hidden = true;
           renderReport(data);
-        } catch (_) {
-          statusBox.className = "seo-tool-result is-error";
-          statusBox.textContent = "Lỗi kết nối máy chủ. Bạn có thể chuyển sang chế độ Nhập chỉ số thủ công để tính ngay.";
+        } catch (err) {
+          if (run === runGeneration && err.name !== "AbortError") {
+            statusBox.className = "seo-tool-result is-error";
+            statusBox.textContent = "Lỗi kết nối máy chủ. Bạn có thể chuyển sang chế độ Nhập chỉ số thủ công để tính ngay.";
+          }
         } finally {
-          if (btnAuto) btnAuto.disabled = false;
-          if (btnMan) btnMan.disabled = false;
+          if (run === runGeneration) {
+            activeController = null;
+            if (btnAuto) btnAuto.disabled = false;
+            if (btnMan) btnMan.disabled = false;
+          }
         }
       }
 
       if (form) {
+        form.addEventListener("input", function (e) {
+          resetReport(true);
+          e.target.removeAttribute("aria-invalid");
+        });
         form.addEventListener("submit", function (e) {
           e.preventDefault();
           runCheck();

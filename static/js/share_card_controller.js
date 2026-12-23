@@ -352,7 +352,8 @@
     const btnEl = root.querySelector("#btnShareCardFetch");
     const hintEl = root.querySelector("#shareCardStatusHint");
     const rawVal = String(inpEl ? inpEl.value : "").trim();
-    const isHotlike = state.mode !== "locket";
+    const requestMode = state.mode;
+    const isHotlike = requestMode !== "locket";
 
     if (!rawVal) {
       notify(isHotlike ? "Vui lòng nhập UID Liên Quân trước!" : "Vui lòng nhập @Username hoặc Link Locket!", "warning");
@@ -360,6 +361,9 @@
       return;
     }
 
+    if (btnEl?.disabled) return;
+    let expectedInput = rawVal;
+    const isCurrent = () => state.mode === requestMode && String(inpEl?.value || "").trim() === expectedInput;
     const origHtml = btnEl ? btnEl.innerHTML : "";
     if (btnEl) {
       btnEl.disabled = true;
@@ -370,18 +374,20 @@
 
     try {
       if (isHotlike) {
-        const cleanUid = rawVal.replace(/\D/g, "");
+        const cleanUid = rawVal;
         if (!/^\d{6,22}$/.test(cleanUid)) {
           throw new Error("UID Liên Quân không hợp lệ (cần 6–22 chữ số).");
         }
         if (inpEl) inpEl.value = cleanUid;
+        expectedInput = cleanUid;
 
         const { res, data } = await fetchJsonSafe(`/api/hotlike/check-uid?uid=${encodeURIComponent(cleanUid)}&mode=fire`);
+        if (!isCurrent()) return;
         if (!res.ok || data.ok === false || data.success === false) {
           throw new Error(data.error || data.msg || "Không tìm thấy nhân vật Liên Quân với UID này.");
         }
 
-        const lookupOk = data.lookup_available !== false && Boolean(data.player_name || data.current_hot != null);
+        const lookupOk = data.verified === true && data.lookup_available !== false && Boolean(data.player_name) && data.current_hot != null && Number.isFinite(Number(data.current_hot));
         const pName = String(data.player_name || data.name || data.ign || "").trim() || `Chiến Binh #${cleanUid.slice(-4)}`;
         const hotVal = data.current_hot != null ? (Number(data.current_hot) || 0) : 0;
 
@@ -399,7 +405,7 @@
         const rank = renderer ? renderer.getHotlikeRankTier(hotVal) : { title: "VIP" };
         if (hintEl) {
           if (lookupOk) {
-            hintEl.textContent = `Đã xác thực ${state.hotlike.playerName} • Độ Hot: ${hotVal.toLocaleString("vi-VN")} (${rank.title}).`;
+            hintEl.textContent = `Đã tra cứu ${state.hotlike.playerName} • Độ Hot: ${hotVal.toLocaleString("vi-VN")} (${rank.title}).`;
             hintEl.setAttribute("data-state", "verified");
           } else {
             hintEl.textContent = data.note || `Đã ghi nhận UID ${cleanUid}. Máy chủ tra cứu tên đang tạm bận — thẻ hiển thị chế độ dự phòng.`;
@@ -410,17 +416,25 @@
         notify(lookupOk ? "Đã cập nhật thẻ Độ Hot Liên Quân HD!" : "Đã cập nhật UID lên thẻ (chế độ dự phòng).", lookupOk ? "success" : "info");
       } else {
         const cleanU = cleanLocketUsername(rawVal);
-        if (!cleanU) {
+        const validName = /^@?[A-Za-z0-9_.-]{1,64}$/.test(rawVal);
+        const validLink = /^(?:https?:\/\/)?(?:www\.)?locket\.cam\/[A-Za-z0-9_.-]{1,64}(?:[/?#].*)?$/i.test(rawVal);
+        if (!cleanU || (!validName && !validLink)) {
           throw new Error("Username Locket không hợp lệ.");
         }
         if (inpEl) inpEl.value = cleanU;
+        expectedInput = cleanU;
 
         const { res, data } = await fetchJsonSafe("/api/locket/user-info", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ username: cleanU }),
         });
-        if (!res.ok || !(data.success || data.ok) || !data.user) {
+        if (!isCurrent()) return;
+        const profileUid = String(data.user?.uid || "").trim();
+        const isValidProfile = data.found !== false && data.user?.found !== false &&
+          profileUid && !/^(?:unknown|none|null|undefined|0|không xác định)$/i.test(profileUid) &&
+          String(data.user?.username || "").replace(/^@+/, "").toLowerCase() === cleanU.toLowerCase();
+        if (!res.ok || !(data.success || data.ok) || !isValidProfile) {
           throw new Error(data.error || data.msg || "Không tìm thấy hồ sơ Locket này.");
         }
 
@@ -436,13 +450,14 @@
         };
 
         if (hintEl) {
-          hintEl.textContent = `Đã xác thực hồ sơ @${state.locket.username} (${state.locket.displayName}).`;
+          hintEl.textContent = `Đã tra cứu hồ sơ @${state.locket.username} (${state.locket.displayName}).`;
           hintEl.setAttribute("data-state", "verified");
         }
         loadAvatarViaProxy(avUrl, "locket");
         notify("Đã cập nhật thẻ Locket Gold Profile HD!", "success");
       }
     } catch (err) {
+      if (!isCurrent()) return;
       const msg = (err && err.message) || "Không thể lấy dữ liệu tạo thẻ lúc này.";
       if (hintEl) {
         hintEl.textContent = msg;

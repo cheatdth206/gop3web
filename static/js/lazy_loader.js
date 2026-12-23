@@ -19,7 +19,7 @@
       s.async = false;
       s.defer = true;
       s.onload = () => resolve(src);
-      s.onerror = () => reject(new Error("Failed to load " + src));
+      s.onerror = () => { loadedScripts.delete(src); s.remove(); reject(new Error("Failed to load " + src)); };
       document.body.appendChild(s);
     });
     loadedScripts.set(src, p);
@@ -105,7 +105,7 @@
           withVersion("/static/js/share_card_themes.js", ver),
           withVersion("/static/js/share_card_renderer.js", ver),
           withVersion("/static/js/share_card_controller.js", ver),
-        ]).catch(() => {});
+        ]).catch(() => { shareCardPromise = null; });
       }
       return shareCardPromise;
     }
@@ -124,7 +124,7 @@
     document.addEventListener(
       "click",
       (e) => {
-        const el = e.target && e.target.closest ? e.target.closest("[data-share-card], .btn-share-card, #tab-vip, #tab-tools, #tab-mxh, #utilityStripToggle") : null;
+        const el = e.target && e.target.closest ? e.target.closest("[data-share-card], .btn-share-card, #tab-vip, #tab-tools, #tab-mxh, #utilityStripToggle, [data-subtool='story-card'], [data-share-card-studio]") : null;
         if (el) {
           ensureShareCard();
           loadDeferredFeatureChunks();
@@ -132,6 +132,15 @@
       },
       { passive: true }
     );
+
+    // Direct URLs and initially active story-card must work without a navigation click.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "tools" && (!params.get("tool") || ["story-card","share-card","sharecard"].includes(params.get("tool")))) {
+      ensureShareCard();
+    }
+    const storyPane = document.getElementById("toolPaneShareCard");
+    const toolsPane = document.getElementById("panel-tools");
+    if (storyPane && toolsPane?.classList.contains("active") && storyPane.style.display !== "none") ensureShareCard();
 
     // Load remaining secondary chunks on first real user interaction or after post-load quiet window (protects LCP/TBT)
     const onFirstIntent = () => {

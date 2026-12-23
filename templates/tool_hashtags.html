@@ -5,20 +5,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Bộ Hashtag Xu Hướng TikTok &amp; Reels Việt Nam 24H • DTHub</title>
-  <meta name="description" content="Kho Hashtag Xu Hướng Việt Nam cập nhật mỗi 24 giờ theo 7 chủ đề nóng: Liên Quân, Locket, Biến hình, Review Đồ Ăn, Thời trang, Affiliate, Tâm sự.">
+  <meta name="description" content="Kho gợi ý hashtag Việt Nam luân phiên mỗi 24 giờ theo 7 chủ đề: Liên Quân, Locket, Biến hình, Review Đồ Ăn, Thời trang, Affiliate, Tâm sự.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
   <meta property="og:title" content="Bộ Hashtag Xu Hướng TikTok &amp; Reels Việt Nam 24H • DTHub">
-  <meta property="og:description" content="Kho Hashtag Xu Hướng Việt Nam cập nhật mỗi 24 giờ theo 7 chủ đề nóng: Liên Quân, Locket, Biến hình, Review Đồ Ăn, Thời trang, Affiliate, Tâm sự.">
+  <meta property="og:description" content="Kho gợi ý hashtag Việt Nam luân phiên mỗi 24 giờ theo 7 chủ đề: Liên Quân, Locket, Biến hình, Review Đồ Ăn, Thời trang, Affiliate, Tâm sự.">
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="{{ canonical_url }}">
   <link rel="canonical" href="{{ canonical_url }}">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="DTHub">
-  <meta property="og:title" content="Bộ Hashtag Xu Hướng TikTok &amp; Reels Việt Nam 24H • DTHub">
-  <meta property="og:description" content="Kho Hashtag Xu Hướng Việt Nam cập nhật mỗi 24 giờ theo 7 chủ đề nóng: Liên Quân, Locket, Biến hình, Review Đồ Ăn, Thời trang, Affiliate, Tâm sự.">
-  <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
-  <meta property="og:url" content="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <meta name="theme-color" content="#FBFAFF">
   {% include 'partials/theme_head.html' %}
@@ -96,18 +90,19 @@
     {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': 'Kho Hashtag Xu Hướng'}], back_href='/blog', back_label='Công cụ') }}
 
     <section class="ht-hero">
-      <span class="ht-eyebrow"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> KHO HASHTAG XU HƯỚNG VIỆT NAM 24H</span>
-      <h1>Bộ Hashtag Xu Hướng TikTok &amp; Reels Hôm Nay</h1>
-      <p>Chọn đúng bộ 5 hashtag nóng đã lọc sạch spam cho từng ngách nội dung tại Việt Nam — bấm 1 chạm sao chép dán thẳng vào mô tả video để tối ưu phân phối thuật toán.</p>
+      <span class="ht-eyebrow"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> KHO GỢI Ý HASHTAG VIỆT NAM 24H</span>
+      <h1>Bộ Gợi Ý Hashtag TikTok &amp; Reels Hôm Nay</h1>
+      <p>Chọn bộ 5 hoặc 10 hashtag theo chủ đề để sao chép vào mô tả video. Đây là danh sách tuyển chọn luân phiên, không phải dữ liệu xu hướng trực tiếp hoặc bảo đảm tăng lượt xem. Cập nhật ngày {{ hashtag_data.updated_date }} (GMT+7).</p>
     </section>
 
     <div class="ht-filters" role="group" aria-label="Lọc theo chủ đề hashtag">
-      <button type="button" class="ht-fbtn active" data-hashtag-filter="all" aria-pressed="true">Tất cả 7 chủ đề</button>
+      <button type="button" class="ht-fbtn active" data-hashtag-filter="all" aria-pressed="true">Tất cả {{ hashtag_data.categories|length }} chủ đề</button>
       {% for cat in hashtag_data.categories %}
       <button type="button" class="ht-fbtn" data-hashtag-filter="{{ cat.id }}" aria-pressed="false">{{ cat.name }}</button>
       {% endfor %}
     </div>
 
+    <p id="htCopyFeedback" class="ht-updated-meta" role="status" aria-live="polite"></p>
     <div class="ht-grid">
       {% for cat in hashtag_data.categories %}
       <article class="ht-card" data-hashtag-card="{{ cat.id }}">
@@ -122,8 +117,8 @@
         </div>
         <p class="ht-tip"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> {{ cat.tip }}</p>
         <div class="ht-actions">
-          <button type="button" class="ht-btn-primary" data-copy-tags="{{ cat.copy_bundle }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy Top 5 Chuẩn</button>
-          <button type="button" class="ht-btn-ghost" data-copy-tags="{{ cat.copy_all }}"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Copy Cả 10</button>
+          <button type="button" class="ht-btn-primary" data-copy-tags="{{ cat.copy_bundle }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép 5 hashtag</button>
+          <button type="button" class="ht-btn-ghost" data-copy-tags="{{ cat.copy_all }}"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Sao chép cả 10</button>
           <a href="{{ cat.cta_tab }}" class="ht-btn-ghost"><i class="fa-solid fa-rocket" aria-hidden="true"></i> {{ cat.cta_label }}</a>
         </div>
       </article>

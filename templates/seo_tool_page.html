@@ -56,6 +56,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/embedded_tool_layout.css', v=asset_ver) }}">
   {% if tool_key == 'story_card' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">
   {% endif %}
@@ -290,6 +291,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/tool_embed_bridge.js', v=asset_ver) }}" defer></script>
 </head>
 <body class="seo-page has-dth-sticky-bar" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   {% include 'partials/theme_decor.html' %}
@@ -323,12 +325,12 @@
       {% elif tool_key == 'hotlike_check' %}
       <form id="seoHotlikeForm" class="seo-tool-form" novalidate>
         <label for="seoHotlikeUid" class="seo-tool-label">
-          <i class="fa-solid fa-fire" aria-hidden="true"></i> Nhập UID Liên Quân Mobile (9–20 chữ số):
+          <i class="fa-solid fa-fire" aria-hidden="true"></i> Nhập UID Liên Quân Mobile (6–22 chữ số):
         </label>
         <div class="seo-tool-input-row">
-          <input type="text" id="seoHotlikeUid" class="seo-tool-input form-input" inputmode="numeric" placeholder="VD: 123456789012345" autocomplete="off" required>
+          <input type="text" id="seoHotlikeUid" class="seo-tool-input form-input" inputmode="numeric" maxlength="22" pattern="[0-9]{6,22}" placeholder="VD: 123456789012345" autocomplete="off" required>
           <select id="seoHotlikeMode" class="seo-tool-input form-input seo-mode-select" aria-label="Loại kiểm tra Liên Quân">
-            <option value="hot">Độ Hot (Trang cá nhân)</option>
+            <option value="fire">Độ Hot (Trang cá nhân)</option>
             <option value="moment">Khoảnh Khắc (Like bài)</option>
           </select>
           <button type="submit" id="btnSeoHotlikeSubmit" class="seo-tool-btn btn-primary-gradient">
@@ -375,7 +377,7 @@
           <i class="fa-solid fa-qrcode" aria-hidden="true"></i> Nhập nội dung, link Bio, Zalo, Locket hoặc văn bản muốn tạo mã QR:
         </label>
         <div class="seo-tool-input-row">
-          <input type="text" id="seoQrContent" class="seo-tool-input form-input" value="https://dth206.vercel.app" placeholder="https://locket.cam/... hoặc số điện thoại / link website" required>
+          <input type="text" id="seoQrContent" maxlength="1500" class="seo-tool-input form-input" value="https://dth206.vercel.app" placeholder="https://locket.cam/... hoặc số điện thoại / link website" required>
           <button type="submit" id="btnSeoQrSubmit" class="seo-tool-btn btn-primary-gradient">
             <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
             <span>Tạo Mã QR</span>
@@ -407,7 +409,7 @@
           </button>
           <button type="button" id="btnSeoQrCopyLink" class="action-btn">
             <i class="fa-regular fa-copy" aria-hidden="true"></i>
-            <span>Sao chép Link Ảnh</span>
+            <span>Sao chép nội dung QR</span>
           </button>
         </div>
         <div id="seoQrNotice" class="seo-qr-notice"></div>
@@ -598,20 +600,21 @@
           btn.innerHTML = '<i class="fa-solid fa-check"></i> Đã chép';
           setTimeout(function () { btn.innerHTML = old; }, 1600);
         };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done).catch(function () {});
-        } else {
+        var fallback = function () {
           try {
             var ta = document.createElement("textarea");
             ta.value = text;
             ta.style.cssText = "position:fixed;top:-9999px;opacity:0;";
             document.body.appendChild(ta);
             ta.select();
-            document.execCommand("copy");
+            var copied = document.execCommand("copy");
             ta.remove();
-            done();
-          } catch (_) {}
-        }
+            if (copied) done(); else window.prompt("Sao chép thủ công:", text);
+          } catch (_) { window.prompt("Sao chép thủ công:", text); }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(fallback);
+        } else { fallback(); }
       }
 
       var toolKey = document.body.getAttribute("data-tool-key") || "";
@@ -622,10 +625,16 @@
         var input = document.getElementById("seoTiktokUrl");
         var btn = document.getElementById("btnSeoTiktokSubmit");
         var resBox = document.getElementById("seoTiktokResult");
+        input?.addEventListener("input", function () { resBox.hidden = true; resBox.innerHTML = ""; });
         form?.addEventListener("submit", async function (e) {
           e.preventDefault();
           var url = (input?.value || "").trim();
-          if (!url) return;
+          if (!url || url.length > 500) {
+            resBox.hidden = false;
+            resBox.innerHTML = '<div class="legal-callout is-warning" role="alert">Vui lòng nhập link video TikTok hợp lệ (tối đa 500 ký tự).</div>';
+            input?.focus(); return;
+          }
+          if (btn.disabled) return;
           btn.disabled = true;
           resBox.hidden = false;
           resBox.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang phân tích video TikTok không logo...</p>';
@@ -636,7 +645,8 @@
               body: JSON.stringify({ url: url })
             });
             var data = await resp.json().catch(function () { return {}; });
-            if (!resp.ok || !data.success) {
+            if (input?.value.trim() !== url) return;
+            if (!resp.ok || !data.success || !/^https?:\/\//i.test(safeUrl(data.video_url))) {
               resBox.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không thể lấy link tải video này.") + '</div></div>';
               return;
             }
@@ -656,6 +666,7 @@
               (wmUrl ? '<a href="' + esc(wmUrl) + '" target="_blank" rel="noopener noreferrer" class="action-btn"><i class="fa-solid fa-video"></i> Link Dự Phòng</a>' : '') +
               '</div></div></div>';
           } catch (err) {
+            if (input?.value.trim() !== url) return;
             resBox.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ tải video. Vui lòng thử lại sau.</div></div>';
           } finally {
             btn.disabled = false;
@@ -672,13 +683,16 @@
         var resHl = document.getElementById("seoHotlikeResult");
         formHl?.addEventListener("submit", async function (e) {
           e.preventDefault();
-          var uid = (uidInp?.value || "").replace(/\D+/g, "").trim();
-          if (!uid) {
+          var uid = (uidInp?.value || "").trim();
+          if (!/^[0-9]{6,22}$/.test(uid)) {
+            uidInp?.setAttribute("aria-invalid", "true");
+            uidInp?.focus();
             resHl.hidden = false;
             resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Vui lòng nhập UID Liên Quân hợp lệ (chỉ gồm chữ số).</div></div>';
             return;
           }
-          var mode = (modeSel?.value || "hot").trim();
+          uidInp?.removeAttribute("aria-invalid");
+          var mode = (modeSel?.value || "fire").trim();
           btnHl.disabled = true;
           resHl.hidden = false;
           resHl.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang tra cứu UID ' + esc(uid) + '...</p>';
@@ -691,15 +705,19 @@
               resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không tìm thấy thông tin UID này.") + '</div></div>';
               return;
             }
+            if (data.verified !== true || !String(data.player_name || "").trim()) {
+              resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Chưa xác minh nhân vật</strong><p>' + esc(data.note || "UID có đúng định dạng, nhưng hệ thống chưa kiểm tra được tài khoản. Vui lòng thử lại.") + '</p></div></div>';
+              return;
+            }
             var warns = Array.isArray(data.warnings) ? data.warnings : [];
-            var hotText = data.current_hot !== null && data.current_hot !== undefined ? Number(data.current_hot).toLocaleString("vi-VN") : "Đang cập nhật";
+            var hotText = data.current_hot !== null && data.current_hot !== undefined && Number.isFinite(Number(data.current_hot)) ? Number(data.current_hot).toLocaleString("vi-VN") : "Chưa xác minh";
             resHl.innerHTML =
               '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div class="seo-res-full">' +
               '<div class="seo-res-title">Nhân vật: ' + esc(data.player_name || "UID hợp lệ (" + uid + ")") + '</div>' +
               '<div class="seo-res-meta">' +
               '<span><strong>UID:</strong> <code>' + esc(data.uid || uid) + '</code></span>' +
               '<span><strong>Độ Hot hiện tại:</strong> ' + esc(hotText) + '</span>' +
-              '<span><strong>Trạng thái:</strong> ' + (data.is_online ? 'Đang Online trong game' : 'Sẵn sàng nhận Hot') + '</span>' +
+              '<span><strong>Trạng thái:</strong> ' + (data.is_online === true ? 'Đang Online trong game' : 'Đã xác minh nhân vật') + '</span>' +
               '</div>' +
               (data.note ? '<div class="seo-res-note">' + esc(data.note) + '</div>' : '') +
               (warns.length ? '<ul class="seo-res-warns">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
@@ -719,17 +737,19 @@
         var urlEx = document.getElementById("seoExtractUrl");
         var btnEx = document.getElementById("btnSeoExtractSubmit");
         var resEx = document.getElementById("seoExtractResult");
+        urlEx?.addEventListener("input", function () { resEx.hidden = true; resEx.innerHTML = ""; });
         formEx?.addEventListener("submit", async function (e) {
           e.preventDefault();
           var raw = (urlEx?.value || "").trim();
-          if (!raw) {
+          if (!raw || raw.length > 1000) {
             urlEx?.setAttribute("aria-invalid", "true");
             urlEx?.focus();
             resEx.hidden = false;
-            resEx.innerHTML = '<div class="legal-callout is-warning" role="alert">Vui lòng nhập liên kết để lấy UID / Object ID.</div>';
+            resEx.innerHTML = '<div class="legal-callout is-warning" role="alert">Nhập liên kết để lấy UID / Object ID (tối đa 1000 ký tự).</div>';
             return;
           }
           urlEx?.removeAttribute("aria-invalid");
+          if (btnEx.disabled) return;
           btnEx.disabled = true;
           resEx.hidden = false;
           resEx.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang phân giải link và bóc tách UID / Object ID...</p>';
@@ -740,7 +760,8 @@
               body: JSON.stringify({ url: raw })
             });
             var data = await resp.json().catch(function () { return {}; });
-            if (!resp.ok || data.ok === false || data.success === false) {
+            if (urlEx?.value.trim() !== raw) return;
+            if (!resp.ok || data.ok === false || data.success === false || !String(data.object_id || data.extracted_id || data.id || "").trim()) {
               resEx.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.message || "Không thể trích xuất ID từ đường dẫn này.") + '</div></div>';
               return;
             }
@@ -764,6 +785,7 @@
             document.getElementById("btnCopyExtractedId")?.addEventListener("click", function () { copyStr(objId, this); });
             document.getElementById("btnCopyCanonLink")?.addEventListener("click", function () { copyStr(canon, this); });
           } catch (_) {
+            if (urlEx?.value.trim() !== raw) return;
             resEx.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ tách ID. Vui lòng thử lại.</div></div>';
           } finally {
             btnEx.disabled = false;
@@ -780,7 +802,14 @@
         formDoc?.addEventListener("submit", async function (e) {
           e.preventDefault();
           var raw = (urlDoc?.value || "").trim();
-          if (!raw) return;
+          if (!raw || raw.length > 1000) {
+            urlDoc?.setAttribute("aria-invalid", "true");
+            urlDoc?.focus();
+            resDoc.hidden = false;
+            resDoc.innerHTML = '<p class="legal-callout is-warning">Vui lòng nhập liên kết hợp lệ (tối đa 1000 ký tự).</p>';
+            return;
+          }
+          urlDoc?.removeAttribute("aria-invalid");
           btnDoc.disabled = true;
           resDoc.hidden = false;
           resDoc.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Bác sĩ Link đang kiểm tra trạng thái công khai...</p>';
@@ -791,7 +820,9 @@
               body: JSON.stringify({ url: raw })
             });
             var data = await resp.json().catch(function () { return {}; });
-            var pubStatus = String(data.public_status || data.status || "UNVERIFIED").toUpperCase();
+            var pubStatus = !resp.ok && resp.status !== 400 ? "UNVERIFIED" : String(data.public_status || data.status || (resp.status === 400 ? "INVALID" : "UNVERIFIED")).toUpperCase();
+            if (!["PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED", "INVALID"].includes(pubStatus)) pubStatus = "UNVERIFIED";
+            if (data.ok === false && pubStatus === "PUBLIC") pubStatus = "UNVERIFIED";
             var tone = pubStatus === "PUBLIC" ? "is-safe" : (pubStatus === "PRIVATE_OR_LOCKED" || pubStatus === "INVALID" ? "is-warning" : "is-info");
             var labelMap = {
               "PUBLIC": "CÔNG KHAI (PUBLIC) — Sẵn sàng chạy dịch vụ",
@@ -805,7 +836,7 @@
             resDoc.innerHTML =
               '<div class="legal-callout ' + tone + '"><i class="fa-solid fa-stethoscope"></i><div class="seo-res-full">' +
               '<div class="seo-res-title">' + esc(labelMap[pubStatus] || pubStatus) + '</div>' +
-              '<div class="seo-res-line">' + esc(data.message || data.msg || "") + '</div>' +
+              '<div class="seo-res-line">' + esc(data.message || data.msg || (pubStatus === "UNVERIFIED" ? "Chưa có bằng chứng xác minh công khai. Vui lòng thử lại hoặc kiểm tra thủ công." : "Kiểm tra đường dẫn trước khi sử dụng.")) + '</div>' +
               '<div class="seo-res-row">' +
               (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" loading="lazy" class="seo-res-thumb">' : '') +
               '<div class="seo-res-col">' +
@@ -825,7 +856,7 @@
         });
       }
 
-      // 5. Custom Color QR Generator
+      // 5. Custom Color QR Generator (same-origin generation, no public URL with private content).
       if (toolKey === "qr_gen") {
         var qrForm = document.getElementById("seoQrForm");
         var qrText = document.getElementById("seoQrContent");
@@ -833,66 +864,56 @@
         var qrBg = document.getElementById("seoQrBg");
         var qrImg = document.getElementById("seoQrImage");
         var qrNotice = document.getElementById("seoQrNotice");
-        var currentQrUrl = "";
-        var loadedQrUrl = "";
-        var qrGeneration = 0;
+        var loadedQrUrl = "", loadedContent = "", qrGeneration = 0;
         var qrDownloadBtn = document.getElementById("btnSeoQrDownload");
         var qrCopyBtn = document.getElementById("btnSeoQrCopyLink");
         function resetQr(message, invalid) {
           qrGeneration++;
-          currentQrUrl = "";
-          loadedQrUrl = "";
+          loadedQrUrl = ""; loadedContent = "";
           if (qrDownloadBtn) qrDownloadBtn.disabled = true;
           if (qrCopyBtn) qrCopyBtn.disabled = true;
-          if (qrImg) {
-            qrImg.hidden = true;
-            qrImg.removeAttribute("src");
-          }
+          if (qrImg) { qrImg.hidden = true; qrImg.removeAttribute("src"); }
           if (qrText) qrText.setAttribute("aria-invalid", invalid ? "true" : "false");
           if (qrNotice) qrNotice.textContent = message;
         }
-
-        function renderQr(focusInvalid) {
+        async function renderQr(focusInvalid) {
           var content = (qrText?.value || "").trim();
-          if (!content) {
-            resetQr("Vui lòng nhập nội dung hoặc liên kết để tạo mã QR.", true);
+          if (!content || content.length > 1500) {
+            resetQr("Vui lòng nhập nội dung QR từ 1–1500 ký tự.", true);
             if (focusInvalid === true) qrText?.focus();
-            return;
-          }
-          var fg = String(qrFg?.value || "#0f172a").replace("#", "");
-          var bg = String(qrBg?.value || "#ffffff").replace("#", "");
-          if (fg.toLowerCase() === bg.toLowerCase()) {
-            resetQr("Màu mã QR và màu nền phải khác nhau để có thể quét.", false);
             return;
           }
           resetQr("Đang tạo mã QR...", false);
           var generation = qrGeneration;
-          currentQrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&color=" + encodeURIComponent(fg) + "&bgcolor=" + encodeURIComponent(bg) + "&data=" + encodeURIComponent(content);
-          var url = currentQrUrl;
-          if (!qrImg) return;
-          var preview = new Image();
-          preview.onload = function () {
+          try {
+            var resp = await fetch("/api/tools/qr-generate", {
+              method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"},
+              body:JSON.stringify({content:content,color:qrFg?.value || "#0f172a",background:qrBg?.value || "#ffffff"})
+            });
+            var data = await resp.json().catch(function(){return {};});
             if (generation !== qrGeneration) return;
-            loadedQrUrl = url;
-            qrImg.src = url;
-            qrImg.style.background = "#" + bg;
-            qrImg.hidden = false;
-            if (qrDownloadBtn) qrDownloadBtn.disabled = false;
-            if (qrCopyBtn) qrCopyBtn.disabled = false;
-            if (qrNotice) qrNotice.textContent = "Mã QR đã cập nhật cho: " + content.slice(0, 80);
-          };
-          preview.onerror = function () {
-            if (generation === qrGeneration) resetQr("Không thể tạo mã QR lúc này. Vui lòng thử lại.", false);
-          };
-          preview.src = url;
+            if (!resp.ok || !data.success || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.image_url || "")) {
+              resetQr(data.msg || "Không thể tạo mã QR lúc này. Vui lòng thử lại.", true); return;
+            }
+            var preview = new Image();
+            preview.onload = function () {
+              if (generation !== qrGeneration) return;
+              loadedQrUrl = data.image_url; loadedContent = content;
+              qrImg.src = loadedQrUrl; qrImg.hidden = false;
+              if (qrDownloadBtn) qrDownloadBtn.disabled = false;
+              if (qrCopyBtn) qrCopyBtn.disabled = false;
+              if (qrNotice) qrNotice.textContent = "Mã QR đã sẵn sàng. Bạn có thể tải ảnh hoặc sao chép nội dung.";
+            };
+            preview.onerror = function () { if (generation === qrGeneration) resetQr("Không thể tải ảnh QR.", true); };
+            preview.src = data.image_url;
+          } catch (_) { if (generation === qrGeneration) resetQr("Không thể kết nối máy chủ QR. Vui lòng thử lại.", true); }
         }
-
         qrForm?.addEventListener("submit", function (e) { e.preventDefault(); renderQr(true); });
         qrText?.addEventListener("input", function () {
           resetQr((qrText.value || "").trim() ? "Nhấn Tạo Mã QR để cập nhật." : "Vui lòng nhập nội dung hoặc liên kết để tạo mã QR.", !(qrText.value || "").trim());
         });
-        qrFg?.addEventListener("input", renderQr);
-        qrBg?.addEventListener("input", renderQr);
+        qrFg?.addEventListener("input", function(){resetQr("Nhấn Tạo Mã QR để cập nhật màu.",false);});
+        qrBg?.addEventListener("input", function(){resetQr("Nhấn Tạo Mã QR để cập nhật màu.",false);});
         document.querySelectorAll(".js-qr-preset").forEach(function (btn) {
           btn.addEventListener("click", function () {
             if (qrFg) qrFg.value = btn.getAttribute("data-fg") || "#0f172a";
@@ -900,27 +921,13 @@
             renderQr();
           });
         });
-        document.getElementById("btnSeoQrDownload")?.addEventListener("click", function () {
+        qrDownloadBtn?.addEventListener("click", function () {
           if (!loadedQrUrl) return;
-          var url = loadedQrUrl;
-          fetch(url)
-            .then(function (r) { if (!r.ok) throw new Error("QR download failed"); return r.blob(); })
-            .then(function (blob) {
-              var u = URL.createObjectURL(blob);
-              var a = document.createElement("a");
-              a.href = u;
-              a.download = "dth-qr-code.png";
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              URL.revokeObjectURL(u);
-            })
-            .catch(function () { window.open(url, "_blank", "noopener"); });
+          var a = document.createElement("a");
+          a.href = loadedQrUrl; a.download = "dth-qr-code.png";
+          document.body.appendChild(a); a.click(); a.remove();
         });
-        document.getElementById("btnSeoQrCopyLink")?.addEventListener("click", function () {
-          if (!loadedQrUrl) return;
-          copyStr(loadedQrUrl, this);
-        });
+        qrCopyBtn?.addEventListener("click", function () { if (loadedContent) copyStr(loadedContent, this); });
         renderQr();
       }
 
@@ -976,6 +983,7 @@
           if (!el || typeof MutationObserver !== "function") return;
           var obs = new MutationObserver(function () {
             if (el.hidden || !el.textContent.trim()) return;
+            if (el.querySelector(".fa-spinner,.legal-callout.is-warning,.legal-callout.is-info")) return;
             if (el.querySelector(".dth-tool-upsell-bar")) return;
             var cfg = buildCfg(el);
             if (cfg) renderUpsellBar(el, cfg);
@@ -984,8 +992,9 @@
         }
 
         attachObserver("seoExtractResult", function (el) {
+          if (!el.querySelector(".legal-callout.is-safe")) return null;
           var codeEl = el.querySelector("code, strong, [data-copy-val]");
-          var inp = document.querySelector("#seoExtractInput, input[type='url'], input[type='text']");
+          var inp = document.getElementById("seoExtractUrl");
           var val = (codeEl && codeEl.textContent || (inp && inp.value) || "").trim();
           if (!val || val.length < 3) return null;
           var plat = detectPlatform((inp && inp.value) || val);
@@ -998,7 +1007,8 @@
           };
         });
 
-        attachObserver("seoHotlikeResult", function () {
+        attachObserver("seoHotlikeResult", function (el) {
+          if (!el.querySelector(".legal-callout.is-safe")) return null;
           var inp = document.getElementById("seoHotlikeUid") || document.querySelector("input[name='uid'], input[type='text']");
           var uid = (inp && inp.value || "").replace(/\D+/g, "");
           if (!uid || uid.length < 5) return null;
@@ -1010,7 +1020,8 @@
           };
         });
 
-        attachObserver("seoTiktokResult", function () {
+        attachObserver("seoTiktokResult", function (el) {
+          if (!el.querySelector(".seo-res-actions a")) return null;
           var inp = document.getElementById("seoTiktokUrl") || document.querySelector("input[type='url'], input[type='text']");
           var link = (inp && inp.value || "").trim();
           if (!link) return null;
@@ -1022,7 +1033,8 @@
           };
         });
 
-        attachObserver("seoDoctorResult", function () {
+        attachObserver("seoDoctorResult", function (el) {
+          if (!el.querySelector(".legal-callout.is-safe")) return null;
           var inp = document.getElementById("seoDoctorUrl") || document.querySelector("input[type='url'], input[type='text']");
           var link = (inp && inp.value || "").trim();
           if (!link) return null;

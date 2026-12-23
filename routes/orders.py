@@ -4184,7 +4184,7 @@ def api_check_hotlike_uid():
     mode = (request.args.get("mode") or "moment").strip().lower()
     if mode not in ("fire", "moment"):
         mode = "moment"
-    if not uid.isdigit() or not (6 <= len(uid) <= 22):
+    if not re.fullmatch(r"[0-9]{6,22}", uid):
         return jsonify({
             "ok": False,
             "success": False,
@@ -4221,7 +4221,10 @@ def api_check_hotlike_uid():
             return jsonify({"ok": True, "success": True, **cached[1]}), 200
 
     from services.partners import fetch_mother_uid_profile
-    profile = fetch_mother_uid_profile(uid=uid, mode=mode)
+    try:
+        profile = fetch_mother_uid_profile(uid=uid, mode=mode)
+    except Exception:
+        profile = {"ok": False}
     if not isinstance(profile, dict):
         profile = {"ok": False}
 
@@ -4249,7 +4252,7 @@ def api_check_hotlike_uid():
             "is_online": False,
             "post_count": None,
             "warnings": [],
-            "note": "UID hợp lệ (6–22 chữ số). Hệ thống tra cứu tên nhân vật đang tạm bận — bạn vẫn có thể đặt đơn bình thường!",
+            "note": "UID đúng định dạng (6–22 chữ số), nhưng chưa xác minh được nhân vật. Vui lòng thử lại khi hệ thống tra cứu hoạt động.",
         }
         with _UID_CHECK_LOCK:
             _UID_CHECK_CACHE[cache_key] = (now, fallback_data)
@@ -4549,6 +4552,61 @@ def _validate_tiktok_download_url(raw_url: str) -> tuple[bool, str]:
     return True, url
 
 
+def _tool_qr_luminance(hex_color):
+    channels = [int(hex_color[i:i+2], 16) / 255 for i in (1, 3, 5)]
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * w for v, w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+
+@orders_bp.route("/api/tools/qr-generate", methods=["POST"])
+def tool_qr_generate():
+    """Bounded QR generation with no outbound API, no DB and no input in the URL."""
+    import base64
+    import io
+    import qrcode
+    from qrcode.exceptions import DataOverflowError
+
+    def fail(msg, status=400):
+        response = jsonify(success=False, msg=msg)
+        response.headers["Cache-Control"] = "no-store"
+        return response, status
+
+    if request.content_length is not None and request.content_length > 16000:
+        return fail("Nội dung QR quá dài.", 413)
+    data = safe_json_dict(request)
+    content = data.get("content")
+    fg, bg = data.get("color", "#000000"), data.get("background", "#FFFFFF")
+    if not isinstance(content, str) or not content.strip() or len(content) > 1500:
+        return fail("Vui lòng nhập nội dung QR từ 1–1500 ký tự.")
+    if not all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in (fg, bg)):
+        return fail("Mã màu không hợp lệ.")
+    if (_tool_qr_luminance(bg) + 0.05) / (_tool_qr_luminance(fg) + 0.05) < 4.5:
+        return fail("Chọn màu QR tối hơn và nền sáng, đủ tương phản để quét.")
+    try:
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=7, border=4)
+        qr.add_data(content)
+        qr.make(fit=True)
+        preview = qr.make_image(fill_color=fg, back_color=bg)
+        buf = io.BytesIO()
+        preview.save(buf, format="PNG")
+    except DataOverflowError:
+        return fail("Nội dung vượt dung lượng mã QR. Vui lòng rút gọn.")
+    response = jsonify(success=True, image_url="data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii"))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _safe_tool_media_url(value):
+    raw = safe_str(value, max_len=4096)
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+        if parsed.scheme.lower() in ("http", "https") and parsed.hostname and not parsed.username and not parsed.password and not any(ch.isspace() or ord(ch) < 32 for ch in raw):
+            return raw
+    except ValueError:
+        pass
+    return ""
+
+
 @orders_bp.route("/api/tools/tiktok-download", methods=["GET", "POST"])
 def tiktok_download_tool():
     """
@@ -4583,14 +4641,18 @@ def tiktok_download_tool():
 
         if isinstance(res_json, dict) and res_json.get("code") == 0 and isinstance(res_json.get("data"), dict):
             v_data = res_json["data"]
+            video_url = _safe_tool_media_url(v_data.get("play"))
+            if not video_url:
+                return jsonify({"success": False, "msg": "Máy chủ chưa trả về video có thể tải. Vui lòng thử lại."}), 502
+            author = v_data.get("author")
             return jsonify({
                 "success": True,
                 "title": v_data.get("title", "TikTok Video"),
-                "video_url": v_data.get("play"),
-                "wm_video_url": v_data.get("wmplay"),
-                "music_url": v_data.get("music"),
-                "cover": v_data.get("cover"),
-                "author": (v_data.get("author") or {}).get("unique_id", "TikToker")
+                "video_url": video_url,
+                "wm_video_url": _safe_tool_media_url(v_data.get("wmplay")),
+                "music_url": _safe_tool_media_url(v_data.get("music")),
+                "cover": _safe_tool_media_url(v_data.get("cover")),
+                "author": author.get("unique_id", "TikToker") if isinstance(author, dict) else "TikToker"
             })
         else:
             return jsonify({"success": False, "msg": "Không thể tải video từ link này. Hãy kiểm tra lại link!"}), 400

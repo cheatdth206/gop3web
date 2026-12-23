@@ -534,10 +534,16 @@
     if (!input || !list) return;
 
     const raw = input.value;
-    const sample = raw.trim() ? raw : "DTHub VIP";
+    const sample = raw.trim() ? raw : "";
     if (countEl) countEl.textContent = Array.from(raw).length + " ký tự";
 
     list.innerHTML = "";
+    if (!sample) {
+      const hint = document.createElement("p");
+      hint.textContent = "Nhập nội dung để tạo kiểu chữ Unicode.";
+      list.appendChild(hint);
+      return;
+    }
     BIO_FONT_STYLES.forEach(function (style) {
       const converted = style.fn(sample);
       const row = document.createElement("div");
@@ -612,9 +618,19 @@
     const primaryUrl = thumbs.maxresdefault || thumbs.hqdefault || "";
     const fallbackUrl = thumbs.hqdefault || thumbs.mqdefault || "";
 
+    if (!/^https:\/\/i\.ytimg\.com\//i.test(primaryUrl)) {
+      setYtError("Không có URL ảnh bìa hợp lệ.");
+      return;
+    }
+    heroImg.onload = function () {
+      resultEl.hidden = false;
+      showToast("Đã tải ảnh xem trước YouTube!");
+    };
     heroImg.onerror = function () {
-      if (fallbackUrl && heroImg.src !== fallbackUrl) {
+      if (/^https:\/\/i\.ytimg\.com\//i.test(fallbackUrl) && heroImg.src !== fallbackUrl) {
         heroImg.src = fallbackUrl;
+      } else {
+        setYtError("Không tải được ảnh bìa. Video có thể đã bị xóa, giới hạn hoặc chưa có ảnh.");
       }
     };
     heroImg.src = primaryUrl;
@@ -684,7 +700,6 @@
       grid.appendChild(card);
     });
 
-    resultEl.hidden = false;
   }
 
   async function handleYtSubmit(e) {
@@ -699,6 +714,7 @@
       return;
     }
 
+    setYtError("");
     if (btn) btn.disabled = true;
     try {
       const res = await fetch("/api/tools/youtube-thumbnail", {
@@ -712,7 +728,6 @@
         return;
       }
       renderYtResult(data);
-      showToast("Đã lấy thành công 4 độ phân giải ảnh bìa YouTube!");
     } catch (_) {
       setYtError("Lỗi kết nối máy chủ, vui lòng thử lại sau.");
     } finally {
@@ -742,8 +757,8 @@
     if (btnCopyLq) {
       btnCopyLq.addEventListener("click", function () {
         const val = lqInput ? lqInput.value : "";
-        if (!val) {
-          showToast("Hãy nhập tên nhân vật trước khi sao chép!");
+        if (!analyzeLqName(val).valid) {
+          showToast(val ? "Tên chưa hợp lệ. Hãy sửa ký tự hoặc dùng mẫu tối đa 12 ký tự." : "Hãy nhập tên nhân vật trước khi sao chép!");
           return;
         }
         copyText(val, "Đã sao chép tên Liên Quân!");

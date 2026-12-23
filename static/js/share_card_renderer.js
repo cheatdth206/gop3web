@@ -1406,11 +1406,11 @@
     const statCards = modeIsHotlike
       ? [
           { label: "XẾP HẠNG SẢNH", value: rank.tag },
-          { label: "XÁC THỰC HỆ THỐNG", value: hlState.isSample ? "MẪU XEM TRƯỚC" : "CHÍNH CHỦ VIP" },
+          { label: "XÁC THỰC HỆ THỐNG", value: hlState.isSample ? "MẪU XEM TRƯỚC" : "ĐÃ TRA CỨU" },
         ]
       : [
           { label: "XẾP HẠNG SẢNH", value: lkState.hasGold !== false ? "GOLD VĨNH VIỄN" : "MEMBER VIP" },
-          { label: "XÁC THỰC HỆ THỐNG", value: lkState.isSample ? "MẪU XEM TRƯỚC" : "CHÍNH CHỦ VIP" },
+          { label: "XÁC THỰC HỆ THỐNG", value: lkState.isSample ? "MẪU XEM TRƯỚC" : "ĐÃ TRA CỨU" },
         ];
 
     statCards.forEach((sc, idx) => {

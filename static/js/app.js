@@ -13586,17 +13586,37 @@ function renderAffiliateHubResult(data) {
   if (resultEl) resultEl.hidden = false;
 }
 
+function clearAffiliateResult() {
+  gAffiliateLastData = null;
+  const result = document.getElementById("affiliateHubResult");
+  const privateFields = document.getElementById("affiliatePrivateFields");
+  const status = document.getElementById("affiliateHubStatus");
+  if (result) result.hidden = true;
+  if (privateFields) privateFields.hidden = true;
+  if (status) { status.hidden = true; status.textContent = ""; }
+  const copy = document.getElementById("btnCopyAffiliateVoucher");
+  if (copy) { copy.dataset.voucherCode = ""; copy.disabled = true; }
+  const url = document.getElementById("affiliatePersonalUrl");
+  if (url) url.value = "";
+}
+function affiliateLookupKey() {
+  return JSON.stringify(["affiliateZaloInput","affiliateVerifyOrder","affiliateVerifyToken"].map(id => (document.getElementById(id)?.value || "").trim()));
+}
+
 async function fetchMyAffiliateLink(e) {
   if (e && typeof e.preventDefault === "function") e.preventDefault();
   const zaloInp = document.getElementById("affiliateZaloInput");
   const btn = document.getElementById("btnAffiliateGetLink");
   const statusEl = document.getElementById("affiliateHubStatus");
 
+  if (btn?.disabled) return;
+  clearAffiliateResult();
   const zaloCheck = validateRequiredZaloInput(zaloInp, "Vui lòng nhập SĐT Zalo hợp lệ để lấy link giới thiệu.");
   const resultEl = document.getElementById("affiliateHubResult");
   if (resultEl) resultEl.hidden = true;
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
+  const lookupKey = affiliateLookupKey();
 
   const origHtml = btn ? btn.innerHTML : "";
   if (btn) {
@@ -13618,6 +13638,7 @@ async function fetchMyAffiliateLink(e) {
         order_token: document.getElementById("affiliateVerifyToken")?.value.trim() || ""
       }),
     });
+    if (lookupKey !== affiliateLookupKey()) return;
     if (!res.ok || !data.ok) {
       if (handleBackendZaloError(data, zaloInp)) return;
       throw new Error(data.error || data.msg || "Không thể lấy link giới thiệu lúc này.");
@@ -13625,6 +13646,7 @@ async function fetchMyAffiliateLink(e) {
     renderAffiliateHubResult(data);
     showToast(data.wallet_locked === false ? "Đã xác minh và tải Ví Voucher hoa hồng!" : "Đã tải link giới thiệu. Xác minh đơn để xem Ví Voucher.", "success");
   } catch (err) {
+    if (lookupKey !== affiliateLookupKey()) return;
     if (statusEl) {
       statusEl.hidden = false;
       statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtmlSafe(err.message || "Lỗi kết nối máy chủ.")}`;
@@ -13657,13 +13679,8 @@ function initAffiliateReferralHub() {
     if (order && token) { order.value = paid.order_id; token.value = paid.token; }
     fetchMyAffiliateLink();
   });
-  document.getElementById("affiliateZaloInput")?.addEventListener("input", () => {
-    const result = document.getElementById("affiliateHubResult");
-    if (result) result.hidden = true;
-    const privateFields = document.getElementById("affiliatePrivateFields");
-    if (privateFields) privateFields.hidden = true;
-    const copyBtn = document.getElementById("btnCopyAffiliateVoucher");
-    if (copyBtn) { copyBtn.dataset.voucherCode = ""; copyBtn.disabled = true; }
+  ["affiliateZaloInput","affiliateVerifyOrder","affiliateVerifyToken"].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", clearAffiliateResult);
   });
 
   const btnCopyLink = document.getElementById("btnCopyAffiliateLink");
@@ -14076,14 +14093,16 @@ function handleToolEmbedMessage(event) {
   const msg = event.data;
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "dth-tool-height") {
+    const iframe = document.getElementById("toolEmbedIframe");
+    if (!iframe || event.source !== iframe.contentWindow || !iframe.dataset.embedSlug) return;
+    // An old iframe navigation (or another same-origin page) must not resize
+    // the currently selected tool.
+    if (msg.tool && normalizeSubtoolSlug(msg.tool) !== iframe.dataset.embedSlug) return;
     const rawHeight = Number(msg.height);
     if (!Number.isFinite(rawHeight) || rawHeight <= 0) return;
-    const iframe = document.getElementById("toolEmbedIframe");
-    if (iframe) {
-      const clampedHeight = Math.max(520, Math.min(8000, Math.ceil(rawHeight)));
-      iframe.style.minHeight = "520px";
-      iframe.style.height = `${clampedHeight}px`;
-    }
+    const clampedHeight = Math.max(240, Math.min(50000, Math.ceil(rawHeight)));
+    iframe.style.minHeight = "240px";
+    iframe.style.height = `${clampedHeight}px`;
     hideToolEmbedLoader();
   }
 }
@@ -14121,6 +14140,16 @@ function initFreeTools() {
       if (slug) {
         switchFreeToolTab(slug, { userInitiated: true, scrollPill: true, syncUrl: true, triggerEl: tabEl });
       }
+    });
+    tabBar.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+      const visible = [...tabBar.querySelectorAll("[data-subtool]")].filter((el) => !el.hidden && el.style.display !== "none");
+      const index = visible.indexOf(e.target.closest("[data-subtool]"));
+      if (index < 0 || !visible.length) return;
+      e.preventDefault();
+      const next = e.key === "Home" ? 0 : e.key === "End" ? visible.length - 1 : (index + (e.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length;
+      visible[next].focus({ preventScroll: true });
+      visible[next].click();
     });
   }
 
@@ -14249,8 +14278,8 @@ function switchFreeToolTab(tool, options = {}) {
       embedPane.style.display = "block";
     }
 
-    const attrHref = activeTabEl && activeTabEl.getAttribute ? activeTabEl.getAttribute("href") : "";
-    const targetPath = (attrHref && attrHref.startsWith("/")) ? attrHref : embedMeta.path;
+    // Use the reviewed same-origin registry, not an arbitrary link attribute.
+    const targetPath = embedMeta.path;
     const titleEl = document.getElementById("toolEmbedTitle");
     const openNewEl = document.getElementById("toolEmbedOpenNew");
     const iframeEl = document.getElementById("toolEmbedIframe");
@@ -14261,6 +14290,7 @@ function switchFreeToolTab(tool, options = {}) {
     if (openNewEl) openNewEl.href = targetPath;
 
     if (iframeEl) {
+      iframeEl.title = embedMeta.title;
       const currentTheme = getCurrentSiteTheme();
       const joiner = targetPath.includes("?") ? "&" : "?";
       const targetEmbedSrc = `${targetPath}${joiner}embed=1&theme=${encodeURIComponent(currentTheme)}`;
@@ -14307,7 +14337,18 @@ function switchFreeToolTab(tool, options = {}) {
     });
 
     if (slug === "story-card") {
-      renderShareCardCanvas();
+      const ready = window.DTHLazy?.ensureShareCard?.();
+      if (ready?.then) {
+        ready.then(() => {
+          if (gActiveFreeTool === "story-card") {
+            initShareCardStudio();
+            renderShareCardCanvas();
+          }
+        });
+      } else {
+        initShareCardStudio();
+        renderShareCardCanvas();
+      }
     } else if (slug === "affiliate") {
       try { initAffiliateReferralHub(); } catch (_) {}
     }
@@ -14327,11 +14368,38 @@ function switchFreeToolTab(tool, options = {}) {
 }
 window.switchFreeToolTab = switchFreeToolTab;
 
+function hideToolResult(id) {
+  const el = document.getElementById(id);
+  if (el) { el.hidden = true; el.classList.add("hidden"); el.style.display = "none"; }
+}
+function clearToolUidResult() {
+  window._dthLastExtractedUid = null;
+  hideToolResult("toolUidResult");
+}
+function safeToolMediaUrl(raw) {
+  try {
+    const url = new URL(String(raw || "").trim());
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : "";
+  } catch (_) { return ""; }
+}
+function clearToolTiktokResult() {
+  hideToolResult("toolTiktokResult");
+  ["btn-download-video","btn-download-audio"].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) btn.onclick = null;
+  });
+}
 async function handleGetUID(e) {
   if (e && e.preventDefault) e.preventDefault();
   const input = document.getElementById("toolUidInput");
   const val = input ? input.value.trim() : "";
-  if (!val) return;
+  clearToolUidResult();
+  if (!val || val.length > 1000) {
+    setInputValidationState(input, false, val ? "Đường dẫn quá dài (tối đa 1000 ký tự)." : "Vui lòng nhập đường dẫn hoặc UID.");
+    input?.focus();
+    return;
+  }
+  setInputValidationState(input, null);
 
   const resBox = document.getElementById("toolUidResult");
   const btn = document.getElementById("btnToolGetUid");
@@ -14341,14 +14409,16 @@ async function handleGetUID(e) {
     resBox.classList.add("hidden");
     resBox.style.display = "none";
   }
+  if (btn?.disabled) return;
   if (btn) btn.disabled = true;
 
   try {
     const res = await fetch(`/api/smm/extract-id?url=${encodeURIComponent(val)}`);
     let data = null;
     try { data = await res.json(); } catch (_) {}
+    if (input?.value.trim() !== val) return;
     const objId = String((data && (data.object_id || data.extracted_id || data.id)) || "").trim();
-    const isOk = Boolean(data && (data.ok || data.success) && objId);
+    const isOk = Boolean(res.ok && data && (data.ok || data.success) && objId);
 
     if (isOk) {
       const canonicalUrl = String(
@@ -14427,6 +14497,7 @@ async function handleGetUID(e) {
       showToast((data && (data.message || data.error)) || "Không bóc tách được UID / Object ID từ link này.", "error");
     }
   } catch (err) {
+    if (input?.value.trim() !== val) return;
     if (resBox) {
       resBox.hidden = true;
       resBox.classList.add("hidden");
@@ -14478,7 +14549,8 @@ async function downloadMediaBlob(url, filename) {
     showToast("Đã tải tệp về máy thành công!", "success");
   } catch (err) {
     console.warn("Lỗi tải Blob trực tiếp (do CORS), chuyển sang mở tải trực tiếp:", err);
-    window.open(url, "_blank");
+    showToast("Trình duyệt không cho tải trực tiếp; đang mở liên kết tải.", "info");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 }
 
@@ -14486,7 +14558,13 @@ async function handleGetTikTokNoWatermark(e) {
   if (e && e.preventDefault) e.preventDefault();
   const input = document.getElementById("toolTiktokInput");
   const val = input ? input.value.trim() : "";
-  if (!val) return;
+  clearToolTiktokResult();
+  if (!val || !safeToolMediaUrl(val) || val.length > 500) {
+    setInputValidationState(input, false, "Vui lòng nhập link video TikTok hợp lệ (tối đa 500 ký tự).");
+    input?.focus();
+    return;
+  }
+  setInputValidationState(input, null);
 
   const loading = document.getElementById("toolTiktokLoading");
   const result = document.getElementById("toolTiktokResult");
@@ -14495,6 +14573,7 @@ async function handleGetTikTokNoWatermark(e) {
   const author = document.getElementById("toolTiktokAuthor");
   const btn = document.getElementById("btnToolGetTiktok");
 
+  if (btn?.disabled) return;
   if (loading) {
     loading.hidden = false;
     loading.classList.remove("hidden");
@@ -14510,10 +14589,13 @@ async function handleGetTikTokNoWatermark(e) {
   try {
     const res = await fetch(`/api/tools/tiktok-download?url=${encodeURIComponent(val)}`);
     const data = await res.json();
-    if (data.success) {
+    if (input?.value.trim() !== val) return;
+    const videoUrl = safeToolMediaUrl(data.video_url);
+    const musicUrl = safeToolMediaUrl(data.music_url);
+    if (res.ok && data.success && videoUrl) {
       if (cover) {
-        if (data.cover) {
-          cover.src = data.cover;
+        if (safeToolMediaUrl(data.cover)) {
+          cover.src = safeToolMediaUrl(data.cover);
           cover.hidden = false;
         } else {
           cover.removeAttribute("src");
@@ -14529,15 +14611,15 @@ async function handleGetTikTokNoWatermark(e) {
       if (btnDlVideo) {
         btnDlVideo.onclick = (ev) => {
           if (ev) ev.preventDefault();
-          downloadMediaBlob(data.video_url, "tiktok_no_watermark.mp4");
+          downloadMediaBlob(videoUrl, "tiktok_no_watermark.mp4");
         };
       }
       if (btnDlAudio) {
-        if (data.music_url) {
+        if (musicUrl) {
           btnDlAudio.style.display = "inline-flex";
           btnDlAudio.onclick = (ev) => {
             if (ev) ev.preventDefault();
-            downloadMediaBlob(data.music_url, "tiktok_audio.mp3");
+            downloadMediaBlob(musicUrl, "tiktok_audio.mp3");
           };
         } else {
           btnDlAudio.style.display = "none";
@@ -14558,6 +14640,7 @@ async function handleGetTikTokNoWatermark(e) {
       showToast(data.msg || "Không thể tải video từ link này.", "error");
     }
   } catch (err) {
+    if (input?.value.trim() !== val) return;
     if (result) {
       result.hidden = true;
       result.classList.add("hidden");
@@ -14586,6 +14669,15 @@ function normalizeHexColorInput(val, fallback) {
 }
 
 function initQrColorSync() {
+  const uid = document.getElementById("toolUidInput");
+  const tt = document.getElementById("toolTiktokInput");
+  const qr = document.getElementById("toolQrContent");
+  [[uid,clearToolUidResult],[tt,clearToolTiktokResult],[qr,clearToolQrResult]].forEach(([el,clear]) => {
+    if (el && el.dataset.clearToolBound !== "1") {
+      el.dataset.clearToolBound = "1";
+      el.addEventListener("input", clear);
+    }
+  });
   const pairs = [
     ["toolQrColor", "toolQrColorHex", "#000000"],
     ["toolQrBgColor", "toolQrBgColorHex", "#FFFFFF"],
@@ -14598,10 +14690,12 @@ function initQrColorSync() {
     hexInput.value = String(picker.value || defHex).toUpperCase();
     picker.addEventListener("input", () => {
       hexInput.value = String(picker.value || defHex).toUpperCase();
+      clearToolQrResult();
     });
     hexInput.addEventListener("input", () => {
       const norm = normalizeHexColorInput(hexInput.value, null);
       if (norm) picker.value = norm.toLowerCase();
+      clearToolQrResult();
     });
     hexInput.addEventListener("blur", () => {
       const norm = normalizeHexColorInput(hexInput.value, defHex);
@@ -14609,13 +14703,23 @@ function initQrColorSync() {
         picker.value = norm.toLowerCase();
         hexInput.value = norm;
       } else {
-        hexInput.value = String(picker.value || defHex).toUpperCase();
+        setInputValidationState(hexInput, false, "Mã màu Hex không hợp lệ.");
       }
     });
   });
 }
 
-function handleGenerateQR(e) {
+function clearToolQrResult() {
+  const img = document.getElementById("toolQrImg");
+  if (img) {
+    img.dataset.generation = String(Date.now()) + Math.random();
+    img.onload = null; img.onerror = null; img.hidden = true; img.removeAttribute("src");
+  }
+  hideToolResult("toolQrResult");
+  const btn = document.getElementById("btnToolGenQr");
+  if (btn) btn.disabled = false;
+}
+async function handleGenerateQR(e) {
   if (e?.preventDefault) e.preventDefault();
   const inp = document.getElementById("toolQrContent");
   const content = inp?.value.trim() || "";
@@ -14623,58 +14727,58 @@ function handleGenerateQR(e) {
   const img = document.getElementById("toolQrImg");
   const btn = document.getElementById("btnToolGenQr");
   if (!img || !resBox) return;
-  const generation = String(Date.now()) + Math.random();
-  img.dataset.generation = generation;
-  img.onload = null; img.onerror = null;
-  img.hidden = true; img.removeAttribute("src");
-  resBox.hidden = true; resBox.classList.add("hidden"); resBox.style.display = "none";
+  clearToolQrResult();
+  const generation = img.dataset.generation;
   if (!content || content.length > 1500) {
-    const message = !content ? "Vui lòng nhập nội dung cần tạo mã QR." : "Nội dung QR quá dài (tối đa 1500 ký tự).";
-    setInputValidationState(inp, false, message);
+    setInputValidationState(inp, false, !content ? "Vui lòng nhập nội dung cần tạo mã QR." : "Nội dung QR quá dài (tối đa 1500 ký tự).");
     inp?.focus();
     return;
   }
-  setInputValidationState(inp, true);
-  const color = normalizeHexColorInput(document.getElementById("toolQrColorHex")?.value, null) || "#000000";
-  const bg = normalizeHexColorInput(document.getElementById("toolQrBgColorHex")?.value, null) || "#ffffff";
+  const colorInput = document.getElementById("toolQrColorHex");
+  const bgInput = document.getElementById("toolQrBgColorHex");
+  const color = normalizeHexColorInput(colorInput?.value, null);
+  const bg = normalizeHexColorInput(bgInput?.value, null);
+  if (!color || !bg) {
+    const invalid = !color ? colorInput : bgInput;
+    setInputValidationState(invalid, false, "Mã màu Hex không hợp lệ.");
+    invalid?.focus(); return;
+  }
+  setInputValidationState(colorInput, null); setInputValidationState(bgInput, null);
+  setInputValidationState(inp, null);
   if (btn) btn.disabled = true;
-  const finish = (ok) => {
+  const finish = (ok, message) => {
     if (img.dataset.generation !== generation) return;
     if (btn) btn.disabled = false;
     img.onload = null; img.onerror = null;
     if (!ok) {
-      setInputValidationState(inp, false, "Không tải được mã QR. Vui lòng thử lại.");
-      showToast("Không tải được mã QR. Vui lòng thử lại.", "error");
-      return;
+      const msg = message || "Không tải được mã QR. Vui lòng thử lại.";
+      setInputValidationState(inp, false, msg); showToast(msg, "error"); return;
     }
-    img.hidden = false;
-    resBox.hidden = false; resBox.classList.remove("hidden"); resBox.style.display = "block";
-    showToast("Đã tạo mã QR thành công!", "success");
+    img.hidden = false; resBox.hidden = false; resBox.classList.remove("hidden"); resBox.style.display = "block";
+    setInputValidationState(inp, true); showToast("Đã tạo mã QR thành công!", "success");
   };
-  img.onload = () => finish(img.naturalWidth > 0);
-  img.onerror = () => finish(false);
-  img.src = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=12&color=${encodeURIComponent(color.slice(1))}&bgcolor=${encodeURIComponent(bg.slice(1))}&data=${encodeURIComponent(content)}`;
+  try {
+    const {res,data} = await safeFetchJson("/api/tools/qr-generate", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({content,color,background:bg})
+    });
+    if (img.dataset.generation !== generation) return;
+    if (!res.ok || !data.success || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.image_url || "")) {
+      finish(false,data.msg);return;
+    }
+    img.onload = () => finish(img.naturalWidth > 0);
+    img.onerror = () => finish(false);
+    img.src = data.image_url;
+  } catch (_) { finish(false); }
 }
 
 function downloadQRImage() {
   const img = document.getElementById("toolQrImg");
-  if (!img || img.hidden || !img.src || !img.naturalWidth) return;
-  fetch(img.src)
-    .then(r => { if (!r.ok) throw new Error("Không tải được mã QR."); return r.blob(); })
-    .then(blob => {
-      const u = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = u;
-      a.download = "custom_qr_code.png";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(u);
-      showToast("Đã tải mã QR về máy!", "success");
-    })
-    .catch(() => {
-      window.open(img.src, "_blank");
-    });
+  if (!img || img.hidden || !img.naturalWidth || !img.src.startsWith("data:image/png;base64,")) return;
+  const a = document.createElement("a");
+  a.href = img.src; a.download = "custom_qr_code.png";
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast("Đã yêu cầu tải mã QR về máy!", "success");
 }
 
 // Secondary tools (VIP checkers, SMM smart tools, Free tools) are initialized once in bootstrapApp().

@@ -214,6 +214,7 @@
     const JSZipCtor = getJSZip(opts.JSZip);
     const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
 
+    if (packagesList.length > 12) throw new Error("Mỗi lượt chỉ hỗ trợ tối đa 12 gói.");
     const mergedMap = new Map();
     let additiveCollisionsCount = 0;
     let exactDedupedCount = 0;
@@ -261,6 +262,9 @@
         }
       });
 
+      let mergedSize = 0;
+      mergedMap.forEach((bytes) => { mergedSize += bytes.byteLength; });
+      if (mergedSize > normalizer.MAX_EXPANDED_BYTES || mergedMap.size > normalizer.MAX_ARCHIVE_FILES) throw new Error("Kết quả gộp vượt giới hạn 128 MB hoặc 5.000 tệp.");
       if (onProgress) {
         const donePct = Math.round(((pIdx + 1) / packagesList.length) * 70);
         onProgress(donePct, "Đã gộp xong: " + pkgName, pkgName);

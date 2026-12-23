@@ -38,29 +38,42 @@
     return "";
   }
 
-  function copyText(txt, btnEl) {
+  async function copyText(txt, btnEl) {
     const val = String(txt || "").trim();
-    if (!val) return;
-    const done = function () {
-      if (btnEl) {
-        const prev = btnEl.innerHTML;
-        btnEl.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Đã sao chép!';
-        setTimeout(function () { btnEl.innerHTML = prev; }, 1400);
+    if (!val) return false;
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        copied = true;
       }
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(val).then(done).catch(done);
-    } else {
+    } catch (_) {}
+    if (!copied) {
       const ta = document.createElement("textarea");
       ta.value = val;
       ta.style.position = "fixed";
       ta.style.opacity = "0";
+      const focused = document.activeElement;
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); } catch (_) {}
+      try { copied = document.execCommand("copy") === true; } catch (_) {}
       ta.remove();
-      done();
+      if (focused && typeof focused.focus === "function") focused.focus({ preventScroll: true });
     }
+    if (btnEl) {
+      if (!btnEl._dthCopyOriginal) btnEl._dthCopyOriginal = btnEl.innerHTML;
+      clearTimeout(btnEl._dthCopyTimer);
+      btnEl.innerHTML = copied
+        ? '<i class="fa-solid fa-check" aria-hidden="true"></i> Đã sao chép!'
+        : "Không thể sao chép";
+      btnEl._dthCopyTimer = setTimeout(function () {
+        btnEl.innerHTML = btnEl._dthCopyOriginal;
+        delete btnEl._dthCopyOriginal;
+      }, 1800);
+    }
+    const feedback = document.getElementById("htCopyFeedback");
+    if (feedback) feedback.textContent = copied ? "Đã sao chép hashtag." : "Không thể sao chép tự động. Vui lòng chọn và sao chép hashtag thủ công.";
+    return copied;
   }
 
   // --------------------------------------------------------------------------
@@ -110,7 +123,7 @@
             package_name: (document.getElementById("poolPackageName")?.value || "").trim(),
             target_value: (document.getElementById("poolTargetValue")?.value || "").trim(),
             creator_phone: (document.getElementById("poolCreatorPhone")?.value || "").trim(),
-            goal_amount: parseInt(String(document.getElementById("poolGoalAmount")?.value || "0").replace(/\D/g, ""), 10) || 0
+            goal_amount: (document.getElementById("poolGoalAmount")?.value || "").trim()
           };
           const res = await fetch("/api/pool/create", {
             method: "POST",
@@ -153,7 +166,7 @@
           ev.preventDefault();
           const amtEl = document.getElementById("poolContribAmount");
           const outEl = document.getElementById("poolQrResultBox");
-          const amount = parseInt(String(amtEl?.value || "0").replace(/\D/g, ""), 10) || 0;
+          const amount = (amtEl?.value || "").trim();
           if (outEl) outEl.innerHTML = "<p>Đang tạo mã VietQR góp quỹ...</p>";
           try {
             const res = await fetch("/api/pool/" + encodeURIComponent(token) + "/contribute-qr", {
@@ -208,7 +221,7 @@
               if (pctEl) pctEl.textContent = pctNum + "%";
               if (barEl) barEl.style.width = pctNum + "%";
               if (curEl) curEl.textContent = d.pot.current_amount_formatted || "";
-              if (d.pot.status === "COMPLETED") {
+              if (d.pot.status !== "COLLECTING") {
                 if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
                 window.location.reload();
               }
@@ -336,6 +349,19 @@
     const downloadBtn = document.getElementById("btnAvatarDownloadPng");
     const frameGrid = document.getElementById("avatarFramePicker");
     const badgeToggle = document.getElementById("avatarShowBadge");
+    const uploadError = document.getElementById("avatarUploadError");
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    const MAX_IMAGE_PIXELS = 40_000_000;
+    let uploadSerial = 0;
+    let loadingImage = false;
+    if (downloadBtn) downloadBtn.disabled = true;
+    function reportImageStatus(message) {
+      if (uploadError) {
+        uploadError.textContent = message || "";
+        uploadError.hidden = !message;
+      }
+      if (uploadInput) uploadInput.setAttribute("aria-invalid", message ? "true" : "false");
+    }
 
     let activeFrame = AVATAR_FRAMES[0];
     let loadedImg = null;
@@ -541,22 +567,47 @@
 
     if (uploadInput) {
       uploadInput.addEventListener("change", function () {
+        const serial = ++uploadSerial;
         const file = uploadInput.files && uploadInput.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = function (ev) {
-          const img = new Image();
-          img.onload = function () {
-            loadedImg = img;
-            zoom = 1.0;
-            offsetX = 0;
-            offsetY = 0;
-            if (zoomInput) zoomInput.value = "1";
-            render();
-          };
-          img.src = ev.target.result;
+        loadedImg = null;
+        loadingImage = Boolean(file);
+        if (downloadBtn) downloadBtn.disabled = true;
+        reportImageStatus("");
+        render();
+        if (!file) { loadingImage = false; return; }
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+          loadingImage = false;
+          reportImageStatus("Vui lòng chọn ảnh JPG, PNG hoặc WebP hợp lệ, dung lượng tối đa 10 MB.");
+          uploadInput.value = "";
+          return;
+        }
+        const source = URL.createObjectURL(file);
+        const img = new Image();
+        const fail = (message) => {
+          URL.revokeObjectURL(source);
+          if (serial !== uploadSerial) return;
+          loadingImage = false;
+          loadedImg = null;
+          uploadInput.value = "";
+          reportImageStatus(message);
+          render();
         };
-        reader.readAsDataURL(file);
+        img.onload = function () {
+          URL.revokeObjectURL(source);
+          if (serial !== uploadSerial) return;
+          if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > MAX_IMAGE_PIXELS) {
+            fail("Ảnh quá lớn hoặc kích thước không hợp lệ (tối đa 40 megapixel).");
+            return;
+          }
+          loadedImg = img;
+          loadingImage = false;
+          zoom = 1.0; offsetX = 0; offsetY = 0;
+          if (zoomInput) zoomInput.value = "1";
+          if (downloadBtn) downloadBtn.disabled = false;
+          render();
+        };
+        img.onerror = function () { fail("Không đọc được ảnh. Hãy chọn một tệp JPG, PNG hoặc WebP khác."); };
+        img.src = source;
       });
     }
 
@@ -582,6 +633,7 @@
     }
 
     canvas.addEventListener("pointerdown", function (ev) {
+      if (!loadedImg || loadingImage) return;
       dragging = true;
       dragStartX = ev.clientX;
       dragStartY = ev.clientY;
@@ -599,14 +651,27 @@
     });
     canvas.addEventListener("pointerup", function () { dragging = false; });
     canvas.addEventListener("pointercancel", function () { dragging = false; });
+    canvas.addEventListener("lostpointercapture", function () { dragging = false; });
 
     if (downloadBtn) {
       downloadBtn.addEventListener("click", function () {
+        if (!loadedImg || loadingImage) {
+          reportImageStatus("Hãy tải ảnh hợp lệ trước khi xuất PNG.");
+          return;
+        }
         render();
-        const link = document.createElement("a");
-        link.download = "dthub-avatar-" + activeFrame.id + "-1080.png";
-        link.href = canvas.toDataURL("image/png", 1.0);
-        link.click();
+        const frameId = activeFrame.id;
+        canvas.toBlob(function (blob) {
+          if (!blob) { reportImageStatus("Không thể tạo PNG. Hãy thử lại."); return; }
+          const link = document.createElement("a");
+          const source = URL.createObjectURL(blob);
+          link.download = "dthub-avatar-" + frameId + "-1080.png";
+          link.href = source;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(function () { URL.revokeObjectURL(source); }, 1000);
+        }, "image/png");
       });
     }
 

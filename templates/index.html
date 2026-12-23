@@ -1830,10 +1830,10 @@
           </h2>
 
           <form id="premiumOrderForm" onsubmit="event.preventDefault(); submitPremiumOrder();">
-            <!-- Step 1: Chọn Gói Thời Hạn -->
+            <!-- Step 1: Chọn gói thời hạn -->
             <div class="form-group">
               <label>
-                <span class="step-num">1</span> Chọn Gói Thời Hạn <span class="req">*</span>
+                <span class="step-num">1</span> Chọn gói thời hạn <span class="req">*</span>
               </label>
               <div class="packages-grid" id="premPackagesGrid">
                 {% set _prem_first_svc = _prem_pub_map.get(_prem_first_id, {}) if _prem_first_id else {} %}
@@ -1875,7 +1875,7 @@
             <!-- Step 3: Số Zalo Nhận Bàn Giao -->
             <div class="form-group">
               <label for="premZaloInput">
-                <span class="step-num">3</span> Số Điện Thoại Zalo Nhận Bàn Giao <span class="req text-danger" aria-hidden="true">*</span>
+                <span class="step-num">3</span> Số Zalo nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
                 <input type="tel" id="premZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông tin bàn giao" required>
@@ -1894,12 +1894,11 @@
             </div>
 
             <!-- Step 4: Ghi Chú Đơn Hàng (Nếu Có) -->
-            <div class="form-group">
-              <label for="premNoteInput">
-                <span class="step-num">4</span> Ghi Chú Đơn Hàng (Nếu Có)
-              </label>
-              <input type="text" id="premNoteInput" class="form-input" placeholder="Tên Profile mong muốn hoặc ghi chú riêng..." aria-label="Tên Profile mong muốn hoặc ghi chú riêng">
-            </div>
+            <details class="premium-optional-details">
+              <summary><span><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> Ghi chú đơn hàng <small>(tùy chọn)</small></span></summary>
+              <label class="sr-only" for="premNoteInput">Ghi chú đơn hàng</label>
+              <input type="text" id="premNoteInput" class="form-input" placeholder="Tên profile hoặc ghi chú riêng..." aria-label="Tên Profile mong muốn hoặc ghi chú riêng">
+            </details>
 
             <div class="dth-voucher-box" data-voucher-scope="prem">
               <button type="button" id="btnToggleVoucher_prem" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('prem')" aria-expanded="false" aria-controls="voucherBody_prem">
@@ -1921,7 +1920,8 @@
             </div>
 
             <!-- Order Summary Box -->
-            <div class="order-summary-box">
+            <div class="order-summary-box premium-checkout-summary">
+              <h3 class="premium-summary-heading">Tóm tắt đơn hàng</h3>
               <div class="summary-row">
                 <span>Dịch vụ:</span>
                 <strong id="premSummaryService" class="text-gold">{{ _prem_first.get('name') if _prem_first else '—' }}</strong>
@@ -1959,7 +1959,7 @@
             <!-- Submit Button -->
             <div class="dth-order-action-row">
               <button type="submit" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
-                <i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>
+                <i class="fa-solid fa-crown"></i> <span>Thanh toán ngay</span>
               </button>
               <button type="button" id="btnAddPremiumToCart" class="dth-btn-cart-add" onclick="addToCart('premium')" aria-label="Thêm gói Premium vào giỏ hàng">
                 <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> <span>Thêm vào giỏ</span>
@@ -1991,25 +1991,25 @@
 
           <div class="dth-summary-tier-meta">
             <!-- Dynamic Features Card -->
-            <div class="info-card">
-              <h3 class="info-card-title" id="premFeaturesTitle">
-                <i class="fa-solid fa-crown text-gold"></i> Đặc Quyền Bản Quyền
-              </h3>
+            <details class="info-card premium-info-details">
+              <summary><span class="info-card-title" id="premFeaturesTitle">
+                <i class="fa-solid fa-crown text-gold"></i> Đặc quyền bản quyền
+              </span></summary>
               <ul class="policy-list" id="premFeaturesList">
                 <!-- Dynamically populated via JS -->
               </ul>
-            </div>
+            </details>
 
             <!-- Guarantee & Policy Card -->
-            <div class="info-card">
-              <h3 class="info-card-title"><i class="fa-solid fa-shield-halved text-cyan"></i> Cam Kết Chợ Premium DTH</h3>
+            <details class="info-card premium-info-details">
+              <summary><span class="info-card-title"><i class="fa-solid fa-shield-halved text-cyan"></i> Cam kết &amp; bảo hành</span></summary>
               <ul class="policy-list">
                 <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Chính chủ &amp; Ổn định:</strong> Tài khoản bản quyền chính thức, không bị văng, dùng mượt mà 100%.</li>
                 <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Bảo hành trọn thời hạn:</strong> Lỗi 1 đổi 1 tức thì hoặc hoàn tiền 100% nếu có sự cố.</li>
                 <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Kích hoạt siêu tốc 24/7:</strong> Sau khi thanh toán VietQR, hệ thống lập tức tiếp nhận và bàn giao.</li>
                 <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Hỗ trợ tận tình:</strong> Đội ngũ Admin hỗ trợ cài đặt qua Zalo &amp; Telegram trọn đời gói.</li>
               </ul>
-            </div>
+            </details>
           </div>
         </div>
       </div>

@@ -16,9 +16,18 @@
     if(header){
       if(!header.id)header.id="bentoSiteHeader";
       const desktopNav=q(".dth-pc-nav",header);if(desktopNav&&!desktopNav.id)desktopNav.id="bentoDesktopNav";
+      if(desktopNav){
+        const labels=[["Tất cả","/#dthServicePicker"],["Locket","/?tab=locket"],["Liên Quân","/?tab=hotlike"],["MXH","/?tab=mxh"],["Top","/?tab=top"],["GiftCode","/?tab=giftcode"],["Free Tools","/?tab=tools"],["Tra cứu","/tra-cuu"]];
+        // Keep existing navigation links and their listeners; add route chips separately.
+        const existing=qa("a",desktopNav);
+        existing.forEach(a=>a.classList.add("bento-nav-existing"));
+        labels.forEach(([text,href])=>{const a=make("a","ct-header-nav-link bento-nav-new",text);a.href=href;desktopNav.append(a);});
+      }
+      const cart=q("#headerCartBtn",header),badge=q("#headerCartBadge",header);
+      if(cart&&badge){const count=make("span","bento-cart-count");count.setAttribute("aria-hidden","true");cart.append(count);const sync=()=>{count.textContent=(badge.textContent.trim()||"0")+"/10";};new MutationObserver(sync).observe(badge,{childList:true,characterData:true,subtree:true});sync();}
       const desktopCurrency=q(".dth-pc-currency-wrap",header);if(desktopCurrency&&!desktopCurrency.id)desktopCurrency.id="bentoDesktopCurrency";
       const title=q(".brand-title",header);
-      if(title) title.textContent="DTH PORTAL"; const brandLink=q(".brand-link",header);if(brandLink)brandLink.setAttribute("aria-label","DTH Portal Trang chủ");
+      if(title) title.textContent="DTHub"; const brandLink=q(".brand-link",header);if(brandLink)brandLink.setAttribute("aria-label","DTHub Trang chủ");
       const icon=q(".brand-icon", header);
       if(icon){icon.replaceChildren(make("span","bento-star-mark","✦"));icon.setAttribute("aria-hidden","true");}
       const brand=q(".brand-text",header);
@@ -68,10 +77,16 @@
       const quick=make("section","BentoCard bento-quick-panel");
       quick.setAttribute("aria-label","Tìm và lọc dịch vụ");
       const quickTitle=make("h2","bento-quick-heading","Tìm đúng dịch vụ");
-      quick.append(quickTitle,filter);
+      quick.append(quickTitle);
       if(search)quick.append(search);
+      quick.append(filter);
       if(hero){hero.before(intro);intro.append(hero,quick);}else picker.insertBefore(quick,grid);
       qa(".dth-svc-card",grid).forEach(card=>{card.classList.add("BentoCard");card.dataset.bentoKind=byKey(card);});
+      const locket=q("[data-bento-kind=locket]",grid);
+      if(hero&&locket){const featured=make("a","bento-featured-link");featured.href="/?tab=locket";hero.append(featured);
+        const sync=()=>{const name=q(".dth-svc-card__title",locket)?.textContent.trim()||"Locket Gold";const price=q(".dth-svc-card__price",locket)?.textContent.trim()||"";featured.textContent=locket.classList.contains("is-maintenance")?name+" · Đang bảo trì":name+" · "+price+" →";featured.hidden=locket.classList.contains("is-maintenance");};
+        new MutationObserver(sync).observe(locket,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["class"]});sync();}
+
       // Keep full catalog available after leaving a filtered overview.
       const reset=()=>{if(home.classList.contains("lh-step2-open")){qa(".bento-filter-hidden",grid).forEach(c=>c.classList.remove("bento-filter-hidden"));qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bentoFilter==="all")));}};
       new MutationObserver(reset).observe(home,{attributes:true,attributeFilter:["class"]});
@@ -89,6 +104,10 @@
     window.addEventListener("hashchange",syncSupportNav);
     supportNav?.addEventListener("click",()=>requestAnimationFrame(syncSupportNav));
     syncSupportNav();
+    // Use actual cart service_type from the existing read-only cart getter. Never parse names or set prices.
+    const cartList=q("#cartItemsList");
+    if(cartList){const syncCart=()=>{if(typeof getCartItems!=="function")return;const items=getCartItems();qa(".dth-cart-item[data-cart-idx]",cartList).forEach(row=>{const kind=String(items[Number(row.dataset.cartIdx)]?.service_type||"").toLowerCase();row.dataset.bentoService=kind;});};new MutationObserver(syncCart).observe(cartList,{childList:true,subtree:true});syncCart();}
+    qa(".lh-panel-prose-details").forEach(el=>{el.open=false;});
     const pay=q("#paymentModal");
     if(pay){pay.classList.add("VietQRModal");const btn=q("#btnConfirmPaidNow",pay);if(btn){btn.classList.add("BrutalButton");const label=q("span",btn);if(label)label.textContent="KIỂM TRA ĐƠN — Tôi đã chuyển khoản";}}
     qa(".pkg-card,.hotlike-service-option").forEach(el=>el.classList.add("PackageOptionCard"));
@@ -154,13 +173,14 @@
     if(order.voucher_remaining_after!==undefined&&order.voucher_remaining_after!==null&&order.voucher_remaining_after!=="")rows.push(["Số dư voucher",Number(order.voucher_remaining_after).toLocaleString("vi-VN")+"đ"]);
     const ctx=canvas.getContext("2d"),w=600,h=Math.max(760,310+rows.length*65+75);
     canvas.width=w;canvas.height=h;
-    const c={ink:"#18181B",paper:"#FAF8F2",yellow:"#FFD91A",green:"#98F0DF"};
+    const token=getComputedStyle(doc.documentElement);
+    const c=Object.fromEntries(Object.entries({ink:"ink",paper:"paper",yellow:"yellow-accent",green:"mint",surface:"surface"}).map(([key,name])=>[key,token.getPropertyValue("--bb-"+name).trim()]));
     ctx.fillStyle=c.paper;ctx.fillRect(0,0,w,h);
     ctx.fillStyle=c.ink;ctx.fillRect(18,22,w-30,h-30);
-    ctx.fillStyle="#FFFFFF";ctx.fillRect(10,12,w-28,h-30);
+    ctx.fillStyle=c.surface;ctx.fillRect(10,12,w-28,h-30);
     ctx.strokeStyle=c.ink;ctx.lineWidth=4;ctx.strokeRect(10,12,w-28,h-30);
     ctx.fillStyle=c.yellow;ctx.fillRect(12,14,w-32,94);
-    ctx.textAlign="center";ctx.font="800 28px sans-serif";ctx.fillStyle=c.ink;ctx.fillText("✦ DTH PORTAL",w/2,56);
+    ctx.textAlign="center";ctx.font="800 28px sans-serif";ctx.fillStyle=c.ink;ctx.fillText("✦ DTHub",w/2,56);
     ctx.font="700 17px sans-serif";ctx.fillText("BIÊN LAI ĐIỆN TỬ",w/2,82);
     ctx.fillStyle=confirmed?c.green:c.paper;ctx.fillRect(54,126,w-108,54);ctx.strokeRect(54,126,w-108,54);
     ctx.fillStyle=c.ink;ctx.font="bold 21px sans-serif";ctx.fillText(state,w/2,160);
@@ -176,7 +196,7 @@
     }
     // Decorative stripes only: no encoded order/account, no functional barcode.
     ctx.fillStyle=c.ink;for(let i=0;i<43;i++)ctx.fillRect(125+i*8,y+9,2+(i%4),28);
-    ctx.textAlign="center";ctx.font="13px sans-serif";ctx.fillText("DTH PORTAL • BIÊN LAI",w/2,y+56);
+    ctx.textAlign="center";ctx.font="13px sans-serif";ctx.fillText("DTHub • BIÊN LAI",w/2,y+56);
   }
   if(doc.readyState==="loading")doc.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();

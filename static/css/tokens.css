@@ -741,3 +741,21 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Public Bento design source of truth. Only routes explicitly marked by theme_head. */
+html[data-bento-light="1"] {
+  --bb-paper: #F8FAFC; --bb-surface: #FFF; --bb-ink: #0F172A;
+  --bb-muted: #475569; --bb-indigo: #4F46E5; --bb-hover: #4338CA;
+  --bb-yellow: #FEF08A; --bb-yellow-accent: #FDE047;
+  --bb-pink: #FFE4E6; --bb-pink-accent: #FDA4AF;
+  --bb-lav: #EDE9FE; --bb-lav-accent: #DDD6FE;
+  --bb-mint: #A7F3D0; --bb-mint-light: #DCFCE7; --bb-mint-ink: #065F46;
+  --bb-blue: #DBEAFE; --bb-blue-light: #EFF6FF;
+  --bb-warning: #FEF3C7; --bb-warning-ink: #92400E; --bb-danger: #B91C1C; --bb-qr-red: #E11D48;
+  --bb-line: 2px solid var(--bb-ink); --bb-shadow: 4px 4px 0 var(--bb-ink);
+  --bb-shadow-hover: 6px 6px 0 var(--bb-ink);
+  --bb-radius-card: 20px; --bb-radius-inner: 16px; --bb-radius-control: 14px; --bb-radius-pill: 999px;
+  --bb-motion: 150ms; --bb-grid-line: rgba(15,23,42,.045);
+  --bb-font: "Be Vietnam Pro",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --bb-mono: "JetBrains Mono",ui-monospace,Consolas,monospace;
+}

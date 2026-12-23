@@ -17,8 +17,8 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
         with sync_playwright() as playwright:
             browser=playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH","/usr/bin/chromium"),headless=True,args=["--no-sandbox","--no-proxy-server"])
             for preference in ("dark","light"):
-              for w,h in [(360,800),(375,812),(430,900),(711,900),(768,900),(1280,900)]:
-                page=browser.new_page(viewport={"width":w,"height":h},service_workers="block")
+              for w,h in [(360,800),(375,812),(430,900),(711,900),(768,900),(1440,900)]:
+                page=browser.new_page(viewport={"width":w,"height":h},service_workers="block",user_agent=("Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36" if w==375 else None))
                 page.add_init_script("localStorage.setItem('dth:theme', "+repr(preference)+")")
                 page.route("**/*",lambda r:r.continue_() if urlparse(r.request.url).hostname=="127.0.0.1" and r.request.method=="GET" else r.abort())
                 errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
@@ -30,7 +30,7 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
                 assert (width <= 430 if w<1024 else 1024 <= width <= 1200), (w,width)
                 assert page.evaluate("document.documentElement.dataset.theme")=="light"
                 assert page.evaluate("localStorage.getItem('dth:theme')")==preference
-                assert page.locator(".ct-public-header .brand-title").evaluate("e=>getComputedStyle(e).color")=="rgb(24, 24, 27)"
+                assert page.locator(".ct-public-header .brand-title").evaluate("e=>getComputedStyle(e).color")=="rgb(15, 23, 42)"
                 assert page.locator("#heroPrimaryCta").is_visible()
                 hero=page.locator(".dth-ux-hero").bounding_box()
                 art=page.locator(".bento-hero-art").bounding_box()
@@ -38,9 +38,15 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
                 assert hero["height"]<400 and abs(art["y"]-title["y"])<100,(w,hero,art,title)
                 menu=page.locator("#dthMenuToggleBtn")
                 assert menu.is_visible() and page.locator("#btnHeaderCmdPalette").is_visible()
+                for control in (menu,page.locator("#btnHeaderCmdPalette"),page.locator("#headerCartBtn")):
+                    bounds=control.bounding_box();assert bounds["width"]>=44 and bounds["height"]>=44,(w,bounds)
+                assert page.locator("#bentoSiteHeader").evaluate("e=>getComputedStyle(e).backdropFilter")=="none"
+                assert page.locator("#heroPrimaryCta").evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(79, 70, 229)"
+                assert page.locator(".bento-cart-count").inner_text()=="0/10"
+                if w<1024: assert page.locator(".bento-quick-panel").bounding_box()["y"]<hero["y"]
                 assert page.locator("#headerCartBtn").is_visible()
                 for selector in ("#dthMenuToggleBtn svg","#btnHeaderCmdPalette svg","#headerCartBtn svg"):
-                    assert page.locator(selector).evaluate("e=>getComputedStyle(e).stroke")=="rgb(24, 24, 27)"
+                    assert page.locator(selector).evaluate("e=>getComputedStyle(e).stroke")=="rgb(15, 23, 42)"
                 if w>=1024:
                     assert page.locator(".dth-pc-nav").is_visible()
                     assert page.locator("#bentoSiteHeader").bounding_box()["width"]>=1024
@@ -56,7 +62,7 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
                 assert nav.is_visible()
                 assert nav.locator(".dth-sticky-label").all_text_contents()==["Trang chủ","Dịch vụ","Lịch sử","Hỗ trợ","Tài khoản"]
                 print(preference,w,"home",page.locator("#main-content").bounding_box(),nav.bounding_box(),flush=True)
-                if w in (375,711,1280):page.screenshot(path=f"/tmp/dthub-bento-v2-home-{preference}-{w}.png")
+                if w in (375,711,1440):page.screenshot(path=f"/tmp/dthub-bento-v2-home-{preference}-{w}.png")
                 menu.click();assert menu.get_attribute("aria-expanded")=="true"
                 page.locator("#dthDrawerCloseBtn").click();assert menu.get_attribute("aria-expanded")=="false"
                 page.locator("[data-bento-filter=locket]").click()
@@ -111,5 +117,15 @@ with TemporaryDirectory(prefix="dthub-bento-qa-") as tmp:
                 page.wait_for_function("(pref)=>document.documentElement.dataset.theme===pref",arg=preference)
                 assert page.evaluate("localStorage.getItem('dth:theme')")==preference
                 page.close()
+            for w in (375,711,1440):
+              for scale in ("1.15","1.3"):
+                page=browser.new_page(viewport={"width":w,"height":812},service_workers="block")
+                page.add_init_script("localStorage.setItem('dth:font-scale', "+repr(scale)+")")
+                page.route("**/*",lambda r:r.continue_() if urlparse(r.request.url).hostname=="127.0.0.1" and r.request.method=="GET" else r.abort())
+                page.goto(base+"/",wait_until="domcontentloaded");page.locator(".bento-filter").first.wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth")<=w+1
+                for selector in ("#dthMenuToggleBtn","#heroQuickSearchInput","#headerCartBtn"):
+                    box=page.locator(selector).bounding_box();assert box and box["x"]>=0 and box["x"]+box["width"]<=w+1,(w,scale,selector,box)
+                print(w,scale,"font scale layout tested",flush=True);page.close()
             browser.close()
     finally:server.shutdown()

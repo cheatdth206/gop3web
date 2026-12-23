@@ -1,7 +1,77 @@
 # DTHub (`gop3web`) — Cẩm Nang Kỹ Thuật, Vận Hành & Bàn Giao Toàn Diện
 
 > **Tài liệu kỹ thuật chính thức cho lập trình viên tiếp nhận & quản trị viên vận hành hệ thống DTHub.**
-> Nền tảng dịch vụ số tự động 24/7 (**Tăng Hot Liên Quân**, **Chung Sức Liên Quân**, **Locket Gold VIP**, **Tăng tương tác MXH**, **Chợ Tài Khoản Premium**, **Kho Tài Khoản Số Telegram**) và hệ sinh thái **16 Công cụ Viral/SEO miễn phí**, thanh toán **VietQR** (ZaloPay / BVBank qua ThueAPIBank) & **Binance Pay USDT**, **Dual Telegram Bot**, **Partner REST API `/api/v1/*`**, tối ưu vận hành trên **Vercel Serverless (Hobby Plan)** và **VPS / Local**.
+> Nền tảng dịch vụ số tự động 24/7 (**Tăng Hot Liên Quân**, **Chung Sức Liên Quân**, **Locket Gold VIP**, **Tăng tương tác MXH**, **Chợ Tài Khoản Premium**, **Kho Tài Khoản Số Telegram**) và hệ sinh thái **17 Công cụ miễn phí**, thanh toán **VietQR** (ZaloPay / BVBank qua ThueAPIBank) & **Binance Pay USDT**, **Dual Telegram Bot**, **Partner REST API `/api/v1/*`**, tối ưu vận hành trên **Vercel Serverless (Hobby Plan)** và **VPS / Local**.
+
+---
+
+## Cập nhật 23/12/2026: bản đang vận hành
+
+- Website: [dth206.vercel.app](https://dth206.vercel.app/). Repo mã nguồn DTHub: [cheatdth206/gop3web](https://github.com/cheatdth206/gop3web).
+- Trang khách, điều hướng và cấu hình dịch vụ: `/`, `/?tab=locket`, `/?tab=mxh`, `/?tab=premium`, `/?tab=nap`, `/tra-cuu`, `/status`, `/danh-gia`, `/ctv`. Dịch vụ có thể tạm bảo trì hoặc hết kho; trạng thái thực tế do cấu hình/kho quyết định.
+- Admin: `/admin`, `/admin/inbox`, `/admin/stock-vault`, `/admin/stock-vault?tab=tg_orders`, `/admin/customers`, `/admin/bundles`. Bot khách: [@huonglyai_bot](https://t.me/huonglyai_bot). Bot Admin dùng token, webhook secret và chat ID riêng.
+- Stack hiện tại: Flask/Jinja2, SQLAlchemy, PostgreSQL/SQLite, JS/CSS; Dashboard Admin có React/Tailwind được build sẵn. Chi tiết module/đếm file trong phần cẩm nang bên dưới là bản đồ lịch sử, có thể thay đổi; ưu tiên cấu trúc hiện có trong Git.
+
+### Bốn phase nâng cấp
+
+| Phase | Phạm vi hiện tại |
+| --- | --- |
+| 1 — vận hành và tài chính | Watchdog quét VietQR quá 5 phút, phương án phục hồi, khách yêu cầu kiểm tra giao dịch sau 60 giây đối với đơn lẻ, inbox lọc/phân trang, giá vốn TangTim và giá vốn theo lô kho, thời gian xử lý và trạng thái hết hàng. Yêu cầu kiểm tra không tự đánh dấu đã nhận tiền. |
+| 2 — Mobile-first | Menu trái trên mobile và desktop, thanh đáy 4 tab duy nhất, tìm kiếm, giỏ hàng, form Locket/MXH/Premium, các trang phụ; mặc định VNĐ. |
+| 3 — Admin | KPI thích ứng chiều rộng, bảng đơn quà/Telegram/CRM cuộn ngang, sidebar và loading, hợp nhất quản lý Firewall. |
+| 4 — đối tác | Trang `/ctv`, phân hạng chiết khấu theo nhóm trên web và bot, bảo vệ giá theo vốn đã biết, gợi ý Combo mở luồng đặt riêng, bản nháp Combo do Admin tạo/bật, hỗ trợ theo mã đơn đã xác minh, đánh giá kèm ảnh và nhắc gia hạn theo cấu hình. |
+
+### Chính sách giá vốn và đối tác
+
+| Hạng | Điều kiện tích lũy đã thanh toán | Hoặc nạp một lần đã xác minh | Locket | Premium | MXH |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Thân thiết | 100.000đ | — | 5% | 3% | 3% |
+| CTV | 500.000đ | 300.000đ | 25% | 12% | 10% |
+| Đại lý Bạc | 2.000.000đ | 1.000.000đ | 33% | 18% | 15% |
+| Đại lý Tổng | 5.000.000đ | 3.000.000đ | 40% | 22% | 20% |
+
+`services/partner_tiers.py` thực thi chính sách server: giá sau chiết khấu không nhỏ hơn `ceil(giá vốn × 1.15)` với chi phí đã xác minh, số nguyên VNĐ. Đây là markup 15% trên vốn, **không phải biên lãi ròng 15%**. Đồng bộ catalog TangTim với markup mặc định tối thiểu 45%. Giao dịch nạp chưa hoàn tất, thưởng, cộng ví tay không dùng để đạt hạng nạp một lần. Đơn chưa có giá vốn xác minh giữ giá lẻ và không nhận mức chiết khấu sỉ; không được coi vốn chưa biết là 0. Cần nhập đúng giá vốn từng lô kho (`acquisition_cost_vnd`), theo dõi biến động giá nguồn, phí, voucher/credit, hoàn tiền và vốn phát sinh khi giao preorder. Chưa thể cam kết lợi nhuận ròng cho mọi đơn nếu thiếu dữ liệu này.
+
+### Chạy và kiểm thử nhanh (Linux/macOS)
+
+Tại checkout riêng của gop3web, dùng môi trường thử nghiệm, không kết nối DB/Telegram/cron thanh toán thật.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+# Điền secret thử nghiệm; không dùng token, DB hoặc webhook production.
+export DATABASE_URL="sqlite:///$PWD/dthub-dev.sqlite"
+python -m flask --app app run --host 127.0.0.1 --port 8765
+```
+
+Ở terminal khác đã kích hoạt môi trường ảo:
+
+```bash
+export DATABASE_URL="sqlite:///$PWD/dthub-tests.sqlite"
+python -m compileall -q app.py models.py utils.py routes services
+python -m pytest -q
+# Chỉ cần build lại asset Dashboard nếu chỉnh JSX/template Admin. Node >=18:
+bash scripts/build_admin_dashboard.sh
+# Kiểm tra browser local: cài Playwright/Chromium trong môi trường thử nghiệm.
+pip install playwright
+python -m playwright install chromium
+# Đặt CHROMIUM_PATH tới binary Chromium thực tế nếu không ở /usr/bin/chromium.
+CHROMIUM_PATH=/usr/bin/chromium python scripts/check_mobile_phase2_browser.py
+CHROMIUM_PATH=/usr/bin/chromium python scripts/check_admin_phase3_browser.py
+```
+
+Đợt kiểm chứng 4 phase + cleanup: **1.154 pytest passed** (11 warnings); 44 trường hợp route×viewport trang khách (375/711/768/1280) và 24 trường hợp Admin (375/1280) qua kiểm tra browser cô lập. Desktop menu đã được kiểm tra hiển thị, bấm mở/đóng thật ở trang chủ và status. Đây không phải bằng chứng giao dịch thực, đối soát Neon hay Bot/Cron production đã được thử.
+
+### Checklist vận hành và triển khai
+
+1. Dùng `DATABASE_URL` riêng cho production/staging; không để dữ liệu production rơi vào SQLite tạm trên Vercel. Backup DB trước migration, không tự sửa/xóa lịch sử giao dịch xử lý hoặc đơn thật.
+2. Khai báo secret theo phần 5: `SECRET_KEY`, `HMAC_SECRET_KEY`, `ADMIN_PASSWORD`, `CRON_SECRET`, `BANK_WEBHOOK_SECRET`, hai webhook secret Telegram độc lập và token API đối tác. Không đưa giá trị thật vào file mẫu, Git hoặc log.
+3. GitHub Actions chạy `/api/cron/expire-orders` mỗi 5 phút theo lịch trong repo; có watchdog riêng `/api/cron/bank-watchdog`, dùng xác thực cron. Kiểm tra nhịp quét thực tế, cảnh báo Admin khi scan trễ, webhook và đối soát idempotent. Lịch Actions có thể trễ; không coi nó như SLA realtime.
+4. Kiểm tra stock FIFO, chi phí từng lô, hạng CTV, voucher và đăng nhập Admin trên staging trước deploy. Chỉ thực hiện giao dịch thật khi chủ shop chủ động xác nhận.
+5. Sử dụng repository backup **riêng tư đã chủ động cấu hình** qua `GITHUB_REPO` hoặc Admin; xem lại đích đã lưu trước khi bật sync. Không dùng repo public hoặc mặc định tên repo dự án khác cho sao lưu.
+6. Sau merge, xác nhận Vercel deploy đúng commit, cả desktop/mobile truy cập được và asset cache đã đổi phiên bản. Mod Hub `/mod-aov` lưu tệp trong trình duyệt IndexedDB, không phải kho chia sẻ giữa máy nếu chưa có backend đồng bộ.
 
 ---
 
@@ -415,7 +485,7 @@ Hệ thống tách biệt **tuyệt đối 2 Token & 2 Webhook Secret** (không 
 
 ```powershell
 # 1. Di chuyển vào thư mục web và tạo môi trường ảo
-cd D:\dth\gop3web_fixed_v3\gop3web
+cd <thu-muc-checkout-gop3web>
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
@@ -557,17 +627,17 @@ python -m pytest -q --tb=short --basetemp="D:\tmp\pytest_gop3web"
 
 ### 9.1. Lệnh kiểm tra cú pháp & Test Suite bắt buộc
 
-Chạy đủ 3 bước sau trong `D:\dth\gop3web_fixed_v3\gop3web` trước khi commit/push:
+Chạy đủ 3 bước sau trong thư mục checkout `gop3web` trước khi commit/push:
 
 ```powershell
-# 1. Kiểm tra cú pháp toàn bộ 54 file Python runtime (tương thích Windows PowerShell)
+# 1. Kiểm tra cú pháp toàn bộ file Python runtime (tương thích Windows PowerShell)
 $pyFiles = @(Get-Item app.py,models.py,config_manager.py,locket_api.py,validation.py,utils.py,api\index.py,check_bank.py,cron_worker.py,cleanup_duplicate_locket.py) + (Get-ChildItem -File routes\*.py,services\*.py)
 $pyFiles | ForEach-Object { python -m py_compile $_.FullName; if ($LASTEXITCODE -ne 0) { throw "Python syntax error: $($_.FullName)" } }
 
 # 2. Kiểm tra cú pháp các file JavaScript đã chỉnh sửa (hoặc quét toàn bộ)
 Get-ChildItem -Recurse -File static\js\*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw "JS syntax error: $($_.FullName)" } }
 
-# 3. Chạy toàn bộ bộ kiểm thử tự động (66 module kiểm thử)
+# 3. Chạy toàn bộ bộ kiểm thử tự động; sử dụng DB cô lập
 python -m pytest -q --tb=short --basetemp="D:\tmp\pytest_gop3web"
 ```
 

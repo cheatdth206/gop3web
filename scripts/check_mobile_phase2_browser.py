@@ -39,7 +39,7 @@ with sync_playwright() as p:
             print(w,path,json.dumps(result,ensure_ascii=False),flush=True)
             assert result["scroll"] <= w+1,(w,path,result)
             assert result["navCount"] == 1 and not result["obsoleteNav"],(path,result)
-            assert result["tabs"] == ["Trang chủ","Dịch vụ","Đơn hàng","Tài khoản"],result
+            assert result["tabs"] == ["Trang chủ","Dịch vụ","Lịch sử","Hỗ trợ","Tài khoản"],result
             assert result["menu"] and result["menu"]["width"]>=38 and result["menu"]["left"]>=0 and result["menu"]["right"]<=w+1,(w,path,result)
             if path in ("/", "/status"):
                 menu = page.locator("#dthMenuToggleBtn")

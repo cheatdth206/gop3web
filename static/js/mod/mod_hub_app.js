@@ -29,6 +29,7 @@
     patchResult: null,
     lastHeaderReportText: "",
     explorer: null,
+    explorerRequestId: 0,
     previewObjectUrls: [],
   };
 
@@ -301,7 +302,7 @@
       } else if (state.mods.length === 0) {
         const adminHint = state.isAdmin
           ? 'Bấm nút <strong>"Tạo gói .zip mẫu"</strong> hoặc <strong>"Up File"</strong> ở góc trên để nạp gói vào Kho Mod.'
-          : "Kho mod hiện chưa có gói nào. Vui lòng quay lại sau.";
+          : "Kho mod hiện chưa có gói nào. Kho chỉ lưu trên trình duyệt này; không đồng bộ sang thiết bị khác.";
         grid.innerHTML = '<div class="mh-empty" style="grid-column:1/-1;">' + adminHint + "</div>";
       } else {
         grid.innerHTML = '<div class="mh-empty" style="grid-column:1/-1;">Không có gói mod nào khớp bộ lọc tìm kiếm hiện tại.</div>';
@@ -500,7 +501,7 @@
         fileName = file.name;
         const ext = getExt(file.name);
         format = ext ? "." + ext : ".zip";
-        if (ext === "zip") {
+        if (ext === "zip" || ext === "ipa") {
           try {
             const z = await window.JSZip.loadAsync(bytes, {
               decodeFileName: window.DTHModNormalizer.decodeZipFileName,
@@ -511,8 +512,8 @@
               if (!window.DTHModNormalizer.isJunkPath(rel, entry.dir)) cnt += 1;
             });
             fileCount = cnt;
-          } catch (_) {
-            throw new Error("Tệp .zip tải lên bị hỏng hoặc không đúng định dạng ZIP.");
+          } catch (err) {
+            throw new Error("Không thể đọc tệp " + format + ": " + (err.message || "Tệp nén không hợp lệ."));
           }
         } else {
           fileCount = 1;
@@ -1147,8 +1148,33 @@
     showToast("Đã xuất nhánh " + folderBase + "/ (" + count + " tệp).", "success");
   }
 
-  async function openBytesInExplorer(pkgName, rawBytes) {
+  function resetExplorer() {
+    const requestId = ++state.explorerRequestId;
     revokePreviewObjectUrls();
+    state.explorer = null;
+    if ($("mhFilesLoadedWrap")) $("mhFilesLoadedWrap").hidden = true;
+    if ($("mhFilesDropzone")) $("mhFilesDropzone").hidden = false;
+    if ($("mhFilesTreeContainer")) $("mhFilesTreeContainer").replaceChildren();
+    if ($("mhFilesSearchInput")) $("mhFilesSearchInput").value = "";
+    if ($("mhFilesPreviewPane")) $("mhFilesPreviewPane").textContent = "";
+    return requestId;
+  }
+
+  async function openLocalExplorerFile(file) {
+    if (!file) return;
+    const requestId = resetExplorer();
+    try {
+      if (!["zip", "3105"].includes(getExt(file.name))) throw new Error("Chỉ hỗ trợ tệp .zip hoặc .3105.");
+      window.DTHModNormalizer.assertArchiveBytes(file);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (requestId === state.explorerRequestId) await openBytesInExplorer(file.name, bytes, requestId);
+    } catch (err) {
+      if (requestId === state.explorerRequestId) showToast(err.message || "Không đọc được tệp.", "error");
+    }
+  }
+
+  async function openBytesInExplorer(pkgName, rawBytes, requestId = resetExplorer()) {
+    if (requestId !== state.explorerRequestId) return;
     let zipBytes = rawBytes;
     try { window.DTHModNormalizer.assertArchiveBytes(rawBytes); } catch (err) { showToast(err.message, "error"); return; }
     if (/\.3105$/i.test(pkgName)) {
@@ -1156,7 +1182,7 @@
         const unpacked = await window.DTHModCrypto3105.unpack3105ToZip(rawBytes, "");
         zipBytes = unpacked.outputBytes;
       } catch (err) {
-        showToast((err && err.message ? err.message : "Không giải nén được file .3105.") + " (Nếu tệp có mật khẩu riêng, hãy mở ở mục Chuyển Đổi.)", "error");
+        if (requestId === state.explorerRequestId) showToast((err && err.message ? err.message : "Không giải nén được file .3105.") + " (Nếu tệp có mật khẩu riêng, hãy mở ở mục Chuyển Đổi.)", "error");
         return;
       }
     }
@@ -1169,9 +1195,10 @@
       });
       window.DTHModNormalizer.assertZipBudget(loaded);
     } catch (err) {
-      showToast("Không đọc được cấu trúc gói ZIP: " + (err && err.message ? err.message : err), "error");
+      if (requestId === state.explorerRequestId) showToast("Không đọc được cấu trúc gói ZIP: " + (err && err.message ? err.message : err), "error");
       return;
     }
+    if (requestId !== state.explorerRequestId) return;
 
     const entriesMap = new Map();
     const tasks = [];
@@ -1185,7 +1212,8 @@
         })
       );
     });
-    try { await Promise.all(tasks); } catch (err) { showToast("Tệp ZIP bị lỗi khi giải nén.", "error"); return; }
+    try { await Promise.all(tasks); } catch (err) { if (requestId === state.explorerRequestId) showToast("Tệp ZIP bị lỗi khi giải nén.", "error"); return; }
+    if (requestId !== state.explorerRequestId) return;
 
     state.explorer = {
       name: pkgName,
@@ -1473,22 +1501,13 @@
 
     // File Explorer events
     bindDropzone($("mhFilesDropzone"), async function (files) {
-      if (!files[0]) return;
-      try { window.DTHModNormalizer.assertArchiveBytes(files[0]);
-        const bytes = new Uint8Array(await files[0].arrayBuffer());
-        await openBytesInExplorer(files[0].name, bytes);
-      } catch (err) { showToast(err.message, "error"); }
+      await openLocalExplorerFile(files[0]);
     });
     if ($("mhFilesPickerInput")) {
       $("mhFilesPickerInput").addEventListener("change", async function (ev) {
         const f = ev.target.files && ev.target.files[0];
-        if (f) {
-          try { window.DTHModNormalizer.assertArchiveBytes(f);
-            const bytes = new Uint8Array(await f.arrayBuffer());
-            await openBytesInExplorer(f.name, bytes);
-          } catch (err) { showToast(err.message, "error"); }
-        }
         ev.target.value = "";
+        await openLocalExplorerFile(f);
       });
     }
     if ($("mhFilesSearchInput")) {
@@ -1533,9 +1552,7 @@
         state.mergeQueue = [];
         state.lastMerged = null;
         state.patchResult = null;
-        state.explorer = null;
-        if ($("mhFilesLoadedWrap")) $("mhFilesLoadedWrap").hidden = true;
-        if ($("mhFilesDropzone")) $("mhFilesDropzone").hidden = false;
+        resetExplorer();
         if ($("mhPatchResultBox")) $("mhPatchResultBox").hidden = true;
         if ($("mhBtnDownloadMerged")) $("mhBtnDownloadMerged").hidden = true;
         if ($("mhMergeStatsGrid")) $("mhMergeStatsGrid").hidden = true;

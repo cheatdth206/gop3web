@@ -69,7 +69,7 @@ def test_mod_aov_public_page_renders_all_modules_and_no_admin_leak():
     assert "/admin/login" not in mod_app_js
     assert "mhAdminStatusLink" not in mod_app_js
     assert "mhAdminStatusText" not in mod_app_js
-    assert "Kho mod hiện chưa có gói nào. Vui lòng quay lại sau." in mod_app_js
+    assert "Kho mod hiện chưa có gói nào. Kho chỉ lưu trên trình duyệt này; không đồng bộ sang thiết bị khác." in mod_app_js
 
     # Alias redirect /kho-mod -> /mod-aov
     redir = client.get("/kho-mod?ref=menu")

@@ -557,3 +557,27 @@ def test_telegram_orders_management_service_api_and_admin_bot(monkeypatch, tmp_p
     assert res_cmd["ok"] is True and res_cmd["handled"] is True
     assert any("QUẢN LÝ ĐƠN MUA QUA TELEGRAM" in t for t, _ in sent_bot)
     db.close()
+
+
+def test_public_stock_availability_distinguishes_finite_and_unlimited(monkeypatch, tmp_path):
+    from services.revenue_automation import get_public_stock_availability
+    from services.tg_shop_stock_service import STOCK_VAULT_UNLIMITED_MODE_KEY
+
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    try:
+        db.add(models.AppConfig(key="premium_services", value=json.dumps(_sample_web_premium())))
+        db.commit()
+        assert sync_premium_catalog_to_stock_vault(db=db)["ok"]
+        db.commit()
+        key = "canva:canva_1m"
+        entry = get_public_stock_availability(db=db)["by_premium_key"][key]
+        assert entry["available_stock"] == 0
+        assert entry["unlimited"] is True  # synced Premium default accepts manual delivery
+        db.add(models.AppConfig(key=STOCK_VAULT_UNLIMITED_MODE_KEY, value="0"))
+        db.commit()
+        entry = get_public_stock_availability(db=db)["by_premium_key"][key]
+        assert entry["available_stock"] == 0
+        assert entry["unlimited"] is False
+    finally:
+        db.close()

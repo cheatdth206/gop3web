@@ -63,6 +63,7 @@
 
     <div class="dth-drawer-group">
       <div class="dth-drawer-group-title">Cài đặt &amp; Hỗ trợ</div>
+      <a href="{{ '/tai-khoan' if current_user is defined and current_user else '/dang-nhap' }}" class="dth-drawer-item dth-drawer-link"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Tài khoản</span></a>
       <div class="dth-drawer-setting-row">
         <span class="dth-drawer-setting-label">Tiền tệ</span>
         <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
@@ -87,6 +88,8 @@
           <button type="button" class="dth-a11y-seg-btn" data-font-scale-opt="1.3" aria-label="Cỡ chữ rất lớn 130%" aria-pressed="false">130%</button>
         </div>
       </div>
+      {% else %}
+      <div class="dth-drawer-setting-row"><span class="dth-drawer-setting-label">Giao diện</span><button type="button" class="action-btn" data-theme-toggle aria-label="Đổi giao diện"></button></div>
       {% endif %}
       {% if is_feature_enabled is defined and is_feature_enabled('offline_customer_handbook') %}
       <a href="/so-tay" class="dth-drawer-item dth-drawer-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Sổ tay khách hàng (Offline)</span></a>
@@ -163,6 +166,10 @@
         </svg>
         <span class="dth-cmdk-trigger-kbd" aria-hidden="true">⌘K</span>
       </button>
+      {% else %}
+      <a href="/#heroQuickSearchInput" class="action-btn dth-mobile-search-fallback" aria-label="Tìm dịch vụ">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      </a>
       {% endif %}
       <div class="dth-currency-pill dth-pc-currency-wrap" data-currency-switch role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
         <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>

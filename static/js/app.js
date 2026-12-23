@@ -9365,6 +9365,11 @@ async function submitPremiumOrder() {
     return;
   }
 
+  if (isSelectedPremiumOutOfStock()) {
+    showToast("Gói hiện đã hết hàng. Vui lòng chọn gói khác.", "warning");
+    return;
+  }
+
   const targetInput = document.getElementById("premTargetInput");
   const zaloInput = document.getElementById("premZaloInput");
   const noteInput = document.getElementById("premNoteInput");
@@ -19771,38 +19776,61 @@ function getActiveTabCheckoutSnapshot() {
   return null;
 }
 
+// Only lock a known finite out-of-stock package. Zero instant-delivery
+// stock can still be purchased in the existing unlimited/backorder mode.
+function isSelectedPremiumOutOfStock() {
+  const svc = gPremiumServices[gSelectedPremPlatform];
+  const pkg = svc?.packages?.[gSelectedPremPkg];
+  if (!pkg) return false;
+  if (pkg.stock !== undefined && pkg.stock !== null && String(pkg.stock).trim() !== "" && Number(pkg.stock) === 0) return true;
+  const map = window.gPremiumStockVault?.by_premium_key;
+  if (!map) return false;
+  const sid = String(gSelectedPremPlatform || "").toLowerCase();
+  const key = String(gSelectedPremPkg || "").toLowerCase();
+  const entry = map[sid + ":" + key] || map[sid + "_" + key] || map[key] || map[sid];
+  return Boolean(entry && entry.unlimited === false && Number(entry.available_stock) === 0);
+}
+
 function syncMobileStickyCheckout() {
   const bar = document.getElementById("mobileStickyCheckoutBar");
   const labelEl = document.getElementById("mobileStickyLabel");
   const totalEl = document.getElementById("mobileStickyTotal");
+  const button = document.getElementById("btnMobileStickySubmit");
   if (!bar) return;
-  if (isLandingStep1() || document.body?.classList.contains("lh-step2-nap")) {
-    bar.hidden = true;
-    document.body.classList.remove("is-order-checkout-context");
-    return;
-  }
-  const snap = getActiveTabCheckoutSnapshot();
-  if (!snap) {
-    bar.hidden = true;
-    try { if (window.DTHAssistant && typeof window.DTHAssistant.reposition === "function") window.DTHAssistant.reposition(); } catch (_) {}
-    return;
-  }
-  bar.hidden = false;
-  if (labelEl) labelEl.textContent = snap.label || "Tổng thanh toán";
-  if (totalEl) {
-    if (snap.amount > 0) {
-      setElementVndPrice(totalEl, snap.amount);
-    } else {
-      totalEl.removeAttribute("data-vnd");
-      totalEl.textContent = "—";
+  const snap = !isLandingStep1() && !document.body.classList.contains("lh-step2-nap")
+    ? getActiveTabCheckoutSnapshot() : null;
+  const primary = snap && document.getElementById(snap.submitId);
+  const mobile = window.matchMedia("(max-width: 767.98px)").matches;
+  const context = Boolean(mobile && snap && primary && primary.closest(".tab-content-panel.active") &&
+    primary.parentElement?.getClientRects().length);
+  bar.hidden = !snap || !primary;
+  document.body.classList.toggle("is-order-checkout-context", context);
+  if (snap && primary) {
+    if (labelEl) labelEl.textContent = snap.label || "Tổng thanh toán";
+    if (totalEl) {
+      if (snap.amount > 0) setElementVndPrice(totalEl, snap.amount);
+      else {
+        totalEl.removeAttribute("data-vnd");
+        totalEl.textContent = "—";
+      }
+    }
+    if (button) {
+      const out = snap.tab === "premium" && isSelectedPremiumOutOfStock();
+      button.disabled = out || primary.disabled;
+      const text = button.querySelector("span");
+      if (text) text.textContent = out ? "Hết hàng" : "Thanh toán";
     }
   }
-  try { if (window.DTHAssistant && typeof window.DTHAssistant.reposition === "function") window.DTHAssistant.reposition(); } catch (_) {}
+  try { window.DTHAssistant?.reposition?.(); } catch (_) {}
 }
 
 function triggerActiveTabPrimarySubmit() {
   const snap = getActiveTabCheckoutSnapshot();
   if (!snap || !snap.submitId) return;
+  if (snap.tab === "premium" && isSelectedPremiumOutOfStock()) {
+    showToast("Gói hiện đã hết hàng. Vui lòng chọn gói khác hoặc đăng ký nhận thông báo.", "warning");
+    return;
+  }
   if (typeof closeMobileBottomSheet === "function") closeMobileBottomSheet();
   const btn = document.getElementById(snap.submitId);
   if (btn && !btn.disabled) {
@@ -19861,18 +19889,25 @@ function renderMobileSheetSummary() {
     bodyEl.innerHTML = `<div class="dth-empty-state"><p>Hãy chọn một tab dịch vụ để xem chi tiết đơn hàng.</p></div>`;
     return;
   }
+  const active = document.querySelector(".tab-content-panel.active");
+  const detailRows = Array.from(active?.querySelectorAll(".order-summary-box .summary-row, #mxhTotalHeroBox .mxh-breakdown-row") || [])
+    .filter(row => !row.hidden && row.style.display !== "none" && !row.classList.contains("total-row"))
+    .map(row => {
+      const label = row.querySelector("span")?.textContent || "";
+      const value = row.querySelector("strong")?.textContent || "";
+      return `<div class="summary-row"><span>${escapeHtmlSafe(label)}</span><strong>${escapeHtmlSafe(value)}</strong></div>`;
+    }).join("");
+  const out = snap.tab === "premium" && isSelectedPremiumOutOfStock();
+  const disabled = out || Boolean(document.getElementById(snap.submitId)?.disabled);
   bodyEl.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:10px;">
-      <div class="summary-row" style="display:flex;justify-content:space-between;gap:8px;">
-        <span>Gói đã chọn:</span>
-        <strong>${escapeHtmlSafe(snap.label)}</strong>
-      </div>
+      ${detailRows || `<div class="summary-row"><span>Gói đã chọn:</span><strong>${escapeHtmlSafe(snap.label)}</strong></div>`}
       <div class="summary-row" style="display:flex;justify-content:space-between;gap:8px;font-size:1.05rem;">
         <span>Tổng thanh toán:</span>
         <strong class="vip-num" data-vnd="${snap.amount}" style="color:var(--text-tint-gold);">${escapeHtmlSafe(formatDthPrice(snap.amount))}</strong>
       </div>
-      <button type="button" class="btn-primary-gradient" data-action="mobile-sticky-submit" style="width:100%;margin-top:6px;">
-        <i class="fa-solid fa-qrcode"></i> Thanh Toán Ngay
+      <button type="button" class="btn-primary-gradient" data-action="mobile-sticky-submit" style="width:100%;margin-top:6px;" ${disabled ? "disabled" : ""}>
+        <i class="fa-solid fa-qrcode"></i> ${out ? "Hết hàng" : "Thanh Toán Ngay"}
       </button>
     </div>
   `;
@@ -20245,6 +20280,13 @@ function initDthUiEnhancements() {
   try { renderCartBadge(); } catch (_) {}
   try { stripInvalidDomIds(document); } catch (_) {}
   try { syncMobileStickyCheckout(); } catch (_) {}
+  if (typeof MutationObserver === "function") {
+    const checkoutObserver = new MutationObserver(() => syncMobileStickyCheckout());
+    ["btnBuyHotlike", "btnSubmitCS", "btnSubmitLocket", "btnSubmitMXH", "btnSubmitPremium"].forEach(id => {
+      const primary = document.getElementById(id);
+      if (primary) checkoutObserver.observe(primary, { attributes: true, attributeFilter: ["disabled"] });
+    });
+  }
   try { refreshAllCurrencyDisplays(); } catch (_) {}
 
   document.addEventListener("keydown", (e) => {

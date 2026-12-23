@@ -961,6 +961,10 @@ def get_public_stock_availability(db=None) -> dict[str, Any]:
             )
             avail_map = {int(pid): int(cnt or 0) for pid, cnt in rows}
 
+        # A zero automatic-delivery count does not mean an unlimited/backorder
+        # product is unavailable for purchase. Read the global mode once.
+        from services.tg_shop_stock_service import _get_unlimited_mode_raw
+        stock_mode = _get_unlimited_mode_raw(sess)
         by_premium_key: dict[str, dict[str, Any]] = {}
         products_public: list[dict[str, Any]] = []
         for p in prods:
@@ -970,6 +974,10 @@ def get_public_stock_availability(db=None) -> dict[str, Any]:
                 "name": str(p.name_vi or ""),
                 "price_vnd": int(p.price_vnd or 0),
                 "available_stock": avail,
+                "unlimited": stock_mode in ("1", "true", "yes", "on") or (
+                    stock_mode not in ("0", "false", "no", "off")
+                    and ":" in str(p.premium_service_key or "")
+                ),
                 "in_stock": avail > 0,
                 "premium_service_key": str(p.premium_service_key or ""),
                 "alert_key": f"stock_product:{int(p.id)}",
@@ -982,6 +990,7 @@ def get_public_stock_availability(db=None) -> dict[str, Any]:
                     by_premium_key[pkey] = dict(entry)
                 else:
                     prev["available_stock"] += avail
+                    prev["unlimited"] = prev["unlimited"] or entry["unlimited"]
                     prev["in_stock"] = prev["available_stock"] > 0
 
         return {"ok": True, "by_premium_key": by_premium_key, "products": products_public}

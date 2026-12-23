@@ -88,7 +88,7 @@
       });
       syncPicker("nap");
       try { window.syncMobileStickyCheckout?.(); const u = new URL(location.href); u.searchParams.set("tab", "nap"); history?.replaceState?.({}, "", u.toString()); } catch (_) {}
-      if (o.scroll !== false) { go($("lhStep2Bar") || $("nap")); setTimeout(() => $("topupAmountInput")?.focus?.({ preventScroll: true }), 180); }
+      if (o.scroll !== false) { go((!isD() && $("dthServicePicker")) || $("lhStep2Bar") || $("nap")); setTimeout(() => $("topupAmountInput")?.focus?.({ preventScroll: true }), 180); }
       return;
     }
     if (!o.skipSwitch && !inSw && typeof window.__dthOrigSwitchTab === "function") {
@@ -97,7 +97,7 @@
     }
     syncPicker(key);
     try { window.initStorefrontBoostKit?.(); } catch (_) {}
-    if (o.scroll !== false) go($("lhStep2Bar") || $("mainServiceNav"));
+    if (o.scroll !== false) go((!isD() && $("dthServicePicker")) || $("lhStep2Bar") || $("mainServiceNav"));
   }
 
   const toHomeUrl = (st) => {

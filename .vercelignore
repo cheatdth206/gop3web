@@ -1,4 +1,6 @@
 # Tests and test cache
+# Browser QA screenshots are generated artifacts, not runtime assets.
+/tools/shot-*.png
 tests/
 test_*.py
 *_test.py

@@ -358,7 +358,7 @@
     {% set first_tab = _req_tab if _req_tab in _valid_req_tabs else '' %}
 
     <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
-    {% from 'partials/service_card.html' import render_service_card %}
+    {% from 'partials/service_card.html' import render_service_card, native_service_icon %}
     <div id="dthBentoStation" class="dth-bento-station">
     <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
       <div class="dth-sec-head">
@@ -390,7 +390,7 @@
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None) }}
         {% endif %}
         <a class="dth-svc-card dth-mobile-tools-card" href="/blog" aria-label="Mở {{ _tools_count }} công cụ miễn phí">
-          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span></div>
+          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}</span></div>
           <div><h3 class="dth-svc-card__title">{{ _tools_count }} Công cụ Free</h3><div class="dth-svc-card__price">Miễn phí</div></div>
         </a>
       </div>

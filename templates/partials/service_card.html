@@ -1,13 +1,17 @@
 {# Shared service card for homepage picker & related service grids #}
 {% from 'partials/status_chip.html' import render_status_chip %}
 {% macro native_service_icon(tab) -%}
-{% if tab in ['locket', 'mxh', 'premium', 'nap', 'hotlike'] %}
+{% if tab in ['locket', 'mxh', 'premium', 'nap', 'hotlike', 'chungsuc', 'giftcode', 'top', 'tools'] %}
 <svg class="dth-native-svc-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {% if tab == 'locket' %}<path d="M20.8 8.6c0 4.2-8.8 9.9-8.8 9.9S3.2 12.8 3.2 8.6a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z"/>
 {% elif tab == 'mxh' %}<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v1"/>
 {% elif tab == 'premium' %}<path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>
 {% elif tab == 'nap' %}<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4v4h-7v-3"/>
 {% elif tab == 'hotlike' %}<path d="M7 7h10a4 4 0 0 1 4 3.5l1 5.3a3 3 0 0 1-5 2.8l-3-2.6h-4l-3 2.6a3 3 0 0 1-5-2.8l1-5.3A4 4 0 0 1 7 7Z"/><path d="M6 12h5m-2.5-2.5v5m8-2.5h.01m3 2h.01"/>
+{% elif tab == 'chungsuc' %}<circle cx="8" cy="8" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-2a6 6 0 0 1 12 0v2m2-5h5m-2.5-2.5v5"/>
+{% elif tab == 'giftcode' %}<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C8 8 6 6 6 4.5S9 2 12 8Zm0 0c4 0 6-2 6-3.5S15 2 12 8Z"/>
+{% elif tab == 'top' %}<path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H3v2a5 5 0 0 0 5 5m8-7h5v2a5 5 0 0 1-5 5m-4 2v5m-5 2h10"/>
+{% elif tab == 'tools' %}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7m-3.5-3.5h7"/>
 {% endif %}
 </svg>
 {% endif %}

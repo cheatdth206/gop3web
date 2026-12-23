@@ -47,6 +47,89 @@
 
   <style>
     .dth-gift-url-box { word-break: break-all; }
+    .btn-track-video-guide {
+      background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%) !important;
+      color: #FFFFFF !important;
+      border: 1.5px solid #B45309 !important;
+      font-weight: 800 !important;
+      box-shadow: 0 3px 10px rgba(217, 119, 6, 0.22);
+    }
+    .btn-track-video-guide:hover {
+      filter: brightness(1.04);
+    }
+    .track-video-modal-card {
+      max-width: 560px !important;
+      width: calc(100vw - 24px);
+      max-height: 90dvh;
+      overflow-y: auto;
+    }
+    .track-video-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .track-video-tab {
+      min-height: 40px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--color-line, #E2E8F0);
+      background: var(--color-surface-2, #F8FAFC);
+      color: var(--color-ink, #1E293B);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .track-video-tab.is-active {
+      background: var(--color-brand, #6459DB);
+      border-color: var(--color-brand, #6459DB);
+      color: #FFFFFF;
+    }
+    .track-video-stage {
+      border-radius: 14px;
+      overflow: hidden;
+      background: #0F172A;
+      border: 1px solid var(--color-line, #CBD5E1);
+    }
+    .track-video-stage video {
+      display: block;
+      width: 100%;
+      max-height: 56dvh;
+      background: #0F172A;
+    }
+    .track-video-direct-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .track-video-direct-link {
+      flex: 1 1 180px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--color-line, #CBD5E1);
+      background: var(--color-surface-2, #F8FAFC);
+      color: var(--color-ink, #1E293B);
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .track-video-steps {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      font-size: 0.83rem;
+      line-height: 1.55;
+      color: var(--color-ink-2, #475569);
+    }
+    .track-video-steps li + li {
+      margin-top: 5px;
+    }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
@@ -440,10 +523,39 @@
           <i class="fa-solid fa-bolt"></i> Cài Module Shadowrocket (1-Chạm)
         </a>
         {% endif %}
+        {% if order.module_link %}
+        <button type="button" class="btn-action btn-secondary" data-copy-module-link="{{ order.module_link }}">
+          <i class="fa-regular fa-copy"></i> Sao Chép Link Module (dth.sgmodule)
+        </button>
+        {% endif %}
         {% if order.dns_link %}
         <a href="{{ order.dns_link }}" class="btn-action btn-secondary">
           <i class="fa-brands fa-apple"></i> Tải File DNS Profile (.mobileconfig)
         </a>
+        {% endif %}
+        {% if order.video_guide_shadowrocket_url or order.video_guide_module_url %}
+        <button
+          type="button"
+          id="btnOpenTrackVipVideo"
+          class="btn-action btn-track-video-guide"
+          data-open-track-video="1"
+          data-video-sr="{{ order.video_guide_shadowrocket_url or '' }}"
+          data-video-mod="{{ order.video_guide_module_url or '' }}"
+        >
+          <i class="fa-solid fa-circle-play"></i> Xem Video Hướng Dẫn Cài Shadowrocket &amp; DNS (30 Giây)
+        </button>
+        <div class="track-video-direct-links" style="margin-top:2px;">
+          {% if order.video_guide_shadowrocket_url %}
+          <a href="{{ order.video_guide_shadowrocket_url }}" target="_blank" rel="noopener noreferrer" class="track-video-direct-link">
+            <i class="fa-solid fa-film"></i> Mở link Video 1 (Shadowrocket) ↗
+          </a>
+          {% endif %}
+          {% if order.video_guide_module_url %}
+          <a href="{{ order.video_guide_module_url }}" target="_blank" rel="noopener noreferrer" class="track-video-direct-link">
+            <i class="fa-solid fa-film"></i> Mở link Video 2 (Cài Module &amp; DNS) ↗
+          </a>
+          {% endif %}
+        </div>
         {% endif %}
       </div>
     </div>
@@ -556,6 +668,54 @@
       <div id="receiptModalRows" class="receipt-rows"></div>
       <p class="receipt-footer-note">Biên lai xác nhận đơn hàng đã hoàn tất 100% và được bảo hành theo chính sách DTHub (https://dth206.vercel.app).</p>
       <button type="button" id="btnDismissReceiptModal" class="btn-action btn-primary receipt-dismiss-btn">Đóng biên lai</button>
+    </div>
+  </div>
+
+  <!-- VIP Setup Video Guide Modal (Shadowrocket + Module/DNS) -->
+  <div id="trackVipVideoModal" class="receipt-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="trackVipVideoModalTitle" hidden>
+    <div class="receipt-modal-card track-video-modal-card">
+      <div class="receipt-modal-head">
+        <div>
+          <span class="receipt-modal-badge"><i class="fa-solid fa-circle-play" aria-hidden="true"></i> HƯỚNG DẪN CÀI ĐẶT VIP (iOS)</span>
+          <h2 id="trackVipVideoModalTitle" class="receipt-modal-title">Video Hướng Dẫn Cài Shadowrocket &amp; DNS</h2>
+        </div>
+        <button type="button" id="btnCloseTrackVipVideo" class="receipt-modal-close" aria-label="Đóng video hướng dẫn">✕</button>
+      </div>
+
+      <div class="track-video-tabs" role="tablist" aria-label="Chọn video hướng dẫn cài đặt">
+        <button type="button" class="track-video-tab is-active" id="btnTrackVidTab1" data-track-vid-tab="sr" role="tab" aria-selected="true">
+          1. Tải &amp; Bật Shadowrocket
+        </button>
+        <button type="button" class="track-video-tab" id="btnTrackVidTab2" data-track-vid-tab="mod" role="tab" aria-selected="false">
+          2. Cài Module &amp; DNS Giữ Gold
+        </button>
+      </div>
+
+      <div class="track-video-stage">
+        <video id="trackVipVideoPlayer" controls playsinline webkit-playsinline preload="metadata"></video>
+      </div>
+
+      <div class="track-video-direct-links">
+        <a id="trackDirectVideoLink1" href="#" target="_blank" rel="noopener noreferrer" class="track-video-direct-link" hidden>
+          <i class="fa-solid fa-up-right-from-square"></i> Mở link Video 1 tab mới
+        </a>
+        <a id="trackDirectVideoLink2" href="#" target="_blank" rel="noopener noreferrer" class="track-video-direct-link" hidden>
+          <i class="fa-solid fa-up-right-from-square"></i> Mở link Video 2 tab mới
+        </a>
+      </div>
+
+      <ol class="track-video-steps" id="trackVidSteps1">
+        <li>Nhắn <strong>"Tải shadowrocket"</strong> tới IG <strong>@dth206._</strong> để nhận ID Apple tải app <strong>Shadowrocket</strong> miễn phí.</li>
+        <li>Mở app Shadowrocket trên iPhone ➔ vào mục <strong>Cấu hình (Config)</strong> ➔ cấp quyền VPN lần đầu.</li>
+        <li>Chuyển sang tab <strong>2. Cài Module &amp; DNS Giữ Gold</strong> phía trên để thêm Module VIP giữ Locket Gold vĩnh viễn.</li>
+      </ol>
+      <ol class="track-video-steps" id="trackVidSteps2" hidden>
+        <li>Bấm nút <strong>"Cài Module Shadowrocket (1-Chạm)"</strong> (hoặc mở Shadowrocket ➔ Config ➔ Modules ➔ dấu <strong>+</strong> và dán link <code>dth.sgmodule</code>).</li>
+        <li>Tải thêm <strong>File DNS Profile (.mobileconfig)</strong> ➔ Mở Cài đặt iPhone ➔ Đã tải về hồ sơ ➔ Cài đặt để chống quét tụt Gold.</li>
+        <li>Bật công tắc kết nối Shadowrocket và mở lại Locket để tận hưởng full huy hiệu Gold vĩnh viễn!</li>
+      </ol>
+
+      <button type="button" id="btnDismissTrackVipVideo" class="btn-action btn-primary receipt-dismiss-btn" style="margin-top:14px;">Đóng hướng dẫn</button>
     </div>
   </div>
 
@@ -1064,6 +1224,9 @@
               : "");
           const safeShadowHref = safeHrefUrl(o.shadowrocket_install_url, true);
           const safeDnsHref = safeHrefUrl(o.signed_config_url || o.dns_link, false);
+          const safeModHref = safeHrefUrl(o.signed_module_url || o.module_link || (o.locket_vip && o.locket_vip.module_url), false);
+          const safeVidSrHref = safeHrefUrl(o.video_guide_shadowrocket_url || (o.locket_vip && o.locket_vip.video_guide_shadowrocket_url) || o.video_url, false);
+          const safeVidModHref = safeHrefUrl(o.video_guide_module_url || (o.locket_vip && o.locket_vip.video_guide_module_url), false);
           const vipBlock = o.show_locket_vip_config === true ? `
             <div class="track-dyn-vip">
               <strong><i class="fa-solid fa-crown"></i> Cấu hình Giữ Gold VIP:</strong>
@@ -1075,8 +1238,12 @@
                 <i class="fa-solid fa-arrow-up-right-from-square track-ig-ext" aria-hidden="true"></i>
               </a>
               <div class="track-dyn-vip-links">
-                ${safeShadowHref ? `<a href="${escapeHtmlSafe(safeShadowHref)}">Cài Shadowrocket</a>` : ""}
-                ${safeDnsHref ? `<a href="${escapeHtmlSafe(safeDnsHref)}">Tải File DNS</a>` : ""}
+                ${safeShadowHref ? `<a href="${escapeHtmlSafe(safeShadowHref)}">⚡ Cài Shadowrocket</a>` : ""}
+                ${safeModHref ? `<button type="button" class="btn-action btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;" data-copy-module-link="${escapeHtmlSafe(safeModHref)}">📋 Copy Link Module</button>` : ""}
+                ${safeDnsHref ? `<a href="${escapeHtmlSafe(safeDnsHref)}">🍎 Tải File DNS</a>` : ""}
+                ${(safeVidSrHref || safeVidModHref) ? `<button type="button" class="btn-action btn-track-video-guide" style="min-height:38px;padding:6px 14px;font-size:0.83rem;width:100%;" data-open-track-video="1" data-video-sr="${escapeHtmlSafe(safeVidSrHref)}" data-video-mod="${escapeHtmlSafe(safeVidModHref)}"><i class="fa-solid fa-circle-play"></i> Xem Video Hướng Dẫn Cài Shadowrocket &amp; DNS</button>` : ""}
+                ${safeVidSrHref ? `<a href="${escapeHtmlSafe(safeVidSrHref)}" target="_blank" rel="noopener noreferrer">🎬 Link Video 1 ↗</a>` : ""}
+                ${safeVidModHref ? `<a href="${escapeHtmlSafe(safeVidModHref)}" target="_blank" rel="noopener noreferrer">🎬 Link Video 2 ↗</a>` : ""}
               </div>
             </div>
           ` : "";
@@ -1167,6 +1334,100 @@
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape" && receiptModal && !receiptModal.hidden) {
           closeTrackReceiptModal();
+        }
+        if (ev.key === "Escape" && vipVideoModal && !vipVideoModal.hidden) {
+          closeTrackVipVideoModal();
+        }
+      });
+
+      const vipVideoModal = document.getElementById("trackVipVideoModal");
+      const vipVideoPlayer = document.getElementById("trackVipVideoPlayer");
+      const vipTab1 = document.getElementById("btnTrackVidTab1");
+      const vipTab2 = document.getElementById("btnTrackVidTab2");
+      const vipSteps1 = document.getElementById("trackVidSteps1");
+      const vipSteps2 = document.getElementById("trackVidSteps2");
+      const vipDirect1 = document.getElementById("trackDirectVideoLink1");
+      const vipDirect2 = document.getElementById("trackDirectVideoLink2");
+      let activeVideoUrls = { sr: "", mod: "" };
+
+      function switchTrackVipVideoTab(which) {
+        const isMod = which === "mod" && Boolean(activeVideoUrls.mod);
+        const nextSrc = isMod ? activeVideoUrls.mod : (activeVideoUrls.sr || activeVideoUrls.mod);
+        if (vipTab1) {
+          vipTab1.classList.toggle("is-active", !isMod);
+          vipTab1.setAttribute("aria-selected", !isMod ? "true" : "false");
+        }
+        if (vipTab2) {
+          vipTab2.classList.toggle("is-active", isMod);
+          vipTab2.setAttribute("aria-selected", isMod ? "true" : "false");
+        }
+        if (vipSteps1) vipSteps1.hidden = isMod;
+        if (vipSteps2) vipSteps2.hidden = !isMod;
+        if (vipVideoPlayer && nextSrc) {
+          if (vipVideoPlayer.getAttribute("src") !== nextSrc) {
+            try { vipVideoPlayer.pause(); } catch (_) {}
+            vipVideoPlayer.setAttribute("src", nextSrc);
+            try { vipVideoPlayer.load(); } catch (_) {}
+          }
+        }
+      }
+
+      function openTrackVipVideoModal(srUrl, modUrl) {
+        const cleanSr = safeHrefUrl(srUrl, false);
+        const cleanMod = safeHrefUrl(modUrl, false);
+        if (!cleanSr && !cleanMod) return;
+        activeVideoUrls = { sr: cleanSr, mod: cleanMod };
+        if (vipDirect1) {
+          vipDirect1.hidden = !cleanSr;
+          if (cleanSr) vipDirect1.href = cleanSr;
+        }
+        if (vipDirect2) {
+          vipDirect2.hidden = !cleanMod;
+          if (cleanMod) vipDirect2.href = cleanMod;
+        }
+        if (vipTab1) vipTab1.disabled = !cleanSr;
+        if (vipTab2) vipTab2.disabled = !cleanMod;
+        if (vipVideoModal) vipVideoModal.hidden = false;
+        switchTrackVipVideoTab(cleanSr ? "sr" : "mod");
+      }
+
+      function closeTrackVipVideoModal() {
+        if (vipVideoModal) vipVideoModal.hidden = true;
+        if (vipVideoPlayer) {
+          try { vipVideoPlayer.pause(); } catch (_) {}
+        }
+      }
+
+      document.getElementById("btnCloseTrackVipVideo")?.addEventListener("click", closeTrackVipVideoModal);
+      document.getElementById("btnDismissTrackVipVideo")?.addEventListener("click", closeTrackVipVideoModal);
+      vipVideoModal?.addEventListener("click", (ev) => {
+        if (ev.target === vipVideoModal) closeTrackVipVideoModal();
+      });
+      vipTab1?.addEventListener("click", () => switchTrackVipVideoTab("sr"));
+      vipTab2?.addEventListener("click", () => switchTrackVipVideoTab("mod"));
+
+      document.addEventListener("click", (ev) => {
+        const vidBtn = ev.target && ev.target.closest ? ev.target.closest("[data-open-track-video]") : null;
+        if (vidBtn) {
+          ev.preventDefault();
+          openTrackVipVideoModal(
+            vidBtn.getAttribute("data-video-sr") || "",
+            vidBtn.getAttribute("data-video-mod") || ""
+          );
+          return;
+        }
+        const copyModBtn = ev.target && ev.target.closest ? ev.target.closest("[data-copy-module-link]") : null;
+        if (copyModBtn) {
+          ev.preventDefault();
+          const rawMod = copyModBtn.getAttribute("data-copy-module-link") || "";
+          const fullMod = /^https?:\/\//i.test(rawMod) ? rawMod : (window.location.origin + (rawMod.startsWith("/") ? rawMod : "/" + rawMod));
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(fullMod).then(() => {
+              showIgCopyToast("Đã sao chép link Module Shadowrocket (dth.sgmodule)!");
+            }).catch(() => {});
+          } else {
+            showIgCopyToast(fullMod);
+          }
         }
       });
 

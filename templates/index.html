@@ -229,8 +229,8 @@
       <div class="dth-ux-hero-grid">
         <div class="dth-ux-hero-main">
           <span class="dth-ux-hero-eyebrow">VietQR 24/7 • Không mật khẩu • Bảo hành tự động</span>
-          <h1 class="dth-ux-hero-title">Nâng cấp bản quyền &amp; <span class="hl lh-hero-accent">dịch vụ Game</span> tự động 24/7 qua VietQR</h1>
-          <p class="dth-ux-hero-sub">Đối soát giao dịch tức thì trong 10–30 giây, theo dõi tiến độ theo thời gian thực và tích lũy chiết khấu VIP trọn đời tới <span class="num tabular-nums">{{ _vip_max_pct }}%</span>.</p>
+          <h1 class="dth-ux-hero-title"><span class="dth-desktop-copy">Nâng cấp bản quyền &amp; <span class="hl lh-hero-accent">dịch vụ Game</span> tự động 24/7 qua VietQR</span><span class="dth-mobile-copy">Chọn dịch vụ,<br>thanh toán VietQR</span></h1>
+          <p class="dth-ux-hero-sub"><span class="dth-desktop-copy">Đối soát giao dịch tức thì trong 10–30 giây, theo dõi tiến độ theo thời gian thực và tích lũy chiết khấu VIP trọn đời tới <span class="num tabular-nums">{{ _vip_max_pct }}%</span>.</span><span class="dth-mobile-copy">Đặt nhanh, theo dõi đơn dễ dàng.</span></p>
           <form id="heroQuickSearchForm" class="dth-hero-search" role="search" aria-label="Tìm nhanh dịch vụ hoặc tra mã đơn">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
@@ -340,8 +340,8 @@
     <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingServicePicker"><span>Chọn dịch vụ</span></h2>
-          <p>Chạm 1 thẻ để cấu hình gói &amp; thanh toán VietQR ngay.</p>
+          <h2 id="headingServicePicker"><span class="dth-desktop-copy">Chọn dịch vụ</span><span class="dth-mobile-copy">Dịch vụ đang hoạt động</span></h2>
+          <p>Chạm vào dịch vụ để xem gói và đặt đơn.</p>
         </div>
         <a href="/status" class="dth-btn-outline">Trạng thái</a>
       </div>
@@ -354,13 +354,13 @@
         {% set _cs_min = (_hcp.get('chungsuc_min') or 0)|int %}
         {% set _prem_min = (_hcp.get('premium_min') or 0)|int %}
         {% set _svc_go = "(document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});" %}
-        {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min) }}
-        {% if en_chungsuc %}
+                {% if en_chungsuc %}
         {{ render_service_card('Chung Sức Liên Quân', ('Từ ' ~ ('{:,}'.format(_cs_min)|replace(',', '.')) ~ 'đ') if _cs_min > 0 else 'Theo gói sự kiện', 'fa-solid fa-people-group', 'maintenance' if _svc_map.get('chungsuc', {}).get('is_maintenance') else 'active', None, None, 'chungsuc', "switchTab('chungsuc'); " ~ _svc_go, False, maint_url='/?tab=chungsuc', min_price_vnd=(_cs_min if _cs_min > 0 else None)) }}
         {% endif %}
         {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/?tab=locket', min_price_vnd=_lk_min) }}
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000) }}
         {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None)) }}
+{{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min) }}
         {{ render_service_card('Nạp tiền', 'Từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Hoạt động', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
         {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None) }}
         {% if en_top %}
@@ -4001,6 +4001,12 @@
   </div>
 
   <!-- Footer (Clean Trust 4-Column Public Footer with Mobile Accordion) -->
+  <nav class="dth-mobile-bottom-nav" aria-label="Điều hướng nhanh trên điện thoại">
+    <a href="/" aria-current="page"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Trang chủ</span></a>
+    <a href="#dthServicePicker"><i class="fa-solid fa-grip" aria-hidden="true"></i><span>Dịch vụ</span></a>
+    <a href="/tra-cuu"><i class="fa-regular fa-clipboard" aria-hidden="true"></i><span>Đơn hàng</span></a>
+    <a href="{{ '/tai-khoan' if current_user is defined and current_user else '/dang-nhap' }}"><i class="fa-regular fa-user" aria-hidden="true"></i><span>Tài khoản</span></a>
+  </nav>
   {{ public_footer(brand_name=_brand_name, cfg=cfg, telegram_bot_username=(telegram_bot_username or 'huonglyai_bot'), show_pwa_controls=True) }}
 
   <!-- Mobile Sticky Checkout Bar (Shown on active order tabs <= 768px) -->

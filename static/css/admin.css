@@ -7309,6 +7309,9 @@ table.seo-url-table,
 }
 
 .btn-unmatched-voucher {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding-inline: 12px;
   background: var(--status-purple-bg);
   border-color: var(--status-purple-border);
   color: var(--status-purple);
@@ -7575,7 +7578,7 @@ table.seo-url-table,
     width: 100%;
     flex: 1 0 100%;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
     gap: 6px;
   }
 

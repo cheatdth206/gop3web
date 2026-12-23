@@ -1362,24 +1362,7 @@ def fulfill_single_order(
 
 
 def compute_batch_aggregate_status(batch_orders) -> str:
-    if not batch_orders:
-        return "PENDING"
-    statuses = [str(getattr(o, "status", "") or "PENDING").strip().upper() for o in batch_orders]
-    if all(st in ("COMPLETED", "DONE") for st in statuses):
-        return "COMPLETED"
-    if all(st == "EXPIRED" for st in statuses):
-        return "EXPIRED"
-    if all(st in ("FAILED", "MANUAL_REVIEW") for st in statuses):
-        return "FAILED"
-    if any(st in ("PROCESSING", "DISPATCHING") for st in statuses):
-        return "PROCESSING"
-    if any(st == "PAID" for st in statuses):
-        return "PAID"
-    if any(st in ("FAILED", "MANUAL_REVIEW") for st in statuses):
-        return "FAILED"
-    if any(st in ("COMPLETED", "DONE") for st in statuses):
-        return "COMPLETED"
-    return "PENDING"
+    return models.compute_batch_aggregate_status(batch_orders)
 
 
 def sync_cart_batch_status(db, batch_code: str) -> str:
@@ -1413,8 +1396,8 @@ def sync_cart_batch_status(db, batch_code: str) -> str:
             cb = sess.get(models.CartBatch, bcode)
             if cb is not None:
                 cb.status = agg
-                if agg in ("PAID", "PROCESSING", "COMPLETED") and not cb.paid_at:
-                    cb.paid_at = next((c.paid_at for c in children if c.paid_at), None) or now_gmt7()
+                if not cb.paid_at and models.batch_payment_confirmed(children):
+                    cb.paid_at = max((c.paid_at for c in children if c.paid_at), default=None, key=lambda dt: dt.timestamp())
                 summary = []
                 for c in children:
                     item_amt = int(c.get_extra("item_amount") or 0) or (

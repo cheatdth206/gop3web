@@ -1109,6 +1109,7 @@ def create_order():
             token=token,
             qr_url=qr_url,
             quantity=turns,
+            remains=turns,
             extra_data=json.dumps({
                 "ip": client_ip,
                 "vip": vip_info,
@@ -1186,6 +1187,7 @@ def create_order():
             package_type=pkg_type,
             package_name=pkg_name,
             quantity=1,
+            remains=1,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
             status="PENDING",
@@ -2057,8 +2059,8 @@ def check_order_status(order_id=None):
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
-        is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
-        if is_paid:
+        can_fulfill = order.status in ("PAID", "PROCESSING", "COMPLETED")
+        if can_fulfill:
             models.mark_gift_ready_by_order(db, oid)
             if _is_gift_pending_order_obj(order, db) and str(order.partner_status or "").upper() != "GIFT_READY":
                 order.partner_status = "GIFT_READY"
@@ -2067,7 +2069,7 @@ def check_order_status(order_id=None):
         partner_status = str(order.partner_status or "").upper()
         svc_kind_post = classify_order_service_type(order, oid)
         if (
-            is_paid
+            can_fulfill
             and not _is_gift_pending_order_obj(order, db)
             and not order.partner_order_id
             and partner_status not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY")
@@ -2142,6 +2144,7 @@ def check_order_status(order_id=None):
         client_order = enrich_order_with_signed_links(order, client_ip)
 
         final_srv_ms = int(time.time() * 1000)
+        is_paid = models._is_order_paid_status(order.status, order.paid_at)
         res = jsonify(_build_order_status_json(order, client_order, exp_ms, final_srv_ms, is_paid))
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
@@ -2467,12 +2470,7 @@ def lookup_orders():
                                 it["gift_claim_status"] = None
                                 it["gift_claimed_at"] = None
                                 it["is_gift_waiting_claim"] = False
-                        try:
-                            from services.fulfillment import compute_batch_aggregate_status
-                            agg_st = compute_batch_aggregate_status(batch_children)
-                        except Exception:
-                            statuses = [str(c.status or "PENDING").upper() for c in batch_children]
-                            agg_st = "COMPLETED" if all(s == "COMPLETED" for s in statuses) else ("PENDING" if all(s == "PENDING" for s in statuses) else "PROCESSING")
+                        agg_st = models.compute_batch_aggregate_status(batch_children)
                         v_code = batch_children[0].get_extra("voucher_code") or (cart_batch_row.voucher_code if cart_batch_row else None)
                         v_disc = int(batch_children[0].get_extra("batch_voucher_discount") or (cart_batch_row.voucher_discount if cart_batch_row else 0) or 0)
                         v_init = int(batch_children[0].get_extra("voucher_initial_amount") or (cart_batch_row.voucher_initial_amount if cart_batch_row else 0) or 0)
@@ -5186,7 +5184,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "cost_amount": cost_amount,
             "discount_pct": vip_pct,
             "quantity": turns,
-            "remains": 0,
+            "remains": turns,
             "code": clean_code,
             "raw_code": raw_code,
             "uid": None,
@@ -5402,7 +5400,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "cost_amount": cost_amount,
             "discount_pct": vip_pct,
             "quantity": 1,
-            "remains": 0,
+            "remains": 1,
             "code": None,
             "raw_code": None,
             "uid": str(item.get("uid") or "").strip() or None,
@@ -5571,7 +5569,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         "cost_amount": cost_amount,
         "discount_pct": vip_pct,
         "quantity": 1,
-        "remains": 0,
+        "remains": 1,
         "code": None,
         "raw_code": None,
         "uid": None,
@@ -6614,9 +6612,7 @@ def get_cart_batch_status(batch_code):
                         db.rollback()
 
         agg_status = compute_batch_aggregate_status(batch_orders)
-        is_paid = agg_status in ("PAID", "PROCESSING", "COMPLETED", "DONE") or any(
-            str(o.status or "").upper() in ("PAID", "PROCESSING", "COMPLETED", "DONE") for o in batch_orders
-        )
+        is_paid = models.batch_payment_confirmed(batch_orders)
 
         final_srv_ms = int(time.time() * 1000)
         child_list = []

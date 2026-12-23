@@ -228,6 +228,8 @@ class Order(Base):
         deliv_raw = max(0, int(self._safe_attr("delivered", 0) or 0))
         rem_raw = self._safe_attr("remains", None)
         st_up = str(st or "PENDING").strip().upper()
+        if st_up in ("PENDING", "UNPAID", "WAITING_PAYMENT", "PARTIAL_PAID"):
+            deliv_raw, rem_raw = 0, qty
         if st_up in ("COMPLETED", "DONE", "SUCCESS"):
             deliv = max(deliv_raw, qty) if qty > 0 else deliv_raw
             rem = 0
@@ -2999,21 +3001,7 @@ def cleanup_or_sync_cart_batch(db, batch_code: str) -> bool:
                 sess.commit()
             return True
         if cb is not None:
-            statuses = [str(o.status or "PENDING").strip().upper() for o in children]
-            if all(s in ("COMPLETED", "DONE", "SUCCESS") for s in statuses):
-                agg = "COMPLETED"
-            elif all(s in ("EXPIRED", "CANCELLED", "CANCELED") for s in statuses):
-                agg = "EXPIRED" if all(s == "EXPIRED" for s in statuses) else "CANCELLED"
-            elif any(s in ("PROCESSING", "DISPATCHING") for s in statuses):
-                agg = "PROCESSING"
-            elif any(s == "PAID" for s in statuses):
-                agg = "PAID"
-            elif any(s in ("FAILED", "MANUAL_REVIEW") for s in statuses):
-                agg = "FAILED"
-            elif any(s == "PARTIAL_PAID" for s in statuses):
-                agg = "PARTIAL_PAID"
-            else:
-                agg = "PENDING"
+            agg = compute_batch_aggregate_status(children)
             cb.item_count = len(children)
             cb.status = agg
             cb.total_amount = sum(int(o.amount or 0) for o in children)
@@ -5411,7 +5399,9 @@ def compute_public_order_tracking_state(
     is_completed = st_up in ("COMPLETED", "DONE", "SUCCESS") and not is_gift_waiting_state
     is_term_neg = st_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "FAILED")
 
-    if is_completed and qty_int > 0:
+    if st_up in ("PENDING", "UNPAID", "WAITING_PAYMENT", "PARTIAL_PAID"):
+        actual_delivered, actual_remains, buff_pct = 0, qty_int, 0
+    elif is_completed and qty_int > 0:
         actual_delivered = max(delivered_raw, qty_int)
         actual_remains = 0
         buff_pct = 100
@@ -5656,9 +5646,43 @@ def resolve_gift_public_base_url(explicit_base_url=None) -> str:
     return "https://dth206.vercel.app"
 
 
+def compute_batch_aggregate_status(batch_orders) -> str:
+    aliases = {"CANCELED": "CANCELLED", "SUCCESS": "COMPLETED", "DONE": "COMPLETED"}
+    states = {str(o.status or "PENDING").strip().upper() for o in batch_orders}
+    states = {aliases.get(s, s) for s in states}
+    if not states:
+        return "PENDING"
+    if states == {"COMPLETED"}:
+        return "COMPLETED"
+    if states <= {"EXPIRED", "CANCELLED", "REFUNDED"}:
+        if "REFUNDED" in states:
+            return "REFUNDED"
+        return "CANCELLED" if "CANCELLED" in states else "EXPIRED"
+    if states & {"PENDING", "WAITING_PAYMENT", "UNPAID", "PARTIAL_PAID"}:
+        if states <= {"PENDING", "WAITING_PAYMENT", "UNPAID"}:
+            return "PENDING"
+        return "PARTIAL_PAID" if "PARTIAL_PAID" in states else "PARTIAL"
+    if states & {"PROCESSING", "DISPATCHING"}:
+        return "PROCESSING"
+    if states & {"FAILED", "MANUAL_REVIEW"}:
+        return "FAILED"
+    if states == {"PAID"} or states == {"PAID", "COMPLETED"}:
+        return "PAID"
+    return "PARTIAL" if len(states) > 1 else "PENDING"
+
+
+def batch_payment_confirmed(children):
+    return bool(children) and all(
+        _is_order_paid_status(o.status, getattr(o, "paid_at", None))
+        for o in children
+    )
+
+
 def _is_order_paid_status(status_val, paid_at_val=None) -> bool:
     """Return True when an order status/paid_at indicates confirmed payment."""
     st = str(status_val or "PENDING").strip().upper()
+    if st in ("REFUNDED", "UNPAID"):
+        return False
     if st in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"):
         return True
     if paid_at_val and st not in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED", "CANCELLED", "CANCELED"):

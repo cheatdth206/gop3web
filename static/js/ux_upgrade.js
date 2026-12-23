@@ -444,7 +444,16 @@
     const prefetchHref = (rawHref) => {
       if (!canPrefetch() || !rawHref) return;
       const cleanPath = String(rawHref).split("#")[0] || "/";
-      if (!cleanPath.startsWith("/") || cleanPath.startsWith("//") || cleanPath.startsWith("/admin") || cleanPath.startsWith("/api/")) return;
+      if (
+        !cleanPath.startsWith("/") ||
+        cleanPath.startsWith("//") ||
+        cleanPath.startsWith("/admin") ||
+        cleanPath.startsWith("/api/") ||
+        cleanPath.startsWith("/tai-khoan") ||
+        cleanPath.startsWith("/dang-nhap")
+      ) {
+        return;
+      }
       if (cleanPath === window.location.pathname || prefetched.has(cleanPath)) return;
       prefetched.add(cleanPath);
       if (window.DTHLazy && typeof window.DTHLazy.prefetchRoute === "function") {
@@ -465,15 +474,6 @@
       a.addEventListener("pointerenter", trigger, { once: true, passive: true });
       a.addEventListener("focusin", trigger, { once: true, passive: true });
     });
-
-    if (isAppStyle && navLinks.length && window.innerWidth < 768) {
-      const idlePrefetchAll = () => navLinks.forEach((a) => prefetchHref(a.getAttribute("href")));
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(idlePrefetchAll, { timeout: 2500 });
-      } else {
-        setTimeout(idlePrefetchAll, 1200);
-      }
-    }
   }
 
   // B9. Handle data-state-action buttons inside structured state boxes (focus / retry)
@@ -587,9 +587,114 @@
     }
   }
 
+  const AUTH_ME_CACHE_KEY = "dth_auth_me_cache_v1";
+  const AUTH_ME_CACHE_TTL_MS = 45000;
+
+  function readCachedAuthMe() {
+    try {
+      const raw = sessionStorage.getItem(AUTH_ME_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.ts !== "number" || Date.now() - parsed.ts > AUTH_ME_CACHE_TTL_MS) {
+        sessionStorage.removeItem(AUTH_ME_CACHE_KEY);
+        return null;
+      }
+      return parsed.data || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeCachedAuthMe(data) {
+    try {
+      if (data && typeof data === "object") {
+        sessionStorage.setItem(AUTH_ME_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+      }
+    } catch (_) {}
+  }
+
+  function clearCachedAuthMe() {
+    try {
+      sessionStorage.removeItem(AUTH_ME_CACHE_KEY);
+    } catch (_) {}
+  }
+
   function initHeaderAuthState() {
-    if (window.location.pathname.startsWith("/admin")) return;
+    const pathname = window.location.pathname || "/";
+    if (pathname.startsWith("/admin")) return;
+
+    if (document.documentElement.dataset.dthAuthLogoutWatch !== "1") {
+      document.documentElement.dataset.dthAuthLogoutWatch = "1";
+      document.addEventListener("click", (ev) => {
+        const logoutTrigger = ev.target && ev.target.closest ? ev.target.closest("#btnLogout, [data-auth-logout]") : null;
+        if (logoutTrigger) clearCachedAuthMe();
+      });
+    }
+
+    if (pathname.startsWith("/tai-khoan") || (window.location.search && /logged_out=|token=/i.test(window.location.search))) {
+      clearCachedAuthMe();
+    }
+
+    // On /dang-nhap (SSR only renders login view when user is unauthenticated), cache guest snapshot & skip redundant XHR
+    if (pathname === "/dang-nhap" && document.body && document.body.dataset.authView === "login") {
+      writeCachedAuthMe({ ok: true, authenticated: false, user: null });
+      return;
+    }
+
     const btns = Array.from(document.querySelectorAll("#btnHeaderLogin, [data-auth-header-btn]"));
+    const orderNavLinks = Array.from(document.querySelectorAll("[data-orders-nav-link]"));
+
+    const applyAuthData = (data) => {
+      if (!data || !data.authenticated || !data.user) return;
+      window.__dthAuthUser = data.user;
+      const linkedPhone = normalizeLinkedVnPhone(data.user.phone);
+      if (linkedPhone) {
+        window.__dthAuthPhone = linkedPhone;
+      }
+
+      const rawName = String(data.user.display_name || "Tài khoản").trim() || "Tài khoản";
+      const shortName = rawName.length > 14 ? rawName.slice(0, 13) + "…" : rawName;
+      btns.forEach((el) => {
+        el.setAttribute("href", "/tai-khoan");
+        el.removeAttribute("data-zalo-only");
+        el.hidden = false;
+        el.style.display = "";
+        el.classList.add("is-authenticated");
+        el.setAttribute("aria-label", "Tài khoản: " + rawName);
+        el.setAttribute("title", "Tài khoản: " + rawName);
+        const lbl = el.querySelector(".lookup-label-pc, .dth-auth-btn-label");
+        if (lbl) {
+          lbl.textContent = shortName;
+        }
+        if (!el.querySelector(".dth-auth-user-dot")) {
+          const dot = document.createElement("span");
+          dot.className = "dth-auth-user-dot";
+          dot.setAttribute("aria-hidden", "true");
+          el.insertBefore(dot, el.firstChild);
+        }
+      });
+      orderNavLinks.forEach((el) => {
+        el.setAttribute("href", "/tai-khoan");
+      });
+
+      if (linkedPhone) {
+        autofillLinkedAccountPhone(linkedPhone);
+      }
+      try {
+        window.dispatchEvent(
+          new CustomEvent("dth:auth-ready", {
+            detail: { user: data.user, phone: linkedPhone },
+          })
+        );
+      } catch (_) {}
+    };
+
+    const cached = readCachedAuthMe();
+    if (cached) {
+      applyAuthData(cached);
+      return;
+    }
+
     fetch("/api/auth/me", {
       method: "GET",
       credentials: "same-origin",
@@ -598,45 +703,8 @@
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!data || !data.authenticated || !data.user) return;
-        window.__dthAuthUser = data.user;
-        const linkedPhone = normalizeLinkedVnPhone(data.user.phone);
-        if (linkedPhone) {
-          window.__dthAuthPhone = linkedPhone;
-        }
-
-        const rawName = String(data.user.display_name || "Tài khoản").trim() || "Tài khoản";
-        const shortName = rawName.length > 14 ? rawName.slice(0, 13) + "…" : rawName;
-        btns.forEach((el) => {
-          el.setAttribute("href", "/tai-khoan");
-          el.removeAttribute("data-zalo-only");
-          el.hidden = false;
-          el.style.display = "";
-          el.classList.add("is-authenticated");
-          el.setAttribute("aria-label", "Tài khoản: " + rawName);
-          el.setAttribute("title", "Tài khoản: " + rawName);
-          const lbl = el.querySelector(".lookup-label-pc, .dth-auth-btn-label");
-          if (lbl) {
-            lbl.textContent = shortName;
-          }
-          if (!el.querySelector(".dth-auth-user-dot")) {
-            const dot = document.createElement("span");
-            dot.className = "dth-auth-user-dot";
-            dot.setAttribute("aria-hidden", "true");
-            el.insertBefore(dot, el.firstChild);
-          }
-        });
-
-        if (linkedPhone) {
-          autofillLinkedAccountPhone(linkedPhone);
-        }
-        try {
-          window.dispatchEvent(
-            new CustomEvent("dth:auth-ready", {
-              detail: { user: data.user, phone: linkedPhone },
-            })
-          );
-        } catch (_) {}
+        if (data) writeCachedAuthMe(data);
+        applyAuthData(data);
       })
       .catch(() => {});
   }

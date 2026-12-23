@@ -46,12 +46,69 @@ def test_subpages_cart_button_and_single_active_nav_item():
     html = tra_cuu.get_data(as_text=True)
     # Subpage Cart button routes to /?cart=open instead of /#dthServicePicker
     assert 'href="/?cart=open" id="headerCartBtn"' in html
-    # Only #btnHeaderLookup is active on /tra-cuu, NOT "Đơn hàng" nav link simultaneously
-    assert 'href="/tai-khoan" class="ct-header-nav-link"' in html
+    # Only #btnHeaderLookup is active on /tra-cuu, NOT "Đơn hàng" nav link simultaneously;
+    # and guests clicking "Đơn hàng" route directly to /tra-cuu without a forced 302 -> /dang-nhap
+    assert 'href="/tra-cuu" data-orders-nav-link class="ct-header-nav-link"' in html
 
     login = client.get("/dang-nhap")
     assert login.status_code == 200
     assert 'href="/?cart=open" id="headerCartBtn"' in login.get_data(as_text=True)
+
+
+def test_bank_unmatched_missing_order_code_dedupes_repeat_log_and_keeps_late_code_matching(caplog, monkeypatch):
+    import logging
+    import secrets
+    import services.telegram_bot as tg_bot
+
+    tg_calls = []
+    monkeypatch.setattr(tg_bot, "notify_unmatched_transaction", lambda *a, **kw: tg_calls.append((a, kw)))
+
+    tx_missing = f"TESTMISSING{secrets.token_hex(4).upper()}"
+    now_str = models.now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
+    payload = [
+        {
+            "trans_id": tx_missing,
+            "amount": 1500000,
+            "description": "NGUYEN VAN A chuyen khoan khong ghi ma",
+            "type": "IN",
+            "transactionDate": now_str,
+        }
+    ]
+
+    with caplog.at_level(logging.INFO, logger="bank_service"):
+        caplog.clear()
+        bank_svc.match_and_process_transactions(payload)
+        first_logs = [r.getMessage() for r in caplog.records if f"tx={tx_missing}" in r.getMessage()]
+        assert len(first_logs) == 1
+        assert "reason=MISSING_ORDER_CODE" in first_logs[0]
+        assert len(tg_calls) == 1
+
+        # Second live_scan poll with the exact same unmatched transfer MUST skip DB re-eval & re-logging
+        caplog.clear()
+        bank_svc.match_and_process_transactions(payload)
+        second_logs = [r.getMessage() for r in caplog.records if f"tx={tx_missing}" in r.getMessage()]
+        assert second_logs == []
+        assert len(tg_calls) == 1
+
+    # Clean up test row
+    db = models.SessionLocal()
+    try:
+        db.query(models.UnmatchedTransaction).filter_by(trans_id=tx_missing).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_no_background_auth_prefetch_storm_in_client_scripts():
+    lazy_js = (PROJECT_ROOT / "static" / "js" / "lazy_loader.js").read_text(encoding="utf-8")
+    assert '"/dang-nhap"' not in lazy_js.split("IMPORTANT_ROUTES")[1].split(";")[0]
+    assert "IntersectionObserver" not in lazy_js
+    assert "isAuthNoStoreRoute" in lazy_js
+
+    ux_js = (PROJECT_ROOT / "static" / "js" / "ux_upgrade.js").read_text(encoding="utf-8")
+    assert "idlePrefetchAll" not in ux_js
+    assert 'cleanPath.startsWith("/tai-khoan")' in ux_js
+    assert "AUTH_ME_CACHE_KEY" in ux_js
 
 
 def test_empty_popup_announcement_cannot_be_enabled():

@@ -595,6 +595,7 @@ def extract_transaction_details(item):
         or tx.get("app_trans_id")
         or tx.get("transaction_id")
         or tx.get("transactionId")
+        or tx.get("transactionID")
         or tx.get("id")
         or tx.get("reference")
         or tx.get("referenceCode")
@@ -1209,6 +1210,23 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None,
     try:
         # Get all processed transaction IDs from DB
         processed_db_ids = {r[0] for r in db.query(models.ProcessedTransaction.transaction_id).all()}
+        # Skip UnmatchedTransaction rows that are already closed/matched/ignored by Admin
+        # OR are PENDING without any extractable order code (MISSING_ORDER_CODE / OLD_UNMATCHED_TX),
+        # preventing repetitive DB work and [BANK_INCOMING_TX] log spam on every 45s live_scan poll.
+        skip_unmatched_db_ids = set()
+        if hasattr(models, "UnmatchedTransaction"):
+            um_cols = [models.UnmatchedTransaction.trans_id, models.UnmatchedTransaction.status]
+            has_rc = hasattr(models.UnmatchedTransaction, "reason_code")
+            if has_rc:
+                um_cols.append(models.UnmatchedTransaction.reason_code)
+            for row_u in db.query(*um_cols).all():
+                u_tid = str(row_u[0] or "").strip()
+                if not u_tid:
+                    continue
+                u_st = str(row_u[1] or "PENDING").strip().upper()
+                u_rc = str(row_u[2] or "").strip().upper() if (has_rc and len(row_u) > 2) else ""
+                if u_st != "PENDING" or u_rc in ("MISSING_ORDER_CODE", "OLD_UNMATCHED_TX"):
+                    skip_unmatched_db_ids.add(u_tid)
 
         # Get active candidate orders (PENDING, EXPIRED within 48h, or PARTIAL_PAID)
         cutoff_time = now_gmt7() - timedelta(hours=48)
@@ -1232,6 +1250,7 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None,
                     matched_order_ids=matched_order_ids,
                     deadline_ts=eff_deadline,
                     run_stats=run_stats,
+                    skip_unmatched_db_ids=skip_unmatched_db_ids,
                 )
             except Exception as item_exc:
                 try:
@@ -1268,6 +1287,7 @@ def _process_single_incoming_tx_item(
     matched_order_ids: list,
     deadline_ts: float,
     run_stats: dict | None = None,
+    skip_unmatched_db_ids: set | None = None,
 ):
     if True:
         if True:
@@ -1305,6 +1325,9 @@ def _process_single_incoming_tx_item(
                 prev_latest = run_stats.get("latest_tx_time")
                 if prev_latest is None or tx_time > prev_latest:
                     run_stats["latest_tx_time"] = tx_time
+
+            if skip_unmatched_db_ids is not None and s_trans_id in skip_unmatched_db_ids:
+                return
 
             def _claim_with_stats(tid_val: str, amt_val: int, desc_val: str, oid_val: str) -> bool:
                 ok_c = _claim_processed_transaction(
@@ -1351,7 +1374,7 @@ def _process_single_incoming_tx_item(
             if tx_time:
                 diff_sec = (now_gmt7() - tx_time).total_seconds()
                 if diff_sec > 86400:
-                    _record_unmatched_with_stats(
+                    inserted_old = _record_unmatched_with_stats(
                         s_trans_id,
                         amount,
                         raw_desc,
@@ -1363,7 +1386,10 @@ def _process_single_incoming_tx_item(
                         status="PENDING",
                         notify_telegram=False,
                     )
-                    logger.info("[Tier 4 History Log] tx=%s amount=%s recorded (>24h old: %sh)", s_trans_id, amount, int(diff_sec / 3600))
+                    if skip_unmatched_db_ids is not None:
+                        skip_unmatched_db_ids.add(s_trans_id)
+                    if inserted_old:
+                        logger.info("[Tier 4 History Log] tx=%s amount=%s recorded (>24h old: %sh)", s_trans_id, amount, int(diff_sec / 3600))
                     return
 
             clean_desc = clean_transaction_description(raw_desc)
@@ -1963,7 +1989,7 @@ def _process_single_incoming_tx_item(
                     r_code = "MISSING_ORDER_CODE"
                     r_msg = "Nội dung chuyển khoản trống hoặc không chứa mã đơn hàng hợp lệ" if not clean_desc else "Nội dung chuyển khoản không chứa mã đơn hàng hợp lệ"
                     m_oid = None
-                _record_unmatched_with_stats(
+                inserted_unmatched = _record_unmatched_with_stats(
                     s_trans_id,
                     amount,
                     raw_desc,
@@ -1973,7 +1999,10 @@ def _process_single_incoming_tx_item(
                     status="PENDING",
                     notify_telegram=True,
                 )
-                logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=UNMATCHED reason=%s", s_trans_id, amount, r_code)
+                if skip_unmatched_db_ids is not None and r_code == "MISSING_ORDER_CODE":
+                    skip_unmatched_db_ids.add(s_trans_id)
+                if inserted_unmatched:
+                    logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=UNMATCHED reason=%s", s_trans_id, amount, r_code)
 
 
 def _detect_bank_api_payload_error(data) -> str:

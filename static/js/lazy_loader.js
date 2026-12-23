@@ -44,9 +44,18 @@
     return true;
   }
 
+  function isAuthNoStoreRoute(href) {
+    return (
+      href.startsWith("/dang-nhap") ||
+      href.startsWith("/tai-khoan") ||
+      href.startsWith("/logout")
+    );
+  }
+
   function prefetchRoute(href) {
     if (!canPrefetch() || !href || prefetchedRoutes.has(href)) return;
-    if (!href.startsWith("/") || href.startsWith("//") || href.startsWith("/admin") || href.startsWith("/api/")) return;
+    if (!href.startsWith("/") || href.startsWith("//") || href.startsWith("/admin") || href.startsWith("/api/") || isAuthNoStoreRoute(href)) return;
+    if (href.split("?")[0] === window.location.pathname) return;
     prefetchedRoutes.add(href);
     const link = document.createElement("link");
     link.rel = "prefetch";
@@ -56,7 +65,8 @@
   }
 
   function bindPrefetchLinks() {
-    const IMPORTANT_ROUTES = ["/tra-cuu", "/danh-gia", "/dang-nhap", "/track"];
+    // Only prefetch cacheable public pages on explicit pointer/touch intent (never private no-store auth routes)
+    const IMPORTANT_ROUTES = ["/tra-cuu", "/danh-gia", "/track"];
     const links = Array.from(document.querySelectorAll("a[href]")).filter((a) => {
       const href = a.getAttribute("href") || "";
       return IMPORTANT_ROUTES.some((r) => href === r || href.startsWith(r + "?"));
@@ -68,31 +78,6 @@
       a.addEventListener("touchstart", trigger, { once: true, passive: true });
       a.addEventListener("focusin", trigger, { once: true, passive: true });
     });
-
-    // Defer viewport IntersectionObserver prefetch until user scrolls/interacts after load (protects initial LCP)
-    if ("IntersectionObserver" in window && links.length) {
-      let ioBound = false;
-      const startViewportPrefetch = () => {
-        if (ioBound) return;
-        ioBound = true;
-        const io = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                prefetchRoute(entry.target.getAttribute("href"));
-                io.unobserve(entry.target);
-              }
-            });
-          },
-          { rootMargin: "120px" }
-        );
-        links.forEach((a) => io.observe(a));
-      };
-      window.addEventListener("pointerdown", startViewportPrefetch, { once: true, passive: true });
-      window.addEventListener("keydown", startViewportPrefetch, { once: true, passive: true });
-      window.addEventListener("wheel", startViewportPrefetch, { once: true, passive: true });
-      window.addEventListener("touchstart", startViewportPrefetch, { once: true, passive: true });
-    }
   }
 
   // H2: Dynamic lazy-loading of heavy secondary feature chunks (ShareCard, VIP, Support, Seeding, Clipboard, PWA, TMA)

@@ -146,10 +146,11 @@
           </div>
         </a>
       </div>
+      {% set _cu_nav = current_user if (current_user is defined and current_user) else none %}
       <nav class="ct-header-nav dth-pc-nav" aria-label="Điều hướng chính">
         <a href="{{ '#dthServicePicker' if is_home else '/#dthServicePicker' }}" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
         <a href="/blog" class="ct-header-nav-link{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
-        <a href="/tai-khoan" class="ct-header-nav-link{% if active_nav == 'orders' %} is-active{% endif %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>Đơn hàng</a>
+        <a href="{{ '/tai-khoan' if _cu_nav else '/tra-cuu' }}" data-orders-nav-link class="ct-header-nav-link{% if active_nav == 'orders' %} is-active{% endif %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>Đơn hàng</a>
       </nav>
     </div>
 

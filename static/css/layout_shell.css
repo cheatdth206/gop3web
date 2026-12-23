@@ -5999,3 +5999,16 @@ html.is-embedded body[data-page="seo-tool"] .seo-tool-main {
   box-sizing: border-box;
 }
 html.is-embedded body[data-page="seo-tool"] .seo-tool-main :is(.seo-t2-side, .seo-t2-cta-card) { position: static; }
+
+/* Frame sizing must follow tool content; the containing page owns its header,
+   home/checkout nav, assistant and safe-area padding. */
+html.is-embedded,
+html.is-embedded body {
+  min-height: 0 !important;
+  height: auto !important;
+  padding-bottom: 0 !important;
+  scroll-padding-bottom: 0 !important;
+}
+html.is-embedded[data-theme] body :is(#dthMobileStickyBar, #mobileBottomNav, #mobileStickyCheckoutBar, .dth-tool-mobile-bar, #dthInstallAppBanner, #dthSpeedDialRoot, #dthAiConsultRoot, #dthAssistantLauncher, #dthAssistantPanel, .dth-assistant-launcher, .dth-assistant-panel) {
+  display: none !important;
+}

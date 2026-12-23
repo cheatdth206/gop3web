@@ -390,7 +390,7 @@ app.config["JSON_AS_ASCII"] = False
 app.config["TEMPLATES_AUTO_RELOAD"] = not _IS_PROD_HTTPS
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "None" if _IS_PROD_HTTPS else "Lax"
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = _IS_PROD_HTTPS
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
 
@@ -424,7 +424,8 @@ def _append_partitioned_to_set_cookie_headers(response) -> None:
     updated = []
     changed = False
     sess_cookie_name = str(os.environ.get("SESSION_COOKIE_NAME") or "dth_session").strip().lower()
-    first_party_lax_cookies = ("dth_zalo_pkce=", f"{sess_cookie_name}=", "dth_session=")
+    flask_cookie = str(app.config.get("SESSION_COOKIE_NAME") or "session").lower() + "="
+    first_party_lax_cookies = ("dth_zalo_pkce=", f"{sess_cookie_name}=", "dth_session=", flask_cookie)
     for raw_cookie in cookies:
         val = str(raw_cookie or "")
         lower = val.lower()
@@ -626,28 +627,21 @@ from routes.seo import seo_bp
 
 app.register_blueprint(seo_bp)
 
-def _extract_host_from_url(url_val: str) -> str:
+def _is_same_origin_url(candidate: str) -> bool:
+    """Check scheme and exact host; permit only this request and configured public origin."""
     try:
-        parsed = urlparse(str(url_val or "").strip())
-        return (parsed.netloc or "").strip().lower()
-    except Exception:
-        return ""
-
-
-def _is_same_origin_host(candidate_host: str) -> bool:
-    cand = (candidate_host or "").strip().lower()
-    if not cand:
+        parsed = urlparse(str(candidate or "").strip())
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username or parsed.password:
+            return False
+        origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+        request_origin = f"{'https' if _is_https_request() else 'http'}://{request.host}".lower()
+        allowed = {request_origin}
+        trusted_base = resolve_trusted_public_base_url()
+        if trusted_base:
+            allowed.add(trusted_base.lower())
+        return origin in allowed
+    except (ValueError, TypeError):
         return False
-    allowed = set()
-    req_host = (request.host or "").strip().lower()
-    if req_host:
-        allowed.add(req_host)
-    trusted_base = resolve_trusted_public_base_url()
-    if trusted_base:
-        tb_host = _extract_host_from_url(trusted_base)
-        if tb_host:
-            allowed.add(tb_host)
-    return cand in allowed
 
 
 _TELEGRAM_WEBHOOK_PATHS = frozenset({
@@ -678,14 +672,12 @@ def _check_admin_csrf() -> tuple[bool, str]:
     if origin:
         if origin.lower() == "null":
             return False, "Yêu cầu có Origin không hợp lệ (CSRF)."
-        orig_host = _extract_host_from_url(origin)
-        if not orig_host or not _is_same_origin_host(orig_host):
+        if not _is_same_origin_url(origin):
             return False, "Origin không khớp tên miền máy chủ (CSRF)."
 
     referer = str(request.headers.get("Referer") or "").strip()
     if referer and not origin:
-        ref_host = _extract_host_from_url(referer)
-        if not ref_host or not _is_same_origin_host(ref_host):
+        if not _is_same_origin_url(referer):
             return False, "Referer không khớp tên miền máy chủ (CSRF)."
 
     # Login endpoints establish auth (still guarded by Origin/Referer/Sec-Fetch-Site above)
@@ -693,11 +685,8 @@ def _check_admin_csrf() -> tuple[bool, str]:
         return True, ""
 
     # Token-authenticated API calls (X-Admin-Token or Authorization: Bearer) are immune to cookie CSRF
-    has_token_header = bool(
-        str(request.headers.get("X-Admin-Token") or "").strip()
-        or str(request.headers.get("Authorization") or "").strip().lower().startswith("bearer ")
-    )
-    if has_token_header:
+    supplied_token = extract_admin_token_from_request()
+    if supplied_token and verify_admin_auth_token(supplied_token):
         return True, ""
 
     xrw = str(request.headers.get("X-Requested-With") or "").strip().lower()
@@ -742,7 +731,6 @@ def require_admin_authentication():
     if request.path.startswith("/api/admin/"):
         if request.path not in {
             "/api/admin/login",
-            "/api/admin/logout",
             "/api/admin/check-auth",
             "/api/admin/telegram/webapp-login",
             "/api/admin/digest",
@@ -1032,13 +1020,13 @@ def _strip_session_vary(response) -> None:
 
 
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
-    """Edge-safe session interface with CHIPS (SameSite=None; Secure; HttpOnly; Partitioned) support on HTTPS."""
+    """First-party Lax session; CHIPS only for a cryptographically verified Telegram admin context."""
 
     def get_cookie_secure(self, app_obj):
         return _is_https_request()
 
     def get_cookie_samesite(self, app_obj):
-        return "None" if _is_https_request() else "Lax"
+        return "None" if _is_https_request() and (session.get("admin_tg_id") or session.get("admin_2fa_tg_id")) else "Lax"
 
     def get_cookie_httponly(self, app_obj):
         return True
@@ -1071,6 +1059,15 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             response.headers.pop("Set-Cookie", None)
             return
         super().save_session(app_obj, sess, response)
+        if _is_https_request():
+            prefix = self.get_cookie_name(app_obj) + "="
+            cookies = response.headers.getlist("Set-Cookie")
+            if sess.get("admin_tg_id") or sess.get("admin_2fa_tg_id"):
+                cookies = [c + "; Partitioned" if c.startswith(prefix) and "Partitioned" not in c else c for c in cookies]
+            elif sess.modified and not sess:
+                # Also clear legacy/Telegram cookies on logout or expired sessions.
+                cookies += [c.replace("SameSite=Lax", "SameSite=None") + "; Partitioned" for c in cookies if c.startswith(prefix)]
+            response.headers.setlist("Set-Cookie", cookies)
         _append_partitioned_to_set_cookie_headers(response)
 
 
@@ -1454,7 +1451,9 @@ def add_cache_headers(response):
         set_no_store_fn(response)
 
     if req_path == "/admin" or req_path.startswith("/admin/"):
+        # Native Telegram opens a top-level WebView; only its web client needs framing.
         response.headers.pop("X-Frame-Options", None)
+        response.headers.add("Content-Security-Policy", "frame-ancestors 'self' https://web.telegram.org")
     else:
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
 

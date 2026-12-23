@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}Quản Trị Hệ Thống{% endblock %} - DTHub Admin</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   {% include 'partials/theme_head.html' %}
+  <script defer src="{{ url_for('static', filename='js/admin_telegram.js', v=asset_ver) }}"></script>
+  <script>document.addEventListener("DOMContentLoaded", () => window.DTHAdminTelegram?.load());</script>
   <script>
     (function () {
       try {
@@ -20,12 +21,6 @@
           urlObj.searchParams.delete('at');
           var cleanUrl = urlObj.pathname + (urlObj.searchParams.toString() ? '?' + urlObj.searchParams.toString() : '') + urlObj.hash;
           window.history.replaceState(null, '', cleanUrl);
-        }
-      } catch (e) {}
-      try {
-        if (window.Telegram && window.Telegram.WebApp) {
-          if (typeof window.Telegram.WebApp.ready === 'function') window.Telegram.WebApp.ready();
-          if (typeof window.Telegram.WebApp.expand === 'function') window.Telegram.WebApp.expand();
         }
       } catch (e) {}
     })();

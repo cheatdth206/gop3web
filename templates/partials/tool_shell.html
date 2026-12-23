@@ -38,7 +38,7 @@
     <a href="/blog" class="dth-btn-outline">Xem tất cả {{ free_tools_count|default(17, true) }} công cụ</a>
   </div>
   <div class="dth-teaser-grid">
-    {% for t in _rel_tools[:3] %}
+    {% for t in (_rel_tools | rejectattr("url", "equalto", request.path.rstrip("/")) | list)[:3] %}
     <a href="{{ t.url }}" class="dth-teaser-row">
       <div class="dth-teaser-row__copy">
         <strong><i class="{{ t.icon }}" aria-hidden="true"></i> {{ t.title }}</strong>

@@ -55,7 +55,7 @@
   html[data-theme] body.has-dth-sticky-bar .dth-mobile-notif-link { display:flex; width:100%; }
   html[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.dth-native-home-nav:not(.is-keyboard-open) {
     position:fixed !important; inset:auto 0 0 !important; z-index:45 !important;
-    display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)) !important; gap:0 !important;
+    display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:0 !important;
     min-height:calc(64px + env(safe-area-inset-bottom,0px)) !important; height:auto !important;
     padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px)) !important;
     background:var(--pm-bg) !important; border:0 !important; border-top:1px solid var(--pm-line) !important;

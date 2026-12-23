@@ -51,7 +51,7 @@ with sync_playwright() as p:
    data=page.evaluate("""()=>{const hero=document.querySelector('.dth-ux-hero'),h=getComputedStyle(hero),b=document.querySelector('#dthSpeedDialRoot'),q=b.getBoundingClientRect(), nav=document.querySelector('#dthMobileStickyBar');return {theme:document.documentElement.dataset.theme, width:innerWidth,scroll:document.documentElement.scrollWidth,heroBorder:h.borderTopWidth,heroBackground:h.backgroundColor,chat:q.width,chatVisible:getComputedStyle(b).visibility,chatHeader:!!b.closest('header'),nav:nav.querySelectorAll('a').length}}""")
    print(w,theme,'HOME',data,flush=True)
    assert data['width']==data['scroll'] and data['theme']==theme and data['heroBorder']=='0px'
-   assert data['chatHeader'] and data['chat']>0 and data['chatVisible']=='visible' and data['nav']==4
+   assert data['chatHeader'] and data['chat']>0 and data['chatVisible']=='visible' and data['nav']==3
    page.screenshot(path=str(artifacts / f'dth-{w}-{theme}-home.png'))
    assert page.locator('#btnOpenAiConsult').is_visible()
    assert page.locator('#btnSpeedDialHumanSupport').count()==0

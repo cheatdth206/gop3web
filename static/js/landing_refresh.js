@@ -49,7 +49,7 @@
     const homeNav = doc.querySelector("#dthMobileStickyBar.dth-native-home-nav");
     if (homeNav && isLand()) {
       homeNav.querySelectorAll("a").forEach(a => {
-        const selected = a.getAttribute("aria-label") === (open ? "Dịch vụ" : "Trang chủ");
+        const selected = a.getAttribute("aria-label") === "Trang chủ";
         a.classList.toggle("is-active", selected);
         if (selected) a.setAttribute("aria-current", "page");
         else a.removeAttribute("aria-current");

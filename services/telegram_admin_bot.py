@@ -4240,12 +4240,13 @@ def _action_health_check() -> tuple[str, dict]:
 def _render_shopadmin_home() -> tuple[str, dict]:
     import models
     from sqlalchemy import func
-    from services.tg_shop_stock_service import ensure_categories_seeded
+    from services.tg_shop_stock_service import ensure_categories_seeded, is_stock_vault_unlimited
     from services.tg_shop_wallet_service import get_binance_pay_id, get_exchange_rate_usdt
 
     db = models.SessionLocal()
     try:
         ensure_categories_seeded(db=db)
+        unlim_on = is_stock_vault_unlimited(db=db)
         cat_cnt = db.query(models.DigitalStockCategory).count()
         prod_cnt = db.query(models.DigitalStockProduct).filter(models.DigitalStockProduct.is_active == True).count()  # noqa: E712
         avail_cnt = db.query(models.DigitalStockItem).filter(models.DigitalStockItem.status == "available").count()
@@ -4276,6 +4277,7 @@ def _render_shopadmin_home() -> tuple[str, dict]:
         "━━━━━━━━━━━━━━━━━━\n"
         f"• Danh mục / SP đang bán: <b>{cat_cnt}</b> danh mục • <b>{prod_cnt}</b> SP\n"
         f"• Tồn kho giao ngay: <b>{avail_cnt:,}</b> items\n"
+        f"• Chế độ Không giới hạn (∞): <b>{'🟢 BẬT (toàn bộ kho)' if unlim_on else '⚡ Tự động cho Chợ Premium'}</b>\n"
         f"• Đơn đặt trước (FIFO): <b>{pre_cnt}</b> đang chờ\n"
         f"• Phiếu nạp Binance USDT chờ duyệt: <b>{usdt_cnt}</b>\n"
         f"• Ví người dùng: <b>{user_cnt}</b> user • Tổng số dư <b>{_esc(_fmt_vnd(tot_bal))}</b>\n"
@@ -4299,6 +4301,9 @@ def _render_shopadmin_home() -> tuple[str, dict]:
             [
                 {"text": "➕ Thêm Danh Mục", "callback_data": "sh:addcat"},
                 {"text": "➕ Thêm Sản Phẩm", "callback_data": "sh:addprd"},
+            ],
+            [
+                {"text": f"∞ Kho Không Giới Hạn: {'🟢 BẬT' if unlim_on else 'Tắt (mặc định)'}", "callback_data": "sh:unlim"},
             ],
             [
                 {"text": "🔄 Làm Mới", "callback_data": "sh:home"},
@@ -4337,19 +4342,26 @@ def _render_shopadmin_catalog(pick_for_stock: bool = False) -> tuple[str, dict]:
         lines.append("\n<b>Sản phẩm (tối đa 15 mới nhất):</b>")
         for p in prods[:15]:
             pid = int(p["id"])
-            st_icon = "🟢" if p["is_active"] else "🔴"
+            is_unlim = bool(p.get("unlimited_stock"))
+            st_icon = "🟢" if (p["is_active"] and (int(p["stock"]) > 0 or is_unlim)) else ("🟡" if p["is_active"] else "🔴")
+            stock_txt = (
+                f"∞ (sẵn {p['stock']})"
+                if (is_unlim and int(p["stock"]) > 0)
+                else ("∞" if is_unlim else str(p["stock"]))
+            )
             cname = cat_map.get(int(p["category_id"]), f"#{p['category_id']}")
             lines.append(
                 f"{st_icon} <code>#{pid}</code> <b>{_esc(p['name_vi'])}</b> [{_esc(cname)}] — "
-                f"<b>{_esc(_fmt_vnd(p['price_vnd']))}</b> • Tồn: <b>{p['stock']}</b>"
+                f"<b>{_esc(_fmt_vnd(p['price_vnd']))}</b> • Tồn: <b>{stock_txt}</b>"
             )
             if pick_for_stock:
                 kb_rows.append([
-                    {"text": f"📦 Nhập kho #{pid}: {str(p['name_vi'])[:26]} ({p['stock']})", "callback_data": f"sh:stkp:{pid}"}
+                    {"text": f"📦 Nhập kho #{pid}: {str(p['name_vi'])[:26]} ({stock_txt})", "callback_data": f"sh:stkp:{pid}"}
                 ])
             else:
                 kb_rows.append([
                     {"text": f"📦 Nhập #{pid}", "callback_data": f"sh:stkp:{pid}"},
+                    {"text": f"📣 Báo khách #{pid}", "callback_data": f"sh:bcrest:{pid}"},
                     {"text": f"{'🔴 Tắt' if p['is_active'] else '🟢 Bật'} #{pid}", "callback_data": f"sh:ptg:{pid}"},
                 ])
     else:
@@ -4469,6 +4481,39 @@ def _handle_shopadmin_callback(cb_id, cb_data: str, chat_id, message_id, from_id
         text, kb = _render_shopadmin_home()
         tg_edit_message(chat_id, message_id, text, reply_markup=kb)
         return {"ok": True}
+
+    if cb_data == "sh:unlim":
+        from services.tg_shop_stock_service import is_stock_vault_unlimited, set_stock_vault_unlimited
+
+        cur = is_stock_vault_unlimited()
+        new_val = set_stock_vault_unlimited(not cur)
+        tg_answer_callback(
+            cb_id,
+            f"∞ Tồn kho không giới hạn toàn bộ: {'BẬT' if new_val else 'TẮT (chỉ tự động Chợ Premium)'}",
+        )
+        text, kb = _render_shopadmin_home()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True, "unlimited_mode": new_val}
+
+    if cb_data.startswith("sh:bcrest:"):
+        try:
+            pid = int(cb_data.split(":", 2)[2])
+        except ValueError:
+            pid = 0
+        tg_answer_callback(cb_id, "📣 Đang gửi thông báo hàng mới tới khách...")
+        tg_send_chat_action(chat_id, "typing")
+        from services.telegram_customer_service import broadcast_new_stock_to_customers
+
+        bc = broadcast_new_stock_to_customers(pid, event_type="restock", added_count=0)
+        if bc.get("ok"):
+            tg_send_message(
+                chat_id,
+                f"📣 <b>Đã thông báo hàng mới SP #{pid}</b>\n"
+                f"• Gửi thành công: <b>{bc.get('sent', 0)}/{bc.get('total_targets', 0)}</b> khách hàng Telegram.",
+            )
+        else:
+            tg_send_message(chat_id, f"⚠️ Không thể gửi thông báo: {_esc(bc.get('reason') or bc.get('error') or 'Lỗi')}")
+        return bc
 
     if cb_data == "sh:cats":
         tg_answer_callback(cb_id)

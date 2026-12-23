@@ -78,6 +78,84 @@ def _is_sqlite_busy_error(exc: Exception) -> bool:
 
 
 STOCK_VAULT_PREMIUM_SYNC_HASH_KEY = "stock_vault_premium_sync_hash"
+STOCK_VAULT_UNLIMITED_MODE_KEY = "stock_vault_unlimited_mode"
+
+
+def is_stock_vault_unlimited(db=None) -> bool:
+    """Global unlimited-stock toggle stored in `app_config` (None -> default True for synced Premium products only)."""
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        row = sess.query(models.AppConfig).filter_by(key=STOCK_VAULT_UNLIMITED_MODE_KEY).first()
+        if row and str(row.value or "").strip() != "":
+            return str(row.value).strip().lower() in ("1", "true", "yes", "on")
+        return False
+    except Exception:
+        return False
+    finally:
+        if own_db:
+            sess.close()
+
+
+def _get_unlimited_mode_raw(sess) -> str:
+    try:
+        row = sess.query(models.AppConfig).filter_by(key=STOCK_VAULT_UNLIMITED_MODE_KEY).first()
+        if row and row.value is not None:
+            return str(row.value).strip().lower()
+    except Exception:
+        pass
+    return ""
+
+
+def is_product_stock_unlimited(prod, db=None) -> bool:
+    """
+    Return True when a product allows unlimited purchases (accepting PAID backorders when finite stock == 0):
+    - If admin explicitly set `stock_vault_unlimited_mode = "1"` -> ALL products unlimited.
+    - If admin explicitly set `stock_vault_unlimited_mode = "0"` -> ALL products finite.
+    - Unset (default): synced Chợ Premium products (`:` in `premium_service_key`) are unlimited by default,
+      while custom finite vault products remain strictly finite (preserving race-safety semantics).
+    """
+    if prod is None:
+        return False
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        raw = _get_unlimited_mode_raw(sess)
+        if raw in ("1", "true", "yes", "on"):
+            return True
+        if raw in ("0", "false", "no", "off"):
+            return False
+        return ":" in str(getattr(prod, "premium_service_key", "") or "")
+    finally:
+        if own_db:
+            sess.close()
+
+
+def set_stock_vault_unlimited(enabled: bool, db=None) -> bool:
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        val = "1" if enabled else "0"
+        row = sess.query(models.AppConfig).filter_by(key=STOCK_VAULT_UNLIMITED_MODE_KEY).first()
+        if row is None:
+            sess.add(models.AppConfig(key=STOCK_VAULT_UNLIMITED_MODE_KEY, value=val))
+        else:
+            row.value = val
+        if own_db:
+            sess.commit()
+        else:
+            sess.flush()
+        return bool(enabled)
+    except Exception:
+        if own_db:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        raise
+    finally:
+        if own_db:
+            sess.close()
 
 _PREMIUM_CAT_ALIASES: dict[str, tuple[str, ...]] = {
     "canva": ("canva", "thiết kế"),
@@ -276,6 +354,7 @@ def sync_premium_catalog_to_stock_vault(
             return cat_obj
 
         created_cnt = 0
+        created_product_ids: list[int] = []
         updated_cnt = 0
         deactivated_cnt = 0
         active_keys_seen: set[str] = set()
@@ -317,6 +396,8 @@ def sync_premium_catalog_to_stock_vault(
                     sess.flush()
                     prod_by_key[canon_key] = new_prod
                     created_cnt += 1
+                    if target_active:
+                        created_product_ids.append(int(new_prod.id))
                 else:
                     changed = (
                         int(existing.category_id) != int(cat_obj.id)
@@ -356,11 +437,21 @@ def sync_premium_catalog_to_stock_vault(
         if own_db:
             sess.commit()
 
+        # Auto-notify all Telegram-linked customers when brand-new items arrive from Web Chợ Premium
+        for new_pid in created_product_ids:
+            try:
+                from services.telegram_customer_service import broadcast_new_stock_to_customers
+
+                broadcast_new_stock_to_customers(new_pid, event_type="new_item", added_count=0, db=None if own_db else sess)
+            except Exception as bc_exc:
+                logger.warning("[sync_premium broadcast warning] prod=%s: %s", new_pid, bc_exc)
+
         return {
             "ok": True,
             "synced": True,
             "hash": digest,
             "created": created_cnt,
+            "created_product_ids": created_product_ids,
             "updated": updated_cnt,
             "deactivated": deactivated_cnt,
             "services_count": len(normalized_services),
@@ -451,13 +542,18 @@ def list_categories_with_counts(
 
         cat_prod_count: dict[int, int] = {}
         cat_stock_sum: dict[int, int] = {}
+        cat_has_unlimited: dict[int, bool] = {}
         has_synced_premium = False
+        raw_unlim = _get_unlimited_mode_raw(sess)
         for p in prods:
             cid = int(p.category_id)
             cat_prod_count[cid] = cat_prod_count.get(cid, 0) + 1
             cat_stock_sum[cid] = cat_stock_sum.get(cid, 0) + stock_map.get(int(p.id), 0)
-            if ":" in str(getattr(p, "premium_service_key", "") or ""):
+            is_prem_prod = ":" in str(getattr(p, "premium_service_key", "") or "")
+            if is_prem_prod:
                 has_synced_premium = True
+            if raw_unlim in ("1", "true", "yes", "on") or (raw_unlim == "" and is_prem_prod):
+                cat_has_unlimited[cid] = True
 
         out = []
         for c in cats:
@@ -470,7 +566,8 @@ def list_categories_with_counts(
             d["name"] = c.get_name(code)
             d["product_count"] = pcnt
             d["total_stock"] = cat_stock_sum.get(cid, 0)
-            d["in_stock"] = d["total_stock"] > 0
+            d["has_unlimited"] = bool(cat_has_unlimited.get(cid, False))
+            d["in_stock"] = (d["total_stock"] > 0) or d["has_unlimited"]
             out.append(d)
         return out
     except Exception:
@@ -521,17 +618,21 @@ def list_products_in_category(
         sold_map = _get_sold_stock_map(sess, pids)
 
         out = []
+        raw_unlim = _get_unlimited_mode_raw(sess)
         for p in prods:
             d = p.to_dict()
             pid = int(p.id)
             list_p = int(p.price_vnd or 0)
             partner_p = _compute_discounted_unit_price(list_p, partner_discount_pct)
             avail = avail_map.get(pid, 0)
+            is_prem_prod = ":" in str(getattr(p, "premium_service_key", "") or "")
+            unlim = raw_unlim in ("1", "true", "yes", "on") or (raw_unlim == "" and is_prem_prod)
             d["name"] = p.get_name(code)
             d["stock"] = avail
             d["available_stock"] = avail
             d["sold_count"] = sold_map.get(pid, 0)
-            d["in_stock"] = avail > 0
+            d["unlimited_stock"] = unlim
+            d["in_stock"] = (avail > 0) or unlim
             d["price_usdt"] = round(list_p / rate, 4) if rate > 0 else 0.0
             d["partner_price_vnd"] = partner_p
             d["partner_price_vnd_formatted"] = fmt_vnd(partner_p)
@@ -576,12 +677,16 @@ def get_product_detail(
         )
         list_p = int(prod.price_vnd or 0)
         partner_p = _compute_discounted_unit_price(list_p, partner_discount_pct)
+        raw_unlim = _get_unlimited_mode_raw(sess)
+        is_prem_prod = ":" in str(getattr(prod, "premium_service_key", "") or "")
+        unlim = raw_unlim in ("1", "true", "yes", "on") or (raw_unlim == "" and is_prem_prod)
         d = prod.to_dict()
         d["name"] = prod.get_name(code)
         d["category_name"] = cat.get_name(code) if cat is not None else ""
         d["stock"] = int(avail)
         d["available_stock"] = int(avail)
-        d["in_stock"] = int(avail) > 0
+        d["unlimited_stock"] = unlim
+        d["in_stock"] = (int(avail) > 0) or unlim
         d["price_usdt"] = round(list_p / rate, 4) if rate > 0 else 0.0
         d["partner_price_vnd"] = partner_p
         d["partner_price_vnd_formatted"] = fmt_vnd(partner_p)
@@ -776,6 +881,7 @@ def purchase_digital_stock(
                 return {"ok": False, "error_code": "banned", "error": "Tài khoản đang bị tạm khóa."}
 
             # Pre-check available stock before touching voucher/wallet
+            allow_unlimited = is_product_stock_unlimited(prod, db=sess)
             avail_now = int(
                 sess.query(func.count(models.DigitalStockItem.id))
                 .filter(
@@ -785,15 +891,19 @@ def purchase_digital_stock(
                 .scalar()
                 or 0
             )
+            use_unlimited_backorder = False
             if avail_now < qty:
-                if own_db:
-                    sess.rollback()
-                return {
-                    "ok": False,
-                    "error_code": "out_of_stock",
-                    "available_stock": avail_now,
-                    "error": f"Kho không đủ hàng (còn {avail_now}, cần {qty}).",
-                }
+                if allow_unlimited:
+                    use_unlimited_backorder = True
+                else:
+                    if own_db:
+                        sess.rollback()
+                    return {
+                        "ok": False,
+                        "error_code": "out_of_stock",
+                        "available_stock": avail_now,
+                        "error": f"Kho không đủ hàng (còn {avail_now}, cần {qty}).",
+                    }
 
             disc_pct = (
                 float(user.partner_discount_pct or 0.0)
@@ -854,27 +964,35 @@ def purchase_digital_stock(
                     "error": "Số dư ví không đủ để thanh toán.",
                 }
 
-            # Step 2: Atomic stock item claim (strict rowcount == qty)
+            # Step 2: Atomic stock item claim (strict rowcount == qty), or unlimited backorder
             now_dt = now_gmt7()
-            claimed_ok, items, live_avail = _claim_available_stock_items_in_tx(
-                sess=sess,
-                product_id=prod.id,
-                quantity=qty,
-                order_code=order_code,
-                buyer_chat_id=cid,
-                now_dt=now_dt,
-            )
-            if not claimed_ok:
-                sess.rollback()
-                if live_avail >= qty and attempt < max_attempts - 1:
-                    time.sleep(random.uniform(0.005, 0.025))
-                    continue
-                return {
-                    "ok": False,
-                    "error_code": "out_of_stock",
-                    "available_stock": live_avail,
-                    "error": f"Kho không đủ hàng (còn {live_avail}, cần {qty}).",
-                }
+            items: list[str] = []
+            if use_unlimited_backorder:
+                items = [f"Đơn hàng #{order_code} đang được Admin xử lý & bàn giao ngay!"]
+            else:
+                claimed_ok, items, live_avail = _claim_available_stock_items_in_tx(
+                    sess=sess,
+                    product_id=prod.id,
+                    quantity=qty,
+                    order_code=order_code,
+                    buyer_chat_id=cid,
+                    now_dt=now_dt,
+                )
+                if not claimed_ok:
+                    if allow_unlimited:
+                        use_unlimited_backorder = True
+                        items = [f"Đơn hàng #{order_code} đang được Admin xử lý & bàn giao ngay!"]
+                    else:
+                        sess.rollback()
+                        if live_avail >= qty and attempt < max_attempts - 1:
+                            time.sleep(random.uniform(0.005, 0.025))
+                            continue
+                        return {
+                            "ok": False,
+                            "error_code": "out_of_stock",
+                            "available_stock": live_avail,
+                            "error": f"Kho không đủ hàng (còn {live_avail}, cần {qty}).",
+                        }
 
             # Step 3: Sync Order table + Referral bonus
             _sync_digital_order_record(
@@ -902,16 +1020,44 @@ def purchase_digital_stock(
             prod_name_local = prod.get_name(user_lang)
             warranty_desc = str(prod.warranty_desc or "").strip() or "Bảo hành theo quy định DTHub"
 
+            if use_unlimited_backorder:
+                try:
+                    ord_row = sess.get(models.Order, order_code)
+                    if ord_row is not None:
+                        ord_row.status = "PAID"
+                        if hasattr(ord_row, "set_extra"):
+                            ord_row.set_extra("fulfillment_mode", "unlimited_backorder")
+                            ord_row.set_extra("tg_chat_id", cid)
+                            ord_row.set_extra("stock_product_id", int(prod.id))
+                except Exception:
+                    pass
+
             if own_db:
                 sess.commit()
             else:
                 sess.flush()
 
             notify_referral_bonus_safe(bonus_info)
+            if use_unlimited_backorder:
+                try:
+                    from services.telegram_bot import send_telegram_msg
+
+                    send_telegram_msg(
+                        f"🛍 <b>ĐƠN KHO SỐ (KHÔNG GIỚI HẠN) CẦN GIAO #{html.escape(order_code)}</b>\n"
+                        "<blockquote>"
+                        f"• Sản phẩm: <b>{html.escape(str(prod.name_vi or ''))}</b> × <b>{qty}</b>\n"
+                        f"• Khách Tele: <code>{html.escape(cid)}</code>\n"
+                        f"• Đã trừ ví: <b>{fmt_vnd(final_cost_vnd)}</b>\n"
+                        "• Trạng thái: <b>ĐÃ THANH TOÁN — CHỜ BÀN GIAO</b>"
+                        "</blockquote>"
+                    )
+                except Exception:
+                    pass
 
             return {
                 "ok": True,
                 "order_code": order_code,
+                "unlimited_backorder": use_unlimited_backorder,
                 "product_id": int(prod.id),
                 "category_id": int(prod.category_id),
                 "product_name": prod_name_local,
@@ -1592,6 +1738,18 @@ def bulk_import_stock_items(
                 restock_alerts = notify_stock_product_restocked(pid, db=None if own_db else sess)
             except Exception as restock_exc:
                 logger.warning("[bulk_import restock notify warning] prod=%s: %s", pid, restock_exc)
+            try:
+                from services.telegram_customer_service import broadcast_new_stock_to_customers
+
+                bc_res = broadcast_new_stock_to_customers(
+                    pid,
+                    event_type="restock",
+                    added_count=added,
+                    db=None if own_db else sess,
+                )
+                restock_alerts["broadcast_sent"] = int(bc_res.get("sent") or 0)
+            except Exception as bc_exc:
+                logger.warning("[bulk_import broadcast notify warning] prod=%s: %s", pid, bc_exc)
         return {
             "ok": True,
             "product_id": pid,

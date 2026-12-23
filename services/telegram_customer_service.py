@@ -1214,6 +1214,122 @@ def _normalize_zalo_digits(raw_phone: str) -> str:
     return digits[:32]
 
 
+def broadcast_new_stock_to_customers(
+    product_id: int,
+    event_type: str = "restock",
+    added_count: int = 0,
+    db=None,
+    max_recipients: int = 200,
+) -> dict:
+    """
+    Notify ALL Telegram-linked customers (active subscribed `TelegramSubscriber` + non-banned
+    `TelegramWalletUser`, deduplicated by chat_id) when a new item is added or restocked.
+    """
+    token = _get_customer_bot_token(db=db)
+    if not token:
+        return {"ok": False, "skipped": True, "reason": "no_token", "sent": 0, "total_targets": 0}
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        from services.tg_shop_i18n import fmt_usdt, fmt_vnd
+        from services.tg_shop_stock_service import get_product_detail
+        from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+        rate = get_exchange_rate_usdt(db=sess)
+        detail = get_product_detail(int(product_id), lang="vi", exchange_rate_usdt=rate, db=sess)
+        if detail is None or not bool(detail.get("is_active", True)):
+            return {"ok": False, "skipped": True, "reason": "product_inactive", "sent": 0, "total_targets": 0}
+
+        targets: set[str] = set()
+        if hasattr(models, "TelegramSubscriber"):
+            subs = (
+                sess.query(models.TelegramSubscriber.chat_id)
+                .filter(
+                    models.TelegramSubscriber.is_subscribed == True,  # noqa: E712
+                    models.TelegramSubscriber.is_blocked == False,  # noqa: E712
+                )
+                .all()
+            )
+            for (cid,) in subs:
+                c = str(cid or "").strip()
+                if c:
+                    targets.add(c)
+        if hasattr(models, "TelegramWalletUser"):
+            users = (
+                sess.query(models.TelegramWalletUser.chat_id)
+                .filter(models.TelegramWalletUser.is_banned == False)  # noqa: E712
+                .all()
+            )
+            for (cid,) in users:
+                c = str(cid or "").strip()
+                if c:
+                    targets.add(c)
+
+        target_list = sorted(targets)[: max(1, int(max_recipients or 200))]
+        if not target_list:
+            return {"ok": True, "sent": 0, "failed": 0, "total_targets": 0}
+
+        pid = int(detail["id"])
+        is_unlim = bool(detail.get("unlimited_stock"))
+        stock_cnt = int(detail.get("stock") or 0)
+        headline = (
+            "🆕 <b>MẶT HÀNG MỚI VỀ KHO DTHUB!</b>"
+            if event_type == "new_item"
+            else "🔥 <b>KHO DTHUB VỪA BỔ SUNG HÀNG MỚI!</b>"
+        )
+        qty_line = (
+            "∞ <b>Không giới hạn (luôn sẵn sàng)</b>"
+            if is_unlim
+            else (
+                f"<b>+{int(added_count)}</b> (Sẵn sàng: <b>{stock_cnt}</b>)"
+                if added_count > 0
+                else f"<b>{stock_cnt}</b> sản phẩm"
+            )
+        )
+        msg = (
+            f"{headline}\n"
+            "<blockquote>"
+            f"• Sản phẩm: <b>{_esc(detail['name'])}</b>\n"
+            f"• Danh mục: <b>{_esc(detail.get('category_name') or 'Kho số')}</b>\n"
+            f"• Giá bán: <b>{fmt_vnd(detail['price_vnd'])}</b> (≈ <b>{fmt_usdt(detail['price_vnd'], rate)} USDT</b>)\n"
+            f"• Tồn kho: {qty_line}\n"
+            f"• Bảo hành: {_esc(detail.get('warranty_desc') or 'DTHub 24/7')}"
+            "</blockquote>\n"
+            "👇 <i>Bấm nút bên dưới để xem &amp; đặt mua ngay trên Telegram!</i>"
+        )
+        kb = {
+            "inline_keyboard": [
+                [
+                    {"text": "🛒 Xem & Mua Ngay", "callback_data": f"shop:prod:{pid}"},
+                    {"text": "🛍 Mở Kho Hàng", "callback_data": "shop:cats:1"},
+                ]
+            ]
+        }
+        sent = 0
+        failed = 0
+        for cid in target_list:
+            ok, _err = send_customer_message(cid, msg, reply_markup=kb, timeout=3.0)
+            if ok:
+                sent += 1
+            else:
+                failed += 1
+        return {
+            "ok": True,
+            "sent": sent,
+            "failed": failed,
+            "total_targets": len(target_list),
+            "product_id": pid,
+            "event_type": event_type,
+        }
+    except Exception as exc:
+        logger.warning("[broadcast_new_stock_to_customers error] prod=%s: %s", product_id, exc)
+        return {"ok": False, "sent": 0, "error": str(exc)}
+    finally:
+        if own_db:
+            sess.close()
+
+
 def notify_customer_order_status(
     order,
     event_type: str = "PAID",
@@ -4414,8 +4530,13 @@ def _render_stock_product_detail_view(
         else ""
     )
     stock_cnt = int(detail.get("stock") or 0)
+    is_unlim = bool(detail.get("unlimited_stock"))
     bal = int(getattr(user, "balance_vnd", 0) or 0)
-    action_prompt = t("stock_action_in_stock", lang) if stock_cnt > 0 else t("stock_action_out_of_stock", lang)
+    can_buy = (stock_cnt > 0) or is_unlim
+    action_prompt = t("stock_action_in_stock", lang) if can_buy else t("stock_action_out_of_stock", lang)
+    stock_display = (
+        f"∞ ({stock_cnt} giao ngay)" if (is_unlim and stock_cnt > 0) else ("∞ Không giới hạn" if is_unlim else stock_cnt)
+    )
     body = t(
         "stock_detail_body",
         lang,
@@ -4425,8 +4546,8 @@ def _render_stock_product_detail_view(
         price_usdt=fmt_usdt(detail["price_vnd"], rate),
         partner_line=partner_line,
         coupon_line=coupon_line,
-        stock_status_icon="🟢" if stock_cnt > 0 else "🔴",
-        stock_count=stock_cnt,
+        stock_status_icon="🟢" if can_buy else "🔴",
+        stock_count=stock_display,
         warranty_desc=_esc(detail.get("warranty_desc") or "DTHub"),
         balance_vnd=fmt_vnd(bal),
         action_prompt=action_prompt,
@@ -4438,6 +4559,7 @@ def _render_stock_product_detail_view(
         stock=stock_cnt,
         lang=lang,
         has_coupon=bool(coupon_code),
+        unlimited_stock=is_unlim,
     )
     _send_or_edit(chat_id, edit_msg_id, full_msg, reply_markup=kb)
     return {
@@ -5543,7 +5665,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
                 send_customer_message(chat_id, t("session_expired", user_lang), reply_markup=_main_menu_keyboard(user_lang))
                 return {"handled": True, "action": "stock_prod_missing", "state": STATE_IDLE}
-            if qty > int(det["stock"]):
+            if (not bool(det.get("unlimited_stock"))) and qty > int(det["stock"]):
                 send_customer_message(
                     chat_id,
                     t("err_qty_exceeds_stock", user_lang, stock_count=int(det["stock"])),

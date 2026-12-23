@@ -355,11 +355,19 @@ def api_stock_vault_create_product():
         db.add(prod)
         db.commit()
         db.refresh(prod)
+        bc_info = {}
+        if bool(prod.is_active):
+            try:
+                from services.telegram_customer_service import broadcast_new_stock_to_customers
+
+                bc_info = broadcast_new_stock_to_customers(int(prod.id), event_type="new_item", added_count=0, db=db)
+            except Exception as bc_exc:
+                logger.warning("[create_product broadcast warning] prod=%s: %s", prod.id, bc_exc)
         d = prod.to_dict()
         d["stock"] = 0
         d["available_stock"] = 0
         d["sold_count"] = 0
-        return jsonify({"ok": True, "product": d}), 201
+        return jsonify({"ok": True, "product": d, "broadcast": bc_info}), 201
     except Exception as exc:
         db.rollback()
         logger.exception("Internal error in stock_vault route: %s", exc)

@@ -236,3 +236,83 @@ def test_bot_loaders_and_service_hub_match_web_100pct(monkeypatch, tmp_path):
     assert "75.000đ" in hub_txt
     assert "Tạm bảo trì" in hub_txt
     db.close()
+
+
+def test_unlimited_stock_purchase_and_new_stock_broadcast(monkeypatch, tmp_path):
+    from services import telegram_customer_service as cust_svc
+    from services.tg_shop_stock_service import (
+        bulk_import_stock_items,
+        purchase_digital_stock,
+        set_stock_vault_unlimited,
+    )
+    from services.tg_shop_wallet_service import atomic_credit_wallet
+
+    LocalSess = _use_isolated_db(monkeypatch, tmp_path)
+    db = LocalSess()
+    db.add(models.AppConfig(key="premium_services", value=json.dumps(_sample_web_premium(), ensure_ascii=False)))
+    db.commit()
+
+    sync_premium_catalog_to_stock_vault(db=db, force=True)
+    db.commit()
+
+    prods = list_products_in_category(category_id=None, lang="vi", active_only=True, db=db)
+    canva = next(p for p in prods if p["premium_service_key"] == "canva:canva_1m")
+    assert canva["stock"] == 0
+    assert canva["unlimited_stock"] is True
+    assert canva["in_stock"] is True
+
+    # Fund wallet and buy Canva even when finite stock == 0 (unlimited mode!)
+    atomic_credit_wallet(
+        db=db,
+        chat_id="900001",
+        amount_vnd=100000,
+        tx_type="deposit_vietqr",
+        tx_code="DEPUNLIM1",
+        note="test fund",
+    )
+    admin_alerts = []
+    monkeypatch.setattr("services.telegram_bot.send_telegram_msg", lambda txt, **kw: admin_alerts.append(txt) or True)
+
+    buy_res = purchase_digital_stock(chat_id="900001", product_id=canva["id"], quantity=1, db=db)
+    db.commit()
+    assert buy_res["ok"] is True
+    assert buy_res["unlimited_backorder"] is True
+    assert buy_res["balance_after_vnd"] == 20000
+    assert len(admin_alerts) == 1
+    assert "KHÔNG GIỚI HẠN" in admin_alerts[0]
+
+    # Global toggle works cleanly
+    set_stock_vault_unlimited(True, db=db)
+    db.commit()
+
+    # Broadcast notifies ALL active subscribed + non-banned wallet users (deduplicated) and skips muted/banned
+    db.add(models.TelegramSubscriber(chat_id="900001", is_subscribed=True, is_blocked=False))
+    db.add(models.TelegramSubscriber(chat_id="900002", is_subscribed=True, is_blocked=False))
+    db.add(models.TelegramSubscriber(chat_id="900003", is_subscribed=False, is_blocked=False))  # muted
+    db.add(models.TelegramSubscriber(chat_id="900004", is_subscribed=True, is_blocked=True))    # blocked
+    db.commit()
+
+    sent_msgs = []
+    monkeypatch.setattr(cust_svc, "_get_customer_bot_token", lambda db=None: "123456:FAKE_TOKEN")
+    monkeypatch.setattr(
+        cust_svc,
+        "send_customer_message",
+        lambda cid, txt, reply_markup=None, **kw: (sent_msgs.append((str(cid), txt, reply_markup)) or (True, "ok")),
+    )
+
+    bc_res = cust_svc.broadcast_new_stock_to_customers(canva["id"], event_type="new_item", db=db)
+    assert bc_res["ok"] is True
+    assert bc_res["sent"] == 2
+    assert {cid for cid, _, _ in sent_msgs} == {"900001", "900002"}
+    assert "MẶT HÀNG MỚI VỀ KHO" in sent_msgs[0][1]
+    assert "Canva — Gói 3 Tháng" in sent_msgs[0][1]
+    assert "Không giới hạn" in sent_msgs[0][1]
+
+    # bulk_import_stock_items auto-triggers broadcast when new stock lines are added
+    sent_msgs.clear()
+    imp_res = bulk_import_stock_items(canva["id"], ["canva1@mail.com|pass1"], db=db)
+    assert imp_res["ok"] is True and imp_res["added"] == 1
+    assert imp_res["restock_alerts"]["broadcast_sent"] == 2
+    assert len(sent_msgs) == 2
+    assert "BỔ SUNG HÀNG MỚI" in sent_msgs[0][1]
+    db.close()

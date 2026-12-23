@@ -140,7 +140,8 @@ def build_categories_keyboard(
         name = str(cat.get("name") or f"#{cid}").strip()[:28]
         prod_count = int(cat.get("product_count") or 0)
         total_stock = int(cat.get("total_stock") or 0)
-        icon = "🟢" if total_stock > 0 else "🔴"
+        is_unlim = bool(cat.get("has_unlimited"))
+        icon = "🟢" if (total_stock > 0 or is_unlim) else "🔴"
         btn = {
             "text": f"{icon} {name} ({prod_count})",
             "callback_data": f"shop:cat:{cid}:1",
@@ -190,12 +191,14 @@ def build_products_keyboard(
         name = str(prod.get("name") or f"#{pid}").strip()[:28]
         price_vnd = int(prod.get("price_vnd") or 0)
         stock = int(prod.get("stock") or 0)
-        icon = "🟢" if stock > 0 else "🔴"
+        is_unlim = bool(prod.get("unlimited_stock"))
+        icon = "🟢" if (stock > 0 or is_unlim) else "🔴"
+        stock_lbl = "∞" if is_unlim else f"📦 {stock}"
         price_str = fmt_vnd(price_vnd)
         usdt_str = fmt_usdt(price_vnd, exchange_rate_usdt)
         rows.append([
             {
-                "text": f"{icon} {name} | {price_str} (${usdt_str}) | 📦 {stock}",
+                "text": f"{icon} {name} | {price_str} (${usdt_str}) | {stock_lbl}",
                 "callback_data": f"shop:prod:{pid}",
             }
         ])
@@ -222,18 +225,19 @@ def build_product_detail_keyboard(
     stock: int,
     lang: str = "vi",
     has_coupon: bool = False,
+    unlimited_stock: bool = False,
 ) -> dict:
     """
     Level 3: Product detail & buy keyboard.
-    - If `stock > 0`: qty presets (1x, 2x, 3x, 5x, 10x, 20x, 50x filtered <= stock),
+    - If `stock > 0` or `unlimited_stock`: qty presets (filtered <= stock when finite),
       `🔢 Nhập SL khác`, `🎫 Dùng mã giảm giá` (or remove coupon).
-    - If `stock == 0`: `⏳ Đặt trước ngay (FIFO)` button.
+    - If `stock == 0` and finite: `⏳ Đặt trước ngay (FIFO)` button.
     """
     code = normalize_lang(lang)
     rows: list[list[dict[str, Any]]] = []
 
-    if stock > 0:
-        valid_qtys = [q for q in STOCK_QTY_PRESETS if q <= stock]
+    if stock > 0 or unlimited_stock:
+        valid_qtys = list(STOCK_QTY_PRESETS[:5]) if (unlimited_stock and stock <= 0) else [q for q in STOCK_QTY_PRESETS if (unlimited_stock or q <= stock)]
         if not valid_qtys:
             valid_qtys = [1]
         row_buf: list[dict[str, Any]] = []

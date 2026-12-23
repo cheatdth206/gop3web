@@ -186,6 +186,36 @@
     return { compression: "DEFLATE", compressionOptions: { level: 6 } };
   }
 
+  const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
+  const MAX_EXPANDED_BYTES = 128 * 1024 * 1024;
+  const MAX_ARCHIVE_FILES = 5000;
+
+  function assertArchiveBytes(input) {
+    const n = Number(input && (input.byteLength ?? input.size));
+    if (!Number.isFinite(n) || n <= 0 || n > MAX_ARCHIVE_BYTES) {
+      throw new Error("Tệp không hợp lệ hoặc vượt giới hạn 64 MB.");
+    }
+  }
+
+  function assertZipBudget(zip) {
+    let total = 0, count = 0;
+    zip.forEach(function (path, entry) {
+      if (entry.dir) return;
+      count++;
+      const original = String(entry.unsafeOriginalName || path).replace(/\\/g, "/");
+      if (original.split("/").includes("..") || /^\/|^[a-z]:\//i.test(original)) {
+        throw new Error("Tệp ZIP chứa đường dẫn không an toàn.");
+      }
+      const n = Number(entry._data && entry._data.uncompressedSize);
+      if (!Number.isSafeInteger(n) || n < 0) throw new Error("Không xác định được kích thước giải nén.");
+      total += n;
+      if (total > MAX_EXPANDED_BYTES || count > MAX_ARCHIVE_FILES) {
+        throw new Error("Gói ZIP vượt 128 MB sau giải nén hoặc 5.000 tệp.");
+      }
+    });
+    return total;
+  }
+
   async function toUint8ArrayInput(input) {
     if (input instanceof Uint8Array) return input;
     if (input instanceof ArrayBuffer) return new Uint8Array(input);
@@ -193,6 +223,7 @@
       return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
     }
     if (input && typeof input.arrayBuffer === "function") {
+      assertArchiveBytes(input);
       const buf = await input.arrayBuffer();
       return new Uint8Array(buf);
     }
@@ -204,6 +235,7 @@
     const JSZipCtor = resolveJSZip(opts.JSZip);
     const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
     const rawBytes = await toUint8ArrayInput(input);
+    assertArchiveBytes(rawBytes);
 
     if (onProgress) onProgress(8, "Đang đọc cấu trúc gói .zip...");
     let sourceZip;
@@ -215,6 +247,7 @@
       throw new Error("Tệp .zip không hợp lệ hoặc đã bị hỏng: " + (err && err.message ? err.message : "lỗi giải nén"));
     }
 
+    assertZipBudget(sourceZip);
     const validEntries = [];
     const skippedJunk = [];
 
@@ -256,6 +289,7 @@
         continue;
       }
       const bytes = await item.entry.async("uint8array");
+      if (bytes.byteLength > MAX_EXPANDED_BYTES) throw new Error("Tệp giải nén vượt giới hạn.");
       const existed = entriesMap.has(normPath);
       if (existed) {
         const prev = entriesMap.get(normPath);
@@ -324,6 +358,7 @@
     normalizeEntryPath: normalizeEntryPath,
     getCompressionOptions: getCompressionOptions,
     normalizeZipArchive: normalizeZipArchive,
+    assertArchiveBytes, assertZipBudget, MAX_EXPANDED_BYTES, MAX_ARCHIVE_FILES, MAX_ARCHIVE_BYTES,
   };
 
   if (typeof module !== "undefined" && module.exports) {

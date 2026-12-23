@@ -1,0 +1,49 @@
+/* Tool panels use bounded fields and visible in-flow actions at phone/tablet widths. */
+#toolPaneUid, #toolPaneTiktok, #toolPaneQr, #toolPaneAffiliate { min-width: 0; max-width: 100%; box-sizing: border-box; }
+#toolPaneUid form > div, #toolPaneTiktok form > div { min-width: 0; }
+#toolPaneUid form .dth-input-wrap, #toolPaneTiktok form .dth-input-wrap { min-width: 0 !important; flex: 1 1 220px !important; max-width: 100%; }
+#toolPaneUid form button[type=submit], #toolPaneTiktok form button[type=submit], #btnToolGenQr {
+  min-height: 44px; max-width: 100%; white-space: normal !important; box-sizing: border-box; line-height: 1.3;
+}
+#toolUidResult, #toolTiktokResult, #toolQrResult { min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+#toolTiktokResult > div > div { min-width: 0 !important; }
+#toolTiktokResult h4 { overflow-wrap: anywhere; }
+#toolTiktokResult button { min-width: 0; max-width: 100%; white-space: normal; min-height: 44px; }
+#toolUidResult[hidden], #toolTiktokResult[hidden], #toolTiktokLoading[hidden], #toolQrResult[hidden],
+#toolQrImg[hidden], #affiliateHubResult[hidden], #affiliatePrivateFields[hidden], #affiliateHubStatus[hidden] { display: none !important; }
+#toolPaneQr .qr-tool-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#toolPaneQr .qr-tool-form-grid > .form-group, #toolPaneQr .qr-color-picker-wrap { min-width: 0; }
+#toolPaneQr #btnToolGenQr { grid-column: 1 / -1; width: 100%; }
+#toolPaneQr .qr-color-hex-input { width: 100%; min-width: 0; padding-inline: 8px; }
+#toolPaneQr .riffle-qr-card { box-sizing: border-box; width: min(100%,250px); max-width: 100%; }
+#toolPaneQr #toolQrImg { width: 100%; min-width: 0; max-width: 100%; height: auto; padding: 0; object-fit: contain; }
+#affiliateHubCard { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#affiliateHubCard .affiliate-verification-fields {
+  display: grid; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 12px;
+  padding: 10px 12px; margin: 10px 0; line-height: 1.45;
+}
+#affiliateHubCard .affiliate-verification-fields summary { cursor: pointer; min-height: 36px; font-weight: 700; white-space: normal; }
+#affiliateHubCard .affiliate-verification-fields[open] > :not(summary) { margin-top: 8px; display: block; width: 100%; min-width: 0; }
+#affiliateHubCard .affiliate-verification-fields:not([open]) > :not(summary) { display: none; }
+#affiliateHubCard .affiliate-copy-row, #affiliateHubCard .affiliate-voucher-box { min-width: 0; flex-wrap: wrap; }
+#affiliateHubCard .affiliate-copy-row input { min-width: 0; }
+#affiliateHubCard .affiliate-copy-row button, #btnAffiliateUseLastOrder { min-height: 44px; white-space: normal; }
+#affiliateHubCard .affiliate-voucher-meta, #affiliateHubCard .affiliate-voucher-code { min-width: 0; overflow-wrap: anywhere; }
+#affiliateWalletNotice { font-size: .85rem; line-height: 1.5; color: var(--text-secondary); }
+#affiliateHubCard .affiliate-stats-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,100px),1fr)); }
+#affiliateHubCard .affiliate-stat-tile { min-width: 0; overflow-wrap: anywhere; }
+#seoQrImage[hidden] { display: none !important; }
+@media (max-width: 650px) {
+  #toolPaneUid form > div, #toolPaneTiktok form > div, #affiliateHubCard .affiliate-lookup-form .input-with-action {
+    display: grid !important; grid-template-columns: minmax(0,1fr); gap: 8px;
+  }
+  #toolPaneUid form .dth-input-wrap, #toolPaneTiktok form .dth-input-wrap,
+  #affiliateHubCard .affiliate-lookup-form .dth-input-wrap,
+  #toolPaneUid form button[type=submit], #toolPaneTiktok form button[type=submit], #btnAffiliateGetLink { width: 100% !important; min-width: 0 !important; }
+  #affiliateHubCard .affiliate-copy-row { flex-direction: column; }
+  #affiliateHubCard .affiliate-copy-row > button { width: 100%; }
+}
+@media (max-width: 420px) {
+  #toolPaneQr .qr-tool-form-grid { grid-template-columns: minmax(0,1fr); }
+  #toolTiktokResult button { width: 100%; justify-content: center; }
+}

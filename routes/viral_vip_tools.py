@@ -28,6 +28,7 @@ from utils import format_currency_vnd, generate_order_id, now_gmt7
 from validation import (
     resolve_trusted_public_base_url,
     safe_int,
+    parse_strict_int_bounded,
     safe_json_dict,
     safe_str,
     validate_required_vn_zalo,
@@ -181,13 +182,16 @@ def get_daily_trending_hashtags(date_str: str | None = None) -> dict:
             "hot_tags": hot_tags,
             "copy_bundle": " ".join(hot_tags),
             "copy_all": " ".join(picked),
-            "growth_label": f"+{18 + (seed % 64)}% tuần này",
+            # Curated rotation, not measured TikTok/Reels growth data.
+            "growth_label": "Gợi ý hôm nay",
         })
 
     payload = {
         "ok": True,
         "updated_date": day_key,
         "refresh_cycle_hours": 24,
+        "source": "curated_daily",
+        "is_live_trend_data": False,
         "categories": categories,
     }
     with _HASHTAG_CACHE_LOCK:
@@ -302,13 +306,7 @@ def process_pool_pot_bank_tx(
     contributor_name: str = "Thành viên góp quỹ",
     message: str = "",
 ) -> dict:
-    """
-    Match an incoming bank transaction containing `GOP<CODE>` to an active PoolPot:
-      1) Idempotent on `PoolContribution.bank_tx_id` (unique constraint -> never double-credited).
-      2) Increments `PoolPot.current_amount` & inserts `PoolContribution` + `ProcessedTransaction`.
-      3) When `current_amount >= goal_amount`, atomically flips `status: COLLECTING -> COMPLETED`
-         and creates + dispatches the real target `models.Order` EXACTLY ONCE!
-    """
+    """Record incoming GOP transfers exactly once and send funded pools to manual review."""
     tid = safe_str(trans_id, max_len=128)
     amt = int(amount or 0)
     if not tid or amt <= 0:
@@ -323,44 +321,56 @@ def process_pool_pot_bank_tx(
     if pot is None:
         return {"matched": False, "reason": "pot_not_found", "pay_code": pay_code}
 
-    # Strict idempotency check by bank_tx_id
-    existing_contrib = db.query(models.PoolContribution).filter_by(bank_tx_id=tid).first()
-    if existing_contrib is not None:
-        return {
-            "matched": True,
-            "already_processed": True,
-            "pay_code": pay_code,
-            "pot_id": pot.id,
-            "current_amount": int(pot.current_amount or 0),
-            "goal_amount": int(pot.goal_amount or 0),
-            "status": pot.status,
-            "triggered_order_code": pot.triggered_order_code,
-        }
+    # Lock the fund row before accounting; never auto-purchase any free-text package.
+    pot = db.query(models.PoolPot).filter_by(id=pot.id).with_for_update().first()
+    existing = db.query(models.PoolContribution).filter_by(bank_tx_id=tid).first()
+    processed = db.query(models.ProcessedTransaction).filter_by(transaction_id=tid).first()
+    if existing or processed:
+        return {"matched": True, "already_processed": True, "pay_code": pay_code,
+                "pot_id": pot.id, "current_amount": int(pot.current_amount or 0),
+                "goal_amount": int(pot.goal_amount or 0), "status": pot.status,
+                "triggered_order_code": pot.triggered_order_code}
 
     now_dt = now_gmt7()
+    previous_status = str(pot.status or "")
+    newly_funded = False
     try:
-        contrib = models.PoolContribution(
-            pot_id=pot.id,
-            contributor_name=safe_str(contributor_name, max_len=120) or "Thành viên góp quỹ",
-            message=safe_str(message or raw_desc, max_len=220),
-            amount=amt,
-            bank_tx_id=tid,
-            created_at=now_dt,
-        )
-        db.add(contrib)
-        if not db.query(models.ProcessedTransaction).filter_by(transaction_id=tid).first():
-            db.add(models.ProcessedTransaction(
-                transaction_id=tid,
-                amount=amt,
-                description=f"PoolPot {pay_code}: {str(raw_desc or '')[:200]}",
-                bank_name="BVBank - ZaloPay",
-                matched_order_id=pay_code,
+        db.add(models.ProcessedTransaction(
+            transaction_id=tid, amount=amt, description=f"PoolPot {pay_code}",
+            bank_name="BVBank - ZaloPay", matched_order_id=pay_code,
+        ))
+        if previous_status == "COLLECTING":
+            db.add(models.PoolContribution(
+                pot_id=pot.id, contributor_name=safe_str(contributor_name, max_len=120) or "Thành viên góp quỹ",
+                message="", amount=amt, bank_tx_id=tid, created_at=now_dt,
             ))
-        # Atomic SQL increment prevents lost updates when multiple friends transfer concurrently
-        db.query(models.PoolPot).filter(models.PoolPot.id == pot.id).update(
-            {models.PoolPot.current_amount: func.coalesce(models.PoolPot.current_amount, 0) + amt},
-            synchronize_session=False,
-        )
+            changed = db.query(models.PoolPot).filter(
+                models.PoolPot.id == pot.id, models.PoolPot.status == "COLLECTING",
+            ).update({models.PoolPot.current_amount: func.coalesce(models.PoolPot.current_amount, 0) + amt},
+                     synchronize_session=False)
+            if changed != 1:
+                db.rollback()
+                return process_pool_pot_bank_tx(db, tid, amt, raw_desc, contributor_name, message)
+            db.refresh(pot)
+            if int(pot.current_amount or 0) >= int(pot.goal_amount or 0):
+                pot.status = "FUNDED_REVIEW"
+                newly_funded = True
+        if newly_funded or previous_status != "COLLECTING":
+            # Admin's existing unmatched queue retains the final/late transfer and fund code.
+            # The entire funding history remains in PoolContribution / PoolPot, not a fake order.
+            reason = "POOL_FUNDED_REVIEW" if newly_funded else "POOL_CLOSED"
+            mismatch = (
+                f"Quỹ {pay_code} đã nhận {int(pot.current_amount or 0):,}đ / {int(pot.goal_amount or 0):,}đ. "
+                "Cần xác nhận gói, định lượng và đối soát các khoản góp trước khi tạo đơn thủ công."
+                if newly_funded else
+                f"Quỹ {pay_code} không còn nhận góp ({previous_status}); cần kiểm tra khoản chuyển đến muộn."
+            )
+            if not db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first():
+                db.add(models.UnmatchedTransaction(
+                    trans_id=tid, amount=amt, description=f"PoolPot {pay_code}",
+                    bank_name="BVBank - ZaloPay", trans_time=now_dt, status="PENDING",
+                    matched_order_id=pay_code, reason_code=reason, mismatch_reason=mismatch,
+                ))
         db.commit()
         db.refresh(pot)
     except IntegrityError:
@@ -370,87 +380,38 @@ def process_pool_pot_bank_tx(
         db.rollback()
         raise
 
-    triggered_oid = str(pot.triggered_order_code or "")
-    newly_triggered = False
+    return {"matched": True, "already_processed": False, "pay_code": pay_code,
+            "pot_id": pot.id, "current_amount": int(pot.current_amount or 0),
+            "goal_amount": int(pot.goal_amount or 0), "status": pot.status,
+            "newly_funded": newly_funded, "newly_triggered": False,
+            "triggered_order_code": str(pot.triggered_order_code or "")}
 
-    if int(pot.current_amount or 0) >= int(pot.goal_amount or 0) and pot.status == "COLLECTING":
-        stype = str(pot.service_type or "hotlike").strip().lower()
-        prefix = {"hotlike": "HL", "locket": "LK", "mxh": "TT", "premium": "PR", "chungsuc": "CS"}.get(stype, "TT")
-        candidate_oid = generate_order_id(prefix)
 
-        # Atomic conditional state flip guarantees the target Order is triggered AT MOST ONCE
-        order_to_dispatch = None
-        try:
-            res_upd = db.execute(
-                text(
-                    "UPDATE pool_pots SET status = 'COMPLETED', triggered_order_code = :oid "
-                    "WHERE id = :pid AND status = 'COLLECTING'"
-                ),
-                {"oid": candidate_oid, "pid": pot.id},
-            )
-            if (res_upd.rowcount or 0) == 1:
-                extra_obj = {
-                    "source": "pool_pot",
-                    "pool_pot_id": pot.id,
-                    "pool_pay_code": pot.pay_code,
-                    "gross_amount": int(pot.goal_amount or 0),
-                    "cash_paid_amount": int(pot.current_amount or 0),
-                    "pkg_type": pot.package_id,
-                    "service_id": pot.package_id,
-                }
-                order = models.Order(
-                    order_id=candidate_oid,
-                    service_type=stype,
-                    package_id=pot.package_id or stype,
-                    package_type=pot.package_id or stype,
-                    package_name=pot.package_name or pot.title,
-                    amount=int(pot.goal_amount or 0),
-                    amount_formatted=format_currency_vnd(int(pot.goal_amount or 0)),
-                    status="PAID",
-                    partner_status="WAITING",
-                    bank_trans_id=tid,
-                    zalo=pot.creator_phone,
-                    uid=pot.target_value if stype in ("hotlike", "chungsuc") else None,
-                    code=pot.target_value if stype in ("hotlike", "chungsuc") else None,
-                    username=pot.target_value if stype == "locket" else None,
-                    link=pot.target_value if stype == "mxh" else None,
-                    target=pot.target_value,
-                    token=secrets.token_hex(16),
-                    quantity=1,
-                    remains=1,
-                    extra_data=json.dumps(extra_obj, ensure_ascii=False),
-                    created_at=now_dt,
-                    paid_at=now_dt,
-                )
-                db.add(order)
-                db.commit()
-                db.refresh(pot)
-                db.refresh(order)
-                triggered_oid = candidate_oid
-                newly_triggered = True
-                order_to_dispatch = order.to_dict()
-            else:
-                db.rollback()
-                db.refresh(pot)
-                triggered_oid = str(pot.triggered_order_code or "")
-        except Exception:
-            db.rollback()
-            raise
+def _public_pool_dict(pot):
+    data = pot.to_dict(mask_creator=True)
+    data.pop("target_value", None)
+    data["progress_pct"] = min(100, (100 * max(0, int(pot.current_amount or 0))) // max(1, int(pot.goal_amount or 0)))
+    return data
 
-        if order_to_dispatch is not None:
-            _dispatch_triggered_pool_order(order_to_dispatch)
 
-    return {
-        "matched": True,
-        "already_processed": False,
-        "pay_code": pay_code,
-        "pot_id": pot.id,
-        "current_amount": int(pot.current_amount or 0),
-        "goal_amount": int(pot.goal_amount or 0),
-        "status": pot.status,
-        "newly_triggered": newly_triggered,
-        "triggered_order_code": triggered_oid,
-    }
+def _public_contribution_dict(row):
+    data = row.to_dict()
+    for key in ("bank_tx_id", "message", "id", "pot_id"):
+        data.pop(key, None)
+    return data
+
+
+def _validate_pool_target(service_type, target):
+    if not target or _DANGEROUS_SCHEME_RE.match(target) or any(ch in target for ch in "<>"):
+        return False
+    if service_type == "hotlike":
+        return bool(re.fullmatch(r"[0-9]{6,22}", target))
+    if service_type == "mxh":
+        from services.link_doctor import _ld_prepare_and_validate_url
+        return bool(_ld_prepare_and_validate_url(target, check_dns=False).get("ok"))
+    if service_type == "premium":
+        return not any(ch.isspace() for ch in target) and ("@" not in target or bool(re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", target)))
+    return not any(ch.isspace() for ch in target)
 
 
 @viral_vip_tools_bp.route("/tao-gop-quy", methods=["GET"])
@@ -492,8 +453,8 @@ def pool_pot_detail_page(token: str):
         return render_template(
             "pool_pot.html",
             mode="detail",
-            pot=pot.to_dict(mask_creator=True),
-            contributions=[c.to_dict() for c in contribs],
+            pot=_public_pool_dict(pot),
+            contributions=[_public_contribution_dict(c) for c in contribs],
             site_base_url=base_url,
             canonical_url=f"{base_url}/gop-quy/{pot.token}",
         )
@@ -510,7 +471,7 @@ def api_pool_create():
     title = _scrub_public_pool_text(safe_str(data.get("title"), max_len=160), max_len=160)
     service_type = safe_str(data.get("service_type") or "hotlike", max_len=32).lower()
     if service_type not in ("hotlike", "locket", "mxh", "premium", "chungsuc"):
-        service_type = "hotlike"
+        return jsonify({"ok": False, "error": "Dịch vụ góp quỹ không hợp lệ."}), 400
     package_id = safe_str(data.get("package_id") or service_type, max_len=64)
     package_name = _scrub_public_pool_text(
         safe_str(data.get("package_name") or title or f"Gói {service_type}", max_len=200),
@@ -518,16 +479,16 @@ def api_pool_create():
     )
     target_value = safe_str(data.get("target_value") or data.get("target"), max_len=300)
     raw_phone = safe_str(data.get("creator_phone") or data.get("zalo"), max_len=32)
-    goal_amount = safe_int(data.get("goal_amount"), default=0, min_v=0, max_v=50_000_000)
+    amount_ok, goal_amount, amount_error = parse_strict_int_bounded(data.get("goal_amount"), min_v=10_000, max_v=50_000_000, label="Mục tiêu góp quỹ")
 
     if len(title) < 3:
         return jsonify({"ok": False, "error": "Vui lòng nhập tiêu đề quỹ góp (tối thiểu 3 ký tự)."}), 400
     if not target_value:
         return jsonify({"ok": False, "error": "Vui lòng nhập UID / Username / Link mục tiêu cần chạy đơn."}), 400
-    if _DANGEROUS_SCHEME_RE.match(target_value) or any(ch in target_value for ch in ("<", ">")):
+    if not _validate_pool_target(service_type, target_value):
         return jsonify({"ok": False, "error": "Mục tiêu chứa định dạng đường dẫn không hợp lệ."}), 400
-    if goal_amount < 10000:
-        return jsonify({"ok": False, "error": "Mục tiêu góp quỹ tối thiểu là 10.000đ."}), 400
+    if not amount_ok:
+        return jsonify({"ok": False, "error": amount_error}), 400
     zalo_norm, zalo_err = validate_required_vn_zalo(raw_phone)
     if zalo_err or not zalo_norm:
         return jsonify({"ok": False, "error": "Vui lòng nhập SĐT Zalo trưởng nhóm hợp lệ (10 số VN)."}), 400
@@ -554,13 +515,11 @@ def api_pool_create():
         db.add(pot)
         db.commit()
         db.refresh(pot)
-        qr_info = _build_pool_vietqr(min(goal_amount, max(5000, goal_amount // 2)), pay_code)
         return jsonify({
             "ok": True,
             "success": True,
-            "pot": pot.to_dict(mask_creator=True),
+            "pot": _public_pool_dict(pot),
             "share_url": f"/gop-quy/{pot.token}",
-            "qr": qr_info,
         }), 201
     except Exception as exc:
         db.rollback()
@@ -586,8 +545,8 @@ def api_pool_status(token: str):
         )
         return jsonify({
             "ok": True,
-            "pot": pot.to_dict(mask_creator=True),
-            "contributions": [c.to_dict() for c in contribs],
+            "pot": _public_pool_dict(pot),
+            "contributions": [_public_contribution_dict(c) for c in contribs],
         })
     except Exception:
         db.rollback()
@@ -600,9 +559,9 @@ def api_pool_status(token: str):
 def api_pool_contribute_qr(token: str):
     clean_tok = safe_str(token, max_len=64)
     data = safe_json_dict(request)
-    amount = safe_int(data.get("amount"), default=0, min_v=0, max_v=50_000_000)
-    if amount < 5000:
-        return jsonify({"ok": False, "error": "Mức góp quỹ tối thiểu mỗi lượt là 5.000đ."}), 400
+    amount_ok, amount, amount_error = parse_strict_int_bounded(data.get("amount"), min_v=1, max_v=50_000_000, label="Số tiền góp")
+    if not amount_ok:
+        return jsonify({"ok": False, "error": amount_error}), 400
 
     db = models.SessionLocal()
     try:
@@ -611,6 +570,9 @@ def api_pool_contribute_qr(token: str):
             return jsonify({"ok": False, "error": "Không tìm thấy quỹ góp này."}), 404
         if pot.status != "COLLECTING":
             return jsonify({"ok": False, "error": "Quỹ góp này đã hoàn thành đủ 100% mục tiêu!"}), 400
+        remaining = max(0, int(pot.goal_amount or 0) - int(pot.current_amount or 0))
+        if amount < min(5000, remaining) or amount > remaining:
+            return jsonify({"ok": False, "error": f"Số tiền góp phải từ {format_currency_vnd(min(5000, remaining))} đến {format_currency_vnd(remaining)}."}), 400
         qr_info = _build_pool_vietqr(amount, pot.pay_code)
         return jsonify({
             "ok": True,
@@ -622,5 +584,20 @@ def api_pool_contribute_qr(token: str):
     except Exception:
         db.rollback()
         raise
+    finally:
+        db.close()
+
+@viral_vip_tools_bp.route("/api/admin/pool-pots", methods=["GET"])
+def api_admin_pool_review():
+    from routes.admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        return jsonify({"ok": False, "error": "Yêu cầu đăng nhập quản trị."}), 401
+    db = models.SessionLocal()
+    try:
+        funds = db.query(models.PoolPot).filter(models.PoolPot.status == "FUNDED_REVIEW").order_by(models.PoolPot.created_at.desc()).limit(100).all()
+        return jsonify({"ok": True, "funds": [
+            {**fund.to_dict(mask_creator=False), "contributions": [row.to_dict() for row in db.query(models.PoolContribution).filter_by(pot_id=fund.id).all()]}
+            for fund in funds
+        ]})
     finally:
         db.close()

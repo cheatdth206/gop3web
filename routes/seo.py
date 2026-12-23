@@ -1011,14 +1011,21 @@ def calculate_channel_income_estimate(payload: dict[str, Any]) -> dict[str, Any]
     if not ok_av:
         raise ValueError(err_av)
 
+    raw_monthly_views = payload.get("monthly_views")
+    has_monthly_views = raw_monthly_views not in (None, "")
     ok_mv, monthly_views, err_mv = parse_strict_int_bounded(
-        payload.get("monthly_views") or 0, min_v=0, max_v=5_000_000_000, label="Tổng view / tháng"
+        raw_monthly_views if has_monthly_views else 0,
+        min_v=0, max_v=5_000_000_000, label="Tổng view / tháng"
     )
     if not ok_mv:
         raise ValueError(err_mv)
 
-    if monthly_views <= 0 and avg_views > 0:
+    # Only an omitted monthly count triggers automatic multiplication.
+    # Explicit zero means zero revenue-eligible views for the month.
+    if not has_monthly_views and avg_views > 0:
         monthly_views = avg_views * videos_per_month
+        if monthly_views > 5_000_000_000:
+            raise ValueError("Tổng view / tháng không được vượt quá 5.000.000.000.")
     elif avg_views <= 0 and monthly_views > 0:
         avg_views = max(1, monthly_views // videos_per_month)
 

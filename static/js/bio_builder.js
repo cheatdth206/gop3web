@@ -22,10 +22,10 @@
 
   function isSafeHttpUrl(raw) {
     const val = String(raw || "").trim();
-    if (!val) return false;
+    if (!val || val.length > 500 || /[\s<>"'`\u0000-\u001f\u007f]/.test(val)) return false;
     try {
       const parsed = new URL(val);
-      return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname);
+      return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
     } catch (_) {
       return false;
     }
@@ -81,6 +81,16 @@
 
     let currentMode = "create";
     let selectedTheme = "liquid_aurora";
+    let loadedUsername = "";
+    let loadVersion = 0;
+    let saving = false;
+    if (previewAvatarImg && previewAvatarFallback) {
+      previewAvatarImg.addEventListener("error", function () {
+        previewAvatarImg.hidden = true;
+        previewAvatarFallback.hidden = false;
+        previewAvatarFallback.textContent = String(displayNameInput?.value || "D").trim().charAt(0).toUpperCase() || "D";
+      });
+    }
 
     function showFeedback(kind, msg, bioUrl) {
       if (!feedbackBox) return;
@@ -141,6 +151,13 @@
     }
 
     function setMode(mode) {
+      if (saving) return;
+      if (mode !== currentMode) {
+        loadedUsername = "";
+        ++loadVersion;
+        if (pinInput) pinInput.value = "";
+        if (btnLoadExisting) btnLoadExisting.disabled = false;
+      }
       currentMode = mode === "edit" ? "edit" : "create";
       const isEdit = currentMode === "edit";
       if (btnModeCreate) {
@@ -166,7 +183,7 @@
 
     function addLinkRow(initial) {
       const rows = linksEditor.querySelectorAll(".bio-link-edit-row");
-      if (rows.length >= MAX_LINKS) return;
+      if (rows.length >= MAX_LINKS) { showFeedback("error", "Chỉ hỗ trợ tối đa 12 liên kết."); return; }
       const item = initial || { type: "locket", label: "", url: "" };
 
       const row = document.createElement("div");
@@ -187,11 +204,13 @@
       labelInput.type = "text";
       labelInput.className = "bio-input";
       labelInput.placeholder = "Tên hiển thị (VD: Kết bạn Locket)";
+      labelInput.setAttribute("aria-label", "Tên hiển thị liên kết");
       labelInput.maxLength = 60;
       labelInput.value = String(item.label || "");
 
       const urlInput = document.createElement("input");
       urlInput.type = "url";
+      urlInput.setAttribute("aria-label", "Đường dẫn liên kết");
       urlInput.className = "bio-input";
       urlInput.placeholder = (PLATFORM_MAP[sel.value] || PLATFORM_MAP.custom).placeholder;
       urlInput.maxLength = 500;
@@ -243,7 +262,7 @@
       const accountNo = String(accNoInput.value || "").replace(/[\s.-]+/g, "").trim();
       const accountName = String(accNameInput.value || "").trim().toUpperCase();
       const note = String(qrNoteInput.value || "").trim();
-      if (!bankCode && !accountNo) return {};
+      if (!bankCode && !accountNo && !accountName && !note) return {};
       return {
         bank_code: bankCode,
         account_no: accountNo,
@@ -278,7 +297,7 @@
       }
 
       if (previewLqBox && previewLqUid) {
-        if (uid) {
+        if (/^\d{6,20}$/.test(uid)) {
           previewLqBox.hidden = false;
           previewLqUid.textContent = uid;
         } else {
@@ -289,7 +308,7 @@
       // Render links cleanly via DOM API (0 innerHTML with user strings)
       if (previewLinks) {
         previewLinks.innerHTML = "";
-        const links = collectLinks();
+        const links = collectLinks().filter(lk => isSafeHttpUrl(lk.url));
         links.forEach(function (lk) {
           const meta = PLATFORM_MAP[lk.type] || PLATFORM_MAP.custom;
           const tile = document.createElement("div");
@@ -345,23 +364,64 @@
       }
     }
 
+    function validBioUsername(uname) {
+      return /^[a-z0-9._-]{3,24}$/.test(uname) && !uname.startsWith(".") && !uname.endsWith(".") && !uname.includes("..");
+    }
+    function clearErrors() {
+      form.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute("aria-invalid"));
+    }
+    function fieldError(input, message) {
+      showFeedback("error", message);
+      if (input) {
+        input.setAttribute("aria-invalid", "true");
+        const details = input.closest("details");
+        if (details) details.open = true;
+        input.focus();
+      }
+      return false;
+    }
+    function validateBioForm(uname, pin, payload) {
+      if (!validBioUsername(uname)) return fieldError(usernameInput, "Username dài 3–24 ký tự, chỉ gồm a-z, số, dấu chấm, gạch dưới hoặc gạch ngang.");
+      if (currentMode === "edit" && loadedUsername !== uname) return fieldError(loadUsernameInput, "Vui lòng tải trang Bio cần sửa trước.");
+      if (!payload.display_name) return fieldError(displayNameInput, "Vui lòng nhập tên hiển thị.");
+      if (payload.lq_uid && !/^\d{6,20}$/.test(payload.lq_uid)) return fieldError(lqUidInput, "UID Liên Quân phải gồm 6–20 chữ số.");
+      if (payload.avatar_url && !isSafeHttpUrl(payload.avatar_url)) return fieldError(avatarUrlInput, "URL ảnh đại diện phải là http(s) hợp lệ, không chứa thông tin đăng nhập.");
+      for (const [idx, row] of Array.from(linksEditor.querySelectorAll(".bio-link-edit-row")).entries()) {
+        const [label, url] = row.querySelectorAll("input");
+        const addr = url?.value.trim();
+        if (label?.value.trim() && !addr) return fieldError(url, `Liên kết #${idx + 1}: Vui lòng nhập URL hoặc bỏ trống cả tên lẫn URL.`);
+        if (addr && !isSafeHttpUrl(addr)) return fieldError(url, `Liên kết #${idx + 1}: URL chưa hợp lệ.`);
+      }
+      if (Object.keys(payload.vietqr).length) {
+        if (!/^[A-Za-z0-9]{2,16}$/.test(payload.vietqr.bank_code)) return fieldError(bankCodeSelect, "Vui lòng chọn ngân hàng VietQR.");
+        if (!/^[A-Za-z0-9]{4,32}$/.test(payload.vietqr.account_no)) return fieldError(accNoInput, "Số tài khoản VietQR phải gồm 4–32 chữ hoặc số.");
+      }
+      if (pin.length < 4 || pin.length > 12 || /[\u0000-\u001f\u007f]/.test(pin)) return fieldError(pinInput, "Mã PIN quản lý phải dài 4–12 ký tự.");
+      return true;
+    }
+
     function loadBioForEdit(rawUname) {
       const uname = String(rawUname || "").trim().toLowerCase();
-      if (!uname) {
-        showFeedback("error", "Vui lòng nhập username cần tải.");
+      if (!validBioUsername(uname)) {
+        showFeedback("error", "Vui lòng nhập username cần tải hợp lệ.");
         return;
       }
       clearFeedback();
+      loadedUsername = "";
+      if (pinInput) pinInput.value = "";
+      const version = ++loadVersion;
       if (btnLoadExisting) btnLoadExisting.disabled = true;
       fetch("/api/bio/" + encodeURIComponent(uname))
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; }); })
         .then(function (res) {
+          if (version !== loadVersion || currentMode !== "edit") return;
           if (btnLoadExisting) btnLoadExisting.disabled = false;
           if (!res.ok || !res.data || !res.data.bio) {
             showFeedback("error", (res.data && (res.data.msg || res.data.error)) || "Không tìm thấy trang Bio này.");
             return;
           }
           const b = res.data.bio;
+          loadedUsername = String(b.username || uname).toLowerCase();
           if (usernameInput) usernameInput.value = b.username || uname;
           if (displayNameInput) displayNameInput.value = b.display_name || "";
           if (bioTextInput) bioTextInput.value = b.bio_text || "";
@@ -387,6 +447,7 @@
           showFeedback("success", "Đã nạp dữ liệu của /u/" + uname + ". Nhập mã PIN rồi bấm Lưu hoặc Xóa.");
         })
         .catch(function () {
+          if (version !== loadVersion || currentMode !== "edit") return;
           if (btnLoadExisting) btnLoadExisting.disabled = false;
           showFeedback("error", "Lỗi kết nối khi tải thông tin Bio.");
         });
@@ -414,7 +475,9 @@
 
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
+      if (saving) return;
       clearFeedback();
+      clearErrors();
 
       const uname = String(usernameInput.value || "").trim().toLowerCase();
       const pin = String(pinInput.value || "").trim();
@@ -430,12 +493,15 @@
         pin: pin
       };
 
+      if (!validateBioForm(uname, pin, payload)) return;
       const endpoint = currentMode === "edit"
         ? "/api/bio/" + encodeURIComponent(uname)
         : "/api/bio/create";
       const method = currentMode === "edit" ? "PUT" : "POST";
 
+      saving = true;
       if (btnSubmit) btnSubmit.disabled = true;
+      if (btnDelete) btnDelete.disabled = true;
       fetch(endpoint, {
         method: method,
         headers: { "Content-Type": "application/json" },
@@ -443,15 +509,20 @@
       })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; }); })
         .then(function (res) {
+          saving = false;
           if (btnSubmit) btnSubmit.disabled = false;
+          if (btnDelete) btnDelete.disabled = false;
           if (!res.ok || !res.data || !res.data.ok) {
             showFeedback("error", (res.data && (res.data.msg || res.data.error)) || "Không thể lưu trang Bio. Vui lòng kiểm tra lại thông tin.");
             return;
           }
+          if (pinInput) pinInput.value = "";
           showFeedback("success", res.data.msg || "Lưu trang Bio thành công!", res.data.url || ("/u/" + uname));
         })
         .catch(function () {
+          saving = false;
           if (btnSubmit) btnSubmit.disabled = false;
+          if (btnDelete) btnDelete.disabled = false;
           showFeedback("error", "Lỗi kết nối máy chủ. Vui lòng thử lại.");
         });
     });
@@ -460,11 +531,15 @@
       clearFeedback();
       const uname = String(usernameInput?.value || "").trim().toLowerCase();
       const pin = String(pinInput?.value || "").trim();
-      if (!uname || !pin) {
+      if (saving) return;
+      if (!uname || loadedUsername !== uname || pin.length < 4 || pin.length > 12) {
         showFeedback("error", "Vui lòng nhập đầy đủ username và mã PIN để xác nhận xóa.");
         return;
       }
+      if (!window.confirm(`Xóa trang Bio /u/${uname}? Không thể hoàn tác.`)) return;
+      saving = true;
       btnDelete.disabled = true;
+      if (btnSubmit) btnSubmit.disabled = true;
       fetch("/api/bio/" + encodeURIComponent(uname), {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -472,22 +547,28 @@
       })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; }); })
         .then(function (res) {
+          saving = false;
           btnDelete.disabled = false;
+          if (btnSubmit) btnSubmit.disabled = false;
           if (!res.ok || !res.data || !res.data.ok) {
             showFeedback("error", (res.data && (res.data.msg || res.data.error)) || "Không thể xóa trang Bio.");
             return;
           }
+          loadedUsername = "";
+          if (pinInput) pinInput.value = "";
           showFeedback("success", res.data.msg || "Đã xóa trang Bio thành công.");
         })
         .catch(function () {
+          saving = false;
           btnDelete.disabled = false;
+          if (btnSubmit) btnSubmit.disabled = false;
           showFeedback("error", "Lỗi kết nối khi xóa trang Bio.");
         });
     });
 
     // Seed 2 starter link rows & check ?edit=<username>
-    addLinkRow({ type: "locket", label: "Kết bạn Locket", url: "" });
-    addLinkRow({ type: "tiktok", label: "Kênh TikTok", url: "" });
+    addLinkRow({ type: "locket", label: "", url: "" });
+    addLinkRow({ type: "tiktok", label: "", url: "" });
 
     const initialEdit = String(document.body.getAttribute("data-edit-username") || "").trim();
     if (initialEdit) {

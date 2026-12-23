@@ -5976,3 +5976,26 @@ html.dark .dth-prem-cred-pre {
     .modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"]))
     #dthAssistantLauncher { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 }
+
+/* Same-origin SEO tool embed: no duplicate site chrome or viewport-height body. */
+html.is-embedded:has(body[data-page="seo-tool"]),
+html.is-embedded body[data-page="seo-tool"] {
+  min-height: 0 !important;
+  height: auto !important;
+  overflow: hidden;
+  padding: 0 !important;
+  margin: 0;
+  background: transparent;
+}
+html.is-embedded body[data-page="seo-tool"] :is(.site-header, .site-footer, .site-legal-footer, .seo-topbar, .seo-breadcrumb, .dth-tool-mobile-bar, #dthMobileStickyBar, #dthInstallAppBanner, #dthAiConsultRoot, #dthAssistantLauncher, #dthAssistantPanel) {
+  display: none !important;
+}
+html.is-embedded body[data-page="seo-tool"] .seo-tool-main {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 8px 4px 16px;
+  box-sizing: border-box;
+}
+html.is-embedded body[data-page="seo-tool"] .seo-tool-main :is(.seo-t2-side, .seo-t2-cta-card) { position: static; }

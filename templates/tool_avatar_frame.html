@@ -116,7 +116,8 @@
           <div class="dth-acc-body">
             <div class="af-control">
               <label for="avatarUploadInput">Tải ảnh đại diện (JPG / PNG / WebP)</label>
-              <input type="file" id="avatarUploadInput" accept="image/*">
+              <input type="file" id="avatarUploadInput" accept="image/jpeg,image/png,image/webp" aria-describedby="avatarUploadError">
+              <p id="avatarUploadError" role="alert" aria-live="polite" style="color:var(--text-danger,#b91c1c);overflow-wrap:anywhere;" hidden></p>
             </div>
             <div class="af-control" style="margin-bottom:0;">
               <label>Chọn khung VIP phát sáng</label>
@@ -149,7 +150,7 @@
         <p class="af-drag-hint">Kéo trực tiếp trên ảnh để căn vị trí khuôn mặt</p>
         <div class="af-actions">
           <button type="button" id="btnAvatarResetPos" class="af-btn-rst"><i class="fa-solid fa-arrows-to-dot" aria-hidden="true"></i> Căn giữa</button>
-          <button type="button" id="btnAvatarDownloadPng" class="af-btn-dl"><i class="fa-solid fa-download" aria-hidden="true"></i> Tải PNG HD 1080×1080</button>
+          <button type="button" id="btnAvatarDownloadPng" class="af-btn-dl" disabled><i class="fa-solid fa-download" aria-hidden="true"></i> Tải PNG HD 1080×1080</button>
         </div>
       </aside>
     </div>

@@ -493,6 +493,8 @@
       let fileCount = undefined;
 
       if (file) {
+        window.DTHModNormalizer.assertArchiveBytes(file);
+        if (!["zip", "3105", "ipa"].includes(getExt(file.name))) throw new Error("Chỉ hỗ trợ .zip, .3105 và .ipa.");
         const buf = await file.arrayBuffer();
         bytes = new Uint8Array(buf);
         fileName = file.name;
@@ -503,6 +505,7 @@
             const z = await window.JSZip.loadAsync(bytes, {
               decodeFileName: window.DTHModNormalizer.decodeZipFileName,
             });
+            window.DTHModNormalizer.assertZipBudget(z);
             let cnt = 0;
             z.forEach(function (rel, entry) {
               if (!window.DTHModNormalizer.isJunkPath(rel, entry.dir)) cnt += 1;
@@ -545,7 +548,7 @@
           },
           bytes
         );
-        showToast("Đã đăng gói \"" + name + "\" vào Kho Mod.", "success");
+        showToast("Đã lưu gói \"" + name + "\" trên trình duyệt này.", "success");
       }
 
       closeUpFileModal();
@@ -559,9 +562,14 @@
   // GOP FILE (#/merge)
   // ========================================================================
   async function addZipBytesToMergeQueue(fileName, uint8Bytes) {
+    window.DTHModNormalizer.assertArchiveBytes(uint8Bytes);
+    if (state.mergeQueue.length >= 12 || state.mergeQueue.reduce((sum, item) => sum + item.sizeBytes, 0) + uint8Bytes.byteLength > 96 * 1024 * 1024) {
+      throw new Error("Hàng đợi tối đa 12 gói và 96 MB.");
+    }
     const z = await window.JSZip.loadAsync(uint8Bytes, {
       decodeFileName: window.DTHModNormalizer.decodeZipFileName,
     });
+    window.DTHModNormalizer.assertZipBudget(z);
     const previewPaths = [];
     z.forEach(function (rel, entry) {
       if (!window.DTHModNormalizer.isJunkPath(rel, entry.dir)) {
@@ -589,6 +597,7 @@
     for (let i = 0; i < fileList.length; i += 1) {
       const f = fileList[i];
       try {
+        window.DTHModNormalizer.assertArchiveBytes(f);
         const bytes = new Uint8Array(await f.arrayBuffer());
         await addZipBytesToMergeQueue(f.name, bytes);
         okCount += 1;
@@ -829,6 +838,7 @@
     let headerReport = null;
 
     try {
+      window.DTHModNormalizer.assertArchiveBytes(file);
       rawBytes = new Uint8Array(await file.arrayBuffer());
       const passphrase = ($("mhPatchPassphraseInput") && $("mhPatchPassphraseInput").value) || "";
       const baseName = file.name.replace(/\.(zip|3105)$/i, "");
@@ -1140,6 +1150,7 @@
   async function openBytesInExplorer(pkgName, rawBytes) {
     revokePreviewObjectUrls();
     let zipBytes = rawBytes;
+    try { window.DTHModNormalizer.assertArchiveBytes(rawBytes); } catch (err) { showToast(err.message, "error"); return; }
     if (/\.3105$/i.test(pkgName)) {
       try {
         const unpacked = await window.DTHModCrypto3105.unpack3105ToZip(rawBytes, "");
@@ -1152,9 +1163,11 @@
 
     let loaded;
     try {
+      window.DTHModNormalizer.assertArchiveBytes(zipBytes);
       loaded = await window.JSZip.loadAsync(zipBytes, {
         decodeFileName: window.DTHModNormalizer.decodeZipFileName,
       });
+      window.DTHModNormalizer.assertZipBudget(loaded);
     } catch (err) {
       showToast("Không đọc được cấu trúc gói ZIP: " + (err && err.message ? err.message : err), "error");
       return;
@@ -1172,7 +1185,7 @@
         })
       );
     });
-    await Promise.all(tasks);
+    try { await Promise.all(tasks); } catch (err) { showToast("Tệp ZIP bị lỗi khi giải nén.", "error"); return; }
 
     state.explorer = {
       name: pkgName,
@@ -1461,15 +1474,19 @@
     // File Explorer events
     bindDropzone($("mhFilesDropzone"), async function (files) {
       if (!files[0]) return;
-      const bytes = new Uint8Array(await files[0].arrayBuffer());
-      await openBytesInExplorer(files[0].name, bytes);
+      try { window.DTHModNormalizer.assertArchiveBytes(files[0]);
+        const bytes = new Uint8Array(await files[0].arrayBuffer());
+        await openBytesInExplorer(files[0].name, bytes);
+      } catch (err) { showToast(err.message, "error"); }
     });
     if ($("mhFilesPickerInput")) {
       $("mhFilesPickerInput").addEventListener("change", async function (ev) {
         const f = ev.target.files && ev.target.files[0];
         if (f) {
-          const bytes = new Uint8Array(await f.arrayBuffer());
-          await openBytesInExplorer(f.name, bytes);
+          try { window.DTHModNormalizer.assertArchiveBytes(f);
+            const bytes = new Uint8Array(await f.arrayBuffer());
+            await openBytesInExplorer(f.name, bytes);
+          } catch (err) { showToast(err.message, "error"); }
         }
         ev.target.value = "";
       });

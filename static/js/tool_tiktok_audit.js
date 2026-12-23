@@ -382,15 +382,35 @@
     const input = document.getElementById("ttAuditInput");
     const submitBtn = document.getElementById("btnTtAuditSubmit");
     if (!form || !input) return;
+    const resultSection = document.getElementById("ttAuditResult");
+    let generation = 0;
+    let controller = null;
+    function resetAudit() {
+      generation++;
+      if (controller) controller.abort();
+      controller = null;
+      if (resultSection) resultSection.hidden = true;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+    input.addEventListener("input", function () {
+      resetAudit();
+      input.removeAttribute("aria-invalid");
+      setStatus("", false);
+    });
 
     async function runAudit(rawVal) {
+      resetAudit();
+      const run = generation;
       const val = String(rawVal || "").trim();
       if (!val) {
         setStatus("Vui lòng nhập @username hoặc dán link kênh TikTok.", true);
+        input.setAttribute("aria-invalid", "true");
         input.focus();
         return null;
       }
 
+      input.removeAttribute("aria-invalid");
+      controller = new AbortController();
       if (submitBtn) submitBtn.disabled = true;
       setStatus("Đang thu thập dữ liệu video và chấm điểm sức khỏe kênh...", false);
 
@@ -402,11 +422,13 @@
             "X-Requested-With": "XMLHttpRequest",
           },
           body: JSON.stringify({ username: val }),
+          signal: controller.signal,
         });
         const data = await res.json().catch(function () {
           return {};
         });
-        if (!res.ok || !data.ok) {
+        if (run !== generation) return null;
+        if (!res.ok || data.ok !== true || !data.profile || typeof data.health_score !== "number" || !Number.isFinite(data.health_score)) {
           const exactErr =
             (data && (data.error || data.msg || data.message)) ||
             (res.status === 404
@@ -418,11 +440,14 @@
         setStatus("", false);
         renderAuditResult(data);
         return data;
-      } catch (_) {
-        setStatus("Lỗi kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.", true);
+      } catch (err) {
+        if (run === generation && err.name !== "AbortError") setStatus("Lỗi kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.", true);
         return null;
       } finally {
-        if (submitBtn) submitBtn.disabled = false;
+        if (run === generation) {
+          controller = null;
+          if (submitBtn) submitBtn.disabled = false;
+        }
       }
     }
 

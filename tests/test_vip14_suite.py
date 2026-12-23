@@ -178,7 +178,7 @@ def test_viral_tools_pages_hashtags_avatar_frame_and_sitemap(vip_env):
         assert slug in smap
 
 
-def test_pool_pot_bank_matching_idempotency_and_single_auto_order_trigger(vip_env, monkeypatch):
+def test_pool_pot_bank_matching_idempotency_and_funded_review(vip_env, monkeypatch):
     client = vip_env["client"]
     dispatched = []
     monkeypatch.setattr("routes.viral_vip_tools._dispatch_triggered_pool_order", lambda od: dispatched.append(od))
@@ -217,19 +217,25 @@ def test_pool_pot_bank_matching_idempotency_and_single_auto_order_trigger(vip_en
         assert m1_dup["already_processed"] is True
         assert db.query(models.PoolPot).filter_by(pay_code=pay_code).first().current_amount == 15000
 
-        # 4. Second friend transfers 15,000đ -> reaches 30,000đ (100%) -> triggers EXACTLY 1 real HL Order!
+        # 4. Fully funded free-text package must go to admin review, not auto-execute.
         m2 = process_pool_pot_bank_tx(db, "BANK_TX_002", 15000, f"GOP QUY {pay_code} TU BAN B")
-        assert m2["matched"] is True and m2["status"] == "COMPLETED" and m2["newly_triggered"] is True
-        oid = m2["triggered_order_code"]
-        assert oid.startswith("HL")
-        assert db.query(models.Order).count() == 1
-        assert len(dispatched) == 1
+        assert m2["matched"] is True and m2["status"] == "FUNDED_REVIEW" and m2["newly_funded"] is True
+        assert m2["newly_triggered"] is False and not m2["triggered_order_code"]
+        assert db.query(models.Order).count() == 0
+        assert not dispatched
+        assert db.query(models.UnmatchedTransaction).filter_by(trans_id="BANK_TX_002").first().reason_code == "POOL_FUNDED_REVIEW"
+        assert client.post(f"/api/pool/{tok}/contribute-qr", json={"amount": 5000}).status_code == 400
 
-        # 5. Late extra transfer does NOT trigger a 2nd order!
+        # 5. Late extra transfer remains visible for manual reconciliation, not silently collected.
         m3 = process_pool_pot_bank_tx(db, "BANK_TX_003", 5000, f"THEM {pay_code}")
         assert m3["matched"] is True and m3["newly_triggered"] is False
-        assert db.query(models.Order).count() == 1
-        assert len(dispatched) == 1
+        assert m3["current_amount"] == 30000
+        assert db.query(models.UnmatchedTransaction).filter_by(trans_id="BANK_TX_003").first().reason_code == "POOL_CLOSED"
+        assert db.query(models.Order).count() == 0 and not dispatched
+        public = client.get(f"/api/pool/{tok}/status").get_json()
+        assert "target_value" not in public["pot"]
+        assert all("bank_tx_id" not in row and "message" not in row for row in public["contributions"])
+
     finally:
         db.close()
 

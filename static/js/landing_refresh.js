@@ -307,10 +307,16 @@
           b.classList.toggle("is-active", active);
           b.setAttribute("aria-pressed", active ? "true" : "false");
         });
-        doc.querySelectorAll("#toolsStudioTabs [data-tool-cat]").forEach((pill) => {
+        const pills = [...doc.querySelectorAll("#toolsStudioTabs [data-tool-cat]")];
+        pills.forEach((pill) => {
           const show = cat === "all" || pill.getAttribute("data-tool-cat") === cat;
           pill.hidden = !show;
         });
+        const shown = pills.filter((pill) => !pill.hidden);
+        const active = shown.find((pill) => pill.getAttribute("aria-selected") === "true");
+        if (!active && shown.length && typeof window.switchFreeToolTab === "function") {
+          window.switchFreeToolTab(shown[0].dataset.subtool, { triggerEl: shown[0], userInitiated: true, scrollPill: true, syncUrl: true });
+        }
       });
     }
     obs($("nap"), showNap, ["style", "hidden", "aria-hidden"]);

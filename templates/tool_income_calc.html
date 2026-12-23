@@ -139,6 +139,7 @@
         top: 84px;
       }
     }
+    #incResultSection[hidden] { display: none !important; }
     .inc-field-label-mb {
       margin-bottom: var(--space-2);
     }
@@ -288,12 +289,33 @@
     }
     .inc-cta-pair {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     .inc-cta-mini {
       font-size: 0.82rem;
       padding: 8px 10px;
+    }
+    .inc-layout > * { min-width: 0; }
+    .inc-main .inc-cta-stack .seo-tool-btn,
+    .inc-main .inc-cta-pair .seo-tool-btn {
+      min-width: 0;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      box-sizing: border-box;
+    }
+    .inc-main .inc-cta-stack .seo-tool-btn span,
+    .inc-main .inc-cta-pair .seo-tool-btn span {
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .inc-main .inc-total-amount, .inc-main .inc-breakdown-val {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 560px) {
+      .inc-cta-pair { grid-template-columns: minmax(0, 1fr); }
     }
     .inc-faq-sec {
       margin-top: var(--space-7);
@@ -370,7 +392,7 @@
         <span>RPM QUẢNG CÁO + BOOKING NHÃN HÀNG + ENGAGEMENT RATE</span>
       </div>
       <h1>Tính Thu Nhập Kênh TikTok &amp; YouTube Chuẩn Thị Trường Việt Nam</h1>
-      <p>Ước tính nhanh doanh thu hàng tháng từ quỹ <strong>Creator / AdSense (RPM)</strong>, báo giá <strong>Booking PR</strong> theo ngách nội dung và đo tỷ lệ tương tác <strong>Engagement Rate (%)</strong> theo VNĐ hoặc USD.</p>
+      <p>Ước tính nhanh doanh thu hàng tháng từ quỹ <strong>Creator / AdSense (RPM)</strong>, báo giá <strong>Booking PR</strong> theo ngách nội dung và đo tỷ lệ tương tác <strong>Engagement Rate (%)</strong> theo VNĐ hoặc USD. Đây là mô phỏng ước tính, không phải thu nhập đảm bảo; RPM phụ thuộc lượt xem hợp lệ và việc tài khoản đủ điều kiện kiếm tiền.</p>
       {% from 'partials/share_button.html' import share_button %}
       {{ share_button(title=p_title, text=p_desc, url=canon_url) }}
     </section>
@@ -417,31 +439,31 @@
           </div>
           <div>
             <label for="incFollowersInput" class="seo-tool-label" id="incFollowersLabel">Số Followers hiện tại</label>
-            <input type="number" id="incFollowersInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="15000">
+            <input required step="1" max="500000000" type="number" id="incFollowersInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="15000">
           </div>
           <div>
             <label for="incAvgViewsInput" class="seo-tool-label">View TB / video</label>
-            <input type="number" id="incAvgViewsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="25000">
+            <input required step="1" max="500000000" type="number" id="incAvgViewsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="25000">
           </div>
           <div>
             <label for="incVideosPerMonthInput" class="seo-tool-label">Số video / tháng</label>
-            <input type="number" id="incVideosPerMonthInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="1" max="300" value="12">
+            <input required step="1" type="number" id="incVideosPerMonthInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="1" max="300" value="12">
           </div>
           <div>
-            <label for="incMonthlyViewsInput" class="seo-tool-label">Tổng View / tháng (tự động)</label>
-            <input type="number" id="incMonthlyViewsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="300000">
+            <label for="incMonthlyViewsInput" class="seo-tool-label">Tổng View / tháng (tự động, có thể sửa)</label>
+            <input required step="1" max="5000000000" type="number" id="incMonthlyViewsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="300000">
           </div>
           <div>
             <label for="incAvgLikesInput" class="seo-tool-label">Tim / Like TB</label>
-            <input type="number" id="incAvgLikesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="1500">
+            <input required step="1" max="100000000" type="number" id="incAvgLikesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="1500">
           </div>
           <div>
             <label for="incAvgCommentsInput" class="seo-tool-label">Comment TB</label>
-            <input type="number" id="incAvgCommentsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="60">
+            <input required step="1" max="10000000" type="number" id="incAvgCommentsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="60">
           </div>
           <div class="inc-span-full">
             <label for="incAvgSharesInput" class="seo-tool-label">Chia sẻ (Share) TB / video</label>
-            <input type="number" id="incAvgSharesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="40">
+            <input required step="1" max="10000000" type="number" id="incAvgSharesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="40">
           </div>
         </div>
 
@@ -570,6 +592,68 @@
       var lastResult = null;
       var debounceTimer = null;
       var manualMonthlyOverride = false;
+      var resultSection = document.getElementById("incResultSection");
+      var submitBtn = document.getElementById("btnCalcIncome");
+      var inputGeneration = 0;
+      var activeController = null;
+
+      function status(message, isError) {
+        if (!statusBox) return;
+        statusBox.hidden = !message;
+        statusBox.className = "seo-tool-result" + (isError ? " is-warning" : " is-info");
+        statusBox.textContent = message || "";
+      }
+
+      function invalidateRequest() {
+        inputGeneration++;
+        clearTimeout(debounceTimer);
+        if (activeController) activeController.abort();
+        activeController = null;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+
+      function safeCount(field, min, max) {
+        const raw = field.value.trim();
+        const n = Number(raw);
+        const valid = /^\d+$/.test(raw) && Number.isSafeInteger(n) && n >= min && n <= max;
+        field.setAttribute("aria-invalid", valid ? "false" : "true");
+        return valid ? n : null;
+      }
+
+      function readValues(syncMonthly, focusInvalid) {
+        if (syncMonthly && !manualMonthlyOverride) {
+          var av = safeCount(avgViewsInp, 0, 500000000);
+          var vp = safeCount(videosPerMonthInp, 1, 300);
+          if (av !== null && vp !== null) monthlyViewsInp.value = String(av * vp);
+        }
+        const fields = [
+          ["followers", followersInp, 0, 500000000, "Số Follow / Sub"],
+          ["avg_views", avgViewsInp, 0, 500000000, "View trung bình"],
+          ["videos_per_month", videosPerMonthInp, 1, 300, "Số video / tháng"],
+          ["monthly_views", monthlyViewsInp, 0, 5000000000, "Tổng view / tháng"],
+          ["avg_likes", likesInp, 0, 100000000, "Tim trung bình"],
+          ["avg_comments", commentsInp, 0, 10000000, "Bình luận trung bình"],
+          ["avg_shares", sharesInp, 0, 10000000, "Chia sẻ trung bình"]
+        ];
+        const payload = { platform: platInp.value, niche: nicheSel.value, region: regionSel.value };
+        let firstError = null;
+        for (const item of fields) {
+          const val = safeCount(item[1], item[2], item[3]);
+          payload[item[0]] = val;
+          if (val === null && !firstError) firstError = item;
+        }
+        if (firstError) {
+          status(firstError[4] + " phải là số nguyên từ " + firstError[2].toLocaleString("vi-VN") + " đến " + firstError[3].toLocaleString("vi-VN") + ".", true);
+          if (focusInvalid) firstError[1].focus();
+          return null;
+        }
+        if (payload.followers === 0 && payload.avg_views === 0 && payload.monthly_views === 0) {
+          status("Vui lòng nhập ít nhất Số Follow/Sub hoặc lượt xem để tính thu nhập kênh.", true);
+          if (focusInvalid) followersInp.focus();
+          return null;
+        }
+        return payload;
+      }
 
       var LOCAL_BENCHMARKS = {
         general:       { tt: [4000, 7500, 12000], yt: [12000, 20000, 32000], bMult: 1.0 },
@@ -590,20 +674,21 @@
         return clean.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "đ";
       }
 
-      function computeClientFallback() {
-        var plat = (platInp && platInp.value) === "youtube" ? "youtube" : "tiktok";
-        var niche = (nicheSel && nicheSel.value) || "general";
+      function computeClientFallback(values) {
+        var plat = values.platform === "youtube" ? "youtube" : "tiktok";
+        var niche = values.niche || "general";
         var bm = LOCAL_BENCHMARKS[niche] || LOCAL_BENCHMARKS.general;
-        var region = (regionSel && regionSel.value) === "global" ? "global" : "vn";
+        var region = values.region === "global" ? "global" : "vn";
         var regionMult = region === "global" ? 4.2 : 1.0;
 
-        var followers = Math.max(0, parseInt(followersInp.value || "0", 10) || 0);
-        var avgViews = Math.max(0, parseInt(avgViewsInp.value || "0", 10) || 0);
-        var vpm = Math.max(1, Math.min(300, parseInt(videosPerMonthInp.value || "12", 10) || 12));
-        var monthlyViews = Math.max(0, parseInt(monthlyViewsInp.value || "0", 10) || (avgViews * vpm));
-        var avgLikes = Math.max(0, parseInt(likesInp.value || "0", 10) || 0);
-        var avgComments = Math.max(0, parseInt(commentsInp.value || "0", 10) || 0);
-        var avgShares = Math.max(0, parseInt(sharesInp.value || "0", 10) || 0);
+        var followers = values.followers;
+        var avgViews = values.avg_views;
+        var vpm = values.videos_per_month;
+        var monthlyViews = values.monthly_views;
+        if (avgViews === 0 && monthlyViews > 0) avgViews = Math.max(1, Math.floor(monthlyViews / vpm));
+        var avgLikes = values.avg_likes;
+        var avgComments = values.avg_comments;
+        var avgShares = values.avg_shares;
 
         var inter = avgLikes + avgComments + avgShares;
         var er = avgViews > 0 && inter > 0 ? Math.round((inter / avgViews) * 10000) / 100 : (followers > 0 && inter > 0 ? Math.round((inter / followers) * 10000) / 100 : 0);
@@ -673,6 +758,7 @@
 
       function renderResult(res) {
         if (!res) return;
+        if (resultSection) resultSection.hidden = false;
         lastResult = res;
         var tot = res.total || {};
         var rpm = res.rpm || {};
@@ -714,51 +800,57 @@
         }
       }
 
-      async function syncBackendIncome(showBusy) {
-        var btn = document.getElementById("btnCalcIncome");
-        if (showBusy && btn) btn.disabled = true;
+      async function syncBackendIncome(payload, run, showBusy) {
+        if (run !== inputGeneration) return;
+        activeController = new AbortController();
+        if (showBusy && submitBtn) submitBtn.disabled = true;
         try {
           var res = await fetch("/api/tools/channel-income", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Accept": "application/json" },
-            body: JSON.stringify({
-              platform: platInp.value,
-              niche: nicheSel.value,
-              region: regionSel.value,
-              followers: Number(followersInp.value || 0),
-              avg_views: Number(avgViewsInp.value || 0),
-              videos_per_month: Number(videosPerMonthInp.value || 12),
-              monthly_views: Number(monthlyViewsInp.value || 0),
-              avg_likes: Number(likesInp.value || 0),
-              avg_comments: Number(commentsInp.value || 0),
-              avg_shares: Number(sharesInp.value || 0)
-            })
+            body: JSON.stringify(payload),
+            signal: activeController.signal
           });
           var data = await res.json().catch(function () { return {}; });
-          if (res.ok && data.ok !== false) {
-            if (statusBox) statusBox.hidden = true;
+          if (run !== inputGeneration) return;
+          if (res.ok && data.ok === true && data.total && data.rpm && data.booking && data.engagement &&
+              typeof data.total.monthly_avg_vnd === "number" && Number.isFinite(data.total.monthly_avg_vnd)) {
+            status("", false);
             renderResult(data);
-          } else if (showBusy && statusBox) {
-            statusBox.hidden = false;
-            statusBox.className = "seo-tool-result is-warning";
-            statusBox.textContent = data.msg || data.error || "Thông số kênh chưa hợp lệ.";
+          } else if (res.status === 400) {
+            if (resultSection) resultSection.hidden = true;
+            lastResult = null;
+            status(data.msg || data.error || "Thông số kênh chưa hợp lệ.", true);
+          } else {
+            status("Đang hiển thị ước tính tạm thời trên trình duyệt; chưa đồng bộ máy chủ. " + (data.msg || data.error || "Vui lòng thử lại."), false);
           }
-        } catch (_) {
-          // Reactive client preview remains displayed cleanly
+        } catch (err) {
+          if (run === inputGeneration && err.name !== "AbortError") status("Đang hiển thị ước tính tạm thời trên trình duyệt; máy chủ chưa phản hồi.", false);
         } finally {
-          if (showBusy && btn) btn.disabled = false;
+          if (run === inputGeneration) {
+            activeController = null;
+            if (submitBtn) submitBtn.disabled = false;
+          }
         }
       }
 
-      function onInputReactive(syncMonthly) {
-        if (syncMonthly && !manualMonthlyOverride) {
-          var av = Math.max(0, parseInt(avgViewsInp.value || "0", 10) || 0);
-          var vp = Math.max(1, parseInt(videosPerMonthInp.value || "12", 10) || 12);
-          monthlyViewsInp.value = String(av * vp);
+      function calculate(syncMonthly, showBusy) {
+        invalidateRequest();
+        const run = inputGeneration;
+        const payload = readValues(syncMonthly, showBusy);
+        if (!payload) {
+          lastResult = null;
+          if (resultSection) resultSection.hidden = true;
+          return;
         }
-        renderResult(computeClientFallback());
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(function () { syncBackendIncome(false); }, 320);
+        status("", false);
+        renderResult(computeClientFallback(payload));
+        if (showBusy) syncBackendIncome(payload, run, true);
+        else debounceTimer = setTimeout(function () { syncBackendIncome(payload, run, false); }, 650);
+      }
+
+      function onInputReactive(syncMonthly) {
+        calculate(syncMonthly, false);
       }
 
       function setPlatform(p) {
@@ -810,8 +902,7 @@
       if (form) {
         form.addEventListener("submit", function (e) {
           e.preventDefault();
-          renderResult(computeClientFallback());
-          syncBackendIncome(true);
+          calculate(false, true);
         });
       }
 
@@ -819,8 +910,7 @@
         if (lastResult) renderResult(lastResult);
       });
 
-      renderResult(computeClientFallback());
-      syncBackendIncome(false);
+      calculate(false, false);
     })();
   </script>
 

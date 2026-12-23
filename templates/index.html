@@ -176,6 +176,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing_refresh.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_native.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/checkout_layout.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/embedded_tool_layout.css', v=asset_ver) }}">
 </head>
 <body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
@@ -2452,7 +2453,7 @@
           {'subtool': 'lq-name', 'tool_attr': '', 'tab_href': '/tao-ten-ki-tu-dac-biet-lien-quan', 'url': '/tao-ten-ki-tu-dac-biet-lien-quan', 'short_label': 'Tên Kí Tự LQ & Font Bio', 'icon': 'fa-solid fa-wand-magic-sparkles', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'lq-pk', 'tool_attr': '', 'tab_href': '/pk-do-hot-lien-quan', 'url': '/pk-do-hot-lien-quan', 'short_label': 'PK Độ Hot 1v1', 'icon': 'fa-solid fa-fire-flame-curved', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'tiktok-audit', 'tool_attr': '', 'tab_href': '/cham-diem-kenh-tiktok', 'url': '/cham-diem-kenh-tiktok', 'short_label': 'Bác Sĩ Kênh TikTok', 'icon': 'fa-solid fa-stethoscope', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
-          {'subtool': 'hashtags', 'tool_attr': '', 'tab_href': '/hashtag-xu-huong', 'url': '/hashtag-xu-huong', 'short_label': 'Hashtag Xu Hướng 24h', 'icon': 'fa-solid fa-hashtag', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
+          {'subtool': 'hashtags', 'tool_attr': '', 'tab_href': '/hashtag-xu-huong', 'url': '/hashtag-xu-huong', 'short_label': 'Hashtag Gợi Ý Hằng Ngày', 'icon': 'fa-solid fa-hashtag', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'pool-pot', 'tool_attr': '', 'tab_href': '/tao-gop-quy', 'url': '/tao-gop-quy', 'short_label': 'Góp Quỹ Chung VietQR', 'icon': 'fa-solid fa-piggy-bank', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'avatar-frame', 'tool_attr': '', 'tab_href': '/tao-khung-avatar', 'url': '/tao-khung-avatar', 'short_label': 'Khung Avatar VIP', 'icon': 'fa-solid fa-crown', 'is_standalone': true, 'in_studio_tabs': true, 'dom_id': ''},
           {'subtool': 'affiliate', 'tool_attr': 'affiliate', 'tab_href': '#tool-affiliate', 'url': '/?tab=tools&tool=affiliate', 'short_label': 'Kiếm Hoa Hồng', 'icon': 'fa-solid fa-link', 'is_standalone': false, 'in_studio_tabs': true, 'dom_id': 'btnQuickJumpAffiliate'},
@@ -2478,7 +2479,7 @@
             {% set _tool_ns.idx = _tool_ns.idx + 1 %}
             {% set _subtool = t.get('subtool', '') %}
             {% set _tattr = t.get('tool_attr', '') %}
-            {% set _href = t.get('tab_href') or t.get('url') or '#' %}
+            {% set _href = t.get('url') or t.get('tab_href') or '#' %}
             {% set _pane_id = _pane_map.get(_subtool, 'toolPaneEmbed') %}
             {% set _tcat = 'affiliate' if _subtool == 'affiliate' else ('lienquan' if _subtool in ('lq-name', 'lq-pk', 'mod-aov', 'hotlike-check') else ('locket_photo' if _subtool in ('story-card', 'avatar-frame', 'qr-studio', 'bio-builder') else 'mxh_uid')) %}
             <a href="{{ _href }}"{% if t.get('dom_id') %} id="{{ t.get('dom_id') }}"{% endif %} class="tool-tab-pill btn-tool-tab{% if _tool_ns.idx == 1 %} active{% endif %}" data-subtool="{{ _subtool }}" data-tool-cat="{{ _tcat }}"{% if _tattr %} data-tool="{{ _tattr }}"{% endif %} data-tool-url="{{ t.get('url', _href) }}" data-standalone="{{ '1' if t.get('is_standalone') else '0' }}" role="tab" aria-selected="{{ 'true' if _tool_ns.idx == 1 else 'false' }}" aria-controls="{{ _pane_id }}"><i class="{{ t.get('icon', 'fa-solid fa-wand-magic-sparkles') }}" aria-hidden="true"></i> <span data-tool-number>{{ _tool_ns.idx }}.</span> {{ t.get('short_label') or t.get('title') }}</a>
@@ -2601,7 +2602,7 @@
 
         <!-- Tool 1: Get UID -->
         <div class="tool-content-pane" id="toolPaneUid" style="display: none;">
-          <form onsubmit="handleGetUID(event); return false;">
+          <form novalidate onsubmit="handleGetUID(event); return false;">
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <label for="toolUidInput" class="sr-only">Link cần lấy UID</label>
               <div class="dth-input-wrap" style="flex: 1; min-width: 260px;">
@@ -2638,7 +2639,7 @@
 
         <!-- Tool 2: TikTok No Watermark -->
         <div class="tool-content-pane" id="toolPaneTiktok" style="display: none;">
-          <form onsubmit="handleGetTikTokNoWatermark(event); return false;">
+          <form novalidate onsubmit="handleGetTikTokNoWatermark(event); return false;">
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <label for="toolTiktokInput" class="sr-only">Link video TikTok</label>
               <div class="dth-input-wrap" style="flex: 1; min-width: 260px;">
@@ -2828,7 +2829,7 @@
             </div>
             <span>Đang tải công cụ...</span>
           </div>
-          <iframe id="toolEmbedIframe" class="tool-embed-iframe" title="Công cụ miễn phí DTHub" loading="eager" scrolling="no"></iframe>
+          <iframe id="toolEmbedIframe" class="tool-embed-iframe" title="Công cụ miễn phí DTHub" loading="eager"></iframe>
         </div>
 
       </div>

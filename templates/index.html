@@ -65,11 +65,7 @@
   <link rel="dns-prefetch" href="https://img.vietqr.io">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://img.vietqr.io">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   {% include 'partials/theme_head.html' %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
   
   <!-- Inline active tab init before stylesheets -->
   <script>
@@ -143,13 +139,13 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ux_upgrade.css', v=asset_ver) }}">
   <!-- Below-the-fold & secondary modal/tab stylesheets loaded non-blocking -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}" media="print" data-dth-async-css>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}" media="print" data-dth-async-css>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/guide_loupe.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/hotlike_ux.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/astris_notif.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_riffle.css', v=asset_ver) }}" media="print" data-dth-async-css onload="this.onload=null;this.media='all'">
   <script>
     (function () {
       var activate = function () {
@@ -175,8 +171,13 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing_refresh.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_native.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/checkout_layout.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/embedded_tool_layout.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/checkout_layout.css', v=asset_ver) }}"{% if not request.args.get('tab') and not request.args.get('cart') %} media="print" onload="this.onload=null;this.media='all'"{% endif %}>
+  {% if not request.args.get('tab') and not request.args.get('cart') %}<noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/checkout_layout.css', v=asset_ver) }}"></noscript>{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/embedded_tool_layout.css', v=asset_ver) }}"{% if not request.args.get('tab') and not request.args.get('cart') %} media="print" onload="this.onload=null;this.media='all'"{% endif %}>
+  {% if not request.args.get('tab') and not request.args.get('cart') %}<noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/embedded_tool_layout.css', v=asset_ver) }}"></noscript>{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/public_mobile.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_storefront.css', v=asset_ver) }}">
 </head>
 <body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
@@ -195,6 +196,23 @@
       </div>
     </div>
   </div>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || "";
+      if (!/Zalo|TikTok|FBAN|FBAV|Instagram/i.test(ua)) return;
+      try { if (sessionStorage.getItem("dth_inapp_banner_dismissed") === "1") return; } catch (_) {}
+      var banner = document.getElementById("inAppBrowserWarning");
+      if (!banner) return;
+      banner.classList.remove("hidden");
+      banner.classList.add("show-banner");
+      banner.style.setProperty("display", "block", "important");
+      var msg = banner.querySelector("span");
+      if (msg) msg.innerHTML = /Android/i.test(ua)
+        ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>Đang mở trong Zalo/TikTok:</strong> Bấm <strong>(...)</strong> chọn <strong>"Mở bằng Chrome"</strong> để trải nghiệm mượt mà!'
+        : '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>Đang mở trong Zalo/TikTok:</strong> Bấm <strong>(...)</strong> chọn <strong>"Mở bằng Safari"</strong> để cài Locket 1 chạm!';
+    })();
+  </script>
 
   {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}
   <div id="lhAnnounceBanner" class="lh-announce-banner" role="region" aria-label="Thông báo" hidden>
@@ -226,19 +244,27 @@
     {% from 'partials/empty_error_state.html' import ui_state_box %}
     {% set _ts = trust_stats if (trust_stats is defined and trust_stats is mapping) else {} %}
 
+        {# Giá "Từ" lấy từ min giá gói đang bán thực tế (app._build_home_card_prices) #}
+        {% set _hcp = home_card_prices if (home_card_prices is defined and home_card_prices is mapping) else {} %}
+        {% set _lk_cfg = (cfg.get('locket_packages', {}) if cfg else {}) %}
+        {% set _lk_min = (_hcp.get('locket_min') or ([(_lk_cfg.get('no_dns', {}).get('price', 10000))|int, (_lk_cfg.get('with_dns', {}).get('price', 30000))|int]|min))|int %}
+        {% set _hl_min = (_hcp.get('hotlike_min') or 8000)|int %}
+        {% set _cs_min = (_hcp.get('chungsuc_min') or 0)|int %}
+        {% set _prem_min = (_hcp.get('premium_min') or 0)|int %}
+    <div class="bento-intro">
     <!-- TẦNG 2: Compact Hero + Quick Search + Real Completed Order Ticker -->
-    <section class="dth-ux-hero dth-sakura-card hero-paper dth-hero-compact" aria-label="Giới thiệu dịch vụ DTHub">
+    <section class="dth-ux-hero dth-sakura-card hero-paper dth-hero-compact BentoCard" aria-label="Giới thiệu dịch vụ DTHub">
       {{ sakura_corner() }}
       <div class="dth-ux-hero-grid">
         <div class="dth-ux-hero-main">
           <div class="dth-native-hero-top">
           <div class="dth-native-hero-copy">
-          <span class="dth-native-hero-badge">DỊCH VỤ TỰ ĐỘNG 24/7</span>
+          <span class="dth-native-hero-badge">DỊCH VỤ SỐ • VIETQR</span>
           <span class="dth-ux-hero-eyebrow">VietQR 24/7 • Không mật khẩu • Bảo hành tự động</span>
-          <h1 class="dth-ux-hero-title"><span class="dth-desktop-copy">Nâng cấp bản quyền &amp; <span class="hl lh-hero-accent">dịch vụ Game</span> tự động 24/7 qua VietQR</span><span class="dth-mobile-copy">Chọn dịch vụ,<br>thanh toán VietQR</span></h1>
-          <p class="dth-ux-hero-sub"><span class="dth-desktop-copy">Đối soát giao dịch tức thì trong 10–30 giây, theo dõi tiến độ theo thời gian thực và tích lũy chiết khấu VIP trọn đời tới <span class="num tabular-nums">{{ _vip_max_pct }}%</span>.</span><span class="dth-mobile-copy">Đặt nhanh, theo dõi đơn dễ dàng.</span></p>
+          <h1 class="dth-ux-hero-title">HỆ THỐNG TỰ ĐỘNG 24/7</h1>
+          <p class="dth-ux-hero-sub">Chọn dịch vụ. Thanh toán VietQR. Theo dõi đơn dễ dàng.</p>
           </div>
-          <svg class="dth-native-hero-art" viewBox="0 0 128 126" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+          <div hidden aria-hidden="true" style="display:none">          <svg class="dth-native-hero-art" viewBox="0 0 128 126" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
             <defs><linearGradient id="dthNativePhoneGradient" x1="20" y1="8" x2="106" y2="118" gradientUnits="userSpaceOnUse"><stop stop-color="#6366F1"/><stop offset="1" stop-color="#4F46E5"/></linearGradient></defs>
             <circle cx="67" cy="63" r="53" fill="#E0E7FF"/>
             <circle cx="20" cy="26" r="5" fill="#C7D2FE"/><path d="M107 18v10m-5-5h10M14 87v8m-4-4h8" stroke="#A5B4FC" stroke-width="2" stroke-linecap="round"/>
@@ -253,19 +279,13 @@
               <rect x="48" y="93" width="36" height="8" rx="4" fill="#E0E7FF"/>
             </g>
             <circle cx="100" cy="99" r="18" fill="#4F46E5" stroke="white" stroke-width="4"/><path d="m92 99 5 5 10-11" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          </svg></div>
+          <div class="bento-hero-art" aria-hidden="true"><span class="bento-hero-star">✦</span><span class="bento-hero-spark">✧</span></div>
           </div>
-          <form id="heroQuickSearchForm" class="dth-hero-search" role="search" aria-label="Tìm nhanh dịch vụ hoặc tra mã đơn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Tìm dịch vụ..." aria-label="Tìm kiếm dịch vụ" enterkeyhint="search" autocomplete="off">
-            <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
-          </form>
+
           <div class="dth-mobile-trust-chips" aria-label="Cam kết dịch vụ"><span>⚡ VietQR 24/7</span><span>🛡️ Không mật khẩu</span><span>💬 Bảo hành 24/7</span></div>
           <div class="dth-ux-hero-actions">
-            <a href="#dthServicePicker" class="dth-btn-primary dth-cta-champagne" id="heroPrimaryCta">Chọn dịch vụ ngay</a>
+            <a href="#dthServicePicker" class="dth-btn-primary dth-cta-champagne BrutalButton" id="heroPrimaryCta">KHÁM PHÁ DỊCH VỤ →</a>
             <a href="/tra-cuu" class="dth-btn-ghost">Tra cứu đơn hàng <span class="dth-native-mobile-only" aria-hidden="true">→</span></a>
           </div>
         </div>
@@ -300,12 +320,77 @@
         <span class="dth-order-ticker__badge"><span class="dth-live-dot" aria-hidden="true"></span>Đơn thực tế</span>
         <div class="dth-order-ticker__track" id="dthLiveOrderTickerTrack"></div>
       </div>
+      <a class="bento-featured-link" href="/?tab=locket"{% if _svc_map.get('locket', {}).get('is_maintenance') %} hidden{% endif %}>Locket Gold · Từ {{ '{:,}'.format(_lk_min)|replace(',', '.') }}đ →</a>
     </section>
+    <section class="BentoCard bento-quick-panel" aria-label="Tìm và lọc dịch vụ">
+      <h2 class="bento-quick-heading">Tìm đúng dịch vụ</h2>
+          <form id="heroQuickSearchForm" class="dth-hero-search bento-quick-search" role="search" aria-label="Tìm nhanh dịch vụ hoặc tra mã đơn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Dán UID, link hoặc tìm dịch vụ…" aria-label="Tìm kiếm dịch vụ" enterkeyhint="search" autocomplete="off">
+            <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
+          </form>
+      <div class="bento-filters" role="group" aria-label="Lọc dịch vụ">
+        {% for key, label in [('all','Tất cả'),('locket','Locket'),('game','Game'),('mxh','MXH')] %}
+        <button type="button" class="BrutalButton bento-filter" data-bento-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+    </section>
+    </div>
 
+    {% set en_hotlike = services_enabled.get('hotlike', True) %}
+    {% set en_chungsuc = services_enabled.get('chungsuc', True) %}
+    {% set en_locket = services_enabled.get('locket', True) %}
+    {% set en_mxh = services_enabled.get('mxh', True) %}
+    {% set en_premium = services_enabled.get('premium', True) %}
+    {% set en_top = services_enabled.get('top', True) %}
+    {% set _hl_ok = en_hotlike and not hotlike_service_status.is_maintenance %}
+    {% set _cs_ok = en_chungsuc and not _svc_map.get('chungsuc', {}).get('is_maintenance') %}
+    {% set _lk_ok = en_locket and not _svc_map.get('locket', {}).get('is_maintenance') %}
+    {% set _mxh_ok = en_mxh and not _svc_map.get('mxh', {}).get('is_maintenance') %}
+    {% set _prem_ok = en_premium and not _svc_map.get('premium', {}).get('is_maintenance') %}
+    {% set _req_tab = (request.args.get('tab') or '')|trim|lower %}
+    {% set _valid_req_tabs = ['hotlike', 'chungsuc', 'locket', 'mxh', 'premium', 'nap', 'giftcode', 'top', 'tools', 'guide'] %}
+    {% set first_tab = _req_tab if _req_tab in _valid_req_tabs else '' %}
+
+    <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
+    {% from 'partials/service_card.html' import render_service_card, native_service_icon %}
+    <div id="dthBentoStation" class="dth-bento-station">
+    <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
+      <div class="dth-sec-head">
+        <div>
+          <h2 id="headingServicePicker"><span class="dth-desktop-copy">Chọn dịch vụ</span><span class="dth-mobile-copy">Dịch vụ đang hoạt động</span></h2>
+          <p>Chạm vào dịch vụ để xem gói và đặt đơn.</p>
+        </div>
+        <a href="/status" class="dth-btn-outline">Trạng thái</a>
+      </div>
+      <div class="dth-svc-grid">
+        {% set _svc_go = "(document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});" %}
+                {% if en_chungsuc %}
+        {{ render_service_card('Chung Sức Liên Quân', ('Từ ' ~ ('{:,}'.format(_cs_min)|replace(',', '.')) ~ 'đ') if _cs_min > 0 else 'Theo gói sự kiện', 'fa-solid fa-people-group', 'maintenance' if _svc_map.get('chungsuc', {}).get('is_maintenance') else 'active', None, None, 'chungsuc', "switchTab('chungsuc'); " ~ _svc_go, False, maint_url='/?tab=chungsuc', min_price_vnd=(_cs_min if _cs_min > 0 else None), bento=True) }}
+        {% endif %}
+        {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/?tab=locket', min_price_vnd=_lk_min, bento=True) }}
+        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000, bento=True) }}
+        {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None), bento=True) }}
+{{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min, bento=True) }}
+        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000, bento=True) }}
+        {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None, bento=True) }}
+        {% if en_top %}
+        {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None, bento=True) }}
+        {% endif %}
+        <a class="dth-svc-card dth-mobile-tools-card BentoCard" data-bento-kind="tools" href="/blog" aria-label="Mở {{ _tools_count }} công cụ miễn phí">
+          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}</span></div>
+          <div><h3 class="dth-svc-card__title">{{ _tools_count }} Công cụ Free</h3><div class="dth-svc-card__price">Miễn phí</div></div>
+        </a>
+
+
+      </div>
     <!-- B5. Live Trust Bar (shown once; numeric stats shown only when >= trust_min_orders threshold) -->
     {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
     {% set _show_trust_nums = (_orders_raw >= (trust_min_orders|default(100, true)|int)) %}
-    <section id="dthTrustBar" class="dth-trust-bar" aria-label="Chỉ số vận hành thực tế">
+    <section id="dthTrustBar" class="dth-trust-bar BentoCard" aria-label="Chỉ số vận hành thực tế">
       {% if _show_trust_nums %}
       <div class="dth-trust-item">
         <span class="dth-trust-label">Số đơn đã xử lý</span>
@@ -336,59 +421,6 @@
         </strong>
       </div>
     </section>
-
-    {% set en_hotlike = services_enabled.get('hotlike', True) %}
-    {% set en_chungsuc = services_enabled.get('chungsuc', True) %}
-    {% set en_locket = services_enabled.get('locket', True) %}
-    {% set en_mxh = services_enabled.get('mxh', True) %}
-    {% set en_premium = services_enabled.get('premium', True) %}
-    {% set en_top = services_enabled.get('top', True) %}
-    {% set _hl_ok = en_hotlike and not hotlike_service_status.is_maintenance %}
-    {% set _cs_ok = en_chungsuc and not _svc_map.get('chungsuc', {}).get('is_maintenance') %}
-    {% set _lk_ok = en_locket and not _svc_map.get('locket', {}).get('is_maintenance') %}
-    {% set _mxh_ok = en_mxh and not _svc_map.get('mxh', {}).get('is_maintenance') %}
-    {% set _prem_ok = en_premium and not _svc_map.get('premium', {}).get('is_maintenance') %}
-    {% set _req_tab = (request.args.get('tab') or '')|trim|lower %}
-    {% set _valid_req_tabs = ['hotlike', 'chungsuc', 'locket', 'mxh', 'premium', 'nap', 'giftcode', 'top', 'tools', 'guide'] %}
-    {% set first_tab = _req_tab if _req_tab in _valid_req_tabs else '' %}
-
-    <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
-    {% from 'partials/service_card.html' import render_service_card, native_service_icon %}
-    <div id="dthBentoStation" class="dth-bento-station">
-    <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
-      <div class="dth-sec-head">
-        <div>
-          <h2 id="headingServicePicker"><span class="dth-desktop-copy">Chọn dịch vụ</span><span class="dth-mobile-copy">Dịch vụ đang hoạt động</span></h2>
-          <p>Chạm vào dịch vụ để xem gói và đặt đơn.</p>
-        </div>
-        <a href="/status" class="dth-btn-outline">Trạng thái</a>
-      </div>
-      <div class="dth-svc-grid">
-        {# Giá "Từ" lấy từ min giá gói đang bán thực tế (app._build_home_card_prices) #}
-        {% set _hcp = home_card_prices if (home_card_prices is defined and home_card_prices is mapping) else {} %}
-        {% set _lk_cfg = (cfg.get('locket_packages', {}) if cfg else {}) %}
-        {% set _lk_min = (_hcp.get('locket_min') or ([(_lk_cfg.get('no_dns', {}).get('price', 10000))|int, (_lk_cfg.get('with_dns', {}).get('price', 30000))|int]|min))|int %}
-        {% set _hl_min = (_hcp.get('hotlike_min') or 8000)|int %}
-        {% set _cs_min = (_hcp.get('chungsuc_min') or 0)|int %}
-        {% set _prem_min = (_hcp.get('premium_min') or 0)|int %}
-        {% set _svc_go = "(document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});" %}
-                {% if en_chungsuc %}
-        {{ render_service_card('Chung Sức Liên Quân', ('Từ ' ~ ('{:,}'.format(_cs_min)|replace(',', '.')) ~ 'đ') if _cs_min > 0 else 'Theo gói sự kiện', 'fa-solid fa-people-group', 'maintenance' if _svc_map.get('chungsuc', {}).get('is_maintenance') else 'active', None, None, 'chungsuc', "switchTab('chungsuc'); " ~ _svc_go, False, maint_url='/?tab=chungsuc', min_price_vnd=(_cs_min if _cs_min > 0 else None)) }}
-        {% endif %}
-        {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/?tab=locket', min_price_vnd=_lk_min) }}
-        {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000) }}
-        {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None)) }}
-{{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min) }}
-        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000) }}
-        {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None) }}
-        {% if en_top %}
-        {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None) }}
-        {% endif %}
-        <a class="dth-svc-card dth-mobile-tools-card" href="/blog" aria-label="Mở {{ _tools_count }} công cụ miễn phí">
-          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}</span></div>
-          <div><h3 class="dth-svc-card__title">{{ _tools_count }} Công cụ Free</h3><div class="dth-svc-card__price">Miễn phí</div></div>
-        </a>
-      </div>
     </section>
 
     <div id="dthOrderWorkbench" class="dth-bento-station__workbench">
@@ -3368,7 +3400,7 @@
 
     <!-- TẦNG 5: Lối tắt tiện ích rõ tên (#khac & #tra-cuu anchors preserved) -->
     <div class="dth-service-groups">
-      <section id="khac" class="dth-sec-block" aria-labelledby="heading-khac">
+      <section id="khac" class="dth-sec-block BentoCard" aria-labelledby="heading-khac">
         <div class="dth-sec-head">
           <div>
             <h2 id="heading-khac"><span>Tiện ích &amp; Hỗ trợ nhanh</span></h2>

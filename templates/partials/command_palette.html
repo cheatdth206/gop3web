@@ -38,5 +38,35 @@
     </div>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/search_index.js', v=_cmdk_v) }}" defer></script>
-<script src="{{ url_for('static', filename='js/command_palette.js', v=_cmdk_v) }}" defer></script>
+<script>
+(function () {
+  var pending;
+  function script(src) {
+    return new Promise(function (resolve, reject) {
+      var node = document.createElement("script"); node.src = src;
+      node.onload = resolve; node.onerror = function () { node.remove(); reject(new Error("search load")); };
+      document.head.appendChild(node);
+    });
+  }
+  var bootstrap = {open: function (query) {
+    if (!pending) pending = script({{ url_for('static', filename='js/search_index.js', v=_cmdk_v)|tojson }})
+      .then(function () { return script({{ url_for('static', filename='js/command_palette.js', v=_cmdk_v)|tojson }}); })
+      .catch(function () { pending = null; throw new Error("search load"); });
+    return pending.then(function () {
+      if (window.DTHCmdK !== bootstrap) window.DTHCmdK.open(query);
+    }).catch(function () {
+      var trigger = document.getElementById("btnHeaderCmdPalette");
+      if (trigger) trigger.setAttribute("title", "Không tải được tìm kiếm; bấm lại để thử.");
+    });
+  }};
+  window.DTHCmdK = bootstrap;
+  document.addEventListener("click", function (ev) {
+    if (window.DTHCmdK !== bootstrap || !ev.target.closest || !ev.target.closest("#btnHeaderCmdPalette, [data-open-cmdk]")) return;
+    ev.preventDefault(); bootstrap.open();
+  }, true);
+  document.addEventListener("keydown", function (ev) {
+    if (window.DTHCmdK !== bootstrap || !(ev.ctrlKey || ev.metaKey) || String(ev.key).toLowerCase() !== "k") return;
+    ev.preventDefault(); bootstrap.open();
+  }, true);
+})();
+</script>

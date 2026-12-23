@@ -13,91 +13,30 @@
     }
     const home = doc.body;
     const header = q(".ct-public-header");
-    if(header){
-      if(!header.id)header.id="bentoSiteHeader";
-      const desktopNav=q(".dth-pc-nav",header);if(desktopNav&&!desktopNav.id)desktopNav.id="bentoDesktopNav";
-      if(desktopNav){
-        const labels=[["Tất cả","/#dthServicePicker"],["Locket","/?tab=locket"],["Liên Quân","/?tab=hotlike"],["MXH","/?tab=mxh"],["Top","/?tab=top"],["GiftCode","/?tab=giftcode"],["Free Tools","/?tab=tools"],["Tra cứu","/tra-cuu"]];
-        // Keep existing navigation links and their listeners; add route chips separately.
-        const existing=qa("a",desktopNav);
-        existing.forEach(a=>a.classList.add("bento-nav-existing"));
-        labels.forEach(([text,href])=>{const a=make("a","ct-header-nav-link bento-nav-new",text);a.href=href;desktopNav.append(a);});
-      }
-      const cart=q("#headerCartBtn",header),badge=q("#headerCartBadge",header);
-      if(cart&&badge){const count=make("span","bento-cart-count");count.setAttribute("aria-hidden","true");cart.append(count);const sync=()=>{count.textContent=(badge.textContent.trim()||"0")+"/10";};new MutationObserver(sync).observe(badge,{childList:true,characterData:true,subtree:true});sync();}
-      const desktopCurrency=q(".dth-pc-currency-wrap",header);if(desktopCurrency&&!desktopCurrency.id)desktopCurrency.id="bentoDesktopCurrency";
-      const title=q(".brand-title",header);
-      if(title) title.textContent="DTHub"; const brandLink=q(".brand-link",header);if(brandLink)brandLink.setAttribute("aria-label","DTHub Trang chủ");
-      const icon=q(".brand-icon", header);
-      if(icon){icon.replaceChildren(make("span","bento-star-mark","✦"));icon.setAttribute("aria-hidden","true");}
-      const brand=q(".brand-text",header);
-      if(brand) brand.append(make("span","StatusBadge bento-auto-pill","24/7 AUTO"));
-    }
-    const hero=q(".dth-ux-hero");
-    if(hero) {
-      hero.classList.add("BentoCard");
-      const title=q(".dth-ux-hero-title",hero);
-      if(title) title.textContent="HỆ THỐNG TỰ ĐỘNG 24/7";
-      const subtitle=q(".dth-ux-hero-sub",hero);
-      if(subtitle) subtitle.textContent="Chọn dịch vụ. Thanh toán VietQR. Theo dõi đơn dễ dàng.";
-      const badge=q(".dth-native-hero-badge",hero);
-      if(badge) badge.textContent="DỊCH VỤ SỐ • VIETQR";
-      const art=q(".dth-native-hero-art",hero);
-      if(art){
-        const star=make("div","bento-hero-art");
-        star.setAttribute("aria-hidden","true");
-        star.append(make("span","bento-hero-star","✦"),make("span","bento-hero-spark","✧"));
-        art.replaceWith(star);
-      }
-      const cta=q("#heroPrimaryCta");
-      if(cta){cta.classList.add("BrutalButton");cta.textContent="KHÁM PHÁ DỊCH VỤ →";}
-    }
-    const picker=q("#dthServicePicker");
-    const grid=q(".dth-svc-grid",picker||doc);
-    if(picker&&grid){
-      const filter=make("div","bento-filters");
-      filter.setAttribute("role","group");filter.setAttribute("aria-label","Lọc dịch vụ");
+    // Above-fold DOM is rendered by Jinja. Bind only, never reparent or replace.
+    const cart=q("#headerCartBtn",header||doc),badge=q("#headerCartBadge",header||doc);
+    const count=cart&&q(".bento-cart-count",cart);
+    if(count&&badge){const sync=()=>{const text=(badge.textContent.trim()||"0")+"/10";if(count.textContent!==text)count.textContent=text;};new MutationObserver(sync).observe(badge,{childList:true,characterData:true,subtree:true});sync();}
+    const hero=q(".dth-ux-hero"),picker=q("#dthServicePicker");
+    const grid=q(".dth-svc-grid",picker||doc),filter=q(".bento-filters");
+    if(grid&&filter){
       const byKey=card=>card.dataset.serviceCardTab||card.dataset.tabTarget||"tools";
       const groups={all:null,locket:new Set(["locket"]),game:new Set(["hotlike","chungsuc"]),mxh:new Set(["mxh"])};
-      for(const [key,label] of [["all","Tất cả"],["locket","Locket"],["game","Game"],["mxh","MXH"]]){
-        const button=make("button","BrutalButton bento-filter",label);
-        button.type="button";button.dataset.bentoFilter=key;
-        button.setAttribute("aria-pressed", String(key==="all"));
+      qa("[data-bento-filter]",filter).forEach(button=>{
+        const key=button.dataset.bentoFilter;
+        if(!Object.prototype.hasOwnProperty.call(groups,key))return;
         button.addEventListener("click",()=>{
           qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
-          qa(".dth-svc-card",grid).forEach(card=>{card.classList.toggle("bento-filter-hidden",groups[key]!==null&&!groups[key].has(byKey(card)));});
+          qa(".dth-svc-card",grid).forEach(card=>card.classList.toggle("bento-filter-hidden",groups[key]!==null&&!groups[key].has(byKey(card))));
         });
-        filter.append(button);
+      });
+      const locket=q("[data-bento-kind=locket]",grid),featured=hero&&q(".bento-featured-link",hero);
+      if(featured&&locket){
+        const sync=()=>{const name=q(".dth-svc-card__title",locket)?.textContent.trim()||"Locket Gold";const price=q(".dth-svc-card__price",locket)?.textContent.trim()||"";const maintenance=locket.classList.contains("is-maintenance");const text=maintenance?name+" · Đang bảo trì":name+" · "+price+" →";if(featured.textContent!==text)featured.textContent=text;if(featured.hidden!==maintenance)featured.hidden=maintenance;};
+        new MutationObserver(sync).observe(locket,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["class"]});sync();
       }
-      const search=q("#heroQuickSearchForm");
-      if(search){const field=q("#heroQuickSearchInput",search);if(field)field.placeholder="Dán UID, link hoặc tìm dịch vụ…";search.classList.add("bento-quick-search");}
-      // Reuse the same live search form, not a duplicate. Desktop has a left
-      // quick-find panel and featured hero; mobile keeps hero above quick-find.
-      const intro=make("div","bento-intro");
-      const quick=make("section","BentoCard bento-quick-panel");
-      quick.setAttribute("aria-label","Tìm và lọc dịch vụ");
-      const quickTitle=make("h2","bento-quick-heading","Tìm đúng dịch vụ");
-      quick.append(quickTitle);
-      if(search)quick.append(search);
-      quick.append(filter);
-      if(hero){hero.before(intro);intro.append(hero,quick);}else picker.insertBefore(quick,grid);
-      qa(".dth-svc-card",grid).forEach(card=>{card.classList.add("BentoCard");card.dataset.bentoKind=byKey(card);});
-      const locket=q("[data-bento-kind=locket]",grid);
-      if(hero&&locket){const featured=make("a","bento-featured-link");featured.href="/?tab=locket";hero.append(featured);
-        const sync=()=>{const name=q(".dth-svc-card__title",locket)?.textContent.trim()||"Locket Gold";const price=q(".dth-svc-card__price",locket)?.textContent.trim()||"";featured.textContent=locket.classList.contains("is-maintenance")?name+" · Đang bảo trì":name+" · "+price+" →";featured.hidden=locket.classList.contains("is-maintenance");};
-        new MutationObserver(sync).observe(locket,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["class"]});sync();}
-
-      // Keep full catalog available after leaving a filtered overview.
       const reset=()=>{if(home.classList.contains("lh-step2-open")){qa(".bento-filter-hidden",grid).forEach(c=>c.classList.remove("bento-filter-hidden"));qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bentoFilter==="all")));}};
       new MutationObserver(reset).observe(home,{attributes:true,attributeFilter:["class"]});
-    }
-    const trust=q("#dthTrustBar"),station=q("#dthBentoStation");
-    if(trust&&grid){trust.classList.add("BentoCard");grid.append(trust);}
-    const support=q("#khac");
-    if(support){
-      support.classList.add("BentoCard");
-      const wrapper=support.closest(".dth-service-groups");
-      if(wrapper&&station)station.after(wrapper);
     }
     const supportNav=q("[data-bento-support]");
     const syncSupportNav=()=>{if(location.hash==="#khac"&&!home.classList.contains("lh-step2-open")&&supportNav){qa("#dthMobileStickyBar .dth-sticky-btn").forEach(a=>{const on=a===supportNav;a.classList.toggle("is-active",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});}};

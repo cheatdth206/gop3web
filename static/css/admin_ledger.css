@@ -1466,3 +1466,22 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
     transition: none;
   }
 }
+
+/* Preserve full VND values in the legacy cards and the compiled Maple dashboard. */
+#panel-dashboard .stat-data,
+#panel-dashboard .stat-card,
+#panel-dashboard .mt-auto:has(> .maple-font-mono) {
+  min-width: 0;
+}
+#panel-dashboard .stat-value,
+#panel-dashboard p.truncate.maple-font-mono,
+#panel-dashboard p.truncate.maple-font-body {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+  font-size: clamp(.875rem, 1.25vw, 1.25rem);
+  line-height: 1.35;
+  max-height: none;
+  height: auto;
+}

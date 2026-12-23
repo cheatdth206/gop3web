@@ -5,7 +5,7 @@
    ========================================================================== */
 
 :root {
-  --shell-max: 1120px;
+  --shell-max: var(--bb-shell-max);
   --shell-prose-max: 720px;
   --chip-active-bg: var(--color-success-soft, #E7F7EF);
   --chip-active-ink: var(--color-success-ink, #157F3C);
@@ -19,7 +19,7 @@
   --chip-champagne-bg: #F6EFE2;
   --chip-champagne-ink: #6E4E12;
   --chip-champagne-line: #DEC89E;
-  --cta-champagne-bg: #DFC07C;
+  --cta-champagne-bg: var(--bb-indigo);
   --cta-champagne-hover: #D3B064;
   --cta-champagne-ink: #1C1508;
   --cta-champagne-border: #B9954B;
@@ -46,7 +46,7 @@ html[data-bento-light="1"] body.lh-landing-body {
   padding: 10px 18px;
   border-radius: 12px;
   border: 1.5px solid var(--cta-champagne-border, #B9954B);
-  background-color: var(--cta-champagne-bg, #DFC07C);
+  background-color: var(--cta-champagne-bg, var(--bb-indigo));
   color: var(--cta-champagne-ink, #1C1508) !important;
   font-size: 0.9rem;
   font-weight: 700;
@@ -70,7 +70,7 @@ html.dark {
   --chip-champagne-bg: rgba(212, 175, 106, 0.16);
   --chip-champagne-ink: #F2D7A0;
   --chip-champagne-line: rgba(212, 175, 106, 0.42);
-  --cta-champagne-bg: #DFC07C;
+  --cta-champagne-bg: var(--bb-indigo);
   --cta-champagne-hover: #EAD094;
   --cta-champagne-ink: #14121F;
   --cta-champagne-border: #C59B4E;
@@ -132,7 +132,7 @@ body.reviews-page .seo-page-main,
   color: var(--color-ink, var(--text));
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .dth-pc-nav {
     display: inline-flex;
   }
@@ -1005,7 +1005,7 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
 }
 
 .dthub-logo-dot {
-  fill: #DFC07C;
+  fill: var(--bb-indigo);
 }
 
 .site-header .header-actions {
@@ -1178,7 +1178,7 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
 .dth-drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 98;
+  z-index: var(--z-overlay);
   background: rgba(20, 18, 31, 0.45);
   opacity: 0;
   visibility: hidden;
@@ -1198,7 +1198,7 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
   left: 0;
   bottom: 0;
   width: min(312px, 86vw);
-  z-index: 99;
+  z-index: calc(var(--z-overlay) + 1);
   background: var(--color-surface, #FFFFFF);
   border-right: 1px solid var(--color-line, #E6E3F1);
   display: flex;
@@ -5944,11 +5944,11 @@ html.dark .dth-prem-cred-pre {
     white-space: nowrap;
   }
   body.is-order-checkout-context #dthMobileStickyBar { display: none !important; }
-  body:has(#dthMobileStickyBar) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  body:has(#dthMobileStickyBar) { scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   body #dthSpeedDialRoot {
-    z-index: 47 !important;
+    z-index: 910 !important;
     right: 12px !important;
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
   }
   body #dthSpeedDialRoot .dth-speed-dial__trigger { width: 46px; height: 46px; min-width: 46px; min-height: 46px; }
   body:has(#dthSideDrawer.is-open, #mobileBottomSheet:not([hidden]),
@@ -5975,8 +5975,8 @@ html.dark .dth-prem-cred-pre {
   body .site-header.ct-public-header .header-actions:has(.dth-mobile-search-fallback) #btnHeaderLookup { display: none !important; }
   body:not(:has(#dthSpeedDialRoot)) #dthAssistantLauncher {
     right: 12px !important;
-    bottom: calc(88px + env(safe-area-inset-bottom,0px)) !important;
-    z-index: 47 !important;
+    bottom: calc(92px + env(safe-area-inset-bottom,0px)) !important;
+    z-index: 910 !important;
   }
   body:has(#dthSideDrawer.is-open, #mobileBottomSheet:not([hidden]),
     #headerNotifDropdown:not([hidden]), dialog[open],

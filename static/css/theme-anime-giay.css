@@ -1108,11 +1108,11 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
   position: sticky;
   top: 0;
   z-index: var(--z-header);
-  background: var(--ct-header-bg, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--color-line, #E2E8F0);
-  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.08);
+  background: var(--bb-paper);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 2px solid var(--bb-ink);
+  box-shadow:none;
   padding-top: env(safe-area-inset-top, 0px);
 }
 
@@ -1534,8 +1534,8 @@ body:not(.admin-page) .vip-tier-table thead th {
 .modal-backdrop,
 .ct-modal-backdrop {
   background: rgba(20, 18, 31, 0.45);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .modal-backdrop .modal-card,

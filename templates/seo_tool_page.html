@@ -292,6 +292,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver|default(asset_version|default('20261222_v1', true), true)) }}" defer></script>
   <script src="{{ url_for('static', filename='js/tool_embed_bridge.js', v=asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 </head>
 <body class="seo-page has-dth-sticky-bar" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   {% include 'partials/theme_decor.html' %}

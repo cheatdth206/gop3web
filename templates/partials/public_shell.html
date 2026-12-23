@@ -126,7 +126,7 @@
 
 {% macro public_header(brand_name='DTHub', active_nav='home', show_login=True, is_home=False, cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17, include_drawer=True) -%}
 <script src="{{ url_for('static', filename='js/public_validation.js', v='20261223_v1') }}" defer></script>
-<header class="site-header ct-public-header" data-screen-label="Header Điều Hướng Chính">
+<header{% if is_home %} id="bentoSiteHeader"{% endif %} class="site-header ct-public-header" data-screen-label="Header Điều Hướng Chính">
   <div class="container header-container">
     <div class="header-left">
       <button type="button" id="dthMenuToggleBtn" class="dth-menu-toggle-btn" aria-label="Mở menu điều hướng" aria-controls="dthSideDrawer" aria-expanded="false">
@@ -139,7 +139,7 @@
       <div class="brand-wrapper">
         <a href="/" class="brand-link" aria-label="{{ brand_name }} Trang chủ">
           <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
+            {% if is_home %}<span class="bento-star-mark">✦</span>{% endif %}<svg{% if is_home %} style="display:none" aria-hidden="true"{% endif %} viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
               <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
               <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
               <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
@@ -147,16 +147,22 @@
           </div>
           <div class="brand-text">
             <div class="brand-title dthub-brand-wordmark">
-              <span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+              <span>{{ 'DTHub' if is_home else brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true"{% if is_home %} style="display:none"{% endif %}>.</span></span>
             </div>
+            {% if is_home %}<span class="StatusBadge bento-auto-pill">24/7 AUTO</span>{% endif %}
           </div>
         </a>
       </div>
       {% set _cu_nav = current_user if (current_user is defined and current_user) else none %}
-      <nav class="ct-header-nav dth-pc-nav" aria-label="Điều hướng chính">
-        <a href="{{ '#dthServicePicker' if is_home else '/#dthServicePicker' }}" class="ct-header-nav-link{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
-        <a href="/blog" class="ct-header-nav-link{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
-        <a href="{{ '/tai-khoan' if _cu_nav else '/tra-cuu' }}" data-orders-nav-link class="ct-header-nav-link{% if active_nav == 'orders' %} is-active{% endif %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>Đơn hàng</a>
+      <nav{% if is_home %} id="bentoDesktopNav"{% endif %} class="ct-header-nav dth-pc-nav" aria-label="Điều hướng chính">
+        <a href="{{ '#dthServicePicker' if is_home else '/#dthServicePicker' }}" class="ct-header-nav-link{% if is_home %} bento-nav-existing{% endif %}{% if active_nav == 'services' %} is-active{% endif %}"{% if active_nav == 'services' %} aria-current="page"{% endif %}>Dịch vụ</a>
+        <a href="/blog" class="ct-header-nav-link{% if is_home %} bento-nav-existing{% endif %}{% if active_nav == 'tools' %} is-active{% endif %}"{% if active_nav == 'tools' %} aria-current="page"{% endif %}>Công cụ</a>
+        <a href="{{ '/tai-khoan' if _cu_nav else '/tra-cuu' }}" data-orders-nav-link class="ct-header-nav-link{% if is_home %} bento-nav-existing{% endif %}{% if active_nav == 'orders' %} is-active{% endif %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>Đơn hàng</a>
+        {% if is_home %}
+        {% for label, href in [('Tất cả','/#dthServicePicker'),('Locket','/?tab=locket'),('Liên Quân','/?tab=hotlike'),('MXH','/?tab=mxh'),('Top','/?tab=top'),('GiftCode','/?tab=giftcode'),('Free Tools','/?tab=tools'),('Tra cứu','/tra-cuu')] %}
+        <a class="ct-header-nav-link bento-nav-new" href="{{ href }}">{{ label }}</a>
+        {% endfor %}
+        {% endif %}
       </nav>
     </div>
 
@@ -174,7 +180,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
       </a>
       {% endif %}
-      <div class="dth-currency-pill dth-pc-currency-wrap" data-currency-switch role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
+      <div{% if is_home %} id="bentoDesktopCurrency"{% endif %} class="dth-currency-pill dth-pc-currency-wrap" data-currency-switch role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
         <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
         <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
       </div>
@@ -197,7 +203,7 @@
           <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
         </svg>
         <span class="dth-cart-label">Giỏ hàng</span>
-        <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
+        <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>{% if is_home %}<span class="bento-cart-count" aria-hidden="true">0/10</span>{% endif %}
       </button>
       {% else %}
       <a href="/?cart=open" id="headerCartBtn" class="dth-header-cart-btn" aria-label="Mở giỏ hàng thanh toán gộp">

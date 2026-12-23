@@ -175,4 +175,29 @@
     </form>
   </section>
 </div>
-<script src="{{ url_for('static', filename='js/ai_consult.js', v=app_asset_ver|default('20261222_v2', true)) }}" defer></script>
+<script>
+(function () {
+  var button = document.getElementById("btnOpenAiConsult");
+  if (!button) return;
+  var loading = false;
+  function activate() {
+    if (loading) return;
+    loading = true; button.setAttribute("aria-busy", "true");
+    var node = document.createElement("script");
+    node.src = {{ url_for('static', filename='js/ai_consult.js', v=app_asset_ver|default('20261222_v2', true))|tojson }};
+    node.onload = function () {
+      button.removeAttribute("aria-busy");
+      button.removeEventListener("click", activate);
+      var open = function () { if (window.DTHAiConsult) window.DTHAiConsult.open(); };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", open, { once: true });
+      else open();
+    };
+    node.onerror = function () {
+      node.remove(); loading = false; button.removeAttribute("aria-busy");
+      button.setAttribute("title", "Không tải được trợ lý AI; bấm lại để thử.");
+    };
+    document.head.appendChild(node);
+  }
+  button.addEventListener("click", activate);
+})();
+</script>

@@ -22,6 +22,7 @@
     .msg.ok{display:block;background:#dcfce7;color:#166534}
     .msg.err{display:block;background:#fee2e2;color:#991b1b}
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 </head>
 <body data-lp-slug="{{ lp.slug }}" data-variant="{{ variant_key }}">
   <header class="hero">

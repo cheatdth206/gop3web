@@ -50,8 +50,8 @@
   --dur-fast: 120ms;
   --dur: 180ms;
   --ease: ease;
-  --z-header: 40;
-  --z-toast: 100;
+  --z-header: var(--bb-z-header, 950);
+  --z-toast: var(--bb-z-toast, 1000);
 }
 
 /* ==========================================================================

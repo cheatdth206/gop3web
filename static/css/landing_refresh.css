@@ -29,12 +29,12 @@
   --lh-ease-bounce: cubic-bezier(0.22, 1, 0.36, 1);
   --lh-z-summary: 10;
   --lh-z-banner: 15;
-  --lh-z-header: 35;
+  --lh-z-header: var(--bb-z-header);
   --lh-z-tabbar: 30;
-  --lh-z-bottombar: 40;
-  --lh-z-sheet: 50;
-  --lh-z-drawer: 60;
-  --lh-z-toast: 70;
+  --lh-z-bottombar:900;
+  --lh-z-sheet:var(--bb-z-overlay);
+  --lh-z-drawer:var(--bb-z-overlay);
+  --lh-z-toast:var(--bb-z-toast);
   --lh-z-modal: 110000;
   --lh-z-safety: 90;
 }
@@ -344,13 +344,13 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
 
 /* ---------- 2. TACTILE BUTTONS (1 PRIMARY PER SCREEN, EXPLICIT TRANSITIONS ONLY) ---------- */
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(#heroPrimaryCta, .lh-btn--primary, #btnTopupNext1, #btnTopupNext2, #btnTopupConfirmSubmit, .dth-order-action-row > .btn-primary-gradient, #panel-premium #btnSubmitPremium, #panel-chungsuc #btnSubmitCS, #btnLookup, #btnInspectGiftCode, #btnRedeemGiftCode, #btnLbLookup, #btnConfirmPaidNow, #btnCheckoutCartBatch) {
-  background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%) !important;
+  background: var(--bb-indigo) !important;
   color: #FFFFFF !important;
-  border: 1px solid rgba(129, 140, 248, 0.42) !important;
+  border:var(--bb-line)!important;
   border-radius: 14px !important;
   font-weight: 800;
   min-height: 48px;
-  box-shadow: 0 4px 14px -2px rgba(79, 70, 229, 0.36) !important;
+  box-shadow:var(--bb-shadow-button)!important;
   transition: transform 140ms var(--lh-ease-bounce), box-shadow 140ms var(--lh-ease-bounce), filter 140ms ease, border-color 140ms ease;
 }
 
@@ -395,16 +395,16 @@ html:has(body.lh-landing-body)::-webkit-scrollbar-thumb:hover,
   position: sticky !important;
   top: var(--pwa-banner-height, 0px);
   z-index: var(--lh-z-header) !important;
-  background: var(--ct-header-bg, rgba(255, 255, 255, 0.92)) !important;
-  backdrop-filter: blur(10px) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  border-bottom: 1px solid var(--lh-border, #E2E8F0) !important;
-  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.08) !important;
+  background: var(--bb-paper) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom:2px solid var(--bb-ink)!important;
+  box-shadow:none!important;
   padding: 0 !important;
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header:has(.dth-notif-dropdown:not([hidden])) {
-  z-index: 65 !important;
+  z-index: var(--bb-z-dropdown) !important;
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-header::before {
@@ -1799,7 +1799,7 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%) !important;
+  background: var(--bb-indigo) !important;
   color: #FFFFFF !important;
   border: 1px solid rgba(255, 255, 255, 0.18);
   font-family: var(--font-mono), monospace;
@@ -2990,7 +2990,7 @@ html.dark .dth-currency-pill {
 /* ---------- 16. MOBILE STICKY BAR, TOAST, BOTTOM SHEET, DRAWER, MODALS ---------- */
 @media (max-width: 767px) {
   :is(body.lh-landing-body, body[data-lh-refresh="1"]).has-dth-sticky-bar {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom:var(--bb-dock-reserve)!important;
   }
   :is(body.lh-landing-body, body[data-lh-refresh="1"]) nav#dthMobileStickyBar.dth-mobile-sticky-bar {
     min-height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
@@ -3319,17 +3319,7 @@ html.dark .dth-order-ticker__badge { color: #34D399; }
     display: block;
     margin-top: 20px;
   }
-  body:not(.lh-step2-open) #dthBentoStation #dthServicePicker .dth-svc-grid {
-    display: flex !important;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 14px !important;
-  }
-  body:not(.lh-step2-open) #dthBentoStation #dthServicePicker .dth-svc-grid > .dth-svc-card {
-    flex: 0 0 calc((100% - 42px) / 4);
-    min-width: 0;
-    box-sizing: border-box;
-  }
+  /* Service overview grid is owned by bento_storefront.css. */
   body.lh-step2-open #dthBentoStation.dth-bento-station {
     display: grid;
     grid-template-columns: minmax(300px, 4.5fr) minmax(0, 7.5fr);
@@ -3594,7 +3584,7 @@ body.dark-mode {
   color: #CBD5E1 !important;
 }
 :is(html[data-theme="dark"], html.dark) :is(body.lh-landing-body, body[data-lh-refresh="1"]) :is(.platform-pill.active, .action-pill.active) {
-  background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%) !important;
+  background: var(--bb-indigo) !important;
   border-color: #818CF8 !important;
   color: #FFFFFF !important;
   box-shadow: 0 3px 10px rgba(79, 70, 229, 0.35) !important;

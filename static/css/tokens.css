@@ -387,12 +387,12 @@ html[data-theme="anime-paper"],
   /* Z-index Scale */
   --z-base: 0;
   --z-sticky: 20;
-  --z-header: 40;
-  --z-dropdown: 60;
-  --z-overlay: 80;
-  --z-modal: 90;
-  --z-toast: 100;
-  --z-tooltip: 110;
+  --z-header: var(--bb-z-header, 950);
+  --z-dropdown: var(--bb-z-dropdown, 960);
+  --z-overlay: var(--bb-z-overlay, 980);
+  --z-modal: var(--bb-z-modal, 990);
+  --z-toast: var(--bb-z-toast, 1000);
+  --z-tooltip: var(--bb-z-tooltip, 1010);
 }
 
 /* ==========================================================================
@@ -742,20 +742,36 @@ body {
   }
 }
 
-/* Public Bento design source of truth. Only routes explicitly marked by theme_head. */
-html[data-bento-light="1"] {
+/* Domain-wide Bento source of truth; route mode affects only theme preference. */
+:root {
   --bb-paper: #F8FAFC; --bb-surface: #FFF; --bb-ink: #0F172A;
   --bb-muted: #475569; --bb-indigo: #4F46E5; --bb-hover: #4338CA;
   --bb-yellow: #FEF08A; --bb-yellow-accent: #FDE047;
   --bb-pink: #FFE4E6; --bb-pink-accent: #FDA4AF;
   --bb-lav: #EDE9FE; --bb-lav-accent: #DDD6FE;
   --bb-mint: #A7F3D0; --bb-mint-light: #DCFCE7; --bb-mint-ink: #065F46;
-  --bb-blue: #DBEAFE; --bb-blue-light: #EFF6FF;
+  --bb-blue: #E0F2FE; --bb-blue-light: #BAE6FD;
   --bb-warning: #FEF3C7; --bb-warning-ink: #92400E; --bb-danger: #B91C1C; --bb-qr-red: #E11D48;
   --bb-line: 2px solid var(--bb-ink); --bb-shadow: 4px 4px 0 var(--bb-ink);
-  --bb-shadow-hover: 6px 6px 0 var(--bb-ink);
+  --bb-shadow-hover:5px 5px 0 var(--bb-ink);
+  --bb-shadow-small:2px 2px 0 var(--bb-ink);--bb-shadow-button:3px 3px 0 var(--bb-ink);--bb-shadow-pressed:0 0 0 var(--bb-ink);
   --bb-radius-card: 20px; --bb-radius-inner: 16px; --bb-radius-control: 14px; --bb-radius-pill: 999px;
   --bb-motion: 150ms; --bb-grid-line: rgba(15,23,42,.045);
   --bb-font: "Be Vietnam Pro",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --bb-mono: "JetBrains Mono",ui-monospace,Consolas,monospace;
 }
+
+/* Responsive foundations and stacking levels shared by all routes. */
+:root {
+  --bb-shell-max:100%; --bb-shell-px:12px; --bb-grid-gap:14px;
+  --bb-section-gap:24px; --bb-card-pad:16px; --bb-content-top:18px;
+  --bb-service-cols:1; --bb-trust-cols:1; --bb-intro-cols:minmax(0,1fr);
+  --bb-dock-reserve:calc(104px + env(safe-area-inset-bottom,0px));
+  --bb-z-header:950;--bb-z-dropdown:960;--bb-z-overlay:980;--bb-z-modal:990;--bb-z-toast:1000;--bb-z-tooltip:1010;
+}
+@media(min-width:375px){:root{--bb-shell-px:16px;--bb-grid-gap:16px;--bb-service-cols:2;--bb-trust-cols:2}}
+@media(min-width:640px){:root{--bb-shell-max:720px;--bb-shell-px:20px;--bb-grid-gap:18px;--bb-trust-cols:3}}
+@media(min-width:768px){:root{--bb-shell-max:960px;--bb-shell-px:24px;--bb-section-gap:28px;--bb-card-pad:20px;--bb-content-top:20px;--bb-service-cols:3;--bb-intro-cols:repeat(2,minmax(0,1fr));--bb-dock-reserve:0px}}
+@media(min-width:1024px){:root{--bb-shell-max:1140px;--bb-shell-px:28px;--bb-grid-gap:20px;--bb-section-gap:32px;--bb-card-pad:24px;--bb-content-top:24px;--bb-intro-cols:minmax(0,7fr) minmax(0,5fr)}}
+@media(min-width:1280px){:root{--bb-shell-max:1240px;--bb-shell-px:32px;--bb-grid-gap:22px}}
+html:is([data-font-scale="115"],[data-font-scale="130"]){--bb-service-cols:1;--bb-trust-cols:1}

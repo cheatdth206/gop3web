@@ -16,11 +16,11 @@
 </svg>
 {% endif %}
 {%- endmacro %}
-{% macro render_service_card(title, price_text, icon_class='fa-solid fa-bolt', status='active', status_label=None, href=None, data_tab=None, onclick_js=None, is_selected=False, maint_url='/status', min_price_vnd=None) -%}
+{% macro render_service_card(title, price_text, icon_class='fa-solid fa-bolt', status='active', status_label=None, href=None, data_tab=None, onclick_js=None, is_selected=False, maint_url='/status', min_price_vnd=None, bento=False) -%}
 {%- set _is_maint = (status in ['maintenance', 'maint', 'paused']) -%}
 {%- set _has_vnd = (min_price_vnd is not none and (min_price_vnd|string)|length > 0) -%}
 {%- if _is_maint -%}
-<div class="dth-svc-card is-maintenance" data-service-state="maintenance"{% if data_tab %} data-tab-target="{{ data_tab }}"{% endif %}>
+<div class="dth-svc-card is-maintenance{% if bento %} BentoCard{% endif %}"{% if bento %} data-bento-kind="{{ data_tab or 'tools' }}"{% endif %} data-service-state="maintenance"{% if data_tab %} data-tab-target="{{ data_tab }}"{% endif %}>
   <div class="dth-svc-card__top">
     <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
     {{ render_status_chip('maintenance', status_label or 'Đang bảo trì') }}
@@ -32,7 +32,7 @@
   <a href="{{ maint_url }}" class="dth-svc-card__maint-link">🔔 Nhắn tôi qua Telegram khi mở lại</a>
 </div>
 {%- elif href -%}
-<a href="{{ href }}" class="dth-svc-card{% if is_selected %} is-selected{% endif %}" data-service-state="{{ status }}">
+<a href="{{ href }}" class="dth-svc-card{% if is_selected %} is-selected{% endif %}{% if bento %} BentoCard{% endif %}"{% if bento %} data-bento-kind="{{ data_tab or 'tools' }}"{% endif %} data-service-state="{{ status }}">
   <div class="dth-svc-card__top">
     <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
     {{ render_status_chip(status, status_label) }}
@@ -43,7 +43,7 @@
   </div>
 </a>
 {%- else -%}
-<button type="button" class="dth-svc-card{% if is_selected %} is-selected{% endif %}" data-service-state="{{ status }}"{% if data_tab %} data-service-card-tab="{{ data_tab }}"{% endif %}{% if onclick_js %} onclick="{{ onclick_js }}"{% endif %}>
+<button type="button" class="dth-svc-card{% if is_selected %} is-selected{% endif %}{% if bento %} BentoCard{% endif %}"{% if bento %} data-bento-kind="{{ data_tab or 'tools' }}"{% endif %} data-service-state="{{ status }}"{% if data_tab %} data-service-card-tab="{{ data_tab }}"{% endif %}{% if onclick_js %} onclick="{{ onclick_js }}"{% endif %}>
   <div class="dth-svc-card__top">
     <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
     {{ render_status_chip(status, status_label) }}

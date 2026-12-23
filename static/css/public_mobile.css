@@ -1,6 +1,6 @@
 /* Shared native storefront shell. Public pages only; desktop and admin untouched. */
 .dth-mobile-notif-link { display:none; }
-@media (max-width:768px) {
+@media (max-width:767.98px) {
   html:has(body.has-dth-sticky-bar), html[data-theme] body.has-dth-sticky-bar {
     max-width:100%; overflow-x:clip;
   }
@@ -8,7 +8,7 @@
     --pm-bg:var(--bb-paper, #fff); --pm-card:var(--bb-surface, #f6f7fb); --pm-soft:var(--bb-lav, #eef2ff); --pm-line:var(--bb-ink, #e5e7eb);
     --pm-ink:var(--bb-ink, #111827); --pm-muted:var(--bb-muted, #64748b); --pm-primary:var(--bb-indigo, #4f46e5);
     background:var(--pm-bg) !important;
-    padding-bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important;
+    padding-bottom:var(--bb-dock-reserve) !important;
   }
   html[data-theme="dark"] body.has-dth-sticky-bar {
     --pm-bg:var(--bb-paper, #111827); --pm-card:var(--bb-surface, #1e293b); --pm-soft:var(--bb-lav, #292f50); --pm-line:var(--bb-ink, #334155);
@@ -58,7 +58,7 @@
     position:fixed !important; inset:auto 0 0 !important; z-index:45 !important;
     display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)) !important; gap:0 !important;
     min-height:calc(64px + env(safe-area-inset-bottom,0px)) !important; height:auto !important;
-    padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px)) !important;
+    padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px)) !important;
     background:var(--pm-bg) !important; border:0 !important; border-top:1px solid var(--pm-line) !important;
     box-shadow:none !important; overflow:visible !important; box-sizing:border-box !important;
   }
@@ -121,7 +121,7 @@
 @media(max-width:480px) {
   html[data-theme] body.blog-page .dth-tools-4 { grid-template-columns:minmax(0,1fr) !important; }
 }
-@media(max-width:768px) {
+@media(max-width:767.98px) {
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .brand-icon { display:inline-flex !important; align-items:center; justify-content:center; }
   html[data-theme] body.has-dth-sticky-bar.is-order-checkout-context #dthMobileStickyBar.dth-native-home-nav:not(.is-keyboard-open) { display:none !important; }
   html[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.dth-native-home-nav.is-keyboard-open { display:none !important; }
@@ -140,11 +140,11 @@
   html[data-theme] body.blog-page .blog-hero.seo-hero { margin-bottom:16px !important; min-height:0 !important; }
   html[data-theme] body.blog-page .blog-sec.blog-sec--first { margin-top:16px !important; padding-top:0 !important; }
 }
-@media(max-width:768px){
+@media(max-width:767.98px){
   html[data-theme] body.blog-page #blogSearchInput { max-width:none !important; }
 }
 
-@media(max-width:768px) {
+@media(max-width:767.98px) {
   /* Keep support visible in the header, never over the order or QR. */
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header,
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header :is(.header-container,.header-actions) { overflow:visible !important; }
@@ -205,13 +205,13 @@ html.is-embedded[data-theme] body.has-dth-sticky-bar {
 
 
 /* Mobile geometry and overlay isolation: shared by all public pages. */
-@media(max-width:768px) {
+@media(max-width:767.98px) {
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-container { min-width:0 !important; box-sizing:border-box !important; max-width:100% !important; }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-left { min-width:0 !important; flex:1 1 0 !important; }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .header-actions { min-width:0 !important; max-width:88px !important; }
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header .brand-wrapper { min-width:0 !important; flex:0 1 auto !important; }
   html[data-theme] body.has-dth-sticky-bar #dthSpeedDialRoot.dth-speed-dial {
-    position:fixed !important; right:16px !important; bottom:calc(88px + env(safe-area-inset-bottom, 0px)) !important; z-index:47 !important;
+    position:fixed !important; right:14px !important; bottom:calc(92px + env(safe-area-inset-bottom, 0px)) !important; z-index:910 !important;
   }
   html[data-theme] body.has-dth-sticky-bar:has(#dthSideDrawer.is-open,#mobileBottomSheet:not([hidden]),#headerNotifDropdown:not([hidden]),#aiConsultPanel:not([hidden]),dialog[open],.modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) #dthSpeedDialRoot {
     display:none !important;

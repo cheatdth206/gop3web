@@ -119,12 +119,12 @@
 
   --z-base: 0;
   --z-sticky: 20;
-  --z-header: 40;
-  --z-dropdown: 60;
-  --z-overlay: 80;
-  --z-modal: 90;
-  --z-toast: 100;
-  --z-tooltip: 110;
+  --z-header: var(--bb-z-header, 950);
+  --z-dropdown: var(--bb-z-dropdown, 960);
+  --z-overlay: var(--bb-z-overlay, 980);
+  --z-modal: var(--bb-z-modal, 990);
+  --z-toast: var(--bb-z-toast, 1000);
+  --z-tooltip: var(--bb-z-tooltip, 1010);
 }
 
 /* ==========================================================================
@@ -20435,8 +20435,8 @@ body .dth-pay-gift-box .dth-pay-gift-row input {
   top: 0;
   z-index: var(--z-header);
   background: var(--ct-header-bg);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border-bottom: 1px solid var(--color-line);
   box-shadow: none;
 }
@@ -20622,8 +20622,8 @@ body.lh-landing-body .site-header .header-actions .lookup-header-btn i {
 .modal-backdrop,
 .dth-bottom-sheet-backdrop {
   background: var(--ct-overlay-bg);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .modal-card,

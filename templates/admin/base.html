@@ -60,7 +60,7 @@
     'locket': 'Locket Gold',
     'mxh': 'Mạng Xã Hội',
     'premium': 'Chợ Premium',
-    'stock_vault': 'Kho Tài Khoản',
+    'stock_vault': 'Kho Tài Khoản & Đơn Telegram',
     'gifts': 'Đơn Quà Tặng',
     'giftcodes': 'GiftCode',
     'customers': 'Khách Hàng VIP',
@@ -147,13 +147,9 @@
               <span>Chợ Premium</span>
               <span class="badge-count tabular-nums is-zero" data-count="0" id="badgeCountPr">0</span>
             </a>
-            <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' and request.args.get('tab') != 'tg_orders' else '' }}" title="Kho Tài Khoản"{% if current_page == 'stock_vault' and request.args.get('tab') != 'tg_orders' %} aria-current="page"{% endif %}>
+            <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' else '' }}" title="Kho Tài Khoản &amp; Đơn Telegram"{% if current_page == 'stock_vault' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-boxes-stacked text-emerald"></i>
-              <span>Kho Tài Khoản</span>
-            </a>
-            <a href="/admin/stock-vault?tab=tg_orders" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' and request.args.get('tab') == 'tg_orders' else '' }}" title="Quản lý đơn mua qua Telegram Bot"{% if current_page == 'stock_vault' and request.args.get('tab') == 'tg_orders' %} aria-current="page"{% endif %}>
-              <i class="fa-brands fa-telegram text-cyan"></i>
-              <span>Đơn Telegram</span>
+              <span>Kho Tài Khoản &amp; Đơn Telegram</span>
             </a>
             <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}" title="Đơn Quà Tặng (đã tính trong tổng đơn từng dịch vụ)"{% if current_page == 'gifts' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-gift text-pink"></i>
@@ -393,7 +389,7 @@
         <a href="/admin/chungsuc" role="menuitem"><i class="fa-solid fa-gamepad text-gold"></i> Chung Sức LQ</a>
         <a href="/admin/hotlike" role="menuitem"><i class="fa-solid fa-fire text-warning"></i> Tăng Hot</a>
         <a href="/admin/premium" role="menuitem"><i class="fa-solid fa-crown text-gold"></i> Chợ Premium</a>
-        <a href="/admin/stock-vault" role="menuitem"><i class="fa-solid fa-boxes-stacked text-emerald"></i> Kho Tài Khoản</a>
+        <a href="/admin/stock-vault" role="menuitem"><i class="fa-solid fa-boxes-stacked text-emerald"></i> Kho Tài Khoản &amp; Đơn Telegram</a>
         <a href="/admin/gifts" role="menuitem"><i class="fa-solid fa-gift text-pink"></i> Đơn Quà Tặng</a>
       </div>
     </div>

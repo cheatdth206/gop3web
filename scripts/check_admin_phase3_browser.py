@@ -36,7 +36,7 @@ with TemporaryDirectory(prefix="dthub-admin-qa-") as tmp:
                 page.route("**/*",lambda route: route.continue_() if urlparse(route.request.url).hostname in ("127.0.0.1","localhost") and route.request.method=="GET" else route.abort())
                 errors=[]
                 page.on("pageerror",lambda err: errors.append(str(err)))
-                for path in ["/admin","/admin/gifts","/admin/stock-vault?tab=tg_orders","/admin/customers","/admin/homepage","/admin/firewall","/admin/giftcodes","/admin/vouchers","/admin/seo","/admin/telegram-broadcast","/admin/qr-cards","/admin/db-health"]:
+                for path in ["/admin","/admin/gifts","/admin/stock-vault","/admin/stock-vault?tab=tg_orders","/admin/customers","/admin/homepage","/admin/firewall","/admin/giftcodes","/admin/vouchers","/admin/seo","/admin/telegram-broadcast","/admin/qr-cards","/admin/db-health"]:
                     page.goto(base+path,wait_until="domcontentloaded")
                     page.wait_for_timeout(400)
                     assert "/admin/login" not in page.url,(path,page.url)
@@ -46,8 +46,18 @@ with TemporaryDirectory(prefix="dthub-admin-qa-") as tmp:
                     for table in result["wide"]:
                         assert table["style"] in ("auto","scroll"),table
                         assert table["scroll"]>=table["client"],table
-                    if "tg_orders" in path:
-                        assert result["active"]==["/admin/stock-vault?tab=tg_orders"],result
+                    if path.startswith("/admin/stock-vault"):
+                        assert result["active"]==["/admin/stock-vault"],result
+                        shared = page.locator('.sidebar-tab[href="/admin/stock-vault"]')
+                        assert shared.count()==1 and shared.inner_text().strip()=="Kho Tài Khoản & Đơn Telegram"
+                        assert shared.get_attribute("aria-current")=="page"
+                        assert page.locator('.sidebar-tab[href="/admin/stock-vault?tab=tg_orders"]').count()==0
+                        expected_tab = "tg_orders" if "tg_orders" in path else "products"
+                        page.wait_for_function("(tab)=>document.querySelector('#svTab-'+tab).classList.contains('active')", arg=expected_tab)
+                        other_tab = "products" if expected_tab=="tg_orders" else "tg_orders"
+                        page.locator('[data-sv-tab="'+other_tab+'"]').click()
+                        page.wait_for_function("(tab)=>document.querySelector('#svTab-'+tab).classList.contains('active')", arg=other_tab)
+                        assert shared.get_attribute("aria-current")=="page"
                     if path=="/admin/firewall":
                         assert page.locator("#firewallCreateForm").count()==1 and page.locator("#blacklistForm").count()==0
                     if path=="/admin" and width==1280:

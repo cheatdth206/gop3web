@@ -1361,6 +1361,7 @@ def notify_customer_order_status(
             pkg_name = str(order.get("package_name") or order.get("service_name") or order.get("service_type") or "Dịch vụ DTHub").strip()
             amount = safe_int(order.get("amount") or order.get("total_amount"), default=0, min_v=0)
             direct_chat_id = str(order.get("customer_tg_chat_id") or order.get("telegram_chat_id") or "").strip()
+            order_svc_type = str(order.get("service_type") or "").strip().lower()
         else:
             oid = str(getattr(order, "order_id", None) or getattr(order, "batch_code", None) or "").strip().upper()
             raw_zalo = str(getattr(order, "zalo", None) or "").strip()
@@ -1369,6 +1370,7 @@ def notify_customer_order_status(
                 or getattr(order, "service_type", None)
                 or "Dịch vụ DTHub"
             ).strip()
+            order_svc_type = str(getattr(order, "service_type", None) or "").strip().lower()
             amount = safe_int(
                 getattr(order, "amount", None) or getattr(order, "total_amount", None),
                 default=0,
@@ -1429,11 +1431,18 @@ def notify_customer_order_status(
             ]
             if amt_str:
                 lines.append(f"• Số tiền: <b>{amt_str}</b>")
-            lines.append("• Trạng thái: <b>Đã khớp chuyển khoản — hệ thống đang tự động chạy</b>")
-            lines.append("\nDTHub sẽ nhắn ngay cho bạn khi đơn hoàn tất!")
+            if str(order_svc_type or "").strip().lower() == "premium":
+                lines.append("• Trạng thái: <b>Đã khớp chuyển khoản — chờ Admin bàn giao</b>")
+                lines.append("\n📩 Vui lòng nhắn riêng cho Admin qua Telegram <b>@dth260106</b> kèm mã đơn <code>#" + safe_oid + "</code> để nhận hàng!")
+            else:
+                lines.append("• Trạng thái: <b>Đã khớp chuyển khoản — hệ thống đang tự động chạy</b>")
+                lines.append("\nDTHub sẽ nhắn ngay cho bạn khi đơn hoàn tất!")
 
         msg_text = "\n".join(lines)
         kb_rows = []
+        if ev not in ("COMPLETED", "DONE", "SUCCESS", "VOUCHER_ISSUED") and order_svc_type == "premium":
+            prefill = urllib.parse.quote(f"Xin chào Admin, mình gửi mã đơn #{oid} để nhận hàng ạ!")
+            kb_rows.append([{"text": "📩 Nhắn Admin @dth260106", "url": f"https://t.me/dth260106?text={prefill}"}])
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
             kb_rows.append([{"text": "⭐ Đánh giá đơn nhận Voucher 3%–5%", "url": review_url}])
         kb_rows.extend([
@@ -4536,7 +4545,11 @@ def _render_stock_product_detail_view(
     is_unlim = bool(detail.get("unlimited_stock"))
     bal = int(getattr(user, "balance_vnd", 0) or 0)
     can_buy = (stock_cnt > 0) or is_unlim
-    action_prompt = t("stock_action_in_stock", lang) if can_buy else t("stock_action_out_of_stock", lang)
+    action_prompt = (
+        "Sau khi thanh toán, vui lòng nhắn riêng cho Admin qua Telegram <b>@dth260106</b> kèm mã đơn để nhận hàng!"
+        if is_unlim
+        else (t("stock_action_in_stock", lang) if can_buy else t("stock_action_out_of_stock", lang))
+    )
     stock_display = (
         f"∞ ({stock_cnt} giao ngay)" if (is_unlim and stock_cnt > 0) else ("∞ Không giới hạn" if is_unlim else stock_cnt)
     )
@@ -4662,6 +4675,8 @@ def _execute_stock_buy_flow(
         coupon_code=res.get("coupon_code") or "",
         coupon_discount_vnd=int(res.get("coupon_discount_vnd") or 0),
         is_preorder=False,
+        manual_admin_dm=bool(res.get("manual_admin_dm") or res.get("unlimited_backorder")),
+        quantity=int(res.get("quantity") or quantity),
     )
     return {
         "action": "stock_purchased",

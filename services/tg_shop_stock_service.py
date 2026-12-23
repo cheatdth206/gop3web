@@ -22,6 +22,7 @@ import logging
 import random
 import secrets
 import time
+import urllib.parse
 from typing import Any
 
 from sqlalchemy import func
@@ -899,6 +900,7 @@ def purchase_digital_stock(
 
             # Pre-check available stock before touching voucher/wallet
             allow_unlimited = is_product_stock_unlimited(prod, db=sess)
+            use_manual_dm = allow_unlimited
             avail_now = int(
                 sess.query(func.count(models.DigitalStockItem.id))
                 .filter(
@@ -908,19 +910,16 @@ def purchase_digital_stock(
                 .scalar()
                 or 0
             )
-            use_unlimited_backorder = False
-            if avail_now < qty:
-                if allow_unlimited:
-                    use_unlimited_backorder = True
-                else:
-                    if own_db:
-                        sess.rollback()
-                    return {
-                        "ok": False,
-                        "error_code": "out_of_stock",
-                        "available_stock": avail_now,
-                        "error": f"Kho không đủ hàng (còn {avail_now}, cần {qty}).",
-                    }
+            use_unlimited_backorder = use_manual_dm
+            if not use_manual_dm and avail_now < qty:
+                if own_db:
+                    sess.rollback()
+                return {
+                    "ok": False,
+                    "error_code": "out_of_stock",
+                    "available_stock": avail_now,
+                    "error": f"Kho không đủ hàng (còn {avail_now}, cần {qty}).",
+                }
 
             disc_pct = (
                 float(user.partner_discount_pct or 0.0)
@@ -981,12 +980,11 @@ def purchase_digital_stock(
                     "error": "Số dư ví không đủ để thanh toán.",
                 }
 
-            # Step 2: Atomic stock item claim (strict rowcount == qty), or unlimited backorder
+            # Step 2: Atomic stock item claim (strict rowcount == qty) for finite auto-deliver products,
+            # or skip auto-delivery entirely for manual admin DM handoff (@dth260106).
             now_dt = now_gmt7()
             items: list[str] = []
-            if use_unlimited_backorder:
-                items = [f"Đơn hàng #{order_code} đang được Admin xử lý & bàn giao ngay!"]
-            else:
+            if not use_unlimited_backorder:
                 claimed_ok, items, live_avail = _claim_available_stock_items_in_tx(
                     sess=sess,
                     product_id=prod.id,
@@ -996,20 +994,16 @@ def purchase_digital_stock(
                     now_dt=now_dt,
                 )
                 if not claimed_ok:
-                    if allow_unlimited:
-                        use_unlimited_backorder = True
-                        items = [f"Đơn hàng #{order_code} đang được Admin xử lý & bàn giao ngay!"]
-                    else:
-                        sess.rollback()
-                        if live_avail >= qty and attempt < max_attempts - 1:
-                            time.sleep(random.uniform(0.005, 0.025))
-                            continue
-                        return {
-                            "ok": False,
-                            "error_code": "out_of_stock",
-                            "available_stock": live_avail,
-                            "error": f"Kho không đủ hàng (còn {live_avail}, cần {qty}).",
-                        }
+                    sess.rollback()
+                    if live_avail >= qty and attempt < max_attempts - 1:
+                        time.sleep(random.uniform(0.005, 0.025))
+                        continue
+                    return {
+                        "ok": False,
+                        "error_code": "out_of_stock",
+                        "available_stock": live_avail,
+                        "error": f"Kho không đủ hàng (còn {live_avail}, cần {qty}).",
+                    }
 
             # Step 3: Sync Order table + Referral bonus
             _sync_digital_order_record(
@@ -1043,7 +1037,7 @@ def purchase_digital_stock(
                     if ord_row is not None:
                         ord_row.status = "PAID"
                         if hasattr(ord_row, "set_extra"):
-                            ord_row.set_extra("fulfillment_mode", "unlimited_backorder")
+                            ord_row.set_extra("fulfillment_mode", "manual_admin_dm")
                             ord_row.set_extra("tg_chat_id", cid)
                             ord_row.set_extra("stock_product_id", int(prod.id))
                 except Exception:
@@ -1060,12 +1054,12 @@ def purchase_digital_stock(
                     from services.telegram_bot import send_telegram_msg
 
                     send_telegram_msg(
-                        f"🛍 <b>ĐƠN KHO SỐ (KHÔNG GIỚI HẠN) CẦN GIAO #{html.escape(order_code)}</b>\n"
+                        f"🛍 <b>ĐƠN HÀNG MỚI — CHỜ KHÁCH NHẮN @dth260106 #{html.escape(order_code)}</b>\n"
                         "<blockquote>"
                         f"• Sản phẩm: <b>{html.escape(str(prod.name_vi or ''))}</b> × <b>{qty}</b>\n"
                         f"• Khách Tele: <code>{html.escape(cid)}</code>\n"
                         f"• Đã trừ ví: <b>{fmt_vnd(final_cost_vnd)}</b>\n"
-                        "• Trạng thái: <b>ĐÃ THANH TOÁN — CHỜ BÀN GIAO</b>"
+                        "• Trạng thái: <b>ĐÃ THANH TOÁN — GIAO THỦ CÔNG QUA @dth260106</b>"
                         "</blockquote>"
                     )
                 except Exception:
@@ -1075,6 +1069,7 @@ def purchase_digital_stock(
                 "ok": True,
                 "order_code": order_code,
                 "unlimited_backorder": use_unlimited_backorder,
+                "manual_admin_dm": use_unlimited_backorder,
                 "product_id": int(prod.id),
                 "category_id": int(prod.category_id),
                 "product_name": prod_name_local,
@@ -1149,24 +1144,100 @@ def deliver_items_to_customer(
     coupon_code: str = "",
     coupon_discount_vnd: int = 0,
     is_preorder: bool = False,
+    manual_admin_dm: bool = False,
+    quantity: int | None = None,
 ) -> dict[str, Any]:
     """
     Deliver purchased/pre-ordered items to customer via `@huonglyai_bot`.
-    If `len(items) >= 10`, ALSO sends a `.txt` document attachment via `send_customer_document`.
+    - When `manual_admin_dm=True`: never auto-deliver raw credentials; direct customer to DM `@dth260106`.
+    - Otherwise, if `len(items) >= 10`, ALSO sends a `.txt` document attachment via `send_customer_document`.
     """
     from services.telegram_customer_service import send_customer_document, send_customer_message
+    from services.tg_shop_i18n import SUPPORT_TELEGRAM
     from services.tg_shop_keyboards import build_back_home_keyboard
 
     code = normalize_lang(lang)
     cid = str(chat_id)
+    safe_prod_name = str(product_name or "")[:150]
+    safe_warranty = str(warranty_desc or "DTHub")[:250]
+
+    if manual_admin_dm:
+        qty_disp = int(quantity or len(items) or 1)
+        admin_handle = str(SUPPORT_TELEGRAM or "@dth260106").strip()
+        admin_user = admin_handle.lstrip("@")
+        prefill_txt = urllib.parse.quote(f"Xin chào Admin, mình gửi mã đơn #{order_code} ({safe_prod_name} x{qty_disp}) để nhận hàng ạ!")
+        admin_url = f"https://t.me/{admin_user}?text={prefill_txt}"
+        coupon_line = ""
+        if coupon_code and coupon_discount_vnd > 0:
+            coupon_line = t(
+                "stock_coupon_line",
+                code,
+                coupon_code=html.escape(coupon_code),
+                coupon_discount_vnd=fmt_vnd(coupon_discount_vnd),
+            )
+        if code == "en":
+            msg = (
+                "✅ <b>PAYMENT CONFIRMED — CONTACT ADMIN TO RECEIVE ORDER</b>\n"
+                "<blockquote>"
+                f"• Order ID: <code>#{html.escape(str(order_code))}</code>\n"
+                f"• Product: <b>{html.escape(safe_prod_name)}</b> × <b>{qty_disp}</b>\n"
+                f"• Paid: <b>{fmt_vnd(total_paid_vnd)}</b> (≈ <b>{fmt_usdt(total_paid_vnd, exchange_rate_usdt)} USDT</b>)\n"
+                f"{coupon_line}"
+                f"• Wallet balance: <b>{fmt_vnd(balance_after_vnd or 0)}</b>\n"
+                f"• Warranty: {html.escape(safe_warranty)}"
+                "</blockquote>\n"
+                f"📩 Please message Admin directly on Telegram <b>{html.escape(admin_handle)}</b> with order code <code>#{html.escape(str(order_code))}</code> to receive your account!"
+            )
+            btn_lbl = f"📩 Message Admin {admin_handle}"
+        elif code == "zh":
+            msg = (
+                "✅ <b>支付成功 — 请私信管理员领取商品</b>\n"
+                "<blockquote>"
+                f"• 订单号：<code>#{html.escape(str(order_code))}</code>\n"
+                f"• 商品：<b>{html.escape(safe_prod_name)}</b> × <b>{qty_disp}</b>\n"
+                f"• 实付：<b>{fmt_vnd(total_paid_vnd)}</b> (≈ <b>{fmt_usdt(total_paid_vnd, exchange_rate_usdt)} USDT</b>)\n"
+                f"{coupon_line}"
+                f"• 剩余余额：<b>{fmt_vnd(balance_after_vnd or 0)}</b>\n"
+                f"• 质保：{html.escape(safe_warranty)}"
+                "</blockquote>\n"
+                f"📩 请私信管理员 Telegram <b>{html.escape(admin_handle)}</b> 并发送订单号 <code>#{html.escape(str(order_code))}</code> 领取账号！"
+            )
+            btn_lbl = f"📩 私信管理员 {admin_handle}"
+        else:
+            msg = (
+                "✅ <b>THANH TOÁN THÀNH CÔNG — NHẮN ADMIN ĐỂ NHẬN HÀNG</b>\n"
+                "<blockquote>"
+                f"• Mã đơn: <code>#{html.escape(str(order_code))}</code>\n"
+                f"• Sản phẩm: <b>{html.escape(safe_prod_name)}</b> × <b>{qty_disp}</b>\n"
+                f"• Đã thanh toán: <b>{fmt_vnd(total_paid_vnd)}</b> (≈ <b>{fmt_usdt(total_paid_vnd, exchange_rate_usdt)} USDT</b>)\n"
+                f"{coupon_line}"
+                f"• Số dư ví còn lại: <b>{fmt_vnd(balance_after_vnd or 0)}</b>\n"
+                f"• Bảo hành: {html.escape(safe_warranty)}"
+                "</blockquote>\n"
+                f"📩 <b>Vui lòng nhắn riêng cho Admin qua Telegram {html.escape(admin_handle)}</b> kèm mã đơn <code>#{html.escape(str(order_code))}</code> để được kích hoạt &amp; bàn giao!"
+            )
+            btn_lbl = f"📩 Nhắn Admin {admin_handle}"
+        kb = {
+            "inline_keyboard": [
+                [{"text": btn_lbl, "url": admin_url}],
+                [{"text": t("btn_back_main", code), "callback_data": "shop:home"}],
+            ]
+        }
+        msg_ok, msg_err = send_customer_message(cid, msg, reply_markup=kb)
+        return {
+            "message_sent": bool(msg_ok),
+            "message_error": msg_err,
+            "document_sent": False,
+            "document_error": "",
+            "manual_admin_dm": True,
+        }
+
     qty = len(items)
     if qty >= 10:
         preview_lines = items[:5] + [f"... (+{qty - 5} items in attached .txt file)"]
     else:
         preview_lines = items
     preview_txt = _safe_escaped_preview(preview_lines, max_len=2400)
-    safe_prod_name = str(product_name or "")[:150]
-    safe_warranty = str(warranty_desc or "DTHub")[:250]
 
     if is_preorder:
         msg = t(

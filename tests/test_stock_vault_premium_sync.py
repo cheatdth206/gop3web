@@ -277,9 +277,38 @@ def test_unlimited_stock_purchase_and_new_stock_broadcast(monkeypatch, tmp_path)
     db.commit()
     assert buy_res["ok"] is True
     assert buy_res["unlimited_backorder"] is True
+    assert buy_res["manual_admin_dm"] is True
+    assert buy_res["items"] == []
     assert buy_res["balance_after_vnd"] == 20000
     assert len(admin_alerts) == 1
-    assert "KHÔNG GIỚI HẠN" in admin_alerts[0]
+    assert "@dth260106" in admin_alerts[0]
+
+    # Verify deliver_items_to_customer sends manual DM instruction with @dth260106 pre-filled button
+    from services.tg_shop_stock_service import deliver_items_to_customer
+
+    dm_msgs = []
+    monkeypatch.setattr(
+        cust_svc,
+        "send_customer_message",
+        lambda cid, txt, reply_markup=None, **kw: (dm_msgs.append((str(cid), txt, reply_markup)) or (True, "ok")),
+    )
+    deliv_res = deliver_items_to_customer(
+        chat_id="900001",
+        order_code=buy_res["order_code"],
+        product_name=buy_res["product_name"],
+        items=[],
+        total_paid_vnd=buy_res["total_paid_vnd"],
+        balance_after_vnd=buy_res["balance_after_vnd"],
+        warranty_desc=buy_res["warranty_desc"],
+        manual_admin_dm=True,
+        quantity=1,
+    )
+    assert deliv_res["message_sent"] is True
+    assert deliv_res["document_sent"] is False
+    assert "@dth260106" in dm_msgs[0][1]
+    assert "<pre>" not in dm_msgs[0][1]
+    dm_url = dm_msgs[0][2]["inline_keyboard"][0][0]["url"]
+    assert dm_url.startswith("https://t.me/dth260106?text=")
 
     # Global toggle works cleanly
     set_stock_vault_unlimited(True, db=db)

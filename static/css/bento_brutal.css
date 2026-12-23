@@ -141,7 +141,7 @@
  body.lh-landing-body #panel-top .lb-period-btn.active :is(i,span,svg){color:var(--bb-ink)}
 }
 
-@media screen and (max-width:767.98px){
+@media screen {
  body.seo-page .sl-price-table tbody td.sl-col-price{color:var(--color-brand-ink)}
 }
 @media screen{
@@ -151,4 +151,16 @@
  body.lh-landing-body .hero-section.hero-tools .hero-badge{color:var(--bb-hover)!important;background:var(--bb-lav)!important}
  body .bio-brand-footer-link{color:var(--bb-action-ink);background:var(--bb-indigo);border-color:var(--bb-indigo)}
  body .bio-brand-footer-link:hover{color:var(--bb-action-ink);background:var(--bb-hover)}
+}
+
+/* The same DTHub mark and active pill on every public template. */
+@media screen{
+ header.ct-public-header.site-header .brand-icon:has(.bento-star-mark){
+  display:grid;place-items:center;width:32px;height:32px;min-width:32px;flex:0 0 32px;
+  background:var(--bb-yellow);border:2px solid var(--bb-ink);border-radius:9px;color:var(--bb-ink)
+ }
+ header.ct-public-header.site-header .bento-star-mark{font:900 24px/1 var(--bb-font);color:var(--bb-ink)}
+ header.ct-public-header.site-header .brand-text{display:flex;flex-direction:column;gap:2px;align-items:flex-start;min-width:0}
+ header.ct-public-header.site-header .bento-auto-pill{display:inline-flex;align-items:center;gap:3px;background:var(--bb-mint);color:var(--bb-ink);border:1px solid var(--bb-ink);border-radius:6px;padding:1px 4px;font-size:8px;font-weight:900;white-space:nowrap;line-height:1.15}
+ header.ct-public-header.site-header .bento-auto-pill::before{content:"";width:5px;height:5px;background:var(--bb-ink);border-radius:50%}
 }

@@ -139,7 +139,7 @@
       <div class="brand-wrapper">
         <a href="/" class="brand-link" aria-label="{{ brand_name }} Trang chủ">
           <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-            {% if is_home %}<span class="bento-star-mark">✦</span>{% endif %}<svg{% if is_home %} style="display:none" aria-hidden="true"{% endif %} viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
+            <span class="bento-star-mark" aria-hidden="true">✦</span><svg style="display:none" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
               <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
               <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
               <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
@@ -149,7 +149,7 @@
             <div class="brand-title dthub-brand-wordmark">
               <span>{{ 'DTHub' if is_home else brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true"{% if is_home %} style="display:none"{% endif %}>.</span></span>
             </div>
-            {% if is_home %}<span class="StatusBadge bento-auto-pill">24/7 AUTO</span>{% endif %}
+            <span class="StatusBadge bento-auto-pill">24/7 AUTO</span>
           </div>
         </a>
       </div>

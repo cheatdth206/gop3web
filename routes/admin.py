@@ -597,7 +597,17 @@ def admin_login():
     if correct_pwd is None:
         return jsonify({"ok": False, "success": False, "msg": "Chưa cấu hình ADMIN_PASSWORD."}), 503
 
-    if hmac.compare_digest(pwd.encode("utf-8"), correct_pwd.encode("utf-8")):
+    pwd_ok = False
+    if correct_pwd.startswith(("pbkdf2:", "scrypt:")):
+        try:
+            from werkzeug.security import check_password_hash
+            pwd_ok = bool(check_password_hash(correct_pwd, pwd))
+        except Exception:
+            pwd_ok = False
+    else:
+        pwd_ok = hmac.compare_digest(pwd.encode("utf-8"), correct_pwd.encode("utf-8"))
+
+    if pwd_ok:
         with _ADMIN_LOGIN_FAIL_LOCK:
             _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
         _clear_admin_login_fail_db(ip_key)
@@ -1500,7 +1510,7 @@ def admin_get_stats():
             if r and r[0]
         }
 
-        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        paid_statuses = {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"}
         paid_orders_count = 0
         total_revenue = 0
         today_revenue = 0
@@ -5056,7 +5066,7 @@ def admin_list_customers():
             if np:
                 notes_by_phone[np] = n
 
-        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        paid_statuses = {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"}
         failed_statuses = {"FAILED", "MANUAL_REVIEW"}
         pending_statuses = {"PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"}
 
@@ -5309,7 +5319,7 @@ def admin_customer_detail(phone):
         note_row = db.query(models.CustomerNoteVip).filter(models.CustomerNoteVip.zalo_phone == norm_phone).first()
         tiers = models._load_vip_tiers()
         cfg = config_manager.load_config() or {}
-        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        paid_statuses = {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"}
 
         targets_map = {"lq": {}, "locket": {}, "mxh": {}, "premium": {}}
         cash_total = 0

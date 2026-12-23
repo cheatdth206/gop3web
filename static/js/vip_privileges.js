@@ -611,7 +611,7 @@
       Number(d.total_spent ?? d.spent ?? 0) || 0
     );
 
-    const isMaxTier = Boolean(d.is_max_tier);
+    const isMaxTier = Boolean(vipEnabled && d.is_max_tier && currentDiscountPct > 0);
     const rawProgress = Number(d.progress_pct);
     let progressPct = Number.isFinite(rawProgress)
       ? clamp(rawProgress, 0, 100)
@@ -894,7 +894,13 @@
       return;
     }
 
-    const isMax = checkData.isMaxTier;
+    const isMax = Boolean(
+      checkData.vipEnabled &&
+      checkData.isMaxTier &&
+      checkData.currentDiscountPct > 0 &&
+      checkData.maskedPhone &&
+      checkData.maskedPhone !== "••• •••• •••"
+    );
     const hasVip = checkData.currentDiscountPct > 0 || checkData.currentTierIndex > 0;
     els.passCard.dataset.passState = isMax ? "max" : hasVip ? "active" : "standard";
 

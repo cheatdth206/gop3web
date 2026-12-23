@@ -435,15 +435,34 @@ def verify_turnstile(token, client_ip):
         print(f"[verify_turnstile Warning] {e}")
         return False
 
+_SERVICE_MAINTENANCE_DEFAULTS = {
+    "premium": "Chợ Dịch Vụ Premium hiện đang tạm đóng để bảo trì.",
+    "chungsuc": "Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn.",
+    "locket": "Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn.",
+    "mxh": "Dịch vụ Mạng Xã Hội hiện đang tạm ngưng nhận đơn.",
+    "hotlike": "Dịch vụ Tăng Hot Liên Quân hiện đang tạm bảo trì.",
+}
+
+
 def check_service_active(service_key):
+    key_norm = str(service_key or "").strip().lower()
+    default_msg = _SERVICE_MAINTENANCE_DEFAULTS.get(key_norm, f"Dịch vụ {key_norm.upper()} đang tạm bảo trì.")
     db = models.SessionLocal()
     try:
-        cfg = db.query(models.ServiceConfig).filter_by(service_key=service_key).first()
-        if cfg and not cfg.is_active:
-            return False, cfg.maintenance_msg or f"Dịch vụ {service_key.upper()} đang tạm bảo trì."
-        return True, None
+        cfg_row = db.query(models.ServiceConfig).filter_by(service_key=key_norm).first()
+        if cfg_row and not getattr(cfg_row, "is_active", True):
+            return False, getattr(cfg_row, "maintenance_msg", None) or default_msg
     finally:
         db.close()
+
+    try:
+        live_cfg = config_manager.load_config() or {}
+        svc_enabled = live_cfg.get("services_enabled")
+        if isinstance(svc_enabled, dict) and svc_enabled.get(key_norm) is False:
+            return False, default_msg
+    except Exception:
+        pass
+    return True, None
 
 _MAX_SAFE_START_COUNT = 10_000_000_000
 
@@ -4675,6 +4694,22 @@ def public_track_order(order_id=None):
     oid = str(order_id or q_param or "").strip().upper()
     if not oid:
         return render_template("track.html", order=None, error=None, initial_query=""), 200
+    client_ip = get_client_ip()
+    if not _consume_lookup_rate_limit(client_ip):
+        resp_429 = make_response(
+            render_template(
+                "track.html",
+                order=None,
+                error="Bạn tra cứu quá nhanh. Vui lòng thử lại sau 1 phút.",
+                initial_query=q_param or oid,
+            ),
+            429,
+        )
+        resp_429.headers["Retry-After"] = "60"
+        resp_429.headers["Cache-Control"] = "private, no-store, max-age=0"
+        return resp_429
+    if not re.fullmatch(r"[A-Z0-9_-]{3,64}", oid):
+        return render_template("track.html", order=None, error="Mã đơn hàng không hợp lệ.", initial_query=q_param or oid), 400
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter_by(order_id=oid).first()
@@ -5117,8 +5152,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
                 custom_packs = _parse_cart_int(item.get("custom_packs") or item.get("quantity") or pkg.get("default_packs") or 4, 4)
             except (TypeError, ValueError):
                 raise ValueError("Số lượng gói tùy chọn không hợp lệ.")
-            if custom_packs < 1:
-                raise ValueError("Số lượng gói tùy chọn phải từ 1 trở lên.")
+            if custom_packs < 1 or custom_packs > 500:
+                raise ValueError("Số lượng gói tùy chọn phải từ 1 đến 500.")
             min_packs = int(pkg.get("min_packs", 4))
             packs = max(min_packs, custom_packs)
             price_per_pack = int(pkg.get("price_per_pack", 2222))
@@ -7683,6 +7718,23 @@ def public_leaderboard():
                 )
                 .all()
             )
+        except Exception as lb_exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            current_app.logger.exception("Leaderboard DB query failed: %s", lb_exc)
+            err_resp = jsonify({
+                "ok": False,
+                "success": False,
+                "msg": "Không thể tải bảng xếp hạng lúc này. Vui lòng thử lại sau.",
+                "error": "Không thể tải bảng xếp hạng lúc này. Vui lòng thử lại sau.",
+                "items": [],
+                "month": [],
+                "all_time": [],
+            })
+            err_resp.headers["Cache-Control"] = LEADERBOARD_NO_STORE_CONTROL
+            return err_resp, 503
         finally:
             db.close()
 

@@ -6579,7 +6579,7 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
         }
 
     target_next = next_tier if next_tier else lowest_tier
-    needed, progress_pct, is_max_tier = _compute_vip_progress(total_spent, 0, target_next)
+    needed, progress_pct, _ = _compute_vip_progress(total_spent, 0, target_next)
     return {
         "tier": "STANDARD",
         "tier_label": "Thành viên",
@@ -6595,7 +6595,7 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
         "next_tier_needed": needed,
         "amount_to_next_tier": needed,
         "progress_pct": progress_pct,
-        "is_max_tier": is_max_tier,
+        "is_max_tier": False,
         "current_tier_index": 0,
         "next_tier_index": int(target_next["tier_index"]) if target_next else None,
         "badge_color": "#64748b",

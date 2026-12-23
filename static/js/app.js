@@ -10609,7 +10609,14 @@ function renderVipAboveFoldStrip(norm = null) {
   const nextPctSuffix = nextPct > 0 ? ` (<strong class="vip-num">-${nextPct}%</strong>)` : "";
 
   let html = "";
-  if (norm.isMaxTier) {
+  const isVerifiedMax = Boolean(
+    norm.vipEnabled !== false &&
+    norm.isMaxTier &&
+    currentPct > 0 &&
+    maskedPhone &&
+    maskedPhone !== "••• •••• •••"
+  );
+  if (isVerifiedMax) {
     strip.dataset.vipStripState = "max";
     html =
       `💎 Hạng của bạn: <strong>${escapeHtmlSafe(currentTierName)}</strong> ` +
@@ -10631,8 +10638,7 @@ function renderVipAboveFoldStrip(norm = null) {
     } else {
       html =
         `💎 Hạng của bạn: <strong>${escapeHtmlSafe(currentTierName)}</strong> ` +
-        `(Giảm tự động <strong class="vip-num">-${currentPct}%</strong>) • ` +
-        `<strong>MAX PRIVILEGE UNLOCKED</strong>`;
+        `(Giảm tự động <strong class="vip-num">-${currentPct}%</strong>)`;
     }
   } else {
     strip.dataset.vipStripState = "standard";
@@ -10704,7 +10710,14 @@ function renderHomeVipPassCard(norm = null) {
   }
 
   const matchInfo = resolveHomeVipTierIndices(norm, gHomeVipTiers);
-  const isMax = Boolean(norm.isMaxTier);
+  const resolvedPhone = norm.maskedPhone || maskHomeVipPhone(norm.phone || gHomeVipActivePhone);
+  const isMax = Boolean(
+    norm.vipEnabled !== false &&
+    norm.isMaxTier &&
+    Number(norm.discountPct) > 0 &&
+    resolvedPhone &&
+    resolvedPhone !== "••• •••• •••"
+  );
   const hasVip = norm.discountPct > 0 || matchInfo.currentIdx > 0;
   const pctRounded = Math.round(clampVipNum(isMax ? 100 : norm.progressPct, 0, 100));
   const nextTierName = norm.nextTierName || (matchInfo.nextTier ? matchInfo.nextTier.name : "");
@@ -16814,7 +16827,7 @@ async function loadLeaderboardIfNeeded(force = false, options = {}) {
     if (typeof AbortController !== "undefined") {
       const controller = new AbortController();
       fetchOpts.signal = controller.signal;
-      timerId = setTimeout(() => controller.abort(), 8000);
+      timerId = setTimeout(() => controller.abort(), 12000);
     }
     const reqUrl = `/api/public/leaderboard?period=${encodeURIComponent(gLeaderboardPeriod)}${fresh ? "&fresh=1" : ""}`;
     const { res, data } = await safeFetchJson(reqUrl, fetchOpts);
@@ -16844,7 +16857,7 @@ async function loadLeaderboardIfNeeded(force = false, options = {}) {
       listEl.innerHTML = "";
     }
     const errMsg = err && err.name === "AbortError"
-      ? "Kết nối quá thời gian (8 giây). Vui lòng thử lại!"
+      ? "Kết nối quá thời gian (12 giây). Vui lòng thử lại!"
       : ((err && err.message) || "Không thể tải bảng xếp hạng lúc này.");
     if (retryBox) {
       podiumEl.innerHTML = "";

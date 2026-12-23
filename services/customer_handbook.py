@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -17,8 +18,37 @@ HANDBOOK_BUILD_REV = "20261223-r3"
 HANDBOOK_CACHE_NAME = f"dthub-handbook-{HANDBOOK_BUILD_REV}"
 
 
+def _sync_handbook_vip_copy(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Synchronize VIP discount copy in handbook sections with the single-source VIP config."""
+    vip_note = "theo bảng mốc VIP hiện hành tại /dac-quyen-vip"
+    try:
+        import models
+
+        payload = models.get_public_vip_tiers_payload()
+        if isinstance(payload, dict) and payload.get("vip_enabled", True):
+            max_pct = int(payload.get("max_discount_pct") or 0)
+            if max_pct > 0:
+                vip_note = f"lên tới {max_pct}% theo bảng mốc tại /dac-quyen-vip"
+    except Exception:
+        pass
+
+    synced = copy.deepcopy(sections)
+    for sec in synced:
+        if not isinstance(sec, dict):
+            continue
+        steps = sec.get("steps")
+        if isinstance(steps, list):
+            for step in steps:
+                if isinstance(step, dict) and isinstance(step.get("detail"), str):
+                    step["detail"] = step["detail"].replace(
+                        "theo bảng mốc VIP hiện hành tại /dac-quyen-vip",
+                        vip_note,
+                    )
+    return synced
+
+
 @lru_cache(maxsize=1)
-def load_customer_handbook() -> dict[str, Any]:
+def _load_static_customer_handbook() -> dict[str, Any]:
     """Load and parse the static customer handbook JSON from disk."""
     raw_bytes = HANDBOOK_JSON_PATH.read_bytes()
     data = json.loads(raw_bytes.decode("utf-8"))
@@ -53,6 +83,15 @@ def load_customer_handbook() -> dict[str, Any]:
         "cache_name": HANDBOOK_CACHE_NAME,
         "sections": sections,
         "precache_urls": precache_urls,
+    }
+
+
+def load_customer_handbook() -> dict[str, Any]:
+    """Return customer handbook with live-synced VIP discount percentages."""
+    base = _load_static_customer_handbook()
+    return {
+        **base,
+        "sections": _sync_handbook_vip_copy(base["sections"]),
     }
 
 

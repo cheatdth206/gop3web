@@ -1460,6 +1460,9 @@ def add_cache_headers(response):
 
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    if request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     _append_partitioned_to_set_cookie_headers(response)
     return _maybe_gzip_response(response)
 
@@ -5808,6 +5811,7 @@ def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", 
     from routes.orders import (
         get_client_ip,
         check_order_rate_limit,
+        check_service_active,
         verify_turnstile,
         is_privacy_consent_explicitly_rejected,
         build_privacy_consent_error_payload,
@@ -5818,6 +5822,17 @@ def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", 
     client_ip = get_client_ip()
     if is_privacy_consent_explicitly_rejected(data):
         return client_ip, (jsonify(build_privacy_consent_error_payload()), 400)
+    svc_active, svc_maint_msg = check_service_active(service_type)
+    if not svc_active:
+        return client_ip, (
+            jsonify({
+                "ok": False,
+                "success": False,
+                "is_maintenance": True,
+                "msg": svc_maint_msg or f"Dịch vụ {str(service_type).upper()} hiện đang tạm bảo trì.",
+            }),
+            503,
+        )
     is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo)
     if is_blocked:
         return client_ip, (jsonify({"success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403)
@@ -9780,12 +9795,32 @@ def admin_check_auth():
 
 # /api/admin/stats is registered via routes/admin.py (admin_bp.admin_get_stats)
 
+_ORDER_ALLOWED_TRANSITIONS = {
+    "PENDING": {"PENDING", "PARTIAL_PAID", "PAID", "CANCELLED", "CANCELED", "EXPIRED", "FAILED", "MANUAL_REVIEW", "COMPLETED", "DONE", "SUCCESS"},
+    "PARTIAL_PAID": {"PARTIAL_PAID", "PAID", "CANCELLED", "CANCELED", "EXPIRED", "FAILED", "REFUNDED", "MANUAL_REVIEW", "COMPLETED", "DONE", "SUCCESS"},
+    "PAID": {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS", "FAILED", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW"},
+    "DISPATCHING": {"DISPATCHING", "PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS", "FAILED", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW"},
+    "PROCESSING": {"PROCESSING", "COMPLETED", "DONE", "SUCCESS", "FAILED", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW"},
+    "MANUAL_REVIEW": {"MANUAL_REVIEW", "PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED", "FAILED"},
+    "COMPLETED": {"COMPLETED", "DONE", "SUCCESS", "REFUNDED"},
+    "DONE": {"COMPLETED", "DONE", "SUCCESS", "REFUNDED"},
+    "SUCCESS": {"COMPLETED", "DONE", "SUCCESS", "REFUNDED"},
+    "CANCELLED": {"CANCELLED", "CANCELED", "REFUNDED"},
+    "CANCELED": {"CANCELLED", "CANCELED", "REFUNDED"},
+    "EXPIRED": {"EXPIRED", "PAID", "MANUAL_REVIEW"},
+    "REFUNDED": {"REFUNDED"},
+    "FAILED": {"FAILED", "PAID", "PROCESSING", "CANCELLED", "CANCELED", "REFUNDED", "MANUAL_REVIEW", "COMPLETED", "DONE", "SUCCESS"},
+}
+
+
 @app.route("/api/admin/order/update-status", methods=["POST"])
 @admin_required
 def admin_update_order_status():
     data = safe_json_dict(request)
     oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
     new_st = safe_str(data.get("status"), max_len=32).upper()
+    force_transition = bool(data.get("force"))
+    transition_reason = safe_str(data.get("reason") or data.get("note"), max_len=240)
     if not oid or not new_st:
         return jsonify({"success": False, "msg": "Thiếu mã đơn hoặc trạng thái mới"}), 400
 
@@ -9798,16 +9833,29 @@ def admin_update_order_status():
         return jsonify({"success": False, "msg": f"Trạng thái '{new_st}' không hợp lệ."}), 400
 
     voucher_restored = None
+    prev_st = ""
     db = models.SessionLocal()
     try:
         db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
         if not db_order:
             return jsonify({"success": False, "msg": "Đơn không tồn tại"}), 404
 
-        prev_st = str(db_order.status or "").strip().upper()
-        if new_st in ("CANCELLED", "CANCELED", "REFUNDED") and prev_st not in ("COMPLETED", "DONE", "SUCCESS"):
+        prev_st = str(db_order.status or "PENDING").strip().upper()
+        # Backend State Machine guard: prevent illegal transitions (e.g. COMPLETED->PENDING, PENDING->REFUNDED, CANCELLED->PROCESSING)
+        allowed_next = _ORDER_ALLOWED_TRANSITIONS.get(prev_st)
+        if allowed_next is not None and new_st not in allowed_next:
+            # Never allow refunding an unpaid PENDING/EXPIRED order or double-refunding even with force
+            if (prev_st in ("PENDING", "EXPIRED") and new_st == "REFUNDED") or not (force_transition and transition_reason):
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "error": f"Không thể chuyển trạng thái đơn từ {prev_st} sang {new_st}.",
+                    "msg": f"Không thể chuyển trạng thái đơn từ {prev_st} sang {new_st}.",
+                }), 409
+
+        if new_st in ("CANCELLED", "CANCELED", "REFUNDED") and prev_st not in ("COMPLETED", "DONE", "SUCCESS", "REFUNDED"):
             v_res = models.refund_voucher_for_order_item(
-                db, db_order, reason=f"Admin cập nhật trạng thái đơn #{oid} sang {new_st}"
+                db, db_order, reason=transition_reason or f"Admin cập nhật trạng thái đơn #{oid} sang {new_st}"
             )
             if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
                 voucher_restored = v_res
@@ -9893,9 +9941,22 @@ def admin_update_order_status():
                     logger.warning("Customer notify failed on admin status update for %s: %s", oid, notify_exc)
     except Exception as exc:
         db.rollback()
-        return jsonify({"success": False, "msg": f"Lỗi cập nhật DB: {exc}"}), 500
+        logger.exception("admin_update_order_status DB error for %s: %s", oid, exc)
+        return jsonify({"ok": False, "success": False, "msg": "Lỗi hệ thống khi cập nhật trạng thái đơn hàng."}), 500
     finally:
         db.close()
+
+    try:
+        from services.security_ops import log_admin_action
+        log_admin_action(
+            action="update_order_status",
+            entity="order",
+            entity_id=oid,
+            before={"status": prev_st},
+            after={"status": effective_st, "reason": transition_reason, "force": force_transition},
+        )
+    except Exception:
+        pass
 
     invalidate_runtime_caches()
     if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
@@ -10692,15 +10753,23 @@ def admin_test_telegram():
 @app.route("/api/admin/config/password", methods=["POST"])
 @admin_required
 def admin_update_password():
+    from werkzeug.security import generate_password_hash
     data = safe_json_dict(request)
     new_pwd = safe_str(data.get("password"), max_len=256)
     if not new_pwd or is_masked_secret(new_pwd):
         return jsonify({"success": False, "msg": "Mật khẩu không được để trống"}), 400
+    if len(new_pwd) < 8:
+        return jsonify({"success": False, "msg": "Mật khẩu quản trị phải có tối thiểu 8 ký tự."}), 400
     if os.environ.get("ADMIN_PASSWORD"):
         return jsonify({"success": False, "msg": "Mật khẩu được quản lý bởi biến môi trường ADMIN_PASSWORD."}), 400
     cfg = load_config()
-    cfg["admin_password"] = new_pwd
+    cfg["admin_password"] = generate_password_hash(new_pwd)
     save_config(cfg)
+    try:
+        from services.security_ops import log_admin_action
+        log_admin_action(action="change_admin_password", entity="admin_config", entity_id="admin", after={"hashed": True})
+    except Exception:
+        pass
     return jsonify({"success": True, "msg": "Đã đổi mật khẩu Admin thành công!"})
 
 @app.route("/api/admin/config/shop", methods=["POST"])

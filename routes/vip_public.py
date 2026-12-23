@@ -136,12 +136,6 @@ def _fold_vi_lower(text: str) -> str:
 
     raw = str(text or "").replace("đ", "d").replace("Đ", "d")
     norm = unicodedata.normalize("NFD", raw)
-    # Allow Stock Vault product restock keys (stock_product:<id>) & Premium package restock keys (premium:<key>)
-    if re.fullmatch(r"stock_product:\d{1,9}", canonical):
-        return canonical
-    if re.fullmatch(r"premium:[a-z0-9_:\-]{2,52}", canonical):
-        return canonical
-
     return "".join(ch for ch in norm if unicodedata.category(ch) != "Mn").lower().strip()
 
 

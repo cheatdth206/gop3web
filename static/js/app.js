@@ -13354,7 +13354,8 @@ function renderAffiliateHubResult(data) {
   if (vStatEl) {
     if (vCode && vStat) {
       vStatEl.hidden = false;
-      vStatEl.textContent = vStat === "ACTIVE" ? "Đang hoạt động" : vStat;
+      vStatEl.textContent = vStat === "NOT_ISSUED" ? "Chưa phát hành"
+        : vStat === "ACTIVE" ? "Đang hoạt động" : vStat;
     } else {
       vStatEl.hidden = true;
       vStatEl.textContent = "";

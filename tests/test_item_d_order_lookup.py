@@ -218,7 +218,7 @@ def test_trust_stats_sanitizes_unsafe_support_url_and_deep_link_tags_zalo_cta(mo
     monkeypatch.setenv("TRUST_SUPPORT_URL", "javascript:alert(1)")
     try:
         stats = get_trust_stats({}, bypass_cache=True)
-        assert stats["support_url"] == "/track"
+        assert stats["support_url"] == "/tra-cuu"
 
         client = app_mod.app.test_client()
         r_deep = client.get("/tra-cuu?order=ORD999")

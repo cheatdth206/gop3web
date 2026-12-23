@@ -128,7 +128,7 @@ def test_service_worker_runtime_caching_strategies_and_guards():
 
 def test_apple_pwa_meta_tags_across_public_routes_without_duplicates():
     client = app_mod.app.test_client()
-    for path in ("/", "/tra-cuu", "/dang-nhap", "/status", "/track", "/dac-quyen-vip"):
+    for path in ("/", "/tra-cuu", "/dang-nhap", "/status",  "/dac-quyen-vip"):
         resp = client.get(path)
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)

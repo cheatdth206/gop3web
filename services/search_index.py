@@ -50,14 +50,6 @@ _STATIC_PAGES: tuple[dict[str, str], ...] = (
         "keywords": "tra cuu don hang kiem tra trang thai don",
     },
     {
-        "id": "page-track",
-        "title": "Theo dõi tiến độ đơn hàng",
-        "desc": "Xem timeline xử lý trực tiếp và tạo ticket hỗ trợ đơn hàng.",
-        "url": "/track",
-        "badge": "Đơn hàng",
-        "keywords": "theo doi tien do don hang track ticket ho tro",
-    },
-    {
         "id": "page-vip",
         "title": "Đặc Quyền VIP & Bảng Hạng",
         "desc": "Xem các mốc chiết khấu VIP tự động và đặc quyền thành viên DTHub.",

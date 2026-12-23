@@ -72,7 +72,6 @@ def test_dynamic_og_metadata_wired_across_service_order_and_tool_pages(monkeypat
         ("/dich-vu/tang-hot-lien-quan", "type=service"),
         ("/dich-vu/locket-gold", "type=service"),
         ("/tra-cuu", "type=order"),
-        ("/track", "type=order"),
         ("/kiem-tra-shadowban-tiktok", "type=tool"),
         ("/tinh-thu-nhap-kenh", "type=tool"),
         ("/cham-diem-kenh-tiktok", "type=tool"),

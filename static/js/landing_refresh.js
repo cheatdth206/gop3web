@@ -66,6 +66,17 @@
       el.classList.toggle("is-selected", on);
       if (on) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current");
     });
+    // Keep the active service chip in view without moving the vertical page.
+    if (open && !isD()) {
+      const row = p.querySelector(".dth-svc-grid");
+      const active = row?.querySelector(".lh-tile--active");
+      if (row && active) {
+        const left = active.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+        if (left < row.scrollLeft || left + active.offsetWidth > row.scrollLeft + row.clientWidth) {
+          row.scrollLeft = Math.max(0, left - (row.clientWidth - active.offsetWidth) / 2);
+        }
+      }
+    }
   }
 
   function syncStep3() {

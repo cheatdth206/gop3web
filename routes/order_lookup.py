@@ -99,7 +99,7 @@ def order_lookup_page(order_id: str | None = None):
         cfg = config_manager.load_config()
     except Exception:
         cfg = {}
-    support_url = str((get_trust_stats(cfg) or {}).get("support_url") or "/track").strip() or "/track"
+    support_url = str((get_trust_stats(cfg) or {}).get("support_url") or "/tra-cuu").strip() or "/tra-cuu"
     order_qr_url = resolve_order_vietqr_url(verified_order_obj, cfg=cfg) if (deeplinks_enabled and verified_order_obj is not None) else ""
     order_share_url = build_order_share_url(verified_order_obj, origin) if (deeplinks_enabled and verified_order_obj is not None) else ""
     premium_delivery = None

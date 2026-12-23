@@ -161,7 +161,7 @@ def test_legal_routes_edge_cdn_headers_and_vietnamese_content(client, path, doc_
 # ==============================================================================
 
 
-@pytest.mark.parametrize("path", ["/", "/status", "/track", "/privacy"])
+@pytest.mark.parametrize("path", ["/", "/status",  "/privacy"])
 def test_shared_legal_footer_links_rendered_across_public_pages(client, path):
     resp = client.get(path)
     assert resp.status_code == 200

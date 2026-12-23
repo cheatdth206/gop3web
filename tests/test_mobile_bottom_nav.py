@@ -32,14 +32,15 @@ def test_bottom_nav_renders_home_four_items_and_other_app_items(monkeypatch):
     nav_off = re.search(r'<nav[^>]*id="dthMobileStickyBar"[^>]*>(.*?)</nav>', html_off, re.S).group(1)
     assert nav_off.count('class="dth-sticky-btn') == 4
     assert 'href="/tra-cuu"' in nav_off
+    assert 'data-mobile-sheet="services"' in nav_off
 
-    # Flag True -> renders exact 5 app items with Lucide SVG + prefetch + correct active item
+    # Flag True -> same four public tabs with Lucide SVG + prefetch + correct active item
     monkeypatch.setenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", "true")
 
     route_expected_active = [
         ("/", "Trang chủ"),
-        ("/track", "Đơn hàng"),
-        ("/tra-cuu", "Tra cứu"),
+        ("/blog", "Dịch vụ"),
+        ("/tra-cuu", "Đơn hàng"),
         ("/dang-nhap", "Tài khoản"),
     ]
     for path, active_label in route_expected_active:
@@ -51,10 +52,13 @@ def test_bottom_nav_renders_home_four_items_and_other_app_items(monkeypatch):
         nav_html = m.group(0)
         assert 'data-app-bottom-nav="1"' in nav_html
         assert "dth-mobile-sticky-bar--app" in nav_html
-        labels = ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tài khoản") if path == "/" else ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tra cứu", "Tài khoản")
+        labels = ("Trang chủ", "Dịch vụ", "Đơn hàng", "Tài khoản")
         for label in labels:
             assert f">{label}</span>" in nav_html, f"Missing item {label} on {path}"
         assert nav_html.count('data-prefetch="1"') == len(labels)
+        assert nav_html.count('class="dth-sticky-btn') == 4
+        assert 'href="/track"' not in nav_html
+        assert ">Tra cứu</span>" not in nav_html
         if path == "/":
             assert 'href="/tra-cuu"' in nav_html
             assert ">Tra cứu</span>" not in nav_html
@@ -62,6 +66,9 @@ def test_bottom_nav_renders_home_four_items_and_other_app_items(monkeypatch):
             rf'aria-current="page"[^>]*aria-label="{re.escape(active_label)}"',
             nav_html,
         ), f"Expected active tab '{active_label}' on {path}"
+
+    legacy = client.get("/track")
+    assert legacy.status_code == 302 and legacy.headers["Location"] == "/tra-cuu"
 
     # Always hidden on /admin/*
     r_admin = client.get("/admin/login")

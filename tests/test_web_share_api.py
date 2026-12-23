@@ -55,7 +55,6 @@ def test_share_button_placed_across_service_order_lookup_and_tools(monkeypatch):
         "/tinh-thu-nhap-kenh",
         "/cham-diem-kenh-tiktok",
         "/tra-cuu",
-        "/track",
     )
 
     # Flag False -> ShareButton & script hidden everywhere
@@ -78,8 +77,8 @@ def test_share_button_placed_across_service_order_lookup_and_tools(monkeypatch):
         assert "https://t.me/share/url?" in html_on
         assert "https://zalo.me/share?" in html_on
 
-    # Order lookup & track load web_share.js and wire dynamic share rendering
-    for path in ("/tra-cuu", "/track"):
+    # Canonical order lookup loads web_share.js and wire dynamic share rendering
+    for path in ("/tra-cuu",):
         r_ord = client.get(path)
         assert r_ord.status_code == 200
         assert "js/web_share.js" in r_ord.get_data(as_text=True)

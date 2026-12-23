@@ -9251,8 +9251,10 @@ function selectPremiumPlatform(sid) {
       const svEntry = svMap[`${sidLow}:${kLow}`] || svMap[`${sidLow}_${kLow}`] || svMap[kLow] || svMap[sidLow] || null;
       if (svEntry) {
         const availCnt = Number(svEntry.available_stock || 0);
-        if (availCnt > 0) {
+        if (availCnt > 0 && !(p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) === 0)) {
           stockRowHtml = `<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-in">⚡ Giao tự động ngay (${availCnt} sẵn kho)</span></div>`;
+        } else if (svEntry.unlimited === true && !(p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) === 0)) {
+          stockRowHtml = '<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-in">Có thể đặt · bàn giao qua hỗ trợ</span></div>';
         } else {
           const alertKey = escapeHtmlSafe(svEntry.alert_key || `premium:${sidLow}:${kLow}`);
           const alertLbl = escapeHtmlSafe(`${svc.name} - ${p.name || p.duration || k}`);
@@ -9261,6 +9263,9 @@ function selectPremiumPlatform(sid) {
       }
     }
 
+    if (!stockRowHtml && p.stock !== undefined && p.stock !== null && String(p.stock).trim() !== "" && Number(p.stock) === 0) {
+      stockRowHtml = '<div class="dth-prem-stock-row"><span class="dth-prem-stock-pill is-out">Hết hàng</span></div>';
+    }
     card.innerHTML = `
       <div class="pkg-header">
         <span class="pkg-duration">${escapeHtmlSafe(p.duration || p.name)}</span>
@@ -20285,6 +20290,7 @@ function initDthUiEnhancements() {
   try { renderCartBadge(); } catch (_) {}
   try { stripInvalidDomIds(document); } catch (_) {}
   try { syncMobileStickyCheckout(); } catch (_) {}
+  window.matchMedia("(max-width: 768px)").addEventListener?.("change", syncMobileStickyCheckout);
   if (typeof MutationObserver === "function") {
     const checkoutObserver = new MutationObserver(() => syncMobileStickyCheckout());
     ["btnBuyHotlike", "btnSubmitCS", "btnSubmitLocket", "btnSubmitMXH", "btnSubmitPremium"].forEach(id => {

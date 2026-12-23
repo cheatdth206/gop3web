@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}</title>
   <meta name="description" content="Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc số Zalo, xem trạng thái tự động và tạo ticket hỗ trợ nhanh 24/7.">
-  <link rel="canonical" href="{{ (canonical_origin or 'https://dth206.vercel.app') ~ ('/track?order=' ~ order.order_id if order else '/track') }}">
+  <link rel="canonical" href="{{ (canonical_origin or 'https://dth206.vercel.app') ~ ('/track?order=' ~ order.order_id if order else '/tra-cuu') }}">
   {% if error or (initial_query and not order) %}<meta name="robots" content="noindex, nofollow">{% endif %}
   {% set _trk_base = (canonical_origin or 'https://dth206.vercel.app').rstrip('/') %}
   {% set _trk_title = ('Tiến Độ Đơn Hàng #' ~ order.order_id ~ ' - DTHub') if order else 'Tra Cứu Đơn Hàng - DTHub' %}
@@ -41,7 +41,7 @@
     "@type": "WebPage",
     "name": "Tra Cứu Tiến Độ Đơn Hàng DTHub",
     "description": "Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc 4 số cuối SĐT Zalo, gửi đánh giá xác minh và tạo ticket hỗ trợ nhanh.",
-    "url": "{{ (canonical_origin or 'https://dth206.vercel.app') ~ '/track' }}"
+    "url": "{{ (canonical_origin or 'https://dth206.vercel.app') ~ '/tra-cuu' }}"
   }
   </script>
 
@@ -1188,11 +1188,11 @@
                 title: "Không tìm thấy đơn phù hợp",
                 hint: "Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ để được kiểm tra nhanh.",
                 ctaLabel: "Nhập lại mã đơn",
-                ctaHref: "/track",
+                ctaHref: "/tra-cuu",
                 secondaryLabel: "Về trang chủ",
                 secondaryHref: "/"
               })
-            : '<div class="dth-state-box dth-state-box--not_found"><h3 class="dth-state-title">Không tìm thấy đơn phù hợp</h3><p class="dth-state-hint">Kiểm tra lại mã đơn hoặc liên hệ hỗ trợ.</p><div class="dth-state-actions"><a class="dth-btn-primary" href="/track">Thử lại</a></div></div>';
+            : '<div class="dth-state-box dth-state-box--not_found"><h3 class="dth-state-title">Không tìm thấy đơn phù hợp</h3><p class="dth-state-hint">Kiểm tra lại mã đơn hoặc liên hệ hỗ trợ.</p><div class="dth-state-actions"><a class="dth-btn-primary" href="/tra-cuu">Thử lại</a></div></div>';
           return;
         }
         if (emptyBox) emptyBox.style.display = "none";

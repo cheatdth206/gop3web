@@ -176,7 +176,7 @@
           {% if order_data.can_review %}
           <a href="/danh-gia?order={{ order_data.order_id|urlencode }}" class="dth-btn-primary">Đánh giá đơn hàng</a>
           {% endif %}
-          {% set _sup_url = support_url|default('/track', true) %}
+          {% set _sup_url = support_url|default('/tra-cuu', true) %}
           <a href="{{ _sup_url }}" {% if _sup_url.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %} class="dth-btn-ghost">Liên hệ hỗ trợ</a>
         </div>
         {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
@@ -190,7 +190,7 @@
       {% elif ui_state == 'not_found' %}
       {{ ui_state_box('not_found', 'Không tìm thấy đơn phù hợp', 'Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ nếu bạn cần đối chiếu.', 'Nhập lại thông tin', '/tra-cuu', 'Về trang chủ', '/', heading_tag='h2') }}
       {% elif ui_state == 'need_verify' %}
-      {% set _sup_url_nv = support_url|default('/track', true) %}
+      {% set _sup_url_nv = support_url|default('/tra-cuu', true) %}
       {{ ui_state_box('empty', 'Xác nhận thông tin tra cứu đơn #' ~ deep_order, 'Nhập đúng số điện thoại đầy đủ đã đặt hàng ở biểu mẫu phía trên hoặc đăng nhập qua Email để kiểm tra đơn hàng.', 'Đăng nhập qua Email', '/dang-nhap?next=' ~ (('/tra-cuu?order=' ~ deep_order)|urlencode), 'Liên hệ hỗ trợ', _sup_url_nv, heading_tag='h2') }}
       {% else %}
       {{ ui_state_box('empty', 'Sẵn sàng tra cứu tiến độ đơn hàng', 'Nhập mã đơn (và số điện thoại đầy đủ nếu chưa đăng nhập) để xem trạng thái cập nhật theo thời gian thực.', 'Tạo đơn mới', '/#nap', heading_tag='h2') }}
@@ -221,7 +221,7 @@
       var webPushOrderCompleted = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_push_order_completed')) else 'false' }};
       var bankDeeplinksEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('bank_and_order_deeplinks')) else 'false' }};
       var webShareEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('web_share_api')) else 'false' }};
-      var supportUrl = {{ support_url|default('/track', true) | tojson }};
+      var supportUrl = {{ support_url|default('/tra-cuu', true) | tojson }};
       var expireTimer = null;
 
       function esc(s) {

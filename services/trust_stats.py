@@ -38,13 +38,13 @@ def _sanitize_support_url(raw_url: str) -> str:
     """Allow only safe HTTP(S) or root-relative internal paths for support CTA links."""
     candidate = str(raw_url or "").strip()
     if not candidate:
-        return "/track"
+        return "/tra-cuu"
     low = candidate.lower()
     if low.startswith("https://") or low.startswith("http://"):
         return candidate
     if candidate.startswith("/") and not candidate.startswith("//"):
         return candidate
-    return "/track"
+    return "/tra-cuu"
 
 
 def _resolve_support_channel(cfg: dict[str, Any] | None) -> tuple[str, str]:
@@ -78,7 +78,7 @@ def _resolve_support_channel(cfg: dict[str, Any] | None) -> tuple[str, str]:
         clean_bot = tg_bot.lstrip("@")
         url = tg_bot if tg_bot.startswith("http") else f"https://t.me/{clean_bot}"
         return f"Telegram @{clean_bot}" if not tg_bot.startswith("http") else "Hỗ trợ Telegram", _sanitize_support_url(url)
-    return "—", "/track"
+    return "—", "/tra-cuu"
 
 
 def get_trust_stats(cfg: dict[str, Any] | None = None, *, bypass_cache: bool = False) -> dict[str, Any]:

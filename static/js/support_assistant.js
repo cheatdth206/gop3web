@@ -370,7 +370,7 @@
         return;
       }
       const fallbackUrl = tabKey === "lookup"
-        ? (action.order_code ? "/track/" + encodeURIComponent(action.order_code) : "/track")
+        ? (action.order_code ? "/track/" + encodeURIComponent(action.order_code) : "/tra-cuu")
         : "/?tab=" + encodeURIComponent(tabKey);
       const safeDest = safeHref(fallbackUrl);
       if (safeDest && global.location) {

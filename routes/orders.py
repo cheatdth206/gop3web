@@ -4691,7 +4691,7 @@ def public_track_order(order_id=None):
     q_param = (request.args.get("order") or request.args.get("q") or request.args.get("code") or request.args.get("order_id") or "").strip()
     oid = str(order_id or q_param or "").strip().upper()
     if not oid:
-        return render_template("track.html", order=None, error=None, initial_query=""), 200
+        return redirect("/tra-cuu", code=302)
     client_ip = get_client_ip()
     if not _consume_lookup_rate_limit(client_ip):
         resp_429 = make_response(

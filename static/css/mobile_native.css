@@ -365,3 +365,149 @@
   html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__title { font-size: 14px !important; }
   html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker button.dth-svc-card[data-service-state="active"]::after { font-size: 12px; padding: 7px 8px; }
 }
+
+/* Detail views must feel like the same app, not a second legacy website. */
+@media(max-width:768px) {
+  html body.lh-landing-body.lh-step2-open {
+    --bg-page:var(--native-paper); --bg-canvas:var(--native-paper);
+    background:var(--native-paper) !important;
+  }
+  html body.lh-landing-body.lh-step2-open::before { display:none !important; }
+  html body.lh-landing-body.lh-step2-open main#main-content { max-width:680px !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker { margin:10px 0 0 !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-sec-head { display:none !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-grid {
+    display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important; align-items:center !important;
+    gap:6px !important; overflow:auto !important; padding:2px 0 7px !important; scrollbar-width:none;
+  }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card {
+    display:flex !important; flex-direction:row !important; align-items:center !important; justify-content:center !important;
+    min-height:42px !important; height:42px !important; min-width:0 !important; width:auto !important;
+    padding:6px 10px !important; gap:6px !important; border:1px solid transparent !important;
+    background:var(--native-card) !important; border-radius:10px !important; box-shadow:none !important;
+  }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card:is(.is-selected,.lh-tile--active,[aria-current="true"]) {
+    background:var(--native-soft) !important; border:1px solid var(--native-primary) !important;
+  }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__title { font-size:12.5px !important; font-weight:600 !important; white-space:nowrap !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card:is(.is-selected,.lh-tile--active) .dth-svc-card__title { color:var(--native-primary) !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__ico {
+    width:22px !important; height:22px !important; min-width:22px !important; border-radius:6px !important; font-size:12px !important;
+  }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__ico svg { width:15px; height:15px; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker .dth-svc-card__maint-link { min-height:0 !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker [data-service-card-tab="giftcode"] { order:6 !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker [data-service-card-tab="top"] { order:7 !important; }
+  html body.lh-landing-body.lh-step2-open #lhStep2Bar.lh-step2-bar { margin:0 0 8px !important; min-height:0 !important; }
+  html body.lh-landing-body.lh-step2-open #lhStep2BackBtn {
+    min-height:40px !important; padding:0 !important; border:0 !important; background:transparent !important;
+    box-shadow:none !important; font-size:13px !important; font-weight:600 !important;
+  }
+  html body.lh-landing-body.lh-step2-open #utilityStripShell { margin:0 0 12px !important; padding:8px 12px !important; border:0 !important; background:var(--native-card) !important; border-radius:12px !important; box-shadow:none !important; }
+  html body.lh-landing-body #utilityStripShell .dth-utility-strip-summary { display:none !important; }
+  html body.lh-landing-body #utilityStripShell .dth-utility-strip-badge { background:transparent !important; color:var(--native-primary) !important; font-size:12px !important; padding:0 !important; }
+  html body.lh-landing-body #utilityStripShell #utilityStripToggle { font-size:12px !important; min-height:36px !important; box-shadow:none !important; }
+  html body.lh-landing-body .tab-content-panel .hero-section {
+    padding:4px 0 14px !important; margin:0 0 8px !important; background:transparent !important;
+    border:0 !important; box-shadow:none !important; border-radius:0 !important;
+  }
+  html body.lh-landing-body .tab-content-panel .hero-section::before,
+  html body.lh-landing-body .tab-content-panel .hero-section::after { display:none !important; }
+  html body.lh-landing-body .tab-content-panel .hero-section .hero-badge {
+    font-size:10px !important; line-height:1.35 !important; padding:4px 8px !important; border:0 !important;
+    background:var(--native-soft) !important; color:var(--native-primary) !important; margin-bottom:6px !important;
+  }
+  html body.lh-landing-body .tab-content-panel .hero-section .hero-title {
+    font-size:23px !important; line-height:1.22 !important; letter-spacing:-.035em !important; color:var(--native-ink) !important;
+  }
+  html body.lh-landing-body .tab-content-panel .hero-section .hero-desc {
+    color:var(--native-muted) !important; font-size:13px !important; line-height:1.5 !important; margin:6px 0 0 !important;
+    font-weight:400 !important; overflow-wrap:anywhere;
+  }
+  html body.lh-landing-body .tab-content-panel :is(.order-grid,.order-form-card) { width:100% !important; min-width:0 !important; max-width:none !important; }
+  html body.lh-landing-body .tab-content-panel .order-grid { display:grid; grid-template-columns:minmax(0,1fr) !important; gap:12px !important; margin-top:8px !important; }
+  html body.lh-landing-body .tab-content-panel .order-form-card {
+    padding:14px !important; border:1px solid var(--native-line) !important; border-radius:16px !important;
+    background:var(--native-paper) !important; box-shadow:none !important;
+  }
+  html body.lh-landing-body .tab-content-panel .order-form-card::before { display:none !important; }
+  html body.lh-landing-body .tab-content-panel .card-title {
+    font-size:18px !important; line-height:1.35 !important; margin:0 0 16px !important; padding:0 !important;
+    border:0 !important; color:var(--native-ink) !important;
+  }
+  html body.lh-landing-body .tab-content-panel .form-group { margin-bottom:18px !important; min-width:0 !important; }
+  html body.lh-landing-body .tab-content-panel .form-group > label { font-size:14px !important; line-height:1.4 !important; font-weight:600 !important; margin-bottom:8px !important; }
+  html body.lh-landing-body .tab-content-panel .step-num { width:22px !important; height:22px !important; min-width:22px !important; background:var(--native-soft) !important; color:var(--native-primary) !important; border:0 !important; box-shadow:none !important; font-size:12px !important; }
+  html body.lh-landing-body .tab-content-panel :is(.form-input,.dth-input-wrap input) {
+    min-height:46px !important; border:1px solid var(--native-line) !important; background:var(--native-card) !important;
+    border-radius:10px !important; box-shadow:none !important; color:var(--native-ink) !important;
+  }
+  html body.lh-landing-body .tab-content-panel :is(.form-input,.dth-input-wrap input):focus { border-color:var(--native-primary) !important; outline:2px solid var(--native-soft); }
+  html body.lh-landing-body .tab-content-panel :is(.locket-packages-grid,#premPackagesGrid) {
+    display:grid !important; grid-template-columns:minmax(0,1fr) !important; width:100% !important; max-width:none !important; gap:8px !important;
+  }
+  html body.lh-landing-body .tab-content-panel :is(.locket-pkg-item,.prem-pkg-card) {
+    display:grid !important; grid-template-columns:minmax(0,1fr) auto !important; gap:5px 8px !important; width:100% !important;
+    max-width:none !important; min-width:0 !important; min-height:0 !important; align-items:center !important; padding:12px !important;
+    text-align:left !important; background:var(--native-card) !important; border:1px solid transparent !important;
+    border-radius:12px !important; box-shadow:none !important;
+  }
+  html body.lh-landing-body .tab-content-panel :is(.locket-pkg-item,.prem-pkg-card).active { background:var(--native-soft) !important; border:1px solid var(--native-primary) !important; }
+  html body.lh-landing-body .tab-content-panel :is(.locket-pkg-item,.prem-pkg-card) :is(.pkg-header,.pkg-name,.pkg-badge) { grid-column:1; justify-self:start; margin:0 !important; max-width:100%; }
+  html body.lh-landing-body .tab-content-panel :is(.locket-pkg-item,.prem-pkg-card) .pkg-price { grid-column:2; grid-row:1 / span 2; font-family:inherit !important; color:var(--native-primary) !important; font-size:17px !important; white-space:nowrap; }
+  html body.lh-landing-body .tab-content-panel :is(.locket-pkg-item,.prem-pkg-card) .pkg-name { font-size:14px !important; font-weight:700 !important; color:var(--native-ink) !important; }
+  html body.lh-landing-body .tab-content-panel :is(.locket-pkg-item,.prem-pkg-card) :is(.pkg-desc,.dth-prem-stock-row) { grid-column:1 / -1; text-align:left !important; font-size:12.5px !important; line-height:1.45 !important; }
+  html body.lh-landing-body .tab-content-panel .dth-prem-stock-row { flex-wrap:wrap; gap:6px; }
+  html body.lh-landing-body .tab-content-panel .pkg-badge { position:static !important; font-size:11px !important; line-height:1.3 !important; }
+  html body.lh-landing-body .tab-content-panel :is(#mxhPlatformFilter,#mxhActionFilter,#premPlatformFilter) {
+    display:flex !important; flex-wrap:nowrap !important; overflow:auto !important; scrollbar-width:none; gap:6px !important;
+    margin:0 0 8px !important; padding:2px 0 4px !important;
+  }
+  html body.lh-landing-body .tab-content-panel :is(#mxhPlatformFilter,#mxhActionFilter,#premPlatformFilter) button {
+    flex:0 0 auto !important; min-height:40px !important; height:auto !important; padding:8px 12px !important;
+    font-size:13px !important; line-height:1.3 !important; border:0 !important; border-radius:10px !important;
+    box-shadow:none !important; background:var(--native-card) !important; color:var(--native-ink) !important; white-space:nowrap;
+  }
+  html body.lh-landing-body .tab-content-panel :is(#mxhPlatformFilter,#mxhActionFilter,#premPlatformFilter) button.active { color:white !important; background:#4f46e5 !important; }
+  html body.lh-landing-body #mxhSecondaryFilters { border:0 !important; border-radius:10px !important; background:var(--native-card) !important; box-shadow:none !important; margin:8px 0 12px !important; }
+  html body.lh-landing-body #mxhServerList .mxh-radio-row {
+    display:flex !important; flex-wrap:wrap !important; padding:10px !important; gap:6px 8px !important;
+    border:1px solid var(--native-line) !important; box-shadow:none !important; border-radius:10px !important;
+    background:var(--native-paper) !important;
+  }
+  html body.lh-landing-body #mxhServerList .mxh-radio-row.is-selected { background:var(--native-soft) !important; border-color:var(--native-primary) !important; }
+  html body.lh-landing-body #mxhServerList .mxh-radio-main { flex:1 1 calc(100% - 30px) !important; overflow:visible !important; min-width:0 !important; }
+  html body.lh-landing-body #mxhServerList .mxh-radio-name { white-space:normal !important; overflow:visible !important; font-size:13px !important; line-height:1.4 !important; }
+  html body.lh-landing-body #mxhServerList .mxh-radio-price { margin-left:28px !important; color:var(--native-primary) !important; font-size:13px !important; }
+  html body.lh-landing-body.is-order-checkout-context #mobileStickyCheckoutBar:not([hidden]) {
+    position:fixed !important; inset:auto 0 0 !important; z-index:46 !important;
+    background:var(--native-paper) !important; border:0 !important; border-top:1px solid var(--native-line) !important;
+    box-shadow:0 -4px 20px #11182708 !important; padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px)) !important;
+    gap:8px !important; min-height:68px !important;
+  }
+  html body.lh-landing-body #mobileStickyCheckoutBar #mobileStickyLabel { color:var(--native-muted) !important; font-size:11px !important; font-weight:500 !important; line-height:1.35 !important; }
+  html body.lh-landing-body #mobileStickyCheckoutBar #mobileStickyTotal { font-family:inherit !important; color:var(--native-primary) !important; font-size:19px !important; font-weight:800 !important; line-height:1.3 !important; }
+  html body.lh-landing-body #mobileStickyCheckoutBar :is(#btnMobileStickySummary,#btnMobileStickySubmit) { min-height:44px !important; border:0 !important; box-shadow:none !important; border-radius:10px !important; font-size:13px !important; font-weight:700 !important; }
+  html body.lh-landing-body #mobileStickyCheckoutBar #btnMobileStickySummary { background:var(--native-card) !important; color:var(--native-ink) !important; min-width:64px !important; }
+  html body.lh-landing-body #mobileStickyCheckoutBar #btnMobileStickySubmit { background:#4f46e5 !important; color:white !important; min-width:100px !important; }
+  html body.lh-landing-body #mobileStickyCheckoutBar #btnMobileStickySubmit:disabled { background:var(--native-muted-card) !important; color:var(--native-muted) !important; opacity:1 !important; cursor:not-allowed; }
+  /* Restore fast access to the free tools from compact overview. */
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-mobile-tools-card {
+    display:flex !important; flex-direction:row !important; align-items:center !important; gap:12px !important; min-height:58px !important;
+    border:0 !important; padding:10px 14px !important; background:var(--native-card) !important; box-shadow:none !important; border-radius:14px !important;
+  }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-mobile-tools-card::after { content:"Mở →"; color:var(--native-primary); font-size:13px; font-weight:600; }
+  html body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-mobile-tools-card .dth-svc-card__ico { width:36px !important; height:36px !important; min-width:36px !important; }
+}
+@media(max-width:768px){
+  html body.lh-landing-body #heroQuickSearchForm { max-width:none !important; }
+  html body.lh-landing-body.lh-step2-open #dthServicePicker :is([data-service-card-tab="chungsuc"],[data-tab-target="chungsuc"]) { order:8 !important; }
+  html body.lh-landing-body.lh-step2-open #lhStep2Bar.lh-step2-bar { justify-content:flex-start !important; }
+  html body.lh-landing-body #utilityStripShell .dth-utility-strip-badge { border:0 !important; }
+  html body.lh-landing-body.is-order-checkout-context #mobileStickyCheckoutBar:not([hidden]) { border-top:1px solid var(--native-line) !important; }
+  html body.lh-landing-body .tab-content-panel .input-with-action { display:flex !important; flex-direction:column !important; align-items:stretch !important; gap:8px !important; }
+  html body.lh-landing-body .tab-content-panel .input-with-action > * { width:100% !important; max-width:100% !important; min-width:0 !important; flex:none !important; }
+}
+@media(max-width:768px){
+  html body.lh-landing-body.lh-step2-open #lhStep2Bar #lhStep2BackBtn { margin:0 auto 0 0 !important; }
+}

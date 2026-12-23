@@ -66,7 +66,7 @@
 
   function bindPrefetchLinks() {
     // Only prefetch cacheable public pages on explicit pointer/touch intent (never private no-store auth routes)
-    const IMPORTANT_ROUTES = ["/tra-cuu", "/danh-gia", "/track"];
+    const IMPORTANT_ROUTES = ["/tra-cuu", "/danh-gia"];
     const links = Array.from(document.querySelectorAll("a[href]")).filter((a) => {
       const href = a.getAttribute("href") || "";
       return IMPORTANT_ROUTES.some((r) => href === r || href.startsWith(r + "?"));

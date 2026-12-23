@@ -38,7 +38,9 @@
     <a href="/blog" class="dth-btn-outline">Xem tất cả {{ free_tools_count|default(17, true) }} công cụ</a>
   </div>
   <div class="dth-teaser-grid">
-    {% for t in _rel_tools[:3] %}
+    {% set current_path = request.path.rstrip('/') if request is defined else '' %}
+    {% for t in _rel_tools if t.url.split('?')[0].split('#')[0].rstrip('/') != current_path %}
+    {% if loop.index <= 3 %}
     <a href="{{ t.url }}" class="dth-teaser-row">
       <div class="dth-teaser-row__copy">
         <strong><i class="{{ t.icon }}" aria-hidden="true"></i> {{ t.title }}</strong>
@@ -46,6 +48,7 @@
       </div>
       <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
     </a>
+    {% endif %}
     {% endfor %}
   </div>
   <div style="margin-top:16px;">

@@ -1108,3 +1108,34 @@ html[data-theme="anime-paper"] .dth-service-group {
     animation: none !important;
   }
 }
+
+/* A generated top-up quote is a separate read-only payment view, not a second submit form. */
+#dthTopupWizard[data-quote-ready="true"] [data-wizard-pane="3"] > :is(.dth-wizard-summary,.dth-wizard-actions) {
+  display:none !important;
+}
+#dthTopupWizard[data-quote-ready="true"] .dth-wizard-steps { display:none !important; }
+#topupResultBox:not([hidden]) {
+  max-width:460px; margin:12px auto 0; padding:20px;
+  text-align:center; border:1px solid var(--color-line); background:var(--color-surface);
+  border-radius:16px; box-sizing:border-box; scroll-margin-top:72px;
+}
+#topupResultBox .dth-topup-result-head { display:flex; flex-direction:column; align-items:center; gap:6px; }
+#topupResultBox .dth-topup-result-head h3 { margin:0; font-size:18px; line-height:1.3; font-weight:700; color:var(--text-primary,var(--color-ink)); }
+#topupResultBox .dth-topup-result-amount { font-size:30px; line-height:1.25; font-weight:800; font-variant-numeric:tabular-nums; margin:12px 0 2px; color:var(--text-primary,var(--color-ink)); }
+#topupResultBox .dth-topup-result-method { margin:0 0 14px; font-size:13px; color:var(--text-secondary,var(--color-ink-2)); }
+#topupResultBox .dth-topup-qr-wrap { display:flex; justify-content:center; margin:0 auto 16px; width:100%; }
+#topupResultBox .dth-topup-qr {
+  display:block; width:min(100%,260px); max-width:100%; height:auto;
+  margin:0 auto; border-radius:12px; object-fit:contain; background:white;
+}
+#topupResultBox .dth-topup-transfer {
+  border-radius:12px; padding:12px; background:var(--color-bg-subtle); text-align:left;
+  border:1px solid var(--color-line);
+}
+#topupResultBox .dth-topup-transfer > span { font-size:12px; color:var(--text-secondary,var(--color-ink-2)); }
+#topupResultBox .dth-topup-transfer > div { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:5px; }
+#topupResultBox .dth-topup-transfer strong { min-width:0; overflow-wrap:anywhere; font-size:15px; color:var(--text-primary,var(--color-ink)); }
+#topupResultBox .dth-topup-copy { flex:0 0 auto; min-height:40px; padding:0 10px; font-size:12px; border-radius:8px; white-space:nowrap; }
+#topupResultBox .dth-topup-result-hint { font-size:13px; line-height:1.5; text-align:left; margin:12px 0; color:var(--text-secondary,var(--color-ink-2)); }
+#topupResultBox .dth-topup-result-actions { display:grid; grid-template-columns:1fr; gap:6px; }
+#topupResultBox .dth-topup-result-actions > * { width:100%; min-height:44px; height:auto; border-radius:10px; box-sizing:border-box; font-size:14px; }

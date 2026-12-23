@@ -406,6 +406,26 @@
       document.head.appendChild(sc);
     }
 
+    // Move the existing support/AI launcher rather than adding a second floating control.
+    // Keep the dialog attached to the document so it can overlay the full viewport.
+    if (sdRoot && sdToggle) {
+      const mobileQuery = window.matchMedia("(max-width: 768px)");
+      const originalParent = sdRoot.parentElement;
+      const syncLauncher = () => {
+        const actions = document.querySelector(".site-header .header-actions");
+        if (mobileQuery.matches && actions) {
+          if (sdRoot.parentElement !== actions) actions.appendChild(sdRoot);
+          sdRoot.classList.add("dth-speed-dial--header");
+        } else {
+          if (originalParent && sdRoot.parentElement !== originalParent) originalParent.insertBefore(sdRoot, originalParent.firstChild);
+          sdRoot.classList.remove("dth-speed-dial--header");
+        }
+        setSpeedDialOpen(false);
+      };
+      syncLauncher();
+      if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", syncLauncher);
+      else if (mobileQuery.addListener) mobileQuery.addListener(syncLauncher);
+    }
     if (sdToggle && sdMenu) {
       sdToggle.addEventListener("click", (ev) => {
         ev.stopPropagation();

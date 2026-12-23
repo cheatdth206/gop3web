@@ -321,6 +321,7 @@
     const btnSubmit = root.querySelector("#btnTopupConfirmSubmit");
     if (btnSubmit) {
       btnSubmit.addEventListener("click", async () => {
+        if (btnSubmit.disabled || root.dataset.quoteReady === "true") return;
         showError("");
         btnSubmit.disabled = true;
         const oldLabel = btnSubmit.textContent;
@@ -343,19 +344,32 @@
           }
           const q = payload.quote;
           if (resultBox) {
-            resultBox.hidden = false;
+            const code = escapeHtml(q.ref_code);
             const qrHtml = q.qr_url
-              ? `<img src="${escapeHtml(q.qr_url)}" alt="Mã VietQR nạp tiền ${escapeHtml(q.amount_formatted)}" loading="lazy" decoding="async" style="max-width:220px;width:100%;height:auto;border-radius:var(--radius-sm);margin:10px 0;">`
+              ? `<img class="dth-topup-qr" src="${escapeHtml(q.qr_url)}" alt="Mã VietQR nạp tiền ${escapeHtml(q.amount_formatted)}" decoding="async">`
               : "";
             resultBox.innerHTML =
-              `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">` +
-                `<strong>Mã yêu cầu: ${escapeHtml(q.ref_code)}</strong>` +
-                renderBadge("pending") +
-              `</div>` +
-              `<p style="margin:4px 0;font-size:0.9rem;">Số tiền: <strong>${escapeHtml(q.amount_formatted)}</strong> • ${escapeHtml(q.method_label)}</p>` +
-              qrHtml +
-              `<p style="margin:6px 0 0;font-size:0.84rem;color:var(--color-text-muted);">Chuyển khoản đúng nội dung <strong>${escapeHtml(q.ref_code)}</strong> để hệ thống tự động đối soát, sau đó kiểm tra tiến độ tại trang Tra cứu đơn.</p>` +
-              `<div style="margin-top:10px;"><a class="dth-btn-outline" href="/tra-cuu?order=${encodeURIComponent(q.ref_code)}">Mở trang tra cứu đơn</a></div>`;
+              `<div class="dth-topup-result-head"><h3 tabindex="-1">Thanh toán yêu cầu nạp</h3>${renderBadge("pending")}</div>` +
+              `<p class="dth-topup-result-amount">${escapeHtml(q.amount_formatted)}</p>` +
+              `<p class="dth-topup-result-method">${escapeHtml(q.method_label)}</p>` +
+              (qrHtml ? `<div class="dth-topup-qr-wrap">${qrHtml}</div>` : "") +
+              `<div class="dth-topup-transfer"><span>Nội dung chuyển khoản</span><div><strong>${code}</strong><button type="button" class="dth-btn-outline dth-topup-copy" data-copy-text="${code}" data-copy-msg="Đã sao chép nội dung chuyển khoản">Sao chép</button></div></div>` +
+              `<p class="dth-topup-result-hint">Chuyển khoản đúng nội dung để hệ thống tự động đối soát. Sau đó, xem tiến độ ở mục Đơn hàng.</p>` +
+              `<div class="dth-topup-result-actions"><a class="dth-btn-primary" href="/tra-cuu?order=${encodeURIComponent(q.ref_code)}">Xem đơn hàng →</a><button type="button" class="dth-btn-ghost" id="btnTopupNewQuote">Tạo yêu cầu nạp khác</button></div>`;
+            root.dataset.quoteReady = "true";
+            resultBox.hidden = false;
+            // The existing request stays valid; a new request requires an explicit action.
+            resultBox.querySelector("#btnTopupNewQuote")?.addEventListener("click", () => {
+              delete root.dataset.quoteReady;
+              btnSubmit.disabled = false;
+              resultBox.hidden = true;
+              resultBox.replaceChildren();
+              state.step = 1;
+              renderStep();
+              amountInput?.focus({ preventScroll: true });
+              root.scrollIntoView({ block: "start", behavior: "auto" });
+            });
+            resultBox.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
           }
           if (window.DTHTelegram && typeof window.DTHTelegram.haptic === "function") {
             window.DTHTelegram.haptic("success");
@@ -366,7 +380,7 @@
             window.DTHTelegram.haptic("error");
           }
         } finally {
-          btnSubmit.disabled = false;
+          btnSubmit.disabled = root.dataset.quoteReady === "true";
           btnSubmit.textContent = oldLabel;
         }
       });

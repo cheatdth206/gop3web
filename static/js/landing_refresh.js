@@ -11,7 +11,7 @@
   const TAB_RE = /^(hotlike|chungsuc|locket|mxh|premium|nap|top|vip|giftcode|lookup|tools|guide)$/;
   const doc = document, $ = (id) => doc.getElementById(id);
   const mqR = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const isD = () => innerWidth > 768, isFD = () => innerWidth >= 768;
+  const isD = () => innerWidth > 768, isFD = () => innerWidth > 768;
   const isLand = () => !!(doc.body?.classList.contains("lh-landing-body") || doc.body?.dataset.lhRefresh === "1");
   const obs = (el, fn, attrs, sub) => el && typeof MutationObserver === "function" && new MutationObserver(fn).observe(el, { attributes: true, subtree: !!sub, attributeFilter: attrs });
   const tKey = (el) => (el.getAttribute("data-service-card-tab") || el.getAttribute("data-tab-target") || el.getAttribute("data-tab") || (el.getAttribute("onclick") || "").match(/'(\w+)'/)?.[1] || "").trim().toLowerCase();
@@ -108,7 +108,7 @@
       });
       syncPicker("nap");
       try { window.syncMobileStickyCheckout?.(); const u = new URL(location.href); u.searchParams.set("tab", "nap"); history?.replaceState?.({}, "", u.toString()); } catch (_) {}
-      if (o.scroll !== false) { go((!isD() && $("dthServicePicker")) || $("lhStep2Bar") || $("nap")); setTimeout(() => $("topupAmountInput")?.focus?.({ preventScroll: true }), 180); }
+      if (o.scroll !== false) { go((!isD() && $("dthServicePicker")) || $("lhStep2Bar") || $("nap")); if (isD()) setTimeout(() => $("topupAmountInput")?.focus?.({ preventScroll: true }), 180); }
       return;
     }
     if (!o.skipSwitch && !inSw && typeof window.__dthOrigSwitchTab === "function") {
@@ -159,7 +159,15 @@
     else { w.style.removeProperty("display"); b?.style.removeProperty("display"); }
   };
   const syncSheet = () => { const s = $("mobileBottomSheet"); doc.body?.classList.toggle("lh-sheet-open", !!(s && !s.hidden && s.getAttribute("aria-hidden") !== "true" && s.style.display !== "none" && !s.classList.contains("hidden"))); };
-  const syncFoot = () => { const dk = isFD(); doc.querySelectorAll("details.ct-footer-col,details.lh-footer-acc").forEach((d, i) => { d.dataset.ctUserToggled = "1"; if (dk) d.open = true; else if (d.dataset.lhUserToggled !== "1") d.open = i === 0; }); };
+  const syncFoot = () => { const dk = isFD(); doc.querySelectorAll("details.ct-footer-col,details.lh-footer-acc").forEach((d, i) => { d.dataset.ctUserToggled = "1"; if (dk) d.open = true; else if (d.dataset.lhUserToggled !== "1") d.open = false; }); };
+  function compactSupplementaryInfo() {
+    if (isD()) return;
+    doc.querySelectorAll("details.lh-panel-prose-details").forEach(d => {
+      if (d.dataset.nativeGuideInitialized === "1") return;
+      d.dataset.nativeGuideInitialized = "1";
+      d.open = false;
+    });
+  }
 
   function burst(btn, ev) {
     if (!doc.body || btn.disabled || mqR?.matches) return;
@@ -311,7 +319,7 @@
     obs(doc.documentElement, () => syncPicker(), ["data-active-tab"]);
     syncSheet(); obs($("mobileBottomSheet"), syncSheet, ["hidden", "class", "style", "aria-hidden"]);
     syncNotif(); obs($("headerNotifDropdown"), syncNotif, ["hidden"]);
-    syncFoot();
+    syncFoot(); compactSupplementaryInfo();
     // Keep horizontal scroll right-edge fade hint accurate on MXH pill bars
     ["mxhPlatformFilter", "mxhActionFilter"].forEach((id) => {
       const el = $(id);
@@ -322,12 +330,12 @@
       el.addEventListener("scroll", upd, { passive: true });
       addEventListener("resize", upd, { passive: true });
     });
-    addEventListener("resize", () => { syncFoot(); syncNotif(); }, { passive: true });
+    addEventListener("resize", () => { syncFoot(); compactSupplementaryInfo(); syncNotif(); }, { passive: true });
     doc.addEventListener("click", onCap, true); doc.addEventListener("click", onClk);
     doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("popupAnnouncementModal")?.classList.contains("lh-modal-open")) closeAnn(); });
   }
 
   window.openStep2 = openStep2; window.closeStep2 = closeStep2;
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init, { once: true });
-  else { init(); if (doc.readyState !== "complete") doc.addEventListener("DOMContentLoaded", () => { wrapSw(); syncPicker(); syncFoot(); }, { once: true }); }
+  else { init(); if (doc.readyState !== "complete") doc.addEventListener("DOMContentLoaded", () => { wrapSw(); syncPicker(); syncFoot(); compactSupplementaryInfo(); }, { once: true }); }
 })();

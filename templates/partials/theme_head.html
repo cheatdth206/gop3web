@@ -14,7 +14,7 @@
       var root = document.documentElement;
       var saved = null;
       try { saved = localStorage.getItem(KEY); } catch (e) {}
-      var pref = (saved === "light" || saved === "dark" || saved === "anime-paper" || saved === "system") ? saved : (a11yEnabled ? "system" : "light");
+      var pref = (saved === "light" || saved === "dark" || saved === "anime-paper" || saved === "system") ? saved : "light";
       var sysDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
       var t = pref === "system" ? (sysDark ? "dark" : "light") : pref;
       var isDark = t === "dark";
@@ -22,7 +22,7 @@
       root.dataset.themePref = pref;
       root.classList.toggle("dark", isDark);
       root.style.colorScheme = isDark ? "dark" : "light";
-      var tc = isDark ? "#191640" : "#FBFAFF";
+      var tc = isDark ? "#111827" : "#FFFFFF";
       var m = document.querySelector('meta[name="theme-color"]');
       if (!m && document.head) {
         m = document.createElement("meta");
@@ -50,8 +50,8 @@
         navigator.serviceWorker.getRegistration('/').then(function (r) { if (r) r.update(); }).catch(function () {});
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           try {
-            if (!sessionStorage.getItem('dth:sw-v10')) {
-              sessionStorage.setItem('dth:sw-v10', '1');
+            if (!sessionStorage.getItem('dth:sw-v11')) {
+              sessionStorage.setItem('dth:sw-v11', '1');
               window.location.reload();
             }
           } catch (e) {}

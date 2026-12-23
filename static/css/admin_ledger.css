@@ -1478,3 +1478,15 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
   overflow: visible;
   text-overflow: clip;
 }
+
+.admin-layout select:not([multiple], .sr-only) {
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: min(100%, 12rem);
+  max-width: 100%;
+  box-sizing: border-box;
+  text-overflow: clip;
+}
+.admin-layout :is(.filter-row, .filters-row, .admin-toolbar, .inbox-filters):has(select) {
+  flex-wrap: wrap;
+}

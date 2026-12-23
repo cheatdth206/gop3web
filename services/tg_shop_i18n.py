@@ -27,14 +27,17 @@ LANG_LABELS: dict[str, str] = {
 }
 
 BOT_COMMANDS_LIST: list[dict[str, str]] = [
-    {"command": "start", "description": "Khởi động & Mở Menu Chính DTHub"},
-    {"command": "menu", "description": "Mở Menu & Bàn phím nhanh 24/7"},
-    {"command": "nap", "description": "Nạp tiền vào ví (VietQR / Binance USDT)"},
+    {"command": "start", "description": "Mở Menu Chính & Ví DTHub 24/7"},
+    {"command": "menu", "description": "Bật lại Menu & Bàn phím nhanh"},
+    {"command": "kho", "description": "Mở Kho Tài Khoản Giao Ngay"},
+    {"command": "don", "description": "Tra cứu đơn hàng (/don MÃ_ĐƠN)"},
+    {"command": "nap", "description": "Nạp ví tự động (VietQR / USDT)"},
     {"command": "sodu", "description": "Xem số dư ví VNĐ & USDT"},
-    {"command": "lichsu", "description": "Xem lịch sử giao dịch & đơn mua"},
-    {"command": "dattruoc", "description": "Quản lý đơn đặt trước (Pre-order FIFO)"},
+    {"command": "lichsu", "description": "Lịch sử giao dịch & đơn mua"},
+    {"command": "dattruoc", "description": "Quản lý đơn đặt trước FIFO"},
     {"command": "partner", "description": "Đối tác API & Lấy X-API-Key"},
-    {"command": "help", "description": "Trợ giúp & Liên hệ CSKH DTHub"},
+    {"command": "lang", "description": "Đổi ngôn ngữ (VI / EN / ZH)"},
+    {"command": "help", "description": "Trợ giúp & Chat trực tiếp CSKH"},
 ]
 
 
@@ -80,13 +83,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_pay_vietqr": "🏦 Thanh toán VietQR",
         "btn_reply_kb_ready": "⌨️ Đã bật bàn phím nhanh bên dưới!",
         # Core / Welcome / Language / Errors
-        "welcome_header": "✨ <b>DTHub — Cửa Hàng Số Tự Động 24/7</b>",
+        "welcome_header": "✨ <b>DTHub — Hệ Sinh Thái Số Tự Động 24/7</b>",
         "welcome_body": (
-            "Chào mừng bạn đến với <b>DTHub</b> (<a href=\"{shop_url}\">dth206.vercel.app</a>)!\n"
-            "• Số dư ví: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
-            "• Tỷ giá hiện tại: <code>1 USDT = {rate_vnd}</code>\n"
-            "• Kho tài khoản giao ngay 24/7, dịch vụ Liên Quân • Locket Gold • MXH tự động.\n\n"
-            "Chọn thao tác nhanh bên dưới hoặc dán trực tiếp link MXH / UID Liên Quân / mã đơn:"
+            "<blockquote>"
+            "💎 <b>Số dư ví:</b> <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
+            "💱 <b>Tỷ giá:</b> <code>1 USDT = {rate_vnd}</code>\n"
+            "🌐 <b>Web:</b> <a href=\"{shop_url}\">dth206.vercel.app</a>"
+            "</blockquote>\n"
+            "⚡ Giao tự động 24/7 • 🔒 Không cần mật khẩu • 🛡 Bảo hành 1 đổi 1\n\n"
+            "👇 <i>Chọn thao tác bên dưới hoặc dán thẳng link MXH, UID Liên Quân, mã đơn:</i>"
         ),
         "language_picker_title": (
             "🌐 <b>Chọn ngôn ngữ hiển thị / Choose Language / 选择语言</b>\n"
@@ -203,13 +208,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         # Wallet / Deposit / Balance / History
         "balance_body": (
-            "💲 <b>THÔNG TIN VÍ DTHUB CỦA BẠN</b>\n"
-            "• Chat ID: <code>{chat_id}</code>\n"
-            "• Số dư hiện tại: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
+            "💳 <b>VÍ ĐIỆN TỬ DTHUB</b>\n"
+            "<blockquote>"
+            "• ID ví: <code>{chat_id}</code>\n"
+            "• Số dư khả dụng: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
             "• Tổng đã nạp: <b>{total_deposited_vnd}</b>\n"
-            "• Hoa hồng mời bạn bè: <b>{referral_earned_vnd}</b>\n"
-            "• Hạng đại lý: <b>{partner_badge}</b>\n"
+            "• Hoa hồng giới thiệu: <b>{referral_earned_vnd}</b>\n"
+            "• Hạng tài khoản: <b>{partner_badge}</b>\n"
             "• Tỷ giá quy đổi: <code>1 USDT = {rate_vnd}</code>"
+            "</blockquote>"
         ),
         "partner_badge_yes": "🤝 Đại lý API (-{discount_pct}%)",
         "partner_badge_no": "Thành viên tiêu chuẩn",
@@ -396,13 +403,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_pay_vietqr": "🏦 Pay with VietQR",
         "btn_reply_kb_ready": "⌨️ Quick keyboard enabled below!",
         # Core / Welcome / Language / Errors
-        "welcome_header": "✨ <b>DTHub — 24/7 Automated Digital Shop</b>",
+        "welcome_header": "✨ <b>DTHub — 24/7 Digital Ecosystem</b>",
         "welcome_body": (
-            "Welcome to <b>DTHub</b> (<a href=\"{shop_url}\">dth206.vercel.app</a>)!\n"
-            "• Wallet Balance: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
-            "• Exchange Rate: <code>1 USDT = {rate_vnd}</code>\n"
-            "• Instant 24/7 digital stock vault + Arena of Valor, Locket Gold &amp; Social Media services.\n\n"
-            "Choose an option below or paste any social URL / Game UID / Order ID:"
+            "<blockquote>"
+            "💎 <b>Wallet Balance:</b> <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
+            "💱 <b>Rate:</b> <code>1 USDT = {rate_vnd}</code>\n"
+            "🌐 <b>Web:</b> <a href=\"{shop_url}\">dth206.vercel.app</a>"
+            "</blockquote>\n"
+            "⚡ Instant 24/7 delivery • 🔒 No password required • 🛡 1-to-1 warranty\n\n"
+            "👇 <i>Pick an action below or paste any social URL, Game UID, or Order ID:</i>"
         ),
         "language_picker_title": (
             "🌐 <b>Choose Language / Chọn ngôn ngữ / 选择语言</b>\n"
@@ -519,13 +528,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         # Wallet / Deposit / Balance / History
         "balance_body": (
-            "💲 <b>YOUR DTHUB WALLET</b>\n"
-            "• Chat ID: <code>{chat_id}</code>\n"
-            "• Balance: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
+            "💳 <b>YOUR DTHUB WALLET</b>\n"
+            "<blockquote>"
+            "• Wallet ID: <code>{chat_id}</code>\n"
+            "• Available: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
             "• Total Deposited: <b>{total_deposited_vnd}</b>\n"
             "• Referral Earned: <b>{referral_earned_vnd}</b>\n"
             "• Account Tier: <b>{partner_badge}</b>\n"
             "• Exchange Rate: <code>1 USDT = {rate_vnd}</code>"
+            "</blockquote>"
         ),
         "partner_badge_yes": "🤝 API Partner (-{discount_pct}%)",
         "partner_badge_no": "Standard Member",
@@ -712,13 +723,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_pay_vietqr": "🏦 使用 VietQR 支付",
         "btn_reply_kb_ready": "⌨️ 已为您开启下方快捷键盘！",
         # Core / Welcome / Language / Errors
-        "welcome_header": "✨ <b>DTHub — 24/7 全自动数字商品商店</b>",
+        "welcome_header": "✨ <b>DTHub — 24/7 全自动数字商品生态</b>",
         "welcome_body": (
-            "欢迎来到 <b>DTHub</b> (<a href=\"{shop_url}\">dth206.vercel.app</a>)！\n"
-            "• 钱包余额：<b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
-            "• 当前汇率：<code>1 USDT = {rate_vnd}</code>\n"
-            "• 24小时自动发卡、账号库存直发，以及热门游戏 • Locket Gold • 社媒增值服务。\n\n"
-            "请选择下方菜单，或直接粘贴社媒链接 / 游戏 UID / 订单号："
+            "<blockquote>"
+            "💎 <b>钱包余额：</b><b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
+            "💱 <b>当前汇率：</b><code>1 USDT = {rate_vnd}</code>\n"
+            "🌐 <b>官网：</b><a href=\"{shop_url}\">dth206.vercel.app</a>"
+            "</blockquote>\n"
+            "⚡ 24/7 自动发货 • 🔒 无需密码 • 🛡 一对一质保\n\n"
+            "👇 <i>请选择下方功能，或直接粘贴社媒链接 / 游戏 UID / 订单号：</i>"
         ),
         "language_picker_title": (
             "🌐 <b>选择语言 / Choose Language / Chọn ngôn ngữ</b>\n"
@@ -835,13 +848,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         # Wallet / Deposit / Balance / History
         "balance_body": (
-            "💲 <b>您的 DTHub 钱包信息</b>\n"
-            "• Chat ID：<code>{chat_id}</code>\n"
-            "• 当前余额：<b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
+            "💳 <b>DTHUB 电子钱包</b>\n"
+            "<blockquote>"
+            "• 钱包 ID：<code>{chat_id}</code>\n"
+            "• 可用余额：<b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
             "• 累计充值：<b>{total_deposited_vnd}</b>\n"
             "• 邀请返佣收益：<b>{referral_earned_vnd}</b>\n"
             "• 账户等级：<b>{partner_badge}</b>\n"
             "• 实时汇率：<code>1 USDT = {rate_vnd}</code>"
+            "</blockquote>"
         ),
         "partner_badge_yes": "🤝 API 合作代理 (-{discount_pct}%)",
         "partner_badge_no": "标准会员",

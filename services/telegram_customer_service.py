@@ -1067,15 +1067,36 @@ def send_customer_photo(
         return False, safe_err
 
 
-def answer_callback_query(callback_query_id: str, text: str = "") -> bool:
+def send_customer_chat_action(chat_id: str, action: str = "typing", timeout: float = 2.0) -> bool:
+    """Send live typing/upload indicator so the customer bot feels responsive."""
+    token = _get_customer_bot_token()
+    cid = str(chat_id or "").strip()
+    if not token or not cid or action not in ("typing", "upload_photo", "upload_document"):
+        return False
+    url = f"https://api.telegram.org/bot{token}/sendChatAction"
+    try:
+        resp = pooled_post(
+            url,
+            json={"chat_id": cid, "action": action},
+            requests_mod=requests,
+            timeout=timeout,
+        )
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
+def answer_callback_query(callback_query_id: str, text: str = "", show_alert: bool = False) -> bool:
     token = _get_customer_bot_token()
     cb_id = str(callback_query_id or "").strip()
     if not token or not cb_id:
         return False
     url = f"https://api.telegram.org/bot{token}/answerCallbackQuery"
-    payload = {"callback_query_id": cb_id}
+    payload: dict = {"callback_query_id": cb_id}
     if text:
         payload["text"] = _scrub_partner_brands(text)[:200]
+    if show_alert:
+        payload["show_alert"] = True
     try:
         resp = pooled_post(url, json=payload, requests_mod=requests, timeout=5)
         return resp.status_code == 200
@@ -2485,7 +2506,16 @@ def _build_shop_welcome_text(db, user, lang: str = "vi", prefix_notice: str = ""
 
     rate = get_exchange_rate_usdt(db=db)
     bal = int(getattr(user, "balance_vnd", 0) or 0) if user is not None else 0
+    raw_name = str(getattr(user, "first_name", "") or "").strip()[:32] if user is not None else ""
     header = t("welcome_header", lang)
+    if raw_name:
+        if lang == "en":
+            greet = f"👋 Hello <b>{_esc(raw_name)}</b> — welcome back!"
+        elif lang == "zh":
+            greet = f"👋 你好 <b>{_esc(raw_name)}</b> — 欢迎回来！"
+        else:
+            greet = f"👋 Xin chào <b>{_esc(raw_name)}</b> — chúc bạn trải nghiệm tuyệt vời!"
+        header = f"{header}\n{greet}"
     body = t(
         "welcome_body",
         lang,
@@ -2767,35 +2797,103 @@ def _handle_start_or_cancel(
     return out
 
 
-def _handle_order_status_lookup(db, chat_id: str, order_code: str, lang: str = "vi") -> dict:
+def _build_customer_progress_bar(current: int, total: int, width: int = 10) -> str:
+    if total <= 0:
+        return ""
+    ratio = max(0.0, min(1.0, float(current) / float(total)))
+    filled = int(round(ratio * width))
+    pct = int(round(ratio * 100))
+    return f"{'▰' * filled}{'▱' * (width - filled)} {pct}%"
+
+
+def _build_order_timeline_line(status_raw: str) -> str:
+    st = str(status_raw or "").upper()
+    if st in ("COMPLETED", "DONE", "SUCCESS"):
+        return "✅ Tạo đơn → ✅ Thanh toán → ✅ Xử lý → ✅ Hoàn tất"
+    if st in ("PAID", "PROCESSING"):
+        return "✅ Tạo đơn → ✅ Thanh toán → 🔄 Đang xử lý → ⏳ Hoàn tất"
+    if st == "FAILED":
+        return "✅ Tạo đơn → ✅ Thanh toán → ❌ Lỗi xử lý"
+    if st in ("CANCELLED", "EXPIRED"):
+        return "✅ Tạo đơn → 🗑 Đã hủy / Hết hạn"
+    return "✅ Tạo đơn → ⏳ Chờ thanh toán → ⏳ Xử lý → ⏳ Hoàn tất"
+
+
+def _build_order_lookup_keyboard(code: str, lang: str = "vi") -> dict:
+    from services.tg_shop_i18n import get_public_shop_url, t
+    from services.tg_shop_keyboards import _cap_cb
+
+    clean_code = str(code or "").strip().lstrip("#").upper()
+    track_url = f"{get_public_shop_url()}/track?code={urllib.parse.quote(clean_code)}"
+    rows = [
+        [
+            {"text": "🔄 Làm mới trạng thái", "callback_data": _cap_cb("ord:chk:", clean_code)},
+            {"text": "🌐 Xem trên Web", "url": track_url},
+        ],
+        [
+            {"text": "📩 Cần hỗ trợ", "callback_data": "support:new_ticket"},
+            {"text": t("btn_back_main", lang), "callback_data": "shop:home"},
+        ],
+    ]
+    return {"inline_keyboard": rows}
+
+
+def _handle_order_status_lookup(
+    db,
+    chat_id: str,
+    order_code: str,
+    lang: str = "vi",
+    edit_msg_id: int | None = None,
+) -> dict:
     code = str(order_code or "").strip().lstrip("#").upper()
+    send_customer_chat_action(chat_id, "typing")
     order = db.get(models.Order, code)
     if order is not None:
-        st_label = _STATUS_LABELS_VI.get(str(order.status or "").upper(), str(order.status or "PENDING"))
+        st_upper = str(order.status or "PENDING").upper()
+        st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
+        qty = int(getattr(order, "quantity", 0) or 0)
+        delivered = int(getattr(order, "delivered", 0) or 0)
+        progress_line = (
+            f"\n• Tiến độ: <code>{_build_customer_progress_bar(delivered, qty)}</code> ({delivered:,}/{qty:,})"
+            if qty > 0
+            else ""
+        )
         msg = (
-            f"<b>Tra cứu đơn hàng #{_esc(order.order_id)}</b>\n"
+            f"📦 <b>TRA CỨU ĐƠN HÀNG <code>#{_esc(order.order_id)}</code></b>\n"
+            "<blockquote>"
             f"• Gói: <b>{_esc(order.package_name or order.service_type)}</b>\n"
             f"• Số tiền: <b>{_esc(format_currency_vnd(int(order.amount or 0)))}</b>\n"
             f"• Trạng thái: <b>{_esc(st_label)}</b>"
+            f"{progress_line}\n"
+            f"• Hành trình:\n<code>{_build_order_timeline_line(st_upper)}</code>"
+            "</blockquote>\n"
+            "<i>Bấm <b>🔄 Làm mới</b> để cập nhật tiến độ ngay lập tức.</i>"
         )
-        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(lang))
+        _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=_build_order_lookup_keyboard(order.order_id, lang))
         return {"action": "order_lookup", "found": True, "order_id": order.order_id}
 
     batch = db.get(models.CartBatch, code) if hasattr(models, "CartBatch") else None
     if batch is not None:
-        st_label = _STATUS_LABELS_VI.get(str(batch.status or "").upper(), str(batch.status or "PENDING"))
+        st_upper = str(batch.status or "PENDING").upper()
+        st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
         msg = (
-            f"<b>Tra cứu đơn gộp / Combo #{_esc(batch.batch_code)}</b>\n"
+            f"🎁 <b>TRA CỨU ĐƠN GỘP / COMBO <code>#{_esc(batch.batch_code)}</code></b>\n"
+            "<blockquote>"
             f"• Số dịch vụ: <b>{int(batch.item_count or 0)}</b>\n"
             f"• Tổng tiền: <b>{_esc(format_currency_vnd(int(batch.total_amount or 0)))}</b>\n"
-            f"• Trạng thái: <b>{_esc(st_label)}</b>"
+            f"• Trạng thái: <b>{_esc(st_label)}</b>\n"
+            f"• Hành trình:\n<code>{_build_order_timeline_line(st_upper)}</code>"
+            "</blockquote>"
         )
-        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(lang))
+        _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=_build_order_lookup_keyboard(batch.batch_code, lang))
         return {"action": "order_lookup", "found": True, "order_id": batch.batch_code}
 
-    send_customer_message(
+    _send_or_edit(
         chat_id,
-        f"Không tìm thấy mã đơn <code>#{_esc(code)}</code>. Vui lòng kiểm tra lại hoặc chọn menu bên dưới.",
+        edit_msg_id,
+        f"⚠️ Không tìm thấy mã đơn <code>#{_esc(code)}</code>.\n"
+        "• Kiểm tra lại ký tự mã (VD: <code>#TT123456</code>, <code>#LK123456</code>, <code>#HL123456</code>).\n"
+        "• Hoặc chọn thao tác nhanh từ menu bên dưới:",
         reply_markup=_main_menu_keyboard(lang),
     )
     return {"action": "order_lookup", "found": False, "order_id": code}
@@ -3989,12 +4087,13 @@ def _render_wallet_history_view(db, chat_id: str, lang: str, page: int = 1, edit
             amt = int(it.get("amount_vnd") or 0)
             sign = "+" if amt > 0 else ""
             ttype = str(it.get("tx_type") or "")
-            tstat = str(it.get("status") or "")
+            tstat = str(it.get("status") or "").lower()
+            s_ico = "✅" if tstat in ("completed", "paid", "approved", "success") else ("⏳" if tstat == "pending" else "❌")
             type_lbl = t(f"tx_type_{ttype}", lang)
             stat_lbl = t(f"tx_status_{tstat}", lang)
             lines.append(
-                f"• <code>{_esc(it.get('tx_code'))}</code> | <b>{_esc(type_lbl)}</b>\n"
-                f"  <b>{sign}{fmt_vnd(amt)}</b> • {_esc(stat_lbl)} • {_esc(it.get('created_at') or '')}"
+                f"{s_ico} <code>{_esc(it.get('tx_code'))}</code> • <b>{_esc(type_lbl)}</b>\n"
+                f"   <b>{sign}{fmt_vnd(amt)}</b> • {_esc(stat_lbl)} • <i>{_esc(it.get('created_at') or '')}</i>"
             )
         msg = "\n".join(lines)
     kb = build_history_keyboard(res["page"], res["total_pages"], lang=lang)
@@ -4349,6 +4448,7 @@ def _send_vietqr_deposit_card(db, chat_id: str, lang: str, amount_vnd: int) -> d
     from services.tg_shop_keyboards import build_back_home_keyboard
     from services.tg_shop_wallet_service import create_vietqr_deposit_request
 
+    send_customer_chat_action(chat_id, "upload_photo")
     dep = create_vietqr_deposit_request(chat_id, amount_vnd, db=db)
     if not dep.get("ok"):
         send_customer_message(
@@ -4887,6 +4987,11 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 if shop_res is not None:
                     return {"handled": True, **shop_res}
 
+            if cb_data.startswith("ord:chk:"):
+                ocode = cb_data.split("ord:chk:", 1)[1].strip()
+                res = _handle_order_status_lookup(sess, chat_id, ocode, lang=user_lang, edit_msg_id=cb_msg_id)
+                return {"handled": True, **res}
+
             if cb_data == "sub:mute":
                 res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
                 return {"handled": True, **res}
@@ -5150,6 +5255,34 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
             res = _render_help_view(chat_id, user_lang)
             return {"handled": True, **res}
+
+        if cmd in ("/kho", "/shop"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_stock_categories_view(sess, chat_id, wallet_user, user_lang, page=1)
+            return {"handled": True, **res}
+
+        if cmd in ("/don", "/order", "/check"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            parts = text.split(None, 1)
+            ocode = parts[1].strip().lstrip("#") if len(parts) > 1 else ""
+            if not ocode:
+                send_customer_message(
+                    chat_id,
+                    "🔍 <b>Tra cứu đơn hàng nhanh</b>\nGõ cú pháp: <code>/don MÃ_ĐƠN</code> (VD: <code>/don TT123456</code>) hoặc dán trực tiếp mã đơn vào khung chat!",
+                    reply_markup=_main_menu_keyboard(user_lang),
+                )
+                return {"handled": True, "action": "order_lookup_prompt", "state": STATE_IDLE}
+            res = _handle_order_status_lookup(sess, chat_id, ocode, lang=user_lang)
+            return {"handled": True, **res}
+
+        if cmd in ("/hotro", "/support"):
+            _update_customer_session(sess, sess_row, STATE_SUPPORT_CHAT, draft={})
+            send_customer_message(
+                chat_id,
+                "📩 <b>Kết nối trực tiếp Admin DTHub</b>\nHãy nhập nội dung cần hỗ trợ (kèm mã đơn nếu có) — Admin sẽ phản hồi ngay tại khung chat này:",
+                reply_markup=_support_chat_keyboard(),
+            )
+            return {"handled": True, "action": "prompt_support_msg", "state": STATE_SUPPORT_CHAT}
 
         if cmd in ("/lang", "/ngonngu"):
             from services.tg_shop_i18n import t

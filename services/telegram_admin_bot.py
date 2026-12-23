@@ -196,6 +196,28 @@ def _fmt_vnd(amount) -> str:
         return f"{amount}đ"
 
 
+def _admin_progress_bar(current: int, total: int, width: int = 8) -> str:
+    if total <= 0:
+        return "▱" * width + " 0%"
+    ratio = max(0.0, min(1.0, float(current) / float(total)))
+    filled = int(round(ratio * width))
+    pct = int(round(ratio * 100))
+    return f"{'▰' * filled}{'▱' * (width - filled)} {pct}%"
+
+
+def _fmt_margin_pct(profit: int, revenue: int) -> str:
+    if revenue <= 0:
+        return ""
+    pct = (float(profit) * 100.0) / float(revenue)
+    return f" ({pct:.1f}%)"
+
+
+def tg_send_chat_action(chat_id, action: str = "typing") -> dict:
+    if not chat_id or action not in ("typing", "upload_photo", "upload_document"):
+        return {"ok": False}
+    return tg_api_call("sendChatAction", payload={"chat_id": chat_id, "action": action}, timeout=3)
+
+
 def _safe_cb(prefix: str, value: str = "", max_bytes: int = 64) -> str:
     return safe_callback_data(prefix, value, max_bytes=max_bytes)
 
@@ -831,21 +853,23 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         }
 
     commands_list = [
-        {"command": "admin", "description": "Mở Bảng Điều Khiển Admin"},
-        {"command": "start", "description": "Menu chính / Tra cứu đơn"},
+        {"command": "admin", "description": "Bảng Điều Khiển Executive Admin"},
+        {"command": "start", "description": "Menu chính / Tổng quan nhanh"},
         {"command": "tim", "description": "Tìm đơn theo mã, Zalo, UID"},
-        {"command": "stats", "description": "Tổng quan doanh thu & dòng tiền"},
-        {"command": "report", "description": "Báo cáo điều hành ngày (Executive Brief)"},
-        {"command": "kpi", "description": "Xuất thẻ ảnh KPI 1080x1350 Quiet Luxury"},
+        {"command": "stats", "description": "Doanh thu, lãi ròng & tỷ trọng"},
+        {"command": "report", "description": "Báo cáo điều hành ngày (Brief)"},
+        {"command": "kpi", "description": "Xuất thẻ ảnh KPI 1080x1350"},
         {"command": "orders", "description": "Quản lý đơn hàng 6 mảng"},
+        {"command": "unmatched", "description": "Duyệt dòng tiền chưa khớp đơn"},
         {"command": "services", "description": "Bật/tắt dịch vụ & bảng giá"},
         {"command": "vouchers", "description": "Quản lý & tạo mã hoàn tiền"},
-        {"command": "delvoucher", "description": "Xóa vĩnh viễn mã hoàn tiền (/delvoucher MÃ)"},
-        {"command": "bank", "description": "Quét ngân hàng ngay"},
-        {"command": "popup", "description": "Quản lý popup thông báo"},
-        {"command": "broadcast", "description": "Gửi thông báo & khuyến mãi tới khách hàng"},
-        {"command": "shopadmin", "description": "Quản lý Kho Tài Khoản Số, Ví Bot, USDT & Đại Lý"},
-        {"command": "system", "description": "Hệ thống & sao lưu GitHub"},
+        {"command": "delvoucher", "description": "Xóa mã hoàn tiền (/delvoucher MÃ)"},
+        {"command": "bank", "description": "Quét giao dịch ngân hàng ngay"},
+        {"command": "export", "description": "Xuất file CSV toàn bộ đơn hàng"},
+        {"command": "popup", "description": "Quản lý popup thông báo web"},
+        {"command": "broadcast", "description": "Phát thông báo tới khách hàng"},
+        {"command": "shopadmin", "description": "Kho Tài Khoản Số, Ví Bot & USDT"},
+        {"command": "system", "description": "Hệ thống, Webhook & sao lưu"},
     ]
     cmd_res = tg_api_call("setMyCommands", payload={"commands": commands_list}, timeout=8)
     commands_set = bool(cmd_res.get("ok"))
@@ -1367,6 +1391,9 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
     base_url = _resolve_site_base_url(site_base_url, active_cfg)
 
+    usdt_pending = 0
+    shop_stock_avail = 0
+    preorders_pending = 0
     db = models.SessionLocal()
     try:
         profit_info = models.get_profit_summary(db)
@@ -1377,20 +1404,47 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         running_cnt = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING"])).count()
         failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
         unmatched_cnt = db.query(models.UnmatchedTransaction).filter(models.UnmatchedTransaction.status == "PENDING").count()
+        try:
+            if hasattr(models, "TelegramWalletTx"):
+                usdt_pending = (
+                    db.query(models.TelegramWalletTx)
+                    .filter(
+                        models.TelegramWalletTx.tx_type == "deposit_usdt",
+                        models.TelegramWalletTx.status == "pending",
+                    )
+                    .count()
+                )
+            if hasattr(models, "DigitalStockItem"):
+                shop_stock_avail = (
+                    db.query(models.DigitalStockItem)
+                    .filter(models.DigitalStockItem.status == "available")
+                    .count()
+                )
+            if hasattr(models, "DigitalPreOrder"):
+                preorders_pending = (
+                    db.query(models.DigitalPreOrder)
+                    .filter(models.DigitalPreOrder.status == "preorder_pending")
+                    .count()
+                )
+        except Exception:
+            pass
     finally:
         db.close()
 
+    alert_total = failed_cnt + unmatched_cnt + usdt_pending
+    pulse_badge = "🟢 <b>Ổn định</b>" if alert_total == 0 else f"🟠 <b>Cần xử lý ({alert_total})</b>"
     now_str = models.format_datetime_vn(models.now_gmt7()) or ""
     lines = [
-        "🎛 <b>DTH TELEGRAM ADMIN CONSOLE</b>",
-        f"🕒 <i>{_esc(now_str)} (GMT+7)</i>",
-        "━━━━━━━━━━━━━━━━━━",
-        f"💰 Doanh thu hôm nay: <b>{_esc(_fmt_vnd(today_rev))}</b>",
-        f"📈 Lãi ròng hôm nay: <b>{_esc(_fmt_vnd(today_profit))}</b>",
-        f"⏳ Đơn chờ TT: <b>{pending_cnt}</b> | ⚙️ Đang chạy: <b>{running_cnt}</b> | ❌ Lỗi: <b>{failed_cnt}</b>",
-        f"⚠️ Dòng tiền chưa khớp: <b>{unmatched_cnt}</b>",
-        "━━━━━━━━━━━━━━━━━━",
-        "👇 <i>Chọn phân khu điều hành bên dưới:</i>",
+        "🎛 <b>DTH EXECUTIVE ADMIN CONSOLE</b>",
+        f"🕒 <i>{_esc(now_str)} (GMT+7)</i> • {pulse_badge}",
+        "<blockquote>"
+        f"💰 Doanh thu hôm nay: <b>{_esc(_fmt_vnd(today_rev))}</b>\n"
+        f"📈 Lãi ròng hôm nay: <b>{_esc(_fmt_vnd(today_profit))}</b>{_fmt_margin_pct(today_profit, today_rev)}\n"
+        f"⏳ Chờ TT: <b>{pending_cnt}</b> • ⚙️ Chạy: <b>{running_cnt}</b> • ❌ Lỗi: <b>{failed_cnt}</b>\n"
+        f"⚠️ Chưa khớp Bank: <b>{unmatched_cnt}</b> • 💛 USDT chờ: <b>{usdt_pending}</b>\n"
+        f"🏪 Kho số sẵn: <b>{shop_stock_avail:,}</b> • Đặt trước: <b>{preorders_pending}</b>"
+        "</blockquote>",
+        "💡 <i>Gõ nhanh:</i> <code>/tim MÃ</code> • <code>/report</code> • <code>/kpi</code> • <code>/bank</code>",
     ]
 
     rows = []
@@ -1399,21 +1453,26 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
     elif base_url.startswith("http://"):
         rows.append([{"text": "🖥 Mở Web Admin Trong Tele", "url": f"{base_url}/admin"}])
 
+    unm_lbl = f" ({unmatched_cnt})" if unmatched_cnt > 0 else ""
+    usdt_lbl = f" ({usdt_pending})" if usdt_pending > 0 else ""
     rows.extend([
         [
-            {"text": "📊 Tổng Quan & Dòng Tiền", "callback_data": "m:dash"},
+            {"text": f"📊 Tổng Quan{unm_lbl}", "callback_data": "m:dash"},
             {"text": "📦 Quản Lý Đơn Hàng", "callback_data": "m:ord"},
         ],
         [
             {"text": "🎛 Dịch Vụ & Bảng Giá", "callback_data": "m:svc"},
-            {"text": "🎟 Mã Hoàn Tiền (Vouchers)", "callback_data": "m:vch"},
+            {"text": f"🏪 Kho Số & Ví{usdt_lbl}", "callback_data": "sh:home"},
         ],
         [
-            {"text": "📢 Popup & Khách (VIP/Ban)", "callback_data": "m:pop"},
-            {"text": "⚙️ Hệ Thống & Sao Lưu", "callback_data": "m:sys"},
+            {"text": "🎟 Mã Hoàn Tiền", "callback_data": "m:vch"},
+            {"text": "📢 Popup & Khách", "callback_data": "m:pop"},
         ],
         [
-            {"text": "📢 Thông Báo Khách", "callback_data": "bc:menu"},
+            {"text": "📣 Phát Tin Khách", "callback_data": "bc:menu"},
+            {"text": "⚙️ Hệ Thống", "callback_data": "m:sys"},
+        ],
+        [
             {"text": "🔄 Làm Mới", "callback_data": "m:home"},
         ],
     ])
@@ -1452,21 +1511,24 @@ def _render_dash_screen() -> tuple[str, dict]:
     today_b = profit.get("today") or {}
     month_b = profit.get("month") or {}
     total_profit = total_rev - total_cost
+    t_rev, t_prf = int(today_b.get("revenue", 0) or 0), int(today_b.get("profit", 0) or 0)
+    m_rev, m_prf = int(month_b.get("revenue", 0) or 0), int(month_b.get("profit", 0) or 0)
 
     lines = [
-        "📊 <b>TỔNG QUAN DOANH THU & DÒNG TIỀN</b>",
-        "━━━━━━━━━━━━━━━━━━",
-        f"📅 <b>Hôm nay:</b> DT <b>{_esc(_fmt_vnd(today_b.get('revenue', 0)))}</b> | Lãi <b>{_esc(_fmt_vnd(today_b.get('profit', 0)))}</b>",
-        f"🗓 <b>Tháng này:</b> DT <b>{_esc(_fmt_vnd(month_b.get('revenue', 0)))}</b> | Lãi <b>{_esc(_fmt_vnd(month_b.get('profit', 0)))}</b>",
-        f"🏦 <b>Lũy kế:</b> DT <b>{_esc(_fmt_vnd(total_rev))}</b> | Lãi <b>{_esc(_fmt_vnd(total_profit))}</b>",
-        "━━━━━━━━━━━━━━━━━━",
+        "📊 <b>TỔNG QUAN DOANH THU &amp; DÒNG TIỀN</b>",
+        "<blockquote>"
+        f"📅 <b>Hôm nay:</b> {_esc(_fmt_vnd(t_rev))} • Lãi <b>{_esc(_fmt_vnd(t_prf))}</b>{_fmt_margin_pct(t_prf, t_rev)}\n"
+        f"🗓 <b>Tháng này:</b> {_esc(_fmt_vnd(m_rev))} • Lãi <b>{_esc(_fmt_vnd(m_prf))}</b>{_fmt_margin_pct(m_prf, m_rev)}\n"
+        f"🏦 <b>Lũy kế:</b> {_esc(_fmt_vnd(total_rev))} • Lãi <b>{_esc(_fmt_vnd(total_profit))}</b>{_fmt_margin_pct(total_profit, total_rev)}"
+        "</blockquote>",
         "📦 <b>Tỷ trọng 5 mảng dịch vụ:</b>",
     ]
     for k in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
         rev_val = svc_rev[k]
-        pct = round((rev_val * 100.0 / total_rev), 1) if total_rev > 0 else 0.0
+        bar = _admin_progress_bar(rev_val, total_rev, width=8) if total_rev > 0 else "▱" * 8 + " 0%"
         lines.append(
-            f"• {_esc(_SERVICE_LABELS[k])}: <b>{_esc(_fmt_vnd(rev_val))}</b> ({svc_cnt[k]} đơn • {pct}%)"
+            f"• {_esc(_SERVICE_LABELS[k])}: <b>{_esc(_fmt_vnd(rev_val))}</b> ({svc_cnt[k]} đơn)\n"
+            f"  <code>{bar}</code>"
         )
     lines.append(f"\n⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
 
@@ -1653,6 +1715,9 @@ def _render_orders_hub() -> tuple[str, dict]:
     db = models.SessionLocal()
     try:
         all_cnt = db.query(models.Order).count()
+        pending_cnt = db.query(models.Order).filter(models.Order.status == "PENDING").count()
+        running_cnt = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING"])).count()
+        failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
         counts = {}
         for k in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
             counts[k] = db.query(models.Order).filter(models.Order.service_type == k).count()
@@ -1662,12 +1727,12 @@ def _render_orders_hub() -> tuple[str, dict]:
 
     text = (
         "📦 <b>QUẢN LÝ ĐƠN HÀNG 6 MẢNG</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"• Tổng đơn trong DB: <b>{all_cnt:,}</b>\n"
+        "<blockquote>"
+        f"• Tổng đơn: <b>{all_cnt:,}</b> (⏳ <b>{pending_cnt}</b> • ⚙️ <b>{running_cnt}</b> • ❌ <b>{failed_cnt}</b>)\n"
         f"• Chung Sức: <b>{counts['chungsuc']}</b> | Tăng Hot: <b>{counts['hotlike']}</b>\n"
         f"• Locket Gold: <b>{counts['locket']}</b> | MXH: <b>{counts['mxh']}</b>\n"
-        f"• Chợ Premium: <b>{counts['premium']}</b> | Quà Tặng: <b>{gift_cnt}</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        f"• Chợ Premium: <b>{counts['premium']}</b> | Quà Tặng: <b>{gift_cnt}</b>"
+        "</blockquote>\n"
         "👇 <i>Chọn mảng dịch vụ hoặc tìm nhanh đơn hàng:</i>"
     )
     kb = {
@@ -1864,7 +1929,9 @@ def _render_order_detail(order_id: str, banner: str = "") -> tuple[str, dict]:
         f"• Zalo: <code>{_esc(d.get('zalo') or 'N/A')}</code>",
     ])
     if d.get("quantity"):
-        lines.append(f"• Tiến độ: <b>{int(d.get('delivered') or 0):,}/{int(d.get('quantity') or 0):,}</b>")
+        q_tot = int(d.get("quantity") or 0)
+        q_del = int(d.get("delivered") or 0)
+        lines.append(f"• Tiến độ: <code>{_admin_progress_bar(q_del, q_tot)}</code> ({q_del:,}/{q_tot:,})")
     if d.get("voucher_code"):
         lines.append(f"• Voucher: <code>{_esc(d.get('voucher_code'))}</code> (-{_esc(_fmt_vnd(d.get('voucher_discount')))})")
     if deliv_info:
@@ -4731,6 +4798,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
     # ---- Dashboard & Cashflow (d:*) ----
     if cb_data == "d:bank":
         tg_answer_callback(cb_id, "🏦 Đang quét ngân hàng...")
+        tg_send_chat_action(chat_id, "typing")
         banner = _action_bank_scan()
         text, kb = _render_dash_screen()
         tg_edit_message(chat_id, message_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
@@ -4738,6 +4806,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
 
     if cb_data == "d:sync":
         tg_answer_callback(cb_id, "🔄 Đang đồng bộ đơn MXH...")
+        tg_send_chat_action(chat_id, "typing")
         banner = _action_sync_mxh()
         text, kb = _render_dash_screen()
         tg_edit_message(chat_id, message_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
@@ -4746,6 +4815,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
     if cb_data.startswith("d:bal:"):
         partner = cb_data.split(":", 2)[2] or "all"
         tg_answer_callback(cb_id, "💰 Đang kiểm tra số dư ví...")
+        tg_send_chat_action(chat_id, "typing")
         text, kb = _action_check_balances(chat_id, partner)
         edit_res = tg_edit_message(chat_id, message_id, text, reply_markup=kb)
         if not (isinstance(edit_res, dict) and edit_res.get("ok")):
@@ -4755,6 +4825,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
     if cb_data.startswith("d:rall:"):
         partner = cb_data.split(":", 2)[2] or "autonhanh"
         tg_answer_callback(cb_id, "🚀 Đang quét & đẩy lại các đơn chờ vốn...")
+        tg_send_chat_action(chat_id, "typing")
         ok, text, kb = _action_retry_pending_partner_orders(partner)
         tg_send_message(chat_id, text, reply_markup=kb)
         return {"ok": ok}
@@ -4767,6 +4838,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
 
     if cb_data == "d:csv":
         tg_answer_callback(cb_id, "📥 Đang xuất file CSV...")
+        tg_send_chat_action(chat_id, "upload_document")
         csv_bytes = _build_orders_csv_bytes()
         import models as _models_csv
         fname = f"dth_orders_{_models_csv.now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
@@ -5918,6 +5990,7 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/report", "/baocao"):
+        tg_send_chat_action(chat_id, "typing")
         from services.admin_executive_kpi import send_admin_executive_brief_telegram
         res_rep = send_admin_executive_brief_telegram(chat_id=chat_id)
         if isinstance(res_rep, dict) and res_rep.get("ok") is False:
@@ -5925,10 +5998,24 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/kpi", "/kpicard"):
+        tg_send_chat_action(chat_id, "upload_photo")
         from services.admin_executive_kpi import send_admin_kpi_card_telegram
         res_kpi = send_admin_kpi_card_telegram(chat_id=chat_id)
         if not res_kpi.get("ok"):
             tg_send_message(chat_id, f"⚠️ Không thể gửi thẻ ảnh KPI: {_esc(res_kpi.get('error') or 'Lỗi nội bộ')}")
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/unmatched", "/dongtien", "/chokhop"):
+        resp_text, kb = _render_unmatched_screen()
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/export", "/csv"):
+        tg_send_chat_action(chat_id, "upload_document")
+        csv_bytes = _build_orders_csv_bytes()
+        import models as _models_csv
+        fname = f"dth_orders_{_models_csv.now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
+        tg_send_document(chat_id, fname, csv_bytes, caption="📥 <b>Xuất toàn bộ đơn hàng DTH Portal</b>")
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/orders", "/don", "/pending", "/order", "/donhang"):
@@ -6021,6 +6108,7 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": ok_adj, "handled": True, "is_admin": True}
 
     if cmd in ("/bank", "/quet"):
+        tg_send_chat_action(chat_id, "typing")
         banner = _action_bank_scan()
         resp_text, kb = _render_dash_screen()
         tg_send_message(chat_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
@@ -6083,7 +6171,7 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
-    if cmd in ("/shopadmin", "/khoso"):
+    if cmd in ("/shopadmin", "/khoso", "/shop"):
         if arg:
             sub_toks = arg.split()
             sub_cmd = sub_toks[0].lower()

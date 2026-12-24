@@ -2,8 +2,8 @@
 
 Guardrails:
 - Rate limit: 10 generations/hour/admin.
-- Cache: 7 days per service slug + live pricing fingerprint.
-- Timeout 8s, maxOutputTokens <= 800, temperature 0.55.
+- Cache: 7 days per service slug + live pricing + provider/model fingerprint.
+- Timeout 11s, maxOutputTokens <= 2400 for long-form drafts, temperature 0.55.
 - Strictly forbids fabricated prices, fake guarantees, and made-up statistics.
 - Live prices are rendered dynamically from DB at display time via {{LIVE_PRICING_TABLE}}.
 - On AI error/timeout/quota: returns clear error without saving an empty draft.
@@ -25,7 +25,7 @@ from services.ai_common import (
     InMemoryRateLimiter,
     call_llm_structured_json,
     compute_input_hash,
-    get_ai_provider_config,
+    get_combo_ai_provider_config,
 )
 from services.catalog_registry import (
     DEFAULT_PUBLIC_BASE_URL,
@@ -196,7 +196,7 @@ def generate_blog_draft_for_service(
     admin_key: str = "admin",
     http_post: Callable[..., dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], int]:
-    """Generate a draft SEO blog post via Gemini for a valid service slug."""
+    """Generate a draft using the shared Admin AI configuration."""
     ensure_growth_security_tables()
 
     allowed, retry_after = BLOG_GEN_RATE_LIMITER.check_and_consume(f"blog_gen:{admin_key}")
@@ -211,10 +211,16 @@ def generate_blog_draft_for_service(
     if not snap:
         return {"ok": False, "error": "Không tìm thấy dịch vụ tương ứng trong hệ thống."}, 404
 
-    cache_key = compute_input_hash("ai_seo_blog_v1", {"slug": snap["slug"], "pricing": snap["pricing_rows"]})
+    provider_cfg = get_combo_ai_provider_config()
+    if provider_cfg.get("provider") == "storage_error":
+        return {"ok": False, "error": "Không đọc được cấu hình AI đã mã hóa; kiểm tra mục AI & API trong Admin."}, 503
+    if provider_cfg.get("provider") not in ("gemini", "openai") or not provider_cfg.get("api_key"):
+        return {"ok": False, "error": "Chưa cấu hình API AI. Mở Cài đặt cốt lõi > AI & API để lưu khóa và model."}, 503
+    cache_key = compute_input_hash("ai_seo_blog_v2", {
+        "slug": snap["slug"], "pricing": snap["pricing_rows"],
+        "provider": provider_cfg["provider"], "model": provider_cfg["model"],
+    })
     cached = BLOG_GEN_CACHE.get(cache_key)
-
-    provider_cfg = get_ai_provider_config()
     ai_data: dict[str, Any] | None = None
     used_cache = False
 
@@ -222,10 +228,6 @@ def generate_blog_draft_for_service(
         ai_data = dict(cached)
         used_cache = True
     else:
-        if provider_cfg["provider"] == "local_fallback" or not provider_cfg.get("api_key"):
-            logger.warning("Blog generation skipped: missing Gemini/OpenAI API key")
-            return {"ok": False, "error": "Chưa tạo được bài viết, vui lòng thử lại sau."}, 503
-
         system_prompt = (
             "Bạn là biên tập viên SEO tiếng Việt cho DTHub. "
             "Viết bài hướng dẫn chi tiết, trung thực, hữu ích từ dữ liệu dịch vụ JSON được cung cấp. "
@@ -252,13 +254,14 @@ def generate_blog_draft_for_service(
                 system_prompt=system_prompt,
                 messages=[{"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}],
                 json_schema=_BLOG_JSON_SCHEMA,
-                timeout=8.0,
+                timeout=11.0,
                 temperature=0.55,
-                max_output_tokens=800,
+                max_output_tokens=2400,
+                long_form=True,
                 http_post=http_post,
             )
         except Exception as exc:
-            logger.warning("AI blog generation failed for %s: %s", snap["slug"], exc)
+            logger.warning("AI blog generation failed for %s: %s", snap["slug"], type(exc).__name__)
             return {"ok": False, "error": "Chưa tạo được bài viết, vui lòng thử lại sau."}, 503
 
         title = _sanitize_ai_claims(raw.get("title") or "")[:60].strip()

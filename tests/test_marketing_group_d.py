@@ -116,8 +116,8 @@ def test_133_blog_generate_publish_live_price_and_sitemap(isolated_env, monkeypa
 
     def fake_post(url, hdrs, body, timeout):
         call_count["n"] += 1
-        assert timeout <= 8.0
-        assert body["generationConfig"]["maxOutputTokens"] <= 800
+        assert timeout <= 11.0
+        assert body["generationConfig"]["maxOutputTokens"] == 2400
         return {
             "candidates": [
                 {
@@ -613,3 +613,27 @@ def test_144_verified_review_coupon_and_aggregate_rating(isolated_env):
     r_svc = client.get("/dich-vu/tang-follow-tiktok")
     assert r_svc.status_code == 200
     assert "AggregateRating" in r_svc.get_data(as_text=True)
+
+
+def test_blog_uses_admin_ai_override(isolated_env, monkeypatch):
+    _, _, Session = isolated_env
+    from services.ai_common import get_env_ai_provider_config
+    from services.ai_provider_settings import update_override
+    monkeypatch.setenv("DTH_AI_CONFIG_ENC_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    update_override("gemini", "gemini-3.5-flash-lite", "QA_BLOG_ONLY_CONFIGURED_KEY", get_env_ai_provider_config())
+    calls = []
+    def fake_post(url, hdrs, body, timeout):
+        assert "gemini-3.5-flash-lite:generateContent" in url
+        assert hdrs["x-goog-api-key"] == "QA_BLOG_ONLY_CONFIGURED_KEY"
+        assert timeout <= 11 and body["generationConfig"]["maxOutputTokens"] == 2400
+        calls.append(True)
+        return {"candidates":[{"content":{"parts":[{"text":json.dumps({
+            "title":"QA Hướng dẫn", "metaDescription":"QA description",
+            "outline":["Giới thiệu"], "contentMd":"## Giới thiệu\n" + "Nội dung thử nghiệm. " * 15
+        })}]}}]}
+    data, status = generate_blog_draft_for_service("tang-follow-tiktok", admin_key="qa-admin-override", http_post=fake_post)
+    assert status == 200 and calls and data["post"]["status"] == "draft"
+    assert "QA_BLOG_ONLY_CONFIGURED_KEY" not in json.dumps(data)
+    monkeypatch.setenv("DTH_AI_CONFIG_ENC_KEY","invalid")
+    data, status = generate_blog_draft_for_service("tang-follow-tiktok", admin_key="qa-admin-override", http_post=fake_post)
+    assert status == 503 and len(calls) == 1

@@ -308,18 +308,12 @@ def get_customer_bot_config(db=None) -> dict:
     Priority: DB Setting (`models.AppConfig`) -> Environment Variable -> safe default (`huonglyai_bot`).
     NEVER falls back to Admin Bot (`TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET`).
     """
-    db_vals = _read_db_settings_map(
-        (
-            SETTING_KEY_BOT_TOKEN,
-            SETTING_KEY_WEBHOOK_SECRET,
-            SETTING_KEY_BOT_USERNAME,
-            SETTING_KEY_WEBHOOK_STRICT,
-        ),
-        db=db,
-    )
-
     from services.telegram_env_migration import switched
     env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes") or switched("customer", db)
+    keys = (SETTING_KEY_BOT_USERNAME, SETTING_KEY_WEBHOOK_STRICT)
+    if not env_only:
+        keys += (SETTING_KEY_BOT_TOKEN, SETTING_KEY_WEBHOOK_SECRET)
+    db_vals = _read_db_settings_map(keys, db=db)
     db_tok = "" if env_only else str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
     env_tok = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
     if db_tok and not _is_masked_placeholder(db_tok):

@@ -267,8 +267,10 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
 
     def _scrub_secret(raw_txt: str) -> str:
         s = str(raw_txt or "")
-        if bot_token:
-            s = s.replace(bot_token, "[REDACTED]")
+        for secret in (bot_token, os.getenv("TELEGRAM_WEBHOOK_SECRET"), os.getenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET"),
+                       (payload or {}).get("secret_token") if isinstance(payload, dict) else ""):
+            if secret:
+                s = s.replace(str(secret), "[REDACTED]")
         return re.sub(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/", "/bot[REDACTED]/", s)
 
     safe_payload = dict(payload) if isinstance(payload, dict) else {}
@@ -869,7 +871,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         timeout=10,
     )
     if not wh_res.get("ok"):
-        desc = str(wh_res.get("description") or "Telegram từ chối setWebhook")
+        desc = "Telegram chưa xác nhận webhook; giữ chế độ tương thích." if migrating else str(wh_res.get("description") or "Telegram từ chối setWebhook")
         if is_local:
             desc += " (Lưu ý: Telegram yêu cầu domain HTTPS công khai, không hỗ trợ localhost)"
         return {

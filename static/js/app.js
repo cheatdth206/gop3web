@@ -377,7 +377,7 @@ let gMxhPickerFilter = "all";
 let gMxhPickerCollapsed = false;
 let gMxhPickerBound = false;
 let gMxhLastFilteredServices = [];
-const MXH_INITIAL_VISIBLE_COUNT = 6;
+const MXH_INITIAL_VISIBLE_COUNT = 4;
 const MXH_RENDER_CHUNK_SIZE = 24;
 let gMxhFilteredServices = [];
 let gMxhRenderedCount = 0;
@@ -5865,7 +5865,7 @@ function updateMxhSummary() {
     if (isFloorActive) {
       const rawFmt = escapeHtmlSafe(formatVnd(rawAfterVip));
       minQrHint.innerHTML =
-        `<span class="mxh-min-qr-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Tạm tính theo lượt: <strong class="vip-num">${rawFmt}</strong></span></span>` +
+        `<span class="mxh-min-qr-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Trước mức tối thiểu VietQR: <strong class="vip-num">${rawFmt}</strong></span></span>` +
         `<span class="mxh-min-qr-line">Áp mức thanh toán VietQR tối thiểu: <strong class="vip-num">2.000đ</strong></span>`;
       minQrHint.hidden = false;
       minQrHint.style.display = "flex";

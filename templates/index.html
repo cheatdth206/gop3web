@@ -1330,8 +1330,8 @@
 <section class="tab-content-panel {% if first_tab == 'mxh' %}active{% endif %}" id="panel-mxh" data-brand-theme="mxh" data-screen-label="Màn Hình Dịch Vụ Mạng Xã Hội" role="tabpanel" aria-labelledby="tab-mxh">
       <div class="hero-section hero-mxh">
         <div class="hero-badge blue-badge"><i class="fa-solid fa-rocket"></i> DỊCH VỤ MẠNG XÃ HỘI 24/7</div>
-        <h2 class="hero-title">Tăng Tương Tác TikTok • Facebook • Instagram</h2>
-        <p class="hero-desc">Tăng Like, Tim, Follower, View, Comment người dùng thật. Tốc độ cao, bảo hành dài hạn, hệ thống tự động hóa 100%.</p>
+        <h2 class="hero-title">Đặt đơn mạng xã hội</h2>
+        <p class="hero-desc">Chọn nền tảng và loại tương tác, sau đó chọn gói phù hợp.</p>
       </div>
 
       <!-- Sale Campaign Banner (if active) -->
@@ -1344,6 +1344,8 @@
       </div>
       {% endif %}
 
+      <section class="mxh-filter-deck" aria-label="Chọn nền tảng và loại tương tác">
+      <h3 class="mxh-filter-label">Nền tảng</h3>
       <!-- Platform Filter Pills (Toàn Bộ 8 Nền Tảng MXH) -->
       <div class="platform-pill-group dth-scroll-fade-x" id="mxhPlatformFilter">
         <button type="button" class="platform-pill active" data-platform="tiktok">
@@ -1372,6 +1374,7 @@
         </button>
       </div>
 
+      <h3 class="mxh-filter-label">Loại tương tác</h3>
       <!-- Action Type Filter Pills -->
       <div class="mxh-action-filter-group dth-scroll-fade-x" id="mxhActionFilter">
         <button type="button" class="action-pill active" data-action="all">
@@ -1399,11 +1402,11 @@
         <summary class="mxh-secondary-filters-summary">
           <span class="mxh-sec-filter-title">
             <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-            <span>Bộ lọc nâng cao &amp; Gợi ý nhanh</span>
+            <span>Bộ lọc nâng cao</span>
             <span class="mxh-sec-filter-active-badge" id="mxhSecondaryFilterBadge" hidden></span>
           </span>
           <span class="mxh-sec-filter-hint">
-            <span>Nguồn Việt/Tây • Loại link • Chọn nhanh</span>
+            <span>Nguồn • Loại link • Gợi ý</span>
             <i class="fa-solid fa-chevron-down mxh-sec-chevron" aria-hidden="true"></i>
           </span>
         </summary>
@@ -1450,15 +1453,17 @@
         </div>
       </details>
 
+      </section><!-- /mxh-filter-deck -->
+
       <div class="order-grid mxh-studio-grid">
         <!-- Left Column: Radio 1-Line List + Order Form + Total Hero Box -->
         <div class="order-form-card mxh-order-card">
-          <h2 class="card-title"><i class="fa-solid fa-cart-plus text-cyan" aria-hidden="true"></i> Đặt Đơn Tăng Tương Tác</h2>
+          <h2 class="card-title"><i class="fa-solid fa-cart-plus text-cyan" aria-hidden="true"></i> Thông tin đơn hàng</h2>
 
           <form id="mxhForm" onsubmit="return false;">
             <!-- Step 1: Compact 1-Line Radio Package List -->
             <div class="form-group mxh-picker-group">
-              <label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">1</span> Chọn Gói: <span class="req">*</span></label>
+              <label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">1</span> Chọn gói <span class="req">*</span></label>
               <select id="mxhCatalogSelect" class="sr-only" tabindex="-1" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
                 <option value="">-- Đang tải danh sách dịch vụ --</option>
               </select>
@@ -1495,7 +1500,7 @@
               <div class="mxh-link-qty-row">
                 <div class="form-group mxh-link-group">
                   <label for="mxhLinkInput">
-                    <span class="step-num">2</span> Nhập Link: <span class="req">*</span>
+                    <span class="step-num">2</span> Đường dẫn <span class="req">*</span>
                   </label>
                   <div class="dth-input-wrap">
                     <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link TikTok, FB..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
@@ -1555,7 +1560,7 @@
             <!-- Zalo Phone -->
             <div class="form-group mxh-zalo-group">
               <label for="mxhZaloInput">
-                <span class="step-num">4</span> Số Zalo Nhận Thông Báo <span class="req text-danger" aria-hidden="true">*</span>
+                <span class="step-num">4</span> Số Zalo nhận thông báo <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
                 <input type="tel" id="mxhZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
@@ -1651,7 +1656,7 @@
                 <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num">—</strong>
                 <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
                 <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;">
-                  <span class="mxh-floor-line">Tạm tính theo lượt: <strong id="mxhMinQrBaseText">—</strong></span>
+                  <span class="mxh-floor-line">Trước mức tối thiểu VietQR: <strong id="mxhMinQrBaseText">—</strong></span>
                   <span class="mxh-floor-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp mức thanh toán VietQR tối thiểu: <strong>2.000đ</strong></span></span>
                 </div>
               </div>
@@ -1757,6 +1762,8 @@
               </button>
             </div>
 
+            <details class="mxh-specs-details">
+              <summary>Thông tin bổ sung về gói <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
             <!-- Card 2: Tài nguyên -->
             <div class="mxh-callout-card mxh-callout-sky" id="mxhCalloutOrigin">
               <div class="mxh-callout-title">🌍 Tài nguyên</div>
@@ -1774,6 +1781,8 @@
               <div class="mxh-callout-title">📉 Tỉ lệ tụt</div>
               <div class="mxh-callout-body" id="mxhCalloutDropText">Ổn định • Tỉ lệ tụt thấp tùy đợt quét thuật toán nền tảng.</div>
             </div>
+
+            </details>
 
             <!-- Card 5: Bảo hành (toggled .is-warranty-yes / .is-warranty-no by JS) -->
             <div class="mxh-callout-card mxh-callout-warranty is-warranty-no" id="mxhCalloutWarranty">

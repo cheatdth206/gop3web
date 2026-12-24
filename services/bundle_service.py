@@ -1532,8 +1532,9 @@ def get_unified_bundle_catalog(db=None) -> dict:
     if isinstance(cfg.get("featured_packages"), list):
         mxh_sources.extend(cfg.get("featured_packages"))
 
+    from services.tangtim_client import is_mxh_test_service
     for svc in mxh_sources:
-        if not isinstance(svc, dict) or not _is_catalog_entry_active(svc):
+        if not isinstance(svc, dict) or is_mxh_test_service(svc, cfg=cfg) or not _is_catalog_entry_active(svc):
             continue
         sid = safe_str(svc.get("service_id") or svc.get("service") or svc.get("id") or svc.get("package_id"), max_len=64)
         if not sid or sid in seen_mxh:

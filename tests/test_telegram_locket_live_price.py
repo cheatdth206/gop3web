@@ -24,7 +24,7 @@ def qa(monkeypatch):
     factory=sessionmaker(bind=engine)
     monkeypatch.setattr(models,"SessionLocal",factory)
     cfg={"locket_pricing":{
-        "with_dns":{"name":"Gold & DNS <VIP>","price":34000,"sale_enabled":True,"sale_price":25000,"cost_price":98765},
+        "with_dns":{"name":"Gold & DNS <VIP>","price":34000,"sale_enabled":True,"sale_price":25000,"cost_price":9876},
         "no_dns":{"name":"Gold cơ bản","price":18000},
         "disabled":{"name":"DO NOT SHOW DISABLED","price":99999,"active":False},
         "maint":{"name":"DO NOT SHOW MAINT","price":95999,"is_maintenance":True},
@@ -73,7 +73,7 @@ def test_real_admin_plain_and_slash_and_customer_entry_price_quote(qa,monkeypatc
         assert "Bảng giá Locket Gold hiện tại" in reply
         assert "Gold &amp; DNS &lt;VIP&gt;" in reply and "Gold cơ bản" in reply
         assert "18.000đ" in reply and "25.000đ" in reply
-        assert "34.000đ" not in reply and "98765" not in reply and "98.765" not in reply
+        assert "34.000đ" not in reply and "9876" not in reply and "9.876" not in reply
         assert "DO NOT SHOW" not in reply and "30.000đ" not in reply and "10.000đ" not in reply
         assert "chưa áp VIP/mã giảm giá" in reply and "dat-hang/locket-gold" in reply
 
@@ -136,3 +136,13 @@ def test_greeting_finance_mutation_and_complaint_lookup_guards(qa,monkeypatch):
         result=classifier.handle_classified_telegram_message(db,SimpleNamespace(zalo_phone=""),"222","kiểm tra đơn LKQA1234",
              send_fn=lambda *a:None)
         assert result["action"]=="ai_order_lookup_missing" and "lookup" in calls
+
+
+def test_high_cost_non_loss_floor_matches_checkout_not_nominal_promo(qa):
+    _,cfg,_=qa
+    cfg["locket_pricing"]["with_dns"]["cost_price"]=98765
+    canonical=orders.calculate_cart_item_server(cfg,{"service_type":"locket","package_id":"with_dns"},vip_pct=0,quote_only=True)
+    assert canonical["amount"]==113580
+    result=prices.consult_locket_price()
+    assert result["status"]=="rate" and "113.580đ" in result["reply"]
+    assert "25.000đ" not in result["reply"] and "98.765" not in result["reply"] and "98765" not in result["reply"]

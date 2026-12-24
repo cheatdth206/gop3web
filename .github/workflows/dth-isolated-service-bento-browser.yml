@@ -1,0 +1,33 @@
+name: DTHub isolated service Bento browser QA
+on:
+  push:
+    branches: ['qa/service-bento-browser-20261225']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local QA dependencies
+        run: |
+          python -m venv .qa-venv
+          .qa-venv/bin/pip install --disable-pip-version-check -r requirements.txt playwright pytest
+          if ! command -v google-chrome >/dev/null && ! command -v chromium >/dev/null; then
+            .qa-venv/bin/python -m playwright install --with-deps chromium
+          fi
+      - name: Real Flask GET and Chromium isolated service picker
+        run: |
+          sudo unshare --net -- env -i PATH=/usr/bin:/bin:/usr/local/bin HOME=/tmp PYTHONPATH="$PWD" DATABASE_URL=sqlite:////tmp/dth-service-qa.sqlite SESSION_SECRET=isolated-service-qa-session-secret SECRET_KEY=isolated-service-qa-secret-not-for-production FEATURE_AI_PACKAGE_CONSULTANT=true FEATURE_COMMAND_PALETTE_SEARCH=true FEATURE_A11Y_THEME_AND_FONT_SCALE=true "$PWD/.qa-venv/bin/python" tests/qa_service_bento_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-service-geometry
+          path: qa-service-bento-output/
+          retention-days: 1

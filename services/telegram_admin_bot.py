@@ -858,6 +858,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         {"command": "start", "description": "Menu chính / Tổng quan nhanh"},
         {"command": "tim", "description": "Tìm đơn theo mã, Zalo, UID"},
         {"command": "stats", "description": "Doanh thu, lãi ròng & tỷ trọng"},
+        {"command": "ai", "description": "Trợ lý AI: doanh thu, đơn lỗi, lịch sử Zalo"},
         {"command": "report", "description": "Báo cáo điều hành ngày (Brief)"},
         {"command": "kpi", "description": "Xuất thẻ ảnh KPI 1080x1350"},
         {"command": "orders", "description": "Quản lý đơn hàng 6 mảng"},
@@ -1446,7 +1447,7 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         f"⚠️ Chưa khớp Bank: <b>{unmatched_cnt}</b> • 💛 USDT chờ: <b>{usdt_pending}</b>\n"
         f"🏪 Kho số sẵn: <b>{shop_stock_avail:,}</b> • Đặt trước: <b>{preorders_pending}</b>"
         "</blockquote>",
-        "💡 <i>Gõ nhanh:</i> <code>/tim MÃ</code> • <code>/report</code> • <code>/kpi</code> • <code>/bank</code>",
+        "💡 <i>Gõ nhanh:</i> <code>/tim MÃ</code> • <code>/report</code> • <code>/kpi</code> • <code>/bank</code> • <code>/ai</code>",
     ]
 
     rows = []
@@ -5907,6 +5908,12 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
     raw_cmd = parts[0].lower()
     cmd = raw_cmd.split("@", 1)[0]
     arg = parts[1].strip() if len(parts) > 1 else ""
+
+    # Read-only assistant; existing commands and ForceReply retain priority.
+    from services.ai_admin_assistant import handle_admin_ai_message
+    ai_result = handle_admin_ai_message(message, active_cfg, is_admin=_is_admin, send_message=tg_send_message)
+    if ai_result is not None:
+        return ai_result
 
     if cmd in ("/admin", "/start", "/menu", "/help"):
         resp_text, kb = _render_home_screen(active_cfg, site_base_url)

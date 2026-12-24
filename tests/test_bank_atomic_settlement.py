@@ -3,6 +3,7 @@ from datetime import timedelta
 import uuid
 
 import pytest
+import requests
 from sqlalchemy import create_engine
 from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.orm.session import Session
@@ -29,6 +30,10 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.setattr(bank, "_award_affiliate_commission_safe", lambda *a, **k: None)
     monkeypatch.setattr(bank, "_is_gift_pending_order", lambda *a, **k: False)
     monkeypatch.setattr(bank, "_fulfill_paid_order", lambda *a, **k: None)
+    def no_http(*args, **kwargs):
+        raise AssertionError("Bank tests must not perform network requests")
+    monkeypatch.setattr(requests.sessions.Session, "request", no_http)
+    monkeypatch.setattr(telegram_bot, "notify_unmatched_transaction", lambda *a, **k: True)
     monkeypatch.setattr(telegram_bot, "send_telegram_msg", lambda *a, **k: True)
     monkeypatch.setattr(telegram_bot, "send_admin_order_alert", lambda *a, **k: True)
     monkeypatch.setattr(telegram_customer_service, "send_customer_message", lambda *a, **k: True)

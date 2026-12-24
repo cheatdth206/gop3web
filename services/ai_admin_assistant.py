@@ -336,6 +336,10 @@ def answer_admin_question(question: str, cfg: dict | None = None, *, explicit: b
     if not phones and re.search(r"\b(zalo|so dien thoai|khach hang)\b|khach.*mua", q):
         return "Hãy nhập một số Zalo đầy đủ theo dạng <code>/ai zalo SỐ_ĐIỆN_THOẠI</code>."
     intent = "customer" if phones else _local_intent(question)
+    if intent == "unknown":
+        from services.telegram_price_consult import is_locket_price_question, consult_locket_price
+        if is_locket_price_question(question):
+            return consult_locket_price()["reply"]
     if intent == "unknown" and explicit:
         intent = _intent_from_model(question)
     if intent == "unknown":

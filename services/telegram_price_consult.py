@@ -319,6 +319,73 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
             "quantity": row["qty"], "total_vnd": amount, "unit_price": unit}
 
 
+def is_locket_price_question(text):
+    """Only explicit Locket price questions, not order/complaint/cost inquiries."""
+    norm = normalize_vi(text)
+    if not _has(norm, "locket"):
+        return False
+    if re.search(r"\b(?:gia von|gia nhap|chi phi nhap|loi nhuan|ma don|don hang|kiem tra don|tra cuu|trang thai|tien do|chua kich hoat)\b", norm):
+        return False
+    if any(_has(norm, phrase) for phrase in _COMPLAINT_GUARD):
+        return False
+    if re.search(r"\bLK[A-Z0-9_-]{4,24}\b", str(text or ""), re.I):
+        return False
+    return any(_has(norm, phrase) for phrase in ("gia", "bang gia", "bao gia", "bao nhieu", "bao tien", "may tien", "nhieu tien", "chi phi", "goi re"))
+
+
+def consult_locket_price(*, base_url=None, cfg=None):
+    """Read-only canonical checkout quotes for actual configured Locket packages."""
+    from routes.orders import _load_live_checkout_config, _get_resolved_services_enabled, check_service_active, calculate_cart_item_server
+    from utils import _locket_package_catalog, validate_locket_order_package
+    from validation import safe_amount
+    from services.catalog_registry import _sanitize_public_copy, _resolve_public_base_url
+
+    def unavailable(reply, status="unavailable"):
+        return {"reply": reply, "status": status, "suggestSlug": None, "order_url": None}
+
+    try:
+        live = cfg if isinstance(cfg, dict) else _load_live_checkout_config()
+        flags = _get_resolved_services_enabled(live)
+        if not flags.get("locket", True) or not check_service_active("locket")[0]:
+            return unavailable("Locket Gold đang tạm ngưng nhận đơn hoặc bảo trì. Mình sẽ không báo giá gói chưa mở bán.", "maintenance")
+
+        catalog = _locket_package_catalog(live)
+        rows = []
+        for package_id, pkg in catalog.items():
+            if not isinstance(package_id, str) or not isinstance(pkg, dict):
+                continue
+            # resolve_locket_package_pricing intentionally has legacy default prices for
+            # public landing compatibility. A Telegram quote must not use that fallback.
+            if not safe_amount(pkg.get("price"), min_v=1000, max_v=500_000_000, default=0):
+                continue
+            try:
+                validated = validate_locket_order_package(live, {"package_id": package_id})
+                quote = calculate_cart_item_server(live, {"service_type": "locket", "package_id": validated},
+                                                   vip_pct=0, services_enabled=flags, quote_only=True)
+            except ValueError:
+                continue
+            amount = safe_amount(quote.get("amount"), min_v=1000, max_v=500_000_000, default=0)
+            if not amount or quote.get("package_id") != validated:
+                continue
+            label = _sanitize_public_copy(quote.get("package_name"), fallback="Gói Locket Gold", max_len=100)
+            rows.append((validated, label, amount))
+        if not rows:
+            return unavailable("Hiện chưa có gói Locket Gold đang mở bán với giá xác thực. Bạn thử lại trên DTHub nhé.")
+        rows.sort(key=lambda row: (row[2], row[0]))
+        lines = ["<b>👑 Bảng giá Locket Gold hiện tại</b>", ""]
+        for _, name, amount in rows[:8]:
+            lines.extend([f"• {html.escape(name)}", f"  <b>{html.escape(format_currency_vnd(amount))}</b> / gói"])
+        if len(rows) > 8:
+            lines.append(f"… còn {len(rows)-8} gói trên DTHub.")
+        url = _resolve_public_base_url(base_url).rstrip("/") + "/dat-hang/locket-gold"
+        lines.extend(["", "<i>Giá trọn gói hiện tại, chưa áp VIP/mã giảm giá.</i>",
+                      f'<a href="{html.escape(url, quote=True)}">Xem gói và đặt trên DTHub →</a>'])
+        return {"reply": "\n".join(lines), "status": "rate", "suggestSlug": "locket-gold", "order_url": url}
+    except Exception as exc:
+        logger.warning("Telegram Locket price unavailable (%s)", type(exc).__name__)
+        return unavailable("Mình chưa đọc được bảng giá Locket Gold hiện tại. Bạn thử lại sau hoặc mở DTHub nhé.")
+
+
 def safe_intent_text(text):
     """Only known nonidentifying service/intent words may leave Telegram for the existing AI classifier."""
     words = set("gia bang bao nhieu chi phi re nhat goi nao tu van ngan sach tiet kiem tien tang buff mua can muon hoi dich vu chua len khong chay loi don tra cuu trang thai tien do bao hanh hoan tat da nhan khong xem xin chao minh ban giup cho".split())

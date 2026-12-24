@@ -346,7 +346,8 @@ def handle_classified_telegram_message(
 ) -> dict[str, Any]:
     """Classify free-text Telegram message and execute the right workflow (ticket / order lookup / live pricing)."""
     base_url = (site_base_url or os.environ.get("APP_BASE_URL") or "https://dth206.vercel.app").rstrip("/")
-    from services.telegram_price_consult import parse_price_request, consult_mxh_price, get_context, save_context, safe_intent_text
+    from services.telegram_price_consult import (parse_price_request, consult_mxh_price, get_context, save_context, safe_intent_text,
+                                                 is_locket_price_question, consult_locket_price)
     if send_fn is None:
         from services.telegram_customer_service import send_customer_message
         send_fn = send_customer_message
@@ -369,6 +370,13 @@ def handle_classified_telegram_message(
     if concern and not extract_order_id_from_text(text) and not extract_phone_from_text(text) and local_intent["intent"] != "hoi_don":
         send_fn(chat_id, concern)
         return {"action": "ai_other_reply", "intent": "khac", "reply": concern}
+    if is_locket_price_question(text) and local_intent["intent"] not in ("hoi_don", "khieu_nai"):
+        if not extract_order_id_from_text(text) and not extract_phone_from_text(text):
+            result = consult_locket_price(base_url=base_url)
+            send_fn(chat_id, result["reply"])
+            return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
+        # An explicit order or phone identifier retains the ownership-checked lookup path.
+        local_intent = {**local_intent, "intent": "hoi_don", "order_id": extract_order_id_from_text(text)}
     price_request = parse_price_request(text, context)
     if price_request is not None and local_intent["intent"] not in ("hoi_don", "khieu_nai"):
         return send_live_price(price_request)

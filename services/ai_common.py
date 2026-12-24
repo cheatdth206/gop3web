@@ -64,7 +64,7 @@ def get_ai_provider_config() -> dict[str, str]:
 
 
 def get_combo_ai_provider_config() -> dict[str, str]:
-    """Resolve shared encrypted Admin override for combo and package consultation."""
+    """Resolve the shared encrypted Admin override for supported AI features."""
     from services.ai_provider_settings import AISettingsError, read_override
     try:
         return read_override() or get_env_ai_provider_config()
@@ -234,11 +234,12 @@ def call_llm_structured_json(
     timeout: float = 8.0,
     temperature: float = 0.2,
     max_output_tokens: int = 480,
+    long_form: bool = False,
     http_post: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Call Gemini (gemini-2.0-flash) or OpenAI (gpt-4o-mini) requesting structured JSON output."""
     post_fn = http_post or _default_http_post_json
-    capped_tokens = max(64, min(800, int(max_output_tokens)))
+    capped_tokens = max(64, min(2400 if long_form else 800, int(max_output_tokens)))
     clamped_temp = max(0.0, min(1.0, float(temperature)))
 
     if provider == "gemini":

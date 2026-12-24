@@ -9,8 +9,9 @@
         <select id="svcSlug">
           {% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}
         </select>
-        <button type="button" class="btn-primary" id="genBtn"{% if not ai_enabled %} disabled{% endif %}>Tạo bài blog</button>
-        <span id="genStatus" class="admin-standalone-muted" aria-live="polite">{% if not ai_enabled %}(Đang tắt cờ FEATURE_AI_SEO_BLOG_GENERATOR){% endif %}</span>
+        <button type="button" class="btn-primary" id="genBtn"{% if not ai_enabled %} disabled{% endif %}>Tạo bài nháp AI</button>
+        <a href="/admin/settings#settingsTabAi">Cấu hình AI &amp; API</a>
+        <span id="genStatus" class="admin-standalone-muted" aria-live="polite">{% if not ai_enabled %}Tính năng đang tắt trên máy chủ.{% endif %}</span>
       </div>
     </div>
     <div class="card">
@@ -23,10 +24,11 @@
             <td>{{ p.id }}</td>
             <td>{{ p.service_slug }}</td>
             <td>{{ p.title }}</td>
-            <td><a href="/blog/{{ p.slug }}" target="_blank">/blog/{{ p.slug }}</a></td>
+            <td>{% if p.status == 'published' %}<a href="/blog/{{ p.slug }}" target="_blank" rel="noopener">/blog/{{ p.slug }}</a>{% else %}<span>{{ p.slug }}</span>{% endif %}</td>
             <td><strong>{{ p.status }}</strong></td>
             <td>
               {% if p.status != 'published' %}
+              <details><summary>Xem bản nháp</summary><p>{{ p.meta_description }}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:60ch">{{ p.content_md }}</pre></details>
               <button type="button" class="btn-ok" onclick="publishPost({{ p.id }},this)">Duyệt đăng</button>
               {% endif %}
               <button type="button" onclick="delPost({{ p.id }},this)">Xoá</button>

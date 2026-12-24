@@ -2,7 +2,7 @@
   "use strict";
 
   const CHECKLIST_KEY = "dth:handbook-checklist";
-  const DEFAULT_CACHE_NAME = "dthub-handbook-20261224-ui15";
+  const DEFAULT_CACHE_NAME = "dthub-handbook-20261225-ui16";
 
   let toastTimer = null;
 

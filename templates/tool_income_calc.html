@@ -85,10 +85,14 @@
     }
     .inc-main .seo-hero,
     .inc-main .dth-calc-card {
-      background: var(--color-surface);
-      border: 1px solid var(--color-line);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-1);
+      background: var(--bento-face, var(--bb-surface));
+      border: 2px solid var(--bento-edge, var(--bb-ink));
+      border-radius: var(--bb-radius-card);
+      box-shadow: var(--bento-shadow, var(--bb-shadow));
+    }
+    .inc-main .seo-hero {
+      background: var(--bb-lav);
+      color: var(--bb-ink);
     }
     .inc-main .seo-badge {
       background: var(--color-brand-soft);

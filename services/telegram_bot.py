@@ -952,96 +952,30 @@ def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
 
 
 def notify_customer_order_event(conn, order_code: str, event_type: str, message: str = None) -> bool:
-    """Send Telegram progress alert to linked customer chat_id on DONE / FAILED / HOT_TARGET_PAUSED."""
+    """Send order events via the isolated customer bot and authoritative owner."""
     oid = str(order_code or "").strip().upper()
     if not oid:
         return False
     import models
+    from services.telegram_customer_service import notify_customer_order_status
     own_session = conn is None
     db = _new_independent_session(models) if own_session else conn
     try:
-        order = db.query(models.Order).filter_by(order_id=oid).first()
-        if not order or not getattr(order, "telegram_chat_id", None):
+        order = db.get(models.Order, oid)
+        if order is None:
             return False
-
         ev = str(event_type or "").strip().upper()
-        last_ev = order.get_extra("last_tg_customer_event") if hasattr(order, "get_extra") else None
-        if last_ev == ev:
+        if order.get_extra("last_tg_customer_event") == ev:
             return False
-
-        oid_safe = _esc(oid)
-        msg_safe = _esc(_scrub_customer_partner_text(message)) if message else ""
-        kb = None
-        if ev in ("DONE", "COMPLETED", "SUCCESS"):
-            review_url = _build_order_review_url(oid)
-            base_msg = msg_safe or "Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!"
-            body = (
-                f"🎉 <b>[ĐƠN #{oid_safe} ĐÃ HOÀN THÀNH]</b>\n"
-                f"{base_msg}\n\n"
-                f"⭐ Đánh giá đơn 1 chạm tại <a href=\"{_esc(review_url)}\">{_esc(review_url)}</a> "
-                f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
-            )
-            kb = {
-                "inline_keyboard": [
-                    [{"text": "⭐ Đánh giá đơn nhận Voucher 3%–5%", "url": review_url}],
-                ]
-            }
-        elif ev == "FAILED":
-            body = f"⚠️ <b>[ĐƠN #{oid_safe} GẶP SỰ CỐ]</b>\n{msg_safe or 'Đơn hàng đang chờ Admin kiểm tra và hỗ trợ hoàn tiền. Vui lòng liên hệ hỗ trợ nếu cần.'}"
-        elif ev == "HOT_TARGET_PAUSED":
-            body = f"⏸️ <b>[ĐƠN #{oid_safe} TẠM DỪNG]</b>\n{msg_safe or 'UID đang online, vui lòng thoát game để hệ thống chạy tiếp!'}"
-        else:
-            body = f"🔔 <b>[CẬP NHẬT ĐƠN #{oid_safe}]</b>\n{msg_safe or _esc(ev)}"
-
-        safe_body = truncate_telegram_html(body, max_len=4096)
-        ok = False
-        if send_telegram_msg is _ORIG_SEND_TELEGRAM_MSG:
-            try:
-                from services.telegram_customer_service import (
-                    get_customer_bot_config,
-                    send_customer_message,
-                )
-                if (get_customer_bot_config(db=db) or {}).get("has_token"):
-                    cust_res = send_customer_message(
-                        str(order.telegram_chat_id),
-                        safe_body,
-                        reply_markup=sanitize_inline_keyboard_markup(kb) if kb else None,
-                        parse_mode="HTML",
-                    )
-                    ok = bool(cust_res[0]) if isinstance(cust_res, tuple) else bool(cust_res)
-                else:
-                    send_res = _send_msg_with_optional_markup(
-                        send_telegram_msg,
-                        safe_body,
-                        reply_markup=kb,
-                        chat_id=order.telegram_chat_id,
-                    )
-                    ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
-            except Exception:
-                send_res = _send_msg_with_optional_markup(
-                    send_telegram_msg,
-                    safe_body,
-                    reply_markup=kb,
-                    chat_id=order.telegram_chat_id,
-                )
-                ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
-        else:
-            send_res = _send_msg_with_optional_markup(
-                send_telegram_msg,
-                safe_body,
-                reply_markup=kb,
-                chat_id=order.telegram_chat_id,
-            )
-            ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
-        if ok and hasattr(order, "set_extra"):
-            order.set_extra("last_tg_customer_event", ev)
-            db.commit()
-        return bool(ok)
+        result = notify_customer_order_status(order, ev, db=db)
+        if not result.get("sent"):
+            return False
+        order.set_extra("last_tg_customer_event", ev)
+        db.commit()
+        return True
     except Exception:
-        try:
-            db.rollback()
-        except Exception:
-            pass
+        db.rollback()
+        logger.exception("Customer Telegram event notification failed")
         return False
     finally:
         if own_session:

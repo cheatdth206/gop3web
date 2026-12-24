@@ -1397,7 +1397,7 @@ def notify_customer_order_status(
         amt_str = _esc(format_currency_vnd(amount)) if amount > 0 else ""
 
         public_base = _resolve_public_base_url()
-        track_url = f"{public_base}/track/{urllib.parse.quote(oid)}" if oid else public_base
+        track_url = (f"{public_base}/tra-cuu" if oid.startswith("CART") else f"{public_base}/track/{urllib.parse.quote(oid)}") if oid else public_base
         review_url = _build_order_review_url(oid)
 
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
@@ -1449,7 +1449,7 @@ def notify_customer_order_status(
 
         msg_text = "\n".join(lines)
         kb_rows = []
-        if ev not in ("COMPLETED", "DONE", "SUCCESS", "VOUCHER_ISSUED") and order_svc_type == "premium":
+        if ev in ("PAID", "PAYMENT_CONFIRMED") and order_svc_type == "premium":
             prefill = urllib.parse.quote(f"Xin chào Admin, mình gửi mã đơn #{oid} để nhận hàng ạ!")
             kb_rows.append([{"text": "📩 Nhắn Admin @dth260106", "url": f"https://t.me/dth260106?text={prefill}"}])
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
@@ -3152,7 +3152,10 @@ def _build_order_lookup_keyboard(code: str, lang: str = "vi") -> dict:
     from services.tg_shop_keyboards import _cap_cb
 
     clean_code = str(code or "").strip().lstrip("#").upper()
-    track_url = f"{get_public_shop_url()}/track/{urllib.parse.quote(clean_code, safe='')}"
+    track_url = (
+        f"{get_public_shop_url()}/tra-cuu" if clean_code.startswith("CART")
+        else f"{get_public_shop_url()}/track/{urllib.parse.quote(clean_code, safe='')}"
+    )
     rows = [
         [
             {"text": "🔄 Làm mới trạng thái", "callback_data": _cap_cb("ord:chk:", clean_code)},
@@ -3193,7 +3196,15 @@ def _handle_order_status_lookup(
         st_upper = str(order.status or "PENDING").upper()
         st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
         qty = int(getattr(order, "quantity", 0) or 0)
-        tracking = models.compute_public_order_tracking_state(order)
+        gift_info = models.get_gift_link_summary_by_order(db, code)
+        is_gift = bool(gift_info or models.is_gift_order(db, order) or order.get_extra("is_gift"))
+        claim = str((gift_info or {}).get("claim_status") or "WAITING_PAYMENT").upper() if is_gift else ""
+        if is_gift and claim == "WAITING_PAYMENT" and models._is_order_paid_status(order.status, order.paid_at):
+            claim = "READY"
+        tracking = models.compute_public_order_tracking_state(
+            order, is_gift_waiting_claim=is_gift and claim in ("READY", "WAITING_PAYMENT"),
+            gift_claim_status=claim, is_gift_waiting=is_gift and claim != "CLAIMED",
+        )
         delivered = min(qty, int(tracking["actual_delivered"]))
         progress_line = (
             f"\n• Tiến độ: <code>{_build_customer_progress_bar(delivered, qty, percent=tracking['buff_percent'])}</code> ({delivered:,}/{qty:,})"

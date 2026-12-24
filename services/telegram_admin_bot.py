@@ -4659,6 +4659,10 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
     message_id = msg_obj.get("message_id")
 
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    if not (chat_id and str(chat_id) == from_id and str((msg_obj.get("chat") or {}).get("type") or "").lower() == "private" and _is_admin(from_id, active_cfg)):
+        logger.warning("Telegram admin callback denied")
+        tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
+        return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
     if cb_data.startswith("bc:"):
         from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
         return handle_admin_broadcast_callback(
@@ -5844,8 +5848,9 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
     from_id = str((message.get("from") or {}).get("id") or "").strip()
     chat_id = (message.get("chat") or {}).get("id")
-    if not chat_id:
-        return {"ok": False, "handled": False}
+    if not (chat_id and str(chat_id) == from_id and str((message.get("chat") or {}).get("type") or "").lower() == "private" and _is_admin(from_id, active_cfg)):
+        logger.warning("Telegram admin message denied")
+        return {"ok": False, "handled": False, "is_admin": False}
 
     action_parts = parse_force_reply_action(message)
     is_non_bc_force_reply = bool(

@@ -8788,6 +8788,9 @@ def _handle_telegram_webhook_update(
 
         if not (from_id and str(raw_msg_chat_id or "") == from_id and str((msg_obj.get("chat") or {}).get("type") or "").lower() == "private" and is_telegram_admin_user(from_id, cfg)):
             app.logger.warning("Telegram admin callback denied")
+            if cb_id:
+                from services.telegram_admin_bot import tg_answer_callback
+                tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
             return jsonify({"ok": True, "ignored": True}), 200
 
         if cb_data.startswith("bc:"):

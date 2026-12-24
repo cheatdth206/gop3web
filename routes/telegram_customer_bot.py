@@ -90,12 +90,15 @@ def customer_telegram_webhook_receive():
             "msg": "Invalid Telegram update payload.",
         }, 400)
 
-    from services.telegram_update_receipts import claim_update, finish_update
+    from services.telegram_update_receipts import claim_update, finish_update, get_update_state
     update_id = update.get("update_id")
     if type(update_id) is not int or update_id < 0:
         return _no_store_json({"ok": False, "error": "invalid_update_id"}, 400)
     if not claim_update("customer", update_id):
-        return _no_store_json({"ok": True, "duplicate": True}, 200)
+        state = get_update_state("customer", update_id)
+        if state != "DONE":
+            logger.warning("Telegram receipt requires review: bot=customer update_id=%s state=%s", update_id, state)
+        return _no_store_json({"ok": state == "DONE", "duplicate": True, "receipt_state": state}, 200)
     try:
         result = cust_bot_svc.process_customer_telegram_update(update)
         finish_update("customer", update_id, failed=bool((result or {}).get("error")))
@@ -110,7 +113,7 @@ def customer_telegram_webhook_receive():
         (result or {}).get("action") if isinstance(result, dict) else None,
     )
     return _no_store_json({
-        "ok": True,
-        "success": True,
+        "ok": not bool((result or {}).get("error")),
+        "success": not bool((result or {}).get("error")),
         "result": result,
     }, 200)

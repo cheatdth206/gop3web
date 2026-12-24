@@ -19,6 +19,15 @@ def claim_update(bot, update_id):
         db.close()
 
 
+def get_update_state(bot, update_id):
+    db = models.SessionLocal()
+    try:
+        row = db.get(models.TelegramUpdateReceipt, (bot, update_id))
+        return str(row.state) if row else "UNKNOWN"
+    finally:
+        db.close()
+
+
 def finish_update(bot, update_id, *, failed=False):
     db = models.SessionLocal()
     try:

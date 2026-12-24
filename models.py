@@ -2850,9 +2850,12 @@ def record_processed_transaction(
     bank_name: str = "",
     matched_order_id: str = "",
     processed_at=None,
+    *,
+    db=None,
 ) -> bool:
     """
     Ghi nhận nguyên tử (insert-only) transaction_id vào Database (chống 1-trả-N / replay).
+    Khi truyền db, chỉ claim trong transaction của caller; không commit hay ghi cache trước khi nghiệp vụ hoàn tất.
     Trả về True CHỈ KHI chèn mới thành công; trả về False nếu transaction_id đã tồn tại (IntegrityError) hoặc lỗi.
     """
     if not trans_id:
@@ -2874,6 +2877,29 @@ def record_processed_transaction(
     if resolved_ts is None:
         resolved_ts = now_gmt7()
 
+    # Reconciliation owns its SQL transaction. A claim is only durable together
+    # with the corresponding order, wallet ledger or unmatched inbox row.
+    if db is not None:
+        dialect = db.get_bind().dialect.name
+        if dialect == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert
+        elif dialect == "sqlite":
+            from sqlalchemy.dialects.sqlite import insert
+        else:
+            raise RuntimeError("Unsupported bank reconciliation database")
+        result = db.execute(
+            insert(ProcessedTransaction.__table__).values(
+                transaction_id=t_clean,
+                amount=int(amount or 0),
+                description=str(description or "")[:500],
+                bank_name=str(bank_name or "BVBank - ZaloPay")[:128],
+                matched_order_id=str(matched_order_id or "")[:32],
+                processed_at=resolved_ts,
+            ).on_conflict_do_nothing(index_elements=["transaction_id"])
+        )
+        return result.rowcount == 1
+
+    # Compatibility for existing explicitly stand-alone callers.
     # 1. Atomic INSERT vào Database (KHÔNG dùng db.merge() để tránh ghi đè / lặp giao dịch)
     db = SessionLocal.session_factory()
     try:

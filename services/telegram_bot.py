@@ -727,228 +727,31 @@ def extract_telegram_bind_info(text: str) -> tuple[str, str, str]:
 
 
 def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
-    """
-    Register Telegram tracking from a signed deep link (`/start order_<OID>_<sig>`)
-    or an order code accompanied by verified customer Zalo phone (`<OID> <zalo>`).
-    Critical #7:
-    - Requires valid HMAC bind token OR explicit Zalo phone match against the order.
-    - NEVER overwrites an existing different `order.telegram_chat_id`.
-    """
-    order_code, bind_sig, phone_candidate = extract_telegram_bind_info(text)
-    if not order_code:
-        return _TELEGRAM_TRACKING_HELP
-
-    tg_chat_id = str(chat_id or "").strip()
-    if not tg_chat_id:
-        return _TELEGRAM_TRACKING_HELP
-
+    """Legacy tracking mode is read-only; only a verified account or existing owner may view."""
+    oid, _, _ = extract_telegram_bind_info(text)
+    if not oid:
+        return "Mở bot khách DTHub và liên kết tài khoản tại trang /tai-khoan."
     import models
+    from services.telegram_order_access import customer_owns_order, customer_owns_batch
     own_session = conn is None
     db = _new_independent_session(models) if own_session else conn
-    tracked_orders = []
-
+    missing = "Không tìm thấy đơn thuộc tài khoản Telegram này. Liên kết tài khoản qua /tai-khoan trên DTHub."
     try:
-        is_sa = hasattr(db, "query") and callable(getattr(db, "query", None))
-        if is_sa:
-            from sqlalchemy import func, or_
-            if order_code.startswith("CART"):
-                orders = (
-                    db.query(models.Order)
-                    .filter(func.upper(models.Order.batch_code) == order_code)
-                    .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
-                    .all()
-                )
-            else:
-                single = db.query(models.Order).filter(func.upper(models.Order.order_id) == order_code).first()
-                orders = [single] if single else []
-
-            if not orders:
-                return (
-                    f"Không tìm thấy mã đơn {_esc(order_code)}. Vui lòng kiểm tra lại mã đơn "
-                    "(VD: HL..., LK..., CS...) và gửi lại."
-                )
-
-            # Never overwrite an existing different telegram_chat_id (prevents Premium delivery hijacking)
-            for o in orders:
-                existing_cid = str(getattr(o, "telegram_chat_id", "") or "").strip()
-                if existing_cid and not hmac.compare_digest(existing_cid, tg_chat_id):
-                    return (
-                        f"⚠️ Đơn hàng <b>#{_esc(order_code)}</b> đã được liên kết với một tài khoản Telegram khác. "
-                        "Không thể ghi đè liên kết vì lý do bảo mật."
-                    )
-
-            already_owned = all(
-                hmac.compare_digest(str(getattr(o, "telegram_chat_id", "") or "").strip(), tg_chat_id)
-                for o in orders
-            )
-
-            if not already_owned:
-                hmac_verified = bool(bind_sig) and verify_telegram_bind_token(order_code, bind_sig)
-                phone_verified = False
-                if not hmac_verified and phone_candidate:
-                    order_phones = [
-                        normalize_phone_vn(getattr(o, "zalo", None))
-                        for o in orders
-                        if normalize_phone_vn(getattr(o, "zalo", None))
-                    ]
-                    if order_phones and all(hmac.compare_digest(p, phone_candidate) for p in order_phones):
-                        phone_verified = True
-
-                if not (hmac_verified or phone_verified):
-                    return (
-                        f"🔐 Để bảo vệ thông tin đơn hàng <b>#{_esc(order_code)}</b>, vui lòng xác minh quyền sở hữu trước khi liên kết:\n"
-                        f"1. Bấm nút <b>Nhận báo tiến độ qua Telegram</b> trực tiếp trên trang tra cứu đơn (link có mã xác thực).\n"
-                        f"2. Hoặc gửi lại theo cú pháp: <code>{_esc(order_code)} SĐT_ZALO_ĐẶT_ĐƠN</code>"
-                    )
-
-                # Atomic conditional bind: only update rows where telegram_chat_id is empty/NULL or already ours
-                target_oids = [o.order_id for o in orders]
-                updated = (
-                    db.query(models.Order)
-                    .filter(
-                        models.Order.order_id.in_(target_oids),
-                        or_(
-                            models.Order.telegram_chat_id.is_(None),
-                            models.Order.telegram_chat_id == "",
-                            models.Order.telegram_chat_id == tg_chat_id,
-                        ),
-                    )
-                    .update({"telegram_chat_id": tg_chat_id}, synchronize_session=False)
-                )
-                db.commit()
-                if updated < len(target_oids):
-                    return (
-                        f"⚠️ Đơn hàng <b>#{_esc(order_code)}</b> đã được liên kết với một tài khoản Telegram khác. "
-                        "Không thể ghi đè liên kết vì lý do bảo mật."
-                    )
-
-            tracked_orders = [
-                {
-                    "order_id": o.order_id,
-                    "service_type": o.service_type,
-                    "status": o.status,
-                    "quantity": int(o.quantity or 0),
-                    "delivered": int(o.delivered or 0),
-                }
-                for o in orders
-            ]
-        else:
-            # Raw DBAPI fallback (SQLite ? / Postgres %s)
-            ph = models._db_ph(db) if hasattr(models, "_db_ph") else "?"
-            cur = db.cursor()
-            try:
-                if order_code.startswith("CART"):
-                    cur.execute(
-                        f"SELECT order_id, service_type, status, quantity, delivered, zalo, telegram_chat_id FROM orders "
-                        f"WHERE UPPER(batch_code) = {ph} ORDER BY created_at ASC, order_id ASC",
-                        (order_code,),
-                    )
-                else:
-                    cur.execute(
-                        f"SELECT order_id, service_type, status, quantity, delivered, zalo, telegram_chat_id FROM orders "
-                        f"WHERE UPPER(order_id) = {ph} LIMIT 1",
-                        (order_code,),
-                    )
-                rows = cur.fetchall() or []
-                if not rows:
-                    return (
-                        f"Không tìm thấy mã đơn {_esc(order_code)}. Vui lòng kiểm tra lại mã đơn "
-                        "(VD: HL..., LK..., CS...) và gửi lại."
-                    )
-
-                parsed = []
-                for r in rows:
-                    parsed.append({
-                        "order_id": r[0],
-                        "service_type": r[1],
-                        "status": r[2],
-                        "quantity": int(r[3] or 0),
-                        "delivered": int(r[4] or 0),
-                        "zalo": r[5],
-                        "telegram_chat_id": str(r[6] or "").strip(),
-                    })
-
-                for o in parsed:
-                    if o["telegram_chat_id"] and not hmac.compare_digest(o["telegram_chat_id"], tg_chat_id):
-                        return (
-                            f"⚠️ Đơn hàng <b>#{_esc(order_code)}</b> đã được liên kết với một tài khoản Telegram khác. "
-                            "Không thể ghi đè liên kết vì lý do bảo mật."
-                        )
-
-                already_owned = all(
-                    hmac.compare_digest(o["telegram_chat_id"], tg_chat_id)
-                    for o in parsed
-                )
-                if not already_owned:
-                    hmac_verified = bool(bind_sig) and verify_telegram_bind_token(order_code, bind_sig)
-                    phone_verified = False
-                    if not hmac_verified and phone_candidate:
-                        order_phones = [
-                            normalize_phone_vn(o["zalo"])
-                            for o in parsed
-                            if normalize_phone_vn(o["zalo"])
-                        ]
-                        if order_phones and all(hmac.compare_digest(p, phone_candidate) for p in order_phones):
-                            phone_verified = True
-                    if not (hmac_verified or phone_verified):
-                        return (
-                            f"🔐 Để bảo vệ thông tin đơn hàng <b>#{_esc(order_code)}</b>, vui lòng xác minh quyền sở hữu trước khi liên kết:\n"
-                            f"1. Bấm nút <b>Nhận báo tiến độ qua Telegram</b> trực tiếp trên trang tra cứu đơn (link có mã xác thực).\n"
-                            f"2. Hoặc gửi lại theo cú pháp: <code>{_esc(order_code)} SĐT_ZALO_ĐẶT_ĐƠN</code>"
-                        )
-
-                    if order_code.startswith("CART"):
-                        cur.execute(
-                            f"UPDATE orders SET telegram_chat_id = {ph} WHERE UPPER(batch_code) = {ph} "
-                            f"AND (telegram_chat_id IS NULL OR telegram_chat_id = '' OR telegram_chat_id = {ph})",
-                            (tg_chat_id, order_code, tg_chat_id),
-                        )
-                    else:
-                        cur.execute(
-                            f"UPDATE orders SET telegram_chat_id = {ph} WHERE UPPER(order_id) = {ph} "
-                            f"AND (telegram_chat_id IS NULL OR telegram_chat_id = '' OR telegram_chat_id = {ph})",
-                            (tg_chat_id, order_code, tg_chat_id),
-                        )
-                    db.commit()
-
-                tracked_orders = parsed
-            finally:
-                try:
-                    cur.close()
-                except Exception:
-                    pass
+        if not hasattr(db, "get"):
+            return missing
+        order = db.get(models.Order, oid)
+        batch = db.get(models.CartBatch, oid) if order is None else None
+        if order is not None and customer_owns_order(db, order, chat_id):
+            return f"Đơn <b>#{_esc(oid)}</b> • {_esc(_STATUS_LABELS.get(str(order.status).upper(), str(order.status)))}. Xem chi tiết trong bot khách DTHub."
+        if batch is not None and customer_owns_batch(db, batch, chat_id):
+            return f"Giỏ hàng <b>#{_esc(oid)}</b> • {_esc(str(batch.status))}. Xem chi tiết trong bot khách DTHub."
+        return missing
     except Exception:
-        try:
-            db.rollback()
-        except Exception:
-            pass
-        _logger.exception("Could not link Telegram chat to order %s", order_code)
-        return f"Không thể bật theo dõi mã đơn {_esc(order_code)} lúc này. Vui lòng thử lại sau."
+        _logger.exception("Legacy Telegram tracking lookup failed")
+        return missing
     finally:
         if own_session:
             db.close()
-
-    confirmations = []
-    for order in tracked_orders:
-        order_id = _esc(order["order_id"])
-        service_name = _esc(_SERVICE_LABELS.get(order["service_type"], "Dịch vụ"))
-        raw_status = str(order["status"] or "").strip().upper()
-        status_label = _STATUS_LABELS.get(raw_status)
-        status = _esc(f"{status_label} ({raw_status})" if status_label else (raw_status or "Không xác định"))
-        detail = (
-            f"• <b>#{order_id}</b> — {service_name} — Trạng thái: {status}"
-        )
-        quantity = order["quantity"]
-        if quantity > 0:
-            delivered = order["delivered"]
-            detail += f" — Tiến độ: {delivered:,}/{quantity:,}".replace(",", ".")
-        confirmations.append(detail)
-
-    return (
-        "✅ Đã liên kết theo dõi:\n"
-        + "\n".join(confirmations)
-        + "\nBot đã bật theo dõi tự động. Mọi thay đổi trạng thái sẽ được báo ngay tại đây."
-    )
 
 
 def notify_customer_order_event(conn, order_code: str, event_type: str, message: str = None) -> bool:
@@ -975,7 +778,7 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
         return True
     except Exception:
         db.rollback()
-        logger.exception("Customer Telegram event notification failed")
+        _logger.exception("Customer Telegram event notification failed")
         return False
     finally:
         if own_session:
@@ -1047,6 +850,8 @@ def get_allowed_telegram_admin_ids(cfg=None) -> set:
                 if re.fullmatch(r"[1-9][0-9]{0,18}", s):
                     allowed.add(s)
 
+    if str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes"):
+        return allowed
     try:
         if cfg is None:
             from config_manager import load_config

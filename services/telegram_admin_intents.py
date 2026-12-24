@@ -110,6 +110,11 @@ def claim_intent(actor, token, cancel=False):
         row = db.get(models.TelegramAdminIntent, key)
         if row is None or row.actor_id != str(actor) or row.state != "PENDING":
             return None
+        expiry = row.expires_at
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= now:
+            return None
         action = row.action_name
         state = "CANCELLED" if cancel else "EXECUTING"
         payload = {} if cancel else json.loads(_cipher().decrypt(row.payload_cipher.encode()).decode())

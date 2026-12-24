@@ -65,6 +65,7 @@ STATE_AWAITING_LQ_UID = "AWAITING_LQ_UID"
 STATE_AWAITING_TIKTOK_LINK = "AWAITING_TIKTOK_LINK"
 STATE_AWAITING_LINK = "AWAITING_LINK"
 STATE_AWAITING_LOCKET_TARGET = "AWAITING_LOCKET_TARGET"
+STATE_AWAITING_SERVICE_TARGET = "AWAITING_SERVICE_TARGET"
 STATE_AWAITING_ACTION_GROUP = "AWAITING_ACTION_GROUP"
 STATE_AWAITING_PACKAGE = "AWAITING_PACKAGE"
 STATE_AWAITING_QUANTITY = "AWAITING_QUANTITY"
@@ -380,7 +381,7 @@ def _get_deeplink_signing_secret() -> bytes:
     raw = (
         str(os.environ.get("SECRET_KEY") or "").strip()
         or str(os.environ.get("FLASK_SECRET_KEY") or "").strip()
-        or "dth_customer_tg_deeplink_secret_v1"
+        or ""
     )
     return raw.encode("utf-8")
 
@@ -394,7 +395,7 @@ def _compute_order_hmac8(order_code: str) -> str:
 def build_telegram_order_start_param(order_code: str) -> str:
     """Build signed Telegram ?start= payload (`ord_<order_code>_<hmac8>`, strictly <= 64 chars)."""
     clean_code = re.sub(r"[^A-Za-z0-9_-]", "", str(order_code or "").strip().lstrip("#")).upper()
-    if not clean_code:
+    if not clean_code or not _get_deeplink_signing_secret():
         return "web"
     # Telegram start payload hard limit is 64 chars: "ord_" (4) + code (<=51) + "_" (1) + hmac8 (8) = 64
     clean_code = clean_code[:51]
@@ -412,7 +413,7 @@ def build_telegram_order_deeplink(order_code: str = "") -> str:
 def verify_telegram_order_start_param(start_param: str) -> tuple[bool, str]:
     """Verify `ord_<order_code>_<hmac8>` via constant-time HMAC comparison."""
     raw = str(start_param or "").strip()
-    if not raw.lower().startswith("ord_"):
+    if not raw.lower().startswith("ord_") or not _get_deeplink_signing_secret():
         return False, ""
     body = raw[4:]
     if "_" not in body:
@@ -1416,7 +1417,7 @@ def notify_customer_order_status(
                 f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
             )
             lines.append("Cảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần đánh giá, kiểm tra chi tiết hoặc đặt thêm đơn:")
-        elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "REFUNDED"):
+        elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "VOUCHER_ISSUED") or (ev == "REFUNDED" and (info.get("code") or info.get("voucher_code"))):
             v_code = str(info.get("code") or info.get("voucher_code") or "").strip().upper()
             v_amt = safe_int(info.get("amount") or info.get("refund_amount"), default=amount, min_v=0)
             lines = [
@@ -1428,6 +1429,8 @@ def notify_customer_order_status(
             if v_amt > 0:
                 lines.append(f"• Giá trị hoàn: <b>{_esc(format_currency_vnd(v_amt))}</b>")
             lines.append("\nBạn có thể nhập mã Voucher này ở lần đặt tiếp theo trên DTHub để được trừ tiền ngay!")
+        elif ev == "REFUNDED":
+            lines = [f"<b>Đơn #{safe_oid} đã được hoàn tiền.</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", "• Kiểm tra thông tin hoàn tiền trên DTHub."]
         elif ev in ("FAILED", "CANCELLED", "CANCELED", "EXPIRED", "HOT_TARGET_PAUSED"):
             detail = {"FAILED": "Đơn gặp sự cố, đang chờ hỗ trợ.", "CANCELLED": "Đơn đã được hủy.", "CANCELED": "Đơn đã được hủy.", "EXPIRED": "Đơn đã hết hạn.", "HOT_TARGET_PAUSED": "Đơn đang tạm dừng."}[ev]
             lines = [f"<b>Cập nhật đơn #{safe_oid}</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", f"• {detail}"]
@@ -2791,19 +2794,10 @@ def _handle_start_or_cancel(
 
         order_obj = db.get(models.Order, order_code)
         batch_obj = db.get(models.CartBatch, order_code) if (order_obj is None and hasattr(models, "CartBatch")) else None
-        if order_obj is None and batch_obj is None:
-            send_customer_message(
-                chat_id,
-                f"Không tìm thấy đơn hàng <code>#{_esc(order_code)}</code> trên hệ thống. "
-                "Bạn vẫn đã được bật nhận GiftCode &amp; ưu đãi mới nhất từ DTHub!",
-                reply_markup=_main_menu_keyboard(user_lang),
-            )
-            return {"action": "order_link_not_found", "verified": True, "order_id": order_code, "state": STATE_IDLE}
-
         from services.telegram_order_access import customer_owns_order, customer_owns_batch
         owned = customer_owns_order(db, order_obj, chat_id) if order_obj is not None else customer_owns_batch(db, batch_obj, chat_id)
         if not owned:
-            send_customer_message(chat_id, "🔐 Đơn chưa thuộc tài khoản Telegram này. Vui lòng đăng nhập DTHub để liên kết tài khoản.", reply_markup=_main_menu_keyboard(user_lang))
+            send_customer_message(chat_id, "🔐 Không tìm thấy đơn thuộc tài khoản Telegram này. Đăng nhập DTHub tại /tai-khoan và liên kết tài khoản để xem đơn.", reply_markup=_main_menu_keyboard(user_lang))
             return {"action": "order_link_not_authorized", "verified": False, "state": STATE_IDLE}
 
         linked_zalo = ""
@@ -2812,23 +2806,13 @@ def _handle_start_or_cancel(
             pkg_label = str(order_obj.package_name or order_obj.service_type or "Dịch vụ DTHub")
             amt_val = int(order_obj.amount or 0)
             st_raw = str(order_obj.status or "PENDING").upper()
-            if hasattr(order_obj, "set_extra"):
-                try:
-                    order_obj.set_extra("customer_tg_chat_id", str(chat_id).strip()[:64])
-                    db.commit()
-                except Exception:
-                    db.rollback()
+            # The account link is authoritative; this legacy URL never grants ownership.
         else:
             linked_zalo = _normalize_zalo_digits(getattr(batch_obj, "zalo", "") or "")
             first_child = db.query(models.Order).filter(models.Order.batch_code == order_code).first()
             if not linked_zalo and first_child is not None:
                 linked_zalo = _normalize_zalo_digits(getattr(first_child, "zalo", "") or "")
-            if first_child is not None and hasattr(first_child, "set_extra"):
-                try:
-                    first_child.set_extra("customer_tg_chat_id", str(chat_id).strip()[:64])
-                    db.commit()
-                except Exception:
-                    db.rollback()
+            # Do not set an unverified chat ID on child orders.
             pkg_label = f"Giỏ hàng {int(batch_obj.item_count or 1)} dịch vụ"
             amt_val = int(batch_obj.total_amount or 0)
             st_raw = str(batch_obj.status or "PENDING").upper()
@@ -3758,8 +3742,19 @@ def _handle_package_selection(db, sess_row: models.TelegramCustomerSession, chat
 
     chosen = dict(avail[idx])
     draft["selected_package"] = chosen
-    if not draft.get("target") and chosen.get("service_type") in ("bundle", "premium"):
-        draft["target"] = f"{chosen.get('service_type')}:{chosen.get('package_id')}"
+    stype = str(chosen.get("service_type") or "")
+    if stype == "bundle":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, f"<b>{_esc(chosen.get('package_name'))}</b>\nCombo cần nhập mục tiêu riêng cho từng dịch vụ và tạo giỏ hàng chung. Mở web DTHub để đặt đúng giá và nhận một mã VietQR.", reply_markup={"inline_keyboard": [
+            [{"text": "Mở web DTHub", "url": _resolve_public_base_url()}],
+            [{"text": "Trang chủ", "callback_data": "shop:home"}],
+        ]})
+        return {"action": "bundle_web_checkout", "state": STATE_IDLE}
+    if not draft.get("target") and stype in ("premium", "chungsuc"):
+        _update_customer_session(db, sess_row, STATE_AWAITING_SERVICE_TARGET, draft=draft)
+        prompt = "Nhập email hoặc tài khoản nhận gói (không gửi mật khẩu)." if stype == "premium" else "Nhập mã mời hoặc đường dẫn Chung Sức Liên Quân."
+        send_customer_message(chat_id, prompt, reply_markup=_cancel_keyboard())
+        return {"action": "service_target_required", "state": STATE_AWAITING_SERVICE_TARGET}
     _update_customer_session(db, sess_row, STATE_AWAITING_ZALO, draft=draft)
     return _prompt_for_zalo(sess_row, chat_id, draft, chosen)
 
@@ -3930,17 +3925,27 @@ def _handle_zalo_and_create_order(
         vip_pct = quote["discount_pct"]
 
     canonical = {}
-    if stype in ("mxh", "hotlike", "locket"):
+    if stype == "bundle":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Combo cần đặt qua giỏ hàng web với mục tiêu từng dịch vụ.", reply_markup={"inline_keyboard": [[{"text": "Mở DTHub", "url": _resolve_public_base_url()}], [{"text": "Trang chủ", "callback_data": "shop:home"}]]})
+        return {"action": "bundle_web_checkout", "state": STATE_IDLE}
+    if stype in ("mxh", "hotlike", "locket", "premium", "chungsuc"):
         from routes.orders import calculate_cart_item_server
         cfg = config_manager.load_config() or {}
+        canonical_pkg_id = pkg_id.split(":", 1)[1] if stype == "premium" and ":" in pkg_id else pkg_id
+        if stype == "premium":
+            # Resolve the same DB-backed premium catalog used by the storefront.
+            from app import _load_premium_services_from_db
+            cfg = dict(cfg, premium_services=_load_premium_services_from_db(cfg.get("premium_services") or {}))
         try:
             canonical = calculate_cart_item_server(cfg, {
-                "service_type": stype, "package_id": pkg_id,
+                "service_type": stype, "package_id": canonical_pkg_id,
                 "package_type": pkg_type, "service_key": pkg_type or pkg_id,
                 "link": target_val, "target": target_val,
                 "username": target_val if stype == "locket" else "",
                 "uid": target_val if stype == "hotlike" else "",
-                "quantity": qty, "platform": pkg_type if stype == "mxh" else "",
+                "quantity": qty, "platform": pkg_type if stype in ("mxh", "premium") else "",
+                "code": target_val if stype == "chungsuc" else "",
             }, vip_pct=vip_pct, quote_only=False)
         except Exception:
             logger.exception("Customer order canonical validation failed (type=%s)", stype)
@@ -3954,11 +3959,12 @@ def _handle_zalo_and_create_order(
         pkg_id = str(canonical["package_id"])
         pkg_type = canonical.get("package_type")
         pkg_name = _scrub_partner_brands(str(canonical["package_name"]))
-        target_val = str(canonical.get("target") or target_val)
+        target_val = str(canonical.get("target") or canonical.get("code") or target_val)
         vip_pct = int(canonical.get("discount_pct") or 0)
 
     prefix_map = {
         "hotlike": "HL",
+        "chungsuc": "CS",
         "locket": "LK",
         "premium": "PR",
         "bundle": "TT",
@@ -4171,6 +4177,12 @@ def upsert_customer_support_message(
     sess = _new_session() if own_db else db
     now_dt = now_gmt7()
     try:
+        if src == "telegram" and clean_ord:
+            from services.telegram_order_access import customer_owns_order, customer_owns_batch
+            linked_order = sess.get(models.Order, clean_ord)
+            linked_batch = sess.get(models.CartBatch, clean_ord) if linked_order is None else None
+            if not (customer_owns_order(sess, linked_order, cid) or customer_owns_batch(sess, linked_batch, cid)):
+                clean_ord = ""
         candidates = []
         if src == "telegram" and cid:
             candidates = (
@@ -5965,6 +5977,20 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": True, "action": "usdt_deposit_submitted", **res, "state": STATE_IDLE}
 
         # State-specific handling
+        if cur_state == STATE_AWAITING_SERVICE_TARGET:
+            draft = sess_row.get_draft()
+            chosen = draft.get("selected_package") or {}
+            if not chosen or not text or len(text) > 256 or text.startswith("/"):
+                send_customer_message(chat_id, "Mục tiêu không hợp lệ. Nhập lại email/tài khoản hoặc mã mời.", reply_markup=_cancel_keyboard())
+                return {"handled": True, "action": "service_target_invalid", "state": cur_state}
+            draft["target"] = text
+            _update_customer_session(sess, sess_row, STATE_AWAITING_ZALO, draft=draft)
+            return {"handled": True, **_prompt_for_zalo(sess_row, chat_id, draft, chosen)}
+
+        if cur_state in (STATE_AWAITING_ORDER_CONFIRM, STATE_AWAITING_STOCK_CONFIRM):
+            send_customer_message(chat_id, "Vui lòng bấm Xác nhận hoặc Hủy trong tin nhắn báo giá.", reply_markup=_cancel_keyboard())
+            return {"handled": True, "action": "confirmation_pending", "state": cur_state}
+
         if cur_state == STATE_AWAITING_ZALO:
             res = _handle_zalo_and_create_order(
                 sess,

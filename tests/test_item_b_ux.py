@@ -168,3 +168,24 @@ def test_ux_upgrade_css_wraps_long_order_summary_and_enforces_outline_focus_and_
     tokens_css = (PROJECT_ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
     assert ".dth-sakura-ornament + h1" in tokens_css
     assert ".track-card.dth-sakura-card > .dth-sakura-ornament" in tokens_css
+
+
+def test_home_and_services_are_distinct_views_with_retained_order_hooks():
+    client = app_mod.app.test_client()
+    home = client.get("/")
+    services = client.get("/?view=services")
+    support = client.get("/?view=support")
+    order = client.get("/?tab=locket")
+    for response in (home, services, support, order):
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert html.count('id="dthServicePicker"') == 1
+        assert html.count('id="dthTrustBar"') == 1
+        assert 'id="dthOrderWorkbench"' in html
+    assert 'data-home-section="home"' in home.get_data(as_text=True)
+    assert 'data-home-section="services"' in services.get_data(as_text=True)
+    assert 'data-home-section="support"' in support.get_data(as_text=True)
+    assert 'data-home-section="home"' not in order.get_data(as_text=True)
+    assert 'href="/?view=services#dthServicePicker"' in home.get_data(as_text=True)
+    css = (PROJECT_ROOT / "static/css/bento_storefront.css").read_text(encoding="utf-8")
+    assert 'body.lh-landing-body[data-home-section="home"]:not(.lh-step2-open) #dthBentoStation' in css

@@ -179,7 +179,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_storefront.css', v=asset_ver) }}">
 </head>
-<body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1"{% if request.args.get("view") in ["services", "support"] and not request.args.get("tab") %} data-home-section="{{ request.args.get("view") }}"{% endif %}>
+<body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1"{% if not request.args.get("tab") %} data-home-section="{{ request.args.get("view") if request.args.get("view") in ["services", "support"] else "home" }}"{% endif %}>
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
@@ -285,7 +285,7 @@
 
           <div class="dth-mobile-trust-chips" aria-label="Cam kết dịch vụ"><span>⚡ VietQR 24/7</span><span>🛡️ Không mật khẩu</span><span>💬 Bảo hành 24/7</span></div>
           <div class="dth-ux-hero-actions">
-            <a href="#dthServicePicker" class="dth-btn-primary dth-cta-champagne BrutalButton" id="heroPrimaryCta">KHÁM PHÁ DỊCH VỤ →</a>
+            <a href="/?view=services#dthServicePicker" class="dth-btn-primary dth-cta-champagne BrutalButton" id="heroPrimaryCta">KHÁM PHÁ DỊCH VỤ →</a>
             <a href="/tra-cuu" class="dth-btn-ghost">Tra cứu đơn hàng <span class="dth-native-mobile-only" aria-hidden="true">→</span></a>
           </div>
         </div>
@@ -366,6 +366,11 @@
         </div>
         <a href="/status" class="dth-btn-outline">Trạng thái</a>
       </div>
+      <div class="bento-filters bento-service-filters" role="group" aria-label="Lọc danh mục dịch vụ">
+        {% for key, label in [('all','Tất cả'),('locket','Locket'),('game','Game'),('mxh','MXH')] %}
+        <button type="button" class="BrutalButton bento-filter" data-bento-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }}</button>
+        {% endfor %}
+      </div>
       <div class="dth-svc-grid">
         {% set _svc_go = "(document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});" %}
                 {% if en_chungsuc %}
@@ -387,29 +392,6 @@
 
 
       </div>
-    <!-- B5. Live Trust Bar (shown once; numeric stats shown only when >= trust_min_orders threshold) -->
-    {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
-    {% set _show_trust_nums = (_orders_raw >= (trust_min_orders|default(100, true)|int)) %}
-    <section id="dthTrustBar" class="dth-trust-bar BentoCard" aria-label="Chỉ số vận hành thực tế">
-      <div class="dth-trust-item">
-        <span class="dth-trust-label">{{ 'Số đơn đã xử lý' if _show_trust_nums else 'Thanh toán tự động' }}</span>
-        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') if _show_trust_nums else 'VietQR 24/7' }}</strong>
-      </div>
-      <div class="dth-trust-item">
-        <span class="dth-trust-label">{{ 'Thời gian xử lý TB' if _show_trust_nums else 'An toàn tài khoản' }}</span>
-        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') if _show_trust_nums else 'Không cần mật khẩu' }}</strong>
-      </div>
-      <div class="dth-trust-item">
-        <span class="dth-trust-label">Kênh hỗ trợ</span>
-        <strong class="dth-trust-value" id="trustSupportChannel">
-          {% if _ts.get('support_url') and _ts.get('support_channel', '—') != '—' %}
-          <a href="{{ _ts.get('support_url') }}" {% if _ts.get('support_url', '').startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %}>{{ _ts.get('support_channel') }}</a>
-          {% else %}
-          {{ _ts.get('support_channel', '—') }}
-          {% endif %}
-        </strong>
-      </div>
-    </section>
     </section>
 
     <div id="dthOrderWorkbench" class="dth-bento-station__workbench">
@@ -421,7 +403,7 @@
       </ol>
       <button type="button" id="lhStep2BackBtn" class="lh-step2-back-btn">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        <span class="dth-desktop-copy">Đổi dịch vụ</span><span class="dth-mobile-copy">Quay lại trang chủ</span>
+        <span class="dth-desktop-copy">Đổi dịch vụ</span><span class="dth-mobile-copy">Quay lại dịch vụ</span>
       </button>
     </div>
 
@@ -3408,6 +3390,30 @@
     </section>
     </div><!-- /#dthOrderWorkbench -->
     </div><!-- /#dthBentoStation -->
+    <!-- B5. Live Trust Bar (shown once; numeric stats shown only when >= trust_min_orders threshold) -->
+    {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
+    {% set _show_trust_nums = (_orders_raw >= (trust_min_orders|default(100, true)|int)) %}
+    <section id="dthTrustBar" class="dth-trust-bar BentoCard" aria-label="Chỉ số vận hành thực tế">
+      <div class="dth-trust-item">
+        <span class="dth-trust-label">{{ 'Số đơn đã xử lý' if _show_trust_nums else 'Thanh toán tự động' }}</span>
+        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') if _show_trust_nums else 'VietQR 24/7' }}</strong>
+      </div>
+      <div class="dth-trust-item">
+        <span class="dth-trust-label">{{ 'Thời gian xử lý TB' if _show_trust_nums else 'An toàn tài khoản' }}</span>
+        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') if _show_trust_nums else 'Không cần mật khẩu' }}</strong>
+      </div>
+      <div class="dth-trust-item">
+        <span class="dth-trust-label">Kênh hỗ trợ</span>
+        <strong class="dth-trust-value" id="trustSupportChannel">
+          {% if _ts.get('support_url') and _ts.get('support_channel', '—') != '—' %}
+          <a href="{{ _ts.get('support_url') }}" {% if _ts.get('support_url', '').startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %}>{{ _ts.get('support_channel') }}</a>
+          {% else %}
+          {{ _ts.get('support_channel', '—') }}
+          {% endif %}
+        </strong>
+      </div>
+    </section>
+
 
     <!-- TẦNG 5: Lối tắt tiện ích rõ tên (#khac & #tra-cuu anchors preserved) -->
     <div class="dth-service-groups">

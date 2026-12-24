@@ -95,7 +95,7 @@
     const o = opts || {}, key = nTab(tabName) || "hotlike";
     if (doc.body.dataset.homeSection) {
       delete doc.body.dataset.homeSection;
-      try { const u = new URL(location.href); u.searchParams.delete("view"); if (["#khac","#dthServicePicker"].includes(u.hash)) u.hash = ""; history.replaceState({}, "", u); } catch (_) {}
+      try { const u = new URL(location.href); u.searchParams.delete("view"); u.searchParams.delete("filter"); if (["#khac","#dthServicePicker"].includes(u.hash)) u.hash = ""; history.replaceState({}, "", u); } catch (_) {}
     }
     if (key === "lookup") {
       window.location.href = "/tra-cuu";
@@ -129,18 +129,15 @@
   const toHomeUrl = (st) => {
     try {
       const u = new URL(location.href);
-      "view tab topic platform action tool subtool giftcode gc cart".split(" ").forEach((p) => u.searchParams.delete(p));
-      if (u.hash && u.hash !== "#dthServicePicker") u.hash = "";
+      "view filter tab topic platform action tool subtool giftcode gc cart".split(" ").forEach((p) => u.searchParams.delete(p));
+      if (u.hash) u.hash = "";
       u.pathname = "/";
       history?.replaceState?.(st, "", u.pathname + u.search + u.hash);
     } catch (_) {}
   };
 
   function closeStep2() {
-    delete doc.body.dataset.homeSection;
-    resetStep1();
-    toHomeUrl({});
-    go($("dthServicePicker"));
+    showHomeSection("services", true);
   }
 
   function wrapSw() {
@@ -206,7 +203,7 @@
     if (cta) {
       const h = (cta.getAttribute("href") || "").trim();
       if (h === "#nap" || h === "/#nap") { stop(); burst(cta, ev); openStep2("nap"); return; }
-      if (h === "#dthServicePicker" || h === "/#dthServicePicker") { stop(); burst(cta, ev); go($("dthServicePicker")); return; }
+      if (h === "#dthServicePicker" || h === "/#dthServicePicker" || h === "/?view=services#dthServicePicker") { stop(); burst(cta, ev); showHomeSection("services", true); return; }
     }
     const tile = t.closest(TILE);
     if (tile && tile.closest("#dthServicePicker")) {
@@ -254,7 +251,9 @@
     }
     requestAnimationFrame(() => target.scrollIntoView({block:"start",behavior:"instant"}));
     syncPicker();
+    doc.dispatchEvent(new CustomEvent("dth-home-section", {detail: section}));
   }
+  window.dthShowHomeSection = showHomeSection;
   function requestedHomeSection() {
     const p = new URLSearchParams(location.search);
     if (p.get("tab") || p.get("cart") || p.get("giftcode") || p.get("gc")) return "";
@@ -277,11 +276,14 @@
         // Only open Step 2 when customer explicitly requested ?tab=<service>
         openStep2(it, { scroll: false });
       } else {
-        // Clean Home landing: show ONLY Step 1 Service Picker until customer chooses a service
-        resetStep1();
+        // Home is distinct from the service catalogue.
         const section = requestedHomeSection();
         if (section) showHomeSection(section, false);
-        else if (location.pathname === "/home" || wantOpenCart) toHomeUrl(null);
+        else {
+          doc.body.dataset.homeSection = "home";
+          resetStep1();
+          if (location.pathname === "/home" || wantOpenCart) toHomeUrl(null);
+        }
       }
       if (wantOpenCart) {
         setTimeout(() => {
@@ -293,7 +295,7 @@
       addEventListener("popstate", () => {
         const section = requestedHomeSection();
         if (section) showHomeSection(section, false);
-        else if (!getUrlTab() && !new URLSearchParams(location.search).get("tab")) {delete doc.body.dataset.homeSection;resetStep1();}
+        else if (!new URLSearchParams(location.search).get("tab")) {doc.body.dataset.homeSection = "home";resetStep1();}
       });
       addEventListener("hashchange", () => {
         const h = location.hash;

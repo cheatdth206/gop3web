@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_23_stock_cost_v2"
+CURRENT_SCHEMA_VERSION = "2026_12_24_telegram_links_receipts_confirm_notify_v3"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2279,6 +2279,53 @@ class AuthUsedCode(Base):
     used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
 
 
+class TelegramAccountLink(Base):
+    """Hashed, expiring one-use link issued to an authenticated web account."""
+    __tablename__ = "telegram_account_links"
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(String(64), index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramUpdateReceipt(Base):
+    """DB-backed at-most-once webhook receipt. Uncertain updates require review, never blind replay."""
+    __tablename__ = "telegram_update_receipts"
+    bot = Column(String(16), primary_key=True)
+    update_id = Column(BIGINT_VND, primary_key=True)
+    state = Column(String(16), nullable=False, default="PROCESSING", index=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+
+
+class TelegramAdminIntent(Base):
+    """Actor-bound, expiring admin confirmation with encrypted pending payload."""
+    __tablename__ = "telegram_admin_intents"
+    token_hash = Column(String(64), primary_key=True)
+    actor_id = Column(String(64), nullable=False, index=True)
+    action_name = Column(String(64), nullable=False)
+    payload_cipher = Column(Text, nullable=False)
+    state = Column(String(16), nullable=False, default="PENDING", index=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramOrderNotification(Base):
+    """Durable, deduplicated customer order event delivery (no phone routing)."""
+    __tablename__ = "telegram_order_notifications"
+    event_id = Column(String(64), primary_key=True)
+    order_code = Column(String(64), nullable=False, index=True)
+    event_type = Column(String(32), nullable=False)
+    chat_id = Column(String(64), nullable=False)
+    payload_cipher = Column(Text, nullable=False, default="")
+    state = Column(String(16), nullable=False, default="SENDING", index=True)
+    attempts = Column(Integer, nullable=False, default=1)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=False, default=now_gmt7)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=True, index=True)
+
+
 class AuthMagicLink(Base):
     """One-time hashed email magic link tokens (TTL 15 minutes, no OTP/SMS)."""
     __tablename__ = "auth_magic_links"
@@ -2850,9 +2897,12 @@ def record_processed_transaction(
     bank_name: str = "",
     matched_order_id: str = "",
     processed_at=None,
+    *,
+    db=None,
 ) -> bool:
     """
     Ghi nhận nguyên tử (insert-only) transaction_id vào Database (chống 1-trả-N / replay).
+    Khi truyền db, chỉ claim trong transaction của caller; không commit hay ghi cache trước khi nghiệp vụ hoàn tất.
     Trả về True CHỈ KHI chèn mới thành công; trả về False nếu transaction_id đã tồn tại (IntegrityError) hoặc lỗi.
     """
     if not trans_id:
@@ -2874,6 +2924,29 @@ def record_processed_transaction(
     if resolved_ts is None:
         resolved_ts = now_gmt7()
 
+    # Reconciliation owns its SQL transaction. A claim is only durable together
+    # with the corresponding order, wallet ledger or unmatched inbox row.
+    if db is not None:
+        dialect = db.get_bind().dialect.name
+        if dialect == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert
+        elif dialect == "sqlite":
+            from sqlalchemy.dialects.sqlite import insert
+        else:
+            raise RuntimeError("Unsupported bank reconciliation database")
+        result = db.execute(
+            insert(ProcessedTransaction.__table__).values(
+                transaction_id=t_clean,
+                amount=int(amount or 0),
+                description=str(description or "")[:500],
+                bank_name=str(bank_name or "BVBank - ZaloPay")[:128],
+                matched_order_id=str(matched_order_id or "")[:32],
+                processed_at=resolved_ts,
+            ).on_conflict_do_nothing(index_elements=["transaction_id"])
+        )
+        return result.rowcount == 1
+
+    # Compatibility for existing explicitly stand-alone callers.
     # 1. Atomic INSERT vào Database (KHÔNG dùng db.merge() để tránh ghi đè / lặp giao dịch)
     db = SessionLocal.session_factory()
     try:

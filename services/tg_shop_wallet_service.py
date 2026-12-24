@@ -867,6 +867,8 @@ def reconcile_vietqr_wallet_deposit(
                 models.TelegramWalletTx.tx_code == code,
                 models.TelegramWalletTx.tx_type == "deposit_vietqr",
             )
+            .with_for_update()
+            .populate_existing()
             .first()
         )
         if tx_row is not None:
@@ -902,9 +904,11 @@ def reconcile_vietqr_wallet_deposit(
                 description=(raw_desc or "")[:500],
                 bank_name="BVBank - ZaloPay",
                 matched_order_id=matched_code[:32],
+                db=db,
             )
         )
         if not claimed_under:
+            db.rollback()
             return {
                 "matched": True,
                 "already_processed": True,
@@ -928,9 +932,12 @@ def reconcile_vietqr_wallet_deposit(
                 matched_order_id=matched_code[:32],
                 status="PENDING",
                 notify_telegram=False,
+                transaction_bound=True,
             )
-        except Exception as rec_err:
-            logger.warning("[nap underpaid unmatched log warning] %s", rec_err)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
         try:
             from services.telegram_bot import send_telegram_msg
             send_telegram_msg(
@@ -960,9 +967,11 @@ def reconcile_vietqr_wallet_deposit(
             description=(raw_desc or "")[:500],
             bank_name="BVBank - ZaloPay",
             matched_order_id=matched_code[:32],
+            db=db,
         )
     )
     if not claimed:
+        db.rollback()
         return {
             "matched": True,
             "already_processed": True,
@@ -970,7 +979,9 @@ def reconcile_vietqr_wallet_deposit(
             "chat_id": matched_chat_id,
         }
 
-    rate = get_exchange_rate_usdt(db=db)
+    # The config reader may roll back its own failed lookup. Keep that
+    # best-effort read outside the settlement session to preserve its claim.
+    rate = get_exchange_rate_usdt()
     amt_usdt = round(amt / rate, 4) if rate > 0 else 0.0
     now_dt = now_gmt7()
     final_tx_code = matched_code
@@ -998,7 +1009,7 @@ def reconcile_vietqr_wallet_deposit(
                 )
             )
             if int(updated_tx or 0) == 1:
-                db.query(models.TelegramWalletUser).filter(
+                credited_rows = db.query(models.TelegramWalletUser).filter(
                     models.TelegramWalletUser.chat_id == matched_chat_id
                 ).update(
                     {
@@ -1008,6 +1019,9 @@ def reconcile_vietqr_wallet_deposit(
                     },
                     synchronize_session=False,
                 )
+                if credited_rows != 1:
+                    db.rollback()
+                    return {"matched": False, "error": "wallet_user_transition_failed"}
                 bal_after = int(
                     (
                         db.query(models.TelegramWalletUser.balance_vnd)
@@ -1023,10 +1037,8 @@ def reconcile_vietqr_wallet_deposit(
             else:
                 db.rollback()
                 return {
-                    "matched": True,
-                    "already_processed": True,
-                    "tx_code": matched_code,
-                    "chat_id": matched_chat_id,
+                    "matched": False,
+                    "error": "wallet_transition_failed",
                 }
         else:
             # Reused NAP code or direct NAP<chat_id> with a brand-new gateway_tx_id
@@ -1041,24 +1053,15 @@ def reconcile_vietqr_wallet_deposit(
                 gateway_tx_id=gw_id,
                 amount_usdt=amt_usdt,
                 count_as_deposit=True,
-                auto_commit=True,
+                auto_commit=False,
             )
             if not ok_c:
-                return {
-                    "matched": True,
-                    "already_processed": True,
-                    "tx_code": matched_code,
-                    "chat_id": matched_chat_id,
-                    "reason": reason_c,
-                }
+                db.rollback()
+                return {"matched": False, "error": reason_c}
+            db.commit()
     except IntegrityError:
         db.rollback()
-        return {
-            "matched": True,
-            "already_processed": True,
-            "tx_code": matched_code,
-            "chat_id": matched_chat_id,
-        }
+        return {"matched": False, "error": "wallet_integrity_error"}
     except Exception as exc:
         db.rollback()
         logger.error("[reconcile_vietqr_wallet_deposit error] tx=%s: %s", gw_id, exc)

@@ -284,23 +284,25 @@ def classify_customer_message(
     return result, 200
 
 
-def _lookup_order_for_reply(db, *, order_id: str | None = None, phone: str | None = None):
+def _lookup_order_for_reply(db, *, chat_id: str = "", order_id: str | None = None, phone: str | None = None):
     import models
     from sqlalchemy import func
 
     if not hasattr(models, "Order") or db is None:
         return None
 
+    from services.telegram_order_access import owned_orders_query
+    owned = owned_orders_query(db, chat_id)
     clean_oid = str(order_id or "").strip().lstrip("#").upper()
     if clean_oid:
-        exact = db.query(models.Order).filter(func.upper(models.Order.order_id) == clean_oid).first()
+        exact = owned.filter(func.upper(models.Order.order_id) == clean_oid).first()
         if exact is not None:
             return exact
         # Suffix match (e.g. user typed "đơn 1234" matching "DTH1234" or "TT1234")
         if len(clean_oid) >= 4:
             suffix = (
-                db.query(models.Order)
-                .filter(func.upper(models.Order.order_id).like(f"%{clean_oid}"))
+                owned
+                .filter(func.upper(models.Order.order_id).endswith(clean_oid, autoescape=True))
                 .order_by(models.Order.created_at.desc())
                 .first()
             )
@@ -310,7 +312,7 @@ def _lookup_order_for_reply(db, *, order_id: str | None = None, phone: str | Non
     clean_phone = re.sub(r"\D+", "", str(phone or ""))
     if len(clean_phone) >= 9:
         return (
-            db.query(models.Order)
+            owned
             .filter(models.Order.zalo == clean_phone)
             .order_by(models.Order.created_at.desc())
             .first()
@@ -352,6 +354,8 @@ def handle_classified_telegram_message(
 
     # 1. COMPLAINT -> create/update SupportTicket in DB + forward to admin w/ "Đã xử lý" button + reply with ticket code
     if intent == "khieu_nai":
+        if order_id and _lookup_order_for_reply(db, chat_id=chat_id, order_id=order_id) is None:
+            order_id = None
         if upsert_ticket_fn is None:
             from services.telegram_customer_service import upsert_customer_support_message
             upsert_ticket_fn = upsert_customer_support_message
@@ -392,7 +396,7 @@ def handle_classified_telegram_message(
     # 2. ORDER INQUIRY -> auto-lookup Order by order_id or Zalo phone and reply immediately
     if intent == "hoi_don":
         phone_cand = extract_phone_from_text(text) or str(getattr(sess_row, "zalo_phone", "") or "")
-        order = _lookup_order_for_reply(db, order_id=order_id, phone=phone_cand)
+        order = _lookup_order_for_reply(db, chat_id=chat_id, order_id=order_id, phone=phone_cand)
         if order is not None:
             oid_disp = str(getattr(order, "order_id", "") or order_id or "").upper()
             st_raw = str(getattr(order, "status", "PENDING") or "PENDING").upper()
@@ -408,7 +412,7 @@ def handle_classified_telegram_message(
         missing_hint = f"đơn #{order_id}" if order_id else "đơn hàng của bạn"
         reply = enforce_bot_reply_rules(
             f"Mình chưa tìm thấy {missing_hint} trên hệ thống. "
-            f"Bạn gửi giúp mình đúng mã đơn (VD: DTH...) hoặc SĐT Zalo đã dùng khi đặt, hoặc tra nhanh tại {base_url}/tra-cuu nhé!"
+            f"Bạn gửi đúng mã đơn thuộc tài khoản đã liên kết, hoặc đăng nhập DTHub và tra nhanh tại {base_url}/tra-cuu nhé!"
         )
         send_fn(chat_id, reply)
         return {"action": "ai_order_lookup_missing", "intent": intent, "order_id": order_id, "reply": reply}

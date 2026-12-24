@@ -25,7 +25,7 @@ from utils import format_datetime_vn
 logger = logging.getLogger(__name__)
 _TG_ADMIN_CB_TLS = threading.local()
 
-CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:")
+CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:", "cf:")
 
 _SERVICE_LABELS = {
     "chungsuc": "Chung Sức",
@@ -105,6 +105,8 @@ def get_telegram_webhook_secret(bot_token: str = None) -> str:
     env_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
     if env_secret:
         return env_secret
+    if str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes"):
+        return ""
     token = str(bot_token if bot_token is not None else (os.getenv("TELEGRAM_BOT_TOKEN") or "")).strip()
     if not token:
         return ""
@@ -295,6 +297,19 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
             data = resp.json()
         except ValueError:
             data = {"ok": False, "description": _scrub_secret((resp.text or "")[:300])}
+        # On an explicit Telegram 429, only retry replayable JSON, once, within a short deadline.
+        if not files and isinstance(data, dict) and int(data.get("error_code") or resp.status_code or 0) == 429:
+            try:
+                retry_after = float((data.get("parameters") or {}).get("retry_after") or 1)
+            except (ValueError, TypeError):
+                retry_after = 1
+            if 0 < retry_after <= 2:
+                time.sleep(retry_after)
+                resp = pooled_post(url, json=safe_payload, requests_mod=requests, timeout=min(timeout, 4))
+                try:
+                    data = resp.json()
+                except ValueError:
+                    data = {"ok": False, "description": "Telegram trả phản hồi không hợp lệ."}
         if not isinstance(data, dict):
             data = {"ok": False, "description": _scrub_secret(str(data))}
         if not data.get("ok"):
@@ -337,6 +352,8 @@ def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
         payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     res = tg_api_call("editMessageText", payload=payload, timeout=8)
     if res.get("ok"):
+        return res
+    if int(res.get("error_code") or 0) == 429:
         return res
     desc = str(res.get("description") or "").lower()
     if "message is not modified" in desc:
@@ -1491,22 +1508,20 @@ def _render_dash_screen() -> tuple[str, dict]:
     db = models.SessionLocal()
     try:
         profit = models.get_profit_summary(db)
-        paid_orders = db.query(models.Order).filter(
-            models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"])
-        ).all()
-        total_rev = 0
-        total_cost = 0
-        svc_rev = {k: 0 for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
-        svc_cnt = {k: 0 for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
-        for o in paid_orders:
-            amt = int(o.amount or 0)
-            cost = int(getattr(o, "cost_amount", 0) or 0)
-            total_rev += amt
-            total_cost += cost
-            st = str(o.service_type or "").strip().lower()
-            if st in svc_rev:
-                svc_rev[st] += amt
-                svc_cnt[st] += 1
+        from datetime import timedelta
+        from sqlalchemy import func
+        all_b = profit.get("all_time") or {}
+        total_rev = int(all_b.get("cash_revenue") or 0)
+        total_cost = int(all_b.get("cost") or 0)
+        svc = all_b.get("by_service") or {}
+        svc_rev = {k: int((svc.get(k) or {}).get("cash_revenue") or 0) for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
+        svc_cnt = {k: int((svc.get(k) or {}).get("orders") or 0) for k in svc_rev}
+        now = models.now_gmt7()
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        created_today = db.query(models.Order).filter(models.Order.created_at >= today_start).count()
+        failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
+        delayed = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING", "DISPATCHING", "COORDINATING"]),
+            func.coalesce(models.Order.updated_at, models.Order.paid_at, models.Order.created_at) <= now - timedelta(hours=1)).count()
         unmatched_cnt = db.query(models.UnmatchedTransaction).filter(models.UnmatchedTransaction.status == "PENDING").count()
     finally:
         db.close()
@@ -1533,7 +1548,16 @@ def _render_dash_screen() -> tuple[str, dict]:
             f"• {_esc(_SERVICE_LABELS[k])}: <b>{_esc(_fmt_vnd(rev_val))}</b> ({svc_cnt[k]} đơn)\n"
             f"  <code>{bar}</code>"
         )
-    lines.append(f"\n⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
+    lines.append(f"\n📦 Đơn tạo hôm nay: <b>{created_today}</b> • Lỗi: <b>{failed_cnt}</b> • Đang chạy chưa cập nhật ≥ 1 giờ: <b>{delayed}</b>")
+    lines.append(f"⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
+    if int(all_b.get("unknown_cost_orders") or 0):
+        lines.append(f"⚠️ {int(all_b['unknown_cost_orders'])} đơn thiếu giá vốn; lãi ròng chưa đầy đủ.")
+    from services.admin_executive_kpi import _get_partner_balances_snapshot
+    balances = _get_partner_balances_snapshot()
+    left = _fmt_vnd(int(balances["autonhanh"])) if isinstance(balances.get("autonhanh"), (int, float)) else "Chưa đồng bộ"
+    right = _fmt_vnd(int(balances["tangtim"])) if isinstance(balances.get("tangtim"), (int, float)) else "Chưa đồng bộ"
+    lines.append(f"💳 Ví nguồn (lần đồng bộ gần nhất): AutoNhanh <b>{_esc(left)}</b> • TangTim <b>{_esc(right)}</b>")
+    lines.append("Bấm Kiểm tra ví để làm mới. • /receipts: lượt webhook cần kiểm tra.")
 
     kb = {
         "inline_keyboard": [
@@ -4633,6 +4657,21 @@ def _is_admin(sender_id, cfg: dict = None) -> bool:
         return False
 
 
+def _confirmation_prompt(chat_id, action, payload, preview):
+    from services.telegram_admin_intents import create_intent
+    token = create_intent(str(chat_id), action, payload, summary=preview)
+    sent = tg_send_message(chat_id,
+        "<b>🔐 XÁC NHẬN THAO TÁC ADMIN</b>\n"
+        f"{_esc(preview[:220])}\n\nChỉ áp dụng khi bạn bấm Xác nhận trong 5 phút.",
+        reply_markup={"inline_keyboard": [
+            [{"text": "✅ Xác nhận", "callback_data": f"cf:y:{token}"}, {"text": "Hủy", "callback_data": f"cf:n:{token}"}],
+            [{"text": "🏠 Trang chủ", "callback_data": "m:home"}],
+        ]})
+    if not isinstance(sent, dict) or not sent.get("ok"):
+        return {"ok": False, "handled": True, "confirmation_required": True, "is_admin": True}
+    return {"ok": True, "handled": True, "confirmation_required": True, "is_admin": True}
+
+
 def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
     if not isinstance(cb, dict):
         return {"ok": False, "text": "Invalid callback"}
@@ -4640,12 +4679,50 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
     cb_data = str(cb.get("data") or "").strip()
     _TG_ADMIN_CB_TLS.answered = False
     try:
+        from services.telegram_admin_intents import callback_requires_confirmation, claim_intent, finish_intent, describe_callback
+        actor = str((cb.get("from") or {}).get("id") or "")
+        msg = cb.get("message") or {}
+        chat = msg.get("chat") or {}
+        active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+        valid = bool(actor and str(chat.get("id") or "") == actor and str(chat.get("type") or "").lower() == "private" and _is_admin(actor, active_cfg))
+        if not valid:
+            logger.warning("Telegram admin callback denied")
+            tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
+            return {"ok": False, "forbidden": True}
+        if cb_data.startswith(("cf:y:", "cf:n:")):
+            token = cb_data.split(":", 2)[2]
+            cancel = cb_data.startswith("cf:n:")
+            pending = claim_intent(actor, token, cancel=cancel)
+            if pending is None:
+                tg_answer_callback(cb_id, "Xác nhận đã hết hạn hoặc đã dùng.", show_alert=True)
+                return {"ok": False, "expired": True}
+            if cancel:
+                tg_answer_callback(cb_id, "Đã hủy.")
+                return {"ok": True, "cancelled": True}
+            succeeded = False
+            try:
+                if pending.get("type") == "callback":
+                    original = dict(cb, data=pending["data"])
+                    result = _process_telegram_callback_impl(original, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url)
+                elif pending.get("type") == "message":
+                    tg_answer_callback(cb_id, "Đang xử lý...")
+                    original_message = dict(pending["message"], chat={"id": chat["id"], "type": "private"}, **{"from": {"id": cb["from"]["id"]}})
+                    result = _process_telegram_message_impl(original_message, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url, confirmed=True)
+                else:
+                    raise RuntimeError("Unsupported stored admin confirmation")
+                succeeded = bool((result or {}).get("ok"))
+                return result
+            finally:
+                finish_intent(actor, token, succeeded)
+        if callback_requires_confirmation(cb_data):
+            tg_answer_callback(cb_id, "Vui lòng xác nhận.")
+            return _confirmation_prompt(chat["id"], cb_data[:64], {"type": "callback", "data": cb_data}, describe_callback(cb_data))
         return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
-    except Exception as exc:
-        logger.exception("[process_telegram_callback] unhandled error for %s: %s", cb_data, exc)
+    except Exception:
+        logger.exception("Telegram admin callback failed")
         if cb_id and not getattr(_TG_ADMIN_CB_TLS, "answered", False):
             tg_answer_callback(cb_id, "❌ Lỗi hệ thống khi xử lý thao tác.", show_alert=True)
-        return {"ok": False, "text": str(exc)}
+        return {"ok": False, "text": "Lỗi hệ thống. Kiểm tra lịch sử thao tác trước khi thử lại."}
 
 
 def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
@@ -4659,6 +4736,10 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
     message_id = msg_obj.get("message_id")
 
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    if not (chat_id and str(chat_id) == from_id and str((msg_obj.get("chat") or {}).get("type") or "").lower() == "private" and _is_admin(from_id, active_cfg)):
+        logger.warning("Telegram admin callback denied")
+        tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
+        return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
     if cb_data.startswith("bc:"):
         from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
         return handle_admin_broadcast_callback(
@@ -5837,6 +5918,10 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
 
 
 def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
+    return _process_telegram_message_impl(message, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
+
+
+def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "", *, confirmed=False) -> dict:
     if not isinstance(message, dict):
         return {"ok": False, "handled": False}
     site_base_url = site_base_url or base_url
@@ -5844,10 +5929,41 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
     from_id = str((message.get("from") or {}).get("id") or "").strip()
     chat_id = (message.get("chat") or {}).get("id")
-    if not chat_id:
-        return {"ok": False, "handled": False}
+    if not (chat_id and str(chat_id) == from_id and str((message.get("chat") or {}).get("type") or "").lower() == "private" and _is_admin(from_id, active_cfg)):
+        logger.warning("Telegram admin message denied")
+        return {"ok": False, "handled": False, "is_admin": False}
 
     action_parts = parse_force_reply_action(message)
+    from services.telegram_admin_intents import message_requires_confirmation
+    if not confirmed and message_requires_confirmation(message, action_parts):
+        safe_message = {k: message[k] for k in ("text", "caption", "document", "reply_to_message") if k in message}
+        cmd = str(message.get("text") or "").strip().split()
+        action = str(action_parts[0] if action_parts else (cmd[0] if cmd else "document"))[:64]
+        # Never repeat delivery credentials, tokens, phone numbers, or raw file contents in a confirmation.
+        preview = f"Thao tác: {action}"
+        if action.upper() in ("CSPRICE", "LKPRICE", "MXHMK", "PRPRICE", "SH_RATE"):
+            value = str(message.get("text") or "").strip()
+            if re.fullmatch(r"[0-9.,%\s]+", value):
+                preview += f" • Giá trị: {value[:40]}"
+        if action.upper() in ("VCHNEW", "VOUCHER_TOPUP", "SH_WALU", "SH_PDC"):
+            amount_part = str(message.get("text") or "").split("|", 1)[0].strip()
+            if re.fullmatch(r"[+\-0-9.,%\s]+", amount_part):
+                preview += f" • Giá trị: {amount_part[:40]}"
+        if action.upper() == "MATCH" and action_parts and len(action_parts) >= 2:
+            safe_order = str(message.get("text") or "").strip().upper()
+            if re.fullmatch(r"[#A-Z0-9_-]{3,64}", safe_order):
+                preview += f" • Gán giao dịch {str(action_parts[1])[:32]} cho {safe_order}"
+        if action.upper() in ("VOUCHER_TOPUP", "SH_WALU", "SH_PDC") and action_parts and len(action_parts) >= 2:
+            preview += f" • Mã: {str(action_parts[1])[:64]}"
+        if len(cmd) >= 4 and cmd[0].lower().split("@", 1)[0] in ("/shopadmin", "/khoso", "/shop") and cmd[1].lower() == "wallet":
+            if re.fullmatch(r"[0-9]{1,19}", cmd[2]) and re.fullmatch(r"[+\-0-9.,]+", cmd[3]):
+                preview += f" • Điều chỉnh ví {cmd[2]}: {cmd[3]}"
+        try:
+            return _confirmation_prompt(chat_id, action, {"type": "message", "message": safe_message}, preview)
+        except Exception:
+            logger.exception("Telegram admin confirmation creation failed")
+            tg_send_message(chat_id, "Không thể tạo xác nhận an toàn. Chưa có dữ liệu nào thay đổi.")
+            return {"ok": False, "handled": True, "is_admin": True}
     is_non_bc_force_reply = bool(
         action_parts and not str(action_parts[0] or "").strip().upper().startswith("BC_")
     )
@@ -5914,6 +6030,33 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
     ai_result = handle_admin_ai_message(message, active_cfg, is_admin=_is_admin, send_message=tg_send_message)
     if ai_result is not None:
         return ai_result
+
+    if cmd in ("/receipts", "/tele_errors"):
+        import models
+        from datetime import timedelta
+        from sqlalchemy import and_, or_
+        db = models.SessionLocal()
+        try:
+            cutoff = models.now_gmt7() - timedelta(minutes=15)
+            rows = db.query(models.TelegramUpdateReceipt).filter(or_(
+                models.TelegramUpdateReceipt.state == "FAILED",
+                and_(models.TelegramUpdateReceipt.state == "PROCESSING", models.TelegramUpdateReceipt.created_at <= cutoff),
+            )).order_by(models.TelegramUpdateReceipt.created_at.desc()).limit(20).all()
+            lines = ["<b>Telegram • lượt xử lý cần kiểm tra</b>"]
+            if not rows:
+                lines.append("Không có lượt lỗi hoặc quá 15 phút chưa hoàn tất.")
+            for row in rows:
+                lines.append(f"• {_esc(row.bot)} / <code>{row.update_id}</code> — {_esc(row.state)}")
+            notifications = db.query(models.TelegramOrderNotification).filter(models.TelegramOrderNotification.state.in_(["FAILED", "BLOCKED"])).order_by(models.TelegramOrderNotification.last_attempt_at.desc()).limit(20).all()
+            if notifications:
+                lines.append("<b>Thông báo khách chưa gửi được:</b>")
+                for notice in notifications:
+                    lines.append(f"• #{_esc(notice.order_code)} • {_esc(notice.event_type)} • {_esc(notice.state)} ({notice.attempts} lần)")
+            lines.append("Kiểm tra đơn/giao dịch thật trên web trước khi thao tác lại. Bot không tự chạy lại tác vụ có thể đã chuyển tiền.")
+            tg_send_message(chat_id, "\n".join(lines), reply_markup={"inline_keyboard": [[{"text": "Trang chủ", "callback_data": "m:home"}]]})
+            return {"ok": True, "handled": True, "is_admin": True}
+        finally:
+            db.close()
 
     if cmd in ("/admin", "/start", "/menu", "/help"):
         resp_text, kb = _render_home_screen(active_cfg, site_base_url)

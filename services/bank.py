@@ -1057,11 +1057,19 @@ def _claim_processed_transaction(
     *,
     processed_at=None,
     bank_name: str = "BVBank - ZaloPay (99ZP24261M43061759)",
+    db=None,
 ) -> bool:
     """
     Atomically claim a transaction ID via insert-only models.record_processed_transaction().
     Returns True ONLY if newly inserted (False if already processed by another order/worker).
     """
+    if db is not None:
+        # Never fall back to a standalone committed claim during reconciliation.
+        return bool(models.record_processed_transaction(
+            trans_id=s_trans_id, amount=amount, description=(raw_desc or "")[:500],
+            bank_name=(bank_name or "BVBank - ZaloPay")[:128],
+            matched_order_id=matched_order_id, processed_at=processed_at, db=db,
+        ))
     try:
         return bool(
             models.record_processed_transaction(
@@ -1131,8 +1139,11 @@ def _record_unmatched_tx_safe(
     notify_telegram: bool = True,
     trans_time=None,
     bank_name: str | None = None,
+    transaction_bound: bool = False,
 ) -> bool:
-    """Persist an unmatched/underpaid/mismatched transfer safely with explicit admin reason and real trans_time."""
+    """Persist unmatched money. transaction_bound stages the inbox entry inside the caller's claim transaction."""
+    if transaction_bound and notify_telegram:
+        raise ValueError("Cannot send unmatched notification before its transaction commits")
     if not s_trans_id or amount <= 0:
         return False
     resolved_dt = _ensure_vn_dt(trans_time) if isinstance(trans_time, datetime) else None
@@ -1153,10 +1164,13 @@ def _record_unmatched_tx_safe(
                 existing.matched_order_id = matched_order_id
                 changed = True
         if changed:
-            try:
-                db.commit()
-            except Exception:
-                db.rollback()
+            if transaction_bound:
+                db.flush()
+            else:
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
         return False
 
     inserted = False
@@ -1175,12 +1189,29 @@ def _record_unmatched_tx_safe(
             row_kwargs["reason_code"] = reason_code or None
         if hasattr(models.UnmatchedTransaction, "mismatch_reason"):
             row_kwargs["mismatch_reason"] = (mismatch_reason or "")[:500] or None
+        if transaction_bound:
+            # ON CONFLICT prevents an existing inbox row from aborting the
+            # caller's claim+order transaction. Other DB errors must propagate.
+            dialect = db.get_bind().dialect.name
+            if dialect == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert
+            elif dialect == "sqlite":
+                from sqlalchemy.dialects.sqlite import insert
+            else:
+                raise RuntimeError("Unsupported bank reconciliation database")
+            return db.execute(insert(models.UnmatchedTransaction.__table__).values(
+                **row_kwargs
+            ).on_conflict_do_nothing(index_elements=["trans_id"])).rowcount == 1
         db.add(models.UnmatchedTransaction(**row_kwargs))
         db.commit()
         inserted = True
     except IntegrityError:
+        if transaction_bound:
+            raise
         db.rollback()
     except Exception as exc:
+        if transaction_bound:
+            raise
         db.rollback()
         logger.warning("[_record_unmatched_tx_safe Error] tx=%s: %s", s_trans_id, exc)
 
@@ -1204,7 +1235,7 @@ def _extract_tx_bank_name(tx: dict) -> str:
 
 def match_and_process_transactions(trans_list, deadline_ts: float | None = None, stats_out: dict | None = None):
     global _last_match_run_stats
-    run_stats = {"new_saved_count": 0, "latest_tx_time": None}
+    run_stats = {"new_saved_count": 0, "latest_tx_time": None, "failed_count": 0}
     if not trans_list:
         _last_match_run_stats = dict(run_stats)
         if isinstance(stats_out, dict):
@@ -1265,6 +1296,7 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None,
                     db.rollback()
                 except Exception:
                     pass
+                run_stats["failed_count"] += 1
                 logger.warning("[match_and_process_transactions item rollback] err=%s", item_exc)
 
         # Check for expired pending orders (> 15 minutes)
@@ -1275,6 +1307,7 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None,
             db.rollback()
         except Exception:
             pass
+        run_stats["failed_count"] += 1
         logger.error(f"[match_and_process_transactions Error] {e}")
     finally:
         db.close()
@@ -1345,10 +1378,28 @@ def _process_single_incoming_tx_item(
                     oid_val,
                     processed_at=tx_time,
                     bank_name=tx_bank_name,
+                    db=db,
                 )
-                if ok_c and run_stats is not None:
-                    run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
+                if not ok_c:
+                    db.rollback()  # release row locks without any partial changes
                 return ok_c
+
+            def _commit_claimed():
+                # Only after the business state and any unmatched inbox entry
+                # commit together may this process cache the transaction as done.
+                db.commit()
+                KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                processed_db_ids.add(s_trans_id)
+                if run_stats is not None:
+                    run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
+                db.expire_all()
+
+            def _notify_committed_unmatched():
+                try:
+                    from services.telegram_bot import notify_unmatched_transaction
+                    notify_unmatched_transaction(s_trans_id, amount, raw_desc, tx_bank_name)
+                except Exception as exc:
+                    logger.warning("[bank unmatched notification failed] %s", exc)
 
             def _record_unmatched_with_stats(
                 tid_val: str,
@@ -1360,6 +1411,7 @@ def _process_single_incoming_tx_item(
                 matched_order_id: str | None = None,
                 status: str = "PENDING",
                 notify_telegram: bool = True,
+                transaction_bound: bool = False,
             ) -> bool:
                 ok_u = _record_unmatched_tx_safe(
                     db,
@@ -1370,12 +1422,17 @@ def _process_single_incoming_tx_item(
                     mismatch_reason=mismatch_reason,
                     matched_order_id=matched_order_id,
                     status=status,
-                    notify_telegram=notify_telegram,
+                    notify_telegram=False,
                     trans_time=tx_time,
                     bank_name=tx_bank_name,
+                    transaction_bound=True,
                 )
-                if ok_u and run_stats is not None:
-                    run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
+                if not transaction_bound:
+                    db.commit()
+                    if ok_u and run_stats is not None:
+                        run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
+                    if ok_u and notify_telegram:
+                        _notify_committed_unmatched()
                 return ok_u
 
             # TẦNG 4: Giao dịch quá 24h -> không tự duyệt đơn mới tránh khớp nhầm, nhưng VẪN lưu vào Lịch sử tiền vào với timestamp thật!
@@ -1434,7 +1491,7 @@ def _process_single_incoming_tx_item(
                 for bc in batch_candidates:
                     all_batch_orders = db.query(models.Order).filter(
                         func.upper(models.Order.batch_code) == bc.upper(),
-                    ).all()
+                    ).order_by(models.Order.order_id).with_for_update().populate_existing().all()
                     if not all_batch_orders:
                         continue
                     batch_orders = [
@@ -1449,12 +1506,14 @@ def _process_single_incoming_tx_item(
                         continue
 
                     matched_this_item = True
-                    now_ms = models.dt_to_unix_ms(now_gmt7())
+                    # Gateway receipt time, when available, determines deadline;
+                    # already EXPIRED database rows still require review.
+                    received_ms = models.dt_to_unix_ms(min(tx_time, now_gmt7()) if tx_time else now_gmt7())
                     is_batch_expired = False
                     for bo in batch_orders:
                         exp_dt = bo.expires_at or (bo.created_at + timedelta(minutes=15) if bo.created_at else None)
                         exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
-                        if bo.status == "EXPIRED" or (bo.status == "PENDING" and exp_ms is not None and now_ms > exp_ms):
+                        if bo.status == "EXPIRED" or (bo.status == "PENDING" and exp_ms is not None and received_ms > exp_ms):
                             is_batch_expired = True
                             break
 
@@ -1473,10 +1532,6 @@ def _process_single_incoming_tx_item(
                             "partner_status": "LATE_PAYMENT_REVIEW",
                             "bank_trans_id": s_trans_id,
                         }, synchronize_session=False)
-                        db.commit()
-                        db.expire_all()
-                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
-                        processed_db_ids.add(s_trans_id)
                         _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
@@ -1486,7 +1541,9 @@ def _process_single_incoming_tx_item(
                             matched_order_id=bc,
                             status="PENDING",
                             notify_telegram=False,
+                            transaction_bound=True,
                         )
+                        _commit_claimed()
                         try:
                             from services.telegram_bot import send_admin_order_alert
                             send_admin_order_alert(
@@ -1527,13 +1584,38 @@ def _process_single_incoming_tx_item(
                             "bank_trans_id": s_trans_id,
                             "paid_at": paid_dt_batch,
                         }, synchronize_session=False)
+                        if affected_batch != len(batch_oids):
+                            # Don't partially mark a basket paid. Preserve the real
+                            # credit for review, including when order state changed.
+                            db.rollback()
+                            if _claim_with_stats(s_trans_id, amount, raw_desc, bc):
+                                _record_unmatched_with_stats(
+                                    s_trans_id, amount, raw_desc, reason_code="ORDER_STATE_CHANGED",
+                                    mismatch_reason=f"Giỏ #{bc} thay đổi trạng thái trước khi đối soát. Cần xử lý thủ công.",
+                                    matched_order_id=bc, status="PENDING", notify_telegram=False, transaction_bound=True,
+                                )
+                                _commit_claimed()
+                                _notify_committed_unmatched()
+                            break
                         if hasattr(models, "CartBatch"):
                             cb_row = db.get(models.CartBatch, bc.upper())
                             if cb_row is not None:
                                 cb_row.status = "PAID"
                                 cb_row.paid_at = cb_row.paid_at or paid_dt_batch
-                        db.commit()
+                        if prev_batch_tx_ids:
+                            db.query(models.UnmatchedTransaction).filter(
+                                models.UnmatchedTransaction.trans_id.in_(prev_batch_tx_ids),
+                                models.UnmatchedTransaction.matched_order_id == bc,
+                                models.UnmatchedTransaction.reason_code == "UNDERPAID",
+                                models.UnmatchedTransaction.status == "PENDING",
+                            ).update({"status": "MATCHED"}, synchronize_session=False)
+                        db.flush()
                         db.expire_all()
+                        for child_id in batch_oids:
+                            child = db.get(models.Order, child_id)
+                            child.set_extra("batch_partial_paid_total", cumulative_batch_paid)
+                            child.set_extra("batch_partial_tx_ids", prev_batch_tx_ids + [s_trans_id])
+                        _commit_claimed()
 
                         if affected_batch > 0:
                             _invalidate_leaderboard_cache_safe()
@@ -1623,12 +1705,9 @@ def _process_single_incoming_tx_item(
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
-                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
-                        processed_db_ids.add(s_trans_id)
-
                         updated_tx_ids = prev_batch_tx_ids + [s_trans_id]
                         now_dt_b = now_gmt7()
-                        any_updated = False
+                        updated_count = 0
                         for bo in batch_orders:
                             fresh_bo = db.get(models.Order, bo.order_id)
                             if not fresh_bo or fresh_bo.status not in ("PENDING", "PARTIAL_PAID"):
@@ -1646,10 +1725,22 @@ def _process_single_incoming_tx_item(
                                 "extra_data": json.dumps(ex),
                             }, synchronize_session=False)
                             if res_u == 1:
-                                any_updated = True
-                        db.commit()
-                        db.expire_all()
-
+                                updated_count += 1
+                        if updated_count != len(batch_orders):
+                            db.rollback()
+                            if _claim_with_stats(s_trans_id, amount, raw_desc, bc):
+                                _record_unmatched_with_stats(
+                                    s_trans_id, amount, raw_desc, reason_code="ORDER_STATE_CHANGED",
+                                    mismatch_reason=f"Giỏ #{bc} thay đổi trạng thái trước khi cộng dồn. Cần đối soát.",
+                                    matched_order_id=bc, status="PENDING", notify_telegram=False, transaction_bound=True,
+                                )
+                                _commit_claimed()
+                                _notify_committed_unmatched()
+                            break
+                        if hasattr(models, "CartBatch"):
+                            cb_partial = db.get(models.CartBatch, bc.upper())
+                            if cb_partial is not None and cb_partial.status in ("PENDING", "PARTIAL_PAID"):
+                                cb_partial.status = "PARTIAL_PAID"
                         rem_batch = max(0, batch_total - cumulative_batch_paid)
                         _record_unmatched_with_stats(
                             s_trans_id,
@@ -1660,8 +1751,10 @@ def _process_single_incoming_tx_item(
                             matched_order_id=bc,
                             status="PENDING",
                             notify_telegram=False,
+                            transaction_bound=True,
                         )
-                        if any_updated:
+                        _commit_claimed()
+                        if updated_count > 0:
                             from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
                             kb = None
                             try:
@@ -1728,6 +1821,16 @@ def _process_single_incoming_tx_item(
                 )
 
                 if is_matched:
+                    # Serialize different transfers targeting this order before
+                    # reading partial-paid totals. Don't lock unrelated orders.
+                    order = db.query(models.Order).filter(models.Order.order_id == candidate_oid).with_for_update().populate_existing().first()
+                    if not order:
+                        continue
+                    cur_order_status = str(order.status or "").strip().upper()
+                    if cur_order_status not in ("PENDING", "EXPIRED", "PARTIAL_PAID") or getattr(order, "is_notified", False):
+                        already_paid_conflict_oid = oid
+                        already_paid_status = cur_order_status
+                        continue
                     matched_this_item = True
                     expected_amount = int(order.amount or 0)
 
@@ -1736,7 +1839,7 @@ def _process_single_incoming_tx_item(
                     exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
                     is_order_expired = (
                         cur_order_status == "EXPIRED"
-                        or (cur_order_status == "PENDING" and exp_ms is not None and models.dt_to_unix_ms(now_dt) > exp_ms)
+                        or (cur_order_status == "PENDING" and exp_ms is not None and models.dt_to_unix_ms(min(tx_time, now_dt) if tx_time else now_dt) > exp_ms)
                     )
 
                     if is_order_expired:
@@ -1754,11 +1857,6 @@ def _process_single_incoming_tx_item(
                             "partner_status": "LATE_PAYMENT_REVIEW",
                             "bank_trans_id": s_trans_id,
                         }, synchronize_session=False)
-                        db.commit()
-                        db.expire_all()
-                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
-                        processed_db_ids.add(s_trans_id)
-
                         _record_unmatched_with_stats(
                             s_trans_id,
                             amount,
@@ -1768,7 +1866,9 @@ def _process_single_incoming_tx_item(
                             matched_order_id=oid,
                             status="PENDING",
                             notify_telegram=False,
+                            transaction_bound=True,
                         )
+                        _commit_claimed()
 
                         from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
                         kb_late = None
@@ -1844,9 +1944,26 @@ def _process_single_incoming_tx_item(
                             "paid_at": now_dt,
                             "extra_data": json.dumps(extra_dict),
                         }, synchronize_session=False)
-                        db.commit()
-                        db.expire_all()
-
+                        if affected != 1:
+                            db.expire_all()
+                            fresh = db.get(models.Order, oid)
+                            fresh_status = str(getattr(fresh, "status", "") or "").strip().upper()
+                            _record_unmatched_with_stats(
+                                s_trans_id, amount, raw_desc,
+                                reason_code="CANCELLED_ORDER" if fresh_status in ("CANCELLED", "CANCELED") else "ORDER_STATE_CHANGED",
+                                mismatch_reason=f"Đã nhận tiền nhưng đơn #{oid} chuyển sang trạng thái {fresh_status or 'UNKNOWN'} trước khi đối soát. Cần xử lý thủ công.",
+                                matched_order_id=oid, status="PENDING", notify_telegram=False, transaction_bound=True,
+                            )
+                        elif prev_partial_tx_ids:
+                            # Close only earlier partial credits for this exact
+                            # order now that their cumulative total has settled.
+                            db.query(models.UnmatchedTransaction).filter(
+                                models.UnmatchedTransaction.trans_id.in_(prev_partial_tx_ids),
+                                models.UnmatchedTransaction.matched_order_id == oid,
+                                models.UnmatchedTransaction.reason_code == "UNDERPAID",
+                                models.UnmatchedTransaction.status == "PENDING",
+                            ).update({"status": "MATCHED"}, synchronize_session=False)
+                        _commit_claimed()
                         if affected == 1:
                             _invalidate_leaderboard_cache_safe()
                             matched_order_ids.append(oid)
@@ -1862,16 +1979,7 @@ def _process_single_incoming_tx_item(
                                 # Critical #16: Notify Telegram first, then mark is_notified=True, then fulfill
                                 _fulfill_paid_order(db, order, s_trans_id, deadline_ts=deadline_ts)
                         else:
-                            # Claim succeeded but a concurrent cancellation/expiry/approval won the order update.
-                            # Preserve incoming money in the manual reconciliation queue instead of losing it.
-                            fresh = db.get(models.Order, oid)
-                            fresh_status = str(getattr(fresh, "status", "") or "").strip().upper()
-                            _record_unmatched_with_stats(
-                                s_trans_id, amount, raw_desc,
-                                reason_code="CANCELLED_ORDER" if fresh_status in ("CANCELLED", "CANCELED") else "ORDER_STATE_CHANGED",
-                                mismatch_reason=f"Đã nhận tiền nhưng đơn #{oid} chuyển sang trạng thái {fresh_status or 'UNKNOWN'} trước khi đối soát. Cần xử lý thủ công.",
-                                matched_order_id=oid, status="PENDING", notify_telegram=True,
-                            )
+                            _notify_committed_unmatched()
 
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
@@ -1884,9 +1992,6 @@ def _process_single_incoming_tx_item(
                             processed_db_ids.add(s_trans_id)
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             break
-                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
-                        processed_db_ids.add(s_trans_id)
-
                         extra_dict["partial_paid_total"] = cumulative_paid
                         extra_dict["partial_tx_ids"] = prev_partial_tx_ids + [s_trans_id]
                         extra_dict["partial_payments"] = prev_payments + [{
@@ -1905,9 +2010,7 @@ def _process_single_incoming_tx_item(
                             "paid_at": order.paid_at or now_dt,
                             "extra_data": json.dumps(extra_dict),
                         }, synchronize_session=False)
-                        db.commit()
                         db.expire_all()
-
                         remaining_amt = max(0, expected_amount - cumulative_paid)
                         current_partial_order = db.get(models.Order, oid) if affected_partial != 1 else None
                         current_partial_status = str(getattr(current_partial_order, "status", "") or "").strip().upper()
@@ -1926,8 +2029,12 @@ def _process_single_incoming_tx_item(
                             ),
                             matched_order_id=oid,
                             status="PENDING",
-                                notify_telegram=affected_partial != 1,
+                            notify_telegram=False,
+                            transaction_bound=True,
                         )
+                        _commit_claimed()
+                        if affected_partial != 1:
+                            _notify_committed_unmatched()
 
                         if affected_partial == 1:
                             order = db.get(models.Order, oid)
@@ -1970,6 +2077,8 @@ def _process_single_incoming_tx_item(
                         gateway_tx_id=s_trans_id,
                         clean_desc=clean_desc,
                     )
+                    if nap_res.get("error"):
+                        raise RuntimeError("Wallet reconciliation did not commit; retry required")
                     if nap_res.get("matched"):
                         matched_this_item = True
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
@@ -1985,6 +2094,7 @@ def _process_single_incoming_tx_item(
                     except Exception:
                         pass
                     logger.warning("[bank tg_wallet nap hook warning] %s", nap_exc)
+                    raise
 
             # Group PoolPot (GOP<CODE>) automatic multi-contributor matching
             if not matched_this_item and amount > 0 and "GOP" in str(raw_desc or "").upper():
@@ -2003,6 +2113,7 @@ def _process_single_incoming_tx_item(
                     except Exception:
                         pass
                     logger.warning("[bank pool_pot hook warning] %s", pool_exc)
+                    raise
 
             if not matched_this_item and amount > 0:
                 if already_paid_conflict_oid:
@@ -2703,10 +2814,19 @@ def fetch_and_sync_zalopay_bank(
 
             global _last_match_run_stats
             _last_match_run_stats = {"new_saved_count": 0, "latest_tx_time": None}
-            try:
-                matched = match_and_process_transactions(trans_list, deadline_ts=eff_deadline)
-            except TypeError:
-                matched = match_and_process_transactions(trans_list)
+            match_stats = {}
+            matched = match_and_process_transactions(trans_list, deadline_ts=eff_deadline, stats_out=match_stats)
+            if int(match_stats.get("failed_count") or 0):
+                failure_msg = "Một số giao dịch chưa được đối soát; hệ thống sẽ thử lại."
+                _last_bank_scan_meta.update({"status": "error", "error": failure_msg, "last_attempt_at": attempt_dt_iso})
+                return {
+                    "ok": False, "success": False, "status": "error",
+                    "error": failure_msg, "msg": failure_msg,
+                    "failed_count": int(match_stats["failed_count"]),
+                    "matched": matched, "fetched_count": fetched_total,
+                    "new_saved_count": int(match_stats.get("new_saved_count") or 0),
+                    "last_success_scan_at": get_last_bank_scan_at(),
+                }
 
             new_saved_count = int((_last_match_run_stats or {}).get("new_saved_count") or 0)
             stats_latest_dt = (_last_match_run_stats or {}).get("latest_tx_time")

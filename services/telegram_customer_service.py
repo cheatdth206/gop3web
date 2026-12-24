@@ -5568,6 +5568,26 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         if cmd == "/start":
             parts = text.split(None, 1)
             start_arg = parts[1].strip() if len(parts) > 1 else ""
+            if re.fullmatch(r"webnap_[a-f0-9]{32}", start_arg):
+                # The authenticated customer webhook must prove this is the actual private-chat sender.
+                sender = message.get("from") if isinstance(message.get("from"), dict) else {}
+                if chat_type != "private" or str(sender.get("id") or "") != chat_id or wallet_user is None or wallet_user.is_banned:
+                    return {"handled": True, "action": "web_wallet_link_denied"}
+                from services.web_wallet_auth import issue_wallet_link_code
+                try:
+                    link_code = issue_wallet_link_code(chat_id, start_arg.removeprefix("webnap_"))
+                except (ValueError, RuntimeError):
+                    send_customer_message(chat_id, "Xác thực ví web đang tạm gián đoạn. Vui lòng thử lại sau.")
+                    return {"handled": True, "action": "web_wallet_link_unavailable"}
+                send_customer_message(
+                    chat_id,
+                    "🔐 <b>Mã xác thực ví DTHub trên web</b>\n\n"
+                    f"<code>{html.escape(link_code)}</code>\n\n"
+                    "Sao chép mã và dán vào đúng trình duyệt đã yêu cầu xác thực. "
+                    "Mã chỉ dùng một lần, hiệu lực 10 phút. Không gửi mã cho người khác. "
+                    "Bạn chưa cần chuyển tiền ở bước này.",
+                )
+                return {"handled": True, "action": "web_wallet_link_issued"}
             res = _handle_start_or_cancel(
                 sess,
                 sess_row,

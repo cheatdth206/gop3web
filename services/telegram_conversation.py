@@ -265,7 +265,7 @@ def customer_chat(text, context, chat_id, *, http_post=None):
         return "Không có gì nhé! Nếu cần chọn gói khác hoặc kiểm tra đơn, cứ nhắn mình."
     if norm in _ACKS:
         return "Ừ, bạn cứ nhắn tiếp khi muốn chọn gói nhé." if context else "Ừ, mình nghe đây."
-    signal = safe_intent_text(text)
+    signal = safe_intent_text(text, context)
     if signal:
         safe_context = {k: context.get(k) for k in ("platform", "action", "budget_vnd") if context.get(k) is not None}
         # Only public, structured preferences are transmitted, never the original message.

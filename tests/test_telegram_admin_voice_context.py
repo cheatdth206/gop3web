@@ -111,3 +111,15 @@ def test_customer_ack_is_short_and_still_scope_bounded(monkeypatch):
     assert "chọn gói" in reply and "Chào" not in reply
     out=chat.customer_chat("thời tiết sao",{},"222")
     assert "DTHub" in out and "dịch vụ" in out
+
+
+def test_safe_intent_only_complete_phrases_and_valid_followup():
+    from services.telegram_price_consult import safe_intent_text
+    assert safe_intent_text("thời tiết sao") == ""
+    assert safe_intent_text("mình nói chuyện thời tiết") == ""
+    assert safe_intent_text("thời tiết sao", {"platform":"tiktok"}) == ""
+    assert safe_intent_text("tiết") == ""
+    assert safe_intent_text("tiết kiệm") == "tiet kiem"
+    assert "tiet kiem" in safe_intent_text("gói tiết kiệm TikTok")
+    assert "tu van" in safe_intent_text("tư vấn thêm", {"platform":"tiktok"})
+    assert safe_intent_text("xin chào Hùng hung@example.com @private_handle") == "xin chao"

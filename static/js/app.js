@@ -4593,7 +4593,6 @@ function updateMxhCalloutCards(service) {
     const minEl = document.getElementById("mxhMinQty");
     const maxEl = document.getElementById("mxhMaxQty");
     const unitEl = document.getElementById("mxhUnitPrice");
-    const stickyTotalEl = document.getElementById("mxhStickyTotal");
     const summaryTotalEl = document.getElementById("mxhSummaryTotal");
     const summaryBaseEl = document.getElementById("mxhSummaryBaseAmount");
     const summaryNameEl = document.getElementById("mxhSummaryName");
@@ -4607,10 +4606,6 @@ function updateMxhCalloutCards(service) {
       unitEl.removeAttribute("data-vnd-unit");
       unitEl.textContent = "—";
     }
-    if (stickyTotalEl) {
-      stickyTotalEl.removeAttribute("data-vnd");
-      stickyTotalEl.textContent = "—";
-    }
     if (summaryTotalEl) {
       summaryTotalEl.removeAttribute("data-vnd");
       summaryTotalEl.textContent = "—";
@@ -4620,7 +4615,8 @@ function updateMxhCalloutCards(service) {
       summaryBaseEl.textContent = "—";
     }
     if (summaryNameEl) summaryNameEl.textContent = "Chưa chọn gói";
-    const sel=document.getElementById("mxhCheckoutSelection"),amt=document.getElementById("mxhCheckoutAmount");if(sel)sel.textContent="Chọn gói";if(amt){amt.removeAttribute("data-vnd");amt.textContent="—";}
+    const sel=document.getElementById("mxhCheckoutSelection"),qtyEl=document.getElementById("mxhCheckoutQty"),amt=document.getElementById("mxhCheckoutAmount");
+    if(sel){sel.textContent="Chọn gói";sel.removeAttribute("title");}if(qtyEl)qtyEl.textContent="—";if(amt){amt.removeAttribute("data-vnd");amt.textContent="—";}
     if (summaryQtyEl) summaryQtyEl.textContent = "—";
     if (speedTextEl) speedTextEl.textContent = "Tốc độ 24h: —";
     if (originTextEl) originTextEl.textContent = "Đang cập nhật theo gói đã chọn";
@@ -5925,10 +5921,12 @@ function updateMxhSummary() {
     );
   }
   window.gMxhLastDisplayPrice=voucherInfo.finalAmt;
-  const selection=document.getElementById("mxhCheckoutSelection"),checkoutAmount=document.getElementById("mxhCheckoutAmount"),expected=document.getElementById("mxhExpectedAdd");
-  if(selection)selection.textContent=`#${gMxhSelectedService.service_id} • ${qtyValid?qty.toLocaleString("vi-VN"):"—"} lượt`;
-  if(checkoutAmount)setElementVndPrice(checkoutAmount,voucherInfo.finalAmt);if(expected)expected.textContent=qtyValid?`+${qty.toLocaleString("vi-VN")} lượt`:"—";
-  if (summaryName) summaryName.textContent = cleanMxhRadioName(gMxhSelectedService.name || "", gMxhSelectedService.service_id);
+  const selection=document.getElementById("mxhCheckoutSelection"),checkoutQty=document.getElementById("mxhCheckoutQty"),checkoutAmount=document.getElementById("mxhCheckoutAmount");
+  const checkoutName=cleanMxhRadioName(gMxhSelectedService.name||"",gMxhSelectedService.service_id);
+  if(selection){selection.textContent=checkoutName||`#${gMxhSelectedService.service_id}`;selection.title=`#${gMxhSelectedService.service_id} · ${checkoutName}`;}
+  if(checkoutQty)checkoutQty.textContent=qtyValid?`${qty.toLocaleString("vi-VN")} lượt`:"—";
+  if(checkoutAmount)setElementVndPrice(checkoutAmount,voucherInfo.finalAmt);
+  if(summaryName)summaryName.textContent=checkoutName;
   if (summaryQty) summaryQty.textContent = qtyValid ? qty.toLocaleString("vi-VN") : "—";
   const totalOpts = (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0)
     ? { suffix: " (Thanh toán bằng Voucher)" }
@@ -5937,10 +5935,6 @@ function updateMxhSummary() {
         : {});
   if (summaryTotal) {
     setElementVndPrice(summaryTotal, voucherInfo.finalAmt, totalOpts);
-  }
-  const stickyTotalEl = document.getElementById("mxhStickyTotal");
-  if (stickyTotalEl) {
-    setElementVndPrice(stickyTotalEl, voucherInfo.finalAmt, totalOpts);
   }
   syncMxhQtyPresets(gMxhSelectedService, qty);
   const minus=document.getElementById("mxhQtyMinus"),plus=document.getElementById("mxhQtyPlus");if(minus)minus.disabled=isFixedQty||isCmt||qty<=minQ;if(plus)plus.disabled=isFixedQty||isCmt||qty>=maxQ;

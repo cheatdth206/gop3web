@@ -1,0 +1,299 @@
+"""Telegram price advice grounded in live MXH checkout catalog (never creates an order)."""
+from __future__ import annotations
+
+import html
+import logging
+import re
+import time
+import unicodedata
+from urllib.parse import urlencode
+
+from services.search_index import normalize_vi
+from services.tangtim_client import is_mxh_service_tangtim_ready, resolve_tangtim_service_id
+from utils import compute_mxh_unit_and_total, format_currency_vnd
+
+_PLATFORMS = {
+    "tiktok": ("TikTok", ("tiktok", "tik tok")),
+    "facebook": ("Facebook", ("facebook", "fb")),
+    "instagram": ("Instagram", ("instagram", "insta", "ig")),
+    "youtube": ("YouTube", ("youtube", "you tube", "yt", "ytb")),
+    "telegram": ("Telegram", ("telegram", "tele")),
+    "threads": ("Threads", ("threads",)),
+    "twitter": ("X (Twitter)", ("twitter", "x", "tweet")),
+    "shopee": ("Shopee", ("shopee",)),
+}
+_ACTIONS = {
+    "like": ("tim/like", ("tim", "tym", "trai tim", "tha tim", "like", "likes", "heart", "hearts", "reaction", "reactions", "cam xuc")),
+    "view": ("lượt xem", ("view", "views", "luot xem", "mat xem", "xem", "watch")),
+    "follow": ("follow", ("follow", "follows", "follower", "followers", "fl", "theo doi", "nguoi theo doi", "subscriber", "subscribers", "sub", "dang ky", "thanh vien", "member", "members")),
+    "comment": ("bình luận", ("comment", "comments", "cmt", "binh luan")),
+    "share": ("chia sẻ", ("share", "shares", "chia se", "repost", "save", "luu")),
+    "live": ("mắt livestream", ("livestream", "live stream", "mat live", "view live")),
+}
+_PRICE_TERMS = ("gia", "bang gia", "bao nhieu", "bao gia", "chi phi", "re nhat", "goi re", "gia re", "tu van", "ngan sach", "goi nao", "tiet kiem", "bao tien", "may tien", "nhieu tien")
+_OTHER_SERVICES = ("lien quan", "chung suc", "locket", "premium", "netflix", "canva", "spotify", "capcut")
+_COMPLAINT_GUARD = ("chua len", "khong len", "khong thay len", "chua chay", "chua nhan", "bi tut", "tut follow", "tut like", "tut view", "bi loi", "loi don", "khieu nai", "mat tien", "chuyen nham", "sai noi dung", "chua duyet", "tre qua", "lau qua", "khong vao", "that bai", "huy don", "hoan tien", "kiem tra don", "tra cuu don", "trang thai don", "tien do don")
+_CONTEXT_KEY = "telegram_price_consult"
+_CONTEXT_TTL = 600
+logger = logging.getLogger(__name__)
+
+
+def _has(text, phrase):
+    return re.search(r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])", text) is not None
+
+
+def _matching(text, mapping):
+    # Explicit 'live view' describes livestream, not regular video views.
+    if mapping is _ACTIONS and any(_has(text, token) for token in mapping["live"][1]):
+        return ["live"] if not any(_has(text, tok) for tok in mapping["like"][1] + mapping["follow"][1] + mapping["comment"][1] + mapping["share"][1]) else ["live", *[key for key in ("like", "follow", "comment", "share") if any(_has(text, tok) for tok in mapping[key][1])]]
+    return [key for key, (_, tokens) in mapping.items() if any(_has(text, token) for token in tokens)]
+
+
+def _fold(text):
+    return "".join(c for c in unicodedata.normalize("NFD", str(text or "").lower().replace("đ", "d")) if unicodedata.category(c) != "Mn")
+
+
+def _parse_number(raw, suffix=""):
+    raw = str(raw)
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw):
+        raw = raw.replace(".", "").replace(",", "")
+    else:
+        raw = raw.replace(",", ".")
+    try:
+        val = float(raw)
+    except (ValueError, OverflowError):
+        return None
+    scale = {"k": 1000, "nghin": 1000, "ngan": 1000, "trieu": 1000000}.get(suffix, 1)
+    quantity = val * scale
+    return int(quantity) if 1 <= quantity <= 50_000_000 and quantity == int(quantity) else None
+
+
+def requested_quantity(text, action=None, *, follow_up=False):
+    folded = _fold(text)
+    # Only parse quantities attached to an interaction unit, not phone numbers, budgets or order IDs.
+    units = r"tim|tym|likes?|hearts?|views?|luot xem|followers?|follows?|fl|subscribers?|subs?|nguoi theo doi|comments?|cmt|binh luan|shares?|chia se|mat live"
+    pattern = r"(?<![a-z0-9])(\d{1,9}(?:[.,]\d{1,3})*)\s*(k|nghin|ngan|trieu)?\s*(?:luot\s+)?(?:" + units + r")\b"
+    found = []
+    for m in re.finditer(pattern, folded):
+        # A number following a budget cue is money unless explicitly marked as lượt.
+        before = folded[max(0, m.start() - 26):m.start()]
+        if re.search(r"(?:ngan sach|co tam|co\s*|du tinh|tien)\s*$", before) and "luot" not in m.group(0):
+            continue
+        found.append(_parse_number(m.group(1), m.group(2) or ""))
+    quantities = {q for q in found if q is not None}
+    if len(quantities) == 1 and len(found) == 1:
+        return quantities.pop()
+    if found:
+        return None
+    # "tim TikTok 1000" is a common shorthand; a bare trailing number >= 3 digits
+    # is a quantity only when the message has explicit interaction and no monetary unit.
+    if action and not any(_has(normalize_vi(text), part) for part in ("ngan sach", "tien", "vnd", "dong")):
+        trailing = re.search(r"(?<![a-z0-9])(\d{3,8}|\d{1,3}(?:[.,]\d{3})+)\s*(?:luot)?\s*$", folded)
+        if trailing:
+            return _parse_number(trailing.group(1))
+    if follow_up and not any(_has(normalize_vi(text), part) for part in ("ngan sach", "tien", "gia", "vnd", "dong")):
+        m = re.fullmatch(r"\s*(\d{1,9}(?:[.,]\d{1,3})*)\s*(k|nghin|ngan|trieu)?\s*(?:luot)?\s*", folded)
+        if m:
+            return _parse_number(m.group(1), m.group(2) or "")
+    return None
+
+
+def get_context(sess_row):
+    if not hasattr(sess_row, "get_draft"):
+        return {}
+    value = (sess_row.get_draft() or {}).get(_CONTEXT_KEY)
+    if not isinstance(value, dict):
+        return {}
+    try:
+        if float(value.get("expires") or 0) <= time.time():
+            return {}
+    except (ValueError, TypeError):
+        return {}
+    return value
+
+
+def save_context(db, sess_row, data):
+    if db is None or not callable(getattr(sess_row, "get_draft", None)) or not callable(getattr(sess_row, "set_draft", None)):
+        return
+    if str(getattr(sess_row, "state", "") or "").upper() != "IDLE":
+        return
+    draft = dict(sess_row.get_draft() or {})
+    draft[_CONTEXT_KEY] = {
+        "platform": data.get("platform"), "action": data.get("action"),
+        "quantity": data.get("quantity"), "expires": time.time() + _CONTEXT_TTL,
+    }
+    sess_row.set_draft(draft)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning("Telegram pricing context could not be persisted")
+
+
+def parse_price_request(text, context=None):
+    norm = normalize_vi(text)
+    ctx = context or {}
+    # "Xem giá" / "xem bảng giá" is a request to see prices, not the view service.
+    action_text = re.sub(r"\bxem\s+(?:bang\s+)?gia\b", " ", norm)
+    platforms, actions = _matching(norm, _PLATFORMS), _matching(action_text, _ACTIONS)
+    price_signal = any(_has(norm, p) for p in _PRICE_TERMS)
+    if any(_has(norm, p) for p in _COMPLAINT_GUARD):
+        return None
+    if any(_has(norm, p) for p in _OTHER_SERVICES) and not platforms:
+        return None
+    follow_up = bool(ctx and (platforms or actions or price_signal or requested_quantity(text, follow_up=True)))
+    if not (price_signal or (platforms and actions) or follow_up):
+        return None
+    platform = platforms[0] if len(platforms) == 1 else (ctx.get("platform") if not platforms else None)
+    action = actions[0] if len(actions) == 1 else (ctx.get("action") if not actions else None)
+    # Do not carry a quantity silently across a platform/action switch.
+    qty = requested_quantity(text, action, follow_up=follow_up)
+    if qty is None and follow_up and platform == ctx.get("platform") and action == ctx.get("action"):
+        qty = ctx.get("quantity")
+    return {
+        "platform": platform if platform in _PLATFORMS else None,
+        "action": action if action in _ACTIONS else None,
+        "quantity": qty,
+    }
+
+
+def _catalog_kind(row):
+    explicit_platform = _matching(normalize_vi(row.get("platform")), _PLATFORMS)
+    explicit_action = _matching(normalize_vi(row.get("action")), _ACTIONS)
+    fallback = normalize_vi(" ".join(str(row.get(k) or "") for k in ("category", "custom_name", "name")))
+    platforms = explicit_platform or _matching(fallback, _PLATFORMS)
+    actions = explicit_action or _matching(fallback, _ACTIONS)
+    return (platforms[0] if len(platforms) == 1 else None, actions[0] if len(actions) == 1 else None)
+
+
+def _fmt_num(value):
+    return f"{int(value):,}".replace(",", ".")
+
+
+def _fmt_unit(value):
+    return f"{float(value):.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _public_name(row):
+    from services.catalog_registry import _clean_mxh_name
+    clean = _clean_mxh_name(row.get("custom_name") or row.get("name"))
+    return html.escape(str(clean or "Gói DTHub")[:90])
+
+
+def _public_warranty(row):
+    from services.catalog_registry import _extract_warranty_label
+    return html.escape(_extract_warranty_label(row))
+
+
+def _active_candidates(cfg, platform, action, requested_qty):
+    # Same base/featured precedence and numeric provider mapping as web checkout.
+    indexed = {str(row.get("service_id") or row.get("service")): row
+               for row in (cfg.get("services") or []) if isinstance(row, dict)}
+    for row in cfg.get("featured_packages") or []:
+        if isinstance(row, dict) and row.get("service_id") is not None:
+            indexed[str(row["service_id"])] = row
+    candidates = []
+    for service_id, row in indexed.items():
+        if service_id in ("", "None") or not isinstance(row, dict):
+            continue
+        if row.get("active", True) is False or row.get("admin_disabled") or row.get("upstream_available", True) is False or row.get("is_maintenance") or row.get("enabled", True) is False or row.get("is_active", True) is False:
+            continue
+        if re.search(r"\b(?:test|demo|nhap)\b", normalize_vi(str(row.get("name") or "") + " " + service_id)):
+            continue
+        if not is_mxh_service_tangtim_ready(row, cfg=cfg) or resolve_tangtim_service_id(row, cfg=cfg) is None:
+            continue
+        if _catalog_kind(row) != (platform, action):
+            continue
+        try:
+            minimum = int(row.get("min") or row.get("min_qty") or 10)
+            maximum = int(row.get("max") or row.get("max_qty") or 1000000)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if minimum <= 0 or maximum < minimum:
+            continue
+        fits = requested_qty is None or minimum <= requested_qty <= maximum
+        qty = requested_qty if requested_qty is not None and fits else minimum
+        quote = compute_mxh_unit_and_total(row, cfg, qty, vip_pct=0)
+        if quote["effective_unit_price"] <= 0 or quote["amount"] <= 0:
+            continue
+        candidates.append({"service_id": service_id, "row": row, "min": minimum, "max": maximum,
+                           "qty": qty, "fits": fits, "price": quote})
+    return candidates
+
+
+def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
+    """Validate each suggested package with the existing read-only web quote function."""
+    platform, action, qty = request.get("platform"), request.get("action"), request.get("quantity")
+    if not platform or not action:
+        if platform:
+            reply = f"Bạn muốn tăng tim/like, lượt xem, follow hay bình luận trên {_PLATFORMS[platform][0]}?"
+        elif action:
+            reply = f"Bạn cần tăng {_ACTIONS[action][0]} trên TikTok, Facebook, Instagram hay nền tảng nào khác?"
+        else:
+            reply = "Bạn muốn xem giá dịch vụ nào? Ví dụ: tim TikTok, follow TikTok hoặc like Facebook."
+        return {"reply": reply, "suggestSlug": None, "order_url": None, "status": "clarify"}
+    maintenance_error = ValueError
+    if cfg is None or quote_fn is None:
+        from routes.orders import _load_live_checkout_config, calculate_cart_item_server, CartUpstreamMaintenanceError
+        maintenance_error = CartUpstreamMaintenanceError
+        if cfg is None:
+            cfg = _load_live_checkout_config()
+        if quote_fn is None:
+            quote_fn = calculate_cart_item_server
+
+    title = f"{_ACTIONS[action][0]} {_PLATFORMS[platform][0]}"
+    rows = _active_candidates(cfg, platform, action, qty)
+    fitting = [r for r in rows if r["fits"]]
+    ordered = sorted(fitting or rows, key=lambda r: (
+        r["price"]["amount"] if qty is not None and fitting else r["price"]["effective_unit_price"],
+        r["price"]["effective_unit_price"], r["min"], r["service_id"],
+    ))
+    chosen = None
+    for candidate in ordered:
+        try:
+            quote = quote_fn(cfg, {
+                "service_type": "mxh", "service_id": candidate["service_id"],
+                "quantity": candidate["qty"], "platform": platform,
+            }, vip_pct=0, quote_only=True)
+        except (ValueError, maintenance_error):
+            continue
+        if int(quote.get("amount") or 0) <= 0:
+            continue
+        chosen = candidate, quote
+        break
+    if not chosen:
+        return {"reply": f"Hiện mình chưa tìm thấy gói {title} đang mở bán và có giá hợp lệ. Bạn có thể xem lại khi dịch vụ hoạt động.", "suggestSlug": None, "order_url": None, "status": "unavailable"}
+
+    row, quote = chosen
+    raw = row["row"]
+    name = _public_name(raw)
+    unit = row["price"]["effective_unit_price"]
+    per_1k = int(round(unit * 1000))
+    limits = f"Tối thiểu {_fmt_num(row['min'])} • tối đa {_fmt_num(row['max'])} lượt."
+    rate_line = f"Đơn giá niêm yết {_fmt_unit(unit)}đ/lượt • {_fmt_num(per_1k)}đ/1.000 lượt."
+    slug = {("tiktok", "follow"): "tang-follow-tiktok", ("tiktok", "view"): "tang-view-tiktok", ("facebook", "like"): "tang-like-facebook"}.get((platform, action))
+    url = base_url + (f"/dat-hang/{slug}?" if slug else "/?tab=mxh&") + urlencode({"service_id": row["service_id"]})
+    if qty is not None and not fitting:
+        reply = (f"Gói {title} chưa hỗ trợ số lượng {_fmt_num(qty)} theo bảng giá hiện tại.\n"
+                 f"Gói gần nhất: {name}\n{rate_line}\n{limits}\nBạn muốn điều chỉnh số lượng bao nhiêu?")
+        return {"reply": reply, "suggestSlug": slug, "order_url": None, "status": "quantity_out_of_range"}
+    amount = int(quote["amount"])
+    total = f"{_fmt_num(row['qty'])} lượt: {format_currency_vnd(amount)}"
+    minimum_qr = " (VietQR tối thiểu 2.000đ)" if amount < 2000 else ""
+    reply = (f"Mình tìm được gói {title} rẻ nhất {'cho số lượng bạn chọn' if qty else 'theo đơn giá'}:\n"
+             f"{name}\n{rate_line}\n{limits}\n"
+             f"{total}{minimum_qr}. {_public_warranty(raw)}.\n"
+             f"Giá hiện tại, chưa áp VIP/mã giảm. Xem hoặc đặt trên DTHub: {html.escape(url)}")
+    return {"reply": reply, "suggestSlug": slug, "order_url": url, "status": "quoted" if qty else "rate",
+            "quantity": row["qty"], "total_vnd": amount, "unit_price": unit}
+
+
+def safe_intent_text(text):
+    """Only known nonidentifying service/intent words may leave Telegram for the existing AI classifier."""
+    words = set("gia bang bao nhieu chi phi re nhat goi nao tu van ngan sach tiet kiem tien tang buff mua can muon hoi dich vu chua len khong chay loi don tra cuu trang thai tien do bao hanh hoan tat da nhan khong xem xin chao minh ban giup cho".split())
+    for _, tokens in (*_PLATFORMS.values(), *_ACTIONS.values()):
+        for token in tokens:
+            words.update(token.split())
+    for phrase in _OTHER_SERVICES:
+        words.update(phrase.split())
+    return " ".join(w for w in normalize_vi(text).split() if w in words)[:300]

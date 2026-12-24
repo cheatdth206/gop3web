@@ -173,6 +173,11 @@
       if (usernameInput) usernameInput.readOnly = isEdit;
       if (btnDelete) btnDelete.hidden = !isEdit;
       if (btnSubmitLabel) btnSubmitLabel.textContent = isEdit ? "Lưu Thay Đổi Trang Bio" : "Xuất Bản Trang Bio Miễn Phí";
+      if (pinInput) {
+        pinInput.minLength = isEdit ? 4 : 6;
+        pinInput.placeholder = isEdit ? "Nhập PIN hiện tại" : "Nhập 6–12 ký tự";
+        pinInput.autocomplete = isEdit ? "current-password" : "new-password";
+      }
       if (pinLabel) {
         pinLabel.textContent = isEdit
           ? "Mã PIN xác thực (nhập đúng PIN đã tạo để lưu hoặc xóa)"
@@ -396,7 +401,7 @@
         if (!/^[A-Za-z0-9]{2,16}$/.test(payload.vietqr.bank_code)) return fieldError(bankCodeSelect, "Vui lòng chọn ngân hàng VietQR.");
         if (!/^[A-Za-z0-9]{4,32}$/.test(payload.vietqr.account_no)) return fieldError(accNoInput, "Số tài khoản VietQR phải gồm 4–32 chữ hoặc số.");
       }
-      if (pin.length < 4 || pin.length > 12 || /[\u0000-\u001f\u007f]/.test(pin)) return fieldError(pinInput, "Mã PIN quản lý phải dài 4–12 ký tự.");
+      if (pin.length < (currentMode === "edit" ? 4 : 6) || pin.length > 12 || /[\u0000-\u001f\u007f]/.test(pin)) return fieldError(pinInput, currentMode === "edit" ? "Nhập mã PIN hiện tại (4–12 ký tự)." : "Mã PIN mới phải dài 6–12 ký tự.");
       return true;
     }
 

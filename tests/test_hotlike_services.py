@@ -858,7 +858,7 @@ def test_mother_order_progress_sync_paused_and_no_financial_leak(monkeypatch):
 
     try:
         # 1. API sync-progress (force=True)
-        resp = app.test_client().get(f"/api/order/sync-progress/{oid}")
+        resp = app.test_client().post(f"/api/order/sync-progress/{oid}", json={"token": "tok-sync-01"})
         assert resp.status_code == 200
         body_text = resp.get_data(as_text=True)
         data = resp.get_json()["order"]
@@ -983,7 +983,7 @@ def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
                 "followHotPlayerName": "FailPlayer",
             }),
         )
-        r_fail = app.test_client().get(f"/api/order/sync-progress/{oid_fail}")
+        r_fail = app.test_client().post(f"/api/order/sync-progress/{oid_fail}", json={"token": "tok-fail-02"})
         assert r_fail.status_code == 200
         assert r_fail.get_json()["order"]["status"] == "FAILED"
         assert r_fail.get_json()["order"]["partner_status"] == "FAILED"
@@ -1010,7 +1010,7 @@ def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
                 "deliveredPoints": 2000,
             }),
         )
-        r_done = app.test_client().get(f"/api/order/sync-progress/{oid_done}")
+        r_done = app.test_client().post(f"/api/order/sync-progress/{oid_done}", json={"token": "tok-done-03"})
         assert r_done.status_code == 200
         done_order = r_done.get_json()["order"]
         assert done_order["status"] == "COMPLETED"

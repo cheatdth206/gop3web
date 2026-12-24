@@ -1,23 +1,9 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin — Affiliate 2 Cấp & Hoa Hồng (#135)</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:1100px;margin:0 auto;padding:24px 16px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
-    input{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;width:120px}
-    table{width:100%;border-collapse:collapse}
-    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.88rem}
-    button,.btn{padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer;text-decoration:none;color:#0f172a;background:#fff}
-    .primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
-</head>
-<body>
-  <main class="wrap">
-    <h1>Quản Lý Hoa Hồng Affiliate 2 Cấp</h1>
+{% extends "admin/standalone_base.html" %}
+{% set active_page = "affiliate" %}
+{% block title %}Hoa hồng Affiliate{% endblock %}
+{% block page_title %}Hoa hồng Affiliate{% endblock %}
+{% block standalone_content %}
+    <h1 id="adminStandaloneHeading">Quản Lý Hoa Hồng Affiliate 2 Cấp</h1>
     <form class="card" id="ruleForm" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
       <label>Cấp 1 (%) <input type="number" step="0.5" name="level1_pct" value="{{ rule.level1_pct }}"></label>
       <label>Cấp 2 (%) <input type="number" step="0.5" name="level2_pct" value="{{ rule.level2_pct }}"></label>
@@ -26,6 +12,7 @@
       <a class="btn" href="/api/admin/affiliate/commissions?format=csv">Xuất CSV</a>
     </form>
     <div class="card">
+      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng dữ liệu" tabindex="0">
       <table>
         <thead><tr><th>ID</th><th>Mã đơn</th><th>User</th><th>Cấp</th><th>%</th><th>Số tiền</th><th>Trạng thái</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
         <tbody>
@@ -35,9 +22,9 @@
             <td>{{ c.rate }}%</td><td>{{ "{:,}".format(c.amount) }}đ</td><td><strong>{{ c.status }}</strong></td>
             <td>{{ c.fraud_reason }}</td>
             <td>
-              <button type="button" onclick="setSt({{ c.id }},'approved')">Duyệt</button>
-              <button type="button" onclick="setSt({{ c.id }},'paid')">Đã trả</button>
-              <button type="button" onclick="setSt({{ c.id }},'cancelled')">Huỷ</button>
+              <button type="button" onclick="setSt({{ c.id }},'approved',this)">Duyệt</button>
+              <button type="button" onclick="setSt({{ c.id }},'paid',this)">Đã trả</button>
+              <button type="button" onclick="setSt({{ c.id }},'cancelled',this)">Huỷ</button>
             </td>
           </tr>
           {% else %}
@@ -45,22 +32,24 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
-  </main>
-  <script>
-    document.getElementById('ruleForm').addEventListener('submit', function(e){
-      e.preventDefault();
-      var fd = new FormData(e.target);
-      fetch('/api/admin/affiliate/rules',{
-        method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({level1_pct:fd.get('level1_pct'),level2_pct:fd.get('level2_pct'),max_per_order:fd.get('max_per_order')})
-      }).then(function(){location.reload();});
-    });
-    function setSt(id, st){
-      fetch('/api/admin/affiliate/commissions/'+id+'/status',{
-        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:st})
-      }).then(function(){location.reload();});
-    }
-  </script>
-</body>
-</html>
+{% endblock %}
+
+{% block standalone_scripts %}
+<script>
+document.getElementById('ruleForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var fd = new FormData(e.target);
+  adminStandaloneMutation('/api/admin/affiliate/rules', {
+    method:'POST',
+    body:JSON.stringify({level1_pct:fd.get('level1_pct'),level2_pct:fd.get('level2_pct'),max_per_order:fd.get('max_per_order')})
+  }, {control: e.submitter});
+});
+function setSt(id, st, control){
+  adminStandaloneMutation('/api/admin/affiliate/commissions/'+id+'/status', {
+    method:'POST', body:JSON.stringify({status:st})
+  }, {control: control});
+}
+</script>
+{% endblock %}

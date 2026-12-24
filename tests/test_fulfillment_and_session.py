@@ -143,7 +143,13 @@ def test_lookup_orders_by_phone_with_multiple_orders_no_detached_error(monkeypat
         ])
         db.commit()
 
-        r = app_mod.app.test_client().get(f"/api/orders/lookup?q={phone}")
+        # Only authenticated linked orders may be returned from a phone search.
+        # Keep exercising the multi-row serialization/rescue path for its owner.
+        for obj in db.query(models.Order).filter(models.Order.order_id.in_(oids)).all():
+            obj.user_id = "qa-phone-owner"
+        db.commit()
+        monkeypatch.setattr("services.auth_session.get_current_user", lambda req=None: {"id": "qa-phone-owner"})
+        r = app_mod.app.test_client().post("/api/orders/lookup", json={"query": phone})
         assert r.status_code == 200
         body = r.get_json()
         assert body["success"] is True

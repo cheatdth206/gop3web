@@ -68,6 +68,7 @@
   <meta name="twitter:image" content="{{ _og_image }}">
 
   <!-- Theme & Design Tokens -->
+  {% set dth_defer_layout_shell = true %}
   {% include 'partials/theme_head.html' %}
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_privileges.css', v=_asset_ver) }}">

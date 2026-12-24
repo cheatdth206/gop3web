@@ -117,7 +117,16 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/static/robots.txt",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     },
@@ -138,6 +147,8 @@
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
         { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" },
         { "type": "header", "key": "user-agent", "value": ".*Google-Site-Verification.*" }
       ],
       "headers": [
@@ -172,7 +183,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -188,7 +201,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -233,7 +248,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -249,7 +266,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -265,7 +284,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -281,7 +302,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -297,7 +320,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -313,7 +338,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -329,7 +356,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -346,6 +375,8 @@
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
         { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" },
         { "type": "query", "key": "uid_a" },
         { "type": "query", "key": "uid_b" },
         { "type": "query", "key": "edit" }
@@ -364,7 +395,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {
@@ -380,7 +413,9 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "ref" },
+        { "type": "query", "key": "ref_code" }
       ],
       "headers": [
         {

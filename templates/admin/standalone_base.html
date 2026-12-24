@@ -1,0 +1,16 @@
+{% extends "admin/base.html" %}
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_standalone.css', v=asset_ver) }}">
+{% endblock %}
+{% block content %}
+<section class="wrap admin-standalone" aria-labelledby="adminStandaloneHeading">
+  <p id="adminStandaloneStatus" class="admin-standalone-status" role="status" aria-live="polite" hidden></p>
+  {% block standalone_content %}{% endblock %}
+</section>
+{% endblock %}
+{% block page_scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/admin_standalone.js', v=asset_ver) }}"></script>
+{% block standalone_scripts %}{% endblock %}
+{% endblock %}

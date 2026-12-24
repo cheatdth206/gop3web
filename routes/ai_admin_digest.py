@@ -1,4 +1,4 @@
-"""Feature 77 routes: GET/POST /api/admin/digest & GET /api/admin/digest/history (protected by CRON_SECRET)."""
+"""Feature 77 routes: POST /api/admin/digest & GET /api/admin/digest/history (protected by CRON_SECRET)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def _is_authorized_cron_or_admin() -> tuple[bool, int, str]:
     return True, 200, ""
 
 
-@ai_admin_digest_bp.route("/api/admin/digest", methods=["GET", "POST"])
+@ai_admin_digest_bp.route("/api/admin/digest", methods=["POST"])
 def api_admin_daily_digest():
     if not is_feature_enabled("ai_admin_daily_digest"):
         resp = jsonify({"ok": False, "error": "Tính năng AI Daily Digest đang tắt."})

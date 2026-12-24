@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 
 from flask import Blueprint, Response, abort, jsonify, render_template, request, send_file, session
 
@@ -37,6 +37,7 @@ from services.security_ops import (
     export_admin_entity_data,
     issue_invoice_signature,
     log_admin_action,
+    read_backup_file,
     process_order_confirmations_cron,
     verify_invoice_by_code,
 )
@@ -397,14 +398,17 @@ def api_admin_backup_download(backup_id: int):
         rec = db.query(BackupRecord).filter(BackupRecord.id == backup_id).first()
         if rec is None:
             abort(404)
-        fpath = Path(rec.storage_path)
+        raw = read_backup_file(db, rec)
         fname = rec.filename
     finally:
         db.close()
-    if not fpath.is_file():
-        abort(404)
+    if raw is None:
+        return jsonify({"ok": False, "error": "Bản sao lưu đã hết hạn, mất dữ liệu hoặc không đạt kiểm tra toàn vẹn."}), 404
     log_admin_action(action="export", entity="backup", entity_id=str(backup_id), after={"filename": fname})
-    return send_file(str(fpath), as_attachment=True, download_name=fname, mimetype="application/gzip")
+    resp = send_file(io.BytesIO(raw), as_attachment=True, download_name=fname, mimetype="application/gzip")
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 @security_suite_bp.route("/api/admin/export/<string:entity>", methods=["GET"])
@@ -427,9 +431,8 @@ def api_admin_export_entity(entity: str):
 # #153 — Append-Only Admin Audit Logs Viewer (strict admin only, zero delete/update)
 # ---------------------------------------------------------------------------
 @security_suite_bp.route("/admin/audit", methods=["GET"])
+@admin_required
 def admin_audit_page():
-    if not is_admin_authenticated():
-        return jsonify({"ok": False, "error": "Không có quyền truy cập nhật ký quản trị."}), 403
     ensure_growth_security_tables()
     db = models.SessionLocal()
     try:

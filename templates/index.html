@@ -2305,7 +2305,7 @@
       <div class="hero-section hero-lookup">
         <div class="hero-badge purple-badge"><i class="fa-solid fa-magnifying-glass"></i> TRA CỨU ĐƠN HÀNG</div>
         <h2 class="hero-title">Kiểm Tra Tiến Độ Đơn Hàng</h2>
-        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng mã đơn để xem tóm tắt. Để xem đầy đủ, mở trang tra cứu và nhập mã đơn cùng SĐT đã đặt.</p>
+        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng mã đơn và SĐT đã đặt, hoặc đăng nhập để xác thực chủ đơn.</p>
       </div>
 
       <div class="lookup-card-wrapper">
@@ -2319,6 +2319,7 @@
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="lookupInput" aria-label="Xóa ô tra cứu"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
               </div>
             </div>
+            <input type="tel" id="lookupProofPhone" class="form-input" inputmode="tel" autocomplete="tel" placeholder="SĐT Zalo đã đặt (xác thực)" aria-label="Số điện thoại xác thực chủ đơn hàng">
             <button type="submit" class="btn-primary-gradient" id="btnLookup">
               <i class="fa-solid fa-magnifying-glass"></i> Tra Cứu
             </button>

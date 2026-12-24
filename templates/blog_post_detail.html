@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ post.title }} — DTHub</title>
   <meta name="description" content="{{ post.meta_description }}">
   <link rel="canonical" href="{{ canonical_url }}">
@@ -13,29 +13,12 @@
   <meta property="og:image" content="{{ og_image_url }}">
   <meta property="og:url" content="{{ canonical_url }}">
   <script type="application/ld+json">{{ schema_json | safe }}</script>
-  <style>
-    body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f8fafc;color:#0f172a;line-height:1.7}
-    .wrap{max-width:820px;margin:0 auto;padding:20px 16px 64px}
-    .crumb{font-size:.875rem;color:#64748b;margin-bottom:14px}
-    .crumb a{color:#4f46e5;text-decoration:none}
-    article{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px}
-    h1{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.25;margin:0 0 12px}
-    .meta{font-size:.85rem;color:#64748b;margin-bottom:20px}
-    .content h2{margin:24px 0 10px;font-size:1.3rem;color:#1e293b}
-    .content h3{margin:18px 0 8px;font-size:1.08rem;color:#334155}
-    .blog-table-wrap{overflow-x:auto;margin:16px 0}
-    .blog-price-table{width:100%;border-collapse:collapse;font-size:.92rem}
-    .blog-price-table th,.blog-price-table td{border:1px solid #e2e8f0;padding:10px 12px;text-align:left}
-    .blog-price-table th{background:#f1f5f9;font-weight:600}
-    .cta-box{margin-top:24px;padding:18px;border-radius:12px;background:#eef2ff;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
-    .btn{display:inline-block;padding:10px 18px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600}
-    .related{margin-top:28px}
-    .related a{display:block;padding:10px 14px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;color:#0f172a;text-decoration:none}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/aux_public_head.html' %}
 </head>
-<body>
-  <main class="wrap">
+<body class="has-dth-sticky-bar dth-aux-page">
+  {% set aux_active_nav = "tools" %}
+  {% include 'partials/aux_public_start.html' %}
+  <main id="main-content" class="wrap dth-aux-main dth-aux-main--blog">
     <nav class="crumb" aria-label="Breadcrumb">
       <a href="/">Trang chủ</a> &rsaquo; <a href="/blog">Blog</a> &rsaquo; <span>{{ post.title }}</span>
     </nav>
@@ -70,5 +53,6 @@
     </section>
     {% endif %}
   </main>
+  {% include 'partials/aux_public_end.html' %}
 </body>
 </html>

@@ -342,7 +342,19 @@ def test_vip_check_9_tiers_max_tier_invalid_phone_private_no_store_and_zero_pii_
     assert dm["next_tier_name"] == "Champagne V"
     assert dm["next_tier_min_spent"] == 1_000_000
     assert dm["next_tier_discount_pct"] == 13
-    assert dm["amount_to_next_tier"] == 400_000
+    assert dm["spend_verified"] is False
+    for key in ("amount_to_next_tier", "remaining_to_next", "next_tier_needed",
+                "next_tier_needed_formatted", "partner_amount_to_next_tier"):
+        assert dm[key] is None
+    # Strict code+phone lookup creates a short-lived verified cookie.
+    verification = client.post("/api/tra-cuu", json={"order_code": "ORD_SECRET_9991", "phone": phone_mid})
+    assert verification.status_code == 200
+    verified = client.get(f"/api/vip/check?phone={phone_mid}").get_json()
+    assert verified["spend_verified"] is True
+    assert verified["amount_to_next_tier"] == 400_000
+    assert verified["total_spent"] == 600_000
+    # A verified cookie for one phone must never expose another phone's spend.
+    client.post("/api/tra-cuu/clear")
     assert dm["progress_pct"] == 20
     assert dm["is_max_tier"] is False
     assert "orders" not in dm and "note" not in dm and "admin_note" not in dm
@@ -354,7 +366,8 @@ def test_vip_check_9_tiers_max_tier_invalid_phone_private_no_store_and_zero_pii_
     assert dt["current_tier_name"] == "Thượng Đỉnh IX"
     assert dt["current_discount_pct"] == 25
     assert dt["is_max_tier"] is True
-    assert dt["amount_to_next_tier"] == 0
+    assert dt["amount_to_next_tier"] is None
+    assert dt["spend_verified"] is False
     assert dt["progress_pct"] == 100
 
     # 2C. Invalid VN phones -> HTTP 400 + private no-store

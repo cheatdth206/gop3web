@@ -1317,8 +1317,19 @@ function renderRecentOrdersSuggestion() {
 async function refreshOrderProgress(orderId, triggerEl = null) {
   showToast("Đang đồng bộ tiến độ thực tế từ máy chủ...", "info");
   try {
-    const res = await fetch(`/api/order/sync-progress/${encodeURIComponent(orderId)}`, { cache: "no-store" });
+    const key = triggerEl?.getAttribute("data-refresh-store-key");
+    const stored = key && window._dthLookupOrderStore instanceof Map ? window._dthLookupOrderStore.get(key) : null;
+    const active = String(gCurrentOrder?.order_id || "").toUpperCase() === String(orderId).toUpperCase() ? gCurrentOrder : null;
+    const token = stored?.token || stored?.order_token || active?.token || active?.order_token || "";
+    const res = await fetch(`/api/order/sync-progress/${encodeURIComponent(orderId)}`, {
+      method: "POST", cache: "no-store", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token })
+    });
     const data = await res.json();
+    if (res.status === 403 && data.requires_verification) {
+      showToast(data.msg || "Vui lòng xác minh đơn hàng tại trang Tra cứu.", "warning");
+      return;
+    }
     if (data.success && data.order) {
       showToast("Đã cập nhật tiến độ mới nhất!", "success");
       const gcWrap = triggerEl && typeof triggerEl.closest === "function" ? triggerEl.closest(".gc-redeem-orders-wrap") : null;
@@ -6135,7 +6146,11 @@ async function performLookup() {
   }
 
   try {
-    const { data } = await safeFetchJson(`/api/orders/lookup?q=${encodeURIComponent(q)}`);
+    const phone = document.getElementById("lookupProofPhone")?.value?.trim() || "";
+    const { data } = await safeFetchJson("/api/orders/lookup", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({query:q, phone})
+    });
 
     if (data.success && data.orders && data.orders.length > 0) {
       data.orders.forEach((o) => {
@@ -6144,6 +6159,8 @@ async function performLookup() {
         }
       });
       renderLookupResults(data.orders);
+    } else if (data.requires_verification) {
+      container.innerHTML = '<div class="empty-state dth-empty-state"><p>Để bảo vệ thông tin đơn hàng, vui lòng nhập mã đơn và SĐT đã đặt tại trang Tra cứu hoặc đăng nhập.</p><a class="btn-secondary-glass" href="/tra-cuu">Xác thực đơn hàng</a></div>';
     } else {
       const hlTabBtn = document.getElementById("tab-hotlike");
       const hlPanel = document.getElementById("panel-hotlike");
@@ -7360,7 +7377,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   };
   const showBuffMetrics = (trk.isBuff || qty > 0) && !isLocket && !isPremium && !trk.isGiftWait;
   const refreshBtn = (!trk.isNegative && !trk.isCompleted && ["PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "COORDINATING", "PAID_PENDING", "PAID"].includes(st)) ? `
-      <button type="button" data-refresh-order="${esc(o.order_id || "")}" style="background:var(--bg-tint-blue);border:1px solid var(--border-tint-blue);color:var(--text-tint-blue);padding:3px 8px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:700;">
+      <button type="button" data-refresh-order="${esc(o.order_id || "")}" data-refresh-store-key="${esc(singleStoreKey)}" style="background:var(--bg-tint-blue);border:1px solid var(--border-tint-blue);color:var(--text-tint-blue);padding:3px 8px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:700;">
         <i class="fa-solid fa-arrows-rotate"></i> Cập nhật
       </button>
     ` : "";
@@ -7475,7 +7492,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
           <i class="fa-solid fa-bolt text-blue"></i>
           <span>Đơn hàng đang chạy tự động. Bấm <strong>Cập nhật</strong> để kiểm tra tiến độ mới nhất!</span>
         </div>
-        <button type="button" data-refresh-order="${esc(o.order_id || "")}" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+        <button type="button" data-refresh-order="${esc(o.order_id || "")}" data-refresh-store-key="${esc(singleStoreKey)}" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
           <i class="fa-solid fa-arrows-rotate"></i> Cập nhật ngay
         </button>
       </div>
@@ -10801,6 +10818,7 @@ function normalizeVipCheckPayload(data, phoneFallback = "") {
     nextTierMinSpent,
     nextTierDiscountPct,
     amountToNext,
+    spendVerified: data.spend_verified === true,
     nextNeededFormatted,
     isMaxTier,
     totalSpent,
@@ -10941,7 +10959,7 @@ function renderVipAboveFoldStrip(norm = null) {
       `<strong>MAX PRIVILEGE UNLOCKED</strong>`;
   } else if (currentPct > 0) {
     strip.dataset.vipStripState = "active";
-    if (nextTierName && amountToNext > 0) {
+    if (nextTierName && amountToNext > 0 && norm.spendVerified) {
       html =
         `💎 Hạng của bạn: <strong>${escapeHtmlSafe(currentTierName)}</strong> ` +
         `(Giảm tự động <strong class="vip-num">-${currentPct}%</strong>) • ` +
@@ -10959,11 +10977,13 @@ function renderVipAboveFoldStrip(norm = null) {
     }
   } else {
     strip.dataset.vipStripState = "standard";
-    if (nextTierName) {
+    if (nextTierName && norm.spendVerified && amountToNext > 0) {
       html =
         `💎 SĐT <span class="vip-num">${escapeHtmlSafe(maskedPhone)}</span> • ` +
         `Còn thiếu <strong class="vip-num" data-vnd="${amountToNext}">${escapeHtmlSafe(formatDthPrice(amountToNext))}</strong> ` +
         `lên <strong>${escapeHtmlSafe(nextTierName)}</strong>${nextPctSuffix}`;
+    } else if (nextTierName) {
+      html = `💎 SĐT <span class="vip-num">${escapeHtmlSafe(maskedPhone)}</span> • Mục tiêu: <strong>${escapeHtmlSafe(nextTierName)}</strong>${nextPctSuffix}`;
     } else {
       html =
         `💎 SĐT <span class="vip-num">${escapeHtmlSafe(maskedPhone)}</span> • ` +
@@ -10978,7 +10998,7 @@ function renderVipAboveFoldStrip(norm = null) {
     const bar = progressFill.closest('[role="progressbar"]');
     if (bar) bar.setAttribute("aria-valuenow", String(Math.round(progressPct)));
   }
-  if (progressPctEl) progressPctEl.textContent = `${Math.round(progressPct)}%`;
+  if (progressPctEl) progressPctEl.textContent = `${norm.spendVerified ? "" : "~"}${Math.round(progressPct)}%`;
   if (ctaBtn) ctaBtn.textContent = `Xem ${tierCount} Mốc VIP ▸`;
   try { renderDrawerVipRank(norm); } catch (_) {}
 }
@@ -11052,7 +11072,7 @@ function renderHomeVipPassCard(norm = null) {
     const bar = progressFill.closest('[role="progressbar"]');
     if (bar) bar.setAttribute("aria-valuenow", String(pctRounded));
   }
-  if (progressPctEl) progressPctEl.textContent = `${pctRounded}%`;
+  if (progressPctEl) progressPctEl.textContent = `${norm.spendVerified ? "" : "~"}${pctRounded}%`;
   if (statusChip) {
     if (!norm.vipEnabled) statusChip.textContent = "TẠM BẢO TRÌ";
     else if (isMax) statusChip.textContent = "MAX PRIVILEGE";
@@ -11621,7 +11641,7 @@ async function handleHomeVipLookupSubmit(rawVal, options = {}) {
       } else if (norm.isMaxTier) {
         setHomeVipLookupFeedback(`Chúc mừng! SĐT ${norm.maskedPhone} đã mở khóa hạng cao nhất ${norm.tierName} (-${norm.discountPct}%).`, "success");
       } else if (norm.discountPct > 0) {
-        setHomeVipLookupFeedback(`Đã xác thực hạng ${norm.tierName} (-${norm.discountPct}%) cho SĐT ${norm.maskedPhone}.`, "success");
+        setHomeVipLookupFeedback(`Hạng ưu đãi ${norm.tierName} (-${norm.discountPct}%) cho SĐT ${norm.maskedPhone}.`, "success");
       } else {
         setHomeVipLookupFeedback(`Đã kết nối SĐT ${norm.maskedPhone} — hãy tiếp tục tích lũy để mở khóa mốc VIP đầu tiên.`, "info");
       }
@@ -11954,7 +11974,7 @@ function getCachedVipCheckResult(param, value) {
       const raw = sessionStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw);
-      if (parsed && Number.isFinite(parsed.ts) && (Date.now() - parsed.ts) < VIP_CHECK_CACHE_TTL_MS && parsed.data) {
+      if (parsed && Number.isFinite(parsed.ts) && (Date.now() - parsed.ts) < VIP_CHECK_CACHE_TTL_MS && parsed.data?.spend_verified === false) {
         return parsed.data;
       }
       sessionStorage.removeItem(key);
@@ -11964,7 +11984,7 @@ function getCachedVipCheckResult(param, value) {
 }
 
 function setCachedVipCheckResult(param, value, data) {
-  if (!data || (!data.ok && !data.success) || gPrivacyDataPurged || window.__dthPrivacyPurged) return;
+  if (!data || (!data.ok && !data.success) || data.spend_verified !== false || gPrivacyDataPurged || window.__dthPrivacyPurged) return;
   try {
     const payload = JSON.stringify({ ts: Date.now(), data });
     if (param === "phone") {
@@ -13628,7 +13648,7 @@ function getActiveAffiliateRefCode() {
 function captureAffiliateRefFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search || "");
-    const refCode = sanitizeAffiliateRefCode(params.get("ref"));
+    const refCode = sanitizeAffiliateRefCode(params.get("ref") || params.get("ref_code"));
     if (!refCode) return "";
 
     localStorage.setItem(AFFILIATE_REF_STORAGE_KEY, refCode);

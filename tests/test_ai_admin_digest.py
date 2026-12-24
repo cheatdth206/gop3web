@@ -28,17 +28,19 @@ def test_digest_feature_flag_and_cron_secret_protection(monkeypatch):
     assert is_feature_enabled("ai_admin_daily_digest") is False
 
     client = app_mod.app.test_client()
-    assert client.get("/api/admin/digest").status_code == 404
+    assert client.get("/api/admin/digest").status_code == 405
+    assert client.post("/api/admin/digest").status_code == 404
 
     monkeypatch.setenv("FEATURE_AI_ADMIN_DAILY_DIGEST", "true")
     monkeypatch.setenv("CRON_SECRET", "SUPER_CRON_SECRET_77")
 
     # Missing or wrong secret -> 401
-    assert client.get("/api/admin/digest").status_code == 401
-    assert client.get("/api/admin/digest", headers={"Authorization": "Bearer WRONG"}).status_code == 401
+    assert client.get("/api/admin/digest").status_code == 405
+    assert client.post("/api/admin/digest").status_code == 401
+    assert client.post("/api/admin/digest", headers={"Authorization": "Bearer WRONG"}).status_code == 401
 
     # Valid Bearer CRON_SECRET with dry_run=1 -> 200
-    r_ok = client.get("/api/admin/digest?dry_run=1", headers={"Authorization": "Bearer SUPER_CRON_SECRET_77"})
+    r_ok = client.post("/api/admin/digest?dry_run=1", headers={"Authorization": "Bearer SUPER_CRON_SECRET_77"})
     assert r_ok.status_code == 200
     data = r_ok.get_json()
     assert data["ok"] is True

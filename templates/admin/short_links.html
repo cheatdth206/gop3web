@@ -1,23 +1,9 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin — Link Rút Gọn & In QR (#138)</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:1080px;margin:0 auto;padding:24px 16px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
-    input,select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px}
-    table{width:100%;border-collapse:collapse}
-    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.9rem}
-    button,.btn{padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer;text-decoration:none;color:#0f172a;background:#fff}
-    .primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
-</head>
-<body>
-  <main class="wrap">
-    <h1>Link Rút Gọn & Mã QR In Dán (/r/[code])</h1>
+{% extends "admin/standalone_base.html" %}
+{% set active_page = "short_links" %}
+{% block title %}Link rút gọn & in QR{% endblock %}
+{% block page_title %}Link rút gọn & in QR{% endblock %}
+{% block standalone_content %}
+    <h1 id="adminStandaloneHeading">Link Rút Gọn & Mã QR In Dán (/r/[code])</h1>
     <form class="card" id="slForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select name="service_slug">{% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}</select>
       <input name="target_path" placeholder="Đường dẫn đích (mặc định /dich-vu/<slug>)">
@@ -26,6 +12,7 @@
       <a class="btn" href="/api/admin/short-links/print.pdf">Tải PDF A4</a>
     </form>
     <div class="card">
+      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng dữ liệu" tabindex="0">
       <table>
         <thead><tr><th>Mã</th><th>Link ngắn</th><th>Đích</th><th>Click</th><th>QR</th><th>Thao tác</th></tr></thead>
         <tbody>
@@ -37,8 +24,8 @@
             <td>{{ l.clicks }}</td>
             <td><a href="{{ l.qr_url }}" download="qr-{{ l.code }}.png">Tải QR PNG</a></td>
             <td>
-              <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('{{ l.short_url }}')">Copy</button>
-              <button type="button" onclick="delSl({{ l.id }})">Xoá</button>
+              <button type="button" data-copy-url="{{ l.short_url }}" onclick="navigator.clipboard&amp;&amp;navigator.clipboard.writeText(this.dataset.copyUrl)">Copy</button>
+              <button type="button" onclick="delSl({{ l.id }},this)">Xoá</button>
             </td>
           </tr>
           {% else %}
@@ -46,18 +33,23 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
-  </main>
-  <script>
-    document.getElementById('slForm').addEventListener('submit', function(e){
-      e.preventDefault();
-      var fd = new FormData(e.target);
-      fetch('/api/admin/short-links',{
-        method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({service_slug:fd.get('service_slug'),target_path:fd.get('target_path')})
-      }).then(function(){location.reload();});
-    });
-    function delSl(id){ if(!confirm('Xoá?'))return; fetch('/api/admin/short-links/'+id,{method:'DELETE'}).then(function(){location.reload();}); }
-  </script>
-</body>
-</html>
+{% endblock %}
+
+{% block standalone_scripts %}
+<script>
+document.getElementById('slForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var fd = new FormData(e.target);
+  adminStandaloneMutation('/api/admin/short-links', {
+    method:'POST',
+    body:JSON.stringify({service_slug:fd.get('service_slug'),target_path:fd.get('target_path')})
+  }, {control: e.submitter});
+});
+function delSl(id, control){
+  if(!confirm('Xoá?')) return;
+  adminStandaloneMutation('/api/admin/short-links/'+id, {method:'DELETE'}, {control: control});
+}
+</script>
+{% endblock %}

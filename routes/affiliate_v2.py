@@ -6,7 +6,7 @@ import io
 import re
 from datetime import datetime, timezone
 
-from flask import Blueprint, Response, jsonify, render_template, request
+from flask import Blueprint, Response, jsonify, render_template, request, make_response
 
 import models
 from models_growth_security import (
@@ -39,10 +39,8 @@ def _base_url() -> str:
 
 
 def _client_ip() -> str:
-    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
-    if xff:
-        return xff.split(",")[0].strip()[:64]
-    return str(request.remote_addr or "127.0.0.1")[:64]
+    from routes.orders import get_client_ip
+    return models.normalize_giftcode_ip(get_client_ip())
 
 
 def _resolve_user_id() -> str | None:
@@ -52,7 +50,7 @@ def _resolve_user_id() -> str | None:
             return str(u["id"])
     except Exception:
         pass
-    return safe_str(request.args.get("user_id"), max_len=80).strip() or None
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -62,12 +60,14 @@ def _resolve_user_id() -> str | None:
 def public_affiliate_dashboard():
     uid = _resolve_user_id()
     data = get_affiliate_dashboard_data(uid) if uid else None
-    return render_template(
+    resp = make_response(render_template(
         "affiliate_dashboard.html",
         logged_in=bool(uid),
         aff=data,
         site_base_url=_base_url(),
-    )
+    ))
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @affiliate_v2_bp.route("/api/affiliate/summary", methods=["GET"])
@@ -75,13 +75,17 @@ def api_affiliate_summary():
     uid = _resolve_user_id()
     if not uid:
         return jsonify({"ok": False, "error": "Vui lòng đăng nhập để xem hoa hồng."}), 401
-    return jsonify({"ok": True, **get_affiliate_dashboard_data(uid)})
+    resp = jsonify({"ok": True, **get_affiliate_dashboard_data(uid)})
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @affiliate_v2_bp.route("/api/affiliate/bind", methods=["POST"])
 def api_affiliate_bind():
     data = safe_json_dict(request)
-    uid = _resolve_user_id() or safe_str(data.get("user_id"), max_len=80).strip()
+    uid = _resolve_user_id()
+    if not uid:
+        return jsonify({"ok": False, "error": "Vui lòng đăng nhập để gắn mã giới thiệu."}), 401
     parent_code = safe_str(data.get("ref_code") or data.get("parent_user_id"), max_len=80).strip()
     phone = safe_str(data.get("phone"), max_len=32).strip()
     payload, status = bind_referral_parent(uid, parent_code, phone=phone, client_ip=_client_ip())
@@ -97,14 +101,14 @@ def public_ctv_my_code():
     stats = (
         get_ctv_stats_summary(
             code=code_param or None,
-            owner_user_id=uid if not code_param else None,
+            owner_user_id=uid,
             date_from=date_from,
             date_to=date_to,
         )
-        if (uid or code_param)
+        if uid
         else {"codes": [], "daily_series": []}
     )
-    return render_template(
+    resp = make_response(render_template(
         "affiliate_my_code.html",
         logged_in=bool(uid),
         codes=stats["codes"],
@@ -112,7 +116,9 @@ def public_ctv_my_code():
         date_from=date_from,
         date_to=date_to,
         site_base_url=_base_url(),
-    )
+    ))
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @affiliate_v2_bp.route("/api/ctv/<string:code>/qr.png", methods=["GET"])

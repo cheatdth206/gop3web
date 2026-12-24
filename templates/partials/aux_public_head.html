@@ -1,0 +1,4 @@
+{# Shared layout and component tokens for formerly standalone public pages. #}
+{% include 'partials/theme_head.html' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aux_public.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">

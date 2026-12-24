@@ -70,7 +70,15 @@
     'db_health': 'Sức Khỏe DB',
     'seo': 'SEO & Bài Viết',
     'qr_cards': 'Thẻ QR Catalog',
-    'settings': 'Cài Đặt Cốt Lõi'
+    'settings': 'Cài Đặt Cốt Lõi',
+    'backup': 'Sao lưu & xuất dữ liệu',
+    'audit': 'Nhật ký quản trị',
+    'blog': 'Blog SEO tự sinh',
+    'affiliate': 'Hoa hồng Affiliate',
+    'ctv': 'Mã cộng tác viên',
+    'landing_pages': 'Landing page chiến dịch',
+    'leads': 'Liên hệ chăm sóc khách hàng',
+    'short_links': 'Link rút gọn & in QR'
   } %}
   <div class="admin-layout" id="adminLayout" data-admin-page="{{ current_page }}">
     <!-- Sidebar -->
@@ -98,9 +106,9 @@
       </div>
 
       {% set _grp_ops = ['dashboard', 'cashflow', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
-      {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast', 'qr_cards'] %}
-      {% set _grp_crm = ['customers', 'inbox', 'reviews'] %}
-      {% set _grp_sys = ['firewall', 'db_health', 'settings'] %}
+      {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast', 'qr_cards', 'blog', 'landing_pages', 'short_links', 'ctv'] %}
+      {% set _grp_crm = ['customers', 'inbox', 'reviews', 'affiliate', 'leads'] %}
+      {% set _grp_sys = ['firewall', 'db_health', 'settings', 'backup', 'audit'] %}
       <nav class="sidebar-nav" id="adminSidebarNav" aria-label="Danh mục quản trị">
         <!-- Nhóm 1: Vận hành hằng ngày (mở mặc định) -->
         <div class="sidebar-group" data-sidebar-group="ops" data-default-open="1">
@@ -186,6 +194,22 @@
               <i class="fa-solid fa-bullhorn text-cyan"></i>
               <span>Phát Tin Telegram</span>
             </a>
+            <a href="/admin/blog" class="sidebar-tab {{ 'active' if current_page == 'blog' else '' }}" title="Blog SEO tự sinh"{% if current_page == 'blog' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-newspaper"></i>
+              <span>Blog SEO tự sinh</span>
+            </a>
+            <a href="/admin/landing-pages" class="sidebar-tab {{ 'active' if current_page == 'landing_pages' else '' }}" title="Landing page chiến dịch"{% if current_page == 'landing_pages' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-bullseye"></i>
+              <span>Landing page chiến dịch</span>
+            </a>
+            <a href="/admin/short-links" class="sidebar-tab {{ 'active' if current_page == 'short_links' else '' }}" title="Link rút gọn & in QR"{% if current_page == 'short_links' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-link"></i>
+              <span>Link rút gọn & in QR</span>
+            </a>
+            <a href="/admin/ctv" class="sidebar-tab {{ 'active' if current_page == 'ctv' else '' }}" title="Mã cộng tác viên"{% if current_page == 'ctv' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-handshake"></i>
+              <span>Mã cộng tác viên</span>
+            </a>
             {% if is_feature_enabled is defined and is_feature_enabled('admin_qr_cards') %}
             <a href="/admin/qr-cards" class="sidebar-tab {{ 'active' if current_page == 'qr_cards' else '' }}" title="Thẻ QR Catalog"{% if current_page == 'qr_cards' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-qrcode text-gold"></i>
@@ -212,6 +236,14 @@
               <span>Hộp Thư Hỗ Trợ</span>
               <span class="tab-count is-zero" data-count="0" id="badgeCountInbox">0</span>
             </a>
+            <a href="/admin/affiliate" class="sidebar-tab {{ 'active' if current_page == 'affiliate' else '' }}" title="Hoa hồng Affiliate"{% if current_page == 'affiliate' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-percent"></i>
+              <span>Hoa hồng Affiliate</span>
+            </a>
+            <a href="/admin/leads" class="sidebar-tab {{ 'active' if current_page == 'leads' else '' }}" title="Liên hệ chăm sóc khách hàng"{% if current_page == 'leads' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-address-book"></i>
+              <span>Liên hệ chăm sóc khách hàng</span>
+            </a>
             <a href="/admin/reviews" class="sidebar-tab {{ 'active' if current_page == 'reviews' else '' }}" title="Đánh Giá Có Ảnh"{% if current_page == 'reviews' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-star text-gold"></i>
               <span>Đánh Giá Có Ảnh</span>
@@ -233,6 +265,14 @@
             <a href="/admin/db-health" class="sidebar-tab {{ 'active' if current_page == 'db_health' else '' }}" title="Sức Khỏe DB"{% if current_page == 'db_health' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-database text-emerald"></i>
               <span>Sức Khỏe DB</span>
+            </a>
+            <a href="/admin/backup" class="sidebar-tab {{ 'active' if current_page == 'backup' else '' }}" title="Sao lưu & xuất dữ liệu"{% if current_page == 'backup' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-download"></i>
+              <span>Sao lưu & xuất dữ liệu</span>
+            </a>
+            <a href="/admin/audit" class="sidebar-tab {{ 'active' if current_page == 'audit' else '' }}" title="Nhật ký quản trị"{% if current_page == 'audit' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-clipboard-list"></i>
+              <span>Nhật ký quản trị</span>
             </a>
             <a href="/admin/settings" class="sidebar-tab {{ 'active' if current_page == 'settings' else '' }}" title="Cài Đặt Cốt Lõi"{% if current_page == 'settings' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-gears"></i>

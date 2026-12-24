@@ -242,33 +242,86 @@ def test_bio_blocks_xss_urls_and_escapes_script_tags(isolated_db):
         assert "&lt;script&gt;alert(" in html_out
 
 
-def test_bio_ip_anti_spam_limit_5_per_24h(isolated_db):
+def test_bio_ip_anti_spam_limit_5_per_24h(isolated_db, monkeypatch):
     spam_ip = "203.0.113.77"
     other_ip = "203.0.113.88"
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
     with app_mod.app.test_client() as client:
         for i in range(5):
             r = client.post(
                 "/api/bio/create",
                 json=_sample_payload(username=f"spamtest{i}"),
-                headers={"X-Forwarded-For": spam_ip},
+                environ_base={"REMOTE_ADDR": spam_ip},
+                headers={"X-Forwarded-For": f"198.51.100.{i+1}", "X-Real-IP": f"192.0.2.{i+1}"},
             )
             assert r.status_code == 201
 
-        # 6th Bio from same IP within 24h -> 429
+        # Spoofing either untrusted forwarded header cannot evade the quota.
         r6 = client.post(
             "/api/bio/create",
             json=_sample_payload(username="spamtest5"),
-            headers={"X-Forwarded-For": spam_ip},
+            environ_base={"REMOTE_ADDR": spam_ip},
+            headers={"X-Forwarded-For": other_ip, "X-Real-IP": other_ip},
         )
         assert r6.status_code == 429
 
-        # Different IP still succeeds
+        # Distinct actual IP still succeeds, including a trusted proxy chain.
+        monkeypatch.setenv("TRUSTED_PROXY_IPS", "192.0.2.50")
         r_other = client.post(
             "/api/bio/create",
             json=_sample_payload(username="otherip1"),
-            headers={"X-Forwarded-For": other_ip},
+            environ_base={"REMOTE_ADDR": "192.0.2.50"},
+            headers={"X-Forwarded-For": f"198.51.100.100, {other_ip}, 192.0.2.50"},
         )
         assert r_other.status_code == 201
+        db = models.SessionLocal()
+        try:
+            row = db.query(models.UserBioPage).filter_by(username="otherip1").one()
+            assert row.creator_ip == other_ip
+        finally:
+            db.close()
+
+
+def test_bio_pin_lockout_is_shared_across_aliases_username_and_ip(isolated_db, monkeypatch):
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
+    env = {"REMOTE_ADDR": "198.51.100.42"}
+    other = {"REMOTE_ADDR": "198.51.100.43"}
+    with app_mod.app.test_client() as client:
+        assert client.post("/api/bio/create", json=_sample_payload(username="legacy-pin", pin="1234"), environ_base=env).status_code == 400
+        assert client.post("/api/bio/create", json=_sample_payload(username="pin-a"), environ_base=env).status_code == 201
+        assert client.post("/api/bio/create", json=_sample_payload(username="pin-b"), environ_base=env).status_code == 201
+        wrong = {"pin": "badpin", "display_name": "No change"}
+        calls = [("PUT", "/api/bio/pin-a"), ("POST", "/api/bio/pin-a/update"),
+                 ("DELETE", "/api/bio/pin-a"), ("POST", "/api/bio/pin-a/delete"),
+                 ("PUT", "/api/bio/pin-a")]
+        for i, (method, path) in enumerate(calls):
+            result = client.open(path, method=method, json=wrong, environ_base=env,
+                                 headers={"X-Forwarded-For": f"192.0.2.{i+1}"})
+            assert result.status_code == (403 if i < 4 else 429), result.get_json()
+        assert int(result.headers.get("Retry-After", "0")) > 0
+        # Same username from another IP is also locked; same IP on another
+        # username also locked. No edits/deletes occurred.
+        assert client.put("/api/bio/pin-a", json={"pin": "202699"}, environ_base=other).status_code == 429
+        assert client.put("/api/bio/pin-b", json={"pin": "202699"}, environ_base=env).status_code == 429
+        assert client.get("/api/bio/pin-a").get_json()["bio"]["display_name"] == "Minh Anh"
+        assert client.put("/api/bio/pin-b", json={"pin": "202699", "display_name": "Owner"}, environ_base=other).status_code == 200
+
+
+def test_legacy_bio_pin_can_be_changed_to_new_minimum(isolated_db):
+    with app_mod.app.test_client() as client:
+        assert client.post("/api/bio/create", json=_sample_payload(username="legacy-pin")).status_code == 201
+        db = models.SessionLocal()
+        try:
+            row = db.query(models.UserBioPage).filter_by(username="legacy-pin").one()
+            row.pin_hash = models.hash_bio_pin("1234")
+            db.commit()
+        finally:
+            db.close()
+        assert client.put("/api/bio/legacy-pin", json={"pin": "1234", "new_pin": "12345"}).status_code == 400
+        assert client.put("/api/bio/legacy-pin", json={"pin": "1234", "new_pin": "123456"}).status_code == 200
+        assert client.delete("/api/bio/legacy-pin", json={"pin": "123456"}).status_code == 200
 
 
 def test_bio_pages_css_static_contract():
@@ -286,7 +339,11 @@ def test_bio_pages_css_static_contract():
             assert depth >= 0
     assert depth == 0
 
-    defined_vars = set(re.findall(r"(--[a-zA-Z0-9_-]+)\s*:", clean))
+    # Both Bio templates load theme_head, which supplies the common token file.
+    # Validate shared variables against their actual definitions, not just this component.
+    shared = (PROJECT_ROOT / "static/css/tokens.css").read_text(encoding="utf-8")
+    shared = re.sub(r"/\*.*?\*/", "", shared, flags=re.S)
+    defined_vars = set(re.findall(r"(--[a-zA-Z0-9_-]+)\s*:", clean + "\n" + shared))
     used_vars = set(re.findall(r"var\(\s*(--[a-zA-Z0-9_-]+)", clean))
     assert used_vars - defined_vars == set(), f"Undefined CSS vars: {used_vars - defined_vars}"
     assert "backdrop-filter" not in clean.lower()

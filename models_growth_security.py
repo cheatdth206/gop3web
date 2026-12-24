@@ -14,7 +14,9 @@ from sqlalchemy import (
     Boolean,
     Column,
     Float,
+    ForeignKey,
     Index,
+    LargeBinary,
     Integer,
     String,
     Text,
@@ -450,6 +452,14 @@ class BackupRecord(Base):
     created_at = Column(DateTime, nullable=False, default=_utc_now, index=True)
 
 
+class BackupPayload(Base):
+    """Compressed backup data, stored separately so listing metadata stays cheap."""
+    __tablename__ = "backup_payloads"
+
+    backup_id = Column(Integer, ForeignKey("backup_records.id", ondelete="CASCADE"), primary_key=True)
+    gzip_data = Column(LargeBinary, nullable=False)
+
+
 # ---------------------------------------------------------------------------
 # #153 — Append-Only Admin Audit Logs
 # ---------------------------------------------------------------------------
@@ -516,6 +526,7 @@ _ALL_NEW_TABLES = (
     OrderConfirmation.__table__,
     AttemptLimit.__table__,
     BackupRecord.__table__,
+    BackupPayload.__table__,
     AdminAuditLog.__table__,
     SensitiveFieldVault.__table__,
 )

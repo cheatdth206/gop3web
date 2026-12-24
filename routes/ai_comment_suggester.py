@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, make_response, render_template, request
+from flask import Blueprint, jsonify, make_response, render_template, request
 
 from config.features import is_feature_enabled
 from services.ai_comment_suggester import (
@@ -36,7 +36,9 @@ def _resolve_rate_limit_key() -> str:
 @ai_comment_suggester_bp.route("/goi-y-comment", methods=["GET"])
 def ai_comment_suggester_page():
     if not is_feature_enabled("ai_trending_comment_suggester"):
-        abort(404)
+        resp = make_response(render_template("404.html", feature_unavailable="AI Gợi ý Comment"), 404)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     resp = make_response(
         render_template(

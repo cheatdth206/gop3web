@@ -1,25 +1,15 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Bảng Hoa Hồng Affiliate 2 Cấp — DTHub</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;font-size:.95rem}
-    h1{font-size:1.75rem;line-height:1.25;margin:0 0 14px}
-    h2{font-size:1.25rem;line-height:1.3;margin:20px 0 10px}
-    .wrap{max-width:960px;margin:0 auto;padding:24px 16px}
-    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px}
-    .num{font-size:1.4rem;font-weight:700;color:#4f46e5}
-    table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
-    th,td{padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.92rem}
-    th{background:#f1f5f9}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/aux_public_head.html' %}
 </head>
-<body>
-  <main class="wrap">
+<body class="has-dth-sticky-bar dth-aux-page">
+  {% set aux_active_nav = "account" %}
+  {% include 'partials/aux_public_start.html' %}
+  <main id="main-content" class="wrap dth-aux-main dth-aux-main--affiliate">
     <h1>Affiliate 2 Cấp — Bảng Hoa Hồng</h1>
     {% if not logged_in %}
       <div class="card">Vui lòng <a href="/dang-nhap?next=/affiliate">đăng nhập</a> để xem link giới thiệu và sao kê hoa hồng của bạn.</div>
@@ -35,10 +25,10 @@
         <div class="card"><div>Đã trả</div><div class="num">{{ "{:,}".format(aff.summary.paid) }}đ</div></div>
       </div>
       <h2>Chi tiết từng dòng hoa hồng</h2>
-      <table>
+      <div class="table-scroll" role="region" aria-label="Bảng thống kê, cuộn ngang nếu cần" tabindex="0"><table>
         <thead><tr><th>Mã đơn</th><th>Cấp</th><th>%</th><th>Số tiền</th><th>Trạng thái</th><th>Ngày</th></tr></thead>
         <tbody>
-          {% for it in aff.items %}
+          {% for it in aff['items'] %}
           <tr>
             <td>{{ it.order_id }}</td>
             <td>Cấp {{ it.level }}</td>
@@ -51,8 +41,9 @@
           <tr><td colspan="6">Chưa có giao dịch hoa hồng nào.</td></tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
     {% endif %}
   </main>
+  {% include 'partials/aux_public_end.html' %}
 </body>
 </html>

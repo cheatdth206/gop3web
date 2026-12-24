@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, make_response, render_template, request
+from flask import Blueprint, jsonify, make_response, render_template, request
 
 from config.features import is_feature_enabled
 from services.ai_caption import (
@@ -35,7 +35,9 @@ def _resolve_user_and_key():
 @ai_caption_bp.route("/viet-caption-ai", methods=["GET"])
 def ai_caption_page():
     if not is_feature_enabled("ai_sales_caption_tool"):
-        abort(404)
+        resp = make_response(render_template("404.html", feature_unavailable="AI Viết Caption"), 404)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     user, user_key = _resolve_user_and_key()
     vip_info = resolve_user_vip_status(user)

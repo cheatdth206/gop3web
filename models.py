@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_24_telegram_links_receipts_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_24_telegram_links_receipts_confirm_v2"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2297,6 +2297,19 @@ class TelegramUpdateReceipt(Base):
     state = Column(String(16), nullable=False, default="PROCESSING", index=True)
     created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+
+
+class TelegramAdminIntent(Base):
+    """Actor-bound, expiring admin confirmation with encrypted pending payload."""
+    __tablename__ = "telegram_admin_intents"
+    token_hash = Column(String(64), primary_key=True)
+    actor_id = Column(String(64), nullable=False, index=True)
+    action_name = Column(String(64), nullable=False)
+    payload_cipher = Column(Text, nullable=False)
+    state = Column(String(16), nullable=False, default="PENDING", index=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class AuthMagicLink(Base):

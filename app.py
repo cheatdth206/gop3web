@@ -8827,11 +8827,24 @@ def _handle_telegram_webhook_update(
                     pass
             return jsonify({"ok": True, "ignored": True, "text": "Không có quyền thao tác."}), 200
 
+        # Legacy inline buttons pass through the same actor-bound confirmation gate.
+        legacy_prefix = {"btn:duyet:": "o:ap:", "btn:day:": "o:rt:", "btn:sua:": "o:ed:", "btn:xoa:": "o:rm:"}
+        legacy_exact = {"btn:bank": "d:bank", "btn:check": "d:sync", "btn:popup_toggle": "p:tg", "btn:popup_clear": "p:cl"}
+        canonical_cb = legacy_exact.get(cb_data)
+        if canonical_cb is None:
+            for old, new in legacy_prefix.items():
+                if cb_data.startswith(old):
+                    canonical_cb = new + cb_data[len(old):]
+                    break
+        if canonical_cb:
+            process_telegram_callback(dict(cb, data=canonical_cb), base_url=base_url, cfg=cfg)
+            return jsonify({"ok": True}), 200
+
         if cb_data.startswith("adm:"):
             import html as _html
             res = process_telegram_callback(cb, base_url=base_url, cfg=cfg) or {}
             res_text = str(res.get("text") or "")
-            if res.get("ok") and not res.get("html_text") and not cb_data.startswith("adm:tkr:"):
+            if res.get("ok") and not res.get("confirmation_required") and not res.get("html_text") and not cb_data.startswith("adm:tkr:"):
                 msg_id = msg_obj.get("message_id")
                 msg_chat_id = raw_msg_chat_id or chat_id
                 if msg_id and msg_chat_id:

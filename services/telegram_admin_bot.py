@@ -25,7 +25,7 @@ from utils import format_datetime_vn
 logger = logging.getLogger(__name__)
 _TG_ADMIN_CB_TLS = threading.local()
 
-CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:")
+CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:", "cf:")
 
 _SERVICE_LABELS = {
     "chungsuc": "Chung Sức",
@@ -4633,6 +4633,19 @@ def _is_admin(sender_id, cfg: dict = None) -> bool:
         return False
 
 
+def _confirmation_prompt(chat_id, action, payload, preview):
+    from services.telegram_admin_intents import create_intent
+    token = create_intent(str(chat_id), action, payload)
+    tg_send_message(chat_id,
+        "<b>🔐 XÁC NHẬN THAO TÁC ADMIN</b>\n"
+        f"{_esc(preview[:220])}\n\nChỉ áp dụng khi bạn bấm Xác nhận trong 5 phút.",
+        reply_markup={"inline_keyboard": [
+            [{"text": "✅ Xác nhận", "callback_data": f"cf:y:{token}"}, {"text": "Hủy", "callback_data": f"cf:n:{token}"}],
+            [{"text": "🏠 Trang chủ", "callback_data": "m:home"}],
+        ]})
+    return {"ok": True, "handled": True, "confirmation_required": True, "is_admin": True}
+
+
 def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
     if not isinstance(cb, dict):
         return {"ok": False, "text": "Invalid callback"}
@@ -4640,12 +4653,50 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
     cb_data = str(cb.get("data") or "").strip()
     _TG_ADMIN_CB_TLS.answered = False
     try:
+        from services.telegram_admin_intents import callback_requires_confirmation, claim_intent, finish_intent
+        actor = str((cb.get("from") or {}).get("id") or "")
+        msg = cb.get("message") or {}
+        chat = msg.get("chat") or {}
+        active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+        valid = bool(actor and str(chat.get("id") or "") == actor and str(chat.get("type") or "").lower() == "private" and _is_admin(actor, active_cfg))
+        if not valid:
+            logger.warning("Telegram admin callback denied")
+            tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
+            return {"ok": False, "forbidden": True}
+        if cb_data.startswith(("cf:y:", "cf:n:")):
+            token = cb_data.split(":", 2)[2]
+            cancel = cb_data.startswith("cf:n:")
+            pending = claim_intent(actor, token, cancel=cancel)
+            if pending is None:
+                tg_answer_callback(cb_id, "Xác nhận đã hết hạn hoặc đã dùng.", show_alert=True)
+                return {"ok": False, "expired": True}
+            if cancel:
+                tg_answer_callback(cb_id, "Đã hủy.")
+                return {"ok": True, "cancelled": True}
+            succeeded = False
+            try:
+                if pending.get("type") == "callback":
+                    original = dict(cb, data=pending["data"])
+                    result = _process_telegram_callback_impl(original, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url)
+                elif pending.get("type") == "message":
+                    tg_answer_callback(cb_id, "Đang xử lý...")
+                    original_message = dict(pending["message"], chat={"id": chat["id"], "type": "private"}, **{"from": {"id": cb["from"]["id"]}})
+                    result = _process_telegram_message_impl(original_message, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url, confirmed=True)
+                else:
+                    raise RuntimeError("Unsupported stored admin confirmation")
+                succeeded = bool((result or {}).get("ok"))
+                return result
+            finally:
+                finish_intent(actor, token, succeeded)
+        if callback_requires_confirmation(cb_data):
+            tg_answer_callback(cb_id, "Vui lòng xác nhận.")
+            return _confirmation_prompt(chat["id"], cb_data.split(":")[0] + ":" + cb_data.split(":")[1], {"type": "callback", "data": cb_data}, f"Thao tác: {cb_data}")
         return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
-    except Exception as exc:
-        logger.exception("[process_telegram_callback] unhandled error for %s: %s", cb_data, exc)
+    except Exception:
+        logger.exception("Telegram admin callback failed")
         if cb_id and not getattr(_TG_ADMIN_CB_TLS, "answered", False):
             tg_answer_callback(cb_id, "❌ Lỗi hệ thống khi xử lý thao tác.", show_alert=True)
-        return {"ok": False, "text": str(exc)}
+        return {"ok": False, "text": "Lỗi hệ thống. Kiểm tra lịch sử thao tác trước khi thử lại."}
 
 
 def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
@@ -5841,6 +5892,10 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
 
 
 def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
+    return _process_telegram_message_impl(message, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
+
+
+def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "", *, confirmed=False) -> dict:
     if not isinstance(message, dict):
         return {"ok": False, "handled": False}
     site_base_url = site_base_url or base_url
@@ -5853,6 +5908,25 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": False, "handled": False, "is_admin": False}
 
     action_parts = parse_force_reply_action(message)
+    from services.telegram_admin_intents import message_requires_confirmation
+    if not confirmed and message_requires_confirmation(message, action_parts):
+        safe_message = {k: message[k] for k in ("text", "caption", "document", "reply_to_message") if k in message}
+        cmd = str(message.get("text") or "").strip().split()
+        action = str(action_parts[0] if action_parts else (cmd[0] if cmd else "document"))[:64]
+        # Never repeat delivery credentials, tokens, phone numbers, or raw file contents in a confirmation.
+        preview = f"Thao tác: {action}"
+        if action.upper() in ("CSPRICE", "LKPRICE", "MXHMK", "PRPRICE", "SH_RATE"):
+            value = str(message.get("text") or "").strip()
+            if re.fullmatch(r"[0-9.,%\s]+", value):
+                preview += f" • Giá trị: {value[:40]}"
+        if len(cmd) >= 4 and cmd[0].lower().split("@", 1)[0] in ("/shopadmin", "/khoso", "/shop") and cmd[1].lower() == "wallet":
+            preview += f" • Điều chỉnh ví {cmd[2]}: {cmd[3]}"
+        try:
+            return _confirmation_prompt(chat_id, action, {"type": "message", "message": safe_message}, preview)
+        except Exception:
+            logger.exception("Telegram admin confirmation creation failed")
+            tg_send_message(chat_id, "Không thể tạo xác nhận an toàn. Chưa có dữ liệu nào thay đổi.")
+            return {"ok": False, "handled": True, "is_admin": True}
     is_non_bc_force_reply = bool(
         action_parts and not str(action_parts[0] or "").strip().upper().startswith("BC_")
     )

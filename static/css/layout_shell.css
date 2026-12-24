@@ -1311,6 +1311,46 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
   padding: 6px 8px;
   min-height: 48px;
 }
+.dth-drawer-setting-row:has(.dth-a11y-seg) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.dth-drawer-setting-row .dth-a11y-seg:has([data-a11y-theme-opt]) {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  width: 100%;
+  box-sizing: border-box;
+}
+.dth-drawer-setting-row .dth-a11y-seg:has([data-font-scale-opt]) {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  width: 100%;
+  box-sizing: border-box;
+}
+.dth-drawer-setting-row .dth-a11y-seg-btn {
+  min-width: 0;
+  padding-inline: 4px;
+  white-space: normal;
+}
+.dth-drawer-setting-row .dth-currency-pill {
+  align-items: stretch;
+  height: auto;
+  padding: 3px;
+  box-sizing: border-box;
+}
+.dth-drawer-setting-row .dth-currency-opt {
+  flex: 1 1 auto;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.dth-drawer-setting-hint {
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
 
 /* Shared Subpage Breadcrumb (PC) / Back Button (Mobile) */
 .dth-subnav {
@@ -5584,9 +5624,9 @@ html.dark .dth-cs-kicker {
   gap: 12px;
   padding: 14px 16px;
   border-radius: 14px;
-  background: linear-gradient(135deg, var(--color-brand-soft, #F2EFFF) 0%, var(--surface, #FFFFFF) 100%);
-  border: 1.5px solid var(--color-brand-border, #C7BFFA);
-  box-shadow: 0 4px 14px rgba(100, 89, 219, 0.08);
+  background: var(--bento-face, var(--color-surface));
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
 }
 
 .dth-ctx-upsell-copy {
@@ -5621,7 +5661,7 @@ html.dark .dth-cs-kicker {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 15px;
   border-radius: 11px;
   font-size: 0.85rem;
@@ -5638,14 +5678,15 @@ html.dark .dth-cs-kicker {
 .dth-ctx-upsell-btn.is-primary {
   background: var(--violet, #6459DB);
   color: #FFFFFF;
-  border: 1px solid var(--violet, #6459DB);
-  box-shadow: 0 3px 10px rgba(100, 89, 219, 0.22);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  box-shadow: var(--bento-small-shadow, var(--bb-shadow-small));
 }
 
 .dth-ctx-upsell-btn.is-secondary {
   background: var(--surface, #FFFFFF);
   color: var(--text, #1D1A2F);
-  border: 1px solid var(--color-line-strong, #CFC9E6);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  box-shadow: var(--bento-small-shadow, var(--bb-shadow-small));
 }
 
 @media (min-width: 768px) {
@@ -5842,8 +5883,12 @@ html.dark .dth-cs-kicker {
 
 html[data-theme="dark"] .dth-ctx-upsell-card,
 html.dark .dth-ctx-upsell-card {
-  background: linear-gradient(135deg, rgba(100, 89, 219, 0.22) 0%, rgba(30, 27, 54, 0.94) 100%);
-  border-color: rgba(139, 128, 249, 0.4);
+  background: var(--bento-face, var(--color-surface));
+  border-color: var(--bento-edge, var(--color-ink-3));
+}
+html[data-theme="dark"] .dth-ctx-upsell-kicker,
+html.dark .dth-ctx-upsell-kicker {
+  color: var(--color-brand-ink);
 }
 
 html[data-theme="dark"] .dth-restock-modal-card,

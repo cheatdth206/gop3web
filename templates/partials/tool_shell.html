@@ -4,7 +4,7 @@
 
 {% macro tool_shell_header(title, subtitle, breadcrumb_label=None) -%}
 {{ public_subnav([{'label': 'Công cụ miễn phí', 'href': '/blog'}, {'label': breadcrumb_label or title}], back_href='/blog', back_label='Công cụ') }}
-<header class="dth-sec-head" style="margin-bottom:16px;">
+<header class="dth-sec-head dth-tool-heading">
   <div>
     <h1 style="margin:0 0 6px;font-size:clamp(1.35rem,2.5vw,1.85rem);line-height:1.25;">{{ title }}</h1>
     <p style="max-width:68ch;">{{ subtitle }}</p>
@@ -29,7 +29,7 @@
   {"title": "Tạo Bio Miễn Phí (/u/)", "desc": "Gom link Locket, TikTok, VietQR 1 trang", "url": "/tao-bio-mien-phi", "icon": "fa-solid fa-id-card-clip"}
 ] %}
 {% set _rel_svc = related_service or {"title": "Tăng tương tác tự động 24/7 tại DTHub", "desc": "Tăng Hot Liên Quân, Locket Gold, Follow/Like MXH — VietQR tự động, 0 mật khẩu.", "url": "/#dthServicePicker", "cta": "Xem bảng giá"} %}
-<section class="dth-sec-block" aria-label="Công cụ và dịch vụ liên quan">
+<section class="dth-sec-block dth-tool-related" aria-label="Công cụ và dịch vụ liên quan">
   <div class="dth-sec-head">
     <div>
       <h2>Công cụ liên quan</h2>

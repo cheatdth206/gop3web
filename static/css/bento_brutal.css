@@ -252,7 +252,7 @@
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"]:is([data-service-slug*="tiktok"],[data-service-slug*="facebook"],[data-service-slug*="instagram"],[data-service-slug*="youtube"],[data-service-slug*="threads"],[data-service-slug*="telegram"],[data-service-slug*="shopee"]) .seo-hero {background:#292451;color:var(--bento-type)}
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"][data-service-slug*="premium"] .seo-hero {background:#16334C;color:var(--bento-type)}
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"][data-service-slug*="giftcode"] .seo-hero {background:#103D35;color:var(--bento-type)}
- :is(.seo-live-tool-box .seo-tool-form,.dth-cb-hero .dth-cb-form,.dth-cap-hero .dth-cap-form,.vip-hero-section .vip-lookup-card,.vip-hero-section .vip-pass-card) {border:1.5px solid var(--bento-edge);box-shadow:none;border-radius:var(--bb-radius-inner)}
+ :is(.dth-cb-hero .dth-cb-form,.dth-cap-hero .dth-cap-form,.vip-hero-section .vip-lookup-card,.vip-hero-section .vip-pass-card) {border:1.5px solid var(--bento-edge);box-shadow:none;border-radius:var(--bb-radius-inner)}
  :is(.seo-live-tool-box,.dth-cb-hero,.dth-cap-hero) :is(.seo-tool-form,.dth-cb-form,.dth-cap-form) {min-width:0}
  .blog-page .blog-card {border:2px solid var(--bento-edge);box-shadow:var(--bento-shadow)}
  .blog-page .blog-cards-grid {align-items:stretch;gap:var(--bb-grid-gap)}
@@ -285,4 +285,55 @@
   body.seo-page[data-page="service-landing"] .sl-related-blog-link {font-weight:600;color:var(--color-brand-ink);text-decoration:none;overflow-wrap:anywhere}
   body.seo-page[data-page="service-landing"] .sl-related-blog-link:hover {text-decoration:underline}
   body.seo-page[data-page="service-landing"] .sl-related-blog-desc {font-size:.85rem;color:var(--color-ink-3);overflow-wrap:anywhere}
+}
+
+/* Shared tool header, related cards and FAQ: real markup from tool_shell.html.
+   The form is not another card inside the workbench. */
+@media screen {
+ body .dth-tool-heading {
+  display:block;
+  margin:0 0 var(--bb-section-gap);
+  background:var(--bb-lav);color:var(--bb-ink);
+  padding:var(--bb-card-pad);
+  border:2px solid var(--bento-edge);
+  border-radius:var(--bb-radius-card);
+  box-shadow:var(--bento-shadow);
+  min-width:0;
+ }
+ body .dth-tool-heading :is(h1,p){color:inherit;overflow-wrap:anywhere}
+ html:is([data-theme="dark"],.dark) body .dth-tool-heading{background:#292451;color:var(--bento-type)}
+ body .dth-tool-heading .dth-share-bar{
+  display:flex;flex-wrap:wrap;gap:8px;margin-top:12px
+ }
+ body .dth-tool-heading .dth-share-btn{
+  min-height:44px;border:2px solid var(--bento-edge);
+  border-radius:var(--bb-radius-control);box-shadow:none;
+  background:var(--bento-face);color:var(--bento-type)
+ }
+ body .seo-tool-main .seo-live-tool-box .seo-tool-form{
+  min-width:0;border:0;background:transparent;box-shadow:none;
+ }
+ body .seo-tool-main :is(.seo-faq-item,.dth-acc-item){
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-inner);
+  background:var(--bento-face);box-shadow:none;min-width:0;
+ }
+ body .seo-tool-main :is(.seo-faq-item,.dth-acc-item) > summary {
+  min-height:44px;padding:12px 14px;gap:12px;
+ }
+ body .dth-tool-related .dth-teaser-grid{align-items:stretch;gap:var(--bb-grid-gap)}
+ body .dth-tool-related .dth-teaser-row{
+  min-width:0;min-height:44px;border:2px solid var(--bento-edge);
+  border-radius:var(--bb-radius-inner);box-shadow:var(--bento-small-shadow);
+  background:var(--bento-face);color:var(--bento-type);
+  padding:12px;overflow-wrap:anywhere
+ }
+ @media(min-width:640px) and (max-width:1023.98px){
+  body .dth-tool-related .dth-teaser-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body .dth-tool-related .dth-teaser-grid>:last-child:nth-child(odd){grid-column:1/-1}
+ }
+ @media(min-width:1024px){
+  body .dth-tool-related .dth-teaser-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body .dth-tool-related .dth-teaser-grid>:only-child{grid-column:1/-1}
+  body .dth-tool-related .dth-teaser-grid>:last-child:nth-child(3n+2){grid-column:span 2}
+ }
 }

@@ -957,9 +957,8 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
   font-size: 13px;
   line-height: 1.4;
   color: var(--lh-ink-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   max-width: 100%;
 }
 
@@ -1314,11 +1313,11 @@ html.dark :is(body.lh-landing-body, body[data-lh-refresh="1"]) header.site-heade
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section#nap,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section#nap.lh-standalone-nap,
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) section#nap.dth-service-group {
-  background: var(--bg-card, #FFFFFF) !important;
-  border: 1px solid var(--lh-border, #E2E8F0) !important;
-  border-radius: var(--lh-radius-card) !important;
-  box-shadow: var(--lh-shadow-card) !important;
-  padding: 14px var(--lh-card-pad) !important;
+  background: var(--bb-surface) !important;
+  border: 2px solid var(--bb-ink) !important;
+  border-radius: var(--bb-radius-card) !important;
+  box-shadow: var(--bb-shadow) !important;
+  padding: var(--bb-card-pad) !important;
   margin: 12px 0 14px !important;
 }
 
@@ -1984,6 +1983,13 @@ html.dark .dth-currency-pill {
 }
 #panel-giftcode .gc-search-row > .gc-inspect-btn {
   flex: 0 0 auto;
+}
+@media(max-width:767.98px) {
+  /* Flex-basis is vertical in a column. 250px formerly stretched the input
+     wrapper and placed the actual field in the middle of a blank card. */
+  #panel-giftcode .gc-search-row { flex-direction:column; flex-wrap:nowrap; }
+  #panel-giftcode .gc-search-row > .dth-input-wrap { flex:0 0 auto; width:100%; }
+  #panel-giftcode .gc-search-row > .gc-inspect-btn { width:100%; min-height:44px; }
 }
 #giftCodeInput.gc-code-input {
   padding-right: 138px !important;

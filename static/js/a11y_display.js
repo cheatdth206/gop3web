@@ -114,7 +114,7 @@
           }
         } else if (optional) optional.disabled = true;
       }
-      if (persist && root.dataset.bentoLight !== "1") {
+      if (persist) {
         try { window.localStorage.setItem(THEME_KEY, cleanPref); } catch (_) {}
       }
       if (previous !== effective && typeof window.CustomEvent === "function") {

@@ -234,7 +234,7 @@
     const root = document.documentElement;
     const isPaperOnly = root.dataset.bentoLight === "1";
     const requestedPref = normalizePreference(theme);
-    const pref = (opts.preservePreference || isPaperOnly)
+    const pref = opts.preservePreference
       ? normalizePreference(root.dataset.themePref || getSavedTheme())
       : requestedPref;
     const mode = isPaperOnly ? "light" : normalizeTheme(theme);
@@ -252,7 +252,7 @@
       syncLazyAnimePaperStylesheet(mode);
       syncBodyClasses(isDark);
       syncThemeColorMeta(mode);
-      syncToggleButtons(mode);
+      syncToggleButtons(isPaperOnly ? normalizeTheme(pref) : mode);
     } finally {
       isSyncing = false;
     }
@@ -273,7 +273,7 @@
       emit: opts.emit,
       forceEmit: Boolean(opts.forceEmit),
     });
-    if (document.documentElement.dataset.bentoLight !== "1") saveTheme(theme);
+    saveTheme(theme);
     // Notify settings widgets even if the effective palette is unchanged (e.g.
     // explicit light -> system while OS is already light).
     if (window.DTHA11yDisplay && typeof window.DTHA11yDisplay.syncControlStates === "function") {
@@ -290,7 +290,7 @@
 
   function toggleTheme(options) {
     const opts = options || {};
-    const current = getTheme();
+    const current = document.documentElement.dataset.bentoLight === "1" ? getSavedTheme() : getTheme();
     const next = getNextTheme(current);
     return setTheme(next, {
       animate: opts.animate !== false,
@@ -367,7 +367,7 @@
     const mode = getTheme();
     syncBodyClasses(mode === "dark");
     syncThemeColorMeta(mode);
-    syncToggleButtons(mode);
+    syncToggleButtons(document.documentElement.dataset.bentoLight === "1" ? getSavedTheme() : mode);
 
     const buttons = document.querySelectorAll(TOGGLE_SELECTOR);
     for (let i = 0; i < buttons.length; i += 1) {

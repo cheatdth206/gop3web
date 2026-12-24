@@ -310,8 +310,24 @@
   border-radius:var(--bb-radius-control);box-shadow:none;
   background:var(--bento-face);color:var(--bento-type)
  }
- body .seo-tool-main .seo-live-tool-box .seo-tool-form{
-  min-width:0;border:0;background:transparent;box-shadow:none;
+ body.seo-page :is(#seoLiveToolBox,.seo-live-tool-box,.dth-calc-card) .seo-tool-form{
+  min-width:0;border:0;background:transparent;box-shadow:none;padding:0;
+ }
+ body.seo-page :is(#seoLiveToolBox,.seo-live-tool-box,.dth-calc-card){
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);
+  padding:clamp(16px,2.5vw,24px);min-width:0;
+ }
+ body.seo-page :is(#seoLiveToolBox,.seo-live-tool-box,.dth-calc-card) :is(.seo-tool-input-row,.sb-manual-grid){
+  gap:12px;min-width:0;
+ }
+ body.seo-page :is(#seoLiveToolBox,.seo-live-tool-box,.dth-calc-card) .seo-tool-label{
+  display:block;line-height:1.5;margin:0 0 10px;overflow-wrap:anywhere;
+ }
+ body.seo-page :is(#seoLiveToolBox,.seo-live-tool-box,.dth-calc-card) .seo-tool-input{
+  min-height:44px;border:1.5px solid var(--bento-edge);border-radius:var(--bb-radius-control);
+ }
+ body.seo-page :is(#seoLiveToolBox,.seo-live-tool-box,.dth-calc-card) .seo-tool-btn{
+  min-height:44px;max-width:100%;white-space:normal;box-shadow:none;border-radius:var(--bb-radius-control);
  }
  body .seo-tool-main :is(.seo-faq-item,.dth-acc-item){
   border:2px solid var(--bento-edge);border-radius:var(--bb-radius-inner);

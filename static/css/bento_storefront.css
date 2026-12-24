@@ -125,19 +125,6 @@ html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item{display:fle
 html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item .pkg-price{white-space:normal!important}
 html[data-theme] body.lh-landing-body .tab-content-panel.active :is(.btn-primary-gradient,.btn-pay,.submit-btn),html[data-theme] body.lh-landing-body #nap .dth-btn-primary{background:var(--bb-indigo)!important;color:white!important;border:var(--bb-line)!important;border-radius:10px!important;box-shadow:3px 3px 0 var(--bb-ink)!important;min-height:48px!important;font-weight:850!important;white-space:normal!important}
 html[data-theme] body.lh-landing-body .tab-content-panel.active :is(.amount,.total-price,.pkg-price,.num,.money){font-variant-numeric:tabular-nums}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal{padding:0!important;align-items:flex-end!important;justify-content:center!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal>.modal-card{width:min(100%,560px)!important;max-width:560px!important;max-height:94dvh!important;background:var(--bb-paper)!important;border:var(--bb-line)!important;border-bottom:0!important;border-radius:22px 22px 0 0!important;box-shadow:var(--bb-shadow)!important;padding:14px 12px calc(12px + env(safe-area-inset-bottom,0px))!important;color:var(--bb-ink)!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .modal-card::before{content:"";display:block!important;width:44px;height:5px;border-radius:5px;background:var(--bb-ink);margin:0 auto 10px}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .modal-body{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;padding:5px!important;min-width:0!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal :is(.qr-code-wrapper,.bank-details-box,#payModalGiftBox,#payModalSuccessBox){grid-column:1!important;grid-row:auto!important;min-width:0!important;max-width:100%!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal :is(.qr-code-wrapper,.bank-details-box,.payment-amount-box,.bank-field){background:var(--bb-surface)!important;border:1.5px solid var(--bb-ink)!important;border-radius:11px!important;color:var(--bb-ink)!important;padding:10px!important;box-shadow:none!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal :is(.modal-title,.field-label,.field-val-row>strong,.qr-timer,.payment-qr-note){color:var(--bb-ink)!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal :is(#payModalAmount,#payModalContent,#payModalOrderId){font-family:var(--bb-mono)!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .qr-code-box{position:relative!important;max-width:min(100%,220px)!important;background:var(--bb-surface)!important;border:1px solid var(--bb-ink)!important;border-radius:10px!important;padding:12px!important;box-shadow:none!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .qr-code-box::before{content:"";position:absolute;inset:5px;pointer-events:none;background:linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) left top/20px 3px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) left top/3px 20px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) right top/20px 3px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) right top/3px 20px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) left bottom/20px 3px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) left bottom/3px 20px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) right bottom/20px 3px no-repeat,linear-gradient(var(--bb-qr-red),var(--bb-qr-red)) right bottom/3px 20px no-repeat}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .qr-code-box #qrImage{max-width:100%!important;object-fit:contain!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal :is(.btn-copy,.btn-bank-app,.btn-download-qr){border:1.5px solid var(--bb-ink)!important;background:var(--bb-surface)!important;color:var(--bb-ink)!important;border-radius:8px!important;min-height:42px!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal #btnConfirmPaidNow{background:var(--bb-ink)!important;color:white!important;border:var(--bb-line)!important;box-shadow:3px 3px 0 var(--bb-indigo)!important;border-radius:10px!important;font-weight:850!important;min-height:46px!important}
 html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal>.modal-card{max-width:min(100%,560px)!important;background:var(--bb-paper)!important;border:var(--bb-line)!important;border-radius:14px!important;box-shadow:var(--bb-shadow)!important;padding:14px!important;color:var(--bb-ink)!important}
 html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal .modal-title{color:var(--bb-ink)!important;font-weight:900!important}
 html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal #receiptCanvas{border-radius:0!important;box-shadow:none!important;max-width:100%!important;clip-path:polygon(0 0,100% 0,100% 99%,97% 100%,94% 99%,91% 100%,88% 99%,85% 100%,82% 99%,79% 100%,76% 99%,73% 100%,70% 99%,67% 100%,64% 99%,61% 100%,58% 99%,55% 100%,52% 99%,49% 100%,46% 99%,43% 100%,40% 99%,37% 100%,34% 99%,31% 100%,28% 99%,25% 100%,22% 99%,19% 100%,16% 99%,13% 100%,10% 99%,7% 100%,4% 99%,0 100%)}
@@ -179,13 +166,13 @@ html[data-theme] body.lh-landing-body #khac{scroll-margin-top:82px}
 html[data-theme] body.lh-landing-body.lh-step2-open #lhStep2Bar .lh-flow-steps{display:flex!important;align-items:center;justify-content:space-between!important;gap:4px!important;margin:4px 0!important;width:100%!important}
 html[data-theme] body.lh-landing-body.lh-step2-open #lhStep2Bar .lh-flow-steps .lh-flow-step{font-size:10px!important;white-space:normal!important;flex:1 1 0;min-width:0}
 html[data-theme] body.lh-landing-body #lhStep2BackBtn{align-self:flex-start!important;background:var(--bb-yellow)!important;color:var(--bb-ink)!important;padding:6px 10px!important;border:1.5px solid var(--bb-ink)!important;min-height:36px!important}
-html[data-theme] body.lh-landing-body #panel-locket .locket-packages-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
-html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item{display:flex!important;flex-direction:column!important;align-items:flex-start!important;padding:10px!important;text-align:left!important;min-height:140px!important}
-html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item .pkg-desc{font-size:11px!important;line-height:1.45!important;white-space:normal!important;text-align:left!important}
-html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item .pkg-price{font-family:var(--bb-mono)!important;font-size:15px!important}
+html[data-theme] body.lh-landing-body #panel-locket .locket-packages-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item{display:flex!important;flex-direction:column!important;align-items:flex-start!important;padding:14px!important;text-align:left!important;min-height:0!important}
+html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item .pkg-desc{font-size:.82rem!important;line-height:1.5!important;white-space:normal!important;text-align:left!important}
+html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item .pkg-price{font-family:var(--bb-mono)!important;font-size:1.12rem!important}
 html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item:is(.active,[aria-pressed=true]) .pkg-name,html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item:is(.active,[aria-pressed=true]) .pkg-desc{color:var(--bb-ink)!important}
 html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item:is(.active,[aria-pressed=true]) .pkg-price{color:var(--bb-indigo)!important}
-html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal>.modal-card,html[data-theme] body.lh-landing-body .VietQRModal#paymentModal>.modal-card{opacity:1!important;backdrop-filter:none!important;background:var(--bb-paper)!important}
+html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal>.modal-card{opacity:1!important;backdrop-filter:none!important;background:var(--bb-paper)!important}
 html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal .modal-footer{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
 html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal .modal-footer>*{min-width:0!important;width:100%!important;min-height:42px!important;font-size:12px!important;padding:8px!important;white-space:normal!important}
 @media print{
@@ -195,13 +182,12 @@ html[data-theme] body.lh-landing-body .DigitalReceipt#receiptModal .modal-footer
   body.lh-landing-body #receiptModal :is(.modal-close-btn,.modal-header,.modal-footer){display:none!important}
 }
 html[data-theme] body.lh-landing-body :is(#dthServicePicker,#lhStep2Bar,#khac){scroll-margin-top:80px!important}
-html[data-theme] body.lh-landing-body .tab-content-panel.active :is(.order-form-card,.order-summary-box){border:var(--bb-line)!important;border-radius:15px!important;box-shadow:var(--bb-shadow)!important;background:var(--bb-surface)!important}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .order-form-card{border:var(--bb-line)!important;border-radius:15px!important;box-shadow:var(--bb-shadow)!important;background:var(--bb-surface)!important}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .order-summary-box{border:1px solid var(--bb-ink)!important;border-radius:14px!important;box-shadow:none!important;background:var(--bb-paper)!important;padding:14px!important;margin:16px 0!important}
 html[data-theme] body.lh-landing-body .tab-content-panel.active :is(.order-form-card .step-num,.order-summary-box .step-num){background:var(--bb-lav)!important;color:var(--bb-ink)!important;border:1px solid var(--bb-ink)!important}
 html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item{position:relative!important}
 html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item:is(.active,[aria-pressed=true])::after{content:"✓";display:grid;place-items:center;position:absolute;right:5px;top:5px;width:19px;height:19px;background:var(--bb-indigo);color:white;border-radius:6px;font-weight:900;font-size:13px;pointer-events:none}
 html[data-theme] body.lh-landing-body #panel-locket .locket-pkg-item .pkg-badge{max-width:calc(100% - 18px);white-space:normal!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .bank-details-box{display:flex!important;flex-direction:column!important}
-html[data-theme] body.lh-landing-body .VietQRModal#paymentModal .bank-field:has(#payModalContent){order:-1!important}
 /* V2 — consistent light storefront despite retained global preferences. */
 html[data-bento-light="1"]{color-scheme:light!important;background:var(--bb-paper)!important}
 html[data-bento-light="1"] body.lh-landing-body{background-color:var(--bb-paper)!important}
@@ -356,7 +342,7 @@ html[data-bento-light="1"] body.lh-landing-body #cartModal .dth-cart-item[data-b
 html[data-bento-light="1"] body.lh-landing-body #cartModal .dth-cart-item[data-bento-service=mxh]:not(.is-invalid){background:var(--bb-lav)!important}
 html[data-bento-light="1"] body.lh-landing-body #cartModal .dth-cart-item[data-bento-service=premium]:not(.is-invalid){background:var(--bb-blue)!important}
 html[data-bento-light="1"] body.lh-landing-body #cartModal .dth-cart-item[data-bento-service=nap]:not(.is-invalid){background:var(--bb-mint-light)!important}
-html[data-bento-light="1"] body.lh-landing-body .VietQRModal#paymentModal>.modal-card,html[data-bento-light="1"] body.lh-landing-body .DigitalReceipt#receiptModal>.modal-card{border:var(--bb-line)!important;border-radius:24px!important;background:var(--bb-surface)!important}
+html[data-bento-light="1"] body.lh-landing-body .DigitalReceipt#receiptModal>.modal-card{border:var(--bb-line)!important;border-radius:24px!important;background:var(--bb-surface)!important}
 @media(max-width:767.98px){html[data-bento-light="1"] body.lh-landing-body .bento-intro .dth-ux-hero{grid-row:2!important}html[data-bento-light="1"] body.lh-landing-body .bento-featured-link{display:none}}
 @media(min-width:768px){html[data-bento-light="1"] body.lh-landing-body #bentoSiteHeader #bentoDesktopNav{flex:1 1 0!important;min-width:0!important;overflow-x:auto;scrollbar-width:thin;white-space:nowrap}html[data-bento-light="1"] body.lh-landing-body #bentoSiteHeader #bentoDesktopNav .ct-header-nav-link{flex:0 0 auto;min-height:44px;display:inline-flex;align-items:center;padding:6px 9px;border:1px solid var(--bb-ink);border-radius:var(--bb-radius-pill)}html[data-bento-light="1"] body.lh-landing-body .bento-intro .dth-ux-hero{grid-row:1!important}}
 
@@ -480,3 +466,35 @@ html[data-bento-light="1"] body.lh-landing-body #panel-mxh :is(#mxhPlatformFilte
 @media(max-width:374px){
  html[data-bento-light="1"] body.lh-landing-body #topupWalletLinkActions{grid-template-columns:minmax(0,1fr)!important}
 }
+
+/* Form controls need breathing room around their own borders. */
+html[data-theme] body.lh-landing-body #panel-locket .order-form-card {padding:clamp(14px, 2.5vw, 24px)!important}
+html[data-theme] body.lh-landing-body #locketForm > .form-group {border-top:0;margin-bottom:22px!important;padding-top:0}
+html[data-theme] body.lh-landing-body #locketForm .locket-pkg-item {box-shadow:none!important}
+html[data-theme] body.lh-landing-body #locketForm .locket-pkg-item.active {border-color:var(--bb-indigo)!important;box-shadow:0 0 0 1px var(--bb-indigo)!important}
+html[data-theme] body.lh-landing-body #locketForm .order-summary-box .summary-row {gap:8px;min-width:0;line-height:1.5;padding:5px 0}
+html[data-theme] body.lh-landing-body #locketForm .order-summary-box .summary-row strong {min-width:0;overflow-wrap:anywhere;text-align:right}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .privacy-consent-checkbox {appearance:auto!important;-webkit-appearance:checkbox!important;accent-color:var(--bb-indigo);background:initial!important;box-shadow:none!important;border:initial!important;min-height:20px!important}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .privacy-consent-row {margin:12px 0!important;padding:12px!important}
+html[data-theme] body.lh-landing-body #locketForm #btnAddLocketToCart {border:1.5px solid var(--bb-ink)!important;background:var(--bb-surface)!important;box-shadow:none!important}
+@media(max-width:374px){html[data-theme] body.lh-landing-body #panel-locket .locket-packages-grid{grid-template-columns:minmax(0,1fr)!important}}
+@media(min-width:640px) and (max-width:899px){html[data-theme] body.lh-landing-body #locketForm .dth-order-action-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)!important}}
+
+/* Shared order form breathing room, neutral amounts and a single emphasis color. */
+html[data-theme] body.lh-landing-body .tab-content-panel.active .order-form-card {padding:clamp(14px,2.5vw,24px)!important}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .order-form-card .form-group {margin-bottom:18px!important}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .order-form-card :is(.dth-adv-collapse,.mxh-golden-hour-box,.mxh-golden-hour-panel) {margin:12px 0 18px}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox {background:var(--bb-lav)!important;border:1px solid var(--bb-ink)!important;color:var(--bb-ink)!important;box-shadow:none!important;padding:16px!important;margin:18px 0!important;gap:12px}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox :is(.mxh-total-hero-label,.mxh-breakdown-row,.mxh-breakdown-row strong,.mxh-breakdown-row>span) {color:var(--bb-ink)!important}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox .mxh-total-hero-amount {color:var(--bb-indigo)!important;line-height:1.3}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox .mxh-total-hero-main {border-color:var(--bb-ink);padding-bottom:12px}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox .mxh-total-hero-floor-note {background:#fef3c7;color:#92400e!important;border-radius:10px;padding:8px 10px}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox .mxh-breakdown-row {gap:8px;line-height:1.45}
+html[data-theme] body.lh-landing-body #mxhForm #mxhTotalHeroBox .mxh-breakdown-row strong {min-width:0;overflow-wrap:anywhere;text-align:right}
+html[data-theme] body.lh-landing-body .tab-content-panel.active .dth-btn-cart-add {border:1.5px solid var(--bb-ink)!important;background:var(--bb-surface)!important;box-shadow:none!important}
+/* Small-device support remains in the dock; never overlay the checkout values. */
+@media(max-width:1023px){
+ body.lh-step2-open :is(#dthSpeedDialRoot,#dthAssistantLauncher){display:none!important}
+}
+
+html[data-theme] body.lh-landing-body #heroQuickSearchForm{padding:10px!important;gap:10px!important}

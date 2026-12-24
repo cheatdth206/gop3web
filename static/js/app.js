@@ -7946,6 +7946,8 @@ function openPaymentModal(order) {
   }
   const payModalBankNameEl = document.getElementById("payModalBankName");
   if (payModalBankNameEl) payModalBankNameEl.textContent = order.bank_name || "Ngân Hàng Bản Việt (BVBank - ZaloPay)";
+  const bvNote = document.querySelector("#paymentModal .bank-note-bvbank");
+  if (bvNote) bvNote.hidden = resolvePaymentBankBin() !== "970454";
   const payModalAccNoEl = document.getElementById("payModalAccNo");
   if (payModalAccNoEl) payModalAccNoEl.textContent = order.account_number || order.account_no || window.gPaymentConfig?.account_number || "";
   const payModalAccNameEl = document.getElementById("payModalAccName");
@@ -9034,6 +9036,7 @@ function copyToClipboard(textOrElemId, customMsg, triggerBtn = null) {
       ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
+      ta.setSelectionRange(0, ta.value.length);
       const ok = document.execCommand && document.execCommand("copy");
       document.body.removeChild(ta);
       if (ok) {
@@ -10239,78 +10242,86 @@ function releaseWakeLock() {
 // ========================================================
 // 9. VIETQR 1-CLICK BANKING APP OPENER
 // ========================================================
+// VietQR provider documents app codes separately from the receiving bank.
+const DTH_VIETQR_APP_CODES = Object.freeze({ MBBank: "mb", Vietcombank: "vcb", Techcombank: "tcb" });
+const DTH_VIETQR_BANK_CODES = Object.freeze({
+  "970454": "vccb", "970422": "mb", "970436": "vcb", "970407": "tcb",
+  "970415": "icb", "970418": "bidv", "970416": "acb", "970448": "ocb",
+  "970432": "vpb", "970405": "vba", "970423": "tpb", "970438": "bvb",
+  "970403": "stb", "970437": "hdb", "970419": "ncb", "970441": "vib",
+  "970443": "shb", "970431": "eib", "970426": "msb", "971101": "zalopay",
+  "971025": "momo"
+});
 function resolvePaymentBankBin(explicitBin) {
-  const candidates = [
-    explicitBin,
-    gCurrentOrder && gCurrentOrder.bank_bin,
-    gCurrentOrder && gCurrentOrder.bank_id,
-    (() => {
-      const qr = String((gCurrentOrder && gCurrentOrder.qr_url) || document.getElementById("qrImage")?.src || "");
-      const m = qr.match(/vietqr\.io\/image\/(\d{4,10})-/i);
-      return m ? m[1] : "";
-    })(),
-    window.gPaymentConfig && window.gPaymentConfig.bank_bin,
-    window.gPaymentConfig && window.gPaymentConfig.bank_id,
-    gConfig && gConfig.payment && gConfig.payment.bank_bin,
-    gConfig && gConfig.payment && gConfig.payment.bank_id
-  ];
-  for (const cand of candidates) {
-    const clean = String(cand || "").replace(/\D/g, "");
-    if (clean.length >= 4) return clean;
-  }
-  return "970454";
+  // Never silently substitute a configured/default recipient for a specific QR.
+  const order = gCurrentOrder;
+  if (!order) return "";
+  const qr = String(order.qr_url || "");
+  const match = qr.match(/^https:\/\/img\.vietqr\.io\/image\/(\d{6})-/i);
+  const candidates = [order.bank_bin, order.bank_id, match && match[1], explicitBin].filter(Boolean).map(String);
+  const bins = [...new Set(candidates.map(v => v.trim()).filter(v => /^\d{6}$/.test(v)))];
+  return bins.length === 1 ? bins[0] : "";
+}
+function buildBankPaymentLink(appName, order, bankBin, returnUrl) {
+  const app = DTH_VIETQR_APP_CODES[appName];
+  const bankCode = DTH_VIETQR_BANK_CODES[bankBin];
+  const account = String(order?.account_number || order?.account_no || "").trim();
+  const memo = String(order?.content || order?.order_code || order?.order_id || "").trim();
+  const amount = Number(order?.amount);
+  if (!app || !bankCode || !/^[A-Za-z0-9]{1,50}$/.test(account) ||
+      !memo || !Number.isSafeInteger(amount) || amount <= 0) return "";
+  const url = new URL("https://dl.vietqr.io/pay");
+  url.search = new URLSearchParams({ app, ba: account + "@" + bankCode, am: String(amount), tn: memo, url: returnUrl }).toString();
+  return url.href;
 }
 
 function openBankingApp(appName, explicitBankBin) {
-  const accNoEl = document.getElementById("payModalAccNo");
-  const contentEl = document.getElementById("payModalContent");
-  const amountEl = document.getElementById("payModalAmount");
-  const orderId = document.getElementById("payModalOrderId")?.textContent || "";
-
-  const accNo = accNoEl ? accNoEl.textContent.trim() : ((window.gPaymentConfig && window.gPaymentConfig.account_number) || "");
-  const content = contentEl ? contentEl.textContent.trim() : orderId;
-  const exactAmt = amountEl ? Number(amountEl.dataset.vndExact || amountEl.getAttribute("data-vnd") || "") : NaN;
-  const rawAmtStr = amountEl ? amountEl.textContent.replace(/\D/g, "") : "0";
-  const amount = Number.isFinite(exactAmt) && exactAmt > 0
-    ? Math.round(exactAmt)
-    : (gCurrentOrder && Number.isFinite(Number(gCurrentOrder.amount)) && Number(gCurrentOrder.amount) > 0
-        ? Math.round(Number(gCurrentOrder.amount))
-        : (parseInt(rawAmtStr, 10) || 0));
-  const bankId = resolvePaymentBankBin(explicitBankBin);
-
-  // 1. Copy payment info to clipboard
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(content).catch(() => {});
+  const order = gCurrentOrder;
+  const status = String(order?.status || "PENDING").toUpperCase();
+  const expiry = Number(order?.expires_at_ms || 0);
+  if (!order || !["PENDING", "WAITING_PAYMENT", "UNPAID"].includes(status) ||
+      (expiry && expiry <= Date.now() + Number(order.clock_offset || 0)) ||
+      !Number.isSafeInteger(Number(order.amount)) || Number(order.amount) <= 0) {
+    showToast("Đơn không còn chờ thanh toán. Vui lòng kiểm tra trạng thái đơn.", "warning");
+    return;
   }
-
-  showToast(`Đã sao chép nội dung: ${content}! Đang mở app ${appName}...`, "success");
-
-  // 2. Deep link schemas
-  let appUrl = "";
-  if (appName === "MBBank") {
-    appUrl = "mbcustomapp://";
-  } else if (appName === "Vietcombank") {
-    appUrl = "vietcombank://";
-  } else if (appName === "Techcombank") {
-    appUrl = "techcombank://";
-  } else if (appName === "ZaloPay") {
-    appUrl = "zalopay://";
-  } else if (appName === "MoMo") {
-    appUrl = "momo://";
+  const memo = String(order.content || order.order_code || order.order_id || "").trim();
+  const link = buildBankPaymentLink(appName, order, resolvePaymentBankBin(explicitBankBin), window.location.origin + "/");
+  const walletScheme = { ZaloPay: "zalopay://", MoMo: "momo://" }[appName];
+  if (!link && !walletScheme) {
+    showToast("Chưa hỗ trợ mở app cho ngân hàng nhận này. Hãy tải mã QR hoặc sao chép thông tin.", "warning");
+    return;
   }
-
-  // Attempt opening native app
-  if (appUrl) {
-    const start = Date.now();
-    window.location.href = appUrl;
-    // Fallback if app not installed on desktop/mobile
-    setTimeout(() => {
-      if (Date.now() - start < 1500) {
-        const vietqrWebUrl = `https://dl.vietqr.io/pay?app=${encodeURIComponent(String(appName || "").toLowerCase())}&ba=${encodeURIComponent(accNo)}@${encodeURIComponent(bankId)}&am=${amount}&tn=${encodeURIComponent(content)}`;
-        window.open(vietqrWebUrl, "_blank", "noopener,noreferrer");
-      }
-    }, 1200);
+  // Start the clipboard request during the actual click, not in a delayed popup.
+  // The explicit copy controls remain available if the OS denies clipboard access.
+  if (memo) {
+    // iOS can suspend the page immediately on app handoff. Try synchronous
+    // clipboard copying in the gesture first; fall back to the Clipboard API.
+    let copied = false;
+    const previousFocus = document.activeElement;
+    const field = document.createElement("textarea");
+    field.value = memo;
+    field.readOnly = true;
+    field.style.cssText = "position:fixed;left:0;top:0;opacity:0;font-size:16px;pointer-events:none";
+    try {
+      document.body.appendChild(field);
+      field.focus({ preventScroll: true });
+      field.select();
+      field.setSelectionRange(0, memo.length);
+      copied = !!document.execCommand?.("copy");
+    } catch (_) {} finally {
+      field.remove();
+      previousFocus?.focus?.({ preventScroll: true });
+    }
+    if (copied) showToast("Đã sao chép nội dung chuyển khoản.", "success");
+    else copyToClipboard(memo, "Đã sao chép nội dung chuyển khoản.");
   }
+  if (walletScheme) {
+    showToast("Mở ví rồi quét ảnh QR đã tải. Ví không bảo đảm tự điền thông tin.", "info");
+  }
+  // Navigate directly inside the user gesture; delayed window.open is blocked in
+  // Safari/PWA/WebViews and bare bank schemes discard the transfer parameters.
+  window.location.assign(link || walletScheme);
 }
 
 function renderOrderNotifyActions(orderCode, botUsername, telegramStartParam = "", telegramLinkUrl = "") {

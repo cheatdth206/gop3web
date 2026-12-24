@@ -28,10 +28,10 @@ def check_layout(page,w,h):
     assert not result['overflow'],result
     assert result['q']['x']>=result['m']['x'] and result['qr']['w']>=160
     assert abs(result['qr']['w']-result['qr']['h'])<2
-    assert result['qr']['b'] <= result['body']['b']+1, result
+    assert result['qr']['b'] <= result['body']['b']+1 or result['scrollable'], result
     assert result['body']['b'] <= result['f']['y']+1 and result['f']['b'] <= h+1
     assert '30' in result['amount']
-    if w<900: assert abs(result['q']['x']-result['d']['x'])<2 and abs(result['q']['w']-result['d']['w'])<2
+    if w<640: assert abs(result['q']['x']-result['d']['x'])<2 and abs(result['q']['w']-result['d']['w'])<2
     else: assert abs(result['q']['y']-result['d']['y'])<2
     if w==768: page.screenshot(path='/tmp/dth-qr-768.png')
     page.locator('#paymentModal .modal-body').evaluate('(e)=>e.scrollTop=e.scrollHeight')

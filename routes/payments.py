@@ -4,6 +4,7 @@ import hashlib
 import json
 import threading
 import time
+import logging
 from datetime import timedelta
 from flask import Blueprint, request, jsonify, make_response
 from config_manager import config_manager
@@ -541,12 +542,31 @@ def execute_unified_cron(force_bank=False):
     if pushed:
         _invalidate_leaderboard_cache_safe()
 
+    # Use the existing authenticated cron instead of a background thread.
+    notification_retry = {"skipped": True, "reason": "deadline_budget"}
+    if (req_deadline - time.monotonic()) >= 4.5:
+        try:
+            from services.telegram_order_notifications import retry_customer_notifications
+            notification_retry = retry_customer_notifications(limit=1, deadline_ts=req_deadline)
+        except ModuleNotFoundError as exc:
+            # Safe rollout order: payment fix can be deployed before the bot
+            # notification migration. An actual missing dependency is an error.
+            if exc.name == "services.telegram_order_notifications":
+                notification_retry = {"skipped": True, "reason": "notification_module_not_installed"}
+            else:
+                logging.getLogger(__name__).warning("Telegram notification retry failed: %s", type(exc).__name__)
+                notification_retry = {"ok": False, "error": "notification_retry_failed"}
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Telegram notification retry failed: %s", type(exc).__name__)
+            notification_retry = {"ok": False, "error": "notification_retry_failed"}
+
     return {
         "success": True,
         "message": "Unified Cron executed successfully",
         "timestamp": models.now_gmt7().strftime("%Y-%m-%d %H:%M:%S"),
         "bank_scan": bank_res,
         "catalog_sync": catalog_sync,
+        "telegram_notification_retry": notification_retry,
         "auto_pushed": pushed,
         "stats": {
             "total_orders": total,

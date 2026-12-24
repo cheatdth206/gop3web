@@ -18,7 +18,7 @@ def db(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
     from models_growth_security import AdminAuditLog
     import models_growth_security
-    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, AdminAuditLog.__table__])
+    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, models.TelegramOrderNotification.__table__, AdminAuditLog.__table__])
     monkeypatch.setattr(models_growth_security, "ensure_growth_security_tables", lambda: None)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(models, "SessionLocal", factory)
@@ -216,3 +216,31 @@ def test_customer_order_quote_confirmation_and_duplicate_without_network(db, mon
     assert db.query(models.Order).count() == 1
     assert cust._handle_zalo_and_create_order(db, sess, "111", "", confirmed_nonce=nonce)["action"] == "confirmation_expired"
     assert db.query(models.Order).count() == 1
+
+
+def test_notification_receipt_deduplicates_alias_and_retry_backoff(db, monkeypatch):
+    from services.telegram_order_notifications import claim_notification, finish_notification
+    monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)
+    key = claim_notification("TTQA", "DONE", "111")
+    assert key
+    assert claim_notification("TTQA", "COMPLETED", "111") is None
+    finish_notification(key, False)
+    assert claim_notification("TTQA", "COMPLETED", "111") is None
+    row = db.get(models.TelegramOrderNotification, key)
+    row.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    assert claim_notification("TTQA", "SUCCESS", "111") == key
+    finish_notification(key, True)
+    assert claim_notification("TTQA", "COMPLETED", "111") is None
+    db.expire_all()
+    assert row.state == "SENT"
+    assert row.attempts == 2
+
+
+def test_second_admin_confirmation_request_supersedes_previous(db, monkeypatch):
+    from services.telegram_admin_intents import create_intent, claim_intent
+    monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)
+    first = create_intent("111", "o:rf:TTQA", {"type": "callback", "data": "o:rf:TTQA"})
+    second = create_intent("111", "o:rf:TTQA", {"type": "callback", "data": "o:rf:TTQA"})
+    assert claim_intent("111", first) is None
+    assert claim_intent("111", second) is not None

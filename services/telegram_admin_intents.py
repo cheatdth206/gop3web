@@ -72,13 +72,16 @@ def _digest(token):
     return hashlib.sha256(("tg-admin:" + token).encode("ascii")).hexdigest()
 
 
-def _audit(db, actor, token_hash, action, state):
+def _audit(db, actor, token_hash, action, state, summary=""):
     from models_growth_security import AdminAuditLog
+    detail = {"action": action, "state": state}
+    if summary:
+        detail["summary"] = str(summary)[:220]
     db.add(AdminAuditLog(admin_id=str(actor), admin_name="Telegram Admin", action=state, entity="telegram_admin_intent",
-                         entity_id=token_hash, after_json=json.dumps({"action": action, "state": state}), ip=""))
+                         entity_id=token_hash, after_json=json.dumps(detail, ensure_ascii=False), ip=""))
 
 
-def create_intent(actor, action, payload):
+def create_intent(actor, action, payload, *, summary=""):
     from models_growth_security import ensure_growth_security_tables
     ensure_growth_security_tables()
     token = secrets.token_urlsafe(24)
@@ -87,10 +90,26 @@ def create_intent(actor, action, payload):
     now = datetime.now(timezone.utc)
     db = models.SessionLocal()
     try:
-        row = models.TelegramAdminIntent(token_hash=key, actor_id=str(actor), action_name=str(action)[:64],
+        action_name = str(action)[:64]
+        # One pending confirmation per actor/action. Serialize issuance across Vercel workers on PostgreSQL.
+        if db.get_bind().dialect.name == "postgresql":
+            from sqlalchemy import text
+            lock_id = int.from_bytes(hashlib.sha256(("tg-intent:" + str(actor)).encode()).digest()[:8], "big", signed=True)
+            db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id})
+        db.query(models.TelegramAdminIntent).filter(
+            models.TelegramAdminIntent.actor_id == str(actor),
+            models.TelegramAdminIntent.state == "PENDING",
+            models.TelegramAdminIntent.expires_at <= now,
+        ).update({"state": "EXPIRED", "payload_cipher": ""}, synchronize_session=False)
+        db.query(models.TelegramAdminIntent).filter(
+            models.TelegramAdminIntent.actor_id == str(actor),
+            models.TelegramAdminIntent.action_name == action_name,
+            models.TelegramAdminIntent.state == "PENDING",
+        ).update({"state": "CANCELLED", "payload_cipher": ""}, synchronize_session=False)
+        row = models.TelegramAdminIntent(token_hash=key, actor_id=str(actor), action_name=action_name,
                 payload_cipher=encrypted, state="PENDING", created_at=now, expires_at=now + timedelta(minutes=5))
         db.add(row)
-        _audit(db, actor, key, row.action_name, "requested")
+        _audit(db, actor, key, row.action_name, "requested", summary=summary)
         db.commit()
         return token
     finally:

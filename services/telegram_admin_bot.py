@@ -297,6 +297,19 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
             data = resp.json()
         except ValueError:
             data = {"ok": False, "description": _scrub_secret((resp.text or "")[:300])}
+        # On an explicit Telegram 429, only retry replayable JSON, once, within a short deadline.
+        if not files and isinstance(data, dict) and int(data.get("error_code") or resp.status_code or 0) == 429:
+            try:
+                retry_after = float((data.get("parameters") or {}).get("retry_after") or 1)
+            except (ValueError, TypeError):
+                retry_after = 1
+            if 0 < retry_after <= 2:
+                time.sleep(retry_after)
+                resp = pooled_post(url, json=safe_payload, requests_mod=requests, timeout=min(timeout, 4))
+                try:
+                    data = resp.json()
+                except ValueError:
+                    data = {"ok": False, "description": "Telegram trả phản hồi không hợp lệ."}
         if not isinstance(data, dict):
             data = {"ok": False, "description": _scrub_secret(str(data))}
         if not data.get("ok"):
@@ -1539,7 +1552,12 @@ def _render_dash_screen() -> tuple[str, dict]:
     lines.append(f"⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
     if int(all_b.get("unknown_cost_orders") or 0):
         lines.append(f"⚠️ {int(all_b['unknown_cost_orders'])} đơn thiếu giá vốn; lãi ròng chưa đầy đủ.")
-    lines.append("Số dư nguồn: bấm Kiểm tra ví để lấy số liệu mới. • /receipts: lượt webhook cần kiểm tra.")
+    from services.admin_executive_kpi import _get_partner_balances_snapshot
+    balances = _get_partner_balances_snapshot()
+    left = _fmt_vnd(int(balances["autonhanh"])) if isinstance(balances.get("autonhanh"), (int, float)) else "Chưa đồng bộ"
+    right = _fmt_vnd(int(balances["tangtim"])) if isinstance(balances.get("tangtim"), (int, float)) else "Chưa đồng bộ"
+    lines.append(f"💳 Ví nguồn (lần đồng bộ gần nhất): AutoNhanh <b>{_esc(left)}</b> • TangTim <b>{_esc(right)}</b>")
+    lines.append("Bấm Kiểm tra ví để làm mới. • /receipts: lượt webhook cần kiểm tra.")
 
     kb = {
         "inline_keyboard": [
@@ -4641,7 +4659,7 @@ def _is_admin(sender_id, cfg: dict = None) -> bool:
 
 def _confirmation_prompt(chat_id, action, payload, preview):
     from services.telegram_admin_intents import create_intent
-    token = create_intent(str(chat_id), action, payload)
+    token = create_intent(str(chat_id), action, payload, summary=preview)
     sent = tg_send_message(chat_id,
         "<b>🔐 XÁC NHẬN THAO TÁC ADMIN</b>\n"
         f"{_esc(preview[:220])}\n\nChỉ áp dụng khi bạn bấm Xác nhận trong 5 phút.",

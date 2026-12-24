@@ -258,7 +258,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• Binance Pay ID: <code>{binance_pay_id}</code>\n"
             "• Tỷ giá hiện tại: <code>1 USDT = {rate_vnd}</code>\n"
             "• Ghi chú chuyển khoản: <code>{tx_hint}</code>\n\n"
-            "👉 Sau khi chuyển USDT qua Binance Pay, hãy gửi <b>Mã Giao Dịch (Order ID)</b> của Binance vào khung chat:"
+            "⚠️ Admin đối soát và cộng số dư thủ công.\n👉 Sau khi chuyển USDT qua Binance Pay, hãy gửi <b>Mã Giao Dịch (Order ID)</b> của Binance vào khung chat:"
         ),
         "deposit_usdt_unconfigured": "⚠️ Kênh nạp Binance Pay (USDT) hiện chưa được Admin cấu hình Pay ID. Vui lòng dùng VietQR hoặc liên hệ {support_tg}!",
         "prompt_usdt_amount": (
@@ -578,7 +578,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• Binance Pay ID: <code>{binance_pay_id}</code>\n"
             "• Current Rate: <code>1 USDT = {rate_vnd}</code>\n"
             "• Note: <code>{tx_hint}</code>\n\n"
-            "👉 After sending USDT via Binance Pay, reply with your <b>Binance Order ID</b>:"
+            "⚠️ Admin verifies deposits and credits the wallet manually.\n👉 After sending USDT via Binance Pay, reply with your <b>Binance Order ID</b>:"
         ),
         "deposit_usdt_unconfigured": "⚠️ Binance Pay (USDT) is not configured yet. Please use VietQR or contact {support_tg}!",
         "prompt_usdt_amount": (
@@ -898,7 +898,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• Binance Pay ID：<code>{binance_pay_id}</code>\n"
             "• 当前汇率：<code>1 USDT = {rate_vnd}</code>\n"
             "• 备注参考：<code>{tx_hint}</code>\n\n"
-            "👉 通过 Binance Pay 转账后，请直接发送您的 <b>Binance Order ID（订单号）</b>："
+            "⚠️ 管理员手动核对充值并增加余额。\n👉 通过 Binance Pay 转账后，请直接发送您的 <b>Binance Order ID（订单号）</b>："
         ),
         "deposit_usdt_unconfigured": "⚠️ 管理员尚未配置 Binance Pay ID，请使用 VietQR 或联系客服 {support_tg}！",
         "prompt_usdt_amount": (

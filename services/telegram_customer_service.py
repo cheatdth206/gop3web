@@ -5258,13 +5258,17 @@ def _handle_shop_or_wallet_callback(
             rate_vnd=fmt_vnd(rate),
             tx_hint=_esc(f"DTH{chat_id}"),
         )
-        _send_or_edit(
-            chat_id,
-            cb_msg_id,
-            msg,
-            reply_markup=build_cancel_shop_keyboard(lang, back_cb="wallet:dep"),
-        )
-        return {"action": "prompt_usdt_order_id", "state": STATE_AWAITING_USDT_ORDER_ID}
+        # Same manual receipt flow: QR merely displays the pre-configured
+        # receiver. A changed Pay ID or unavailable image falls back to text.
+        from services.binance_receive_qr import get_binance_receive_qr
+        qr = get_binance_receive_qr(pay_id)
+        keyboard = build_cancel_shop_keyboard(lang, back_cb="wallet:dep")
+        photo_sent = False
+        if qr:
+            photo_sent, _ = send_customer_photo(chat_id, qr, caption=msg, reply_markup=keyboard)
+        if not photo_sent:
+            _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=keyboard)
+        return {"action": "prompt_usdt_order_id", "state": STATE_AWAITING_USDT_ORDER_ID, "photo_sent": bool(photo_sent)}
 
     if cb_data.startswith("wallet:hist:"):
         pg = safe_int(cb_data.split(":", 2)[2], default=1, min_v=1, max_v=99)

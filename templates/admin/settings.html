@@ -458,6 +458,35 @@
     </form>
   </div>
 
+  <div class="admin-card section-gap-top" id="sec-binance-read">
+    <div class="card-header">
+      <h3>Binance API chỉ đọc</h3>
+      <p class="card-subtitle">Đọc số dư ví Funding USDT và giao dịch Pay đến đúng Pay ID. Không mua bán, rút, chuyển tài sản hoặc tự cộng ví khách.</p>
+    </div>
+    <p id="binanceReadStatus" role="status" aria-live="polite">Đang tải…</p>
+    <form id="binanceReadForm" class="admin-form" autocomplete="off">
+      <div class="form-row">
+        <div class="form-col"><label for="binanceReadKey">API Key mới</label>
+          <input id="binanceReadKey" class="admin-input" type="password" maxlength="256" autocomplete="new-password" placeholder="Để trống để giữ lại khóa đã lưu"></div>
+        <div class="form-col"><label for="binanceReadSecret">Secret Key mới</label>
+          <input id="binanceReadSecret" class="admin-input" type="password" maxlength="256" autocomplete="new-password" placeholder="Không gửi khóa qua chat"></div>
+      </div>
+      <div class="form-group"><label><input id="binanceReadNotify" type="checkbox"> Bật cảnh báo giao dịch đến qua Telegram Admin</label>
+        <p class="text-muted">Cron Vercel chạy hằng ngày; khi trang Admin đang mở sẽ kiểm tra mỗi 2 phút nếu đã bật cảnh báo. Có thể kiểm tra ngay bằng nút bên dưới. Lần đầu ghi nhận mốc, không báo giao dịch cũ.</p></div>
+      <div class="form-group"><label for="binanceReadPassword">Mật khẩu quản trị để xác nhận lưu / xóa khóa</label>
+        <input id="binanceReadPassword" class="admin-input" type="password" autocomplete="current-password"></div>
+      <div class="form-actions">
+        <button type="submit" id="binanceReadSave" class="btn-admin-primary">Lưu khóa chỉ đọc</button>
+        <button type="button" id="binanceReadCheck" class="btn-admin-action">Kiểm tra ngay</button>
+        <button type="button" id="binanceReadRemove" class="btn-admin-action">Xóa khóa đã lưu</button>
+      </div>
+    </form>
+    <p id="binanceReadBalance" role="status" aria-live="polite">Chưa kiểm tra số dư.</p>
+    <p id="binanceReadLastScan" class="text-muted"></p>
+    <h4>Giao dịch USDT đến gần đây (để đối soát thủ công)</h4>
+    <ul id="binanceReadRecent" class="admin-note"></ul>
+  </div>
+
   <div class="admin-card section-gap-top adm-moved-card">
     <div>
       <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Telegram Bot Admin, Bot Khách &amp; Webhook</h3>
@@ -586,4 +615,5 @@
 {% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin/settings.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin/ai_settings.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/binance_read.js', v=asset_ver) }}"></script>
 {% endblock %}

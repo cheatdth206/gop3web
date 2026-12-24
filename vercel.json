@@ -516,6 +516,10 @@
     {
       "path": "/api/cron/daily-digest",
       "schedule": "59 16 * * *"
+    },
+    {
+      "path": "/api/cron/binance-read",
+      "schedule": "0 4 * * *"
     }
   ]
 }

@@ -64,7 +64,7 @@ def get_ai_provider_config() -> dict[str, str]:
 
 
 def get_combo_ai_provider_config() -> dict[str, str]:
-    """Resolve encrypted Admin override for the budget combo builder only."""
+    """Resolve shared encrypted Admin override for combo and package consultation."""
     from services.ai_provider_settings import AISettingsError, read_override
     try:
         return read_override() or get_env_ai_provider_config()

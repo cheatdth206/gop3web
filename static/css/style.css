@@ -11966,10 +11966,10 @@ html.dark .seo-tool-result.is-info {
 /* 22.4 SEO Article Card, Rich Prose, FAQ Accordion, CTA Banner & Related Cards */
 .seo-article-card {
   padding: 28px 30px;
-  border-radius: var(--radius-xl);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-bento), var(--card-specular);
+  border-radius: var(--bb-radius-card);
+  background: var(--bb-surface);
+  border: var(--bb-line);
+  box-shadow: var(--bb-shadow);
   min-width: 0;
   max-width: 100%;
 }
@@ -17230,13 +17230,13 @@ input.is-qty-locked {
   gap: 6px;
   padding: 14px 16px;
   border-radius: 14px;
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   background: var(--bg-surface);
   color: var(--text-primary);
   text-align: left;
   min-width: 0;
   cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .dth-mxh-preset-card.is-active,

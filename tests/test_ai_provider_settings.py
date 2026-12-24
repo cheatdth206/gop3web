@@ -120,3 +120,33 @@ def test_combo_uses_saved_provider_and_price_is_not_ai_controlled():
     for combo in result["combos"]:
         assert 1 < combo["total_vnd"] <= 200000
         assert sum(item["total_vnd"] for item in combo["items"]) == combo["total_vnd"]
+
+
+def test_consult_shares_admin_provider_retries_failed_calls_and_never_exposes_key():
+    from services.ai_consult import consult_packages, iter_consult_sse_events
+    from services.ai_common import InMemoryHashCache, InMemoryRateLimiter
+    update_override("gemini", "gemini-3.5-flash-lite", QA_KEY, get_env_ai_provider_config())
+    cache = InMemoryHashCache()
+    limiter = InMemoryRateLimiter(max_requests=10)
+    calls = []
+    def synthetic_post(url, headers, body, timeout):
+        assert url.endswith("/gemini-3.5-flash-lite:generateContent")
+        assert headers["x-goog-api-key"] == QA_KEY and QA_KEY not in url
+        calls.append(True)
+        if len(calls) == 1:
+            raise TimeoutError("synthetic provider timeout")
+        return {"candidates":[{"content":{"parts":[{"text":json.dumps({
+            "reply":"Mình gợi ý gói lượt xem TikTok theo bảng giá hiện tại.",
+            "suggestSlug":"tang-view-tiktok"
+        })}]}}]}
+    opts = dict(client_key="qa:shared-consult", http_post=synthetic_post,
+                rate_limiter=limiter, cache=cache)
+    failed, code = consult_packages("Gợi ý gói view TikTok", **opts)
+    assert code == 200 and failed["ai_status"] == "error"
+    assert failed["model"] == "catalog-grounding-fallback"
+    result, code = consult_packages("Gợi ý gói view TikTok", **opts)
+    assert code == 200 and result["ai_status"] == "ok" and not result["cached"]
+    assert result["model"] == "gemini-3.5-flash-lite" and len(calls) == 2
+    assert QA_KEY not in json.dumps(result)
+    assert QA_KEY not in "".join(iter_consult_sse_events(result))
+    assert '"ai_status": "ok"' in "".join(iter_consult_sse_events(result))

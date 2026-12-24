@@ -181,7 +181,7 @@ html[data-theme="light"],
 }
 
 html {
-  font-size: 16px;
+  font-size: 1rem;
   scroll-behavior: smooth;
   overflow-x: clip;
 }
@@ -302,10 +302,10 @@ a {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  border-radius: var(--bio-radius-xl);
+  border-radius: var(--bb-radius-card);
   background: var(--bio-surface);
-  border: 1px solid var(--bio-border);
-  box-shadow: var(--bio-shadow-hero);
+  border: var(--bb-line);
+  box-shadow: var(--bb-shadow);
   overflow: hidden;
 }
 
@@ -880,10 +880,10 @@ a {
   flex-direction: column;
   gap: 16px;
   padding: 20px;
-  border-radius: var(--bio-radius-lg);
-  background: var(--bio-surface);
-  border: 1px solid var(--bio-border);
-  box-shadow: var(--bio-shadow-card);
+  border-radius: var(--bb-radius-card);
+  background: var(--bb-surface);
+  border: var(--bb-line);
+  box-shadow: var(--bb-shadow);
 }
 
 .bio-section-block {
@@ -1305,7 +1305,7 @@ html.is-embedded .bio-preview-pane {
   .bio-input,
   .bio-select,
   .bio-textarea {
-    font-size: 16px;
+    font-size: 1rem;
   }
 
   .bio-mode-tabs {

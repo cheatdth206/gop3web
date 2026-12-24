@@ -53,9 +53,8 @@
 
 .maple-dim {
   background-color: var(--color-bg-subtle);
-  border: 1px solid var(--color-line);
-  box-shadow: none;
-  opacity: 0.92;
+  border: var(--admin-card-width) solid var(--admin-edge);
+  box-shadow: var(--admin-hard-shadow);
 }
 
 .maple-glow-amber {
@@ -327,3 +326,14 @@
 #mapleDashboardReactRoot [class~="text-[#6b6258]"] {color:var(--color-ink-3)}
 #mapleDashboardReactRoot [class~="text-[#9a5a0e]"] {color:var(--color-warn)}
 #mapleDashboardReactRoot [class~="text-[#4f7c3c]"] {color:var(--color-success)}
+
+/* Compiled dashboard utility labels used fixed px sizes; scale those labels
+   without changing the React tree, data bindings or Tailwind build output. */
+#mapleDashboardReactRoot .text-\[10px\] { font-size: calc(10px * var(--font-scale, 1)); }
+#mapleDashboardReactRoot .text-\[11px\] { font-size: calc(11px * var(--font-scale, 1)); }
+#mapleDashboardReactRoot .text-\[15px\] { font-size: calc(15px * var(--font-scale, 1)); }
+@media (min-width: 1280px) {
+  #mapleDashboardReactRoot .xl\:text-\[15px\] { font-size: calc(15px * var(--font-scale, 1)); }
+}
+#mapleDashboardReactRoot article .maple-hero-mini { border: var(--admin-inner-width) solid var(--admin-edge); }
+#mapleDashboardReactRoot article .maple-raised-sm:not(button) { border: var(--admin-inner-width) solid var(--admin-edge); box-shadow: none; }

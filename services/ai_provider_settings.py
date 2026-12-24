@@ -9,7 +9,7 @@ from config.crypto_config import ENCRYPTION_ENV_KEY, ENCRYPTION_OLD_ENV_KEY, ENC
 from services import data_crypto
 
 CONFIG_KEY = "ai_provider_encrypted_v1"
-DEFAULT_MODELS = {"gemini": "gemini-2.0-flash", "openai": "gpt-4o-mini"}
+DEFAULT_MODELS = {"gemini": "gemini-3.5-flash-lite", "openai": "gpt-4o-mini"}
 
 
 class AISettingsError(Exception):

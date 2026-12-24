@@ -812,3 +812,9 @@ html[data-bento-surface="1"][data-theme="dark"] {
  --bb-shadow:4px 4px 0 var(--bb-shadow-ink);--bb-shadow-hover:5px 5px 0 var(--bb-shadow-ink);
  --bb-shadow-small:2px 2px 0 var(--bb-shadow-ink);--bb-shadow-button:3px 3px 0 var(--bb-shadow-ink);
 }
+
+html[data-bento-surface="1"][data-theme="anime-paper"] {
+ --bb-paper:#FFF9EC;--bb-surface:#FFFEFA;--bb-grid-line:rgba(15,23,42,.045);
+ --bg-page:var(--bb-paper);--bg-card:var(--bb-surface);--color-bg:var(--bb-paper);
+ --color-surface:var(--bb-surface);
+}

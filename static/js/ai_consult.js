@@ -233,7 +233,7 @@
               history: historySnapshot,
             }),
           },
-          7000
+          18000
         );
         if (!jRes.ok) {
           const errData = await jRes.json().catch(() => ({}));
@@ -263,7 +263,7 @@
                 history: historySnapshot,
               }),
             },
-            9000
+            18000
           );
           sseStatus = res.status;
 
@@ -317,7 +317,7 @@
             }
           }
         } catch (sseErr) {
-          if (sseStatus === 400 || sseStatus === 404 || sseStatus === 429) {
+          if (sseErr.name === "AbortError" || sseStatus === 400 || sseStatus === 404 || sseStatus === 429) {
             throw sseErr;
           }
           if (!streamedText && !finalMeta) {
@@ -339,7 +339,8 @@
 
         const assistantEntry = {
           role: "assistant",
-          content: (finalMeta && finalMeta.reply) || streamedText || "Mình chưa nhận được phản hồi rõ ràng, bạn thử hỏi lại nhé.",
+          content: ((finalMeta && finalMeta.reply) || streamedText || "Mình chưa nhận được phản hồi rõ ràng, bạn thử hỏi lại nhé.") +
+            (finalMeta && finalMeta.ai_status && finalMeta.ai_status !== "ok" ? "\n\n(Gợi ý từ bảng giá dự phòng, AI chưa phản hồi.)" : ""),
           suggestSlug: (finalMeta && finalMeta.suggestSlug) || null,
           suggestService: (finalMeta && finalMeta.suggestService) || null,
         };
@@ -366,10 +367,12 @@
       }
     }
 
-    // Keep one floating launcher outside the header so only search/cart occupy it.
+    // Keep the launcher in the public header so it never covers a form or price.
     if (sdRoot && document.body) {
-      document.body.appendChild(sdRoot);
-      sdRoot.classList.remove("dth-speed-dial--header");
+      const headerActions = document.querySelector(".ct-public-header.site-header .header-actions");
+      const target = headerActions || document.body;
+      if (sdRoot.parentElement !== target) target.appendChild(sdRoot);
+      sdRoot.classList.toggle("dth-speed-dial--header", Boolean(headerActions));
     }
     fab.addEventListener("click", () => setOpen(panel.hidden));
     if (closeBtn) {

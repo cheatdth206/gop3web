@@ -88,8 +88,8 @@
         navigator.serviceWorker.getRegistration('/').then(function (r) { if (r) r.update(); }).catch(function () {});
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           try {
-            if (!sessionStorage.getItem('dth:sw-v13')) {
-              sessionStorage.setItem('dth:sw-v13', '1');
+            if (!sessionStorage.getItem('dth:sw-v15')) {
+              sessionStorage.setItem('dth:sw-v15', '1');
               window.location.reload();
             }
           } catch (e) {}

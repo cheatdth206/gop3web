@@ -17,7 +17,7 @@ from services import tg_shop_wallet_service as wallet
 def ledger(tmp_path, monkeypatch):
     engine = create_engine("sqlite:///" + str(tmp_path / "bank.sqlite"))
     models.Base.metadata.create_all(engine, tables=[
-        models.Order.__table__, models.ProcessedTransaction.__table__,
+        models.Order.__table__, models.CartBatch.__table__, models.ProcessedTransaction.__table__,
         models.UnmatchedTransaction.__table__, models.TelegramWalletUser.__table__,
         models.TelegramWalletTx.__table__,
     ])
@@ -37,6 +37,7 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.setattr(telegram_bot, "send_telegram_msg", lambda *a, **k: True)
     monkeypatch.setattr(telegram_bot, "send_admin_order_alert", lambda *a, **k: True)
     monkeypatch.setattr(telegram_customer_service, "send_customer_message", lambda *a, **k: True)
+    monkeypatch.setattr(telegram_customer_service, "notify_customer_order_status", lambda *a, **k: True)
     monkeypatch.setattr(wallet, "get_exchange_rate_usdt", lambda **kwargs: 25000)
     yield sessions
     sessions.remove()

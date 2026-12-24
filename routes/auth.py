@@ -431,6 +431,8 @@ def api_auth_logout():
     try:
         resp = jsonify({"ok": True})
         clear_session(db, resp, req=request)
+        from services.web_wallet_auth import clear_wallet_session
+        clear_wallet_session(db, resp, request)
         resp.delete_cookie(LOOKUP_COOKIE_NAME, path="/", samesite="Lax")
         db.commit()
         resp.headers["Cache-Control"] = "no-store"

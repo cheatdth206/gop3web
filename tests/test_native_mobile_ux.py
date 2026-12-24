@@ -20,8 +20,9 @@ def test_ai_consult_is_the_only_chat_launcher(monkeypatch):
     assert 'id="dthSpeedDialMenu"' not in html
     assert "support_assistant.js" not in html
     js = (ROOT / "static/js/ai_consult.js").read_text()
-    assert "document.body.appendChild(sdRoot)" in js
-    assert "actions.appendChild(sdRoot)" not in js
+    assert html.count('id="btnOpenAiConsult"') == 1
+    assert 'class="dth-speed-dial dth-speed-dial--header"' in html
+    assert "if (sdRoot.parentElement !== target)" in js
     assert "dth-speed-dial--header" in js
 
 def test_topup_quote_separate_result_and_explicit_new_request():

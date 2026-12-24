@@ -12,7 +12,7 @@
         <option value="email" {{ 'selected' if ctype=='email' else '' }}>Email</option>
       </select>
       <input name="source" value="{{ source }}" placeholder="Lọc theo trang nguồn">
-      <button type="submit">Lọc</button>
+      <button type="submit" class="primary">Lọc</button>
       <a class="btn" href="/api/admin/leads?format=csv">Xuất CSV</a>
     </form>
     <div class="card">

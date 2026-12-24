@@ -239,11 +239,11 @@ body.vt-body [hidden],
 
 /* Hero Banner */
 .vt-hero {
-  background: var(--vt-surface);
-  border: 1px solid var(--vt-border);
-  border-radius: var(--radius-md);
+  background: var(--bb-surface);
+  border: var(--bb-line);
+  border-radius: var(--bb-radius-card);
   padding: 24px;
-  box-shadow: var(--vt-shadow);
+  box-shadow: var(--bb-shadow);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -333,11 +333,11 @@ body.vt-body [hidden],
 
 /* Studio Card */
 .vt-card {
-  background: var(--vt-surface);
-  border: 1px solid var(--vt-border);
-  border-radius: var(--radius-md);
+  background: var(--bb-surface);
+  border: var(--bb-line);
+  border-radius: var(--bb-radius-card);
   padding: 24px;
-  box-shadow: var(--vt-shadow);
+  box-shadow: var(--bb-shadow);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -976,8 +976,8 @@ body.vt-body [hidden],
 
 .vt-pk-fighter {
   padding: 20px 18px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--vt-border);
+  border-radius: var(--bb-radius-inner);
+  border: 1.5px solid var(--bb-ink);
   background: var(--vt-surface-sub);
   display: flex;
   flex-direction: column;
@@ -996,8 +996,8 @@ body.vt-body [hidden],
 }
 
 .vt-pk-fighter.is-winner {
-  border-color: var(--vt-accent);
-  box-shadow: var(--vt-shadow-md);
+  border-color: var(--bb-link);
+  box-shadow: none;
 }
 
 .vt-pk-fighter-head {

@@ -329,7 +329,7 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Dán UID, link hoặc tìm dịch vụ…" aria-label="Tìm kiếm dịch vụ" enterkeyhint="search" autocomplete="off">
+            <input type="search" id="heroQuickSearchInput" class="dth-hero-search__input" placeholder="Link, UID hoặc tên dịch vụ" aria-label="Tìm kiếm dịch vụ" enterkeyhint="search" autocomplete="off">
             <button type="submit" class="dth-hero-search__btn">Tìm ngay</button>
           </form>
       <div class="bento-filters" role="group" aria-label="Lọc dịch vụ">
@@ -5023,7 +5023,7 @@
       window.__dthSwRegistering = true;
       window.addEventListener('load', function () {
         try {
-          navigator.serviceWorker.register('/static/sw.js', { scope: '/' }).catch(function () {});
+          navigator.serviceWorker.register('/static/sw.js', { scope: '/', updateViaCache: 'none' }).catch(function () {});
         } catch (_) {}
       });
     })();

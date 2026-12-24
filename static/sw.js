@@ -8,12 +8,12 @@
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v14';
-const PAGES_CACHE = 'dthub-pages-v14';
+const SHELL_CACHE = 'dthub-shell-v15';
+const PAGES_CACHE = 'dthub-pages-v15';
 const IMAGE_CACHE = 'dthub-img-v4';
 const FONT_CACHE = 'dthub-fonts-v4';
 const API_CACHE = 'dthub-api-v6';
-const HANDBOOK_BUILD_REV = '20261223-qa1';
+const HANDBOOK_BUILD_REV = '20261224-ui15';
 const HANDBOOK_CACHE = `dthub-handbook-${HANDBOOK_BUILD_REV}`;
 const VALID_CACHES = new Set([SHELL_CACHE, PAGES_CACHE, IMAGE_CACHE, FONT_CACHE, API_CACHE, HANDBOOK_CACHE]);
 
@@ -43,10 +43,6 @@ const HANDBOOK_PRECACHE_URLS = [
   '/static/images/handbook/order-flow.svg',
   '/static/images/handbook/vietqr-guide.svg',
   '/static/images/handbook/order-track.svg',
-  '/static/js/handbook_offline.js',
-  '/static/css/tokens.css',
-  '/static/css/ui_primitives.css',
-  '/static/css/layout_shell.css',
 ];
 
 const NEVER_CACHE_PREFIXES = [
@@ -129,15 +125,29 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.all([
       caches.open(SHELL_CACHE).then((cache) => Promise.allSettled(PRECACHE_URLS.map((u) => cache.add(u)))),
-      caches.open(HANDBOOK_CACHE).then((cache) =>
-        Promise.allSettled(
-          HANDBOOK_PRECACHE_URLS.map((u) =>
-            fetch(u)
-              .then((resp) => (isResponseCacheable(resp) ? cache.put(u, resp.clone()) : undefined))
-              .catch(() => {})
-          )
-        )
-      ),
+      caches.open(HANDBOOK_CACHE).then(async (cache) => {
+        // Precache exactly the stylesheet/script URLs referenced by the current
+        // HTML. Never mix a new document with unversioned old CSS.
+        const assets = new Set();
+        await Promise.allSettled(HANDBOOK_PRECACHE_URLS.map(async (u) => {
+          try {
+            const response = await fetch(u, {cache:'no-cache'});
+            if (!isResponseCacheable(response)) return;
+            await cache.put(u, response.clone());
+            if (!isHandbookRoute(u)) return;
+            const html = await response.text();
+            for (const m of html.matchAll(/(?:href|src)=["']([^"']+)["']/gi)) {
+              try {
+                const url = new URL(m[1].replace(/&amp;/g,'&'), self.location.origin);
+                if (url.origin === self.location.origin && url.pathname.startsWith('/static/') && STATIC_ASSET_RE.test(url.pathname)) assets.add(url.href);
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }));
+        await Promise.allSettled([...assets].map(async (u) => {
+          try { const response = await fetch(u, {cache:'no-cache'}); if (isResponseCacheable(response)) await cache.put(u,response); } catch (_) {}
+        }));
+      }),
     ]).then(() => self.skipWaiting())
   );
 });
@@ -145,7 +155,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !VALID_CACHES.has(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('dthub-') && !VALID_CACHES.has(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -218,16 +228,13 @@ async function trimBoundedCache(cache, maxEntries, maxAgeMs) {
 
 async function handbookCacheFirst(request, pathname) {
   const cache = await caches.open(HANDBOOK_CACHE);
-  const cached = (await cache.match(request)) || (await cache.match(pathname)) || (await cache.match(request, { ignoreSearch: true }));
-  if (cached) return cached;
+  const cached = (await cache.match(request)) || (await cache.match(pathname));
   try {
-    const response = await fetch(request);
-    if (isResponseCacheable(response)) {
-      await cache.put(pathname, response.clone()).catch(() => {});
-    }
+    const response = await fetch(request, {cache:'no-cache'});
+    if (isResponseCacheable(response)) await cache.put(request, response.clone()).catch(() => {});
     return response;
   } catch {
-    return offlineFallbackResponse();
+    return cached || offlineFallbackResponse();
   }
 }
 
@@ -341,6 +348,7 @@ async function shellStaleWhileRevalidate(event, request) {
   const cache = await caches.open(SHELL_CACHE);
   // Match ONLY the exact versioned URL (?v=...) first so new deploys never get stale CSS/JS
   const exactCached = await cache.match(request);
+  const versioned = new URL(request.url).searchParams.has('v');
   const reqPathname = (() => {
     try {
       return new URL(request.url).pathname;
@@ -349,7 +357,7 @@ async function shellStaleWhileRevalidate(event, request) {
     }
   })();
 
-  const netPromise = fetch(request).then(async (response) => {
+  const netPromise = fetch(request, versioned ? {} : {cache:"no-cache"}).then(async (response) => {
     if (isResponseCacheable(response)) {
       try {
         if (reqPathname) {
@@ -372,7 +380,7 @@ async function shellStaleWhileRevalidate(event, request) {
     return response;
   });
 
-  if (exactCached) {
+  if (versioned && exactCached) {
     event.waitUntil(netPromise.catch(() => {}));
     return exactCached;
   }
@@ -380,9 +388,8 @@ async function shellStaleWhileRevalidate(event, request) {
   try {
     return await netPromise;
   } catch {
-    const fallback =
-      (await cache.match(request, { ignoreSearch: true })) ||
-      (await caches.open(HANDBOOK_CACHE).then(async (hc) => (await hc.match(request)) || hc.match(request, { ignoreSearch: true })));
+    const fallback = exactCached || await caches.open(HANDBOOK_CACHE).then(hc => hc.match(request));
+    // A different version is never a valid stylesheet/script fallback.
     if (fallback) return fallback;
     throw new Error('Network and cache miss for static asset');
   }
@@ -422,7 +429,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Offline-first Customer Handbook (/so-tay & /so-tay/*) -> Cache-First (revisioned by HANDBOOK_BUILD_REV)
+  // Network-first Customer Handbook (/so-tay & /so-tay/*) with offline fallback (revisioned by HANDBOOK_BUILD_REV)
   if (!hasBypassQuery(url) && isHandbookRoute(pathname)) {
     event.respondWith(handbookCacheFirst(req, pathname));
     return;

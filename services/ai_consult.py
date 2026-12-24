@@ -18,7 +18,7 @@ from services.ai_common import (
     InMemoryRateLimiter,
     call_llm_structured_json,
     compute_input_hash,
-    get_ai_provider_config,
+    get_combo_ai_provider_config,
 )
 from services.catalog_registry import (
     _sanitize_public_obj,
@@ -447,7 +447,7 @@ def consult_packages(
 
     clean_history = sanitize_history(history)
     catalog = build_live_pricing_catalog(cfg=cfg)
-    provider_cfg = get_ai_provider_config()
+    provider_cfg = get_combo_ai_provider_config()
 
     cache_store = cache or CONSULT_CACHE
     cache_key = compute_input_hash(
@@ -456,6 +456,7 @@ def consult_packages(
             "catalog_hash": catalog["catalog_hash"],
             "provider": provider_cfg["provider"],
             "model": provider_cfg["model"],
+            "config_fingerprint": compute_input_hash("consult-provider-cache", provider_cfg["api_key"]),
             "msg": normalize_vi(clean_msg),
             "history": [
                 {"r": m["role"], "c": normalize_vi(m["content"])}
@@ -468,7 +469,8 @@ def consult_packages(
         return {**cached_val, "cached": True}, 200
 
     raw_output: dict[str, Any] | None = None
-    used_model = provider_cfg["model"]
+    used_model = "catalog-grounding-fallback"
+    ai_status = "error" if provider_cfg["provider"] == "storage_error" else "unconfigured"
 
     if provider_cfg["provider"] in ("gemini", "openai") and provider_cfg["api_key"]:
         system_prompt = build_consult_system_prompt(catalog)
@@ -481,13 +483,16 @@ def consult_packages(
                 system_prompt=system_prompt,
                 messages=llm_messages,
                 json_schema=_GEMINI_CONSULT_SCHEMA,
-                timeout=6.0,
+                timeout=10.0,
                 http_post=http_post,
             )
+            used_model = provider_cfg["model"]
+            ai_status = "ok"
         except Exception:
             # Graceful fallback grounded in live catalog if upstream times out or errors
             raw_output = local_catalog_consult(clean_msg, clean_history, catalog)
             used_model = "catalog-grounding-fallback"
+            ai_status = "error"
     else:
         raw_output = local_catalog_consult(clean_msg, clean_history, catalog)
 
@@ -498,10 +503,12 @@ def consult_packages(
         "suggestSlug": validated["suggestSlug"],
         "suggestService": validated["suggestService"],
         "model": used_model,
+        "ai_status": ai_status,
         "catalog_hash": catalog["catalog_hash"],
         "cached": False,
     }
-    cache_store.set(cache_key, result)
+    if ai_status != "error":
+        cache_store.set(cache_key, result)
     return result, 200
 
 
@@ -525,6 +532,7 @@ def iter_consult_sse_events(result: dict[str, Any]) -> Iterator[str]:
             "suggestService": result.get("suggestService"),
             "cached": bool(result.get("cached", False)),
             "model": result.get("model") or "",
+            "ai_status": result.get("ai_status") or "unconfigured",
         },
         ensure_ascii=False,
     )

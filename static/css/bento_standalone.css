@@ -27,6 +27,16 @@
     background-color: var(--sb-paper);
   }
 
+  /* Shared semantic palette: Anime Paper stays light rather than inheriting
+     the dark contrast pair; signed invoice content always resembles white paper. */
+  html[data-theme="anime-paper"] body.dth-standalone-bento {
+    --sb-paper: var(--paper, #F8FAFC);
+    --sb-face: var(--color-surface, #FFFFFF);
+    --sb-ink: var(--color-ink, #0F172A);
+    --sb-edge: var(--ink, #0F172A);
+    --sb-shadow: 4px 4px 0 var(--sb-edge);
+  }
+
   /* A full-width, compact header; controls retain their original action IDs.
      It may wrap at 320px/130% rather than hide controls or navigation. */
   body.dth-standalone-bento .dth-standalone-topbar {
@@ -167,6 +177,37 @@
   body.dth-standalone-bento .pfm-qr-frame {border:2px solid var(--sb-edge);border-radius:14px;background:var(--sb-face);box-shadow:none;}
   body.dth-standalone-bento .pfm-qr-img {background:#fff;border:1.5px solid #0F172A;border-radius:12px;max-width:100%;height:auto;}
 
+  /* Page owner selectors use class-specific specificity; match them directly
+     so Anime Paper and the standalone fallback do not restore old hairlines. */
+  html body.gift-clay-page.dth-standalone-bento .gift-card,
+  html body.track-page.dth-standalone-bento .track-card,
+  html body.pfm-body.dth-standalone-bento .pfm-card {
+    border:2px solid var(--sb-edge);
+    border-radius:20px;
+    background:var(--sb-face);
+    color:var(--sb-ink);
+    box-shadow:var(--sb-shadow);
+  }
+  body.dth-standalone-bento :is(.dth-standalone-topbar button,.dth-standalone-nav-btn) svg {
+    display:block;width:1.15em;height:1.15em;flex:none;
+  }
+  body.dth-standalone-bento :is(.pfm-copy-btn,.bio-mini-btn,.text-input,.pfm-btn-primary,.pfm-btn-secondary) {
+    font-size:1rem;
+    min-height:44px;
+  }
+  body.dth-standalone-bento :is(.gift-meta-grid,.pfm-summary-grid,.bio-link-list) > * {
+    min-width:0;
+  }
+  html[data-font-scale="115"] body.dth-standalone-bento,
+  html[data-font-scale="130"] body.dth-standalone-bento {
+    line-height:1.55;
+  }
+  @media(max-width:600px) {
+    html:is([data-font-scale="115"],[data-font-scale="130"]) body.gift-clay-page .gift-meta-grid {
+      grid-template-columns:minmax(0,1fr);
+    }
+  }
+
   /* Preserve custom Bio palette within its banner/links; the shell follows site tokens. */
   body.dth-standalone-bento.bio-body .bio-card-banner {
     border-top: 4px solid var(--bio-accent);
@@ -239,6 +280,11 @@
   body.dth-invoice-screen.dth-standalone-bento {
     margin:0;min-height:100dvh;box-sizing:border-box;
     font-family:system-ui,-apple-system,sans-serif;
+    color-scheme:light;
+    --sb-paper:#F8FAFC;--sb-face:#FFFFFF;--sb-ink:#0F172A;
+    --sb-edge:#0F172A;--sb-shadow:4px 4px 0 #0F172A;
+    --sb-grid:rgba(15,23,42,.045);
+    background-color:var(--sb-paper);color:var(--sb-ink);
   }
   body.dth-invoice-screen.dth-standalone-bento .sheet {
     width:calc(100% - 32px);max-width:760px;box-sizing:border-box;
@@ -248,7 +294,7 @@
   body.dth-invoice-screen .head > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
   body.dth-invoice-screen table {table-layout:fixed;overflow-wrap:anywhere;}
   body.dth-invoice-screen :is(th,td) {padding:10px 6px;border-bottom:1px solid #CBD5E1;vertical-align:top;}
-  body.dth-invoice-screen .verify-box {background:#F8FAFC;flex-wrap:wrap;}
+  body.dth-invoice-screen .verify-box {background:#F8FAFC;color:#0F172A;flex-wrap:wrap;}
   body.dth-invoice-screen .verify-box > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
   body.dth-invoice-screen .verify-box img {flex:0 0 auto;width:120px;height:120px;object-fit:contain;}
   body.dth-invoice-screen .verify-box div {flex:1 1 180px;}
@@ -263,4 +309,6 @@
 }
 @media print {
   .dth-invoice-screen-header {display:none !important;}
+  body.dth-invoice-screen,body.dth-invoice-screen .sheet {color-scheme:light;background:#fff;color:#0F172A;}
+  body.dth-invoice-screen .verify-box {background:#fff;color:#0F172A;break-inside:avoid;}
 }

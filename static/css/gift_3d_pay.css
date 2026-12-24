@@ -1197,7 +1197,7 @@ body.pfm-body [hidden],
   background: var(--g3p-surface);
   color: var(--g3p-text);
   font-family: inherit;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .g3d-riddle-input:focus {

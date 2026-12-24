@@ -400,7 +400,7 @@ html[data-theme] body.reviews-page .reviews-summary-hero{background:var(--bb-yel
 html[data-theme] body.reviews-page .reviews-summary-hero :is(.reviews-score-val,.reviews-score-meta,.reviews-dist-label,.reviews-dist-count){color:var(--bb-ink)}
 html[data-theme] body.reviews-page .review-list-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 html[data-theme] body.reviews-page .review-list-filters :is(select,button,a){min-height:44px;border:1.5px solid var(--bento-edge);border-radius:12px}
-html[data-theme] body.reviews-page .review-verified-card{padding:16px;border:1.5px solid var(--bento-edge);border-radius:16px;background:var(--bento-face);box-shadow:var(--bento-small-shadow)}
+html[data-theme] body.reviews-page .review-verified-card{padding:16px;border:2px solid var(--bento-edge);border-radius:16px;background:var(--bento-face);box-shadow:var(--bento-small-shadow)}
 html[data-theme] body.reviews-page #reviewSubmitForm :is(input:not([type=file]),textarea){padding:12px;min-height:44px;border:1.5px solid var(--bento-edge);border-radius:12px;background:var(--bb-surface);color:var(--bb-ink)}
 html[data-theme] body.dth-combo-page .dth-cb-main{max-width:var(--bb-shell-max);padding-inline:var(--bb-shell-px)}
 html[data-theme] body.dth-combo-page .dth-cb-hero{padding:clamp(16px,3vw,24px);background:var(--bb-lav);color:var(--bb-ink);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
@@ -423,3 +423,10 @@ html[data-theme] body.legal-page .legal-article .legal-hero :is(h1,.legal-hero-m
 html[data-theme] body.reviews-page .reviews-community-item{border:1px solid var(--bento-edge);box-shadow:none;background:var(--bb-surface);color:var(--bb-ink)}
 html[data-theme] body.reviews-page .reviews-dist-bars{border:1px solid var(--bento-edge);box-shadow:none;background:var(--bb-surface)}
 html[data-theme] body.status-page .hero-actions button{min-height:44px;border-radius:12px;border:1.5px solid var(--bento-edge)}
+
+/* Consistent controls and headline ink on independent public routes. */
+@media screen {
+ html[data-theme] body .ct-public-header.site-header .header-actions :is(#btnHeaderCmdPalette,#headerCartBtn) {border:2px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:12px}
+ html[data-theme] body:is(.reviews-page,.vip-body) :is(h1,h2) .hl {background:none;-webkit-text-fill-color:currentColor;color:inherit}
+ html[data-theme] body .site-header .header-actions #dthSpeedDialRoot.dth-speed-dial--header {display:flex;position:relative;inset:auto;z-index:auto;flex:0 0 44px;width:44px;height:44px;order:3}
+}

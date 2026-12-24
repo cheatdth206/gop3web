@@ -547,6 +547,13 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
   font-weight: 600;
 }
 
+/* Theme defaults set body to a fixed 15px; retain density at 100% but
+   honor the shared accessibility setting on every admin route. */
+body:has(.admin-layout),
+body.admin-login-page {
+  font-size: calc(15px * var(--font-scale, 1));
+}
+
 /* 4. Cards, KPI Cards & Panels (2px outer / 1.5px inner; dense hard shadow) */
 .admin-card,
 .kpi-card,

@@ -171,6 +171,9 @@
     </div>
 
     <div class="header-actions">
+      {% if is_feature_enabled is defined and is_feature_enabled('ai_package_consultant') %}
+      {% include 'partials/ai_consult_trigger.html' %}
+      {% endif %}
       {% set _cmdk_enabled = is_feature_enabled is defined and is_feature_enabled('command_palette_search') %}
       {% set _cmdk_tag = 'button' if _cmdk_enabled else 'a' %}
       <{{ _cmdk_tag }}{% if _cmdk_enabled %} type="button"{% else %} href="/#heroQuickSearchInput"{% endif %} id="btnHeaderCmdPalette" class="action-btn {{ 'dth-cmdk-trigger-btn' if _cmdk_enabled else 'dth-mobile-search-fallback' }}"{% if _cmdk_enabled %} data-open-cmdk="1" aria-label="Tìm kiếm nhanh toàn web (Ctrl+K)" title="Tìm kiếm nhanh (Ctrl+K)"{% else %} aria-label="Tìm dịch vụ"{% endif %}>

@@ -318,7 +318,8 @@ def get_customer_bot_config(db=None) -> dict:
         db=db,
     )
 
-    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
+    from services.telegram_env_migration import switched
+    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes") or switched("customer", db)
     db_tok = "" if env_only else str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
     env_tok = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
     if db_tok and not _is_masked_placeholder(db_tok):
@@ -548,6 +549,48 @@ def _call_telegram_bot_method_with_retry(
     return False, last_code, last_body, last_err
 
 
+def _sync_customer_env_migration(bot_token="", bot_username="", db=None, http_get=None, http_post=None):
+    from services.telegram_env_migration import env_secret, expected_url, read_settings, mark_switched
+    def fail(code, msg):
+        return {"ok": False, "success": False, "status_code": 400, "error": code, "msg": msg}
+    token = str(os.getenv("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
+    secret = env_secret("customer")
+    if not token or not secret or not env_secret("admin"):
+        return fail("migration_env_missing", "Thiếu token/secret ENV hợp lệ; chưa đổi webhook.")
+    if bot_token and not _is_masked_placeholder(bot_token):
+        return fail("migration_use_env", "Dùng token ENV hiện có, không nhập token vào biểu mẫu.")
+    try:
+        settings = read_settings([SETTING_KEY_BOT_TOKEN, SETTING_KEY_BOT_USERNAME], db)
+    except Exception:
+        return fail("migration_db_unavailable", "Chưa đọc được cấu hình cũ; chưa đổi webhook.")
+    old = settings.get(SETTING_KEY_BOT_TOKEN, "")
+    if old and not _is_masked_placeholder(old) and not hmac.compare_digest(old, token):
+        return fail("migration_token_mismatch", "Token ENV không khớp bot hiện có; chưa đổi webhook.")
+    expected_name = _clean_bot_username(settings.get(SETTING_KEY_BOT_USERNAME) or os.getenv("CUSTOMER_TELEGRAM_BOT_USERNAME") or DEFAULT_CUSTOMER_BOT_USERNAME)
+    ok, _, me, _ = _call_telegram_bot_method_with_retry(token, "getMe", use_get=True, http_get=http_get, http_post=http_post, timeout=5)
+    actual_name = _clean_bot_username((me.get("result") or {}).get("username") or "") if ok else ""
+    if not actual_name or actual_name.lower() != expected_name.lower():
+        return fail("migration_identity_mismatch", "Chưa xác minh ENV đúng bot khách hiện có; chưa đổi webhook.")
+    url = expected_url("customer")
+    ok, _, _, _ = _call_telegram_bot_method_with_retry(token, "setWebhook", payload={"url": url, "secret_token": secret, "allowed_updates": ["message", "callback_query"], "drop_pending_updates": False}, http_get=http_get, http_post=http_post, timeout=5)
+    if not ok:
+        return fail("migration_setup_failed", "Telegram chưa xác nhận webhook; giữ chế độ tương thích.")
+    ok, _, info, _ = _call_telegram_bot_method_with_retry(token, "getWebhookInfo", use_get=True, http_get=http_get, http_post=http_post, timeout=5)
+    remote = (info.get("result") or {}) if ok else {}
+    if not ok or remote.get("url") != url or not mark_switched("customer", url, db):
+        return fail("migration_confirmation_failed", "Chưa xác nhận URL/marker; giữ chế độ tương thích.")
+    # Persist only public metadata; never overwrite either legacy credential.
+    _write_db_settings_map({SETTING_KEY_BOT_USERNAME: actual_name, SETTING_KEY_WEBHOOK_STRICT: "1",
+        SETTING_KEY_WEBHOOK_INFO: json.dumps({"url": url, "expected_url": url, "bot_username": actual_name,
+            "pending_update_count": int(remote.get("pending_update_count") or 0),
+            "synced_at": models.format_datetime_vn(now_gmt7())}, ensure_ascii=False)}, db=db)
+    return {"ok": True, "success": True, "migration_complete": True, "configured": True, "has_token": True,
+            "has_webhook_secret": True, "token_source": "env", "bot_username": actual_name,
+            "webhook_url": url, "expected_url": url, "url_matches": True,
+            "pending_update_count": int(remote.get("pending_update_count") or 0),
+            "msg": "Đã xác minh webhook ENV của bot khách; khóa cũ được giữ để hoàn tác."}
+
+
 def sync_customer_bot_webhook(
     bot_token: str = "",
     bot_username: str = "",
@@ -564,6 +607,9 @@ def sync_customer_bot_webhook(
        (auto-waiting 1.2s+ and retrying on 429 retry_after).
     5. Enable strict secret verification (`customer_telegram_webhook_strict = "1"`) & call `getWebhookInfo`.
     """
+    from services.telegram_env_migration import migration_enabled
+    if migration_enabled():
+        return _sync_customer_env_migration(bot_token, bot_username, db=db, http_get=http_get, http_post=http_post)
     cur_cfg = get_customer_bot_config(db=db)
     raw_input_token = str(bot_token or "").strip()
     env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")

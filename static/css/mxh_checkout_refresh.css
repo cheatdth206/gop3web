@@ -66,7 +66,7 @@ html[data-theme] body.lh-landing-body #panel-mxh #mxhServerList .mxh-radio-price
 #panel-mxh .mxh-mobile-checkout-summary{display:none}
 @media(min-width:1024px){
  html[data-theme] body.lh-landing-body #panel-mxh #mxhForm.mxh-refresh-grid,#panel-mxh #mxhForm.mxh-refresh-grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr)!important;gap:16px!important}
- #panel-mxh .mxh-refresh-right{position:sticky;top:calc(var(--header-height,70px) + 12px);max-height:calc(100dvh - var(--header-height,70px) - 24px);overflow-y:auto;scrollbar-width:thin;align-self:start}
+ #panel-mxh .mxh-refresh-right{position:sticky;top:calc(var(--header-height,70px) + 12px);max-height:calc(100dvh - var(--header-height,70px) - 72px);overflow-y:auto;scrollbar-width:thin;align-self:start}
  #panel-mxh .mxh-checkout-actions{position:sticky;bottom:0;background:var(--mxh-surface);padding:8px 0;z-index:3}
 }
 @media(max-width:1023px){
@@ -85,3 +85,6 @@ html[data-theme] body.lh-landing-body #panel-mxh #mxhServerList .mxh-radio-price
 #panel-mxh .mxh-selected-summary{font-size:.74rem;padding:7px 9px;border:1px solid #a5b4fc;background:var(--mxh-selected);border-radius:9px;color:var(--mxh-ink);margin:6px 0;overflow-wrap:anywhere}
 @media(min-width:1024px){#panel-mxh .mxh-mobile-checkout-summary{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:10px;color:var(--mxh-ink);font-size:.75rem}#panel-mxh .mxh-mobile-checkout-summary strong{color:var(--mxh-indigo);font-size:.95rem}}
 @media(max-width:640px){html[data-theme] body.lh-landing-body #panel-mxh #mxhForm .mxh-link-group .dth-inline-action-btn span:not([aria-hidden]){display:inline!important}}
+
+html[data-theme] body.lh-landing-body #panel-mxh .mxh-refresh-card #mxhQtyPresets:not([hidden]){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px!important}
+html[data-theme] body.lh-landing-body #panel-mxh .mxh-refresh-card #mxhQtyPresets>button{min-width:0!important;padding:7px 3px!important;font-size:.76rem!important;white-space:nowrap}

@@ -4736,7 +4736,7 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   const shortenedName=meta.radioName.replace(/^(?:TikTok|Facebook|Instagram|YouTube|Telegram|Threads|Twitter|Shopee)\s*[-:–]?\s*/i,"").replace(/^(?:Video\s+Views?|Views?\s+Video|View|Like|Follow|Sub|Comment|Share|Tim|Lượt\s+xem)\s*[–—:\-]\s*/i,"").trim()||meta.radioName;
   const sourceText=`${service.name||""} ${normalizeMxhPlainText(service.description||service.desc||"")}`;
   const liveSpeed=String(service.speed_24h_label||"").trim() || (Number(service.speed_24h_per_hour||service.speed_per_hour)>0?getMxhSpeedBadgeText(service,meta):"");
-  const describedSpeed=sourceText.match(/(?:tốc\s*độ|speed)\s*[:~\-]?\s*([^~\n.;•|]{2,32})/i)?.[1]?.trim();
+  const describedSpeed=sourceText.match(/(?:tốc\s*độ|speed)\s*[:~\-]?\s*([^~\n.;•|]{2,55})/i)?.[1]?.split(/(?:tỷ\s*lệ|tỉ\s*lệ|bảo\s*hành|📊|🔰|🛡)/i)[0]?.trim();
   const checkoutSpeed=liveSpeed||describedSpeed||(/(?:tức thì|instant|lên ngay)/i.test(sourceText)?"Tức thì":/(?:từ từ|chậm|slow)/i.test(sourceText)?"Tăng đều":"Chưa rõ tốc độ");
   const explicitStart=sourceText.match(/(?:bắt\s*đầu|start(?:\s*time)?|khởi\s*chạy)\s*[:\-]\s*([^\n.;•|]{2,42})/i)?.[1] || sourceText.match(/(\d+\s*[-–]\s*\d+\s*(?:giây|phút|giờ))/i)?.[1] || "";
   const row = document.createElement("div");

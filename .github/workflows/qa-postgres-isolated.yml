@@ -1,0 +1,47 @@
+name: Isolated PostgreSQL bank and Telegram QA
+on:
+  push:
+    branches: [qa/postgres-telegram-bank-20261225]
+permissions:
+  contents: read
+jobs:
+  postgres-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies before network isolation
+        run: |
+          python -m pip install -r requirements.txt pytest cryptography
+          if ! compgen -G '/usr/lib/postgresql/*/bin/initdb' > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql
+          fi
+      - name: Start disposable PostgreSQL and run tests in private network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -euc '
+            ip link set lo up
+            test "$(ip -o link | wc -l)" -eq 1
+            exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" \
+              DTH_ISOLATED_PG_QA=1 DTH_TELEGRAM_ENV_ONLY=0 \
+              DATABASE_URL=postgresql+pg8000://qa_runner@127.0.0.1:55432/qa_dth_test?sslmode=disable \
+              SECRET_KEY=synthetic-local-qa-session-key SESSION_SECRET=synthetic-local-qa-session-key \
+              bash -euc '"'"'
+                export PYTHONPATH="$PWD"
+                pg_bin=$(dirname "$(find /usr/lib/postgresql -name initdb | sort -V | tail -1)")
+                pg_dir=$(mktemp -d)
+                cleanup() { "$pg_bin/pg_ctl" -D "$pg_dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$pg_dir"; }
+                trap cleanup EXIT
+                "$pg_bin/initdb" -D "$pg_dir/data" -U qa_runner -A trust --no-locale -E UTF8 >/dev/null
+                "$pg_bin/pg_ctl" -D "$pg_dir/data" -l "$pg_dir/postgres.log" -o "-h 127.0.0.1 -p 55432 -k $pg_dir -c statement_timeout=15000 -c lock_timeout=12000" -w start
+                "$pg_bin/createdb" -h 127.0.0.1 -p 55432 -U qa_runner qa_dth_test
+                python -m pytest -q -s tests/test_postgres_isolated_concurrency.py
+              '"'"'
+          ' _ "$(id -un)" "$HOME" "$PATH"

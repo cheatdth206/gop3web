@@ -146,6 +146,7 @@
     const walletCodePane = document.getElementById("topupWalletCodePane");
     const walletCode = document.getElementById("topupWalletCode");
     const walletLinkBtn = document.getElementById("btnTopupWalletLink");
+    const walletLogoutBtn = document.getElementById("btnTopupWalletLogout");
     const walletVerifyBtn = document.getElementById("btnTopupWalletVerify");
     const walletBotUrl = document.getElementById("topupWalletBotUrl");
     let walletReady = false;
@@ -179,6 +180,7 @@
         walletBinding = walletReady ? String(result.wallet_binding) : "";
         showElement(root, walletReady);
         showElement(walletActions, !walletReady);
+        showElement(walletLogoutBtn, walletReady);
         if (walletReady) {
           showElement(walletCodePane, false);
           walletMessage("✓ Ví đã xác thực: " + String(result.wallet_label || "Ví Telegram") + " (…" + String(result.wallet_suffix || "") + "). Chọn số tiền để nạp VietQR.");
@@ -198,6 +200,17 @@
         walletMessage("Chưa kết nối được dịch vụ xác thực ví. Vui lòng thử lại.");
       } finally { walletChecking = false; }
     }
+
+    walletLogoutBtn?.addEventListener("click", async () => {
+      walletLogoutBtn.disabled = true;
+      try {
+        const result = await walletRequest("/api/topup/wallet/logout", {});
+        if (!result.ok) { walletMessage(result.error || "Chưa thể ngắt ví."); return; }
+        try { sessionStorage.removeItem("dth_wallet_pending_link"); } catch {}
+        window.location.reload();
+      } catch { walletMessage("Chưa thể ngắt ví. Vui lòng thử lại."); }
+      finally { walletLogoutBtn.disabled = false; }
+    });
 
     walletLinkBtn?.addEventListener("click", async () => {
       walletLinkBtn.disabled = true;

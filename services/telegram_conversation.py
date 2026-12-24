@@ -1,5 +1,6 @@
 """Bounded, read-only conversation using the existing AI provider."""
 import html
+import json
 import logging
 import re
 import time
@@ -31,6 +32,7 @@ def safe_general_text(text):
     if _SENSITIVE.search(normalize_vi(raw)):
         return ""
     raw = re.sub(r"https?://\S+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\w)@[\w.-]+", "[ẩn]", raw)
+    raw = re.sub(r"\b(?:[A-ZÀ-ỸĐ][a-zà-ỹđ]+\s+){2,}[A-ZÀ-ỸĐ][a-zà-ỹđ]+\b", "[ẩn]", raw)
     raw = re.sub(r"(?<!\w)(?:\+?\d[ .-]?){7,}(?!\w)", "[ẩn]", raw)
     raw = re.sub(r"(?i)\b(?:CARTB?|DTH|TT|HL|LK|CS|PR|ORD|BUY|PRE|NAP)[A-Z0-9_-]{4,}\b|\b[A-Za-z0-9_-]{18,}\b", "[ẩn]", raw)
     return raw
@@ -49,13 +51,30 @@ def _admin_history(chat_id, exchange=None):
             row = models.TelegramCustomerSession(chat_id=key, state="IDLE")
             row.set_draft({})
             db.add(row)
+        from services.telegram_payload_crypto import telegram_cipher
         draft = row.get_draft() or {}
         history = draft.get(_KEY) or {}
-        turns = history.get("turns", []) if isinstance(history, dict) and float(history.get("expires") or 0) > time.time() else []
+        turns = []
+        try:
+            valid = isinstance(history, dict) and float(history.get("expires") or 0) > time.time()
+            if valid and history.get("cipher"):
+                cipher = telegram_cipher(b"dth-admin-conversation-v1")
+                turns = json.loads(cipher.decrypt(history["cipher"].encode()).decode())
+        except (ValueError, TypeError, RuntimeError):
+            valid = False
+        if isinstance(history, dict) and history and (not valid or not history.get("cipher")):
+            row.set_draft({})
+            db.commit()
         turns = [item for item in turns if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str)][-6:]
         if exchange is not None:
             turns = (turns + exchange)[-6:]
-            row.set_draft({_KEY: {"turns": turns, "expires": time.time() + _TTL}})
+            # No conversation text is persisted in plaintext. Without the configured encryption key, skip persistence.
+            try:
+                encrypted = telegram_cipher(b"dth-admin-conversation-v1").encrypt(json.dumps(turns, ensure_ascii=False).encode()).decode()
+            except RuntimeError:
+                db.rollback()
+                return []
+            row.set_draft({_KEY: {"cipher": encrypted, "expires": time.time() + _TTL}})
             db.commit()
         return turns
     except Exception:

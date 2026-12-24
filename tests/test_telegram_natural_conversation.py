@@ -84,3 +84,31 @@ def test_customer_empathy_is_local_and_service_bounded(monkeypatch):
     assert not seen
     assert conversation.customer_concern_reply("mình buồn vì chuyện gia đình", {}) == ""
     assert conversation.customer_concern_reply("mình lo vì đơn hàng chưa chạy", {"platform":"tiktok"}) == ""
+
+
+def test_admin_context_namespace_encryption_and_expiry(monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    import models, time
+    engine=create_engine("sqlite:///:memory:")
+    models.Base.metadata.create_all(engine,tables=[models.TelegramCustomerSession.__table__])
+    factory=sessionmaker(bind=engine)
+    monkeypatch.setattr(models,"SessionLocal",factory)
+    monkeypatch.setenv("SESSION_SECRET","qa-only-secret-"+"x"*40)
+    conversation._admin_history("111",[{"role":"user","content":"gợi ý cuối tuần"}])
+    db=factory()
+    try:
+        row=db.query(models.TelegramCustomerSession).filter_by(chat_id="admin_ai:111").one()
+        assert "gợi ý cuối tuần" not in row.draft_json
+        assert db.query(models.TelegramCustomerSession).filter_by(chat_id="111").first() is None
+        assert conversation._admin_history("111")[0]["content"] == "gợi ý cuối tuần"
+        draft=row.get_draft()
+        draft["admin_conversation"]["expires"]=time.time()-1
+        row.set_draft(draft)
+        db.commit()
+        assert conversation._admin_history("111") == []
+        db.expire_all()
+        assert row.get_draft() == {}
+    finally:
+        db.close()
+        engine.dispose()

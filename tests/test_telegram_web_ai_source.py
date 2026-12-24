@@ -95,8 +95,11 @@ def test_customer_classifier_opt_in_only_on_telegram_and_no_pii(config,monkeypat
     assert seen[-1][1]["Authorization"]=="Bearer "+WEB["api_key"]
     # Actual bot entry point passes only the safe words, same classifier source.
     monkeypatch.setattr(conversation,"customer_chat",lambda *a,**kw:"Mình có thể tư vấn DTHub.")
+    classifier.TELEGRAM_CLASSIFY_CACHE.clear()
+    before=len(seen)
     classifier.handle_classified_telegram_message(None,SimpleNamespace(),"222",
         "xin chào Hùng mail hung@example.com @private_handle",send_fn=lambda *a: None,http_post=post)
+    assert len(seen)==before+1
     assert seen[-1][1]["Authorization"]=="Bearer "+WEB["api_key"]
     assert all(secret not in str(seen[-1][2]) for secret in ("hung@example.com","private_handle","Hùng"))
 

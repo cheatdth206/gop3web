@@ -188,3 +188,33 @@ def test_direct_wallet_credit_retries_without_double_balance(ledger, monkeypatch
         assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 10000
         assert wallet.reconcile_vietqr_wallet_deposit(db, code, 10000, tid, code)["already_processed"]
         assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 10000
+
+
+def test_bank_webhook_rejects_bad_secret_and_retries_failed_commit(ledger, monkeypatch):
+    from flask import Flask
+    from routes import payments
+
+    app = Flask(__name__)
+    app.register_blueprint(payments.payments_bp)
+    secret = "isolated-webhook-test-secret-only"
+    monkeypatch.setattr(payments, "_resolve_expected_webhook_secrets", lambda: [secret])
+    monkeypatch.setattr(payments, "_verify_casso_v2_signature", lambda *a: False)
+    monkeypatch.setattr(payments, "_verify_payos_signature", lambda *a: False)
+    monkeypatch.setattr(payments, "_invalidate_leaderboard_cache_safe", lambda: None)
+    code, tid = "TTABC125", txid()
+    add_order(ledger, code)
+    payload = transaction(tid, code, 10000)
+    client = app.test_client()
+    assert client.post("/api/webhook/bank", json=payload, headers={"X-Bank-Webhook-Secret": "wrong"}).status_code == 403
+    injected = inject_commit_failure(monkeypatch)
+    headers = {"X-Bank-Webhook-Secret": secret}
+    failed = client.post("/api/webhook/bank", json=payload, headers=headers)
+    assert injected["failed"] and failed.status_code == 503
+    assert failed.json["status"] == "retry_required"
+    with ledger.session_factory() as db:
+        assert db.get(models.Order, code).status == "PENDING"
+        assert db.get(models.ProcessedTransaction, tid) is None
+    retry = client.post("/api/webhook/bank", json=payload, headers=headers)
+    assert retry.status_code == 200 and retry.json["matched"] == [code]
+    dup = client.post("/api/webhook/bank", json=payload, headers=headers)
+    assert dup.status_code == 200 and dup.json["status"] == "already_processed"

@@ -1023,6 +1023,11 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-inpu
   transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
 }
 
+/* SEO workbench inputs use the shared hard edge, not the legacy soft line. */
+body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-input {
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  border-radius: var(--bb-radius-control);
+}
 .field-input::placeholder,
 .dth-wizard-input::placeholder,
 .ct-input::placeholder,

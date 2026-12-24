@@ -19707,16 +19707,16 @@ body.dark-mode .dth-drawer-setting-row {
 }
 
 #dthSideDrawer #headerCurrencySwitch {
-  height: 36px;
-  min-height: 36px;
-  padding: 2px;
+  height: auto;
+  min-height: 52px;
+  padding: 3px;
   gap: 2px;
   flex-shrink: 0;
 }
 
 #dthSideDrawer #headerCurrencySwitch .dth-currency-opt {
-  min-height: 30px;
-  height: 30px;
+  min-height: 44px;
+  height: auto;
   padding: 0 10px;
   font-size: 0.74rem;
   letter-spacing: 0.01em;
@@ -19883,7 +19883,10 @@ body.dark-mode .dth-drawer-setting-row {
   }
 
   #dthSideDrawer #headerCurrencySwitch {
-    height: 48px;
+    height: auto;
+    min-height: 54px;
+    padding: 3px;
+    box-sizing: border-box;
   }
 
   #dthSideDrawer #headerCurrencySwitch .dth-currency-opt {

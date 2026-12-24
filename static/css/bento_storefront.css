@@ -75,7 +75,7 @@ html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card:not(.is-maintenance)>div:nth-child(2){padding-right:21px!important;min-width:0!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card.is-maintenance .dth-svc-card__maint-link{display:block!important;white-space:normal!important;line-height:1.25!important;font-size:10px!important;text-decoration:underline!important;color:var(--bb-warning-ink)!important;min-height:32px!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__top :is(.ct-status-chip,.dth-status-chip,.ct-badge,.dth-status-badge){color:var(--bb-ink)!important;background:var(--bb-surface)!important;border:1px solid var(--bb-ink)!important;font-size:8px!important;max-width:84px!important;white-space:normal!important;padding:3px 4px!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthTrustBar.dth-trust-bar{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;margin:14px 4px 16px 0!important;padding:12px!important;background:var(--bb-blue)!important;color:var(--bb-ink)!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthTrustBar.dth-trust-bar{display:grid!important;grid-template-columns:repeat(var(--bb-trust-cols),minmax(0,1fr))!important;gap:12px!important;margin:18px 4px 16px 0!important;padding:12px!important;background:var(--bb-blue)!important;color:var(--bb-ink)!important}
 html[data-theme] body.lh-landing-body #dthTrustBar :is(.dth-trust-item,.dth-trust-value,.dth-trust-label){color:var(--bb-ink)!important;font-size:12px!important;white-space:normal!important}
 html[data-theme] body.lh-landing-body #khac{background:var(--bb-surface)!important;margin-right:4px!important;padding:12px!important}
 html[data-theme] body.lh-landing-body #khac .dth-teaser-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
@@ -167,7 +167,7 @@ html[data-theme] body.lh-landing-body header.ct-public-header .brand-text{displa
 html[data-theme] body.lh-landing-body section.dth-ux-hero .dth-ux-hero-actions{display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:8px!important}
 html[data-theme] body.lh-landing-body section.dth-ux-hero #heroPrimaryCta{flex:1 1 auto!important;width:auto!important;min-width:0!important}
 html[data-theme] body.lh-landing-body section.dth-ux-hero .dth-ux-hero-actions .dth-btn-ghost{flex:0 0 auto!important;width:auto!important;border:0!important;box-shadow:none!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker #dthTrustBar.dth-trust-bar{grid-column:1/-1!important;order:3!important;margin:0!important;width:100%!important;min-height:0!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker #dthTrustBar.dth-trust-bar{grid-column:1/-1!important;order:3!important;margin:var(--bb-grid-gap) 0 0!important;width:100%!important;min-height:0!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=premium]{order:4!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=nap]{order:5!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=chungsuc]{order:6!important}
@@ -213,9 +213,10 @@ html[data-bento-light="1"] body.has-dth-sticky-bar #dthMobileStickyBar .dth-stic
 html[data-bento-light="1"] body.has-dth-sticky-bar #dthMobileStickyBar .dth-sticky-btn.is-active svg{fill:none!important}
 html[data-bento-light="1"] body.lh-landing-body #dthServicePicker .dth-svc-card.is-maintenance :is(.dth-svc-card__maint-link,.dth-svc-card__title,.dth-svc-card__price){color:var(--bb-warning-ink)!important;opacity:1!important;filter:none!important}
 html[data-bento-light="1"] body.lh-landing-body #dthServicePicker .dth-svc-card.is-maintenance{opacity:1!important;filter:none!important}
-html[data-bento-light="1"] body.lh-landing-body #dthTrustBar.dth-trust-bar .dth-trust-item{color:var(--bb-ink)!important;background:var(--bb-blue-light)!important;border:1px solid var(--bb-ink)!important;border-radius:8px!important;padding:8px!important}
+html[data-bento-light="1"] body.lh-landing-body #dthTrustBar.dth-trust-bar .dth-trust-item{color:var(--bb-ink)!important;background:var(--bb-surface)!important;border:1.5px solid var(--bb-ink)!important;border-radius:14px!important;padding:12px!important;box-shadow:none!important}
 html[data-bento-light="1"] body.lh-landing-body #dthTrustBar.dth-trust-bar :is(.dth-trust-value,.dth-trust-label,.dth-trust-value a){color:var(--bb-ink)!important}
-html[data-bento-light="1"] body.has-dth-sticky-bar :is([data-a11y-theme-opt],[data-theme-toggle],#btnThemeToggle,#drawerThemeToggle){display:none!important}
+/* Keep preference controls available on the light transaction surface. Only the redundant header toggle is hidden. */
+html[data-bento-light="1"] body.has-dth-sticky-bar #btnThemeToggle{display:none!important}
 /* Actual hero and quick-find use a shared responsive wrapper; no duplicate search. */
 html[data-theme] body.lh-landing-body .bento-intro{display:grid!important;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:var(--bb-grid-gap);margin:0 0 var(--bb-section-gap);padding-right:4px;min-width:0}
 html[data-theme] body.lh-landing-body .bento-intro .dth-ux-hero{width:100%!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:14px!important}
@@ -260,7 +261,7 @@ html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=mxh]{grid-column:auto!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__title{font-size:19px!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__price{font-size:14px!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker #dthTrustBar.dth-trust-bar{grid-column:1/-1!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker #dthTrustBar.dth-trust-bar{grid-column:1/-1!important;grid-template-columns:repeat(var(--bb-trust-cols),minmax(0,1fr))!important;gap:10px!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #khac .dth-teaser-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 html[data-theme] body.lh-landing-body.lh-step2-open #dthOrderWorkbench{max-width:850px!important;margin:0 auto!important}
 html[data-theme] body.lh-landing-body.lh-step2-open #dthServicePicker{max-width:850px!important;margin-inline:auto!important}
@@ -268,7 +269,7 @@ html[data-theme] body.lh-landing-body.lh-step2-open #dthServicePicker{max-width:
 /* Existing gift, voucher, leaderboard, affiliate, studio and cart components. */
 html[data-bento-light="1"] body.lh-landing-body :is(.gc-inspect-card,.gc-reward-card,.dth-voucher-box,.lb-personal-card,.lb-list-card,.affiliate-hub-card,.share-card-controls,.share-card-preview-col,#cartModal .modal-card){background:white!important;color:var(--bb-ink)!important;border:2px solid var(--bb-ink)!important;border-radius:14px!important;box-shadow:3px 3px var(--bb-ink)!important;min-width:0!important;max-width:100%!important}
 html[data-bento-light="1"] body.lh-landing-body :is(.gc-shell,.gc-search-row,.affiliate-lookup-form,.share-card-workspace,.sc-lookup-row,.lb-lookup-row){min-width:0!important;max-width:100%!important}
-html[data-bento-light="1"] body.lh-landing-body #panel-giftcode .hero-giftcode{background:var(--bb-lav)!important;color:var(--bb-ink)!important;border:2px solid var(--bb-ink)!important;box-shadow:3px 3px var(--bb-ink)!important;border-radius:14px!important}
+html[data-bento-light="1"] body.lh-landing-body #panel-giftcode .hero-giftcode{background:var(--bb-mint)!important;color:var(--bb-ink)!important;border:2px solid var(--bb-ink)!important;box-shadow:var(--bb-shadow)!important;border-radius:var(--bb-radius-card)!important;padding:var(--bb-card-pad)!important;margin-bottom:var(--bb-grid-gap)!important}
 html[data-bento-light="1"] body.lh-landing-body #panel-giftcode .hero-giftcode :is(.hero-title,.hero-desc,.hero-badge){color:var(--bb-ink)!important}
 html[data-bento-light="1"] body.lh-landing-body #panel-giftcode .gc-inspect-btn{background:var(--bb-indigo)!important;color:white!important;border:2px solid var(--bb-ink)!important;border-radius:9px!important;min-height:44px!important}
 .bento-gift-select{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;padding:0!important;border:0!important;opacity:0!important}
@@ -427,6 +428,55 @@ html[data-theme] body.lh-landing-body #dthTrustBar.dth-trust-bar .dth-trust-item
 @media(min-width:375px) and (max-width:639.98px){
  html[data-theme] body.lh-landing-body #dthTrustBar .dth-trust-item:last-child:nth-child(odd){grid-column:1/-1;}
 }
+/* Trust columns use the actual device token, including the foldable range.
+   Keep its final row complete at 100% font scale, and stack when text grows. */
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthTrustBar.dth-trust-bar{grid-template-columns:repeat(var(--bb-trust-cols),minmax(0,1fr))!important}
+
 
 /* The filter can leave one service visible; give it the full row without altering DOM/order. */
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-grid > .dth-svc-card:not(.bento-filter-hidden):nth-child(1 of .dth-svc-card:not(.bento-filter-hidden)):nth-last-child(1 of .dth-svc-card:not(.bento-filter-hidden)){grid-column:1/-1!important}
+
+/* Complete the last row: the MXH card is full width on phones; the remaining
+   cards are paired. Count only visible filtered cards, even when a service is disabled. */
+@media (min-width:375px) and (max-width:767.98px){
+ html[data-theme]:not([data-font-scale="115"]):not([data-font-scale="130"]) body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-grid:has(> :nth-last-child(1 of .dth-svc-card:not(.bento-filter-hidden):not([data-bento-kind="mxh"])):nth-child(odd of .dth-svc-card:not(.bento-filter-hidden):not([data-bento-kind="mxh"]))) > [data-bento-kind="tools"]:not(.bento-filter-hidden){grid-column:1/-1!important}
+}
+@media (min-width:768px){
+ html[data-theme]:not([data-font-scale="115"]):not([data-font-scale="130"]) body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-grid:has(> :nth-last-child(1 of .dth-svc-card:not(.bento-filter-hidden)):nth-child(3n+1 of .dth-svc-card:not(.bento-filter-hidden))) > [data-bento-kind="tools"]:not(.bento-filter-hidden){grid-column:1/-1!important}
+ html[data-theme]:not([data-font-scale="115"]):not([data-font-scale="130"]) body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-grid:has(> :nth-last-child(1 of .dth-svc-card:not(.bento-filter-hidden)):nth-child(3n+2 of .dth-svc-card:not(.bento-filter-hidden))) > [data-bento-kind="tools"]:not(.bento-filter-hidden):last-child{grid-column:span 2!important}
+ html[data-theme]:not([data-font-scale="115"]):not([data-font-scale="130"]) body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-grid:not(:has(>[data-bento-kind="tools"]:not(.bento-filter-hidden))):has(>[data-bento-kind="hotlike"]:not(.bento-filter-hidden)) > [data-bento-kind="chungsuc"]:not(.bento-filter-hidden){grid-column:span 2!important}
+}
+/* The current step is a flat action surface; no gradient or floating glow. */
+html[data-theme] body.lh-landing-body #lhStep2Bar .lh-flow-step.is-current{background:var(--bb-indigo)!important;box-shadow:none!important;color:white!important}
+html[data-theme] body.lh-landing-body #lhStep2Bar .lh-flow-step.is-done .lh-flow-num{background:var(--success)!important}
+
+/* Compact service panels, not a hero with zero padding. Keep service-specific
+   color coding and normal content flow; no pixel-height equalization for forms. */
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel .hero-section {
+ padding:var(--bb-card-pad)!important;margin:0 0 var(--bb-grid-gap)!important;
+ background:var(--bb-surface)!important;border:var(--bb-line)!important;
+ border-radius:var(--bb-radius-card)!important;box-shadow:var(--bb-shadow)!important;
+}
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel :is(.hero-locket,.hero-top){background:var(--bb-yellow)!important}
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel :is(.hero-hotlike,.hero-chungsuc){background:var(--bb-pink)!important}
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel :is(.hero-mxh,.hero-tools){background:var(--bb-lav)!important}
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel :is(.hero-premium,.hero-lookup){background:var(--bb-blue)!important}
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel .hero-section .hero-title{line-height:1.27!important;letter-spacing:-.02em!important;color:var(--bb-ink)!important}
+html[data-bento-light="1"] body.lh-landing-body .tab-content-panel .hero-section .hero-desc{color:var(--bb-ink)!important;line-height:1.55!important}
+html[data-bento-light="1"] body.lh-landing-body #nap .dth-group-desc{white-space:normal!important;overflow:visible!important;line-height:1.55!important}
+html[data-bento-light="1"] body.lh-landing-body #topupWalletAccess{border:1.5px solid var(--bb-ink)!important;background:var(--bb-blue)!important;box-shadow:none!important;padding:14px!important;border-radius:var(--bb-radius-inner)!important}
+html[data-bento-light="1"] body.lh-landing-body #topupWalletLinkActions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+html[data-bento-light="1"] body.lh-landing-body #topupWalletLinkActions>*{width:100%;min-height:44px;white-space:normal}
+html[data-bento-light="1"] body.lh-landing-body #panel-tools .mod-hub-entry-banner{background:var(--bb-surface)!important;border:var(--bb-line)!important;box-shadow:var(--bb-shadow)!important;border-radius:var(--bb-radius-card)!important;padding:var(--bb-card-pad)!important}
+html[data-bento-light="1"] body.lh-landing-body #panel-tools .mod-hub-entry-banner>a{background:var(--bb-indigo)!important;color:white!important;border:var(--bb-line)!important;box-shadow:var(--bb-shadow-button)!important;white-space:normal!important}
+html[data-bento-light="1"] body.lh-landing-body #panel-mxh :is(#mxhPlatformFilter,#mxhActionFilter){display:grid!important;gap:8px!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:visible!important;padding:0 4px 4px 0!important}
+html[data-bento-light="1"] body.lh-landing-body #panel-mxh :is(#mxhPlatformFilter,#mxhActionFilter)>button{min-width:0!important;width:100%!important;min-height:44px!important;white-space:normal!important;border:1.5px solid var(--bb-ink)!important;border-radius:var(--bb-radius-control)!important;box-shadow:none!important}
+html[data-bento-light="1"] body.lh-landing-body #panel-mxh :is(#mxhPlatformFilter,#mxhActionFilter)>button:not(.active):not(:disabled){background:var(--bb-surface)!important;color:var(--bb-ink)!important}
+html[data-bento-light="1"] body.lh-landing-body #panel-mxh :is(#mxhPlatformFilter,#mxhActionFilter)>button.active{background:var(--bb-indigo)!important;color:white!important}
+@media (min-width:640px){
+ html[data-bento-light="1"] body.lh-landing-body #panel-mxh #mxhPlatformFilter{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+ html[data-bento-light="1"] body.lh-landing-body #panel-mxh #mxhActionFilter{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:374px){
+ html[data-bento-light="1"] body.lh-landing-body #topupWalletLinkActions{grid-template-columns:minmax(0,1fr)!important}
+}

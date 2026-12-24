@@ -615,6 +615,90 @@ def admin_ai_provider():
     return respond({"ok": True, "msg": "Đã lưu cấu hình AI. Chưa kiểm tra kết nối API.", **public_status(env_config)})
 
 
+@admin_bp.route("/api/admin/binance-read", methods=["GET", "POST"])
+@admin_required
+def admin_binance_read():
+    from services import binance_read_monitor as monitor
+
+    def respond(data, status=200):
+        response = jsonify(data)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response, status
+
+    if request.method == "GET":
+        return respond({"ok": True, **monitor.status()})
+    data = safe_json_dict(request)
+    password = data.get("password")
+    if not isinstance(password, str) or not password.strip() or len(password) > 4096:
+        return respond({"ok": False, "msg": "Nhập mật khẩu quản trị để xác nhận."}, 400)
+    from routes.orders import get_client_ip
+    ip_key = _admin_login_ip_key(get_client_ip())
+    now_wall = time.time()
+    if len(_get_admin_login_fails_db(ip_key, now_wall)) >= _ADMIN_LOGIN_MAX_FAILS:
+        return respond({"ok": False, "msg": "Quá nhiều lần thử mật khẩu. Vui lòng thử sau."}, 429)
+    correct_pwd = get_admin_password()
+    if not correct_pwd:
+        return respond({"ok": False, "msg": "Chưa cấu hình mật khẩu quản trị."}, 503)
+    try:
+        if correct_pwd.startswith(("pbkdf2:", "scrypt:")):
+            from werkzeug.security import check_password_hash
+            pwd_ok = check_password_hash(correct_pwd, password.strip())
+        else:
+            pwd_ok = hmac.compare_digest(password.strip().encode("utf-8"), correct_pwd.encode("utf-8"))
+    except Exception:
+        pwd_ok = False
+    if not pwd_ok:
+        _record_admin_login_fail_db(ip_key, now_wall)
+        return respond({"ok": False, "msg": "Mật khẩu quản trị không đúng."}, 403)
+    _clear_admin_login_fail_db(ip_key)
+    remove = data.get("remove") is True
+    if remove and data.get("confirm_remove") is not True:
+        return respond({"ok": False, "msg": "Xác nhận xóa khóa Binance."}, 400)
+    try:
+        result = monitor.save_config(data.get("api_key"), data.get("secret_key"),
+                                     data.get("notify") is True, remove=remove)
+    except monitor.MonitorError as exc:
+        return respond({"ok": False, "msg": str(exc)}, 400)
+    except Exception:
+        return respond({"ok": False, "msg": "Không lưu được cấu hình Binance."}, 503)
+    return respond({"ok": True, "msg": "Đã xóa khóa." if remove else "Đã lưu khóa chỉ đọc.", **result})
+
+
+@admin_bp.route("/api/admin/binance-read/check", methods=["POST"])
+@admin_required
+def admin_binance_read_check():
+    from services import binance_read_monitor as monitor
+    try:
+        result = monitor.scan(automatic=False)
+    except monitor.MonitorError as exc:
+        result = {"ok": False, "error": str(exc)}
+    except Exception:
+        result = {"ok": False, "error": "Không hoàn thành được kiểm tra Binance."}
+    data = {"result": result, **monitor.status(), "ok": True}
+    response = jsonify(data)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@admin_bp.route("/api/cron/binance-read", methods=["GET", "POST"])
+def cron_binance_read():
+    # Dedicated task; only current server cron secret accepted in a header.
+    from services import binance_read_monitor as monitor
+    expected = str(os.environ.get("CRON_SECRET") or os.environ.get("CRON_SECRET_KEY") or "").strip()
+    auth = str(request.headers.get("Authorization") or "")
+    supplied = str(request.headers.get("X-Cron-Secret") or (auth[7:] if auth.lower().startswith("bearer ") else "")).strip()
+    if not expected or not supplied or not hmac.compare_digest(expected.encode(), supplied.encode()):
+        return jsonify({"ok": False}), 401
+    try:
+        result = monitor.scan(automatic=True)
+    except Exception:
+        result = {"ok": False}
+    # No balance, IDs, or secrets returned to the scheduler.
+    response = jsonify({k: result[k] for k in ("ok", "skipped", "reason", "new_count") if k in result})
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @admin_bp.route("/api/admin/login", methods=["POST"])
 def admin_login():
     data = safe_json_dict(request)

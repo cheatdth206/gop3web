@@ -182,3 +182,43 @@ def test_model_timeout_does_not_break_supported_queries(demo_db, monkeypatch):
     monkeypatch.setattr(ai_common, "call_llm_structured_json", timeout)
     assert "Trợ lý AI DTHub" in assistant.answer_admin_question("Shop bỏ túi được bao nhiêu?", cfg={})
     assert "Spotify Premium" in assistant.answer_admin_question(f"Zalo {PHONE}", cfg={})
+
+def test_compact_mobile_cards_keep_amount_status_time_and_order_id(demo_db):
+    factory, order = demo_db
+    with factory() as db:
+        db.add(order("PRCARD0001", "Share Vip S2 ~ ghi chú marketing rất dài " + "abc " * 25,
+                     PHONE, status="PROCESSING", amount=120000))
+        db.commit()
+    reply = assistant.answer_admin_question(f"/ai zalo {PHONE}".split(" ", 1)[1], cfg={})
+    assert "<b>LỊCH SỬ MUA HÀNG</b>" in reply
+    assert "Share Vip S2" in reply and "ghi chú marketing" not in reply
+    assert "💰 Giá trị: <b>120.000đ</b>" in reply
+    assert "🟡 Đang xử lý" in reply
+    assert "🕒 24/12/2026 · 14:45" in reply
+    assert "<code>PRCARD0001</code>" in reply
+    assert "Tên gói dài được rút gọn" in reply
+    assert "không nhất thiết là tiền thực thu" in reply
+    assert reply.count("<blockquote>") == reply.count("</blockquote>") == 4
+    assert PHONE not in reply
+    from services.telegram_bot import truncate_telegram_html
+    rendered = truncate_telegram_html(reply, max_len=4096)
+    assert rendered.count("<blockquote>") == rendered.count("</blockquote>") == 4
+    assert "PRCARD0001" in rendered and "PRTEST0001" in rendered
+
+
+def test_eight_long_packages_do_not_truncate_order_data(demo_db):
+    factory, order = demo_db
+    with factory() as db:
+        db.add_all([order(f"PRLONG{i:04}", "<& test &> " * 19, PHONE, minutes=i)
+                    for i in range(8)])
+        db.commit()
+    reply = assistant.answer_admin_question(f"zalo {PHONE}", cfg={})
+    from services.telegram_bot import truncate_telegram_html
+    rendered = truncate_telegram_html(reply, max_len=4096)
+    for i in range(8):
+        assert f"PRLONG{i:04}" in rendered
+    assert rendered.count("<blockquote>") == rendered.count("</blockquote>") == 8
+    assert "trang 1/2" in rendered
+    assert "trang 2" in rendered
+    assert "<& test &>" not in rendered
+    assert PHONE not in rendered

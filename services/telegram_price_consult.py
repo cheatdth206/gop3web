@@ -32,7 +32,7 @@ _ACTIONS = {
 }
 _PRICE_TERMS = ("gia", "bang gia", "bao nhieu", "bao gia", "chi phi", "re nhat", "goi re", "gia re", "tu van", "ngan sach", "goi nao", "tiet kiem", "bao tien", "may tien", "nhieu tien")
 _OTHER_SERVICES = ("lien quan", "chung suc", "locket", "premium", "netflix", "canva", "spotify", "capcut")
-_COMPLAINT_GUARD = ("chua len", "khong len", "chua chay", "chua nhan", "bi loi", "loi don", "mat tien", "chuyen nham", "hoan tien", "kiem tra don", "tra cuu don", "trang thai don", "tien do don")
+_COMPLAINT_GUARD = ("chua len", "khong len", "khong thay len", "chua chay", "chua nhan", "bi tut", "tut follow", "tut like", "tut view", "bi loi", "loi don", "khieu nai", "mat tien", "chuyen nham", "sai noi dung", "chua duyet", "tre qua", "lau qua", "khong vao", "that bai", "huy don", "hoan tien", "kiem tra don", "tra cuu don", "trang thai don", "tien do don")
 _CONTEXT_KEY = "telegram_price_consult"
 _CONTEXT_TTL = 600
 logger = logging.getLogger(__name__)

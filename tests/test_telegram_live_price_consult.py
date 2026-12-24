@@ -148,3 +148,63 @@ def test_trailing_quantity_and_no_customer_order_support_access(monkeypatch):
     )
     assert result["action"] == "ai_order_lookup_missing"
     assert not called
+
+
+def test_complaint_with_price_words_still_routes_to_support(monkeypatch):
+    from types import SimpleNamespace
+    from services import ai_telegram_classifier as router
+    observed = []
+    sent = []
+    def ticket(db, **kwargs):
+        observed.append(kwargs)
+        return {"ok": True, "ticket_code": "TKQA001", "admin_notified": False}
+    result = router.handle_classified_telegram_message(
+        None, SimpleNamespace(zalo_phone=""), "111", "đơn tim TikTok chưa chạy, giá bao nhiêu",
+        send_fn=lambda chat, reply: sent.append(reply), upsert_ticket_fn=ticket,
+    )
+    assert result["intent"] == "khieu_nai"
+    assert result["action"] == "ai_complaint_ticket"
+    assert observed and "chưa chạy" in observed[0]["body"]
+    assert "TKQA001" in sent[-1]
+    assert parse_price_request("tim TikTok bị tụt") is None
+
+
+def test_actual_customer_webhook_dispatch_with_followup_and_flag_off(monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    import models
+    import routes.orders as orders
+    from services import telegram_customer_service as customer
+    import config.features as features
+    engine = create_engine("sqlite:///:memory:")
+    models.Base.metadata.create_all(engine, tables=[models.TelegramCustomerSession.__table__])
+    db = sessionmaker(bind=engine)()
+    try:
+        row = models.TelegramCustomerSession(chat_id="111", state="IDLE")
+        db.add(row)
+        db.commit()
+        monkeypatch.setattr(customer, "_get_or_create_customer_session", lambda sess, cid: row)
+        monkeypatch.setattr(customer, "_ensure_wallet_user_safe", lambda *a, **kw: (None, "vi"))
+        monkeypatch.setattr(customer, "_sync_broadcast_subscriber_safe", lambda **kw: None)
+        monkeypatch.setattr(features, "is_feature_enabled", lambda *_: False)
+        monkeypatch.setattr(orders, "_load_live_checkout_config", _cfg)
+        monkeypatch.setattr(orders, "_get_resolved_services_enabled", lambda cfg: {"mxh": True})
+        monkeypatch.setattr(orders, "check_service_active", lambda *_: (True, ""))
+        monkeypatch.setattr(orders, "check_upstream_balance_guard", lambda *a, **kw: (True, ""))
+        sent = []
+        monkeypatch.setattr(customer, "send_customer_message", lambda cid, reply, **kw: sent.append(reply) or (True, "ok"))
+        def update(text, update_id):
+            return {"update_id": update_id, "message": {"chat": {"type": "private", "id": 111}, "from": {"id": 111}, "text": text}}
+        first = customer.process_customer_telegram_update(update("bảng giá TikTok", 1), db=db)
+        assert first["handled"] and first["status"] == "clarify"
+        assert "Bạn muốn tăng tim/like" in sent[-1]
+        second = customer.process_customer_telegram_update(update("tim rẻ nhất", 2), db=db)
+        assert second["handled"] and second["status"] == "rate"
+        assert "0,37đ/lượt" in sent[-1]
+        third = customer.process_customer_telegram_update(update("5000", 3), db=db)
+        assert third["handled"] and third["status"] == "quoted"
+        assert third["total_vnd"] == 1850
+        assert row.state == "IDLE"
+    finally:
+        db.close()
+        engine.dispose()

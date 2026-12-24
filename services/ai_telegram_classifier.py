@@ -345,8 +345,8 @@ def handle_classified_telegram_message(
     def send_live_price(request):
         try:
             result = consult_mxh_price(request, base_url=base_url)
-        except Exception:
-            logger.exception("Telegram live price consultation unavailable")
+        except Exception as exc:
+            logger.warning("Telegram live price consultation unavailable (%s)", type(exc).__name__)
             result = {"reply": "Mình chưa đọc được bảng giá hiện tại. Giá không được đoán; bạn vui lòng thử lại hoặc xem trên DTHub.", "status": "unavailable", "suggestSlug": None, "order_url": None}
         save_context(db, sess_row, request)
         send_fn(chat_id, result["reply"])
@@ -354,7 +354,7 @@ def handle_classified_telegram_message(
 
     local_intent = _rule_based_classify(text)
     price_request = parse_price_request(text, get_context(sess_row))
-    if price_request is not None and local_intent["intent"] != "hoi_don":
+    if price_request is not None and local_intent["intent"] not in ("hoi_don", "khieu_nai"):
         return send_live_price(price_request)
 
     # Exact customer complaints / order lookups stay on-device and preserve ownership checks.

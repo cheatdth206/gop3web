@@ -61,9 +61,9 @@ html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=premium]{order:3!important;background:var(--bb-blue)!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=nap]{order:4!important;background:var(--bb-warning)!important;grid-column:auto!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=chungsuc]{order:5!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=giftcode]{order:6!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=top]{order:7!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=tools]{order:8!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=giftcode]{order:6!important;background:var(--bb-mint-light)!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=top]{order:7!important;background:var(--bb-yellow)!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=tools]{order:8!important;background:var(--bb-lav)!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__top{display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:flex-start!important;gap:4px!important;width:100%!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__ico{display:flex!important;background:var(--bb-surface)!important;color:var(--bb-ink)!important;align-items:center;justify-content:center;width:34px!important;height:34px!important;min-width:34px!important;border:1.5px solid var(--bb-ink)!important;border-radius:9px!important;box-shadow:2px 2px 0 var(--bb-shadow-ink)}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-native-svc-icon{display:block!important;width:22px!important;height:22px!important;color:var(--bb-ink)!important}

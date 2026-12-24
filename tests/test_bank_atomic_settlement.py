@@ -123,6 +123,7 @@ def test_partial_inbox_and_claim_rollback_together(ledger, monkeypatch):
     bank.match_and_process_transactions([transaction(txid(), code, 6000)])
     with ledger.session_factory() as db:
         assert db.get(models.Order, code).status == "PAID"
+        assert db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).one().status == "MATCHED"
 
 
 def test_wallet_commit_failure_does_not_consume_deposit(ledger, monkeypatch):

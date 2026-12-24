@@ -1602,6 +1602,13 @@ def _process_single_incoming_tx_item(
                             if cb_row is not None:
                                 cb_row.status = "PAID"
                                 cb_row.paid_at = cb_row.paid_at or paid_dt_batch
+                        if prev_batch_tx_ids:
+                            db.query(models.UnmatchedTransaction).filter(
+                                models.UnmatchedTransaction.trans_id.in_(prev_batch_tx_ids),
+                                models.UnmatchedTransaction.matched_order_id == bc,
+                                models.UnmatchedTransaction.reason_code == "UNDERPAID",
+                                models.UnmatchedTransaction.status == "PENDING",
+                            ).update({"status": "MATCHED"}, synchronize_session=False)
                         db.flush()
                         db.expire_all()
                         for child_id in batch_oids:
@@ -1947,6 +1954,15 @@ def _process_single_incoming_tx_item(
                                 mismatch_reason=f"Đã nhận tiền nhưng đơn #{oid} chuyển sang trạng thái {fresh_status or 'UNKNOWN'} trước khi đối soát. Cần xử lý thủ công.",
                                 matched_order_id=oid, status="PENDING", notify_telegram=False, transaction_bound=True,
                             )
+                        elif prev_partial_tx_ids:
+                            # Close only earlier partial credits for this exact
+                            # order now that their cumulative total has settled.
+                            db.query(models.UnmatchedTransaction).filter(
+                                models.UnmatchedTransaction.trans_id.in_(prev_partial_tx_ids),
+                                models.UnmatchedTransaction.matched_order_id == oid,
+                                models.UnmatchedTransaction.reason_code == "UNDERPAID",
+                                models.UnmatchedTransaction.status == "PENDING",
+                            ).update({"status": "MATCHED"}, synchronize_session=False)
                         _commit_claimed()
                         if affected == 1:
                             _invalidate_leaderboard_cache_safe()

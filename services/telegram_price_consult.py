@@ -73,7 +73,13 @@ def requested_quantity(text, action=None, *, follow_up=False):
     # Only parse quantities attached to an interaction unit, not phone numbers, budgets or order IDs.
     units = r"tim|tym|likes?|hearts?|views?|luot xem|followers?|follows?|fl|subscribers?|subs?|nguoi theo doi|comments?|cmt|binh luan|shares?|chia se|mat live"
     pattern = r"(?<![a-z0-9])(\d{1,9}(?:[.,]\d{1,3})*)\s*(k|nghin|ngan|trieu)?\s*(?:luot\s+)?(?:" + units + r")\b"
-    found = [_parse_number(m.group(1), m.group(2) or "") for m in re.finditer(pattern, folded)]
+    found = []
+    for m in re.finditer(pattern, folded):
+        # A number following a budget cue is money unless explicitly marked as lượt.
+        before = folded[max(0, m.start() - 26):m.start()]
+        if re.search(r"(?:ngan sach|co tam|co\s*|du tinh|tien)\s*$", before) and "luot" not in m.group(0):
+            continue
+        found.append(_parse_number(m.group(1), m.group(2) or ""))
     quantities = {q for q in found if q is not None}
     if len(quantities) == 1 and len(found) == 1:
         return quantities.pop()
@@ -127,7 +133,9 @@ def save_context(db, sess_row, data):
 def parse_price_request(text, context=None):
     norm = normalize_vi(text)
     ctx = context or {}
-    platforms, actions = _matching(norm, _PLATFORMS), _matching(norm, _ACTIONS)
+    # "Xem giá" / "xem bảng giá" is a request to see prices, not the view service.
+    action_text = re.sub(r"\bxem\s+(?:bang\s+)?gia\b", " ", norm)
+    platforms, actions = _matching(norm, _PLATFORMS), _matching(action_text, _ACTIONS)
     price_signal = any(_has(norm, p) for p in _PRICE_TERMS)
     if any(_has(norm, p) for p in _COMPLAINT_GUARD):
         return None

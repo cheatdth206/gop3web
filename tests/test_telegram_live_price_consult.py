@@ -208,3 +208,11 @@ def test_actual_customer_webhook_dispatch_with_followup_and_flag_off(monkeypatch
     finally:
         db.close()
         engine.dispose()
+
+
+def test_xem_gia_is_not_view_and_budget_does_not_become_quantity():
+    ask = parse_price_request("xem giá tim TikTok gói rẻ nhất")
+    assert ask["platform"] == "tiktok" and ask["action"] == "like"
+    assert parse_price_request("xem bảng giá view TikTok")["action"] == "view"
+    assert parse_price_request("ngân sách 50k tim TikTok")["quantity"] is None
+    assert parse_price_request("50k") is None

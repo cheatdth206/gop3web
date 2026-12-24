@@ -303,7 +303,7 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
     details = _public_details(raw)
     # The service identifier here is the same public selection key used by checkout, not its supplier mapping.
     public_code = html.escape(str(row["service_id"])[:64])
-    heading = f"<b>💡 {html.escape(title.capitalize())} • Gói rẻ nhất</b>"
+    heading = f"<b>💡 {html.escape(title[:1].upper() + title[1:])} • Gói rẻ nhất</b>" + ("\n<i>Theo số lượng đã chọn</i>" if qty else "\n<i>Rẻ nhất theo đơn giá</i>")
     reply = (f"{heading}\n\n"
              f"<b>{name}</b>\nMã gói: <code>{public_code}</code>"
              + (f"\n{details}" if details else "")

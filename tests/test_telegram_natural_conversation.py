@@ -73,3 +73,14 @@ def test_price_card_long_service_name_conditions_and_short_safe_link():
     assert "Lên từ từ trong ngày" in reply and "<gói>" not in reply
     assert '<a href="https://dth206.vercel.app/?tab=mxh&amp;service_id=123">Xem gói trên DTHub →</a>' in reply
     assert result["order_url"] == "https://dth206.vercel.app/?tab=mxh&service_id=123"
+
+
+def test_customer_empathy_is_local_and_service_bounded(monkeypatch):
+    seen = []
+    monkeypatch.setattr(conversation, "_generate", lambda *a, **kw: seen.append(a) or "")
+    for text in ("mình buồn vì video ít người xem", "mình lo mất tiền"):
+        out = customer.handle_classified_telegram_message(None, SimpleNamespace(), "111", text, send_fn=lambda *a: None)
+        assert out["action"] == "ai_other_reply" and "Mình hiểu" in out["reply"]
+    assert not seen
+    assert conversation.customer_concern_reply("mình buồn vì chuyện gia đình", {}) == ""
+    assert conversation.customer_concern_reply("mình lo vì đơn hàng chưa chạy", {"platform":"tiktok"}) == ""

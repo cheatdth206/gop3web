@@ -114,9 +114,29 @@ def admin_chat(question, chat_id):
     return html.escape(reply)
 
 
+def customer_concern_reply(text, context=None):
+    """Handle service-related worries locally without sending the customer's feelings to AI."""
+    norm = normalize_vi(text)
+    if not re.search(r"\b(?:buon|lo|that vong|chan nan|hoang mang|so|nan long)\b", norm):
+        return ""
+    # Concrete order/payment problems retain the existing ticket or lookup workflow.
+    if re.search(r"\b(?:ma don|don hang|don chua|da chuyen|chuyen nham|da thanh toan|bi mat tien|da mat tien|khong len|chua chay|bi tut|loi don|tra cuu)\b", norm):
+        return ""
+    relevant = bool(context and (context.get("platform") or context.get("action") or context.get("budget_vnd")))
+    relevant = relevant or bool(re.search(r"\b(?:dthub|video|kenh|tiktok|facebook|instagram|follow|view|luot xem|nguoi xem|tim|like|locket|premium|mat tien|thanh toan|dat mua)\b", norm))
+    if not relevant:
+        return ""
+    if re.search(r"\b(?:mat tien|thanh toan|chuyen tien|gia|ngan sach)\b", norm):
+        return "Mình hiểu bạn lo mất tiền. Bạn chưa cần thanh toán ngay đâu. Mình có thể tra giá thật, giới hạn số lượng và điều kiện gói trước khi bạn quyết định. Nếu đã chuyển khoản, dùng /hotro để kiểm tra."
+    return "Mình hiểu cảm giác hụt hẫng khi nội dung ít người xem. Đừng vội mua gói lớn nhé. Bạn muốn cải thiện lượt xem hay tương tác? Mình có thể giúp bạn so sánh gói DTHub theo ngân sách, không hứa kết quả ngoài thông tin thật của dịch vụ."
+
+
 def customer_chat(text, context, chat_id, *, http_post=None):
     from services.telegram_price_consult import safe_intent_text
     norm = normalize_vi(text)
+    concern = customer_concern_reply(text, context)
+    if concern:
+        return concern
     if norm in ("chao", "xin chao", "hello", "hi", "alo"):
         return "Chào bạn! Mình là trợ lý AI DTHub. Bạn đang muốn mua dịch vụ gì hoặc cần mình tư vấn ngân sách?"
     if norm in ("cam on", "thanks", "thank you", "ok", "oke"):

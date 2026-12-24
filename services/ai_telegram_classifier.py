@@ -356,7 +356,14 @@ def handle_classified_telegram_message(
         return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
 
     local_intent = _rule_based_classify(text)
-    price_request = parse_price_request(text, get_context(sess_row))
+    from services.telegram_conversation import customer_concern_reply
+    context = get_context(sess_row)
+    # A prospective worry is not itself proof of an order problem; explicit identifiers retain priority.
+    concern = customer_concern_reply(text, context)
+    if concern and not extract_order_id_from_text(text) and not extract_phone_from_text(text) and local_intent["intent"] != "hoi_don":
+        send_fn(chat_id, concern)
+        return {"action": "ai_other_reply", "intent": "khac", "reply": concern}
+    price_request = parse_price_request(text, context)
     if price_request is not None and local_intent["intent"] not in ("hoi_don", "khieu_nai"):
         return send_live_price(price_request)
 

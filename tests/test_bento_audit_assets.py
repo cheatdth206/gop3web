@@ -37,6 +37,7 @@ def client():
     ("/tai-video-tiktok", "/tai-video-tiktok-khong-logo"),
     ("/tao-ma-qr", "/tao-ma-qr-ca-nhan-doi-mau"),
     ("/tao-ten-lien-quan", "/tao-ten-ki-tu-dac-biet-lien-quan"),
+    ("/so-sanh-do-hot-lien-quan", "/kiem-tra-do-hot-lien-quan"),
 ])
 def test_retired_paths_redirect_301(client, alias, canonical):
     res = client.get(alias, follow_redirects=False)

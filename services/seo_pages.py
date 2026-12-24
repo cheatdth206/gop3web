@@ -29,6 +29,7 @@ SEO_SLUG_ALIASES: dict[str, str] = {
     "tai-video-tiktok": "tai-video-tiktok-khong-logo",
     "tao-ma-qr": "tao-ma-qr-ca-nhan-doi-mau",
     "tao-ten-lien-quan": "tao-ten-ki-tu-dac-biet-lien-quan",
+    "so-sanh-do-hot-lien-quan": "kiem-tra-do-hot-lien-quan",
     "buff-do-hot-lien-quan": "tang-do-hot-lien-quan",
     "buff-hot-lien-quan": "tang-do-hot-lien-quan",
     "buff-chung-suc-lien-quan": "chung-suc-lien-quan-ss-sss",

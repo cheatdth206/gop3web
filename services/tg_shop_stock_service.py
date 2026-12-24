@@ -1393,6 +1393,8 @@ def create_digital_preorder(
     product_id: int,
     quantity: int = 1,
     db=None,
+    request_nonce: str = "",
+    expected_total: int | None = None,
 ) -> dict[str, Any]:
     """Create a FIFO pre-order by atomically holding wallet balance (`tx_type='preorder_hold'`)."""
     cid = str(chat_id or "").strip()[:64]
@@ -1400,9 +1402,16 @@ def create_digital_preorder(
     if not cid or qty < 1 or qty > 100:
         return {"ok": False, "error_code": "invalid_quantity", "error": "Số lượng đặt trước phải từ 1 đến 100."}
 
+    if request_nonce:
+        import hashlib
+        fixed_code = "PRE" + hashlib.sha256(f"tg-preorder:{cid}:{request_nonce}".encode()).hexdigest()[:20].upper()
+    else:
+        fixed_code = ""
     own_db = db is None
     sess = _new_session() if own_db else db
     try:
+        if fixed_code and sess.query(models.DigitalPreOrder).filter_by(preorder_code=fixed_code).first():
+            return {"ok": False, "error_code": "already_processed", "error": "Đã có đơn đặt trước này. Kiểm tra lịch sử trước khi đặt lại."}
         prod = sess.get(models.DigitalStockProduct, int(product_id))
         if prod is None or not bool(prod.is_active):
             if own_db:
@@ -1419,7 +1428,10 @@ def create_digital_preorder(
         disc_pct = _stock_partner_rate(sess, user, disc_pct)
         unit_price = _guard_stock_price(sess, prod.id, int(prod.price_vnd or 0), disc_pct)
         total_paid = unit_price * qty
-        preorder_code = f"PRE{secrets.token_hex(4).upper()}"
+        if expected_total is not None and int(expected_total) != total_paid:
+            sess.rollback()
+            return {"ok": False, "error_code": "price_changed", "error": "Giá đã thay đổi, vui lòng xác nhận lại."}
+        preorder_code = fixed_code or f"PRE{secrets.token_hex(4).upper()}"
         rate = get_exchange_rate_usdt(db=sess)
 
         deb_ok, bal_after, deb_reason = atomic_debit_wallet(

@@ -77,6 +77,7 @@ STATE_AWAITING_STOCK_QTY = "AWAITING_STOCK_QTY"
 STATE_AWAITING_STOCK_CONFIRM = "AWAITING_STOCK_CONFIRM"
 STATE_AWAITING_STOCK_COUPON = "AWAITING_STOCK_COUPON"
 STATE_AWAITING_PREORDER_QTY = "AWAITING_PREORDER_QTY"
+STATE_AWAITING_PREORDER_CONFIRM = "AWAITING_PREORDER_CONFIRM"
 STATE_AWAITING_DEPOSIT_VND = "AWAITING_DEPOSIT_VND"
 STATE_AWAITING_USDT_ORDER_ID = "AWAITING_USDT_ORDER_ID"
 STATE_AWAITING_USDT_AMOUNT = "AWAITING_USDT_AMOUNT"
@@ -5019,6 +5020,49 @@ def _handle_service_wallet_pay_order(
     }
 
 
+def _execute_preorder_confirmation(db, sess_row, chat_id, lang, product_id=0, quantity=1, edit_msg_id=None, confirmed_nonce=""):
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard, build_insufficient_balance_keyboard
+    from services.tg_shop_stock_service import quote_digital_stock, create_digital_preorder
+    draft = sess_row.get_draft()
+    pending = draft.get("preorder_confirmation") if isinstance(draft.get("preorder_confirmation"), dict) else {}
+    if not confirmed_nonce:
+        if not 1 <= int(quantity) <= 100:
+            return {"action": "preorder_qty_invalid", "state": sess_row.state}
+        quote = quote_digital_stock(db, chat_id, product_id, quantity)
+        if not quote.get("ok"):
+            _send_or_edit(chat_id, edit_msg_id, _esc(quote.get("error") or "Không thể báo giá."), reply_markup=build_back_home_keyboard(lang))
+            return {"action": "preorder_quote_failed", "state": sess_row.state}
+        nonce = secrets.token_hex(12)
+        draft["preorder_confirmation"] = {"nonce": nonce, "pid": int(product_id), "qty": int(quantity), "total": int(quote["total"]), "expires": int(now_gmt7().timestamp()) + 600}
+        _update_customer_session(db, sess_row, STATE_AWAITING_PREORDER_CONFIRM, draft=draft)
+        _send_or_edit(chat_id, edit_msg_id,
+            f"<b>XÁC NHẬN ĐẶT TRƯỚC</b>\n• Sản phẩm: {_esc(quote['product_name'])}\n• Số lượng: {quantity}\n• Tạm giữ ví: <b>{_esc(fmt_vnd(quote['total']))}</b>\nChưa trừ tiền.",
+            reply_markup={"inline_keyboard": [[{"text": "✅ Xác nhận giữ tiền", "callback_data": f"shop:precf:{nonce}"}], [{"text": "Trang chủ", "callback_data": "shop:home"}]]})
+        return {"action": "preorder_awaiting_confirm", "state": STATE_AWAITING_PREORDER_CONFIRM}
+    if (sess_row.state != STATE_AWAITING_PREORDER_CONFIRM or not hmac.compare_digest(str(pending.get("nonce") or ""), str(confirmed_nonce))
+            or int(pending.get("expires", 0)) <= int(now_gmt7().timestamp())):
+        _send_or_edit(chat_id, edit_msg_id, "Xác nhận đã hết hạn hoặc đã xử lý. Kiểm tra lịch sử đặt trước.", reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
+        return {"action": "preorder_confirmation_expired", "state": sess_row.state}
+    pid, qty = int(pending["pid"]), int(pending["qty"])
+    db.commit()
+    res = create_digital_preorder(chat_id, pid, quantity=qty, request_nonce=confirmed_nonce, expected_total=int(pending["total"]))
+    db.expire_all()
+    _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+    if not res.get("ok"):
+        if res.get("error_code") == "insufficient_balance":
+            msg = t("err_insufficient_balance", lang, needed_vnd=fmt_vnd(res.get("needed_vnd") or 0), balance_vnd=fmt_vnd(res.get("balance_vnd") or 0), shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0))
+            kb = build_insufficient_balance_keyboard(lang, back_cb=f"shop:prod:{pid}")
+        else:
+            msg = _esc(res.get("error") or "Không thể đặt trước.")
+            kb = build_back_home_keyboard(lang, back_cb=f"shop:prod:{pid}")
+        _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=kb)
+        return {"action": "preorder_failed", **res, "state": STATE_IDLE}
+    msg = t("preorder_created_body", lang, preorder_code=_esc(res["preorder_code"]), product_name=_esc(res["product_name"]), quantity=res["quantity"], total_paid_vnd=fmt_vnd(res["total_paid_vnd"]), balance_after_vnd=fmt_vnd(res["balance_after_vnd"]))
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
+    return {"action": "preorder_created", **res, "state": STATE_IDLE}
+
+
 def _handle_shop_or_wallet_callback(
     db,
     sess_row: models.TelegramCustomerSession,
@@ -5168,46 +5212,14 @@ def _handle_shop_or_wallet_callback(
         )
         return {"action": "prompt_preorder_qty", "product_id": pid, "state": STATE_AWAITING_PREORDER_QTY}
 
+    if cb_data.startswith("shop:precf:"):
+        return _execute_preorder_confirmation(db, sess_row, chat_id, lang, edit_msg_id=cb_msg_id, confirmed_nonce=cb_data.split(":", 2)[2])
+
     if cb_data.startswith("shop:premk:"):
         parts = cb_data.split(":")
         pid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
         qty = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=100)
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
-        res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
-        db.expire_all()
-        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
-        if not res.get("ok"):
-            if res.get("error_code") == "insufficient_balance":
-                msg = t(
-                    "err_insufficient_balance",
-                    lang,
-                    needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
-                    balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
-                    shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
-                )
-                _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_insufficient_balance_keyboard(lang, back_cb=f"shop:prod:{pid}"))
-            else:
-                _send_or_edit(
-                    chat_id,
-                    cb_msg_id,
-                    t("err_purchase_failed", lang, error=_esc(res.get("error") or "")),
-                    reply_markup=build_back_home_keyboard(lang, back_cb=f"shop:prod:{pid}"),
-                )
-            return {"action": "preorder_failed", **res, "state": STATE_IDLE}
-        msg = t(
-            "preorder_created_body",
-            lang,
-            preorder_code=_esc(res["preorder_code"]),
-            product_name=_esc(res["product_name"]),
-            quantity=res["quantity"],
-            total_paid_vnd=fmt_vnd(res["total_paid_vnd"]),
-            balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
-        )
-        _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
-        return {"action": "preorder_created", **res, "state": STATE_IDLE}
+        return _execute_preorder_confirmation(db, sess_row, chat_id, lang, product_id=pid, quantity=qty, edit_msg_id=cb_msg_id)
 
     if cb_data.startswith("shop:pre:"):
         _update_customer_session(db, sess_row, STATE_IDLE, draft={})
@@ -5843,58 +5855,15 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": True, **res}
 
         if cur_state == STATE_AWAITING_PREORDER_QTY:
-            from services.tg_shop_i18n import fmt_vnd, t
-            from services.tg_shop_keyboards import build_back_home_keyboard, build_cancel_shop_keyboard, build_insufficient_balance_keyboard
-            from services.tg_shop_stock_service import create_digital_preorder
-
+            from services.tg_shop_i18n import t
+            from services.tg_shop_keyboards import build_cancel_shop_keyboard
             draft = sess_row.get_draft()
             pid = safe_int(draft.get("preorder_product_id"), default=0, min_v=0)
             clean_num = re.sub(r"[.,\s]", "", text)
             if not clean_num.isdigit() or not (1 <= int(clean_num) <= 100):
                 send_customer_message(chat_id, t("err_invalid_qty", user_lang), reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"))
                 return {"handled": True, "action": "preorder_qty_invalid", "state": STATE_AWAITING_PREORDER_QTY}
-            qty = int(clean_num)
-            try:
-                sess.commit()
-            except Exception:
-                sess.rollback()
-            res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
-            sess.expire_all()
-            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
-            if not res.get("ok"):
-                if res.get("error_code") == "insufficient_balance":
-                    send_customer_message(
-                        chat_id,
-                        t(
-                            "err_insufficient_balance",
-                            user_lang,
-                            needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
-                            balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
-                            shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
-                        ),
-                        reply_markup=build_insufficient_balance_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
-                    )
-                else:
-                    send_customer_message(
-                        chat_id,
-                        t("err_purchase_failed", user_lang, error=_esc(res.get("error") or "")),
-                        reply_markup=build_back_home_keyboard(user_lang),
-                    )
-                return {"handled": True, "action": "preorder_failed", **res, "state": STATE_IDLE}
-            send_customer_message(
-                chat_id,
-                t(
-                    "preorder_created_body",
-                    user_lang,
-                    preorder_code=_esc(res["preorder_code"]),
-                    product_name=_esc(res["product_name"]),
-                    quantity=res["quantity"],
-                    total_paid_vnd=fmt_vnd(res["total_paid_vnd"]),
-                    balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
-                ),
-                reply_markup=build_back_home_keyboard(user_lang, back_cb="shop:pre:1"),
-            )
-            return {"handled": True, "action": "preorder_created", **res, "state": STATE_IDLE}
+            return {"handled": True, **_execute_preorder_confirmation(sess, sess_row, chat_id, user_lang, product_id=pid, quantity=int(clean_num))}
 
         if cur_state == STATE_AWAITING_DEPOSIT_VND:
             from services.tg_shop_i18n import t
@@ -5987,7 +5956,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             _update_customer_session(sess, sess_row, STATE_AWAITING_ZALO, draft=draft)
             return {"handled": True, **_prompt_for_zalo(sess_row, chat_id, draft, chosen)}
 
-        if cur_state in (STATE_AWAITING_ORDER_CONFIRM, STATE_AWAITING_STOCK_CONFIRM):
+        if cur_state in (STATE_AWAITING_ORDER_CONFIRM, STATE_AWAITING_STOCK_CONFIRM, STATE_AWAITING_PREORDER_CONFIRM):
             send_customer_message(chat_id, "Vui lòng bấm Xác nhận hoặc Hủy trong tin nhắn báo giá.", reply_markup=_cancel_keyboard())
             return {"handled": True, "action": "confirmation_pending", "state": cur_state}
 

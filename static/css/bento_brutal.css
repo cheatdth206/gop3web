@@ -402,7 +402,7 @@ html[data-theme] body.status-page .telemetry-chip{background:var(--bb-surface);b
 html[data-theme] body.status-page .services-grid{gap:16px;align-items:stretch}
 html[data-theme] body.status-page .service-card{padding:18px;border:2px solid var(--bento-edge);border-radius:16px;box-shadow:var(--bento-small-shadow);background:var(--bento-face);color:var(--bento-type);min-width:0}
 html[data-theme] body.status-page .legend-bar{padding:14px;border:1.5px solid var(--bento-edge);border-radius:14px;background:var(--bento-face);color:var(--bento-type)}
-html[data-theme] body.reviews-page :is(.reviews-summary-hero,.review-submit-card,.reviews-community-summary){padding:clamp(16px,3vw,24px);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
+html[data-theme] body.reviews-page :is(.reviews-summary-hero,.review-submit-card,.reviews-community-summary,.seo-section){padding:clamp(16px,3vw,24px);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
 html[data-theme] body.reviews-page .reviews-summary-hero{background:var(--bb-yellow);color:var(--bb-ink)}
 html[data-theme] body.reviews-page .reviews-summary-hero :is(.reviews-score-val,.reviews-score-meta,.reviews-dist-label,.reviews-dist-count){color:var(--bb-ink)}
 html[data-theme] body.reviews-page .review-list-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}

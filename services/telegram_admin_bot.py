@@ -864,7 +864,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
             "url": webhook_url,
             "secret_token": secret_token,
             "allowed_updates": ["message", "callback_query"],
-            "drop_pending_updates": False,
+            "drop_pending_updates": False if migrating else True,
         },
         timeout=10,
     )

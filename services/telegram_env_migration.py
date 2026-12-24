@@ -30,7 +30,10 @@ def marker_value(bot):
     secret = env_secret(bot)
     if not secret:
         return ""
-    return hashlib.sha256((expected_url(bot) + "|" + secret).encode()).hexdigest()
+    token = str(os.getenv("CUSTOMER_TELEGRAM_BOT_TOKEN" if bot == "customer" else "TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        return ""
+    return hashlib.sha256((expected_url(bot) + "|" + secret + "|" + token).encode()).hexdigest()
 
 
 def read_settings(keys, db=None):

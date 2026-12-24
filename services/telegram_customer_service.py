@@ -568,7 +568,8 @@ def _sync_customer_env_migration(bot_token="", bot_username="", db=None, http_ge
         return fail("migration_token_mismatch", "Token ENV không khớp bot hiện có; chưa đổi webhook.")
     expected_name = _clean_bot_username(settings.get(SETTING_KEY_BOT_USERNAME) or os.getenv("CUSTOMER_TELEGRAM_BOT_USERNAME") or DEFAULT_CUSTOMER_BOT_USERNAME)
     ok, _, me, _ = _call_telegram_bot_method_with_retry(token, "getMe", use_get=True, http_get=http_get, http_post=http_post, timeout=5)
-    actual_name = _clean_bot_username((me.get("result") or {}).get("username") or "") if ok else ""
+    actual_raw = str((me.get("result") or {}).get("username") or "").strip() if ok else ""
+    actual_name = _clean_bot_username(actual_raw) if re.fullmatch(r"[A-Za-z0-9_]{5,32}", actual_raw) else ""
     if not actual_name or actual_name.lower() != expected_name.lower():
         return fail("migration_identity_mismatch", "Chưa xác minh ENV đúng bot khách hiện có; chưa đổi webhook.")
     url = expected_url("customer")

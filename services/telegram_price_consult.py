@@ -15,7 +15,7 @@ from utils import compute_mxh_unit_and_total, format_currency_vnd
 _PLATFORMS = {
     "tiktok": ("TikTok", ("tiktok", "tik tok")),
     "facebook": ("Facebook", ("facebook", "fb")),
-    "instagram": ("Instagram", ("instagram", "insta", "ig")),
+    "instagram": ("Instagram", ("instagram", "insta", "ig", "ins")),
     "youtube": ("YouTube", ("youtube", "you tube", "yt", "ytb")),
     "telegram": ("Telegram", ("telegram", "tele")),
     "threads": ("Threads", ("threads",)),
@@ -144,7 +144,9 @@ def parse_price_request(text, context=None):
     if any(_has(norm, p) for p in _OTHER_SERVICES) and not platforms:
         return None
     follow_up = bool(ctx and (platforms or actions or price_signal or requested_quantity(text, follow_up=True)))
-    if not (price_signal or (platforms and actions) or follow_up):
+    # A bare platform selection is a valid answer even if the prior context expired.
+    platform_only = len(platforms) == 1 and norm in _PLATFORMS[platforms[0]][1]
+    if not (price_signal or (platforms and actions) or follow_up or platform_only):
         return None
     platform = platforms[0] if len(platforms) == 1 else (ctx.get("platform") if not platforms else None)
     action = actions[0] if len(actions) == 1 else (ctx.get("action") if not actions else None)
@@ -239,7 +241,9 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
     platform, action, qty = request.get("platform"), request.get("action"), request.get("quantity")
     if not platform or not action:
         if platform:
-            reply = f"Bạn muốn tăng tim/like, lượt xem, follow hay bình luận trên {_PLATFORMS[platform][0]}?"
+            budget = request.get("budget_vnd")
+            prefix = f"Với {_fmt_num(budget)}đ, mình sẽ tìm gói vừa ngân sách. " if budget else ""
+            reply = prefix + f"Bạn muốn tăng tim/like, lượt xem, follow hay bình luận trên {_PLATFORMS[platform][0]}?"
         elif action:
             reply = f"Bạn cần tăng {_ACTIONS[action][0]} trên TikTok, Facebook, Instagram hay nền tảng nào khác?"
         else:

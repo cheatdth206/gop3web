@@ -851,7 +851,8 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
     secret_token = get_telegram_webhook_secret(bot_token)
     from services.telegram_env_migration import migration_enabled, expected_url, env_secret, mark_switched
     migrating = migration_enabled()
-    if migrating:
+    strict_env = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
+    if migrating or strict_env:
         from services.telegram_bot import get_allowed_telegram_admin_ids
         existing_ids = get_allowed_telegram_admin_ids(cfg if isinstance(cfg, dict) else _get_cfg())
         env_ids = {item.strip() for key in ("ADMIN_TELEGRAM_CHAT_ID","TELEGRAM_ADMIN_CHAT_ID","ADMIN_TELEGRAM_IDS")
@@ -866,12 +867,12 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
             "url": webhook_url,
             "secret_token": secret_token,
             "allowed_updates": ["message", "callback_query"],
-            "drop_pending_updates": False if migrating else True,
+            "drop_pending_updates": False if (migrating or strict_env) else True,
         },
         timeout=10,
     )
     if not wh_res.get("ok"):
-        desc = "Telegram chưa xác nhận webhook; giữ chế độ tương thích." if migrating else str(wh_res.get("description") or "Telegram từ chối setWebhook")
+        desc = "Telegram chưa xác nhận webhook ENV." if (migrating or strict_env) else str(wh_res.get("description") or "Telegram từ chối setWebhook")
         if is_local:
             desc += " (Lưu ý: Telegram yêu cầu domain HTTPS công khai, không hỗ trợ localhost)"
         return {
@@ -881,10 +882,12 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
             "msg": f"Đăng ký Webhook thất bại: {desc}",
         }
 
-    if migrating:
+    if migrating or strict_env:
         info = tg_api_call("getWebhookInfo", timeout=5)
-        if not info.get("ok") or (info.get("result") or {}).get("url") != webhook_url or not mark_switched("admin", webhook_url):
-            return {"ok": False, "success": False, "msg": "Chưa xác minh URL/marker; giữ chế độ tương thích."}
+        if not info.get("ok") or (info.get("result") or {}).get("url") != webhook_url:
+            return {"ok": False, "success": False, "msg": "Chưa xác minh URL webhook ENV."}
+        if migrating and not mark_switched("admin", webhook_url):
+            return {"ok": False, "success": False, "msg": "Chưa lưu marker; giữ chế độ tương thích."}
 
     commands_list = [
         {"command": "admin", "description": "Bảng Điều Khiển Executive Admin"},

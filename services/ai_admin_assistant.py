@@ -85,6 +85,9 @@ def _local_intent(question: str) -> str:
         return "unmatched"
     if any(x in q for x in ("don ket", "bi ket", "don tre", "qua han xu ly", "xu ly lau", "don loi", "don cham", "dang bi loi", "don nao loi", "don dang loi")):
         return "late"
+    if (re.search(r"\b(?:hom nay|bua nay|nay)\b", q)
+            and re.search(r"\bban\s+(?:duoc|dich vu|gi|hang|bao nhieu)\b", q)):
+        return "sales_today"
     if re.search(r"\b(lai|loi nhuan|doanh thu|gia von|thuc thu)\b", q):
         return "finance"
     if any(x in q for x in ("tong quan", "bao nhieu don", "tinh hinh don", "thong ke don")):
@@ -276,6 +279,46 @@ def _overview(db, models) -> str:
     return "\n".join(lines)
 
 
+def _sales_today(db, models, cfg):
+    """Today's sales use the web's canonical financial decomposition, not model output."""
+    from sqlalchemy import func
+    o = models.Order
+    now = models.now_gmt7()
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = start + dt.timedelta(days=1)
+    reference = func.coalesce(o.paid_at, o.created_at)
+    # Same paid_at / created_at fallback as get_profit_summary; only today's rows.
+    rows = db.query(o).filter(reference >= start, reference < end).all()
+    sales = models.get_profit_summary(db, orders=rows, cfg=cfg)["today"]
+    waiting = dict(db.query(o.status, func.count(o.order_id))
+                   .filter(o.created_at >= start, o.created_at < end,
+                           o.status.in_(("PENDING", "PARTIAL_PAID")))
+                   .group_by(o.status).all())
+    lines = [f"📊 <b>Bán hàng hôm nay · {now:%d/%m/%Y}</b>",
+             "GMT+7", "",
+             f"Đơn đã thanh toán: <b>{int(sales['paid_orders'])}</b>",
+             f"Thực thu: <b>{_money(sales['cash_revenue'])}</b>",
+             f"Voucher: {_money(sales['voucher_revenue'])}",
+             "",
+             f"Đơn tạo hôm nay chờ tiền: <b>{int(waiting.get('PENDING', 0))}</b>",
+             f"Thanh toán thiếu: <b>{int(waiting.get('PARTIAL_PAID', 0))}</b>"]
+    labels = {"chungsuc": "Chung Sức", "hotlike": "HotLike", "locket": "Locket",
+              "mxh": "Mạng xã hội", "premium": "Premium"}
+    categories = [(key, int(row["orders"]), int(row["cash_revenue"]))
+                  for key, row in sales["by_service"].items() if int(row["orders"]) > 0]
+    categories.sort(key=lambda row: (-row[1], -row[2], row[0]))
+    other_count = int(sales["paid_orders"]) - sum(n for _, n, _ in categories)
+    if categories or other_count > 0:
+        lines.extend(["", "<b>Dịch vụ đã bán (theo số đơn)</b>"])
+        for key, count, _ in categories:
+            lines.append(f"• {labels.get(key, 'Dịch vụ khác')}: {count} đơn")
+        if other_count > 0:
+            lines.append(f"• Dịch vụ khác: {other_count} đơn")
+    else:
+        lines.extend(["", "Chưa ghi nhận đơn đã thanh toán trong ngày."])
+    return "\n".join(lines)
+
+
 def answer_admin_question(question: str, cfg: dict | None = None, *, explicit: bool = True) -> str:
     """Read-only answer. Authorization must be established by the Telegram handler."""
     import models
@@ -300,7 +343,7 @@ def answer_admin_question(question: str, cfg: dict | None = None, *, explicit: b
     period = _period(q)
     if intent == "finance" and period not in PERIODS:
         return "Hiện hỗ trợ lợi nhuận hôm nay, tháng này hoặc toàn thời gian."
-    if intent == "overview" and period != "today":
+    if intent in ("overview", "sales_today") and period != "today":
         return "Hiện hỗ trợ tổng quan đơn tạo hôm nay."
     db = models.SessionLocal()
     try:
@@ -310,6 +353,8 @@ def answer_admin_question(question: str, cfg: dict | None = None, *, explicit: b
             return _customer_history(db, models, phones[0], page)
         if intent == "finance":
             return _finance(db, models, period, cfg)
+        if intent == "sales_today":
+            return _sales_today(db, models, cfg)
         if intent == "late":
             return _late_orders(db, models)
         if intent == "unmatched":

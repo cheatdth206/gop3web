@@ -565,7 +565,7 @@ def admin_required(f):
 @admin_required
 def admin_ai_provider():
     from services.ai_common import get_env_ai_provider_config
-    from services.ai_provider_settings import AISettingsError, public_status, update_override
+    from services.ai_provider_settings import AISettingsError, public_status, update_override, probe_provider_connection
 
     def respond(data, status=200):
         response = jsonify(data)
@@ -603,6 +603,13 @@ def admin_ai_provider():
         _record_admin_login_fail_db(ip_key, now_wall)
         return respond({"ok": False, "msg": "Mật khẩu quản trị không đúng."}, 403)
     _clear_admin_login_fail_db(ip_key)
+    if data.get("action") == "test":
+        source = data.get("source")
+        if source not in ("env", "current"):
+            return respond({"ok": False, "msg": "Chọn cấu hình ENV hoặc cấu hình đang dùng."}, 400)
+        # Same authenticated route, CSRF protection and reauthentication as save.
+        # The request intentionally ignores draft API key/model and user-supplied prompts.
+        return respond({"ok": True, **probe_provider_connection(source, env_config)})
     provider = data.get("provider")
     if provider == "env" and data.get("confirm_reset") is not True:
         return respond({"ok": False, "msg": "Xác nhận xoá cấu hình Admin và dùng biến môi trường."}, 400)

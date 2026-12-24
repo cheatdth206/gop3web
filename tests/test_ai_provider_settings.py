@@ -150,3 +150,27 @@ def test_consult_shares_admin_provider_retries_failed_calls_and_never_exposes_ke
     assert QA_KEY not in json.dumps(result)
     assert QA_KEY not in "".join(iter_consult_sse_events(result))
     assert '"ai_status": "ok"' in "".join(iter_consult_sse_events(result))
+
+
+def test_connection_probe_requires_auth_and_password_and_never_saves(monkeypatch):
+    from services import ai_provider_settings as settings
+    seen=[]
+    monkeypatch.setattr(settings,"probe_provider_connection",lambda source,cfg: seen.append(source) or {
+        "connection_status":"failed","provider":"gemini","model":"gemini-3.8-flash",
+        "http_status":404,"error_type":"HTTPError","source":"env"})
+    monkeypatch.setattr(settings,"update_override",lambda *a: pytest.fail("probe cannot persist settings"))
+    payload={"action":"test","source":"env","password":"qa-test-owner","api_key":"discard-this-draft","prompt":"discard private prompt"}
+    # Teardown fixture uses update_override imported directly, not patched module function.
+    anonymous=app_mod.app.test_client()
+    assert anonymous.post("/api/admin/ai-provider",json=payload,headers=AUTH_HEADER).status_code==401
+    client=authenticated()
+    assert client.post("/api/admin/ai-provider",json={**payload,"password":""},headers=AUTH_HEADER).status_code==400
+    assert client.post("/api/admin/ai-provider",json={**payload,"password":"wrong"},headers=AUTH_HEADER).status_code==403
+    assert client.post("/api/admin/ai-provider",json=payload,headers={"Origin":"https://invalid.example"}).status_code==403
+    assert client.post("/api/admin/ai-provider",json={**payload,"source":"bad"},headers=AUTH_HEADER).status_code==400
+    assert not seen
+    res=client.post("/api/admin/ai-provider",json=payload,headers=AUTH_HEADER)
+    assert res.status_code==200 and res.json["http_status"]==404 and seen==["env"]
+    assert "no-store" in res.headers["Cache-Control"]
+    assert "discard-this-draft" not in res.get_data(as_text=True) and "qa-test-owner" not in res.get_data(as_text=True)
+    assert read_override() is None

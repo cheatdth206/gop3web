@@ -618,6 +618,25 @@
         width: 100%;
       }
     }
+    /* Long unit prices at the smallest accessible viewport must be readable,
+       not clipped or forced beyond the card. */
+    @media (max-width: 359.98px) {
+      html[data-font-scale="130"] body.seo-page[data-page="service-landing"][data-service-slug="tang-hot-lien-quan"] .sl-price-table tbody tr {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      html[data-font-scale="130"] body.seo-page[data-page="service-landing"][data-service-slug="tang-hot-lien-quan"] .sl-price-table tbody td.sl-col-status {
+        grid-column: 1;
+        justify-self: start;
+      }
+      html[data-font-scale="130"] body.seo-page[data-page="service-landing"][data-service-slug="tang-hot-lien-quan"] .sl-price-table td:is(.sl-col-price,.sl-col-bounds),
+      html[data-font-scale="130"] body.seo-page[data-page="service-landing"][data-service-slug="tang-hot-lien-quan"] .sl-price-table td:is(.sl-col-price,.sl-col-bounds) strong,
+      html[data-font-scale="130"] body.seo-page[data-page="service-landing"][data-service-slug="tang-hot-lien-quan"] .blog-service-chip {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        min-width: 0;
+        max-width: 100%;
+      }
+    }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>

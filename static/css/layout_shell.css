@@ -662,6 +662,18 @@ body.reviews-page .seo-page-main,
     white-space: normal;
     text-align: left;
   }
+  .sl-price-table tbody td.sl-col-status {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .sl-price-table td.sl-col-status .dth-chip {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .sl-price-table td.sl-col-name {
     display: block;
     min-width: 0;
@@ -752,6 +764,13 @@ body.reviews-page .seo-page-main,
   .sl-t2-grid {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+  }
+  .sl-t2-grid > :is(.sl-t2-main,.sl-t2-side) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
   .sl-t2-side {
     order: -1;
@@ -2691,6 +2710,9 @@ html[data-font-scale="130"] .dth-btn-outline {
 
 /* Feature 90: Offline-First Customer Handbook (/so-tay) */
 .dth-hb-main {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   max-width: 920px;
   margin: 0 auto;
   padding: 16px 14px 48px;
@@ -2807,6 +2829,9 @@ html.dark .dth-hb-kicker {
 }
 
 .dth-hb-nav {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -2820,7 +2845,11 @@ html.dark .dth-hb-kicker {
 }
 
 .dth-hb-pill {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   min-height: 40px;
@@ -2832,7 +2861,7 @@ html.dark .dth-hb-kicker {
   font-size: 0.8125rem;
   font-weight: 700;
   text-decoration: none;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .dth-hb-pill.is-active {

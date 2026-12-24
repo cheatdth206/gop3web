@@ -159,12 +159,13 @@
       <p class="order-sub">Đang hiển thị kết quả cho: <strong>{{ initial_query }}</strong></p>
       {% else %}
       <h1 class="order-title">Tra Cứu Đơn Hàng</h1>
-      <p class="order-sub">{{ error or 'Nhập mã đơn hàng, UID, link hoặc số Zalo để kiểm tra tiến độ.' }}</p>
+      <p class="order-sub">{{ error or 'Nhập mã đơn hàng và SĐT đã đặt để kiểm tra tiến độ.' }}</p>
       {% endif %}
     </div>
 
     <form id="trackSearchForm" onsubmit="return trackSearchSubmit(event)">
-      <input type="text" id="trackQueryInput" value="{{ initial_query or (order.order_id if order else '') }}" placeholder="Nhập mã đơn, UID, link hoặc SĐT Zalo...">
+      <input type="text" id="trackQueryInput" value="{{ initial_query or (order.order_id if order else '') }}" placeholder="Nhập mã đơn hàng..." aria-label="Mã đơn hàng">
+      <input type="tel" id="trackProofPhone" autocomplete="tel" inputmode="tel" placeholder="SĐT Zalo đã đặt" aria-label="Số điện thoại xác thực chủ đơn hàng">
       <button type="submit" class="btn-action btn-primary track-search-submit">
         <i class="fa-solid fa-magnifying-glass"></i> Tra cứu
       </button>
@@ -1173,13 +1174,16 @@
     }
     window.closeTrackReceiptModal = closeTrackReceiptModal;
 
-    async function fetchTrackLookup(q) {
+    async function fetchTrackLookup(q, phone = "", refresh = false) {
       const target = document.getElementById("trackDynamicResults");
       const emptyBox = document.getElementById("trackEmptyPrompt");
       if (!target || !q) return;
       target.innerHTML = window.DTHSkeleton ? window.DTHSkeleton.renderList(2) : '<div class="dth-skeleton-group" role="status" aria-label="Đang tải kết quả tra cứu"><div class="dth-skeleton-card"><div class="dth-skeleton-line dth-skeleton-line--title"></div><div class="dth-skeleton-line dth-skeleton-line--full"></div></div></div>';
       try {
-        const res = await fetch(`/api/orders/lookup?q=${encodeURIComponent(q)}`);
+        const res = refresh || phone ? await fetch("/api/orders/lookup", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({query:q, phone})
+        }) : await fetch(`/api/orders/lookup?q=${encodeURIComponent(q)}`);
         const data = await res.json().catch(() => ({}));
         const orders = data.orders || [];
         if (!orders.length) {
@@ -1187,7 +1191,7 @@
             ? window.DTHStateUI.render({
                 kind: "not_found",
                 title: "Không tìm thấy đơn phù hợp",
-                hint: "Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ để được kiểm tra nhanh.",
+                hint: data.requires_verification ? "Nhập mã đơn và SĐT đã đặt hoặc đăng nhập tại trang Tra cứu để xác thực." : "Kiểm tra lại mã đơn và số điện thoại đặt hàng, hoặc liên hệ hỗ trợ để được kiểm tra nhanh.",
                 ctaLabel: "Nhập lại mã đơn",
                 ctaHref: "/tra-cuu",
                 secondaryLabel: "Về trang chủ",
@@ -1306,7 +1310,7 @@
       e.preventDefault();
       const q = (document.getElementById("trackQueryInput")?.value || "").trim();
       if (!q) return false;
-      fetchTrackLookup(q);
+      fetchTrackLookup(q, (document.getElementById("trackProofPhone")?.value || "").trim(), true);
       return false;
     }
 

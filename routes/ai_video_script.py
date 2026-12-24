@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, make_response, render_template, request
+from flask import Blueprint, jsonify, make_response, render_template, request
 
 from config.features import is_feature_enabled
 from services.ai_video_script import (
@@ -32,7 +32,9 @@ def _resolve_rate_limit_key() -> str:
 @ai_video_script_bp.route("/kich-ban-video-15s", methods=["GET"])
 def ai_video_script_page():
     if not is_feature_enabled("ai_video_script_15s"):
-        abort(404)
+        resp = make_response(render_template("404.html", feature_unavailable="AI Viết Kịch bản 15 giây"), 404)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     resp = make_response(
         render_template(

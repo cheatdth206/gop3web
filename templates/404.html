@@ -4,7 +4,7 @@
   {% set asset_ver = asset_ver|default(asset_version|default('20261222_v1', true), true) %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Không tìm thấy trang (404) • DTHub</title>
+  <title>{{ feature_unavailable ~ " đang tạm ngưng" if feature_unavailable else "Không tìm thấy trang (404)" }} • DTHub</title>
   <meta name="description" content="Trang bạn tìm kiếm không tồn tại hoặc đã được di chuyển trên DTHub.">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#6459DB">
@@ -78,12 +78,12 @@
     <section class="ct-card ct-card--elevated ct-error-card paper-card" aria-labelledby="error404Title">
       <div class="ct-empty ct-error-empty">
         <div class="dth-error-code-hero num" aria-hidden="true"><span class="hl">404</span></div>
-        <span class="ct-badge ct-badge--pending num">Lỗi 404</span>
-        <h1 id="error404Title" class="ct-h2 ct-error-title">Không tìm thấy trang này</h1>
-        <p class="ct-empty__desc">Liên kết có thể đã thay đổi, hết hạn hoặc nhập sai địa chỉ. Bạn có thể quay về trang chủ hoặc tra cứu tiến độ đơn hàng ngay.</p>
+        <span class="ct-badge ct-badge--pending num">{{ "Tạm ngưng" if feature_unavailable else "Lỗi 404" }}</span>
+        <h1 id="error404Title" class="ct-h2 ct-error-title">{{ feature_unavailable ~ " đang tạm ngưng" if feature_unavailable else "Không tìm thấy trang này" }}</h1>
+        <p class="ct-empty__desc">{% if feature_unavailable %}Tính năng này chưa được bật. Bạn có thể chọn công cụ khác trong kho công cụ hoặc quay lại sau.{% else %}Liên kết có thể đã thay đổi, hết hạn hoặc nhập sai địa chỉ. Bạn có thể quay về trang chủ hoặc tra cứu tiến độ đơn hàng ngay.{% endif %}</p>
         <div class="ct-empty__actions">
           <a href="/" class="ct-btn ct-btn--primary">Về trang chủ</a>
-          <a href="/tra-cuu" class="ct-btn ct-btn--secondary">Tra cứu đơn hàng</a>
+          <a href="{{ '/blog' if feature_unavailable else '/tra-cuu' }}" class="ct-btn ct-btn--secondary">{{ "Kho công cụ" if feature_unavailable else "Tra cứu đơn hàng" }}</a>
         </div>
       </div>
     </section>

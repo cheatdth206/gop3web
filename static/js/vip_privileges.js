@@ -644,6 +644,7 @@
       nextTierMinSpent,
       nextTierDiscountPct,
       amountToNextTier,
+      spendVerified: d.spend_verified === true,
       totalSpent,
       progressPct,
       isMaxTier,
@@ -706,7 +707,7 @@
         parsed &&
         Number.isFinite(parsed.ts) &&
         Date.now() - parsed.ts < CHECK_CACHE_TTL_MS &&
-        parsed.data
+        parsed.data?.spend_verified === false
       ) {
         return { data: parsed.data, cachedAt: parsed.ts };
       }
@@ -716,6 +717,7 @@
   }
 
   function writeCachedCheck(phone, data) {
+    if (data?.spend_verified !== false) return;
     try {
       const key = `${CHECK_CACHE_PREFIX}${phone}`;
       global.sessionStorage?.setItem(key, JSON.stringify({ ts: Date.now(), data }));
@@ -928,9 +930,14 @@
     }
 
     const spentEl = document.getElementById("vipPassTotalSpent");
-    if (spentEl && checkData.totalSpent > 0) {
-      spentEl.setAttribute("data-vnd", String(checkData.totalSpent));
-      spentEl.textContent = formatMoney(checkData.totalSpent);
+    if (spentEl) {
+      if (checkData.spendVerified) {
+        spentEl.setAttribute("data-vnd", String(checkData.totalSpent));
+        spentEl.textContent = formatMoney(checkData.totalSpent);
+      } else {
+        spentEl.removeAttribute("data-vnd");
+        spentEl.textContent = "Xác thực đơn hàng để xem";
+      }
     }
 
     if (isMax) {
@@ -943,7 +950,7 @@
       if (els.passProgressWrap) els.passProgressWrap.hidden = false;
 
       const pctRounded = Math.round(clamp(checkData.progressPct, 0, 100));
-      if (els.passProgressPct) els.passProgressPct.textContent = `${pctRounded}%`;
+      if (els.passProgressPct) els.passProgressPct.textContent = `${checkData.spendVerified ? "" : "~"}${pctRounded}%`;
       if (els.passProgressBar) {
         els.passProgressBar.setAttribute("aria-valuenow", String(pctRounded));
       }
@@ -972,9 +979,9 @@
     }
 
     if (els.passSyncMeta) {
-      els.passSyncMeta.textContent = fromCache
-        ? "Đã xác thực • Dữ liệu đồng bộ trong phiên (5 phút)"
-        : "Đã xác thực trực tiếp từ hệ thống DTHub";
+      els.passSyncMeta.textContent = checkData.spendVerified
+        ? "Đã xác thực chủ tài khoản"
+        : "Tiến độ ước tính • Xác thực đơn hàng để xem số tiền chính xác";
     }
     if (els.passRefreshBtn) {
       els.passRefreshBtn.hidden = !state.activePhone;
@@ -1498,7 +1505,7 @@
         );
       } else if (normalized.currentDiscountPct > 0) {
         setLookupFeedback(
-          `Đã xác thực hạng ${normalized.currentTierName} (-${normalized.currentDiscountPct}%) cho SĐT ${normalized.maskedPhone}.`,
+          `Hạng ưu đãi ${normalized.currentTierName} (-${normalized.currentDiscountPct}%) cho SĐT ${normalized.maskedPhone}.`,
           "success"
         );
       } else {

@@ -27,6 +27,7 @@ import models
 from models_growth_security import (
     AdminAuditLog,
     BackupRecord,
+    BackupPayload,
     InvoiceSignature,
     MarketingLead,
     OrderConfirmation,
@@ -38,6 +39,10 @@ from validation import sanitize_csv_cell
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_BACKUP_DIR = _PROJECT_ROOT / "private_assets" / "backups"
+_DB_BACKUP_MARKER = "database"
+# Vercel currently caps serverless responses at 4.5 MB. Leave headroom so
+# a reported successful backup can actually be downloaded in one response.
+_MAX_SERVERLESS_BACKUP_BYTES = 4 * 1024 * 1024
 
 _SENSITIVE_AUDIT_KEYS = frozenset({
     "password",
@@ -472,6 +477,9 @@ def process_order_confirmations_cron(
 def get_backup_dir() -> Path:
     custom = str(os.environ.get("BACKUP_DIR") or "").strip()
     target = Path(custom) if custom else _DEFAULT_BACKUP_DIR
+    if os.environ.get("VERCEL") == "1":
+        # Used only for legacy callers; new serverless backups are DB-backed.
+        target = Path("/tmp/dthub_backups")
     # Safety check: NEVER store inside static/ or public/
     resolved = target.resolve()
     parts_low = [p.lower() for p in resolved.parts]
@@ -489,7 +497,12 @@ def _dump_database_bytes() -> bytes:
         if db_path and db_path != ":memory:" and os.path.isfile(db_path):
             conn = sqlite3.connect(db_path)
             try:
-                sql_text = "\n".join(conn.iterdump())
+                # Do not recursively embed previously compressed backups (or
+                # their now-orphaned metadata) in the next SQL dump.
+                sql_text = "\n".join(
+                    stmt for stmt in conn.iterdump()
+                    if not stmt.startswith(('INSERT INTO "backup_payloads"', 'INSERT INTO "backup_records"'))
+                )
                 return sql_text.encode("utf-8")
             finally:
                 conn.close()
@@ -544,6 +557,57 @@ def enforce_backup_retention(backup_dir: Path, keep_daily: int = 7, keep_weekly:
     return removed
 
 
+def _is_durable_backup_database() -> bool:
+    # Vercel's SQLite fallback has per-instance storage just like /tmp files.
+    # Refuse to report a durable backup when production DB is not configured.
+    return models.engine.dialect.name != "sqlite"
+
+
+def _retain_serverless_backup_payloads(db) -> None:
+    """Keep seven daily/manual and four weekly snapshots per existing policy.
+
+    Retain history metadata, but mark expired downloads unavailable. This is
+    done transactionally with creation and never touches local legacy files.
+    """
+    for weekly, keep in ((False, 7), (True, 4)):
+        query = db.query(BackupRecord).join(BackupPayload).filter(
+            BackupRecord.storage_path == _DB_BACKUP_MARKER,
+        )
+        query = query.filter(BackupRecord.tier == "weekly" if weekly else BackupRecord.tier != "weekly")
+        old = query.order_by(BackupRecord.created_at.desc(), BackupRecord.id.desc()).offset(keep).all()
+        if old:
+            ids = [rec.id for rec in old]
+            db.query(BackupPayload).filter(BackupPayload.backup_id.in_(ids)).delete(synchronize_session=False)
+            for rec in old:
+                rec.status = "expired"
+                rec.note = "Bản sao lưu đã hết thời hạn lưu trữ."
+
+
+def read_backup_file(db, rec: BackupRecord) -> bytes | None:
+    if rec.status not in ("ok", "verified"):
+        return None
+    if rec.storage_path == _DB_BACKUP_MARKER:
+        payload = db.query(BackupPayload).filter_by(backup_id=rec.id).first()
+        raw = bytes(payload.gzip_data) if payload is not None else None
+    else:
+        # Legacy filesystem backups: only read an exact filename directly
+        # within the configured private backup directory, never arbitrary paths.
+        try:
+            path = Path(rec.storage_path).resolve()
+            if path.parent != get_backup_dir() or path.name != rec.filename or not path.is_file():
+                return None
+            raw = path.read_bytes()
+        except OSError:
+            return None
+    if raw is None or not raw or len(raw) != rec.size_bytes:
+        return None
+    if not rec.checksum_sha256 or not hmac.compare_digest(
+        hashlib.sha256(raw).hexdigest(), rec.checksum_sha256
+    ):
+        return None
+    return raw
+
+
 def create_database_backup(
     *,
     tier: str = "daily",
@@ -551,60 +615,96 @@ def create_database_backup(
     telegram_alerter: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     ensure_growth_security_tables()
-    bdir = backup_dir or get_backup_dir()
-    bdir.mkdir(parents=True, exist_ok=True)
-
+    serverless = os.environ.get("VERCEL") == "1"
+    if serverless and not _is_durable_backup_database():
+        return {"ok": False, "error": "Cần cấu hình cơ sở dữ liệu lưu trữ bền vững để sao lưu trên serverless."}
     ts = _utc_now().strftime("%Y%m%d-%H%M%S")
     clean_tier = tier if tier in ("daily", "weekly", "manual") else "daily"
-    ext = "sql.gz" if models.engine.dialect.name == "sqlite" else "json.gz"
-    filename = f"dthub-backup-{clean_tier}-{ts}-{secrets.token_hex(2)}.{ext}"
-    out_path = bdir / filename
-
-    raw_bytes = _dump_database_bytes()
-    with gzip.open(out_path, "wb", compresslevel=6) as gz:
-        gz.write(raw_bytes)
-
-    ok_integrity = verify_gzip_backup_file(out_path)
-    size_bytes = out_path.stat().st_size if out_path.is_file() else 0
-    sha256 = hashlib.sha256(out_path.read_bytes()).hexdigest() if out_path.is_file() else ""
-
-    if not ok_integrity and telegram_alerter is not None:
-        try:
-            telegram_alerter(f"🚨 Lỗi kiểm tra file backup {filename}: giải nén thất bại!")
-        except Exception:
-            pass
-
-    enforce_backup_retention(bdir)
+    is_sqlite = models.engine.dialect.name == "sqlite"
+    ext = "sql.gz" if is_sqlite else "json.gz"
+    filename = f"dthub-backup-{clean_tier}-{ts}-{secrets.token_hex(4)}.{ext}"
+    out_path = None
+    created_file = False
+    try:
+        raw_bytes = _dump_database_bytes()
+        compressed = gzip.compress(raw_bytes, compresslevel=6, mtime=0)
+        ok_integrity = bool(raw_bytes) and gzip.decompress(compressed) == raw_bytes
+        if not ok_integrity:
+            raise ValueError("Invalid gzip stream")
+        if serverless and len(compressed) > _MAX_SERVERLESS_BACKUP_BYTES:
+            return {
+                "ok": False,
+                "error": "Bản sao lưu vượt giới hạn tải xuống 4 MB của môi trường serverless. "
+                         "Hãy dùng chức năng xuất dữ liệu hoặc giải pháp lưu trữ chuyên dụng.",
+            }
+        if not serverless:
+            bdir = (backup_dir or get_backup_dir()).resolve()
+            if any(part.lower() in ("static", "public") for part in bdir.parts):
+                raise ValueError("Public backup directory")
+            bdir.mkdir(parents=True, exist_ok=True)
+            out_path = bdir / filename
+            # Ensure an interrupted write cannot leave a readable partial file.
+            fd = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            created_file = True
+            with os.fdopen(fd, "wb") as f:
+                f.write(compressed)
+    except Exception:
+        if created_file:
+            try:
+                out_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        if telegram_alerter is not None:
+            try:
+                telegram_alerter(f"🚨 Không thể tạo/kiểm tra file backup {filename}.")
+            except Exception:
+                pass
+        return {"ok": False, "error": "Không thể tạo hoặc kiểm tra bản sao lưu."}
 
     db = models.SessionLocal()
     try:
         rec = BackupRecord(
             filename=filename,
-            storage_path=str(out_path),
+            storage_path=_DB_BACKUP_MARKER if serverless else str(out_path),
             tier=clean_tier,
-            size_bytes=size_bytes,
-            status="verified" if ok_integrity else "failed",
-            checksum_sha256=sha256,
-            note="Kiểm tra giải nén thành công" if ok_integrity else "Lỗi giải nén backup",
+            size_bytes=len(compressed),
+            status="verified",
+            checksum_sha256=hashlib.sha256(compressed).hexdigest(),
+            note=("Kiểm tra giải nén thành công" if is_sqlite else
+                  "Snapshot đơn hàng (JSON), không phải bản sao lưu toàn bộ CSDL; tải xuống để lưu ngoài CSDL."),
             created_at=_naive(_utc_now()),
         )
         db.add(rec)
+        db.flush()
+        if serverless:
+            db.add(BackupPayload(backup_id=rec.id, gzip_data=compressed))
+            db.flush()
+            _retain_serverless_backup_payloads(db)
         db.commit()
         db.refresh(rec)
-        return {
-            "ok": ok_integrity,
+        result = {
+            "ok": True,
             "id": rec.id,
             "filename": rec.filename,
             "size_bytes": rec.size_bytes,
             "status": rec.status,
             "checksum_sha256": rec.checksum_sha256,
             "created_at": rec.created_at.isoformat() if rec.created_at else "",
+            "note": rec.note,
         }
     except Exception:
         db.rollback()
+        if created_file:
+            try:
+                out_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         return {"ok": False, "error": "Không thể ghi nhận backup."}
     finally:
         db.close()
+    if not serverless:
+        enforce_backup_retention(out_path.parent)
+    return result
 
 
 def export_admin_entity_data(entity: str, *, fmt: str = "csv", limit: int = 50000) -> tuple[bytes, str, str, int]:

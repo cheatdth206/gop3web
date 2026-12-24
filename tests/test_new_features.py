@@ -2549,7 +2549,7 @@ def test_locket_idor_requires_matching_phone_and_blocks_username_lookup(monkeypa
     IDOR Locket Gold protection:
     - /api/locket/user-info and /api/locket/order (without force_new) must not leak order_code without matching Zalo phone.
     - /api/locket/verify-existing rejects mismatched phone (403) and accepts normalized +84 / 0 formats (200).
-    - /api/order/lookup and /api/orders/lookup block Locket lookup by username/UID, allow exact order_id, and return masked phone summary for +84901234567.
+    - /api/order/lookup and /api/orders/lookup block Locket lookup by username/UID, allow exact order_id, and require verification before phone-history lookup.
     """
     import uuid
 
@@ -2682,9 +2682,8 @@ def test_locket_idor_requires_matching_phone_and_blocks_username_lookup(monkeypa
         r_phone = client.get("/api/orders/lookup?q=+84901234567")
         assert r_phone.status_code == 200
         phone_data = r_phone.get_json()
-        assert phone_data.get("is_phone_summary") is True
-        phone_orders = phone_data.get("orders") or []
-        assert len(phone_orders) >= 1
+        assert phone_data.get("requires_verification") is True
+        assert phone_data.get("orders") == []
         assert oid not in r_phone.get_data(as_text=True)
     finally:
         db.rollback()

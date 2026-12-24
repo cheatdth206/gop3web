@@ -425,7 +425,7 @@ def _append_partitioned_to_set_cookie_headers(response) -> None:
     changed = False
     sess_cookie_name = str(os.environ.get("SESSION_COOKIE_NAME") or "dth_session").strip().lower()
     flask_cookie = str(app.config.get("SESSION_COOKIE_NAME") or "session").lower() + "="
-    first_party_lax_cookies = ("dth_zalo_pkce=", f"{sess_cookie_name}=", "dth_session=", flask_cookie)
+    first_party_lax_cookies = ("dth_zalo_pkce=", "dth_ref=", f"{sess_cookie_name}=", "dth_session=", flask_cookie)
     for raw_cookie in cookies:
         val = str(raw_cookie or "")
         lower = val.lower()
@@ -1004,6 +1004,8 @@ def _is_seo_redirect_edge_cacheable_response(response) -> bool:
         request.method == "GET"
         and response.status_code == 301
         and bool(getattr(g, "_seo_redirect_edge_cacheable", False))
+        and not _has_nocache_query()
+        and "no-store" not in response.headers.get("Cache-Control", "")
     )
 
 
@@ -1040,6 +1042,8 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             request.method == "GET"
             and request.path in _LEGAL_CACHEABLE_PATHS
             and response.status_code == 200
+            and not _has_nocache_query()
+            and "no-store" not in response.headers.get("Cache-Control", "")
         ):
             _strip_session_vary(response)
             response.headers.pop("Set-Cookie", None)
@@ -1080,7 +1084,7 @@ _tg_webhook_heal_lock = threading.Lock()
 
 
 def _has_nocache_query():
-    if "t" in request.args or "phone" in request.args or "zalo" in request.args or "ref" in request.args:
+    if "t" in request.args or "phone" in request.args or "zalo" in request.args or "ref" in request.args or "ref_code" in request.args:
         return True
     for key in ("fresh", "nocache"):
         val = str(request.args.get(key) or "").strip().lower()
@@ -1091,19 +1095,36 @@ def _has_nocache_query():
 
 @app.after_request
 def _capture_first_touch_ref_cookie(response):
-    """#136 First-touch 30-day ref cookie when visitor lands with ?ref=CODE (never overwrites existing cookie)."""
+    """First-touch 30-day attribution. Referral landings must never reach a shared cache."""
+    # This hook runs after add_cache_headers (Flask executes after_request in
+    # reverse registration order). Guard against cache policies set by other
+    # views, even on redirects and when the referral code is malformed.
+    if "ref" not in request.args and "ref_code" not in request.args:
+        return response
+    _, _, set_no_store_fn = _get_cache_header_helpers()
+    set_no_store_fn(response)
+    response.headers["Vercel-CDN-Cache-Control"] = "no-store"
+    if (
+        request.method != "GET"
+        or not (200 <= response.status_code < 400)
+        or request.path.startswith(("/api/", "/admin", "/static/"))
+    ):
+        return response
     try:
-        ref_param = str(request.args.get("ref") or "").strip().upper()
-        if ref_param and len(ref_param) <= 16 and ref_param.isalnum():
+        ref_param = str(request.args.get("ref") or request.args.get("ref_code") or "").strip().upper()
+        if re.fullmatch(r"[A-Z0-9]{1,16}", ref_param):
+            from routes.orders import get_client_ip
             from services.affiliate_v2 import record_ctv_click
 
-            xff = str(request.headers.get("X-Forwarded-For") or "").strip()
-            cip = xff.split(",")[0].strip()[:64] if xff else str(request.remote_addr or "127.0.0.1")[:64]
-            record_ctv_click(ref_param, client_ip=cip)
+            record_ctv_click(ref_param, client_ip=get_client_ip())
             if not request.cookies.get("dth_ref"):
-                response.set_cookie("dth_ref", ref_param, max_age=30 * 86400, httponly=False, samesite="Lax", path="/")
+                response.set_cookie(
+                    "dth_ref", ref_param, max_age=30 * 86400, httponly=False,
+                    samesite="Lax", secure=_is_https_request(), path="/",
+                )
     except Exception:
-        pass
+        # Do not take the storefront down when attribution storage is unavailable.
+        logger.debug("Affiliate landing attribution unavailable", exc_info=True)
     return response
 
 
@@ -1340,8 +1361,12 @@ def add_cache_headers(response):
         or req_path.endswith((".mobileconfig", ".sgmodule"))
     )
 
-    if is_sensitive_fn(req_path) or is_vip_static:
+    if is_sensitive_fn(req_path) or is_vip_static or "ref" in request.args or "ref_code" in request.args:
         set_no_store_fn(response)
+    elif req_path in ("/robots.txt", "/static/robots.txt") and response.status_code < 400:
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
     elif req_path == "/api/og" and response.status_code == 200:
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
         response.headers.pop("Vary", None)
@@ -1383,7 +1408,6 @@ def add_cache_headers(response):
                 "/favicon.svg",
                 "/apple-touch-icon.png",
                 "/manifest.json",
-                "/robots.txt",
                 "/zalo_verifierETxaS-3JScaUpDnKdkDmOs7N_42DeYuSDJap.html",
             )
         )
@@ -5126,6 +5150,15 @@ def serve_zalo_site_verification_file():
     )
 
 
+def _public_sale_campaign_fields(cfg):
+    """Expose only the effective (currently active) sale state; never mutate stored schedule."""
+    is_sale, sale_pct = is_sale_campaign_active(cfg)
+    raw_campaign = cfg.get("sale_campaign", {})
+    campaign = dict(raw_campaign) if isinstance(raw_campaign, dict) else {}
+    campaign["enabled"] = bool(is_sale)
+    return {"is_sale": bool(is_sale), "sale_discount": sale_pct, "sale_campaign": campaign}
+
+
 @app.route("/api/public/config")
 def public_config():
     force_fresh = _has_nocache_query()
@@ -5142,11 +5175,11 @@ def public_config():
             out["hotlike_service_status"] = fresh_hl_status
             out["services_enabled"] = fresh_flags
             out["catalog_version"] = _get_public_catalog_version(cfg=cfg_cur, services_enabled=fresh_flags)
+            out.update(_public_sale_campaign_fields(cfg_cur))
             return jsonify(out)
 
     cfg = load_config()
     pay = cfg.get("payment", {})
-    is_sale, sale_pct = is_sale_active()
     try:
         hotlike_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
     except TypeError:
@@ -5173,9 +5206,7 @@ def public_config():
             "display_name": pay.get("display_name") or payment_default("display_name"),
             "phone": pay.get("phone") or payment_default("phone")
         },
-        "is_sale": is_sale,
-        "sale_discount": sale_pct,
-        "sale_campaign": cfg.get("sale_campaign", {}),
+        **_public_sale_campaign_fields(cfg),
         "services_enabled": services_enabled,
         "hotlike_service_status": hotlike_status,
         "affiliate": models.get_affiliate_config(cfg),

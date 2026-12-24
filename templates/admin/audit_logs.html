@@ -1,22 +1,11 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin — Nhật Ký Hành Động Quản Trị (#153)</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:1160px;margin:0 auto;padding:24px 16px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
-    table{width:100%;border-collapse:collapse}
-    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.86rem;vertical-align:top}
-    .diff-line{font-family:monospace;font-size:.8rem;background:#f1f5f9;padding:3px 6px;border-radius:4px;margin:2px 0}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
-</head>
-<body>
-  <main class="wrap">
-    <h1>Nhật Ký Hành Động Admin (Append-Only Audit Log)</h1>
+{% extends "admin/standalone_base.html" %}
+{% set active_page = "audit" %}
+{% block title %}Nhật ký quản trị{% endblock %}
+{% block page_title %}Nhật ký quản trị{% endblock %}
+{% block standalone_content %}
+    <h1 id="adminStandaloneHeading">Nhật Ký Hành Động Admin (Append-Only Audit Log)</h1>
     <div class="card">
+      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng dữ liệu" tabindex="0">
       <table>
         <thead><tr><th>Thời gian</th><th>Admin</th><th>Hành động</th><th>Đối tượng</th><th>Thay đổi (Before → After)</th><th>IP</th></tr></thead>
         <tbody>
@@ -42,7 +31,6 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
-  </main>
-</body>
-</html>
+{% endblock %}

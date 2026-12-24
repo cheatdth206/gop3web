@@ -362,7 +362,7 @@ def test_public_orders_lookup_by_code_uid_and_masked_phone_plus_track_page():
     client = app.test_client()
     try:
         # 1. Exact order_code lookup
-        r_code = client.get(f"/api/orders/lookup?q={oid}")
+        r_code = client.post("/api/orders/lookup", json={"query": oid, "phone": phone})
         assert r_code.status_code == 200
         d_code = r_code.get_json()
         assert d_code["ok"] is True
@@ -372,21 +372,16 @@ def test_public_orders_lookup_by_code_uid_and_masked_phone_plus_track_page():
         assert item["status_text"] == "Chờ thanh toán"
         assert isinstance(item["expires_at_ms"], int) and isinstance(item["server_time_ms"], int)
 
-        # 2. Target UID lookup (masks sensitive zalo)
-        r_uid = client.get(f"/api/orders/lookup?q={uid}")
-        assert r_uid.status_code == 200
-        u_item = r_uid.get_json()["orders"][0]
-        assert u_item["order_code"] == oid
-        assert phone not in str(u_item)
-        assert "***" in u_item["target_masked"]
-
-        # 3. Phone lookup returns masked summary
-        r_phone = client.get(f"/api/orders/lookup?q={phone}")
-        assert r_phone.status_code == 200
-        p_item = r_phone.get_json()["orders"][0]
-        assert p_item["is_summary"] is True
-        assert phone not in str(p_item)
-        assert oid not in str(p_item)
+        # 2. Neither an arbitrary UID nor a phone number can reveal order history.
+        for value in (uid, phone):
+            response = client.get(f"/api/orders/lookup?q={value}")
+            assert response.status_code == 200
+            assert response.get_json()["orders"] == []
+            assert response.get_json()["requires_verification"] is True
+        # 3. A guest presenting the correct order code and phone can view one order.
+        proof = client.post("/api/orders/lookup", json={"query": phone, "order_code": oid})
+        assert proof.status_code == 200
+        assert proof.get_json()["orders"][0]["order_code"] == oid
 
         # 4. /track & /track?q= render recent orders widget
         r_track = client.get(f"/track?q={uid}")
@@ -466,7 +461,7 @@ def test_vip_discount_accumulation_api_and_server_side_hotlike_pricing(monkeypat
         assert chk1.status_code == 200
         j1 = chk1.get_json()
         assert j1["discount_pct"] == 5
-        assert j1["next_tier_needed"] > 0
+        assert j1["next_tier_needed"] is None
 
         # 2. Seed +200,000đ -> total >= 300,000đ -> VIP Vàng 10%
         db.add(

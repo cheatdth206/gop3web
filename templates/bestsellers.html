@@ -1,29 +1,15 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Bảng Xếp Hạng Dịch Vụ Bán Chạy — DTHub</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:860px;margin:0 auto;padding:24px 16px 64px}
-    .tabs{display:flex;gap:10px;margin:16px 0}
-    .tab{padding:9px 18px;border-radius:10px;text-decoration:none;border:1px solid #cbd5e1;color:#334155;background:#fff;font-weight:600}
-    .tab.active{background:#4f46e5;color:#fff;border-color:#4f46e5}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden}
-    table{width:100%;border-collapse:collapse}
-    th,td{padding:12px 14px;border-bottom:1px solid #f1f5f9;text-align:left}
-    th{background:#f8fafc;color:#475569;font-size:.88rem}
-    .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-weight:700;font-size:.82rem}
-    .gold{background:#fef3c7;color:#92400e}
-    .silver{background:#e2e8f0;color:#334155}
-    .bronze{background:#ffedd5;color:#9a3412}
-    .empty{padding:36px;text-align:center;color:#64748b}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/aux_public_head.html' %}
 </head>
-<body>
-  <main class="wrap">
+<body class="has-dth-sticky-bar dth-aux-page">
+  {% set aux_active_nav = "services" %}
+  {% include 'partials/aux_public_start.html' %}
+  <main id="main-content" class="wrap dth-aux-main dth-aux-main--bestsellers">
     <h1>Bảng Xếp Hạng Dịch Vụ Bán Chạy</h1>
     <div class="tabs">
       <a class="tab {{ 'active' if active_tab == 'current' else '' }}" href="/bang-xep-hang?tab=current">Tháng này ({{ current_data.month }})</a>
@@ -32,10 +18,10 @@
     {% set data = current_data if active_tab == 'current' else prev_data %}
     <div class="card">
       {% if data.has_data %}
-      <table>
+      <div class="table-scroll" role="region" aria-label="Bảng thống kê, cuộn ngang nếu cần" tabindex="0"><table>
         <thead><tr><th>Hạng</th><th>Dịch vụ</th><th>Lượt đặt hoàn tất</th></tr></thead>
         <tbody>
-          {% for it in data.items %}
+          {% for it in data['items'] %}
           <tr>
             <td>
               {% if it.medal %}
@@ -44,16 +30,17 @@
                 <strong>#{{ it.rank }}</strong>
               {% endif %}
             </td>
-            <td><a href="/dich-vu/{{ it.service_slug }}" style="color:#0f172a;font-weight:600;text-decoration:none">{{ it.service_name }}</a></td>
+            <td><a href="/dich-vu/{{ it.service_slug }}" style="color:inherit;font-weight:600;text-decoration:underline">{{ it.service_name }}</a></td>
             <td>{{ it.orders_label }}</td>
           </tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
       {% else %}
       <div class="empty">Đang cập nhật dữ liệu xếp hạng cho tháng {{ data.month }}.</div>
       {% endif %}
     </div>
   </main>
+  {% include 'partials/aux_public_end.html' %}
 </body>
 </html>

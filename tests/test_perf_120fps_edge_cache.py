@@ -233,19 +233,29 @@ def test_templates_non_blocking_fonts_icons_and_preconnects(rel_tpl):
     with open(PROJECT_ROOT / rel_tpl, encoding="utf-8") as f:
         html_src = f.read()
 
-    for origin in ("https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com"):
+    origins = ("https://cdnjs.cloudflare.com",) if rel_tpl.endswith("index.html") else ("https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com")
+    for origin in origins:
         assert f'rel="preconnect" href="{origin}"' in html_src, f"Missing preconnect {origin} in {rel_tpl}"
 
     # Google Fonts & FontAwesome loaded non-blocking via media="print" onload="this.media='all'" + <noscript>
     assert 'media="print" onload="this.media=\'all\'"' in html_src
-    assert "display=swap" in html_src
+    if not rel_tpl.endswith("index.html"):
+        assert "display=swap" in html_src
     assert "<noscript>" in html_src
 
     # Verify both Google Fonts and FontAwesome links are non-blocking outside <noscript>
     no_noscript = re.sub(r"<noscript>[\s\S]*?</noscript>", "", html_src, flags=re.IGNORECASE)
     gfont_links = re.findall(r"<link\b[^>]*fonts\.googleapis\.com/css2[^>]*>", no_noscript, flags=re.IGNORECASE)
     fa_links = re.findall(r"<link\b[^>]*font-awesome[^>]*>", no_noscript, flags=re.IGNORECASE)
-    assert gfont_links, f"Missing Google Fonts link in {rel_tpl}"
+    if rel_tpl.endswith("index.html"):
+        assert not gfont_links, "Storefront must use self-hosted fonts without Google Fonts requests"
+        assert "fonts.googleapis.com" not in html_src
+        assert "fonts.gstatic.com" not in html_src
+        theme_head = (PROJECT_ROOT / "templates/partials/theme_head.html").read_text(encoding="utf-8")
+        assert "fonts/be-vietnam-pro-400-vn.woff2" in theme_head
+        assert (PROJECT_ROOT / "static/fonts/be-vietnam-pro-400-vn.woff2").is_file()
+    else:
+        assert gfont_links, f"Missing Google Fonts link in {rel_tpl}"
     assert fa_links, f"Missing FontAwesome link in {rel_tpl}"
     for tag in gfont_links + fa_links:
         assert 'media="print"' in tag and "onload=" in tag, f"Blocking font/icon stylesheet in {rel_tpl}: {tag}"

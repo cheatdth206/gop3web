@@ -118,7 +118,7 @@ const STATIC_CACHEABLE_PAGES = new Set([
 ]);
 
 const STATIC_CACHEABLE_PAGE_PREFIXES = ['/dich-vu/'];
-const BYPASS_QUERY_KEYS = ['fresh', 'nocache', 't', 'phone', 'zalo', 'uid_a', 'uid_b', 'edit'];
+const BYPASS_QUERY_KEYS = ['fresh', 'nocache', 't', 'phone', 'zalo', 'ref', 'ref_code', 'uid_a', 'uid_b', 'edit'];
 
 const DYNAMIC_EXT_RE = /\.(?:mobileconfig|sgmodule)$/i;
 const IMAGE_EXT_RE = /\.(?:png|jpg|jpeg|webp|avif|gif|svg|ico)$/i;

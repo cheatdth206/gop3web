@@ -1,21 +1,9 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin — Danh Sách Liên Hệ Chăm Sóc (#139)</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:1100px;margin:0 auto;padding:24px 16px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
-    table{width:100%;border-collapse:collapse}
-    th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.88rem}
-    select,input,button,.btn{padding:7px 11px;border-radius:8px;border:1px solid #cbd5e1;text-decoration:none;color:#0f172a;background:#fff}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
-</head>
-<body>
-  <main class="wrap">
-    <h1>Khách Để Lại Liên Hệ (Zalo / Telegram / Email)</h1>
+{% extends "admin/standalone_base.html" %}
+{% set active_page = "leads" %}
+{% block title %}Liên hệ chăm sóc khách hàng{% endblock %}
+{% block page_title %}Liên hệ chăm sóc khách hàng{% endblock %}
+{% block standalone_content %}
+    <h1 id="adminStandaloneHeading">Khách Để Lại Liên Hệ (Zalo / Telegram / Email)</h1>
     <form class="card" method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select name="contact_type">
         <option value="">Tất cả kênh</option>
@@ -28,6 +16,7 @@
       <a class="btn" href="/api/admin/leads?format=csv">Xuất CSV</a>
     </form>
     <div class="card">
+      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng dữ liệu" tabindex="0">
       <table>
         <thead><tr><th>ID</th><th>Kênh</th><th>Liên hệ</th><th>Tên</th><th>Nguồn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
         <tbody>
@@ -37,8 +26,8 @@
             <td>{{ l.contact }} {% if l.quick_url %}<a href="{{ l.quick_url }}" target="_blank" rel="noopener">Mở nhanh</a>{% endif %}</td>
             <td>{{ l.name }}</td><td>{{ l.source_page }}</td><td><strong>{{ l.status }}</strong></td>
             <td>
-              <button type="button" onclick="updLead({{ l.id }},'contacted')">Đã liên hệ</button>
-              <button type="button" onclick="updLead({{ l.id }},'closed')">Đóng</button>
+              <button type="button" onclick="updLead({{ l.id }},'contacted',this)">Đã liên hệ</button>
+              <button type="button" onclick="updLead({{ l.id }},'closed',this)">Đóng</button>
             </td>
           </tr>
           {% else %}
@@ -46,14 +35,16 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
-  </main>
-  <script>
-    function updLead(id, st){
-      fetch('/api/admin/leads/'+id,{
-        method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:st})
-      }).then(function(){location.reload();});
-    }
-  </script>
-</body>
-</html>
+{% endblock %}
+
+{% block standalone_scripts %}
+<script>
+function updLead(id, st, control){
+  adminStandaloneMutation('/api/admin/leads/'+id, {
+    method:'PATCH', body:JSON.stringify({status:st})
+  }, {control: control});
+}
+</script>
+{% endblock %}

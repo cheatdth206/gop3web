@@ -1,36 +1,22 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ active_headline }} — DTHub</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="canonical" href="{{ canonical_url }}">
-  <style>
-    *{box-sizing:border-box}
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;line-height:1.6}
-    .hero{background:linear-gradient(135deg,#1e1b4b,#4f46e5);color:#fff;padding:40px 16px;text-align:center}
-    .hero h1{margin:0 auto 12px;max-width:720px;font-size:clamp(1.6rem,4vw,2.4rem);line-height:1.2}
-    .hero p{margin:0 auto 20px;max-width:620px;opacity:.92}
-    .cta-btn{display:inline-block;padding:13px 26px;border-radius:12px;background:#facc15;color:#0f172a;font-weight:700;text-decoration:none;border:0;cursor:pointer}
-    .wrap{max-width:760px;margin:0 auto;padding:24px 16px 64px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;margin-bottom:18px}
-    .price-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f1f5f9}
-    .price-row:last-child{border-bottom:0}
-    input,textarea{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;font-size:1rem}
-    .msg{margin-top:10px;padding:10px 12px;border-radius:10px;display:none}
-    .msg.ok{display:block;background:#dcfce7;color:#166534}
-    .msg.err{display:block;background:#fee2e2;color:#991b1b}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/aux_public_head.html' %}
 </head>
-<body data-lp-slug="{{ lp.slug }}" data-variant="{{ variant_key }}">
-  <header class="hero">
+<body class="has-dth-sticky-bar dth-aux-page" data-lp-slug="{{ lp.slug }}" data-variant="{{ variant_key }}">
+  {% set aux_active_nav = "services" %}
+  {% include 'partials/aux_public_start.html' %}
+  <main id="main-content" class="wrap dth-aux-main dth-aux-main--campaign">
+  <section class="hero campaign-hero">
     <h1>{{ active_headline }}</h1>
     {% if lp.subheadline %}<p>{{ lp.subheadline }}</p>{% endif %}
     <a href="#quick-order" class="cta-btn" id="lpHeroCta">{{ lp.cta_text }}</a>
-  </header>
-  <main class="wrap">
+  </section>
     {% if lp.bullets %}
     <section class="card">
       <h2>Lợi ích nổi bật</h2>
@@ -112,5 +98,6 @@
       }
     })();
   </script>
+  {% include 'partials/aux_public_end.html' %}
 </body>
 </html>

@@ -543,6 +543,12 @@ def admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not is_admin_authenticated():
+            if request.method in ("GET", "HEAD") and (
+                request.path == "/admin" or request.path.startswith("/admin/")
+            ):
+                next_path = request.full_path.rstrip("?")
+                next_param = urllib.parse.quote(next_path, safe="/")
+                return redirect(f"/admin/login?next={next_param}", code=302)
             return jsonify({
                 "ok": False,
                 "success": False,
@@ -3529,7 +3535,7 @@ def admin_get_orders():
         db.close()
 
 
-@admin_bp.route("/api/admin/orders/sync-all", methods=["GET", "POST"])
+@admin_bp.route("/api/admin/orders/sync-all", methods=["POST"])
 @admin_required
 def admin_sync_all_orders():
     """Đồng bộ tất cả đơn hàng từ Web Mẹ và orders.json vào Database."""

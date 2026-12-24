@@ -1,24 +1,10 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin — Landing Page Chiến Dịch (#134)</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:1100px;margin:0 auto;padding:24px 16px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
-    input,select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px}
-    table{width:100%;border-collapse:collapse}
-    th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:.9rem}
-    button{padding:7px 12px;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer}
-    .primary{background:#4f46e5;color:#fff;border-color:#4f46e5;font-weight:600}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
-</head>
-<body>
-  <main class="wrap">
-    <h1>Quản Lý Landing Page Chiến Dịch (/lp/[slug])</h1>
-    <form class="card" id="lpForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+{% extends "admin/standalone_base.html" %}
+{% set active_page = "landing_pages" %}
+{% block title %}Landing page chiến dịch{% endblock %}
+{% block page_title %}Landing page chiến dịch{% endblock %}
+{% block standalone_content %}
+    <h1 id="adminStandaloneHeading">Quản Lý Landing Page Chiến Dịch (/lp/[slug])</h1>
+    <form class="card" id="lpForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px">
       <input name="slug" placeholder="Slug (vd: sale-tiktok)" required>
       <select name="service_slug">{% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}</select>
       <input name="headline" placeholder="Headline A *" required>
@@ -27,6 +13,7 @@
       <button type="submit" class="primary">Tạo Landing Page</button>
     </form>
     <div class="card">
+      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng dữ liệu" tabindex="0">
       <table>
         <thead><tr><th>Slug</th><th>Dịch vụ</th><th>Headline</th><th>View / CTA / Đơn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
         <tbody>
@@ -38,8 +25,8 @@
             <td>{{ lp.stats.views }} / {{ lp.stats.cta_clicks }} / {{ lp.stats.orders }}</td>
             <td>{{ lp.status }}</td>
             <td>
-              <button type="button" onclick="dupLp({{ lp.id }})">Nhân bản</button>
-              <button type="button" onclick="delLp({{ lp.id }})">Xoá</button>
+              <button type="button" onclick="dupLp({{ lp.id }},this)">Nhân bản</button>
+              <button type="button" onclick="delLp({{ lp.id }},this)">Xoá</button>
             </td>
           </tr>
           {% else %}
@@ -47,24 +34,31 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
-  </main>
-  <script>
-    document.getElementById('lpForm').addEventListener('submit', function(e){
-      e.preventDefault();
-      var fd = new FormData(e.target);
-      var vars = [fd.get('headline')];
-      if (fd.get('headline_b')) vars.push(fd.get('headline_b'));
-      fetch('/api/admin/landing-pages', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({
-          slug: fd.get('slug'), service_slug: fd.get('service_slug'),
-          headline: fd.get('headline'), cta_text: fd.get('cta_text'), variants: vars
-        })
-      }).then(function(){ location.reload(); });
-    });
-    function dupLp(id){ fetch('/api/admin/landing-pages/'+id+'/duplicate',{method:'POST'}).then(function(){location.reload();}); }
-    function delLp(id){ if(!confirm('Xoá?'))return; fetch('/api/admin/landing-pages/'+id,{method:'DELETE'}).then(function(){location.reload();}); }
-  </script>
-</body>
-</html>
+{% endblock %}
+
+{% block standalone_scripts %}
+<script>
+document.getElementById('lpForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var fd = new FormData(e.target);
+  var vars = [fd.get('headline')];
+  if (fd.get('headline_b')) vars.push(fd.get('headline_b'));
+  adminStandaloneMutation('/api/admin/landing-pages', {
+    method:'POST',
+    body: JSON.stringify({
+      slug: fd.get('slug'), service_slug: fd.get('service_slug'),
+      headline: fd.get('headline'), cta_text: fd.get('cta_text'), variants: vars
+    })
+  }, {control: e.submitter});
+});
+function dupLp(id, control){
+  adminStandaloneMutation('/api/admin/landing-pages/'+id+'/duplicate', {method:'POST'}, {control: control});
+}
+function delLp(id, control){
+  if(!confirm('Xoá?')) return;
+  adminStandaloneMutation('/api/admin/landing-pages/'+id, {method:'DELETE'}, {control: control});
+}
+</script>
+{% endblock %}

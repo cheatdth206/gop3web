@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
 from flask import Blueprint, g, jsonify, render_template, request
 from sqlalchemy import func
+from models_growth_security import AttemptLimit, ensure_growth_security_tables
 from sqlalchemy.exc import IntegrityError
 
 import models
@@ -137,15 +139,71 @@ MAX_BIOS_PER_IP_24H = 5
 
 
 def _get_client_ip() -> str:
-    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
-    if xff:
-        first_ip = xff.split(",")[0].strip()
-        if first_ip:
-            return first_ip[:64]
-    xri = str(request.headers.get("X-Real-IP") or "").strip()
-    if xri:
-        return xri[:64]
-    return str(request.remote_addr or "127.0.0.1").strip()[:64]
+    # Shared trusted proxy extraction; never accept client-spoofed XFF.
+    from routes.orders import get_client_ip
+    return models.normalize_giftcode_ip(get_client_ip())
+
+
+def _lock_attempt_rows(db, keys):
+    """Persistent per-key mutex. INSERT first so concurrent first requests
+    serialize too (SQLite writer transaction / PostgreSQL row lock)."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    elif dialect == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert
+    else:
+        raise RuntimeError("Unsupported locking backend")
+    rows = []
+    for key in sorted(keys):
+        db.execute(insert(AttemptLimit).values(key=key, count=0, lock_strikes=0,
+                                               first_at=now, updated_at=now)
+                   .on_conflict_do_nothing(index_elements=["key"]))
+        rows.append(db.query(AttemptLimit).filter_by(key=key).with_for_update().first())
+    return rows, now
+
+
+def _bio_pin_rate_limited(retry_after=900):
+    response = jsonify({"ok": False, "success": False,
+                        "msg": "Nhập sai PIN quá nhiều lần. Vui lòng thử lại sau 15 phút."})
+    response.headers["Retry-After"] = str(max(1, int(retry_after)))
+    return response, 429
+
+
+def _check_bio_pin(db, uname, pin, pin_hash, rows, now):
+    """Verify while holding both database locks, shared by edit/delete aliases.
+    Count at most five failed guesses per username and normalized IP in 15 min;
+    failures and locks survive worker restarts. Existing four-character PINs
+    still authenticate, but newly created/changed PINs require six characters.
+    """
+    remaining = [int((r.locked_until - now).total_seconds()) + 1 for r in rows
+                 if r.locked_until and r.locked_until > now]
+    if remaining:
+        return _bio_pin_rate_limited(max(remaining))
+    good = 0 < len(pin) <= 12 and models.verify_bio_pin(pin, pin_hash)
+    for row in rows:
+        if row.locked_until or now - row.first_at >= timedelta(minutes=15):
+            row.first_at = now
+            row.count = 0
+            row.locked_until = None
+        if good:
+            # Success resets the username counter, never the shared IP:
+            # otherwise an attacker could reset their quota with their own Bio.
+            if row.key == f"bio_pin:{uname}":
+                row.count = 0
+                row.first_at = now
+        else:
+            row.count = int(row.count or 0) + 1
+            if row.count >= 5:
+                row.locked_until = now + timedelta(minutes=15)
+        row.updated_at = now
+    if not good:
+        db.commit()
+        if any(row.locked_until for row in rows):
+            return _bio_pin_rate_limited()
+        return jsonify({"ok": False, "success": False, "msg": "Mã PIN không chính xác."}), 403
+    return None
 
 
 def _clean_text(raw, max_len: int, allow_newlines: bool = False) -> str:
@@ -280,8 +338,8 @@ def _sanitize_vietqr(raw_vietqr) -> tuple[dict | None, str | None]:
 
 def _validate_pin(raw_pin) -> tuple[str | None, str | None]:
     pin = str(raw_pin or "").strip()
-    if len(pin) < 4 or len(pin) > 12:
-        return None, "Mã PIN quản lý phải dài từ 4 đến 12 ký tự."
+    if len(pin) < 6 or len(pin) > 12:
+        return None, "Mã PIN quản lý phải dài từ 6 đến 12 ký tự."
     if _CONTROL_CHAR_RE.search(pin):
         return None, "Mã PIN chứa ký tự không hợp lệ."
     return pin, None
@@ -506,8 +564,12 @@ def api_create_bio():
     now_ms = models.now_utc_ms()
     cutoff_24h_ms = now_ms - 24 * 60 * 60 * 1000
 
+    ensure_growth_security_tables()
     db = models.SessionLocal()
     try:
+        # Serialize concurrent creates for the same normalized IP as well.
+        quota_rows, quota_now = _lock_attempt_rows(db, [f"bio_create_ip:{client_ip}"])
+        quota_rows[0].updated_at = quota_now
         # 1. Enforce max 5 Bio pages per IP in rolling 24h window
         recent_ip_rows = (
             db.query(models.UserBioPage.id, models.UserBioPage.created_at)
@@ -617,21 +679,27 @@ def api_update_bio(username: str):
     if not pin:
         return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mã PIN để xác thực chỉnh sửa."}), 403
 
+    ensure_growth_security_tables()
     db = models.SessionLocal()
     try:
+        # Lock before reading the hash so concurrent PIN changes cannot be
+        # authenticated against a stale row.
+        attempt_rows, attempt_now = _lock_attempt_rows(db, [f"bio_pin:{uname}", f"bio_pin_ip:{_get_client_ip()}"])
         bio_row = (
             db.query(models.UserBioPage)
             .filter(
                 models.UserBioPage.username == uname,
                 models.UserBioPage.is_active == True,  # noqa: E712
             )
+            .with_for_update()
             .first()
         )
         if bio_row is None:
             return jsonify({"ok": False, "success": False, "msg": "Không tìm thấy trang Bio này."}), 404
 
-        if not models.verify_bio_pin(pin, bio_row.pin_hash):
-            return jsonify({"ok": False, "success": False, "msg": "Mã PIN không chính xác."}), 403
+        pin_error = _check_bio_pin(db, uname, pin, bio_row.pin_hash, attempt_rows, attempt_now)
+        if pin_error is not None:
+            return pin_error
 
         if "display_name" in data:
             bio_row.display_name = _clean_text(data.get("display_name") or uname, 80) or uname
@@ -700,21 +768,27 @@ def api_delete_bio(username: str):
     if not pin:
         return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mã PIN để xác nhận xóa Bio."}), 403
 
+    ensure_growth_security_tables()
     db = models.SessionLocal()
     try:
+        # Lock before reading the hash so concurrent PIN changes cannot be
+        # authenticated against a stale row.
+        attempt_rows, attempt_now = _lock_attempt_rows(db, [f"bio_pin:{uname}", f"bio_pin_ip:{_get_client_ip()}"])
         bio_row = (
             db.query(models.UserBioPage)
             .filter(
                 models.UserBioPage.username == uname,
                 models.UserBioPage.is_active == True,  # noqa: E712
             )
+            .with_for_update()
             .first()
         )
         if bio_row is None:
             return jsonify({"ok": False, "success": False, "msg": "Không tìm thấy trang Bio này."}), 404
 
-        if not models.verify_bio_pin(pin, bio_row.pin_hash):
-            return jsonify({"ok": False, "success": False, "msg": "Mã PIN không chính xác."}), 403
+        pin_error = _check_bio_pin(db, uname, pin, bio_row.pin_hash, attempt_rows, attempt_now)
+        if pin_error is not None:
+            return pin_error
 
         bio_row.is_active = False
         bio_row.updated_at = models.now_gmt7()

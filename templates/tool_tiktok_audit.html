@@ -39,6 +39,7 @@
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  {% set dth_defer_layout_shell = true %}
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
@@ -84,6 +85,9 @@
     }
 
     .tta-main {
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
       max-width: 1080px;
       margin: 0 auto;
       padding: 20px 16px 56px;
@@ -92,6 +96,9 @@
     }
 
     .tta-card {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
       background: var(--tta-surface);
       border: 1px solid var(--tta-border);
       border-radius: var(--radius-md);
@@ -879,6 +886,15 @@
       color: var(--tta-secondary);
     }
 
+    .tta-main :is(.dth-sec-block,.dth-teaser-grid,.dth-teaser-row,.dth-teaser-row__copy) {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .tta-main .dth-teaser-row__copy { flex: 1 1 0; }
+    .tta-main .dth-teaser-row__copy strong { overflow-wrap: anywhere; }
+    .tta-main .dth-teaser-row__copy span { white-space: normal; overflow-wrap: anywhere; }
+    .tta-main .dth-teaser-row > :last-child { flex-shrink: 0; }
     @media (max-width: 900px) {
       .tta-overview-grid,
       .tta-diag-grid,

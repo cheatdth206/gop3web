@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, make_response, render_template, request
+from flask import Blueprint, jsonify, make_response, render_template, request
 
 from config.features import is_feature_enabled
 from services.ai_link_analyzer import analyze_public_link
@@ -28,7 +28,9 @@ def _resolve_rate_limit_key() -> str:
 @ai_link_analyzer_bp.route("/phan-tich-link", methods=["GET"])
 def ai_link_analyzer_page():
     if not is_feature_enabled("ai_link_buff_analyzer"):
-        abort(404)
+        resp = make_response(render_template("404.html", feature_unavailable="AI Phân tích Link"), 404)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     resp = make_response(render_template("ai_link_analyzer.html"))
     resp.headers["Cache-Control"] = "no-store"

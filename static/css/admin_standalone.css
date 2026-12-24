@@ -1,0 +1,30 @@
+/* Server-rendered admin maintenance pages share the admin shell and theme. */
+.admin-standalone { width: 100%; min-width: 0; max-width: 1160px; margin-inline: auto; color: var(--admin-text); }
+.admin-standalone h1 { font-size: clamp(1.15rem, 2.5vw, 1.65rem); line-height: 1.3; margin: 0 0 16px; overflow-wrap: anywhere; }
+.admin-standalone h2 { line-height: 1.35; }
+.admin-layout .admin-standalone .card { min-width: 0; max-width: 100%; margin: 0 0 16px; padding: clamp(12px, 2vw, 16px); background: var(--admin-surface); color: var(--admin-text); }
+.admin-standalone :is(input, select, button, .btn) { min-height: 44px; max-width: 100%; border: 1px solid var(--admin-border); border-radius: 10px; padding: 8px 12px; color: var(--admin-text); background: var(--admin-surface); font: inherit; }
+.admin-standalone :is(input, select, label) { min-width: 0; }
+.admin-standalone label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.admin-standalone label input { width: 120px; max-width: 100%; }
+.admin-standalone :is(button, .btn) { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; cursor: pointer; }
+.admin-standalone button:disabled { opacity: .7; cursor: not-allowed; }
+.admin-layout .admin-standalone :is(.primary,.btn-primary) { background: var(--bb-indigo); color: #fff; border-color: var(--bento-edge); font-weight: 600; box-shadow: var(--bb-shadow-small); }
+.admin-layout .admin-standalone .btn-ok { background: var(--bb-mint, #dcfce7); color: #065f46; border-color: var(--bento-edge); font-weight: 600; }
+.admin-standalone .admin-standalone-table { max-width: 100%; width: 100%; min-width: 0; overflow-x: auto; }
+.admin-standalone table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.admin-standalone :is(th,td) { padding: 9px 10px; border-bottom: 1px solid var(--admin-border-subtle); text-align: left; vertical-align: top; }
+.admin-standalone td { min-width: 62px; max-width: 340px; overflow-wrap: anywhere; }
+.admin-standalone td button { margin-block: 2px; white-space: nowrap; }
+.admin-standalone .diff-line { font-family: var(--font-mono); font-size: .8rem; background: var(--admin-surface-soft); padding: 4px 6px; border-radius: 4px; margin: 2px 0; overflow-wrap: anywhere; }
+.admin-standalone .admin-standalone-muted { font-size: .9rem; color: var(--admin-muted); }
+.admin-standalone-status:not([hidden]) { padding: 10px 12px; border: 1px solid var(--admin-border); border-radius: 10px; margin-bottom: 16px; background: var(--admin-surface); color: var(--admin-text); overflow-wrap: anywhere; }
+.admin-standalone-status[data-kind="error"] { color: var(--admin-text); border: 2px solid var(--color-danger); border-inline-start-width: 5px; }
+.admin-standalone-status[data-kind="success"] { border-color: var(--color-success); }
+.admin-standalone .chart { display: flex; align-items: flex-end; gap: 10px; height: 140px; padding-top: 16px; overflow-x: auto; }
+.admin-standalone .bar-col { flex: 1 0 36px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.admin-standalone .bar { width: 100%; max-width: 34px; background: var(--bb-indigo); border-radius: 6px 6px 0 0; min-height: 4px; }
+@media (max-width: 480px) {
+  .admin-standalone form.card > :is(input,select,label) { width: 100%; }
+  .admin-standalone td { min-width: 70px; }
+}

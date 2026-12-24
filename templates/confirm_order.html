@@ -1,24 +1,22 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Xác Nhận Đơn Hàng — DTHub</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}
-    .card{max-width:460px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:26px;text-align:center}
-    .ok{color:#166534}
-    .err{color:#b91c1c}
-    a.btn{display:inline-block;margin-top:16px;padding:10px 20px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/aux_public_head.html' %}
 </head>
-<body>
+<body class="has-dth-sticky-bar dth-aux-page">
+  {% set aux_active_nav = "orders" %}
+  {% include 'partials/aux_public_start.html' %}
+  <main id="main-content" class="wrap dth-aux-main dth-aux-main--confirm">
   <div class="card">
     <h1 class="{{ 'ok' if result.ok else 'err' }}">{{ 'Đã xác nhận đơn hàng' if result.ok else 'Không thể xác nhận' }}</h1>
     <p>{{ result.msg or result.error }}</p>
     {% if result.order_id %}<p>Mã đơn: <strong>{{ result.order_id }}</strong></p>{% endif %}
     <a class="btn" href="/">Quay về trang chủ</a>
   </div>
+  </main>
+  {% include 'partials/aux_public_end.html' %}
 </body>
 </html>

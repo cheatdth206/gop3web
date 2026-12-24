@@ -21,6 +21,7 @@
   <meta name="theme-color" content="#FBFAFF">
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  {% set dth_defer_layout_shell = true %}
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
@@ -169,14 +170,14 @@
         <!-- Step 4: Management PIN (Open by default since required) -->
         <details class="dth-acc-item" open>
           <summary class="dth-acc-summary">
-            <span>Bước 4: Mã PIN bảo mật (4–12 ký tự)</span>
+            <span>Bước 4: Mã PIN bảo mật (6–12 ký tự khi tạo mới)</span>
             <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
           </summary>
           <div class="dth-acc-body">
             <div class="bio-field-grid">
               <div class="bio-field is-full">
                 <label class="bio-label" for="bioPinInput" id="bioPinLabel">Mã PIN quản lý (bắt buộc để sửa/xóa sau này)</label>
-                <input type="password" id="bioPinInput" class="bio-input" placeholder="Nhập 4–12 ký tự (VD: 202699)" minlength="4" maxlength="12" autocomplete="new-password" required>
+                <input type="password" id="bioPinInput" class="bio-input" placeholder="Nhập 6–12 ký tự" minlength="6" maxlength="12" autocomplete="new-password" required>
                 <span class="bio-hint">Mã PIN được mã hóa 1 chiều PBKDF2-HMAC-SHA256 và không bao giờ hiển thị công khai.</span>
               </div>
             </div>

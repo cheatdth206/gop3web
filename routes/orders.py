@@ -2439,17 +2439,39 @@ def cancel_customer_order():
         db.close()
 
 
+def _verified_lookup_order(order, current_user, *, token="", phone="", cookie_oid=""):
+    """Private lookup data is accessible only with real owner/capability proof."""
+    order_uid = str(getattr(order, "user_id", "") or "")
+    oid = str(order.order_id or "").upper()
+    if order_uid and current_user and str(current_user.get("id") or "") == order_uid:
+        return True
+    if order_owned_by_current_browser(order):
+        return True
+    expected_token = str(order.token or "")
+    if expected_token and token and hmac.compare_digest(expected_token.encode(), token.encode()):
+        return True
+    # A verified guest lookup session (or exact matching code+phone) cannot
+    # bypass the linked account requirement on a registered order.
+    if not order_uid and cookie_oid and cookie_oid == oid:
+        return True
+    stored_phone = normalize_phone_vn(order.zalo or "")
+    return bool(not order_uid and len(phone) >= 9 and stored_phone
+                and hmac.compare_digest(stored_phone.encode(), phone.encode()))
+
+
 @orders_bp.route("/api/orders/lookup", methods=["GET", "POST"])
 @orders_bp.route("/api/order/lookup", methods=["GET", "POST"])
 def lookup_orders():
-    if request.method == "POST":
-        data = safe_json_dict(request)
-        q = safe_str(data.get("query") or data.get("order_id") or data.get("order_code") or data.get("keyword") or data.get("q"), max_len=256)
-    else:
-        q = safe_str(request.args.get("query") or request.args.get("order_id") or request.args.get("order_code") or request.args.get("q"), max_len=256)
+    # Keep legacy query aliases, but do not expose a person's order history from
+    # a publicly known phone number or target alone.
+    data = safe_json_dict(request) if request.method == "POST" else request.args
+    q = safe_str(data.get("query") or data.get("order_id") or data.get("order_code") or data.get("keyword") or data.get("q"), max_len=256)
+    provided_code = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
+    provided_phone = normalize_phone_vn(safe_str(data.get("phone") or data.get("zalo"), max_len=32))
+    proof_token = safe_str(data.get("token") or data.get("order_token") or request.headers.get("X-Order-Token"), max_len=160)
 
     if not q:
-        return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập Mã đơn hàng, UID, mã mời, link hoặc Số Zalo để tra cứu."}), 400
+        return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mã đơn hàng để tra cứu."}), 400
 
     client_ip = get_client_ip()
     if not _consume_lookup_rate_limit(client_ip):
@@ -2466,18 +2488,41 @@ def lookup_orders():
         and not re.search(r"[A-Za-z/@]", q)
     )
 
+    from services.auth_session import get_current_user
+    from services.order_lookup_service import verify_lookup_session_cookie, set_lookup_session_cookie
+    current_user = get_current_user()
+    verified_oid, _ = verify_lookup_session_cookie(request)
+    current_user_id = str((current_user or {}).get("id") or "")
+
+    def private_not_found():
+        response = jsonify({"ok": True, "success": True, "orders": [], "results": [],
+                            "requires_verification": True,
+                            "msg": "Nhập đầy đủ mã đơn và SĐT đã đặt tại trang Tra cứu, hoặc đăng nhập để xem đơn của mình."})
+        set_no_store(response)
+        return response
+
     db = models.SessionLocal()
     try:
         matched = []
         is_exact_order_id = False
         matched_batch_payload = None
+        # Explicit code+phone can verify one guest order or cart, never an
+        # entire history. Keep the search input backwards-compatible.
+        proof_phone = provided_phone
+        if provided_code and is_exact_phone:
+            proof_phone = norm_phone
+            q_clean = provided_code
+            is_exact_phone = False
         if is_exact_phone:
+            if not current_user_id:
+                return private_not_found()
             from sqlalchemy import or_ as sa_or_
             tail9 = norm_phone[-9:]
             tail4 = norm_phone[-4:]
             phone_candidates = (
                 db.query(models.Order)
                 .filter(
+                    models.Order.user_id == current_user_id,
                     models.Order.zalo.isnot(None),
                     models.Order.zalo != "",
                     sa_or_(
@@ -2497,23 +2542,36 @@ def lookup_orders():
         else:
             order = db.query(models.Order).filter(models.Order.order_id == q_clean).first()
             if order:
+                if not _verified_lookup_order(order, current_user, token=proof_token,
+                                              phone=proof_phone, cookie_oid=verified_oid):
+                    return private_not_found()
                 matched = [order]
                 is_exact_order_id = True
             else:
                 # 1. Check cart batch by batch_code (Order.batch_code or CartBatch table)
-                batch_children = _query_batch_orders(db, q_clean)
+                batch_children = _query_batch_orders(db, q_clean) if re.fullmatch(r"[A-Z0-9_-]{3,64}", q_clean) else []
                 cart_batch_row = (
                     db.query(models.CartBatch).filter(models.CartBatch.batch_code == q_clean).first()
                     if hasattr(models, "CartBatch")
                     else None
                 )
                 if batch_children or cart_batch_row:
+                    # Child credentials may not authorize unrelated children.
+                    # Original checkout browser, registered owner, or full
+                    # batch code + matching guest phone must cover every row.
+                    if not batch_children or not all(
+                        _verified_lookup_order(ch, current_user,
+                                               phone=proof_phone, cookie_oid=verified_oid)
+                        or (verified_oid == q_clean and not getattr(ch, "user_id", None))
+                        for ch in batch_children
+                    ):
+                        return private_not_found()
                     now_dt = now_gmt7()
                     # Lazy expire pending batch orders past 15m (atomic conditional UPDATE)
                     dirty_batch = False
                     for ch in batch_children:
                         ch_exp = ch.expires_at or (ch.created_at + timedelta(minutes=15) if ch.created_at else None)
-                        if ch.status == "PENDING" and ch_exp:
+                        if request.method == "POST" and ch.status == "PENDING" and ch_exp:
                             exp_cmp = ch_exp if ch_exp.tzinfo is not None else ch_exp.replace(tzinfo=VN_TZ)
                             if now_dt > exp_cmp:
                                 if _atomic_expire_pending_order(db, ch.order_id, allowed_statuses=("PENDING",)):
@@ -2541,7 +2599,7 @@ def lookup_orders():
                         # Auto-Rescue stuck paid/processing CARTxxxxxx batches synchronously with strict idempotency
                         try:
                             from services.fulfillment import rescue_stuck_batch_if_needed, compute_batch_aggregate_status
-                            if rescue_stuck_batch_if_needed(db, q_clean, resolve_uid_remote=True):
+                            if request.method == "POST" and rescue_stuck_batch_if_needed(db, q_clean, resolve_uid_remote=True):
                                 batch_children = _query_batch_orders(db, q_clean) or batch_children
                                 if hasattr(models, "CartBatch"):
                                     cart_batch_row = db.get(models.CartBatch, q_clean)
@@ -2553,7 +2611,7 @@ def lookup_orders():
                         synced_any_child = False
                         for ch in batch_children:
                             ch_st = str(ch.status or "").upper()
-                            if ch_st in ("PAID", "PROCESSING") and ch.partner_order_id:
+                            if request.method == "POST" and ch_st in ("PAID", "PROCESSING") and ch.partner_order_id:
                                 try:
                                     with db.begin_nested():
                                         if ch.service_type in ("hotlike", "chungsuc") or ch.order_id.startswith(("HL", "CS")):
@@ -2765,6 +2823,8 @@ def lookup_orders():
                 "results": [safe_batch_payload],
                 "is_cart_batch": True,
             })
+            if proof_phone:
+                set_lookup_session_cookie(res, q_clean, request)
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             return res
 
@@ -2776,28 +2836,24 @@ def lookup_orders():
         except Exception:
             pass
 
-        # Defense-in-depth: never expose Locket Gold orders via username/UID/link lookup (prioritize order.service_type)
+        # Target identifiers/URLs are not secrets. Before any external sync or
+        # serialization, restrict searches to the customer's own session/browser.
         if not is_exact_order_id and not is_exact_phone:
             matched = [
                 o for o in matched
                 if not is_locket_order_classification(o)
+                and ((current_user_id and str(getattr(o, "user_id", "") or "") == current_user_id)
+                     or order_owned_by_current_browser(o))
             ]
-
         if not matched:
-            return jsonify({
-                "ok": True,
-                "success": True,
-                "orders": [],
-                "results": [],
-                "msg": "Không tìm thấy đơn hàng nào khớp. Hãy kiểm tra lại mã đơn, UID, link hoặc số Zalo."
-            })
+            return private_not_found()
 
         # Auto-Rescue stuck paid single orders (idempotent) + realtime sync SMM & AutoNhanh
         matched_ids = [o.order_id for o in matched[:15]]
         rescued_any = False
         try:
             from services.fulfillment import rescue_stuck_order_if_needed
-            for oid_r in matched_ids[:10]:
+            for oid_r in matched_ids[:10] if request.method == "POST" else []:
                 o_ref = db.get(models.Order, oid_r)
                 if o_ref and rescue_stuck_order_if_needed(db, o_ref, resolve_uid_remote=is_exact_order_id):
                     rescued_any = True
@@ -2808,7 +2864,7 @@ def lookup_orders():
         if rescued_any:
             matched = [o for o in (db.get(models.Order, oid_r) for oid_r in matched_ids) if o is not None]
 
-        for o in matched[:10]:
+        for o in matched[:10] if request.method == "POST" else []:
             if o.service_type in ("hotlike", "chungsuc") or o.order_id.startswith(("HL", "CS")):
                 if o.partner_order_id and o.status in ("PAID", "PROCESSING"):
                     try:
@@ -2894,6 +2950,8 @@ def lookup_orders():
             )
 
         res = jsonify({"ok": True, "success": True, "orders": results, "results": results})
+        if proof_phone and is_exact_order_id and results:
+            set_lookup_session_cookie(res, q_clean, request)
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
     except Exception:
@@ -2903,15 +2961,41 @@ def lookup_orders():
         db.close()
 
 
-@orders_bp.route("/api/order/sync-progress/<order_id>", methods=["GET", "POST"])
+@orders_bp.route("/api/order/sync-progress/<order_id>", methods=["POST"])
 def sync_order_progress(order_id):
+    # Unlike read-only tracking, this endpoint may call external providers and
+    # commit state. Reject cross-origin browser requests and throttle refreshes.
+    fetch_site = str(request.headers.get("Sec-Fetch-Site") or "").lower()
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if fetch_site and fetch_site not in ("same-origin", "none"):
+        return jsonify({"success": False, "msg": "Nguồn yêu cầu không được phép."}), 403
+    if origin and urllib.parse.urlsplit(origin).netloc.lower() != request.host.lower():
+        return jsonify({"success": False, "msg": "Nguồn yêu cầu không được phép."}), 403
     oid = str(order_id).strip().upper()
     client_ip = get_client_ip()
+    if not _consume_lookup_rate_limit(client_ip):
+        return jsonify({"success": False, "msg": "Bạn thao tác quá nhanh."}), 429
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter_by(order_id=oid).first()
-        if not order:
-            return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+        from routes.admin import is_admin_authenticated
+        from services.auth_session import get_current_user
+        from services.order_lookup_service import verify_lookup_session_cookie
+        data = safe_json_dict(request)
+        provided_token = safe_str(data.get("token") or request.headers.get("X-Order-Token"), max_len=160)
+        current_user = get_current_user(request)
+        verified_oid, _ = verify_lookup_session_cookie(request, expected_order_id=oid)
+        authorized = bool(order and (
+            is_admin_authenticated()
+            or (current_user and order.user_id and str(current_user.get("id") or "") == str(order.user_id))
+            or verified_oid == oid
+            or (order.get_extra("order_client_scope_hash") and order_owned_by_current_browser(order))
+            or (order.token and provided_token and hmac.compare_digest(
+                str(order.token).encode("utf-8"), provided_token.encode("utf-8")
+            ))
+        ))
+        if not authorized:
+            return jsonify({"success": False, "msg": "Vui lòng xác minh đơn hàng tại trang Tra cứu trước khi cập nhật tiến độ.", "requires_verification": True}), 403
 
         if order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS")):
             from services.partners import sync_autonhanh_order_live
@@ -4353,20 +4437,8 @@ def reset_vip_check_rate_limit() -> None:
 
 
 def _get_vip_check_client_ip() -> str:
-    xvff = str(request.headers.get("X-Vercel-Forwarded-For") or "").strip()
-    if xvff:
-        parts = [p.strip() for p in xvff.split(",") if p.strip()]
-        if parts:
-            return parts[-1][:64]
-    if os.environ.get("VERCEL") == "1":
-        return str(get_client_ip() or "127.0.0.1")[:64]
-    remote_ip = str(request.remote_addr or "").strip() or "127.0.0.1"
-    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
-    if xff and remote_ip in ("127.0.0.1", "::1"):
-        parts = [p.strip() for p in xff.split(",") if p.strip()]
-        if parts:
-            return parts[-1][:64]
-    return str(get_client_ip() or remote_ip)[:64]
+    # Match the trusted proxy policy used by ordering and GiftCode.
+    return models.normalize_giftcode_ip(get_client_ip())
 
 
 def _consume_vip_check_rate_limit(client_ip: str) -> bool:
@@ -4442,6 +4514,30 @@ def check_vip_tier():
         set_no_store(resp_400)
         return resp_400
 
+    # Tier/discount eligibility remains available for accurate checkout quotes.
+    # Exact spend requires a matching verified account phone or a short-lived
+    # cookie issued by the strict code+phone lookup. A supplied UID can refer to
+    # someone else, so never disclose combined exact metrics for UID queries.
+    from services.auth_session import get_current_user
+    from services.order_lookup_service import verify_lookup_session_cookie
+    spend_verified = False
+    if norm_phone and not uid:
+        user = get_current_user()
+        spend_verified = bool(user and user.get("phone_verified")
+                              and _normalize_strict_vn_vip_phone(user.get("phone")) == norm_phone)
+        if not spend_verified:
+            verified_oid, _ = verify_lookup_session_cookie(request)
+            if verified_oid:
+                proof_db = models.SessionLocal()
+                try:
+                    proof_order = proof_db.get(models.Order, verified_oid)
+                    order_uid = str(getattr(proof_order, "user_id", "") or "")
+                    spend_verified = bool(proof_order
+                                          and _normalize_strict_vn_vip_phone(proof_order.zalo) == norm_phone
+                                          and (not order_uid or (user and str(user.get("id") or "") == order_uid)))
+                finally:
+                    proof_db.close()
+
     vip_data = models.get_vip_discount(None, phone=norm_phone, uid=uid)
     from services.partner_tiers import get_partner_profile, enabled
     try:
@@ -4491,6 +4587,16 @@ def check_vip_tier():
         "badge_color": str(vip_data.get("badge_color") or "#64748b"),
         "accent_tier": str(vip_data.get("accent_tier") or "stone"),
     }
+    payload["spend_verified"] = spend_verified
+    if not spend_verified:
+        # No equivalent exact-value alias may remain. Keep 10%-bucketed
+        # progress and public tier thresholds, not an invertible amount.
+        for key in ("partner_amount_to_next_tier", "amount_to_next_tier",
+                    "remaining_to_next", "next_tier_needed", "next_tier_needed_formatted"):
+            payload[key] = None
+        payload["progress_pct"] = 100 if is_max_tier else min(90, max(0, int(progress_pct or 0) // 10 * 10))
+    else:
+        payload["total_spent"] = max(0, int(vip_data.get("total_spent") or 0))
     resp = make_response(jsonify(payload), 200)
     set_no_store(resp)
     return resp
@@ -4968,13 +5074,24 @@ def public_track_order(order_id=None):
         return resp_429
     if not re.fullmatch(r"[A-Z0-9_-]{3,64}", oid):
         return render_template("track.html", order=None, error="Mã đơn hàng không hợp lệ.", initial_query=q_param or oid), 400
+    from services.auth_session import get_current_user
+    from services.order_lookup_service import verify_lookup_session_cookie
+    current_user = get_current_user()
+    verified_oid, _ = verify_lookup_session_cookie(request)
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter_by(order_id=oid).first()
-        if not order:
-            if not order_id and q_param:
-                return render_template("track.html", error=None, order=None, initial_query=q_param), 200
-            return render_template("track.html", error=f"Không tìm thấy thông tin đơn hàng #{oid}.", order=None, initial_query=q_param or oid), 404
+        if not order or not _verified_lookup_order(
+            order, current_user, token=safe_str(request.headers.get("X-Order-Token"), max_len=160),
+            cookie_oid=verified_oid
+        ):
+            # Same user-facing verification prompt for missing and unverified
+            # order IDs. No package, progress, gift claim, or VIP URL leaks.
+            response = make_response(render_template("track.html", order=None,
+                                     error="Xác thực mã đơn và SĐT đã đặt để xem thông tin.",
+                                     initial_query=q_param or oid), 200)
+            set_no_store(response)
+            return response
 
         gift_info = models.get_gift_link_summary_by_order(db, oid)
         is_gift_waiting = _is_gift_pending_order_obj(order, db)
@@ -4991,13 +5108,7 @@ def public_track_order(order_id=None):
             if gift_info is not None:
                 gift_claim_status = str(gift_info.get("claim_status") or "WAITING_PAYMENT").strip().upper()
                 if gift_claim_status == "WAITING_PAYMENT" and is_paid:
-                    try:
-                        synced_claim = models.sync_gift_status_from_order(db, oid)
-                    except Exception:
-                        synced_claim = None
-                    gift_claim_status = str(synced_claim or "READY").strip().upper()
-                    if gift_claim_status == "WAITING_PAYMENT":
-                        gift_claim_status = "READY"
+                    gift_claim_status = "READY"
             else:
                 gift_claim_status = "READY" if is_paid else "WAITING_PAYMENT"
 
@@ -5021,15 +5132,6 @@ def public_track_order(order_id=None):
                 gift_url = f"{models.resolve_gift_public_base_url()}/gift/{tok_str}"
             else:
                 gift_url = None
-
-        if (not is_gift_waiting) and (order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS"))) and order.partner_order_id and order.status in ("PAID", "PROCESSING"):
-            try:
-                from services.partners import sync_autonhanh_order_live
-                sync_autonhanh_order_live(order, db=db, force=False)
-                db.refresh(order)
-            except Exception as ex_sync:
-                db.rollback()
-                print(f"[track hotlike sync error] {ex_sync}")
 
         svc_display_map = {
             "hotlike": "Tăng Hot / Like Liên Quân",
@@ -8985,6 +9087,9 @@ def redeem_public_giftcode():
                 created_at=now_dt,
                 paid_at=now_dt if gc_auto_fulfill else None,
             )
+            # The browser receiving a GiftCode order may later refresh its
+            # progress without re-supplying a token or a phone number.
+            stamp_order_replay_metadata(ord_row)
             db.add(ord_row)
             created_order_ids.append(oid)
 

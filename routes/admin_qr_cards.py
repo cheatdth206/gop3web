@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, make_response, redirect, render_template, request
+from flask import Blueprint, abort, jsonify, make_response, render_template, request
 
 from config.features import is_feature_enabled
-from routes.admin import admin_required, is_admin_authenticated
+from routes.admin import admin_required
 from services.qr_catalog_cards import build_selected_qr_cards, get_qr_catalog_services
 from validation import safe_json_dict
 
@@ -13,9 +13,8 @@ admin_qr_cards_bp = Blueprint("admin_qr_cards_bp", __name__)
 
 
 @admin_qr_cards_bp.route("/admin/qr-cards", methods=["GET"])
+@admin_required
 def admin_qr_cards_page():
-    if not is_admin_authenticated():
-        return redirect("/admin/login")
     if not is_feature_enabled("admin_qr_cards"):
         abort(404)
     services = get_qr_catalog_services(include_qr=True)

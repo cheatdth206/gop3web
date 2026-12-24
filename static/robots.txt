@@ -1,4 +1,14 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /pay/
+Disallow: /gift/
+Disallow: /gop-quy/
+Disallow: /don/
+Disallow: /don-hang/
+Disallow: /xac-nhan-don/
+Disallow: /tai-khoan
+Disallow: /dang-nhap
 
 Sitemap: https://dth206.vercel.app/sitemap.xml

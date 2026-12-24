@@ -1,28 +1,20 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Xác Thực Hoá Đơn Điện Tử — DTHub</title>
-  <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
-    .wrap{max-width:560px;margin:40px auto;padding:0 16px}
-    .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px}
-    input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;font-size:1rem}
-    button{width:100%;padding:12px;border-radius:10px;border:0;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer}
-    .res{margin-top:16px;padding:16px;border-radius:12px}
-    .valid{background:#dcfce7;color:#166534;border:1px solid #86efac}
-    .invalid{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
-  </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/aux_public_head.html' %}
 </head>
-<body>
-  <main class="wrap">
+<body class="has-dth-sticky-bar dth-aux-page">
+  {% set aux_active_nav = "orders" %}
+  {% include 'partials/aux_public_start.html' %}
+  <main id="main-content" class="wrap dth-aux-main dth-aux-main--verify">
     <div class="card">
       <h1 style="margin:0 0 8px;font-size:1.4rem">Xác Thực Chữ Ký Hoá Đơn DTHub</h1>
-      <p style="margin:0 0 16px;color:#475569">Nhập mã hoá đơn hoặc quét mã QR trên hoá đơn để kiểm tra tính toàn vẹn dữ liệu.</p>
+      <p class="aux-copy" style="margin:0 0 16px">Nhập mã hoá đơn hoặc quét mã QR trên hoá đơn để kiểm tra tính toàn vẹn dữ liệu.</p>
       <form method="get" action="/verify">
-        <input type="text" name="code" value="{{ code }}" placeholder="Ví dụ: 1A2B3C-9F0E hoặc mã đơn" required>
+        <input type="text" name="code" aria-label="Mã hoá đơn" value="{{ code }}" placeholder="Ví dụ: 1A2B3C-9F0E hoặc mã đơn" required>
         <button type="submit">Kiểm tra xác thực</button>
       </form>
       {% if result %}
@@ -41,5 +33,6 @@
       {% endif %}
     </div>
   </main>
+  {% include 'partials/aux_public_end.html' %}
 </body>
 </html>

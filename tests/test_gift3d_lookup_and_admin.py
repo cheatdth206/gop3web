@@ -464,19 +464,11 @@ def test_cart_batch_and_phone_lookup_gift3d_visibility_rules(monkeypatch):
         assert r_phone.status_code == 200
         raw_phone = r_phone.get_data(as_text=True)
         phone_data = r_phone.get_json()
-        assert phone_data["is_phone_summary"] is True
-        assert len(phone_data["orders"]) >= 3
-        for summary_row in phone_data["orders"]:
-            assert summary_row.get("is_summary") is True
-            assert summary_row.get("gift_url") is None
-            assert summary_row.get("gift_token") is None
-            assert summary_row.get("gift_status") is None
+        assert phone_data["requires_verification"] is True
+        assert phone_data["orders"] == []
         assert tok_unpaid not in raw_phone
         assert tok_paid not in raw_phone
         assert tok_claimed not in raw_phone
-        assert f"/gift/{tok_unpaid}" not in raw_phone
-        assert f"/gift/{tok_paid}" not in raw_phone
-        assert f"/gift/{tok_claimed}" not in raw_phone
     finally:
         _cleanup_db_records(
             order_ids=[oid_unpaid, oid_paid, oid_claimed],

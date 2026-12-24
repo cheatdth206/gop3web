@@ -1161,7 +1161,7 @@
             <!-- Zalo Phone -->
             <div class="form-group">
               <label for="locketZaloInput">
-                <span class="step-num">2</span> Số Zalo nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span>
+                <span class="step-num">3</span> Số Zalo nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
                 <input type="tel" id="locketZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
@@ -3830,7 +3830,7 @@
     </div>
   </div>
 
-  <div class="modal-backdrop riffle-qr-modal" role="dialog" aria-modal="true" aria-labelledby="payModalServiceTitle" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
+  <div class="modal-backdrop riffle-qr-modal VietQRModal" role="dialog" aria-modal="true" aria-labelledby="payModalServiceTitle" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
     <div class="modal-card">
       <button type="button" class="modal-close-btn" id="btnCloseModal" aria-label="Đóng cửa sổ modal">&times;</button>
       
@@ -3847,7 +3847,7 @@
             <span class="field-label">Số tiền cần chuyển</span>
             <div class="field-val-row">
               <strong id="payModalAmount" class="field-highlight text-gold">---</strong>
-              <button type="button" class="btn-copy" onclick="copyRawAmount()" aria-label="Sao chép số tiền"><i class="fa-regular fa-copy"></i> Copy</button>
+              <button type="button" class="btn-copy" onclick="copyRawAmount()" aria-label="Sao chép số tiền"><i class="fa-regular fa-copy"></i> Chép</button>
             </div>
           </div>
 
@@ -3864,6 +3864,35 @@
             <i class="fa-solid fa-camera"></i> Quét mã bằng App Ngân hàng hoặc ZaloPay
           </div>
           <p class="payment-qr-note">Quét QR trong ứng dụng ngân hàng. Giữ nguyên số tiền và nội dung chuyển khoản.</p>
+          <!-- VietQR Deep-Link Banking App Picker -->
+          <div class="banking-app-picker">
+            <h4 class="banking-app-heading">Mở ứng dụng thanh toán</h4>
+            <p class="banking-app-hint">App hỗ trợ sẽ nhận sẵn thông tin. Nếu chưa điền, dùng QR hoặc sao chép bên dưới.</p>
+            <div class="banking-apps-grid">
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank">
+                <span class="dth-bank-pill dth-bank-pill--mb">MB</span>
+                <span class="dth-bank-label">MB Bank</span><small>VietQR</small>
+              </button>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('Vietcombank')" title="Mở Vietcombank">
+                <span class="dth-bank-pill dth-bank-pill--vcb">VCB</span>
+                <span class="dth-bank-label">Vietcom</span>
+              </button>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('Techcombank')" title="Mở Techcombank">
+                <span class="dth-bank-pill dth-bank-pill--tcb">TCB</span>
+                <span class="dth-bank-label">Techcom</span>
+              </button>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('ZaloPay')" title="Mở ZaloPay để quét QR">
+                <span class="dth-bank-pill dth-bank-pill--zp">ZP</span>
+                <span class="dth-bank-label">ZaloPay</span><small>Quét QR</small>
+              </button>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('MoMo')" title="Mở MoMo để quét QR">
+                <span class="dth-bank-pill dth-bank-pill--momo">MOMO</span>
+                <span class="dth-bank-label">MoMo</span><small>Quét QR</small>
+              </button>
+            </div>
+          </div>
+
+
         </div>
 
         <div id="payModalGiftBox" class="dth-pay-gift-box" style="display: none;">
@@ -3890,13 +3919,14 @@
 
         <!-- Bank Details Column -->
         <div class="bank-details-box">
+          <h4 class="banking-app-heading">Thông tin chuyển khoản</h4>
           <div class="bank-field">
             <span class="field-label">Ngân hàng nhận:</span>
             <div class="field-val-row">
               <strong id="payModalBankName">{{ cfg.payment.bank_name or 'Ngân Hàng Bản Việt (BVBank - ZaloPay)' }}</strong>
             </div>
-            <div class="bank-note-bvbank" style="font-size: 0.82rem; color: var(--text-tint-gold); margin-top: 4px; font-weight: 600; line-height: 1.4;">
-              <i class="fa-solid fa-circle-exclamation"></i> <em>Lưu ý: Nếu chuyển khoản thủ công, vui lòng chọn <strong>Ngân hàng Bản Việt (BVBank)</strong> — Không tìm chữ ZaloPay trong danh sách ngân hàng</em>
+            <div class="bank-note-bvbank" hidden style="font-size: 0.82rem; color: var(--text-tint-gold); margin-top: 4px; font-weight: 600; line-height: 1.4;">
+              <i class="fa-solid fa-circle-exclamation"></i> Nếu chuyển thủ công, chọn <strong>BVBank (Bản Việt)</strong>, không chọn ZaloPay.
             </div>
           </div>
 
@@ -3904,7 +3934,7 @@
             <span class="field-label">Số tài khoản:</span>
             <div class="field-val-row">
               <strong id="payModalAccNo" class="field-highlight text-cyan">{{ cfg.payment.account_number or '' }}</strong>
-              <button type="button" class="btn-copy" onclick="copyToClipboard('payModalAccNo')" aria-label="Sao chép số tài khoản"><i class="fa-regular fa-copy"></i> Copy</button>
+              <button type="button" class="btn-copy" onclick="copyToClipboard('payModalAccNo')" aria-label="Sao chép số tài khoản"><i class="fa-regular fa-copy"></i> Chép</button>
             </div>
           </div>
 
@@ -3919,43 +3949,13 @@
             <span class="field-label">Nội dung chuyển khoản (Bắt buộc):</span>
             <div class="field-val-row">
               <strong id="payModalContent" class="field-highlight text-pink">---</strong>
-              <button type="button" class="btn-copy" onclick="copyToClipboard('payModalContent')" aria-label="Sao chép nội dung chuyển khoản"><i class="fa-regular fa-copy"></i> Copy</button>
+              <button type="button" class="btn-copy" onclick="copyToClipboard('payModalContent')" aria-label="Sao chép nội dung chuyển khoản"><i class="fa-regular fa-copy"></i> Chép</button>
             </div>
           </div>
 
           <div class="bank-alert-box">
-            <i class="fa-solid fa-triangle-exclamation"></i> Vui lòng giữ nguyên <strong>Nội dung chuyển khoản</strong> để hệ thống tự động nhận diện và xử lý đơn trong 10 - 30 giây!
+            <i class="fa-solid fa-triangle-exclamation"></i> Giữ nguyên <strong>số tiền và nội dung chuyển khoản</strong> để hệ thống nhận diện đúng đơn.
           </div>
-          <!-- VietQR Deep-Link Banking App Picker -->
-          <div class="banking-app-picker" style="background: var(--bg-tint-blue); border: 1.5px dashed var(--border-tint-blue); border-radius: var(--radius-md); padding: 12px; margin-top: 14px;">
-            <div style="font-size: 0.84rem; font-weight: 800; color: var(--text-tint-blue); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px;">
-              <span><i class="fa-solid fa-mobile-screen-button"></i> MỞ THẲNG APP NGÂN HÀNG (1-CLICK VIETQR):</span>
-              <span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">(Tự điền STK & Nội dung)</span>
-            </div>
-            <div class="banking-apps-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px;">
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank">
-                <span class="dth-bank-pill dth-bank-pill--mb">MB</span>
-                <span class="dth-bank-label">MB Bank</span>
-              </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('Vietcombank')" title="Mở Vietcombank">
-                <span class="dth-bank-pill dth-bank-pill--vcb">VCB</span>
-                <span class="dth-bank-label">Vietcom</span>
-              </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('Techcombank')" title="Mở Techcombank">
-                <span class="dth-bank-pill dth-bank-pill--tcb">TCB</span>
-                <span class="dth-bank-label">Techcom</span>
-              </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('ZaloPay')" title="Mở ZaloPay">
-                <span class="dth-bank-pill dth-bank-pill--zp">ZP</span>
-                <span class="dth-bank-label">ZaloPay</span>
-              </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('MoMo')" title="Mở MoMo">
-                <span class="dth-bank-pill dth-bank-pill--momo">MOMO</span>
-                <span class="dth-bank-label">Ví MoMo</span>
-              </button>
-            </div>
-          </div>
-
           <div id="payModalNotifyActions"></div>
 
           <!-- Pay-For-Me: Gửi Link Nhờ Người Khác Thanh Toán Hộ -->

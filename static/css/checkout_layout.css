@@ -2,92 +2,85 @@
    changes must never leave a fixed payment bar over the package picker. */
 #mobileStickyCheckoutBar[hidden] { display: none !important; }
 
-#paymentModal.riffle-qr-modal { padding: 16px; align-items: center; }
+/* One white sheet; QR and transfer details are sections, not nested cards. */
+#paymentModal.riffle-qr-modal { padding: 12px; align-items: center; justify-content: center; }
 #paymentModal.riffle-qr-modal > .modal-card {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  width: min(100%, 900px);
-  max-width: 900px;
-  max-height: calc(100dvh - 32px);
-  overflow: hidden;
-  padding: 18px 20px 0;
-  margin: 0;
-  border-radius: var(--bb-radius-card, 22px);
+  box-sizing: border-box; display: flex; flex-direction: column;
+  width: min(100%, 860px); max-width: 860px; max-height: calc(100dvh - 24px);
+  overflow: hidden; padding: 16px 18px 0 !important; margin: 0;
+  background: #fff; color: var(--bb-ink); border: 2px solid var(--bb-ink);
+  border-radius: 22px; box-shadow: 4px 4px 0 var(--bb-ink);
 }
-#paymentModal.riffle-qr-modal .modal-header {
-  flex: none; padding: 0 46px; margin-bottom: 14px;
-}
-#paymentModal.riffle-qr-modal .modal-badge { white-space: normal; }
-#paymentModal.riffle-qr-modal .modal-close-btn { z-index: 2; width: 44px; height: 44px; }
+#paymentModal.riffle-qr-modal .modal-header { flex: none; padding: 0 46px; margin: 0 0 12px; text-align:center; }
+#paymentModal.riffle-qr-modal .modal-title {font-size: clamp(1.1rem, 3vw, 1.45rem); line-height:1.28; margin:6px 0 0; }
+#paymentModal.riffle-qr-modal .modal-badge {white-space:normal; font-size:.72rem; padding:4px 10px; }
+#paymentModal.riffle-qr-modal .modal-close-btn {z-index:2; width:44px; height:44px; top:10px; right:10px;}
 #paymentModal.riffle-qr-modal .modal-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  align-content: start; align-items: start; gap: 14px;
-  flex: 1 1 auto; min-height: 0; min-width: 0;
-  overflow-y: auto; overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding: 2px 2px 14px;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  align-content:start; align-items:start; gap:18px; flex:1 1 auto; min-height:0; min-width:0;
+  overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+  padding: 4px 4px 18px;
 }
 #paymentModal.riffle-qr-modal :is(.qr-code-wrapper,.bank-details-box,#payModalGiftBox,#payModalSuccessBox) {
-  box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
+  box-sizing:border-box; width:100%; min-width:0; max-width:100%;
 }
-#paymentModal.riffle-qr-modal .qr-code-wrapper { grid-column: 1; gap: 10px; padding: 14px; }
-#paymentModal.riffle-qr-modal .bank-details-box { grid-column: 2; grid-row: 1; padding: 14px; }
-#paymentModal.riffle-qr-modal :is(#payModalGiftBox,#payModalSuccessBox) { grid-column: 1 / -1; }
+#paymentModal.riffle-qr-modal .qr-code-wrapper,
+#paymentModal.riffle-qr-modal .bank-details-box { background:#fff; border:0; box-shadow:none; padding:0; gap:10px; }
+#paymentModal.riffle-qr-modal .qr-code-wrapper {grid-column:1;}
+#paymentModal.riffle-qr-modal .bank-details-box {grid-column:2;grid-row:1;}
+#paymentModal.riffle-qr-modal :is(#payModalGiftBox,#payModalSuccessBox) {grid-column:1/-1;}
 #paymentModal.riffle-qr-modal .modal-footer {
-  flex: none; position: static; z-index: auto;
-  margin: 0; padding: 12px 0 max(16px, env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--border-subtle); background: var(--bg-surface-solid);
+  flex:none;position:static;z-index:auto;margin:0;
+  padding:10px 0 max(12px, env(safe-area-inset-bottom,0px)); border-top:1px solid #cbd5e1; background:#fff;
 }
-#paymentModal.riffle-qr-modal #btnConfirmPaidNow { width: 100%; min-height: 48px; white-space: normal; }
-#paymentModal.riffle-qr-modal .payment-amount-box {
-  width: 100%; padding: 10px 12px; text-align: left;
-  border: 1px solid var(--border-tint-blue); border-radius: 12px;
-  background: var(--bg-tint-blue);
+#paymentModal.riffle-qr-modal #btnConfirmPaidNow {width:100%;min-height:48px;white-space:normal;background:var(--bb-indigo);border-radius:12px;color:white;border:2px solid var(--bb-ink);box-shadow:none;font-size:.92rem;}
+#paymentModal.riffle-qr-modal .payment-amount-box {width:100%;padding:10px 12px;text-align:left;border:1px solid #a7f3d0;border-radius:12px;background:#dcfce7;box-shadow:none;}
+#paymentModal.riffle-qr-modal #payModalAmount {font-size:clamp(1.25rem,4vw,1.7rem);overflow-wrap:anywhere;color:#065f46;font-variant-numeric:tabular-nums;}
+#paymentModal.riffle-qr-modal .field-val-row > strong {min-width:0;overflow-wrap:anywhere;color:var(--bb-ink);}
+#paymentModal.riffle-qr-modal .field-val-row {flex-wrap:nowrap;gap:8px;}
+#paymentModal.riffle-qr-modal .bank-field {border:0;border-bottom:1px solid #e2e8f0;border-radius:0;background:transparent;box-shadow:none;padding:6px 0 10px;gap:3px;}
+#paymentModal.riffle-qr-modal .bank-field:has(#payModalContent) {order:-1;padding:10px 12px;border:1px solid #c7d2fe;border-radius:12px;background:#eef2ff;}
+#paymentModal.riffle-qr-modal .banking-app-heading {font-size:.93rem;line-height:1.4;margin:0;color:var(--bb-ink);font-weight:800;text-align:left;}
+#paymentModal.riffle-qr-modal .bank-details-box > .banking-app-heading {order:-2;}
+#paymentModal.riffle-qr-modal .bank-note-bvbank {color:#92400e!important;font-size:.76rem!important;font-weight:500!important;}
+#paymentModal.riffle-qr-modal .bank-note-bvbank[hidden]{display:none!important;}
+#paymentModal.riffle-qr-modal :is(.btn-copy,.btn-bank-app,.btn-download-qr){min-height:44px;border:1px solid #94a3b8;border-radius:10px;box-shadow:none;background:#fff;color:var(--bb-ink);font-weight:700;}
+#paymentModal.riffle-qr-modal .btn-copy {flex-shrink:0;gap:5px;padding:6px 9px;white-space:nowrap;}
+#paymentModal.riffle-qr-modal .qr-code-box {position:relative;width:min(100%,232px);max-width:100%;padding:10px;box-sizing:border-box;aspect-ratio:1;background:#fff;transform:none;border:1px solid #cbd5e1;border-radius:12px;box-shadow:none;}
+#paymentModal.riffle-qr-modal #qrImage {width:100%;height:auto;min-width:0;max-width:100%;aspect-ratio:1;padding:0;background:#fff;object-fit:contain;}
+#paymentModal.riffle-qr-modal #qrImage[hidden]{display:none;}
+#paymentModal.riffle-qr-modal .qr-timer {order:initial;padding:0;color:#475569;font-size:.78rem;}
+#paymentModal.riffle-qr-modal .payment-qr-note {font-size:.76rem;color:#475569;line-height:1.5;margin:0;}
+#paymentModal.riffle-qr-modal .qr-scan-hint {display:none;}
+#paymentModal.riffle-qr-modal .banking-app-picker {order:initial;width:100%;padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;text-align:left;}
+#paymentModal.riffle-qr-modal .banking-app-hint {font-size:.75rem;line-height:1.5;margin:4px 0 10px;color:#475569;}
+#paymentModal.riffle-qr-modal .banking-apps-grid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
+#paymentModal.riffle-qr-modal .btn-bank-app {display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;min-height:56px;padding:6px 3px;gap:3px;grid-column:span 2;white-space:normal;line-height:1.25;}
+#paymentModal.riffle-qr-modal .btn-bank-app small {font-size:.66rem;color:#475569;}
+#paymentModal.riffle-qr-modal .dth-bank-label {overflow-wrap:anywhere;font-size:.75rem;}
+#paymentModal.riffle-qr-modal .btn-bank-app:nth-last-child(2),#paymentModal.riffle-qr-modal .btn-bank-app:last-child {grid-column:span 3;}
+#paymentModal.riffle-qr-modal .bank-alert-box {font-size:.78rem;padding:8px 10px;line-height:1.5;border:0;background:#fef3c7;color:#92400e;border-radius:10px;box-shadow:none;}
+#paymentModal.riffle-qr-modal #payModalNotifyActions {min-width:0;overflow-wrap:anywhere;margin-top:4px;}
+#paymentModal.riffle-qr-modal #payModalNotifyActions :is(a,button) {font-size:.78rem;min-height:44px;box-shadow:none;line-height:1.4;}
+#paymentModal.riffle-qr-modal #payModalPayForMeBox {padding:0!important;border:0!important;background:transparent!important;margin-top:0!important;}
+#paymentModal.riffle-qr-modal #pfmModalResultRow input {min-width:0;}
+@media(min-width:640px) and (max-width:899px){
+  #paymentModal.riffle-qr-modal > .modal-card{width:100%;max-width:800px;}
 }
-#paymentModal.riffle-qr-modal #payModalAmount { font-size: clamp(1.25rem, 4vw, 1.7rem); overflow-wrap: anywhere; }
-#paymentModal.riffle-qr-modal .field-val-row > strong { min-width: 0; overflow-wrap: anywhere; }
-#paymentModal.riffle-qr-modal .btn-copy { flex-shrink: 0; min-height: 42px; }
-#paymentModal.riffle-qr-modal .qr-code-box {
-  width: min(100%, 244px); max-width: 100%; padding: 12px;
-  box-sizing: border-box; aspect-ratio: 1; background: #fff; transform: none;
+@media(max-width:639px){
+  #paymentModal.riffle-qr-modal{padding:0;align-items:flex-end;}
+  #paymentModal.riffle-qr-modal > .modal-card{width:100%;max-width:100%;max-height:96dvh;border-radius:22px 22px 0 0;padding:12px 14px 0!important;}
+  #paymentModal.riffle-qr-modal .modal-body{grid-template-columns:minmax(0,1fr);gap:18px;}
+  #paymentModal.riffle-qr-modal .bank-details-box{grid-column:1;grid-row:auto;}
+  #paymentModal.riffle-qr-modal .modal-header{padding:0 36px;margin-bottom:8px;}
+  #paymentModal.riffle-qr-modal .qr-code-box{width:min(100%,184px);order:3;}
+  #paymentModal.riffle-qr-modal .payment-amount-box{order:0;}
+  #paymentModal.riffle-qr-modal .qr-timer{order:1;}
+  #paymentModal.riffle-qr-modal .banking-app-picker{order:2;}
+  #paymentModal.riffle-qr-modal .btn-download-qr{order:4;}
+  #paymentModal.riffle-qr-modal .payment-qr-note{order:5;}
 }
-#paymentModal.riffle-qr-modal #qrImage {
-  width: 100%; height: auto; min-width: 0; max-width: 100%; aspect-ratio: 1;
-  padding: 0; background: #fff; object-fit: contain;
-}
-#paymentModal.riffle-qr-modal #qrImage[hidden] { display: none; }
-#paymentModal.riffle-qr-modal .qr-timer { order: initial; padding: 0; }
-#paymentModal.riffle-qr-modal .btn-download-qr { min-height: 44px; }
-#paymentModal.riffle-qr-modal .payment-qr-note { font-size: .8rem; color: var(--text-secondary); line-height: 1.45; margin: 0; }
-#paymentModal.riffle-qr-modal .qr-scan-hint { display: none; }
-#paymentModal.riffle-qr-modal .banking-app-picker { order: initial; }
-#paymentModal.riffle-qr-modal .banking-apps-grid { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)) !important; }
-#paymentModal.riffle-qr-modal .btn-bank-app { min-width: 0; min-height: 48px; }
-#paymentModal.riffle-qr-modal #payModalNotifyActions { min-width: 0; overflow-wrap: anywhere; }
-#paymentModal.riffle-qr-modal #pfmModalResultRow input { min-width: 0; }
-
-@media (max-width: 899px) {
-  #paymentModal.riffle-qr-modal { padding: 10px; }
-  #paymentModal.riffle-qr-modal > .modal-card {
-    width: min(100%, 560px); max-width: 560px; max-height: calc(100dvh - 20px);
-    padding: 14px 14px 0 !important; border-radius: var(--bb-radius-card, 20px);
-  }
-  #paymentModal.riffle-qr-modal .modal-body { grid-template-columns: minmax(0, 1fr); }
-  #paymentModal.riffle-qr-modal .bank-details-box { grid-column: 1; grid-row: auto; }
-  #paymentModal.riffle-qr-modal .modal-header { padding: 0 36px; margin-bottom: 10px; }
-}
-@media (max-width: 479px) {
-  #paymentModal.riffle-qr-modal { padding: 0; align-items: flex-end; }
-  #paymentModal.riffle-qr-modal > .modal-card { width: 100%; max-height: 96dvh; border-radius: var(--bb-radius-card, 22px) var(--bb-radius-card, 22px) 0 0; }
-  #paymentModal.riffle-qr-modal > .modal-card::before { margin: 0 auto 8px; flex: none; }
-  #paymentModal.riffle-qr-modal .modal-title { font-size: 1.15rem; }
-  #paymentModal.riffle-qr-modal .modal-badge { font-size: .65rem; }
-  #paymentModal.riffle-qr-modal .modal-close-btn { top: 8px; right: 8px; }
-}
-
+@media(max-width:374px){#paymentModal.riffle-qr-modal .banking-apps-grid{grid-template-columns:repeat(2,minmax(0,1fr));}#paymentModal.riffle-qr-modal .btn-bank-app:nth-child(n){grid-column:auto;}#paymentModal.riffle-qr-modal .btn-bank-app:last-child{grid-column:1/-1;}}
 /* Locket: clear boundaries between account, package and contact. */
 #locketForm > .form-group { margin: 0 0 18px !important; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 #locketForm > .form-group:first-child { padding-top: 0; border-top: 0; }
@@ -149,12 +142,12 @@ html[data-theme] body.lh-landing-body #mxhServerList .mxh-radio-price { grid-col
   html[data-theme] body.lh-landing-body #mxhServerList .mxh-radio-price { grid-column: 2 / -1; }
 }
 
-@media (max-width: 899px) and (max-height: 640px) {
+@media (max-width: 639px) and (max-height: 640px) {
   #paymentModal.riffle-qr-modal .modal-header { margin-bottom: 6px; }
   #paymentModal.riffle-qr-modal .modal-title { margin-top: 4px; }
   #paymentModal.riffle-qr-modal .qr-code-wrapper { gap: 6px; padding: 10px; }
   #paymentModal.riffle-qr-modal .payment-amount-box { padding: 6px 10px; }
-  #paymentModal.riffle-qr-modal .qr-code-box { width: min(100%, 208px); padding: 9px; }
+  #paymentModal.riffle-qr-modal .qr-code-box { width: min(100%, 184px); padding: 9px; }
   #paymentModal.riffle-qr-modal .modal-footer { padding-top: 8px; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
 }
 #mxhSmartPicker #mxhSelectedSummary[hidden] { display: none; }

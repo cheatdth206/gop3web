@@ -5980,10 +5980,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         ):
             try:
                 from config.features import is_feature_enabled as _is_feat_enabled
-                from services.telegram_price_consult import parse_price_request, get_context
+                from services.telegram_price_consult import parse_price_request, get_context, is_locket_price_question
                 price_intent = parse_price_request(text, get_context(sess_row))
                 conversational = str(os.getenv("DTH_CUSTOMER_AI_CHAT_ENABLED", "true")).lower() not in ("0", "false", "off", "no")
-                if price_intent is not None or conversational or _is_feat_enabled("ai_telegram_complaint_router"):
+                if price_intent is not None or is_locket_price_question(text) or conversational or _is_feat_enabled("ai_telegram_complaint_router"):
                     from services.ai_telegram_classifier import handle_classified_telegram_message
                     res = handle_classified_telegram_message(
                         sess,

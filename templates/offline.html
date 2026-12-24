@@ -22,8 +22,9 @@
       --text-muted: #475569;
       --violet: #4F46E5;
       --violet-press: #4338CA;
-      --violet-soft: #EDE9FE;
-      --line-soft: #E2E8F0;
+      --violet-soft: #DDD6FE;
+      --line-soft: #CBD5E1;
+      --grid: rgba(15,23,42,.07);
       --success: #157F3C;
       --success-bg: #E9F8EF;
       --success-line: #B7E6C7;
@@ -34,22 +35,23 @@
 
     html[data-theme="dark"] {
       color-scheme: dark;
-      --paper: #0D121D;
-      --surface: #172131;
-      --surface-2: #263247;
-      --ink: #E2E8F0;
-      --text: #E2E8F0;
-      --text-body: #CBD5E1;
-      --text-muted: #B8C5D7;
-      --violet: #8D83FF;
-      --violet-press: #7569F5;
-      --violet-soft: rgba(141, 131, 255, 0.20);
-      --line-soft: rgba(255, 255, 255, 0.14);
+      --paper: #0B0F19;
+      --surface: #111827;
+      --surface-2: #1E293B;
+      --ink: #94A3B8;
+      --text: #F8FAFC;
+      --text-body: #E2E8F0;
+      --text-muted: #CBD5E1;
+      --violet: #4F46E5;
+      --violet-press: #4338CA;
+      --violet-soft: #312E81;
+      --line-soft: #475569;
+      --grid: rgba(203,213,225,.09);
       --success: #4ADE80;
       --success-bg: rgba(21, 127, 60, 0.26);
       --success-line: rgba(74, 222, 128, 0.34);
       --sh-card: 4px 4px 0 #020617;
-      --sh-btn: 0 3px 0 0 rgba(8, 6, 22, 0.65);
+      --sh-btn: 3px 3px 0 #020617;
     }
 
     *, *::before, *::after {
@@ -223,21 +225,7 @@
     .offline-tips li + li {
       margin-top: 4px;
     }
-      /* Self-contained Bento fallback: never depends on a network stylesheet. */
-    :root {
-      --paper: #F8FAFC; --surface: #FFF; --surface-2:#F1F5F9; --ink:#0F172A;
-      --text:#0F172A; --text-body:#334155; --text-muted:#475569;
-      --violet:#4F46E5; --violet-press:#4338CA; --violet-soft:#DDD6FE;
-      --line-soft:#CBD5E1; --grid:rgba(15,23,42,.07);
-      --sh-card:4px 4px 0 #0F172A; --sh-btn:3px 3px 0 #0F172A;
-    }
-    html[data-theme="dark"] {
-      --paper:#0B0F19; --surface:#111827; --surface-2:#1E293B;
-      --ink:#94A3B8; --text:#F8FAFC; --text-body:#E2E8F0; --text-muted:#CBD5E1;
-      --violet:#4F46E5; --violet-press:#4338CA; --violet-soft:#312E81;
-      --line-soft:#475569; --grid:rgba(203,213,225,.09);
-      --sh-card:4px 4px 0 #020617; --sh-btn:3px 3px 0 #020617;
-    }
+    /* Self-contained Bento fallback: never depends on a network stylesheet. */
     body.dth-offline-bento {
       display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
       width:100%; min-height:100dvh; padding:0 0 calc(20px + env(safe-area-inset-bottom,0px));

@@ -447,6 +447,14 @@ html[data-theme] body.status-page .hero-actions button{min-height:44px;border-ra
     outline:2px solid var(--bb-ink);outline-offset:2px;
   }
   /* BUG-02: retain the VIP pass's high-contrast night face and tier indicators. */
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-head {
+    background:var(--bb-yellow);color:var(--bb-ink);padding:clamp(14px,2vw,22px);
+    border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+    box-shadow:var(--bento-shadow);
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-head :is(.home-vip-eyebrow,.home-vip-title,.home-vip-subtitle,.home-vip-subtitle strong) {
+    color:var(--bb-ink);
+  }
   html[data-bento-surface="1"] body.lh-landing-body #panel-vip #homeVipPassCard.home-vip-pass-card {
     background:#111827;border:2px solid var(--bento-edge);
     box-shadow:var(--bento-shadow);border-radius:var(--bb-radius-card);
@@ -454,7 +462,7 @@ html[data-theme] body.status-page .hero-actions button{min-height:44px;border-ra
   html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-pass-sheen {
     display:none;
   }
-  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-card,.home-vip-tier-card,.home-vip-sim-card) {
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-card,.home-vip-tier-card,.dth-home-vip-full-cta) {
     border:2px solid var(--bento-edge);box-shadow:var(--bento-shadow);
     border-radius:var(--bb-radius-card);background:var(--bento-face);
   }
@@ -464,12 +472,12 @@ html[data-theme] body.status-page .hero-actions button{min-height:44px;border-ra
   html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-next-tier,.is-next,[data-tier-state="next"]) {
     border-style:dashed;
   }
-  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,.home-vip-order-cta) {
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage) {
     background:var(--bb-indigo);color:#fff;border:2px solid var(--bento-edge);
     border-radius:var(--bb-radius-control);box-shadow:var(--bb-shadow-button);
     min-height:44px;white-space:normal;text-align:center;
   }
-  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,.home-vip-order-cta):not(:disabled):active {
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage):not(:disabled):active {
     transform:translate(3px,3px);box-shadow:none;
   }
   /* BUG-05: restore missing semantic colors only in the first-step grid. */

@@ -260,6 +260,7 @@
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"][data-service-slug*="premium"] .seo-hero {background:#16334C;color:var(--bento-type)}
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"][data-service-slug*="giftcode"] .seo-hero {background:#103D35;color:var(--bento-type)}
  :is(.dth-cb-hero .dth-cb-form,.dth-cap-hero .dth-cap-form,.vip-hero-section .vip-lookup-card,.vip-hero-section .vip-pass-card) {border:1.5px solid var(--bento-edge);box-shadow:none;border-radius:var(--bb-radius-inner)}
+ .vip-hero-section #vipPassCard.vip-pass-card {border:2px solid var(--bento-edge);box-shadow:none;border-radius:var(--bb-radius-inner)}
  :is(.seo-live-tool-box,.dth-cb-hero,.dth-cap-hero) :is(.seo-tool-form,.dth-cb-form,.dth-cap-form) {min-width:0}
  .blog-page .blog-card {border:2px solid var(--bento-edge);box-shadow:var(--bento-shadow)}
  .blog-page .blog-cards-grid {align-items:stretch;gap:var(--bb-grid-gap)}
@@ -370,7 +371,7 @@ html[data-theme] body.vip-body .vip-hero-section{border:2px solid var(--bento-ed
 html[data-theme] body.vip-body .vip-hero-section :is(.vip-hero-title,.vip-hero-lead,.vip-hero-title .hl){color:var(--bb-ink);line-height:1.3}
 html[data-theme] body.vip-body .vip-lookup-card{border:1.5px solid var(--bento-edge);box-shadow:none;background:var(--bb-surface);padding:16px}
 html[data-theme] body.vip-body .vip-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-html[data-theme] body.vip-body .vip-tier-card{padding:16px;border:1.5px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:16px}
+html[data-theme] body.vip-body .vip-tier-card{padding:16px;border:2px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:16px}
 html[data-theme] body.vip-body .vip-tier-card :is(.vip-tier-name,.vip-tier-threshold-value,.vip-tier-discount){color:var(--bb-ink);overflow-wrap:anywhere;line-height:1.3}
 html[data-theme] body.vip-body .vip-tier-card :is(.vip-tier-threshold-label,.vip-tier-rate-caption){color:var(--bb-muted);line-height:1.45}
 html[data-theme] body.vip-body .vip-tier-card .vip-tier-name{font-size:1rem}

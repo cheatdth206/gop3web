@@ -363,7 +363,7 @@ html[data-theme] body.vip-body .vip-hero-section{border:2px solid var(--bento-ed
 html[data-theme] body.vip-body .vip-hero-section :is(.vip-hero-title,.vip-hero-lead,.vip-hero-title .hl){color:var(--bb-ink);line-height:1.3}
 html[data-theme] body.vip-body .vip-lookup-card{border:1.5px solid var(--bento-edge);box-shadow:none;background:var(--bb-surface);padding:16px}
 html[data-theme] body.vip-body .vip-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-html[data-theme] body.vip-body .vip-tier-card{padding:16px;border:1.5px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:16px}
+html[data-theme] body.vip-body .vip-tier-card{padding:16px;border:2px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:16px}
 html[data-theme] body.vip-body .vip-tier-card :is(.vip-tier-name,.vip-tier-threshold-value,.vip-tier-discount){color:var(--bb-ink);overflow-wrap:anywhere;line-height:1.3}
 html[data-theme] body.vip-body .vip-tier-card :is(.vip-tier-threshold-label,.vip-tier-rate-caption){color:var(--bb-muted);line-height:1.45}
 html[data-theme] body.vip-body .vip-tier-card .vip-tier-name{font-size:1rem}
@@ -395,7 +395,7 @@ html[data-theme] body.status-page .telemetry-chip{background:var(--bb-surface);b
 html[data-theme] body.status-page .services-grid{gap:16px;align-items:stretch}
 html[data-theme] body.status-page .service-card{padding:18px;border:2px solid var(--bento-edge);border-radius:16px;box-shadow:var(--bento-small-shadow);background:var(--bento-face);color:var(--bento-type);min-width:0}
 html[data-theme] body.status-page .legend-bar{padding:14px;border:1.5px solid var(--bento-edge);border-radius:14px;background:var(--bento-face);color:var(--bento-type)}
-html[data-theme] body.reviews-page :is(.reviews-summary-hero,.review-submit-card,.reviews-community-summary){padding:clamp(16px,3vw,24px);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
+html[data-theme] body.reviews-page :is(.reviews-summary-hero,.review-submit-card,.reviews-community-summary,.seo-section){padding:clamp(16px,3vw,24px);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
 html[data-theme] body.reviews-page .reviews-summary-hero{background:var(--bb-yellow);color:var(--bb-ink)}
 html[data-theme] body.reviews-page .reviews-summary-hero :is(.reviews-score-val,.reviews-score-meta,.reviews-dist-label,.reviews-dist-count){color:var(--bb-ink)}
 html[data-theme] body.reviews-page .review-list-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -429,4 +429,135 @@ html[data-theme] body.status-page .hero-actions button{min-height:44px;border-ra
  html[data-theme] body .ct-public-header.site-header .header-actions :is(#btnHeaderCmdPalette,#headerCartBtn) {border:2px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:12px}
  html[data-theme] body:is(.reviews-page,.vip-body) :is(h1,h2) .hl {background:none;-webkit-text-fill-color:currentColor;color:inherit}
  html[data-theme] body .site-header .header-actions #dthSpeedDialRoot.dth-speed-dial--header {display:flex;position:relative;inset:auto;z-index:auto;flex:0 0 44px;width:44px;height:44px;order:3}
+}
+
+/* Targeted storefront and public-page regression fixes (Bento UI audit).
+   Do not change visibility, data attributes, forms, or JavaScript state. */
+@media screen {
+  /* BUG-01: keep the WebView escape hatch readable in every theme. */
+  body.lh-landing-body #inAppBrowserWarning.in-app-banner {
+    border-bottom:2px solid var(--bento-edge);
+  }
+  body.lh-landing-body #inAppBrowserWarning .btn-copy-url {
+    background:var(--bb-yellow);color:var(--bb-ink);
+    border:2px solid var(--bento-edge);border-radius:10px;
+    box-shadow:var(--bento-small-shadow);min-height:44px;
+  }
+  body.lh-landing-body #inAppBrowserWarning .btn-copy-url:focus-visible {
+    outline:2px solid var(--bb-ink);outline-offset:2px;
+  }
+  /* BUG-02: retain the VIP pass's high-contrast night face and tier indicators. */
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip #homeVipPassCard.home-vip-pass-card {
+    background:#111827;border:2px solid var(--bento-edge);
+    box-shadow:var(--bento-shadow);border-radius:var(--bb-radius-card);
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-pass-sheen {
+    display:none;
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-card,.home-vip-tier-card,.home-vip-sim-card) {
+    border:2px solid var(--bento-edge);box-shadow:var(--bento-shadow);
+    border-radius:var(--bb-radius-card);background:var(--bento-face);
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-current-tier,.is-current,[data-tier-state="current"]) {
+    border-color:var(--bb-indigo);
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-next-tier,.is-next,[data-tier-state="next"]) {
+    border-style:dashed;
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,.home-vip-order-cta) {
+    background:var(--bb-indigo);color:#fff;border:2px solid var(--bento-edge);
+    border-radius:var(--bb-radius-control);box-shadow:var(--bb-shadow-button);
+    min-height:44px;white-space:normal;text-align:center;
+  }
+  html[data-bento-surface="1"] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,.home-vip-order-cta):not(:disabled):active {
+    transform:translate(3px,3px);box-shadow:none;
+  }
+  /* BUG-05: restore missing semantic colors only in the first-step grid. */
+  html[data-theme][data-bento-surface="1"] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=giftcode] {
+    background:var(--bb-mint-light)!important;
+  }
+  html[data-theme][data-bento-surface="1"] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=top] {
+    background:var(--bb-yellow)!important;
+  }
+  html[data-theme][data-bento-surface="1"] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=tools] {
+    background:var(--bb-lav)!important;
+  }
+  /* BUG-06: the parent VIP hero owns the shadow, not its nested pass. */
+  html[data-theme] body.vip-body .vip-hero-section #vipPassCard.vip-pass-card {
+    border:2px solid var(--bento-edge);box-shadow:none;
+    border-radius:var(--bb-radius-inner);
+  }
+  /* BUG-09: a single hard outer shadow, no shadow on nested controls. */
+  html[data-theme] body.lh-landing-body #panel-tools .tools-studio-shell {
+    border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+    box-shadow:var(--bento-shadow);min-width:0;
+  }
+  html[data-theme] body.lh-landing-body :is(#panel-locket,#panel-hotlike,#panel-premium,#panel-chungsuc,#panel-top) :is(.dth-gift-option-card,.dth-summary-tier-top,.lb-period-tabs) {
+    border:2px solid var(--bento-edge);box-shadow:none;
+  }
+  /* BUG-10: Light mode is white; preserve deliberate anime-paper/dark themes. */
+  html[data-theme="light"] body.dth-auth-page[data-auth-view="login"] .dth-login-card.dth-auth-card {
+    background:#fff;
+  }
+  html[data-theme] body.dth-auth-page .dth-login-card .dth-login-intro {
+    border:2px solid var(--bento-edge);
+  }
+  /* BUG-11: ID-scoped overlay surfaces; no display/z-index changes. */
+  html[data-theme] body #headerNotifDropdown.dth-notif-dropdown,
+  html[data-theme] body.lh-landing-body #popupAnnouncementModal .announcement-card {
+    border:2px solid var(--bento-edge)!important;
+    box-shadow:var(--bento-shadow)!important;
+  }
+  html[data-theme] body.lh-landing-body #mobileBottomSheet.dth-bottom-sheet {
+    border:2px solid var(--bento-edge)!important;
+    border-bottom:0!important;
+    box-shadow:0 -4px 0 var(--bb-shadow-ink)!important;
+  }
+}
+@media screen and (min-width:1024px) {
+  /* BUG-10: desktop account access, retaining compact mobile header. */
+  html[data-theme][data-bento-surface="1"] body.lh-landing-body header.ct-public-header.site-header .header-actions #btnHeaderLogin {
+    display:inline-flex!important;align-items:center;gap:6px;
+    min-height:44px!important;width:auto!important;padding-inline:12px!important;
+    border:2px solid var(--bento-edge)!important;box-shadow:var(--bento-small-shadow)!important;
+  }
+  html[data-theme][data-bento-surface="1"] body.lh-landing-body header.ct-public-header.site-header .header-actions #btnHeaderLogin .lookup-label-pc {
+    display:inline!important;
+  }
+}
+
+/* BUG-07: define and balance the service-related grid at its actual breakpoints.
+   The odd-item rule is intentionally limited to the two-column range. */
+@media screen and (min-width:640px) and (max-width:1023.98px) {
+  body.seo-page[data-page="service-landing"] .seo-related-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  body.seo-page[data-page="service-landing"] .seo-related-grid>:last-child:nth-child(odd) {
+    grid-column:1/-1;
+  }
+}
+@media screen and (min-width:1024px) {
+  body.seo-page[data-page="service-landing"] .seo-related-grid {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  body.seo-page[data-page="service-landing"] .seo-related-grid>:last-child:nth-child(3n+1) {
+    grid-column:1/-1;
+  }
+  body.seo-page[data-page="service-landing"] .seo-related-grid>:last-child:nth-child(3n+2) {
+    grid-column:span 2;
+  }
+}
+/* BUG-08: price text can wrap when the viewport and font scaling need it. */
+@media screen and (max-width:359.98px) {
+  html:is([data-font-scale="115"],[data-font-scale="130"]) body.seo-page[data-page="service-landing"] .sl-price-table :is(.sl-col-price,.sl-col-bounds),
+  html:is([data-font-scale="115"],[data-font-scale="130"]) body.seo-page[data-page="service-landing"] .sl-price-table :is(.sl-col-price,.sl-col-bounds) strong,
+  html:is([data-font-scale="115"],[data-font-scale="130"]) body.seo-page[data-page="service-landing"] .blog-service-chip {
+    white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;
+  }
+  html:is([data-font-scale="115"],[data-font-scale="130"]) body.seo-page[data-page="service-landing"] .sl-price-table tbody tr {
+    grid-template-columns:minmax(0,1fr);
+  }
+  html:is([data-font-scale="115"],[data-font-scale="130"]) body.seo-page[data-page="service-landing"] .sl-price-table tbody td.sl-col-status {
+    grid-column:1;justify-self:start;
+  }
 }

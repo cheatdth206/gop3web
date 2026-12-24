@@ -534,6 +534,8 @@ class ConfigManager:
             for mk, mv in DEFAULT_CONFIG["margin_guard"].items():
                 merged["margin_guard"].setdefault(mk, mv)
 
+        from services.tangtim_client import enforce_mxh_test_catalog_lock
+        enforce_mxh_test_catalog_lock(merged)
         self._data = merged
         self._last_load_time = now
         self._last_disk_mtime = mtime
@@ -593,6 +595,8 @@ class ConfigManager:
 
     def save(self, sync_github=False):
         """Persist current configuration to PostgreSQL (dth_portal_config) and local config.json cache."""
+        from services.tangtim_client import enforce_mxh_test_catalog_lock
+        enforce_mxh_test_catalog_lock(self._data)
         self._last_load_time = time.time()
         db_saved = _save_portal_config_to_db(self._data)
         disk_saved = False

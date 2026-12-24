@@ -9,6 +9,8 @@ API key lấy từ config Admin / env `TANGTIM_API_KEY`, không hardcode.
 from __future__ import annotations
 
 import os
+import re
+import unicodedata
 from typing import Any
 
 from services.partner_http import (
@@ -356,9 +358,58 @@ def has_synced_tangtim_catalog(cfg: dict | None) -> bool:
     return False
 
 
+# The upstream explicitly labels these servers "Test cấm dùng". Never offer
+# them for sale, even if an admin overrides their display name or activation.
+MXH_TEST_SERVICE_IDS = frozenset({21277, 297527, 297710})
+MXH_TEST_SERVICE_REASON = "Máy chủ thử nghiệm — không được mở bán."
+
+
+def is_mxh_test_service(item: Any, cfg: dict | None = None) -> bool:
+    if not isinstance(item, dict):
+        return False
+    if item.get("is_test") is True:
+        return True
+    if any(parse_positive_tangtim_service_id(item.get(k)) in MXH_TEST_SERVICE_IDS
+           for k in ("service", "service_id", "id", "package_id", "tangtim_service_id",
+                     "provider_service_id", "partner_service_id", "override_service_id")):
+        return True
+    if resolve_tangtim_service_id(item, cfg=cfg) in MXH_TEST_SERVICE_IDS:
+        return True
+    for key in ("name", "custom_name"):
+        raw = str(item.get(key) or "").casefold().replace("đ", "d")
+        folded = "".join(c for c in unicodedata.normalize("NFKD", raw)
+                         if not unicodedata.combining(c))
+        if re.search(r"\btest\s+cam\s+dung\b", re.sub(r"[\W_]+", " ", folded)):
+            return True
+    return False
+
+
+def lock_mxh_test_service(item: Any, cfg: dict | None = None) -> bool:
+    """Keep a test row available for admin inspection, but impossible to sell."""
+    if not is_mxh_test_service(item, cfg=cfg):
+        return False
+    item.update(is_test=True, active=False, admin_disabled=True, is_maintenance=True,
+                maintenance_reason=MXH_TEST_SERVICE_REASON)
+    return True
+
+
+def enforce_mxh_test_catalog_lock(cfg: Any) -> None:
+    """Enforce on config reads/saves; this function never persists anything itself."""
+    if not isinstance(cfg, dict):
+        return
+    lists = [cfg.get(key) for key in ("services", "featured_packages", "mxh_services")]
+    tangtim = cfg.get("tangtim")
+    if isinstance(tangtim, dict):
+        lists.append(tangtim.get("services"))
+    for rows in lists:
+        if isinstance(rows, list):
+            for row in rows:
+                lock_mxh_test_service(row, cfg=cfg)
+
+
 def is_mxh_service_tangtim_ready(service_item: Any, cfg: dict | None = None) -> bool:
     """Validate that a catalog item is mapped to a valid TangTim numeric ID when TangTim catalog is active."""
-    if not isinstance(service_item, dict):
+    if not isinstance(service_item, dict) or is_mxh_test_service(service_item, cfg=cfg):
         return False
     if service_item.get("upstream_available", True) is False:
         return False

@@ -78,10 +78,24 @@
 
   <main id="main-content" class="dth-auth-main">
     {{ public_subnav([{'label': 'Đăng nhập tài khoản'}], back_href='/', back_label='Trang chủ') }}
-    <section class="dth-auth-card dth-sakura-card" aria-labelledby="loginHeading">
+    <section class="dth-auth-card dth-sakura-card dth-login-card" aria-labelledby="loginHeading">
       {{ sakura_corner() }}
-      <h1 id="loginHeading" class="dth-auth-title">Đăng nhập <span class="hl">DTHub</span></h1>
-      <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh qua Email. Không gửi SMS, không yêu cầu mật khẩu.</p>
+      <div class="dth-login-intro">
+        <div class="dth-login-intro-copy">
+          <span class="dth-login-badge">✦ ĐĂNG NHẬP AN TOÀN</span>
+          <h1 id="loginHeading" class="dth-auth-title">Đăng nhập <span class="hl">DTHub</span></h1>
+          <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh qua Email. Không gửi SMS, không yêu cầu mật khẩu.</p>
+        </div>
+        <svg class="dth-login-sticker" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true" focusable="false">
+          <rect x="9" y="19" width="68" height="51" rx="10" fill="#0F172A"/>
+          <rect x="5" y="14" width="68" height="51" rx="10" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5"/>
+          <path d="M8 20 39 43 70 20M8 59l21-25m41 25L49 34" fill="none" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="65" cy="62" r="17" fill="#A7F3D0" stroke="#0F172A" stroke-width="2.5"/>
+          <path d="m57 62 5 5 10-11" fill="none" stroke="#0F172A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="m76 5 2.4 6.6L85 14l-6.6 2.4L76 23l-2.4-6.6L67 14l6.6-2.4Z" fill="#FDE047" stroke="#0F172A" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="dth-login-form-panel">
 
       {% if error_message %}
       <div id="loginErrorBox" class="dth-auth-alert" role="alert">
@@ -122,6 +136,7 @@
       {% else %}
       <p class="dth-auth-note dth-auth-email-fallback">Đăng nhập qua Email hiện đang tạm bảo trì. Vui lòng thử lại sau hoặc tra cứu trực tiếp bằng mã đơn.</p>
       {% endif %}
+      </div>
     </section>
   </main>
 

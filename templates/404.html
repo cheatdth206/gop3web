@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 <head>
   {% set asset_ver = asset_ver|default(asset_version|default('20261222_v1', true), true) %}
   <meta charset="UTF-8">
@@ -64,14 +64,17 @@
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_standalone.css', v=asset_ver|default(asset_version|default(asset_v|default('20261224', true), true), true)) }}">
 </head>
-<body class="ct-error-page">
+<body class="ct-error-page dth-standalone-bento">
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
 
-  <header class="ct-error-topbar">
-    <a href="/" class="ct-error-brand" aria-label="Trang chủ DTHub">DTHub</a>
+  <header class="ct-error-topbar dth-standalone-topbar" aria-label="Điều hướng DTHub">
+    <div class="dth-standalone-inner">
+    <a href="/" class="ct-error-brand dth-standalone-brand" aria-label="Trang chủ DTHub"><span class="dth-standalone-mark" aria-hidden="true">✦</span><span class="dth-standalone-brand-copy"><strong>DTHub</strong><small>Trang chủ</small></span></a>
     <button type="button" id="btnThemeToggle" data-theme-toggle class="ct-btn ct-btn--secondary ct-btn--sm" aria-label="Chuyển giao diện" aria-pressed="false"></button>
+    </div>
   </header>
 
   <main id="main-content" class="ct-error-main">

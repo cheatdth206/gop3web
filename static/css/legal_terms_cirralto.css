@@ -23,7 +23,7 @@ body.legal-page {
   --cir-shell-max: 1020px;
   --cir-prose-max: 720px;
 
-  background: var(--cir-page);
+  background-color: var(--cir-page);
   color: var(--cir-ink);
   font-family: var(--font-body);
   overflow-x: clip;
@@ -612,16 +612,16 @@ body.legal-page .legal-btn-danger-outline {
 }
 
 body.legal-page .legal-btn-primary {
-  background: var(--cir-accent);
-  border: 1px solid var(--cir-accent);
-  color: var(--cir-inv);
-  box-shadow: var(--shadow-1);
+  background: var(--bb-indigo);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  color: var(--bb-action-ink);
+  box-shadow: var(--bb-shadow-button);
 }
 
-body.legal-page .legal-btn-primary:hover {
-  background: var(--cir-accent-hover);
-  border-color: var(--cir-accent-hover);
-  box-shadow: var(--shadow-2);
+body.legal-page .legal-btn-primary:hover:not(:disabled) {
+  background: var(--bb-hover);
+  border-color: var(--bento-edge, var(--bb-ink));
+  box-shadow: var(--bb-shadow-hover);
 }
 
 body.legal-page .legal-btn-danger-outline {

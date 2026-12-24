@@ -33,7 +33,15 @@
     return value === "light" || value === "dark" || value === "anime-paper";
   }
 
+  function normalizePreference(value) {
+    return value === "system" || isValidTheme(value) ? value : "light";
+  }
+
   function normalizeTheme(value) {
+    if (value === "system") {
+      try { return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
+      catch { return "light"; }
+    }
     if (isValidTheme(value)) return value;
     return "light";
   }
@@ -41,7 +49,7 @@
   function getStoredThemeRaw() {
     try {
       const val = localStorage.getItem(STORAGE_KEY);
-      return isValidTheme(val) ? val : null;
+      return val === "system" || isValidTheme(val) ? val : null;
     } catch {
       return null;
     }
@@ -74,12 +82,12 @@
     if (document.body && document.body.classList.contains("dark-mode")) {
       return "dark";
     }
-    return getSavedTheme();
+    return normalizeTheme(getSavedTheme());
   }
 
   function saveTheme(theme) {
     try {
-      localStorage.setItem(STORAGE_KEY, normalizeTheme(theme));
+      localStorage.setItem(STORAGE_KEY, normalizePreference(theme));
     } catch {
       // Ignore storage errors in restricted browsing contexts
     }
@@ -194,6 +202,15 @@
       const cssHref = root && root.dataset ? root.dataset.animePaperCss : "";
       if (!cssHref || !document.head) return;
       let link = document.getElementById("dthAnimePaperCss");
+      const hasBasePaperCss = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).some(el =>
+        el !== link && /\/css\/theme-anime-giay\.css(?:[?#]|$)/.test(el.href || "")
+      );
+      // Eager links are the base stylesheet on many routes; never disable or
+      // duplicate them. Only toggle the optional stylesheet that we own.
+      if (hasBasePaperCss) {
+        if (link) link.remove();
+        return;
+      }
       if (mode === "anime-paper") {
         if (!link) {
           link = document.createElement("link");
@@ -215,7 +232,12 @@
   function applyTheme(theme, options) {
     const opts = options || {};
     const root = document.documentElement;
-    const mode = root.dataset.bentoLight === "1" ? "light" : normalizeTheme(theme);
+    const isPaperOnly = root.dataset.bentoLight === "1";
+    const requestedPref = normalizePreference(theme);
+    const pref = (opts.preservePreference || isPaperOnly)
+      ? normalizePreference(root.dataset.themePref || getSavedTheme())
+      : requestedPref;
+    const mode = isPaperOnly ? "light" : normalizeTheme(theme);
     const isDark = mode === "dark";
     const previous = root.dataset ? root.dataset.theme : root.getAttribute("data-theme");
 
@@ -224,6 +246,7 @@
       if (root.dataset.theme !== mode) {
         root.dataset.theme = mode;
       }
+      root.dataset.themePref = pref;
       root.classList.toggle("dark", isDark);
       root.style.colorScheme = isDark ? "dark" : "light";
       syncLazyAnimePaperStylesheet(mode);
@@ -250,12 +273,17 @@
       emit: opts.emit,
       forceEmit: Boolean(opts.forceEmit),
     });
-    if (document.documentElement.dataset.bentoLight !== "1") saveTheme(mode);
+    if (document.documentElement.dataset.bentoLight !== "1") saveTheme(theme);
+    // Notify settings widgets even if the effective palette is unchanged (e.g.
+    // explicit light -> system while OS is already light).
+    if (window.DTHA11yDisplay && typeof window.DTHA11yDisplay.syncControlStates === "function") {
+      window.DTHA11yDisplay.syncControlStates();
+    }
     return mode;
   }
 
   function resetTheme() {
-    if (document.documentElement.dataset.bentoLight === "1") return applyTheme("light", { animate: false, emit: false });
+    if (document.documentElement.dataset.bentoLight === "1") return applyTheme(getSavedTheme(), { animate: false, emit: false });
     try { localStorage.removeItem(STORAGE_KEY); } catch {}
     return applyTheme(getDefaultTheme(), { animate: false, emit: false });
   }
@@ -324,7 +352,7 @@
         root.classList.contains("dark") === isDark &&
         (!document.body || document.body.classList.contains("dark-mode") === isDark);
       if (alreadySynced) return;
-      applyTheme(targetMode, { animate: false, emit: true });
+      applyTheme(targetMode, { animate: false, emit: true, preservePreference: true });
       observer.takeRecords();
     });
     if (root) {
@@ -352,13 +380,13 @@
       document.addEventListener("keydown", handleDocumentKeydown);
     }
 
-    // Listen to OS color-scheme changes only when user has NOT explicitly chosen a theme
+    // Follow OS changes only when the user explicitly selected the system preference.
     try {
       const mql = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
       if (mql && typeof mql.addEventListener === "function") {
         mql.addEventListener("change", () => {
-          if (!getStoredThemeRaw()) {
-            applyTheme(getDefaultTheme(), { animate: false, emit: true });
+          if (getStoredThemeRaw() === "system") {
+            applyTheme("system", { animate: false, emit: true });
           }
         });
       }
@@ -380,9 +408,15 @@
 
   window.addEventListener("storage", (event) => {
     if (event.key === STORAGE_KEY || event.key === null) {
-      applyTheme(event.newValue ? normalizeTheme(event.newValue) : getDefaultTheme(), {
-        animate: false,
-      });
+      const root = document.documentElement;
+      const preference = event.newValue ? normalizePreference(event.newValue) : getDefaultTheme();
+      // The fixed paper surface must still remember preference changes made
+      // in another tab, without trying to darken the checkout controls.
+      root.dataset.themePref = preference;
+      applyTheme(preference, { animate: false });
+      if (window.DTHA11yDisplay && typeof window.DTHA11yDisplay.syncControlStates === "function") {
+        window.DTHA11yDisplay.syncControlStates();
+      }
     }
   });
 

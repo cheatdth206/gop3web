@@ -1,6 +1,6 @@
 /* ==========================================================================
-   DTHub Admin — Clean Trust Admin Theme & Precision Layout Layer (B6)
-   ZERO hardcoded hex, ZERO --pal-*, ZERO rgba(), ZERO brutalist hard shadows.
+   DTHub Admin — Dense Bento & Precision Layout Layer
+   Outer cards use opaque hard shadows, nested cards stay flat.
    100% semantic var(--color-*) / var(--admin-*) tokens (Light, Dark & Anime-Paper).
    ========================================================================== */
 
@@ -17,7 +17,7 @@ html[data-theme="anime-paper"],
   --sidebar-width: 248px;
   --sidebar-collapsed-width: 72px;
   --topbar-height: 56px;
-  --radius-card: var(--radius-lg);
+  --radius-card: var(--bb-radius-inner);
   --radius-panel: var(--radius-md);
   --radius-control: var(--radius-sm);
   --radius-badge: var(--radius-pill);
@@ -59,15 +59,14 @@ pre,
 }
 
 .admin-layout {
-  background-color: var(--color-bg);
+  background-color: var(--admin-bg);
   color: var(--color-ink);
   max-width: 100%;
   overflow-x: clip;
 }
 
 .admin-main {
-  background-color: var(--color-bg);
-  background-image: none;
+  background-color: var(--admin-bg);
   max-width: 100%;
   min-width: 0;
 }
@@ -80,6 +79,15 @@ pre,
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+@media screen {
+  body:has(.admin-layout), body.admin-page, body.admin-login-page,
+  .admin-main {
+    background-color: var(--admin-bg);
+    background-image: var(--admin-grid);
+    background-size: 24px 24px;
+  }
 }
 
 /* Mobile-safe Admin Inputs (>=16px prevents iOS Safari zoom) & >=44px touch targets */
@@ -160,15 +168,15 @@ pre,
 }
 
 .dthub-brand-mark .dthub-svg-bg {
-  fill: var(--color-brand);
+  fill: var(--bb-yellow);
 }
 
 .dthub-brand-mark .dthub-svg-mark {
-  fill: var(--color-ink-inv);
+  fill: var(--bb-ink);
 }
 
 .dthub-brand-mark .dthub-svg-dot {
-  fill: var(--color-brand-soft);
+  fill: var(--bb-indigo);
 }
 
 .dthub-wordmark {
@@ -184,7 +192,7 @@ pre,
 /* 2. Sidebar (248px desktop, 72px collapsed, white surface, 1px hairline border) */
 .admin-sidebar {
   background-color: var(--admin-sidebar);
-  border-right: 1px solid var(--admin-sidebar-border);
+  border-right: 2px solid var(--admin-sidebar-border);
   padding: 0;
   transition: width var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
@@ -193,15 +201,15 @@ pre,
   min-height: var(--topbar-height);
   padding: 0 14px;
   margin-bottom: 0;
-  border-bottom: 1px solid var(--admin-sidebar-border);
+  border-bottom: 2px solid var(--admin-sidebar-border);
 }
 
 .sidebar-brand-icon.dthub-brand-mark {
-  width: 32px;
-  height: 32px;
-  border: none;
-  box-shadow: none;
-  border-radius: var(--radius-xs);
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--bb-ink);
+  box-shadow: var(--admin-hard-shadow);
+  border-radius: 9px;
 }
 
 .sidebar-brand-sub {
@@ -405,7 +413,7 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
 /* 3. Topbar (56px, clean breadcrumb + search + notifications + >=44px theme toggle + logout) */
 .admin-topbar {
   background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 2px solid var(--admin-edge);
   height: var(--topbar-height);
   min-height: var(--topbar-height);
   padding: 0 24px;
@@ -539,7 +547,7 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
   font-weight: 600;
 }
 
-/* 4. Cards, KPI Cards & Panels (Clean Trust 18px cards / 14px panels, 1px line, --shadow-1) */
+/* 4. Cards, KPI Cards & Panels (2px outer / 1.5px inner; dense hard shadow) */
 .admin-card,
 .kpi-card,
 .stat-card,
@@ -550,12 +558,15 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
 .dbh-card,
 .seo-admin-card,
 .seo-score-card,
-.pa-widget-card {
+.pa-widget-card,
+.admin-standalone .card,
+.traffic-hero-kpi-card,
+.traffic-chart-wrap {
   background-color: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-1);
+  border: var(--admin-card-width) solid var(--admin-edge);
+  border-radius: var(--bb-radius-inner);
+  box-shadow: var(--admin-hard-shadow);
 }
 
 .admin-subcard,
@@ -569,12 +580,14 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
 .inbox-toolbar,
 .inbox-col,
 .bulk-order-bar,
-.orders-live-summary {
+.orders-live-summary,
+.admin-table-responsive,
+.filter-bar {
   background-color: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-line);
+  border: var(--admin-inner-width) solid var(--admin-edge);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-1);
+  box-shadow: none;
 }
 
 .admin-subcard,
@@ -592,8 +605,8 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
 .kpi-card:hover,
 .stat-card:hover {
   transform: translateY(-1px);
-  border-color: var(--color-line-strong);
-  box-shadow: var(--shadow-2);
+  border-color: var(--admin-edge);
+  box-shadow: var(--admin-hard-shadow-hover);
 }
 
 .kpi-label,
@@ -638,23 +651,23 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
 }
 
 .btn-admin-primary {
-  background-color: var(--color-brand);
-  border-color: var(--color-brand);
-  color: var(--color-ink-inv);
-  box-shadow: var(--shadow-1);
+  background: var(--bb-indigo);
+  border: 2px solid var(--admin-edge);
+  color: var(--bb-action-ink);
+  box-shadow: var(--admin-hard-shadow);
 }
 
 .btn-admin-primary:hover:not(:disabled) {
-  background-color: var(--color-brand-hover);
-  border-color: var(--color-brand-hover);
-  color: var(--color-ink-inv);
-  transform: none;
-  box-shadow: var(--shadow-2);
+  background: var(--bb-hover);
+  border-color: var(--admin-edge);
+  color: var(--bb-action-ink);
+  box-shadow: var(--admin-hard-shadow-hover);
 }
 
 .btn-admin-primary:active:not(:disabled) {
-  background-color: var(--color-brand-press);
-  transform: translateY(1px);
+  background: var(--bb-hover);
+  transform: translate(2px, 2px);
+  box-shadow: none;
 }
 
 .btn-admin-secondary,
@@ -1038,10 +1051,15 @@ button:disabled,
 
 /* 7. Clean Trust Admin Login Page (Centered T3 Card, max-w 440px, 0 hex, 0 grid bg) */
 body.admin-login-page {
-  background-color: var(--color-bg);
-  background-image: none;
-  color: var(--color-ink);
-  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  justify-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--admin-text);
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 
 body.admin-login-page::before {
@@ -1049,14 +1067,23 @@ body.admin-login-page::before {
 }
 
 body.admin-login-page .login-topbar {
-  top: max(16px, env(safe-area-inset-top));
-  left: max(20px, env(safe-area-inset-left));
-  right: max(20px, env(safe-area-inset-right));
-  /* Fixed bar is sized by left/right; width:100% pushed the theme toggle off-screen. */
-  width: auto;
-  margin-inline: auto;
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: 1280px;
+  min-height: 60px;
   box-sizing: border-box;
-  gap: 12px;
+  padding: 8px 12px;
+  margin-inline: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  border: 2px solid var(--admin-edge);
+  border-radius: var(--bb-radius-inner);
+  box-shadow: var(--admin-hard-shadow);
 }
 
 body.admin-login-page .login-topbar .btn-theme-toggle {
@@ -1067,27 +1094,91 @@ body.admin-login-page .login-topbar a.btn-topbar-action {
   width: auto;
   min-width: 0;
   min-height: 44px;
-  height: 44px;
-  padding: 0 14px;
+  height: auto;
+  padding: 6px 12px;
   gap: 8px;
+  white-space: normal;
+  text-align: left;
+}
+
+body.admin-login-page .login-topbar .btn-topbar-action {
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  border: 1.5px solid var(--admin-edge);
+  box-shadow: var(--admin-hard-shadow);
+  border-radius: 12px;
+}
+
+.login-topbar-brand {
+  font-family: var(--font-heading);
+  font-weight: 800;
   white-space: nowrap;
+  line-height: 1.3;
+}
+.login-topbar-brand small {
+  color: var(--admin-muted);
+  font-weight: 600;
+}
+@media (max-width: 510px) {
+  .login-topbar-brand { display: none; }
 }
 
 body.admin-login-page .login-card {
-  max-width: 440px;
-  padding: 36px 32px 28px;
-  background-color: var(--color-surface);
-  color: var(--color-ink);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-2);
+  width: 100%;
+  max-width: 540px;
+  min-width: 0;
+  align-self: center;
+  margin-block: clamp(20px, 4vh, 44px) 14px;
+  padding: clamp(14px, 4vw, 24px);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  border: 2px solid var(--admin-edge);
+  border-radius: var(--bb-radius-card);
+  box-shadow: var(--admin-login-shadow);
+}
+
+body.admin-login-page .login-intro {
+  padding: clamp(14px, 3vw, 22px);
+  margin-bottom: 22px;
+  background: var(--bb-lav);
+  color: var(--bb-ink);
+  border: 1.5px solid var(--bb-ink);
+  border-radius: var(--bb-radius-inner);
+  box-shadow: none;
+}
+
+body.admin-login-page .login-intro :is(h1,.login-subtitle) {
+  color: var(--bb-ink);
+}
+
+body.admin-login-page .login-intro .dthub-brand-dot {
+  color: var(--bb-indigo);
+}
+
+body.admin-login-page .login-card h1 {
+  font-size: clamp(1.35rem, 4vw, 1.9rem);
+  line-height: 1.27;
+  font-weight: 800;
+}
+
+body.admin-login-page .login-subtitle {
+  margin: 8px 0 0;
+  font-size: .9rem;
+  line-height: 1.6;
+}
+
+body.admin-login-page .login-brand-badge {
+  border: 2px solid var(--bb-ink);
+  border-radius: 12px;
+  box-shadow: var(--bb-shadow-small);
+  background: var(--bb-yellow);
 }
 
 body.admin-login-page .login-studio-kicker {
-  border: 1px solid var(--color-brand-border);
+  border: 1.5px solid var(--bb-ink);
   border-radius: var(--radius-pill);
-  background-color: var(--color-brand-soft);
-  color: var(--color-brand-ink);
+  background: var(--bb-mint);
+  color: var(--bb-ink);
   font-family: var(--font-sans);
   font-size: 0.72rem;
   font-weight: 700;
@@ -1095,14 +1186,17 @@ body.admin-login-page .login-studio-kicker {
 }
 
 body.admin-login-page .admin-input {
-  min-height: 42px;
-  border-radius: var(--radius-sm);
+  min-height: 48px;
+  border: 2px solid var(--admin-edge);
+  border-radius: var(--bb-radius-control);
 }
 
 body.admin-login-page .btn-login-submit {
-  height: 44px;
-  border-radius: var(--radius-sm);
-  font-size: 0.9375rem;
+  min-height: 48px;
+  height: auto;
+  white-space: normal;
+  border-radius: var(--bb-radius-control);
+  font-size: .9375rem;
 }
 
 .tg-autologin-banner {
@@ -1436,9 +1530,6 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
   #seoUrlsTable tbody td[colspan]::before {
     content: none;
   }
-  body.admin-login-page .login-card {
-    padding: 28px 20px 22px;
-  }
   .adm-max-w-170,
   .adm-max-w-200,
   .adm-max-w-240,
@@ -1489,4 +1580,24 @@ body.admin-login-page .btn-toggle-pw:focus-visible {
 }
 .admin-layout :is(.filter-row, .filters-row, .admin-toolbar, .inbox-filters):has(select) {
   flex-wrap: wrap;
+}
+
+
+@media screen {
+  /* Secondary cards inside existing panels must not stack elevated shadows. */
+  .admin-layout :is(.admin-card,.panel-card,.settings-card,.modal-card,.dbh-card,.seo-admin-card,.card) :is(.admin-card,.panel-card,.settings-card,.dbh-card,.seo-admin-card,.card,.stat-card,.kpi-card,.chart-card) {
+    border-width: var(--admin-inner-width);
+    box-shadow: none;
+  }
+  .admin-layout :is(.admin-card,.panel-card,.settings-card,.modal-card,.dbh-card,.seo-admin-card,.card) :is(.stat-card,.kpi-card):hover {
+    box-shadow: none;
+  }
+  .admin-layout :is(.admin-table thead th,.dbh-table thead th) {
+    border-bottom: var(--admin-inner-width) solid var(--admin-edge);
+  }
+  .admin-layout :is(.kpi-value,.stat-value,.maple-kpi-money,.metric-value,.order-code-chip,.num,.tabular-nums) {
+    font-family: var(--bb-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-layout :is(h1,h2,h3,h4) { line-height: 1.28; }
 }

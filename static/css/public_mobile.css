@@ -7,7 +7,7 @@
   html[data-theme] body.has-dth-sticky-bar {
     --pm-bg:var(--bb-paper, #fff); --pm-card:var(--bb-surface, #f6f7fb); --pm-soft:var(--bb-lav, #eef2ff); --pm-line:var(--bb-ink, #e5e7eb);
     --pm-ink:var(--bb-ink, #111827); --pm-muted:var(--bb-muted, #64748b); --pm-primary:var(--bb-indigo, #4f46e5);
-    background:var(--pm-bg) !important;
+    background-color:var(--pm-bg) !important;
     padding-bottom:var(--bb-dock-reserve) !important;
   }
   html[data-theme="dark"] body.has-dth-sticky-bar {
@@ -92,26 +92,24 @@
   html[data-theme] body.has-dth-sticky-bar :is(.modal-card,.dth-bottom-sheet) { max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
   /* Free tool discovery: compact plain introduction, readable rows, swipe filters. */
   html[data-theme] body.blog-page .blog-hero.seo-hero {
-    background:var(--pm-bg) !important; border:0 !important; box-shadow:none !important;
-    padding:0 !important; margin:0 0 24px !important; border-radius:0 !important;
+    padding:16px !important; margin:0 0 24px !important;
   }
   html[data-theme] body.blog-page .blog-hero.seo-hero::before,
   html[data-theme] body.blog-page .blog-hero.seo-hero::after { display:none !important; }
-  html[data-theme] body.blog-page .blog-hero h1 { font-size:25px !important; line-height:1.23 !important; letter-spacing:-.045em !important; color:var(--pm-ink) !important; }
+  html[data-theme] body.blog-page .blog-hero h1 { font-size:25px !important; line-height:1.26 !important; letter-spacing:-.02em !important; color:var(--pm-ink) !important; }
   html[data-theme] body.blog-page .blog-hero p { font-size:14px !important; line-height:1.5 !important; margin:8px 0 14px !important; color:var(--pm-muted) !important; }
   html[data-theme] body.blog-page .blog-search-wrap { padding:0 !important; margin:0 0 12px !important; }
-  html[data-theme] body.blog-page #blogSearchInput { width:100% !important; min-height:46px !important; border:1px solid var(--pm-line) !important; border-radius:12px !important; background:var(--pm-card) !important; box-shadow:none !important; }
+  html[data-theme] body.blog-page #blogSearchInput { width:100% !important; min-height:46px !important; border:2px solid var(--bento-edge) !important; border-radius:12px !important; background:var(--pm-card) !important; box-shadow:none !important; }
   html[data-theme] body.blog-page #blogFilterBar { display:flex !important; flex-wrap:nowrap !important; overflow:auto !important; scrollbar-width:none; padding:0 !important; gap:6px !important; background:transparent !important; border:0 !important; }
-  html[data-theme] body.blog-page #blogFilterBar .blog-filter-pill { flex:0 0 auto; min-height:40px !important; border-radius:10px !important; background:var(--pm-card) !important; color:var(--pm-muted) !important; border:0 !important; padding:8px 12px !important; font-size:13px !important; box-shadow:none !important; white-space:nowrap; }
+  html[data-theme] body.blog-page #blogFilterBar .blog-filter-pill { flex:0 0 auto; min-height:44px !important; border-radius:var(--bb-radius-pill) !important; background:var(--pm-card) !important; color:var(--pm-ink) !important; border:2px solid var(--bento-edge) !important; padding:8px 12px !important; font-size:13px !important; box-shadow:none !important; white-space:nowrap; }
   html[data-theme] body.blog-page #blogFilterBar .blog-filter-pill.is-active { background:#4f46e5 !important; color:white !important; }
   html[data-theme] body.blog-page .blog-sec { margin:24px 0 !important; }
   html[data-theme] body.blog-page .blog-sec-head { margin:0 0 12px !important; gap:8px !important; flex-wrap:wrap !important; }
   html[data-theme] body.blog-page .blog-sec-head h2 { font-size:18px !important; line-height:1.35 !important; color:var(--pm-ink) !important; }
   html[data-theme] body.blog-page .blog-sec-head > .blog-tool-badge-sub { background:transparent !important; border:0 !important; font-size:12px !important; padding:0 !important; color:var(--pm-muted) !important; }
-  html[data-theme] body.blog-page .dth-tools-4 { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px !important; }
+  html[data-theme] body.blog-page .dth-tools-4 { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:16px !important; }
   html[data-theme] body.blog-page .dth-tools-4 .blog-card {
-    width:100%; min-width:0; padding:14px !important; border:0 !important; border-radius:14px !important;
-    background:var(--pm-card) !important; box-shadow:none !important;
+    width:100%; min-width:0; padding:14px !important;
   }
   html[data-theme] body.blog-page .blog-card :is(h3,h4) { font-size:15px !important; line-height:1.4 !important; color:var(--pm-ink) !important; }
   html[data-theme] body.blog-page .blog-card p { font-size:13px !important; line-height:1.45 !important; color:var(--pm-muted) !important; }
@@ -126,16 +124,19 @@
   html[data-theme] body.has-dth-sticky-bar #dthMobileStickyBar.dth-native-home-nav.is-keyboard-open { display:none !important; }
   html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) { width:100% !important; max-width:680px !important; padding:0 16px 16px !important; margin:0 auto !important; gap:12px !important; }
   html[data-theme] body.has-dth-sticky-bar .dth-auth-card {
-    padding:16px !important; background:var(--pm-bg) !important; border:1px solid var(--pm-line) !important; border-radius:16px !important; box-shadow:none !important;
+    padding:16px !important;
   }
-  html[data-theme] body.has-dth-sticky-bar .dth-auth-title { font-size:24px !important; color:var(--pm-ink) !important; }
-  html[data-theme] body.has-dth-sticky-bar .dth-auth-title .hl { color:var(--pm-primary) !important; background:none !important; -webkit-text-fill-color:currentColor !important; }
-  html[data-theme] body.has-dth-sticky-bar .dth-auth-sub { font-size:14px !important; line-height:1.5 !important; color:var(--pm-muted) !important; }
+  html[data-theme] body.has-dth-sticky-bar .dth-auth-card:not(.dth-login-card) .dth-auth-title { font-size:24px !important; color:var(--pm-ink) !important; }
+  html[data-theme] body.has-dth-sticky-bar .dth-auth-card:not(.dth-login-card) .dth-auth-title .hl { color:var(--pm-primary) !important; background:none !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-theme] body.has-dth-sticky-bar .dth-auth-card:not(.dth-login-card) .dth-auth-sub { font-size:14px !important; line-height:1.5 !important; color:var(--pm-muted) !important; }
   html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) :is(.dth-btn-primary,.dth-btn-outline) {
-    min-height:44px !important; border-radius:10px !important; box-shadow:none !important; font-size:14px !important;
+    min-height:44px !important; border-radius:var(--bb-radius-control) !important; font-size:14px !important;
   }
-  html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) .dth-btn-primary { background:#4f46e5 !important; color:#fff !important; border:0 !important; }
-  html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) .dth-btn-outline { background:var(--pm-card) !important; border:1px solid var(--pm-line) !important; color:var(--pm-ink) !important; }
+  html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) .dth-btn-primary { background:var(--bb-indigo) !important; color:white !important; border:2px solid var(--bento-edge) !important; }
+  html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) .dth-btn-outline { background:var(--pm-card) !important; border:2px solid var(--bento-edge) !important; color:var(--pm-ink) !important; }
+  html[data-theme] body.has-dth-sticky-bar .dth-login-card .dth-btn-outline { background:var(--bb-surface) !important; color:var(--bb-ink) !important; border-color:var(--bb-ink) !important; }
+  html[data-theme] body.has-dth-sticky-bar :is(.dth-auth-main,.dth-account-main) :is(.dth-btn-primary,.dth-btn-outline):disabled { background:var(--pm-card) !important; color:var(--pm-muted) !important; box-shadow:none !important; transform:none; cursor:not-allowed; }
+  html[data-theme] body.has-dth-sticky-bar .dth-login-card :is(.dth-btn-primary,.dth-btn-outline):disabled { background:var(--bb-paper) !important; color:var(--bb-muted) !important; }
   html[data-theme] body.blog-page .blog-hero.seo-hero { margin-bottom:16px !important; min-height:0 !important; }
   html[data-theme] body.blog-page .blog-sec.blog-sec--first { margin-top:16px !important; padding-top:0 !important; }
 }
@@ -149,12 +150,12 @@
   html[data-theme] body.has-dth-sticky-bar header.site-header.ct-public-header :is(.header-container,.header-actions) { overflow:visible !important; }
   html[data-theme] body.has-dth-sticky-bar header .header-actions #dthSpeedDialRoot.dth-speed-dial--header {
     display:flex !important; position:relative !important; inset:auto !important; z-index:auto !important;
-    height:40px; width:40px; flex:0 0 40px; order:3; gap:0; align-items:center; justify-content:center;
+    height:44px; width:44px; flex:0 0 44px; order:3; gap:0; align-items:center; justify-content:center;
   }
   html[data-theme] body.has-dth-sticky-bar header .header-actions #dthSpeedDialRoot .dth-speed-dial__trigger {
-    width:40px !important; height:40px !important; min-width:40px !important; min-height:40px !important;
-    background:var(--pm-soft) !important; color:var(--pm-primary) !important; border:0 !important; border-radius:12px !important;
-    box-shadow:none !important; padding:0 !important;
+    width:44px !important; height:44px !important; min-width:44px !important; min-height:44px !important;
+    background:var(--bb-indigo) !important; color:white !important; border:2px solid var(--bento-edge) !important; border-radius:12px !important;
+    box-shadow:var(--bento-small-shadow) !important; padding:0 !important;
   }
   html[data-theme] body.has-dth-sticky-bar:has(#dthSideDrawer.is-open,#mobileBottomSheet:not([hidden]),#headerNotifDropdown:not([hidden]),#aiConsultPanel:not([hidden]),dialog[open],.modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) #dthSpeedDialRoot {
     visibility:hidden !important; opacity:0 !important; pointer-events:none !important;
@@ -162,7 +163,7 @@
   html[data-theme] body.has-dth-sticky-bar .dth-ai-panel { inset:0 !important; width:100% !important; max-width:none !important; height:100dvh !important; border:0 !important; border-radius:0 !important; padding-bottom:env(safe-area-inset-bottom,0px); }
   /* Neutral compact footer; all navigation remains accessible by accordion. */
   html[data-theme] body.has-dth-sticky-bar footer.site-footer {
-    background:var(--pm-bg) !important; color:var(--pm-muted) !important; border-top:1px solid var(--pm-line) !important;
+    background:var(--pm-bg) !important; color:var(--pm-muted) !important; border-top:2px solid var(--pm-line) !important;
     margin-top:18px !important; padding:0 !important; box-shadow:none !important;
   }
   html[data-theme] body.has-dth-sticky-bar footer.site-footer::before,

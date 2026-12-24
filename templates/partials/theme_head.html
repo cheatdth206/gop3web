@@ -12,6 +12,9 @@
       var SCALE_KEY = "dth:font-scale";
       var a11yEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale')) else 'false' }};
       var root = document.documentElement;
+      // Supply a versioned Anime Paper URL to every public template, not just
+      // the few older pages that hard-code it on their root element.
+      if (!root.dataset.animePaperCss) root.dataset.animePaperCss = {{ url_for('static', filename='css/theme-anime-giay.css', v=_tv) | tojson }};
       // Detect Studio frames before styles paint, not only in late per-tool scripts.
       var embeddedTool = false;
       try {
@@ -65,6 +68,23 @@
         fl.crossOrigin = "anonymous";
         fl.href = "{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}";
         document.head.appendChild(fl);
+        // Most pages already load theme-anime-giay.css as their base theme
+        // stylesheet. At DOMContentLoaded add it only on pages missing that link.
+        var ensureInitialPaperCss = function () {
+          if (root.dataset.theme !== "anime-paper") return;
+          var loaded = Array.prototype.some.call(document.querySelectorAll('link[rel="stylesheet"]'), function (el) {
+            return /\/css\/theme-anime-giay\.css(?:[?#]|$)/.test(el.href || "");
+          });
+          if (!loaded) {
+            var css = document.createElement("link");
+            css.id = "dthAnimePaperCss";
+            css.rel = "stylesheet";
+            css.href = root.dataset.animePaperCss;
+            document.head.appendChild(css);
+          }
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ensureInitialPaperCss, { once: true });
+        else ensureInitialPaperCss();
       }
       if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
         navigator.serviceWorker.getRegistration('/').then(function (r) { if (r) r.update(); }).catch(function () {});

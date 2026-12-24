@@ -145,7 +145,8 @@ html:has(body[data-lh-refresh="1"]) {
   position: relative;
   z-index: 0;
   background-color: var(--bg-page) !important;
-  background-image: none !important;
+  background-image: linear-gradient(var(--bb-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--bb-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
   color: var(--text-primary);
   font-size: 15px;
   line-height: 1.55;
@@ -3066,7 +3067,7 @@ body.lh-sheet-open #liveTickerToast {
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthSideDrawer {
   z-index: calc(var(--lh-z-drawer) + 1) !important;
   background: var(--bg-card, #FFFFFF) !important;
-  border-right: 1px solid var(--lh-border, #E2E8F0) !important;
+  border-right: 2px solid var(--bento-edge, var(--bb-ink)) !important;
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #dthSideDrawer .dth-drawer-item {

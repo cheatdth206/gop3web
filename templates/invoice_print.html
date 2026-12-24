@@ -2,6 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hoá Đơn {{ sig.public_code }} — DTHub</title>
   <style>
     @page { size: A4 portrait; margin: 14mm; }
@@ -16,8 +17,15 @@
     @media print { body{background:#fff} .sheet{margin:0;border:0;padding:0;max-width:none} .no-print{display:none !important} }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_standalone.css', v=asset_ver|default(asset_version|default(asset_v|default('20261224', true), true), true)) }}">
 </head>
-<body>
+<body class="dth-standalone-bento dth-invoice-screen">
+  <header class="dth-standalone-topbar dth-invoice-screen-header" aria-label="Điều hướng DTHub">
+    <div class="dth-standalone-inner">
+      <a href="/" class="dth-standalone-brand" aria-label="Trang chủ DTHub"><span class="dth-standalone-mark" aria-hidden="true">✦</span><span class="dth-standalone-brand-copy"><strong>DTHub</strong><small>Hóa đơn</small></span></a>
+      <span class="dth-standalone-chip">Chữ ký số</span>
+    </div>
+  </header>
   <div class="sheet">
     <div class="head">
       <div>

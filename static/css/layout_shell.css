@@ -1219,7 +1219,7 @@ body.blog-page #blogToolsGrid.dth-tools-4 {
   width: min(312px, 86vw);
   z-index: calc(var(--z-overlay) + 1);
   background: var(--color-surface, #FFFFFF);
-  border-right: 1px solid var(--color-line, #E6E3F1);
+  border-right: 2px solid var(--bento-edge, var(--bb-ink));
   display: flex;
   flex-direction: column;
   transform: translateX(-100%);
@@ -2407,7 +2407,7 @@ body.dth-cmdk-open {
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  border-bottom: 1.5px solid var(--color-line, #E5E2F2);
+  border-bottom: 2px solid var(--bento-edge, var(--bb-ink));
 }
 
 .dth-cmdk-search-ico {
@@ -2611,8 +2611,8 @@ body.dth-cmdk-open {
     height: auto;
     max-height: 76dvh;
     border-radius: 20px;
-    border: 2px solid var(--color-line-strong, #27253A);
-    box-shadow: var(--sh-card, 0 12px 32px rgba(20, 18, 31, 0.24));
+    border: 2px solid var(--bento-edge, var(--bb-ink));
+    box-shadow: var(--bento-shadow, var(--bb-shadow));
   }
 
   .dth-cmdk-footer {
@@ -2646,7 +2646,7 @@ body.dth-cmdk-open {
 }
 
 .dth-a11y-seg-btn {
-  min-height: 40px;
+  min-height: 44px;
   min-width: 44px;
   padding: 0 10px;
   border: 0;
@@ -2660,7 +2660,7 @@ body.dth-cmdk-open {
 }
 
 .dth-a11y-seg-btn.is-active {
-  background: var(--color-brand, #6459DB);
+  background: var(--bb-indigo);
   color: #FFFFFF;
 }
 
@@ -3234,7 +3234,7 @@ html.dark .dth-hb-checklist-progress {
   gap: 10px;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
   background: var(--surface, #FFFFFF);
-  border-bottom: 1.5px solid var(--color-line, #E5E2F2);
+  border-bottom: 2px solid var(--bento-edge, var(--bb-ink));
 }
 
 .dth-ai-head-info {
@@ -3465,8 +3465,8 @@ body:has(#dthAssistantLauncher) .dth-ai-fab {
     max-width: calc(100vw - 32px);
     height: min(600px, 78vh);
     border-radius: 22px;
-    border: 2px solid var(--ink, #27253A);
-    box-shadow: 0 18px 42px rgba(25, 22, 64, 0.24);
+    border: 2px solid var(--bento-edge, var(--bb-ink));
+    box-shadow: var(--bento-shadow, var(--bb-shadow));
     overflow: hidden;
   }
   body:has(#dthAssistantLauncher) .dth-ai-panel {

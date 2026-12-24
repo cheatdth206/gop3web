@@ -391,25 +391,14 @@
     {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
     {% set _show_trust_nums = (_orders_raw >= (trust_min_orders|default(100, true)|int)) %}
     <section id="dthTrustBar" class="dth-trust-bar BentoCard" aria-label="Chỉ số vận hành thực tế">
-      {% if _show_trust_nums %}
       <div class="dth-trust-item">
-        <span class="dth-trust-label">Số đơn đã xử lý</span>
-        <strong class="dth-trust-value num" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') }}</strong>
+        <span class="dth-trust-label">{{ 'Số đơn đã xử lý' if _show_trust_nums else 'Thanh toán tự động' }}</span>
+        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') if _show_trust_nums else 'VietQR 24/7' }}</strong>
       </div>
       <div class="dth-trust-item">
-        <span class="dth-trust-label">Thời gian xử lý TB</span>
-        <strong class="dth-trust-value num" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') }}</strong>
+        <span class="dth-trust-label">{{ 'Thời gian xử lý TB' if _show_trust_nums else 'An toàn tài khoản' }}</span>
+        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') if _show_trust_nums else 'Không cần mật khẩu' }}</strong>
       </div>
-      {% else %}
-      <div class="dth-trust-item">
-        <span class="dth-trust-label">Thanh toán tự động</span>
-        <strong class="dth-trust-value" id="trustOrdersCount">VietQR 24/7</strong>
-      </div>
-      <div class="dth-trust-item">
-        <span class="dth-trust-label">An toàn tài khoản</span>
-        <strong class="dth-trust-value" id="trustAvgTime">Không cần mật khẩu</strong>
-      </div>
-      {% endif %}
       <div class="dth-trust-item">
         <span class="dth-trust-label">Kênh hỗ trợ</span>
         <strong class="dth-trust-value" id="trustSupportChannel">
@@ -3738,10 +3727,12 @@
         {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
         <div class="dth-drawer-setting-row">
           <span class="dth-drawer-setting-label">Giao diện</span>
-          <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng hoặc tối">
+          <span class="dth-drawer-setting-label">Dùng nền giấy sáng cho đặt và tra cứu đơn. Giao diện đã chọn vẫn được giữ ở các trang khác.</span>
+          <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng, tối hoặc giấy Anime">
             <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="system" aria-label="Giao diện theo hệ thống" aria-pressed="false">Tự động</button>
             <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="light" aria-label="Chế độ sáng" aria-pressed="false">Sáng</button>
             <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="dark" aria-label="Chế độ tối" aria-pressed="false">Tối</button>
+            <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="anime-paper" aria-label="Chế độ giấy Anime" aria-pressed="false">Giấy</button>
           </div>
         </div>
         <div class="dth-drawer-setting-row">

@@ -19,6 +19,15 @@
     last.textContent = "Lần thành công: " + when + (s.error ? " · " + s.error : "") +
       (s.truncated ? " · Lịch sử có thể chưa đầy đủ, cần đối chiếu trong Binance." : "") +
       (s.notification === "failed" ? " · Lỗi gửi thông báo, hãy kiểm tra giao dịch bên dưới." : "");
+    const memo = id("binanceReadMemoStats"), m = s.memo_stats;
+    if (memo) {
+      if (!m) memo.textContent = "Ghi chú Binance: chưa có kết quả kiểm tra.";
+      else if (!m.incoming) memo.textContent = "Chưa có giao dịch USDT đến trong kỳ để kiểm tra ghi chú.";
+      else memo.textContent = "Ghi chú Binance (48 giờ): " + m.nonempty + "/" + m.incoming +
+        " giao dịch có nội dung; " + m.field_present + " có trường ghi chú. " +
+        (s.truncated ? "Lịch sử chưa đầy đủ. " : "") +
+        "Chỉ thống kê, không lưu nội dung hoặc tự cộng ví.";
+    }
     recent.replaceChildren();
     for (const tx of (Array.isArray(s.recent) ? s.recent : [])) {
       const row = document.createElement("li");

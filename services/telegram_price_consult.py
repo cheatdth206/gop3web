@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import re
 import time
 import unicodedata
@@ -34,6 +35,7 @@ _OTHER_SERVICES = ("lien quan", "chung suc", "locket", "premium", "netflix", "ca
 _COMPLAINT_GUARD = ("chua len", "khong len", "chua chay", "chua nhan", "bi loi", "loi don", "mat tien", "chuyen nham", "hoan tien", "kiem tra don", "tra cuu don", "trang thai don", "tien do don")
 _CONTEXT_KEY = "telegram_price_consult"
 _CONTEXT_TTL = 600
+logger = logging.getLogger(__name__)
 
 
 def _has(text, phrase):
@@ -77,6 +79,12 @@ def requested_quantity(text, action=None, *, follow_up=False):
         return quantities.pop()
     if found:
         return None
+    # "tim TikTok 1000" is a common shorthand; a bare trailing number >= 3 digits
+    # is a quantity only when the message has explicit interaction and no monetary unit.
+    if action and not any(_has(normalize_vi(text), part) for part in ("ngan sach", "tien", "vnd", "dong")):
+        trailing = re.search(r"(?<![a-z0-9])(\d{3,8}|\d{1,3}(?:[.,]\d{3})+)\s*(?:luot)?\s*$", folded)
+        if trailing:
+            return _parse_number(trailing.group(1))
     if follow_up and not any(_has(normalize_vi(text), part) for part in ("ngan sach", "tien", "gia", "vnd", "dong")):
         m = re.fullmatch(r"\s*(\d{1,9}(?:[.,]\d{1,3})*)\s*(k|nghin|ngan|trieu)?\s*(?:luot)?\s*", folded)
         if m:
@@ -88,7 +96,12 @@ def get_context(sess_row):
     if not hasattr(sess_row, "get_draft"):
         return {}
     value = (sess_row.get_draft() or {}).get(_CONTEXT_KEY)
-    if not isinstance(value, dict) or float(value.get("expires") or 0) <= time.time():
+    if not isinstance(value, dict):
+        return {}
+    try:
+        if float(value.get("expires") or 0) <= time.time():
+            return {}
+    except (ValueError, TypeError):
         return {}
     return value
 
@@ -104,7 +117,11 @@ def save_context(db, sess_row, data):
         "quantity": data.get("quantity"), "expires": time.time() + _CONTEXT_TTL,
     }
     sess_row.set_draft(draft)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning("Telegram pricing context could not be persisted")
 
 
 def parse_price_request(text, context=None):
@@ -207,16 +224,14 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
         else:
             reply = "Bạn muốn xem giá dịch vụ nào? Ví dụ: tim TikTok, follow TikTok hoặc like Facebook."
         return {"reply": reply, "suggestSlug": None, "order_url": None, "status": "clarify"}
-    try:
+    maintenance_error = ValueError
+    if cfg is None or quote_fn is None:
         from routes.orders import _load_live_checkout_config, calculate_cart_item_server, CartUpstreamMaintenanceError
+        maintenance_error = CartUpstreamMaintenanceError
         if cfg is None:
             cfg = _load_live_checkout_config()
         if quote_fn is None:
             quote_fn = calculate_cart_item_server
-    except ImportError:
-        if cfg is None or quote_fn is None:
-            raise
-        CartUpstreamMaintenanceError = ValueError
 
     title = f"{_ACTIONS[action][0]} {_PLATFORMS[platform][0]}"
     rows = _active_candidates(cfg, platform, action, qty)
@@ -232,7 +247,7 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
                 "service_type": "mxh", "service_id": candidate["service_id"],
                 "quantity": candidate["qty"], "platform": platform,
             }, vip_pct=0, quote_only=True)
-        except (ValueError, CartUpstreamMaintenanceError):
+        except (ValueError, maintenance_error):
             continue
         if int(quote.get("amount") or 0) <= 0:
             continue
@@ -247,7 +262,7 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
     unit = row["price"]["effective_unit_price"]
     per_1k = int(round(unit * 1000))
     limits = f"Tối thiểu {_fmt_num(row['min'])} • tối đa {_fmt_num(row['max'])} lượt."
-    rate_line = f"Đơn giá {_fmt_unit(unit)}đ/lượt • {_fmt_num(per_1k)}đ/1.000 lượt."
+    rate_line = f"Đơn giá niêm yết {_fmt_unit(unit)}đ/lượt • {_fmt_num(per_1k)}đ/1.000 lượt."
     slug = {("tiktok", "follow"): "tang-follow-tiktok", ("tiktok", "view"): "tang-view-tiktok", ("facebook", "like"): "tang-like-facebook"}.get((platform, action))
     url = base_url + (f"/dat-hang/{slug}?" if slug else "/?tab=mxh&") + urlencode({"service_id": row["service_id"]})
     if qty is not None and not fitting:

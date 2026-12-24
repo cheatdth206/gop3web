@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import logging
 from typing import Any, Callable
 
 from services.ai_caption import strip_markdown_artifacts
@@ -26,6 +27,7 @@ from services.search_index import normalize_vi
 
 VALID_INTENTS = frozenset({"khieu_nai", "hoi_gia", "hoi_don", "khac"})
 MAX_BOT_REPLY_WORDS = 80
+logger = logging.getLogger(__name__)
 
 CLASSIFY_RATE_LIMITER = InMemoryRateLimiter(max_requests=20, window_seconds=60.0)
 CLASSIFY_CACHE = InMemoryHashCache(ttl_seconds=300.0, max_entries=256)
@@ -340,13 +342,20 @@ def handle_classified_telegram_message(
         from services.telegram_customer_service import send_customer_message
         send_fn = send_customer_message
 
+    def send_live_price(request):
+        try:
+            result = consult_mxh_price(request, base_url=base_url)
+        except Exception:
+            logger.exception("Telegram live price consultation unavailable")
+            result = {"reply": "Mình chưa đọc được bảng giá hiện tại. Giá không được đoán; bạn vui lòng thử lại hoặc xem trên DTHub.", "status": "unavailable", "suggestSlug": None, "order_url": None}
+        save_context(db, sess_row, request)
+        send_fn(chat_id, result["reply"])
+        return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
+
     local_intent = _rule_based_classify(text)
     price_request = parse_price_request(text, get_context(sess_row))
     if price_request is not None and local_intent["intent"] != "hoi_don":
-        result = consult_mxh_price(price_request, base_url=base_url)
-        save_context(db, sess_row, price_request)
-        send_fn(chat_id, result["reply"])
-        return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
+        return send_live_price(price_request)
 
     # Exact customer complaints / order lookups stay on-device and preserve ownership checks.
     # The external AI classifier receives only allowlisted service/intent words, no raw customer message.
@@ -360,10 +369,7 @@ def handle_classified_telegram_message(
                 if classification["intent"] == "hoi_gia":
                     price_request = parse_price_request(signal, get_context(sess_row))
                     if price_request is not None:
-                        result = consult_mxh_price(price_request, base_url=base_url)
-                        save_context(db, sess_row, price_request)
-                        send_fn(chat_id, result["reply"])
-                        return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
+                        return send_live_price(price_request)
 
     intent = classification["intent"]
     order_id = classification.get("order_id")

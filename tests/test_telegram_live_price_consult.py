@@ -91,3 +91,60 @@ def test_no_customer_identifiers_in_ai_prompt_and_complaint_not_price():
     assert "0923383486" not in prompt and "hung" not in prompt and "private" not in prompt and "ttqa9988" not in prompt
     assert "gia tim tiktok" in prompt
     assert parse_price_request("đơn TTQA9988 tim TikTok chưa lên giá bao nhiêu") is None
+
+
+def test_actual_web_price_calculator_and_customer_router(monkeypatch):
+    from types import SimpleNamespace
+    from services import ai_telegram_classifier as router
+    import services.telegram_price_consult as consult
+    import routes.orders as orders
+
+    cfg = _cfg()
+    monkeypatch.setattr(orders, "_load_live_checkout_config", lambda: cfg)
+    monkeypatch.setattr(orders, "_get_resolved_services_enabled", lambda cfg: {"mxh": True})
+    monkeypatch.setattr(orders, "check_service_active", lambda *_: (True, ""))
+    monkeypatch.setattr(orders, "check_upstream_balance_guard", lambda *a, **kw: (True, ""))
+    sent = []
+    def forbidden_ai(*a, **kw):
+        raise AssertionError("Clear price enquiry must not send customer message to external AI")
+    monkeypatch.setattr(router, "classify_customer_message", forbidden_ai)
+    out = router.handle_classified_telegram_message(
+        None, SimpleNamespace(), "111", "bảng giá tim tiktok gói rẻ nhất",
+        send_fn=lambda chat, reply: sent.append((chat, reply)),
+    )
+    assert out["action"] == "ai_price_reply"
+    assert out["status"] == "rate"
+    assert "0,37đ/lượt" in sent[-1][1]
+    assert "service_id=992" in out["order_url"]
+    assert "Bạn muốn tăng tim" not in sent[-1][1]
+
+
+def test_customer_ai_classifier_receives_no_raw_private_text(monkeypatch):
+    from types import SimpleNamespace
+    from services import ai_telegram_classifier as router
+    seen = []
+    def fake_classify(text, **kwargs):
+        seen.append(text)
+        return {"ok": True, "intent": "khac", "urgency": 1}, 200
+    monkeypatch.setattr(router, "classify_customer_message", fake_classify)
+    router.handle_classified_telegram_message(
+        None, SimpleNamespace(), "111", "xin chào Hùng mail hung@example.com @private_handle",
+        send_fn=lambda *a, **kw: None,
+    )
+    assert seen
+    assert "hung" not in seen[0] and "private" not in seen[0] and "example" not in seen[0]
+
+
+def test_trailing_quantity_and_no_customer_order_support_access(monkeypatch):
+    from types import SimpleNamespace
+    from services import ai_telegram_classifier as router
+    assert parse_price_request("tim tiktok 5000")["quantity"] == 5000
+    monkeypatch.setattr(router, "_lookup_order_for_reply", lambda db, **kw: None)
+    called = []
+    monkeypatch.setattr(router, "classify_customer_message", lambda *a, **kw: called.append(a) or ({"intent":"khac"}, 200))
+    result = router.handle_classified_telegram_message(
+        None, SimpleNamespace(zalo_phone="0900000000"), "111", "kiểm tra đơn TTQA9988",
+        send_fn=lambda *a, **kw: None,
+    )
+    assert result["action"] == "ai_order_lookup_missing"
+    assert not called

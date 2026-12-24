@@ -258,10 +258,16 @@ def api_topup_quote():
         if not dep.get("ok") or not re.fullmatch(r"NAP[A-F0-9]{8}", ref) or not safe_qr:
             db.rollback()
             return _wallet_json({"ok": False, "error": "Chưa thể tạo mã VietQR đối soát. Vui lòng thử lại sau."}, 503)
+        cid = str(wallet.chat_id)
+        label = str(wallet.full_name or wallet.username or "Ví Telegram")[:160]
         db.commit()
+        row = db.query(models.TelegramWalletTx).filter_by(tx_code=ref, chat_id=cid, tx_type="deposit_vietqr").first()
+        if row is None or row.status != "pending" or int(row.amount_vnd) != amount:
+            logger.warning("web_wallet_quote_not_persisted")
+            return _wallet_json({"ok": False, "error": "Chưa thể xác nhận mã nạp trong sổ cái. Không chuyển khoản, vui lòng thử lại."}, 503)
         return _wallet_json({"ok": True, "quote": {
             "ref_code": ref, "qr_url": qr, "amount_formatted": format_currency_vnd(amount),
-            "method_label": ALLOWED_METHODS[method], "wallet_label": str(wallet.full_name or wallet.username or "Ví Telegram")[:160],
+            "method_label": ALLOWED_METHODS[method], "wallet_label": label,
         }})
     except Exception:
         db.rollback()

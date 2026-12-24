@@ -26,19 +26,29 @@ STATUS_LABELS = {
     "CANCELLED": "Đã hủy", "EXPIRED": "Hết hạn",
     "PARTIAL_PAID": "Thanh toán thiếu", "PENDING": "Chờ thanh toán",
 }
+STATUS_ICONS = {
+    "PAID": "💳", "PROCESSING": "🟡",
+    "COMPLETED": "✅", "DONE": "✅", "SUCCESS": "✅",
+    "FAILED": "🔴", "REFUNDED": "↩️", "CANCELLED": "🚫",
+    "EXPIRED": "⌛", "PARTIAL_PAID": "⚠️", "PENDING": "⏳",
+}
+DIVIDER = "━━━━━━━━━━━━"
 INTENTS = frozenset({"finance", "late", "overview", "unmatched", "unknown"})
 PERIODS = frozenset({"today", "month", "all_time"})
 _PHONE_PATTERN = re.compile(r"(?<![\w+])(?:\+?84|0)[ .-]*[35789](?:[ .-]*\d){8}(?!\w|[.-]\d)")
 _HELP = (
     "🤖 <b>Trợ lý AI DTHub (chỉ đọc)</b>\n"
-    "Bạn có thể hỏi trực tiếp hoặc dùng <code>/ai</code>:\n"
+    f"{DIVIDER}\n\n"
+    "<b>📊 Tài chính</b>\n"
     "• Hôm nay lợi nhuận bao nhiêu?\n"
-    "• Doanh thu tháng này?\n"
+    "• Doanh thu tháng này?\n\n"
+    "<b>📦 Đơn hàng</b>\n"
     "• Đơn nào đang bị kẹt?\n"
     "• Tổng quan đơn hàng hôm nay\n"
-    "• Giao dịch chưa khớp?\n"
-    "• <code>/ai zalo SỐ_ĐIỆN_THOẠI</code> — lịch sử mua hàng\n"
-    "Chỉ hoạt động trong chat riêng của Admin. Không sửa đơn hay xác nhận tiền."
+    "• Giao dịch chưa khớp?\n\n"
+    "<b>👤 Tra khách hàng</b>\n"
+    "<code>/ai zalo SỐ_ĐIỆN_THOẠI</code>\n\n"
+    "<i>Hỏi trực tiếp hoặc dùng /ai. Chỉ đọc dữ liệu trong chat riêng Admin.</i>"
 )
 
 
@@ -139,7 +149,22 @@ def _date(value, tz) -> str:
     if value is None:
         return "Không rõ ngày"
     when = value.astimezone(tz) if value.tzinfo is not None else value.replace(tzinfo=tz)
-    return when.strftime("%d/%m/%Y %H:%M")
+    return when.strftime("%d/%m/%Y · %H:%M")
+
+
+def _compact_package_title(name, service, limit: int = 90) -> tuple[str, bool]:
+    """Keep the recognizable package name; omit long marketing annotations."""
+    raw = " ".join(str(name or service or "Dịch vụ").split()) or "Dịch vụ"
+    title = raw.split(" ~ ", 1)[0].strip() or raw
+    clipped = len(title) > limit
+    if clipped:
+        title = title[:limit - 1].rstrip() + "…"
+    return title, clipped or title != raw
+
+
+def _status_display(status) -> tuple[str, str]:
+    key = str(status or "").strip().upper()
+    return STATUS_ICONS.get(key, "ℹ️"), _esc(STATUS_LABELS.get(key, str(status or "Không rõ")[:32]))
 
 
 def _customer_history(db, models, phone: str, page: int) -> str:
@@ -161,16 +186,32 @@ def _customer_history(db, models, phone: str, page: int) -> str:
             .filter(*cond)
             .order_by(func.coalesce(o.paid_at, o.created_at).desc(), o.order_id.desc())
             .offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all())
-    lines = [f"🛍 <b>Lịch sử mua hàng Zalo {masked}</b>",
-             f"Tìm thấy <b>{count}</b> đơn đã mua/đã ghi nhận thanh toán (trang {page}/{pages}).",
-             "Giá trị hiển thị là giá trị đơn, không nhất thiết là tiền thực thu."]
-    for oid, name, service, amount, status, paid_at, created_at in rows:
-        product = _esc(str(name or service or "Dịch vụ")[:140])
-        label = _esc(STATUS_LABELS.get(str(status or "").upper(), str(status or "Không rõ")[:32]))
-        lines.append(f"• <b>{product}</b> — {_money(amount)}\n  {_date(paid_at or created_at, models.VN_TZ)} | {label} | <code>{_esc(oid)}</code>")
+    lines = [
+        "🛍 <b>LỊCH SỬ MUA HÀNG</b>",
+        f"Zalo: <code>{masked}</code>",
+        f"Tìm thấy <b>{count}</b> đơn • trang {page}/{pages}",
+        DIVIDER,
+    ]
+    shortened = False
+    for index, (oid, name, service, amount, status, paid_at, created_at) in enumerate(
+            rows, start=(page - 1) * PAGE_SIZE + 1):
+        title, trimmed = _compact_package_title(name, service)
+        shortened = shortened or trimmed
+        icon, label = _status_display(status)
+        lines.append(
+            f"\n<b>{index:02d}. {_esc(title)}</b>\n"
+            f"<blockquote>💰 Giá trị: <b>{_money(amount)}</b>\n"
+            f"{icon} {label}\n"
+            f"🕒 {_date(paid_at or created_at, models.VN_TZ)}</blockquote>\n"
+            f"Mã đơn: <code>{_esc(oid)}</code>"
+        )
+    lines.append(f"\n{DIVIDER}\n<i>Giá trị đơn, không nhất thiết là tiền thực thu.</i>")
+    if shortened:
+        lines.append("<i>Tên gói dài được rút gọn. Xem chi tiết bằng /tim MÃ_ĐƠN.</i>")
     if page < pages:
-        lines.append(f"Trang tiếp theo: <code>/ai zalo SỐ_ĐIỆN_THOẠI trang {page + 1}</code>")
+        lines.append(f"\n➡️ Trang tiếp: <code>/ai zalo SỐ_ĐIỆN_THOẠI trang {page + 1}</code>")
     return "\n".join(lines)
+
 
 
 def _finance(db, models, period: str, cfg: dict) -> str:
@@ -178,18 +219,21 @@ def _finance(db, models, period: str, cfg: dict) -> str:
     b = summary[period]
     label = {"today": "Hôm nay", "month": "Tháng này", "all_time": "Toàn thời gian"}[period]
     lines = [
-        f"📊 <b>Tài chính DTHub — {label} (GMT+7)</b>",
-        f"• Thực thu: <b>{_money(b['cash_revenue'])}</b>",
-        f"• Giá trị voucher: {_money(b['voucher_revenue'])}",
-        f"• Giá vốn đã ghi: {_money(b['cost'])}",
-        f"• Lợi nhuận theo giá vốn đã ghi: <b>{_money(b['profit'])}</b>",
-        f"• Đơn thanh toán: {int(b['paid_orders'])}",
+        "📊 <b>Tài chính DTHub</b>",
+        f"{label} • GMT+7",
+        DIVIDER,
+        f"\n💰 <b>Lợi nhuận: {_money(b['profit'])}</b>",
+        "<i>Theo giá vốn đã ghi</i>",
+        f"<blockquote>Thực thu: <b>{_money(b['cash_revenue'])}</b>\n"
+        f"Giá vốn: {_money(b['cost'])}\n"
+        f"Voucher: {_money(b['voucher_revenue'])}\n"
+        f"Đơn thanh toán: <b>{int(b['paid_orders'])}</b></blockquote>",
     ]
     unknown = int(b.get("unknown_cost_orders") or 0)
     if unknown:
-        lines.append(f"⚠️ Còn {unknown} đơn chưa xác minh giá vốn; lợi nhuận chưa phải số cuối cùng.")
+        lines.append(f"\n⚠️ Còn {unknown} đơn chưa xác minh giá vốn; lợi nhuận chưa phải số cuối cùng.")
     else:
-        lines.append("Lợi nhuận theo công thức đang dùng trong Admin, không phải báo cáo kế toán đã kiểm toán.")
+        lines.append("\n<i>Lợi nhuận theo công thức Admin, không phải báo cáo kế toán đã kiểm toán.</i>")
     return "\n".join(lines)
 
 
@@ -202,16 +246,19 @@ def _late_orders(db, models) -> str:
     late = q.filter(o.status.in_(("PAID", "PROCESSING")),
                     reference <= now - dt.timedelta(minutes=LATE_MINUTES))
     failed = q.filter(o.status == "FAILED")
-    lines = [f"⏳ <b>Đơn cần kiểm tra</b>",
-             f"• Đã thanh toán/đang xử lý quá {LATE_MINUTES} phút: <b>{late.count()}</b>",
-             f"• Đang ở trạng thái lỗi: <b>{failed.count()}</b>"]
+    lines = ["📦 <b>Đơn cần kiểm tra</b>", DIVIDER,
+             f"<blockquote>🟡 Chậm quá {LATE_MINUTES} phút: <b>{late.count()}</b>\n"
+             f"🔴 Đơn lỗi: <b>{failed.count()}</b></blockquote>"]
     for title, query in (("Đơn chậm nhất", late.order_by(reference.asc())), ("Đơn lỗi gần đây", failed.order_by(o.created_at.desc()))):
         rows = query.limit(5).all()
         if rows:
             lines.append(f"\n<b>{title}:</b>")
             for oid, name, service, status, paid_at, created_at in rows:
-                lines.append(f"• <code>{_esc(oid)}</code> — {_esc(str(name or service)[:100])} | {_date(paid_at or created_at, models.VN_TZ)}")
-    lines.append("Xem chi tiết trong Admin. Trợ lý không tự xử lý lại đơn.")
+                product, _ = _compact_package_title(name, service, limit=82)
+                lines.append(f"\n<b>{_esc(product)}</b>\n"
+                             f"🕒 {_date(paid_at or created_at, models.VN_TZ)}\n"
+                             f"Mã đơn: <code>{_esc(oid)}</code>")
+    lines.append("\n<i>Xem chi tiết bằng /tim MÃ_ĐƠN; trợ lý không tự xử lý lại đơn.</i>")
     return "\n".join(lines)
 
 
@@ -223,9 +270,11 @@ def _overview(db, models) -> str:
     rows = (db.query(o.status, func.count(o.order_id))
             .filter(o.created_at >= start, o.created_at < start + dt.timedelta(days=1))
             .group_by(o.status).all())
-    lines = ["📦 <b>Đơn tạo hôm nay (GMT+7)</b>", f"Tổng: <b>{sum(int(n) for _, n in rows)}</b>"]
+    lines = ["📦 <b>Đơn tạo hôm nay</b>", "GMT+7", DIVIDER,
+             f"Tổng: <b>{sum(int(n) for _, n in rows)}</b>\n"]
     for status, n in sorted(rows, key=lambda row: str(row[0])):
-        lines.append(f"• {_esc(STATUS_LABELS.get(status, str(status or 'Không rõ')[:32]))}: {int(n)}")
+        icon, label = _status_display(status)
+        lines.append(f"{icon} {label}: <b>{int(n)}</b>")
     return "\n".join(lines)
 
 
@@ -267,7 +316,9 @@ def answer_admin_question(question: str, cfg: dict | None = None, *, explicit: b
             return _late_orders(db, models)
         if intent == "unmatched":
             count = db.query(models.UnmatchedTransaction.id).filter(models.UnmatchedTransaction.status == "PENDING").count()
-            return f"⚠️ Có <b>{count}</b> giao dịch chưa khớp. Dùng <code>/unmatched</code> để xem trong menu quản trị."
+            return (f"⚠️ <b>Giao dịch chưa khớp</b>\n{DIVIDER}\n\n"
+                    f"Có <b>{count}</b> giao dịch chưa khớp.\n\n"
+                    "➡️ Xem chi tiết: <code>/unmatched</code>")
         return _overview(db, models)
     except Exception:
         # Avoid sending DB exception text, credentials, or customer data to Telegram.

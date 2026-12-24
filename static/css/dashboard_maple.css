@@ -26,17 +26,17 @@
   font-feature-settings: "tnum" 1, "zero" 0;
 }
 
-/* Anime Giay Dense Admin Card & Surface Primitives (1px ink + 0 2px 0 hard shadow) */
+/* Dense Bento Admin Card & Surface Primitives (2px outer, flat inner) */
 .maple-raised {
   background-color: var(--color-surface);
-  border: 1px solid var(--ink);
-  box-shadow: var(--sh-admin);
+  border: var(--admin-card-width) solid var(--admin-edge);
+  box-shadow: var(--admin-hard-shadow);
 }
 
 .maple-raised-sm {
   background-color: var(--color-surface);
-  border: 1px solid var(--ink);
-  box-shadow: var(--sh-admin);
+  border: var(--admin-card-width) solid var(--admin-edge);
+  box-shadow: var(--admin-hard-shadow);
 }
 
 .maple-recessed {
@@ -76,8 +76,8 @@
 
 .maple-press:hover {
   transform: translateY(-1px);
-  border-color: var(--color-line-strong);
-  box-shadow: var(--shadow-2);
+  border-color: var(--admin-edge);
+  box-shadow: var(--admin-hard-shadow-hover);
 }
 
 .maple-press:active {

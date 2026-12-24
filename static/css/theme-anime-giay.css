@@ -111,12 +111,12 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
   --info: #07596E;
   --info-bg: #F0F9FF;
   --info-line: #BAE6FD;
-  --bw-card: 1px;
-  --bw-soft: 1px;
-  --sh-card: 0 4px 18px -6px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --sh-card-hover: 0 8px 24px -10px rgba(99, 102, 241, 0.18);
-  --sh-hero: 0 6px 22px -8px rgba(15, 23, 42, 0.08);
-  --sh-btn: 0 3px 10px -2px rgba(79, 70, 229, 0.25);
+  --bw-card: 2px;
+  --bw-soft: 1.5px;
+  --sh-card: var(--bento-shadow, var(--bb-shadow));
+  --sh-card-hover: var(--bb-shadow-hover);
+  --sh-hero: var(--bento-shadow, var(--bb-shadow));
+  --sh-btn: var(--bb-shadow-button);
   --color-bg: #F8FAFC;
   --color-bg-subtle: #F1F5F9;
   --color-surface: #FFFFFF;
@@ -129,7 +129,8 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
   --color-brand-hover: #4F46E5;
   --ct-header-bg: rgba(255, 255, 255, 0.88);
   background-color: var(--bg-page);
-  background-image: none;
+  background-image: linear-gradient(var(--bb-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--bb-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 html[data-theme="dark"] body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)),
@@ -149,8 +150,8 @@ html.dark body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) 
   --text-body: #E2E8F0;
   --text-muted: #94A3B8;
   --line-soft: #26334D;
-  --bw-card: 1px;
-  --bw-soft: 1px;
+  --bw-card: 2px;
+  --bw-soft: 1.5px;
   --success: #34D399;
   --success-bg: rgba(16, 185, 129, 0.16);
   --success-line: rgba(52, 211, 153, 0.38);
@@ -175,28 +176,14 @@ html.dark body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) 
   --color-brand: #818CF8;
   --color-brand-hover: #6366F1;
   --ct-header-bg: rgba(11, 15, 25, 0.90);
-  --sh-card: 0 10px 28px -10px rgba(0, 0, 0, 0.65);
-  --sh-card-hover: 0 12px 30px -8px rgba(99, 102, 241, 0.28);
-  --sh-hero: 0 12px 32px -10px rgba(0, 0, 0, 0.65);
-  --sh-btn: 0 4px 12px -2px rgba(79, 70, 229, 0.35);
+  --sh-card: var(--bento-shadow, var(--bb-shadow));
+  --sh-card-hover: var(--bb-shadow-hover);
+  --sh-hero: var(--bento-shadow, var(--bb-shadow));
+  --sh-btn: var(--bb-shadow-button);
   background-color: #0B0F19;
   color: #E2E8F0;
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: radial-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-html[data-theme="dark"] body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))::before,
-html.dark body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))::before {
-  background-image: radial-gradient(rgba(248, 250, 252, 0.04) 1px, transparent 1px);
-}
 
 html:not(:has(body.admin-page)):not(:has(body.admin-login-page)):not(:has(.admin-layout))::-webkit-scrollbar {
   width: 10px;
@@ -328,35 +315,35 @@ textarea {
 
 /* ---------- 2. PAPER CARDS (2px ink border, 24px radius, hard offset shadow) ---------- */
 .paper-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-service-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-stat-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-service-group,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-auth-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-trust-item,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .order-form-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .service-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .track-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .reviews-community-summary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .review-submit-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .review-verified-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-section,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .blog-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .tool-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-lookup-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-tier-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .sl-price-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-calc-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .gift-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .pay-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .pool-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-error-card,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .card {
-  background-color: var(--surface) !important;
-  border: var(--bw-card) solid var(--ink);
-  border-radius: var(--r-card);
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-service-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-stat-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-service-group,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-auth-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-trust-item,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .order-form-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .service-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .track-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .reviews-community-summary,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .review-submit-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .review-verified-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .seo-section,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .form-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .blog-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .tool-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .vip-lookup-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .vip-tier-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .sl-price-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-calc-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .gift-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .pay-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .pool-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .legal-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-error-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .card {
+  background-color: var(--bento-face, var(--surface));
+  border: var(--bw-card) solid var(--bento-edge, var(--ink));
+  border-radius: var(--bb-radius-card);
   box-shadow: var(--sh-card);
   transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease);
 }
@@ -608,15 +595,15 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-prima
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-announcement-close,
 body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submit-btn {
   min-height: 48px;
-  background: var(--g-violet, linear-gradient(135deg, #6459DB 0%, #5246C4 100%));
+  background: var(--bb-indigo);
   color: #FFFFFF;
-  border: var(--bw-card, 2px) solid var(--ink, #27253A);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   box-shadow: var(--sh-btn);
 }
 
 /* Unified Public Header Controls across /, /tra-cuu, /so-tay, /dang-nhap (no thick comic-border mismatch) */
 header.site-header .header-actions :is(.action-btn, .dth-header-cart-btn, .dth-notif-bell-btn, .theme-toggle-btn, .dth-font-scale-btn) {
-  border-width: 1.5px !important;
+  border-width: 2px !important;
   border-style: solid !important;
   border-color: var(--color-line-strong, #CBD5E1) !important;
   box-shadow: none !important;
@@ -1545,7 +1532,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   background-color: var(--surface) !important;
   border: var(--bw-card) solid var(--ink) !important;
   border-radius: var(--r-card) !important;
-  box-shadow: 0 12px 0 -2px rgba(39, 37, 58, 0.12) !important;
+  box-shadow: var(--bento-shadow, var(--bb-shadow)) !important;
 }
 
 @media (max-width: 767px) {
@@ -1963,71 +1950,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   }
 }
 
-/* ---------- H11 & 5.11 ADMIN DENSE MODE (1px ink border, 0 2px 0 shadow, NO gradients in tables/forms) ---------- */
-body:has(.admin-layout),
-body.admin-page,
-body.admin-login-page {
-  background-color: var(--paper);
-}
-
-.admin-sidebar {
-  background: var(--paper-2) !important;
-  border-right: var(--bw-card) solid var(--ink) !important;
-}
-
-.admin-sidebar .sidebar-tab.active {
-  background: var(--violet-soft) !important;
-  color: var(--violet-press) !important;
-  border-left: 3px solid var(--violet) !important;
-  font-weight: 700;
-}
-
-.admin-topbar {
-  background: var(--surface) !important;
-  border-bottom: 1px solid var(--ink) !important;
-}
-
-.admin-layout .admin-card,
-.admin-layout .stat-card,
-.admin-layout .admin-table-responsive,
-.admin-layout .filter-bar,
-.admin-layout .traffic-hero-kpi-card,
-.admin-layout .traffic-chart-wrap,
-#mapleDashboardReactRoot .maple-raised,
-#mapleDashboardReactRoot .maple-raised-sm,
-.admin-login-page .login-card {
-  background: var(--surface) !important;
-  border: 1px solid var(--ink) !important;
-  border-radius: var(--r-inner) !important;
-  box-shadow: var(--sh-admin) !important;
-}
-
-.admin-layout .admin-table thead th,
-.admin-layout .dbh-table thead th {
-  background: var(--paper-2) !important;
-  border-bottom: 1.5px solid var(--ink) !important;
-  color: var(--ink-soft) !important;
-}
-
-.admin-layout .admin-table tbody tr:hover {
-  background: var(--surface-2) !important;
-}
-
-/* Admin buttons: flat solid (H11: no gradients inside admin tables/forms), 1px ink + 0 2px 0 */
-.admin-layout .btn-admin-primary,
-.admin-login-page .btn-admin-primary {
-  background: var(--bb-indigo) !important;
-  color: var(--bb-action-ink) !important;
-  border: 1px solid var(--ink) !important;
-  border-radius: var(--r-pill) !important;
-  box-shadow: var(--sh-admin) !important;
-}
-
-.admin-layout .btn-admin-primary:hover,
-.admin-login-page .btn-admin-primary:hover {
-  background: var(--bb-hover) !important;
-}
-
+/* Admin shell and dense component styles are owned by admin_tokens/admin CSS. */
 /* 5.11 Admin chart series palette: [#6459DB, #FF3D9A, #1674E6, #2ED3B7, #A85B00] */
 .traffic-bar-fill { background: var(--chart-1) !important; }
 .traffic-bar-col.is-today .traffic-bar-fill { background: var(--chart-2) !important; }
@@ -2040,11 +1963,6 @@ body.admin-login-page {
 .src-fill-direct { background: var(--chart-1) !important; }
 .src-fill-tab { background: var(--chart-3) !important; }
 
-/* Dark mode overrides scoped to Admin only (storefront stays Light Manga Paper) */
-html[data-theme="dark"] body:is(.admin-page, .admin-login-page, :has(.admin-layout)) .topbar {
-  background: var(--surface);
-  border-color: var(--night-line);
-}
 
 /* ---------- 1.6 & DoD #17 REDUCED MOTION ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -2085,6 +2003,6 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .toast {
 }
 body.blog-page .blog-card,
 body:has(#lookupHeading) .dth-auth-card {
-  border: 1px solid var(--color-line-strong, #cbd5e1);
-  box-shadow: var(--shadow-1);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
 }

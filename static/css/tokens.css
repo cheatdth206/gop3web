@@ -796,3 +796,6 @@ html[data-theme="dark"], html.dark {
   --bb-footer-accent: #A5B4FC;
   --bb-footer-line: #94A3B8;
 }
+
+/* Grid remains visible with either contrast palette. */
+html:is([data-theme="dark"],.dark):not([data-bento-light="1"]) { --bb-grid-line: rgba(248,250,252,.045); }

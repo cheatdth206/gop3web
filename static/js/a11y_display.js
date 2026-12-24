@@ -3,7 +3,7 @@
 
   const THEME_KEY = "dth:theme";
   const SCALE_KEY = "dth:font-scale";
-  const ALLOWED_THEMES = new Set(["system", "light", "dark"]);
+  const ALLOWED_THEMES = new Set(["system", "light", "dark", "anime-paper"]);
   const ALLOWED_SCALES = ["1", "1.15", "1.3"];
 
   function parseHexRgb(hex) {
@@ -79,18 +79,47 @@
   function applyTheme(pref, { persist = true } = {}) {
     const cleanPref = ALLOWED_THEMES.has(pref) ? pref : "light";
     const root = document.documentElement;
-    const effective = root.dataset.bentoLight === "1" ? "light" : resolveEffectiveTheme(cleanPref);
-    const isDark = effective === "dark";
-    root.dataset.theme = effective;
-    root.dataset.themePref = cleanPref;
-    root.classList.toggle("dark", isDark);
-    root.style.colorScheme = isDark ? "dark" : "light";
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", isDark ? "#111827" : "#FFFFFF");
-    if (persist && root.dataset.bentoLight !== "1") {
-      try {
-        window.localStorage.setItem(THEME_KEY, cleanPref);
-      } catch (_) {}
+    let effective;
+    if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
+      // Single theme authority: do not mutate the root while the shared theme
+      // observer can compete with a second preference implementation.
+      effective = persist
+        ? window.DTHTheme.setTheme(cleanPref, { animate: false })
+        : window.DTHTheme.applyTheme(cleanPref, { emit: false });
+    } else {
+      effective = root.dataset.bentoLight === "1" ? "light" : resolveEffectiveTheme(cleanPref);
+      const isDark = effective === "dark";
+      const previous = root.dataset.theme;
+      root.dataset.theme = effective;
+      root.dataset.themePref = cleanPref;
+      root.classList.toggle("dark", isDark);
+      if (document.body) document.body.classList.toggle("dark-mode", isDark);
+      root.style.colorScheme = isDark ? "dark" : "light";
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", isDark ? "#111827" : "#FFFFFF");
+      // Legacy pages without theme.js still support delayed Anime Paper CSS.
+      const optional = document.getElementById("dthAnimePaperCss");
+      const hasBasePaperCss = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).some(el =>
+        el !== optional && /\/css\/theme-anime-giay\.css(?:[?#]|$)/.test(el.href || "")
+      );
+      if (!hasBasePaperCss && root.dataset.animePaperCss) {
+        if (effective === "anime-paper") {
+          if (optional) optional.disabled = false;
+          else {
+            const css = document.createElement("link");
+            css.id = "dthAnimePaperCss";
+            css.rel = "stylesheet";
+            css.href = root.dataset.animePaperCss;
+            document.head.appendChild(css);
+          }
+        } else if (optional) optional.disabled = true;
+      }
+      if (persist && root.dataset.bentoLight !== "1") {
+        try { window.localStorage.setItem(THEME_KEY, cleanPref); } catch (_) {}
+      }
+      if (previous !== effective && typeof window.CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("dth:themechange", { detail: { theme: effective, previous } }));
+      }
     }
     syncControlStates();
     return { pref: cleanPref, effective };
@@ -164,8 +193,9 @@
     applyTheme(getThemePreference(), { persist: false });
     applyFontScale(getFontScale(), { persist: false });
 
-    // React dynamically when OS theme changes if user selected "system"
-    if (window.matchMedia) {
+    // Shared theme.js already handles OS preference changes, so avoid a
+    // second independent listener where it is loaded.
+    if (!window.DTHTheme && window.matchMedia) {
       try {
         const mq = window.matchMedia("(prefers-color-scheme: dark)");
         const onSysChange = () => {
@@ -177,6 +207,14 @@
         else if (typeof mq.addListener === "function") mq.addListener(onSysChange);
       } catch (_) {}
     }
+
+    window.addEventListener("dth:themechange", syncControlStates);
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === THEME_KEY || ev.key === null) {
+        if (!window.DTHTheme) applyTheme(getThemePreference(), { persist: false });
+        syncControlStates();
+      } else if (ev.key === SCALE_KEY) applyFontScale(getFontScale(), { persist: false });
+    });
 
     document.addEventListener("click", (ev) => {
       const target = ev.target && ev.target.closest
@@ -226,5 +264,6 @@
     getFontScale,
     setFontScale: (s) => applyFontScale(s, { persist: true }),
     cycleFontScale,
+    syncControlStates,
   };
 })();

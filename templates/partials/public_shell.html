@@ -76,10 +76,14 @@
       {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
       <div class="dth-drawer-setting-row">
         <span class="dth-drawer-setting-label">Giao diện</span>
-        <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng hoặc tối">
+        {% if request.path in ['/', '/home', '/tra-cuu'] %}
+        <span class="dth-drawer-setting-label">Dùng nền giấy sáng cho đặt và tra cứu đơn. Giao diện đã chọn vẫn được giữ ở các trang khác.</span>
+        {% endif %}
+        <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng, tối hoặc giấy Anime">
           <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="system" aria-label="Giao diện theo hệ thống" aria-pressed="false">Tự động</button>
           <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="light" aria-label="Chế độ sáng" aria-pressed="false">Sáng</button>
           <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="dark" aria-label="Chế độ tối" aria-pressed="false">Tối</button>
+          <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="anime-paper" aria-label="Chế độ giấy Anime" aria-pressed="false">Giấy</button>
         </div>
       </div>
       <div class="dth-drawer-setting-row">
@@ -167,19 +171,19 @@
     </div>
 
     <div class="header-actions">
-      {% if is_feature_enabled is defined and is_feature_enabled('command_palette_search') %}
-      <button type="button" id="btnHeaderCmdPalette" class="action-btn dth-cmdk-trigger-btn" data-open-cmdk="1" aria-label="Tìm kiếm nhanh toàn web (Ctrl+K)" title="Tìm kiếm nhanh (Ctrl+K)">
+      {% set _cmdk_enabled = is_feature_enabled is defined and is_feature_enabled('command_palette_search') %}
+      {% set _cmdk_tag = 'button' if _cmdk_enabled else 'a' %}
+      <{{ _cmdk_tag }}{% if _cmdk_enabled %} type="button"{% else %} href="/#heroQuickSearchInput"{% endif %} id="btnHeaderCmdPalette" class="action-btn {{ 'dth-cmdk-trigger-btn' if _cmdk_enabled else 'dth-mobile-search-fallback' }}"{% if _cmdk_enabled %} data-open-cmdk="1" aria-label="Tìm kiếm nhanh toàn web (Ctrl+K)" title="Tìm kiếm nhanh (Ctrl+K)"{% else %} aria-label="Tìm dịch vụ"{% endif %}>
+        {% if _cmdk_enabled %}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
           <path d="m21 21-4.3-4.3"></path>
         </svg>
         <span class="dth-cmdk-trigger-kbd" aria-hidden="true">⌘K</span>
-      </button>
-      {% else %}
-      <a href="/#heroQuickSearchInput" id="btnHeaderCmdPalette" class="action-btn dth-mobile-search-fallback" aria-label="Tìm dịch vụ">
+        {% else %}
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
-      </a>
-      {% endif %}
+        {% endif %}
+      </{{ _cmdk_tag }}>
       <div{% if is_home %} id="bentoDesktopCurrency"{% endif %} class="dth-currency-pill dth-pc-currency-wrap" data-currency-switch role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
         <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
         <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
@@ -195,8 +199,8 @@
       </a>
       {% endif %}
 
-      {% if is_home %}
-      <button type="button" id="headerCartBtn" class="dth-header-cart-btn" onclick="openCartModal()" aria-label="Mở giỏ hàng thanh toán gộp">
+      {% set _cart_tag = 'button' if is_home else 'a' %}
+      <{{ _cart_tag }}{% if is_home %} type="button"{% else %} href="/?cart=open"{% endif %} id="headerCartBtn" class="dth-header-cart-btn"{% if is_home %} onclick="openCartModal()"{% endif %} aria-label="Mở giỏ hàng thanh toán gộp">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="9" cy="21" r="1"></circle>
           <circle cx="20" cy="21" r="1"></circle>
@@ -204,18 +208,7 @@
         </svg>
         <span class="dth-cart-label">Giỏ hàng</span>
         <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>{% if is_home %}<span class="bento-cart-count" aria-hidden="true">0/10</span>{% endif %}
-      </button>
-      {% else %}
-      <a href="/?cart=open" id="headerCartBtn" class="dth-header-cart-btn" aria-label="Mở giỏ hàng thanh toán gộp">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="9" cy="21" r="1"></circle>
-          <circle cx="20" cy="21" r="1"></circle>
-          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-        </svg>
-        <span class="dth-cart-label">Giỏ hàng</span>
-        <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
-      </a>
-      {% endif %}
+      </{{ _cart_tag }}>
 
       <div class="dth-notif-wrap" id="headerNotifWrap">
         <button type="button" id="headerNotifBtn" class="dth-notif-bell-btn" aria-expanded="false" aria-controls="headerNotifDropdown" aria-haspopup="true" aria-label="Thông báo hệ thống và tiến độ đơn hàng">

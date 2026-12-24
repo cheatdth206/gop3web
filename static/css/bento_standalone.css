@@ -1,0 +1,266 @@
+/* Focused public routes use the same Bento tokens without mounting storefront
+   navigation, cart, or analytics on private share links, offline or print views.
+   Loaded after page-specific CSS; no visibility/state or script hooks are changed. */
+@media screen {
+  html body.dth-standalone-bento {
+    --sb-paper: var(--bb-paper, #F8FAFC);
+    --sb-face: var(--bento-face, var(--bb-surface, #FFFFFF));
+    --sb-ink: var(--bento-type, var(--bb-ink, #0F172A));
+    --sb-edge: var(--bento-edge, var(--bb-ink, #0F172A));
+    --sb-shadow: var(--bento-shadow, 4px 4px 0 #0F172A);
+    --sb-button-shadow: 2px 2px 0 var(--sb-edge);
+    --sb-grid: var(--bb-grid-line, rgba(15, 23, 42, .07));
+    --sb-accent: var(--bb-indigo, #4F46E5);
+    --sb-accent-hover: var(--bb-hover, #4338CA);
+    background-color: var(--sb-paper);
+    background-image: linear-gradient(var(--sb-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--sb-grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--sb-ink);
+    overflow-x: clip;
+  }
+  html[data-theme="dark"] body.dth-standalone-bento,
+  html.dark body.dth-standalone-bento {
+    --sb-paper: var(--color-bg, #0B0F19);
+    --sb-grid: rgba(203, 213, 225, .09);
+    --sb-button-shadow: 2px 2px 0 #020617;
+    background-color: var(--sb-paper);
+  }
+
+  /* A full-width, compact header; controls retain their original action IDs.
+     It may wrap at 320px/130% rather than hide controls or navigation. */
+  body.dth-standalone-bento .dth-standalone-topbar {
+    box-sizing: border-box;
+    position: sticky;
+    top: 0;
+    z-index: var(--bb-z-header, 45);
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    display: block;
+    background: var(--sb-face);
+    color: var(--sb-ink);
+    border: 0;
+    border-bottom: 2px solid var(--sb-edge);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  body.dth-standalone-bento .dth-standalone-inner {
+    width: 100%;
+    max-width: var(--bb-shell-max, 1200px);
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 8px clamp(12px, 4vw, 24px);
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  body.dth-standalone-bento .dth-standalone-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  body.dth-standalone-bento :is(.dth-standalone-nav-btn,.dth-standalone-topbar .nav-btn,
+      .dth-standalone-topbar .pfm-nav-btn,.dth-standalone-topbar .bio-nav-btn,
+      .dth-standalone-topbar .ct-btn,.dth-standalone-topbar .theme-toggle-btn) {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    padding: 8px 12px;
+    gap: 6px;
+    border: 2px solid var(--sb-edge);
+    border-radius: 12px;
+    background: var(--sb-face);
+    color: var(--sb-ink);
+    box-shadow: var(--sb-button-shadow);
+    font-weight: 700;
+    font-size: .875rem;
+    line-height: 1.3;
+    text-decoration: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    cursor: pointer;
+  }
+  body.dth-standalone-bento .dth-standalone-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--sb-ink);
+    background: transparent;
+    text-decoration: none;
+    font-family: var(--bb-font, system-ui, sans-serif);
+    flex: 0 1 auto;
+  }
+  body.dth-standalone-bento .dth-standalone-brand > :is(svg,i) { display: none; }
+  .dth-standalone-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border: 2px solid #0F172A;
+    border-radius: 9px;
+    color: #0F172A;
+    background: #FEF08A;
+    box-shadow: 2px 2px 0 #0F172A;
+    font-size: 22px;
+    line-height: 1;
+  }
+  .dth-standalone-brand-copy {display:flex;flex-direction:column;text-align:left;gap:2px;min-width:0;line-height:1.1;}
+  .dth-standalone-brand-copy strong {font-size:1.05rem;font-weight:800;letter-spacing:-.025em;}
+  .dth-standalone-brand-copy small {font-size:.7rem;font-weight:700;opacity:.86;line-height:1.25;}
+  .dth-standalone-chip { display:inline-flex;align-items:center;padding:7px 10px;border:1.5px solid var(--sb-edge);
+    background:var(--sb-face);color:var(--sb-ink);border-radius:999px;font-size:.8rem;font-weight:700;}
+
+  /* Distinguish an actual outer Bento surface from its inset cards.
+     Preserve the gift/QR/status-specific content and semantic palette. */
+  body.dth-standalone-bento :is(.track-card,.gift-card,.pfm-card,.bio-card,.ct-error-card,.sheet) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-inline-size: 100%;
+    border: 2px solid var(--sb-edge);
+    border-radius: 20px;
+    background-color: var(--sb-face);
+    color: var(--sb-ink);
+    box-shadow: var(--sb-shadow);
+    overflow-wrap: anywhere;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  body.dth-standalone-bento :is(.track-dyn-card,.track-recent-box,.track-vip-box,.track-ticket-box,
+    .meta-tile,.wish-box,.notice-box,.gift-error-box,.pfm-summary-card,.pfm-message-box,.pfm-result-box,
+    .bio-link-tile,.bio-lq-box,.bio-vietqr-card,.verify-box) {
+    min-width: 0;
+    max-width: 100%;
+    border: 1.5px solid var(--sb-edge);
+    border-radius: 14px;
+    box-shadow: none;
+    overflow-wrap: anywhere;
+  }
+  body.dth-standalone-bento :is(.gift-emblem,.pfm-emblem, .bio-not-found-icon) {
+    border: 2px solid #0F172A;
+    border-radius: 14px;
+    background: #FEF08A;
+    color: #0F172A;
+    box-shadow: 2px 2px 0 #0F172A;
+  }
+  body.dth-standalone-bento .pfm-qr-frame {border:2px solid var(--sb-edge);border-radius:14px;background:var(--sb-face);box-shadow:none;}
+  body.dth-standalone-bento .pfm-qr-img {background:#fff;border:1.5px solid #0F172A;border-radius:12px;max-width:100%;height:auto;}
+
+  /* Preserve custom Bio palette within its banner/links; the shell follows site tokens. */
+  body.dth-standalone-bento.bio-body .bio-card-banner {
+    border-top: 4px solid var(--bio-accent);
+    border-bottom: 2px solid var(--sb-edge);
+  }
+  body.dth-standalone-bento.bio-body .bio-card-banner-grid {
+    display:block; position:absolute; inset:0; pointer-events:none;
+    background-image:linear-gradient(var(--sb-grid) 1px,transparent 1px),linear-gradient(90deg,var(--sb-grid) 1px,transparent 1px);
+    background-size:24px 24px;
+  }
+  body.dth-standalone-bento.bio-body .bio-link-tile:hover {box-shadow:none;transform:translateY(-1px);border-color:var(--sb-edge);}
+
+  /* Standard solid Indigo for action CTA; state/disabled rules still live in owner CSS. */
+  body.dth-standalone-bento :is(.btn-primary,.btn-action.btn-primary,.pfm-btn-primary,
+      .bio-btn-primary,.ct-btn--primary,.no-print button):not(:disabled) {
+    background: var(--sb-accent);
+    color: #fff;
+    border: 2px solid var(--sb-edge);
+    border-radius: 12px;
+    box-shadow: 3px 3px 0 var(--sb-edge);
+    min-height: 44px;
+    line-height: 1.35;
+    white-space: normal;
+  }
+  body.dth-standalone-bento :is(.btn-secondary,.btn-action.btn-secondary,.pfm-btn-secondary,
+      .bio-btn-secondary,.ct-btn--secondary,.pfm-copy-btn,.bio-mini-btn):not(:disabled) {
+    border: 2px solid var(--sb-edge);
+    border-radius: 12px;
+    box-shadow: var(--sb-button-shadow);
+    min-height: 44px;
+    white-space: normal;
+  }
+  @media (hover:hover) {
+    body.dth-standalone-bento :is(.btn-primary,.btn-action.btn-primary,.pfm-btn-primary,
+      .bio-btn-primary,.ct-btn--primary,.no-print button):hover:not(:disabled) {
+      background: var(--sb-accent-hover);
+      color: #fff;
+      border-color: var(--sb-edge);
+      box-shadow: var(--sb-button-shadow);
+    }
+  }
+  body.dth-standalone-bento :is(.btn-primary,.btn-secondary,.btn-action.btn-primary,.btn-action.btn-secondary,
+    .pfm-btn-primary,.pfm-btn-secondary,.bio-btn-primary,.bio-btn-secondary,.ct-btn--primary,.ct-btn--secondary,
+    .dth-standalone-nav-btn,.pfm-copy-btn,.bio-mini-btn,.no-print button):active:not(:disabled) {
+    transform:translate(2px,2px);box-shadow:none;
+  }
+  body.dth-standalone-bento :is(input:not([type=checkbox]):not([type=radio]),textarea,select) {
+    max-width:100%;min-width:0;border:2px solid var(--sb-edge);border-radius:12px;
+  }
+  body.dth-standalone-bento :is(.dth-standalone-brand,.dth-standalone-topbar button,.dth-standalone-nav-btn):focus-visible {
+    outline: 3px solid var(--sb-accent);outline-offset:3px;
+  }
+
+  /* The order tracker previously positioned the theme switch over the title. */
+  body.track-page.dth-standalone-bento {padding:0;}
+  body.track-page.dth-standalone-bento .track-card {
+    width:calc(100% - 32px);max-width:900px;margin:clamp(20px,4vw,40px) auto 40px;
+    padding:clamp(16px,4vw,32px);
+  }
+  body.track-page.dth-standalone-bento .brand-header {padding-right:0;}
+  body.track-page.dth-standalone-bento .dth-standalone-topbar .theme-toggle-btn {position:static;width:auto;height:auto;min-height:44px;min-width:44px;inset:auto;}
+  body.dth-standalone-bento :is(.gift-title,.pfm-title,.bio-display-name,.order-title,.ct-error-title) {line-height:1.3;overflow-wrap:anywhere;}
+  body.dth-standalone-bento.gift-clay-page .main-wrap {max-width:800px;padding-top:24px;}
+  body.dth-standalone-bento.pfm-body .pfm-main {max-width:800px;padding-top:24px;}
+  body.dth-standalone-bento.bio-body .bio-public-main {max-width:680px;padding:24px 16px 48px;}
+  body.dth-standalone-bento.ct-error-page .ct-error-main {max-width:760px;padding:24px 16px 40px;min-width:0;box-sizing:border-box;}
+  body.dth-standalone-bento .ct-error-topbar .ct-btn {min-height:44px;min-width:44px;}
+
+  /* The signed invoice print stylesheet is untouched. Only its screen view adapts. */
+  body.dth-invoice-screen.dth-standalone-bento {
+    margin:0;min-height:100dvh;box-sizing:border-box;
+    font-family:system-ui,-apple-system,sans-serif;
+  }
+  body.dth-invoice-screen.dth-standalone-bento .sheet {
+    width:calc(100% - 32px);max-width:760px;box-sizing:border-box;
+    margin:clamp(18px,4vw,36px) auto;padding:clamp(16px,4vw,28px);
+  }
+  body.dth-invoice-screen .head {flex-wrap:wrap;gap:16px;border-bottom:2px solid var(--sb-edge);}
+  body.dth-invoice-screen .head > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+  body.dth-invoice-screen table {table-layout:fixed;overflow-wrap:anywhere;}
+  body.dth-invoice-screen :is(th,td) {padding:10px 6px;border-bottom:1px solid #CBD5E1;vertical-align:top;}
+  body.dth-invoice-screen .verify-box {background:#F8FAFC;flex-wrap:wrap;}
+  body.dth-invoice-screen .verify-box > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+  body.dth-invoice-screen .verify-box img {flex:0 0 auto;width:120px;height:120px;object-fit:contain;}
+  body.dth-invoice-screen .verify-box div {flex:1 1 180px;}
+  body.dth-invoice-screen .verify-box code {overflow-wrap:anywhere;word-break:break-word;}
+  @media(max-width:380px) {
+    body.dth-standalone-bento .dth-standalone-actions {gap:6px;}
+    body.dth-standalone-bento .dth-standalone-inner {gap:8px;padding-inline:10px;}
+    body.dth-standalone-bento.bio-body .dth-standalone-actions {flex:1 1 auto;}
+    body.dth-standalone-bento.bio-body .dth-standalone-actions .bio-nav-btn {flex:1 1 auto;}
+    body.dth-invoice-screen .verify-box {padding:12px;gap:12px;}
+  }
+}
+@media print {
+  .dth-invoice-screen-header {display:none !important;}
+}

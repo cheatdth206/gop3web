@@ -1,7 +1,7 @@
 /* ==========================================================================
-   DTHub Admin — ANIME GIẤY Dense Mode Tokens (H11 & 5.11)
-   1px ink borders, 0 2px 0 hard shadow, --paper-2 sidebar with 2px ink rail,
-   ZERO hardcoded hex/rgba — 100% mapped from static/css/tokens.css.
+   DTHub Admin — Dense Bento Tokens
+   2px outer card borders, 1.5px nested borders, 2px hard shadows.
+   Theme-aware surface/edge tokens preserve dense financial tables.
    ========================================================================== */
 
 :root,
@@ -28,17 +28,24 @@ html[data-theme="anime-paper"],
   --success: var(--color-success);
   --radius: var(--r-inner);
 
-  --admin-bg: var(--paper);
+  --admin-bg: var(--bb-paper);
   --admin-surface: var(--surface);
   --admin-surface-elevated: var(--surface-2);
   --admin-surface-soft: var(--paper-2);
   --admin-card: var(--surface);
   --admin-elevated: var(--surface-2);
   --admin-border: var(--ink);
-  --admin-card-border: var(--ink);
+  --admin-card-border: var(--admin-edge);
   --admin-border-strong: var(--ink);
   --admin-border-subtle: var(--line-soft);
-  --admin-grid-line: var(--line-soft);
+  --admin-grid-line: var(--bb-grid-line);
+  --admin-grid: linear-gradient(var(--admin-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--admin-grid-line) 1px, transparent 1px);
+  --admin-edge: var(--bb-ink);
+  --admin-card-width: 2px;
+  --admin-inner-width: 1.5px;
+  --admin-hard-shadow: 2px 2px 0 var(--admin-edge);
+  --admin-hard-shadow-hover: 3px 3px 0 var(--admin-edge);
+  --admin-login-shadow: 4px 4px 0 var(--admin-edge);
   --admin-inner-highlight: 0 0 0 0 transparent;
 
   --admin-topbar-bg: var(--surface);
@@ -48,7 +55,7 @@ html[data-theme="anime-paper"],
 
   /* Sidebar (--paper-2 + 2px ink right border + --violet-soft active item + 3px left bar) */
   --admin-sidebar: var(--paper-2);
-  --admin-sidebar-border: var(--ink);
+  --admin-sidebar-border: var(--admin-edge);
   --admin-sidebar-brand-text: var(--text);
   --admin-sidebar-text: var(--text);
   --admin-sidebar-muted: var(--text-muted);
@@ -80,16 +87,16 @@ html[data-theme="anime-paper"],
   --admin-primary-hover: var(--violet-press);
   --admin-primary-btn-bg: var(--bb-indigo);
   --admin-primary-btn-hover: var(--bb-hover);
-  --admin-primary-gradient: var(--violet);
-  --admin-primary-shadow: var(--sh-admin);
-  --admin-primary-shadow-hover: var(--sh-admin);
+  --admin-primary-gradient: var(--bb-indigo);
+  --admin-primary-shadow: var(--admin-hard-shadow);
+  --admin-primary-shadow-hover: var(--admin-hard-shadow-hover);
   --admin-on-primary: var(--color-ink-inv);
   --admin-focus-ring: var(--ring-focus);
 
   --admin-brand-bg: var(--violet);
   --admin-brand-border: var(--ink);
   --admin-brand-fg: var(--color-ink-inv);
-  --admin-brand-shadow: var(--sh-admin);
+  --admin-brand-shadow: var(--admin-hard-shadow);
 
   --admin-hover-bg: var(--surface-2);
   --admin-active-bg: var(--violet-soft);
@@ -107,20 +114,20 @@ html[data-theme="anime-paper"],
   --admin-skeleton-base: var(--surface-2);
   --admin-skeleton-shine: var(--surface);
 
-  /* Dense Admin Hard Shadows (0 2px 0 — H11) */
-  --brut-border-w: 1px;
-  --brut-border-lg: 1px;
-  --brut-shadow-sm: var(--sh-admin);
-  --brut-shadow: var(--sh-admin);
-  --brut-shadow-lg: var(--sh-admin);
-  --brut-shadow-hover: var(--sh-admin);
+  /* Dense Admin Hard Shadows */
+  --brut-border-w: var(--admin-inner-width);
+  --brut-border-lg: var(--admin-card-width);
+  --brut-shadow-sm: var(--admin-hard-shadow);
+  --brut-shadow: var(--admin-hard-shadow);
+  --brut-shadow-lg: var(--admin-hard-shadow);
+  --brut-shadow-hover: var(--admin-hard-shadow-hover);
 
-  --admin-card-shadow: var(--sh-admin);
-  --admin-card-shadow-hover: var(--sh-admin);
-  --admin-shadow-sm: var(--sh-admin);
-  --admin-modal-shadow: var(--shadow-3);
-  --admin-drawer-shadow: var(--shadow-3);
-  --admin-toast-shadow: var(--sh-card);
+  --admin-card-shadow: var(--admin-hard-shadow);
+  --admin-card-shadow-hover: var(--admin-hard-shadow-hover);
+  --admin-shadow-sm: var(--admin-hard-shadow);
+  --admin-modal-shadow: var(--admin-hard-shadow-hover);
+  --admin-drawer-shadow: var(--admin-hard-shadow-hover);
+  --admin-toast-shadow: var(--admin-hard-shadow);
 
   /* Semantic Status (4 exact Anime Giay business pairs — R3) */
   --admin-gold: var(--warning);
@@ -203,17 +210,21 @@ body.dark-mode {
   --admin-card: var(--surface);
   --admin-elevated: var(--surface-2);
   --admin-border: var(--night-line);
-  --admin-card-border: var(--night-line);
+  --admin-card-border: var(--admin-edge);
   --admin-border-strong: var(--ink);
   --admin-border-subtle: var(--night-line);
-  --admin-grid-line: var(--night-line);
+  --admin-grid-line: var(--grid);
+  --admin-edge: var(--color-ink-3);
+  --admin-hard-shadow: 2px 2px 0 #020617;
+  --admin-hard-shadow-hover: 3px 3px 0 #020617;
+  --admin-login-shadow: 4px 4px 0 #020617;
   --admin-topbar-bg: var(--surface);
   --admin-table-head-bg: var(--paper-2);
   --admin-table-head-text: var(--text-muted);
   --admin-backdrop-bg: var(--color-backdrop);
 
   --admin-sidebar: var(--paper-2);
-  --admin-sidebar-border: var(--night-line);
+  --admin-sidebar-border: var(--admin-edge);
   --admin-sidebar-brand-text: var(--night-text);
   --admin-sidebar-text: var(--night-text);
   --admin-sidebar-muted: var(--text-muted);
@@ -243,7 +254,7 @@ body.dark-mode {
   --admin-primary-hover: var(--violet-press);
   --admin-primary-btn-bg: var(--bb-indigo);
   --admin-primary-btn-hover: var(--bb-hover);
-  --admin-primary-gradient: var(--violet);
+  --admin-primary-gradient: var(--bb-indigo);
   --admin-on-primary: var(--color-ink-inv);
 
   --admin-hover-bg: var(--surface-2);

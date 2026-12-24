@@ -43,9 +43,9 @@ html[data-theme="light"],
   --vip-shadow-pass: var(--shadow-2);
 
   /* Buttons */
-  --vip-btn-bg: var(--color-brand);
-  --vip-btn-bg-hover: var(--color-brand-hover);
-  --vip-btn-ink: var(--color-ink-inv);
+  --vip-btn-bg: var(--bb-indigo);
+  --vip-btn-bg-hover: var(--bb-hover);
+  --vip-btn-ink: var(--bb-action-ink);
 
   /* Feedback States */
   --vip-err-bg: var(--color-danger-soft);
@@ -500,9 +500,9 @@ input {
 .vip-lookup-card {
   padding: var(--space-5);
   border-radius: var(--vip-radius-md);
-  border: 1px solid var(--vip-border);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   background-color: var(--vip-surface-2);
-  box-shadow: var(--vip-shadow-soft);
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
 }
 
 .vip-lookup-label {
@@ -792,9 +792,9 @@ input {
 }
 
 .vip-pass-card.night-block {
-  background: linear-gradient(145deg, #111827 0%, #1E1B4B 60%, #0F172A 100%) !important;
-  border: 1px solid rgba(251, 191, 36, 0.42) !important;
-  border-top: 3px solid #FBBF24 !important;
+  background: #111827 !important;
+  border: 2px solid var(--bento-edge, var(--bb-ink)) !important;
+  box-shadow: none;
   color: #F8FAFC !important;
 }
 
@@ -1027,9 +1027,9 @@ input {
   min-width: 0;
   padding: 22px 22px 20px;
   border-radius: var(--vip-radius-md);
-  border: 1px solid var(--vip-border);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   background-color: var(--vip-surface-2);
-  box-shadow: var(--vip-shadow-soft);
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
   overflow: hidden;
   transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
@@ -1201,9 +1201,9 @@ input {
    ========================================================================== */
 .vip-sim-shell {
   border-radius: var(--vip-radius-md);
-  border: 1px solid var(--vip-border);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   background-color: var(--vip-surface-2);
-  box-shadow: var(--vip-shadow-soft);
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
   overflow: hidden;
 }
 
@@ -1520,9 +1520,9 @@ input {
   height: 100%;
   padding: 22px 20px;
   border-radius: var(--vip-radius-md);
-  border: 1px solid var(--vip-border);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   background-color: var(--vip-surface-2);
-  box-shadow: var(--vip-shadow-soft);
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
   min-width: 0;
 }
 
@@ -1929,10 +1929,10 @@ input {
 
 .vip-pass-download-btn {
   flex: 1 1 180px;
-  border: 1px solid var(--vip-btn-bg);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
   background: var(--vip-btn-bg);
   color: var(--vip-btn-ink);
-  box-shadow: var(--vip-shadow-soft);
+  box-shadow: var(--bb-shadow-button);
 }
 
 .vip-pass-share-btn {

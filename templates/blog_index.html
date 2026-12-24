@@ -282,16 +282,16 @@
       height: 100%;
       padding: var(--space-5);
       border-radius: var(--radius-md);
-      background: var(--color-surface);
-      border: 1px solid var(--color-line);
-      box-shadow: var(--shadow-1);
+      background: var(--bento-face, var(--color-surface));
+      border: 2px solid var(--bento-edge, var(--bb-ink));
+      box-shadow: var(--bento-shadow, var(--bb-shadow));
       text-decoration: none;
       color: var(--color-ink);
       transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
     }
     .blog-page .blog-card:hover {
-      border-color: var(--color-brand-border);
-      box-shadow: var(--shadow-2);
+      border-color: var(--bento-edge, var(--bb-ink));
+      box-shadow: var(--bb-shadow-hover);
     }
     .blog-page .blog-card:focus-visible,
     .blog-service-mini:focus-visible,
@@ -362,16 +362,16 @@
       gap: 6px;
       padding: 14px 16px;
       border-radius: var(--radius-md);
-      background: var(--color-surface);
-      border: 1px solid var(--color-line);
-      box-shadow: var(--shadow-1);
+      background: var(--bento-face, var(--color-surface));
+      border: 2px solid var(--bento-edge, var(--bb-ink));
+      box-shadow: var(--bento-shadow, var(--bb-shadow));
       text-decoration: none;
       color: var(--color-ink);
       transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
     }
     .blog-service-mini:hover {
-      border-color: var(--color-brand-border);
-      box-shadow: var(--shadow-2);
+      border-color: var(--bento-edge, var(--bb-ink));
+      box-shadow: var(--bb-shadow-hover);
     }
     .blog-service-mini-title {
       font-size: 0.94rem;

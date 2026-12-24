@@ -805,12 +805,12 @@
 
         {# #133 Related AI SEO Blog Posts #}
         {% if related_blog_posts %}
-        <section style="margin-top:20px;padding:18px;border-radius:14px;background:var(--bg-card,#fff);border:1px solid var(--border-subtle,#e2e8f0)" aria-label="Bài viết liên quan">
+        <section class="sl-related-blog seo-section" aria-label="Bài viết liên quan">
           <h2 class="sl-sec-title">Bài Viết Liên Quan</h2>
           {% for bp in related_blog_posts %}
-          <div style="padding:8px 0;border-bottom:1px solid #f1f5f9">
-            <a href="/blog/{{ bp.slug }}" style="font-weight:600;color:#4f46e5;text-decoration:none">{{ bp.title }}</a>
-            {% if bp.meta_description %}<div style="font-size:.85rem;color:#475569">{{ bp.meta_description }}</div>{% endif %}
+          <div class="sl-related-blog-item">
+            <a class="sl-related-blog-link" href="/blog/{{ bp.slug }}">{{ bp.title }}</a>
+            {% if bp.meta_description %}<div class="sl-related-blog-desc">{{ bp.meta_description }}</div>{% endif %}
           </div>
           {% endfor %}
         </section>
@@ -885,15 +885,9 @@
                 {{ pricing_rows[0].sample_total_formatted if pricing_rows else ld.min_price_formatted }}
               </strong>
             </div>
-            {% if ld.is_maintenance %}
-            <a id="slQuickOrderBtn" href="/status" data-restock-alert-key="{{ ld.service_key|default('hotlike', true) }}" data-restock-label="{{ ld.h1_title|default('Dịch vụ DTHub', true) }}" class="dth-maint-alert-btn sl-btn-full" style="justify-content:center;min-height:48px;">
-              🔔 Báo mở lại qua Telegram &amp; Email
+            <a id="slQuickOrderBtn"{% if ld.is_maintenance %} href="/status" data-restock-alert-key="{{ ld.service_key|default('hotlike', true) }}" data-restock-label="{{ ld.h1_title|default('Dịch vụ DTHub', true) }}" class="dth-maint-alert-btn sl-btn-full" style="justify-content:center;min-height:48px;"{% else %} href="{{ ld.cta_url|default('/', true) }}" class="dth-cta-champagne sl-btn-full"{% endif %}>
+              {% if ld.is_maintenance %}🔔 Báo mở lại qua Telegram &amp; Email{% else %}<span>Đặt ngay</span>{% endif %}
             </a>
-            {% else %}
-            <a id="slQuickOrderBtn" href="{{ ld.cta_url|default('/', true) }}" class="dth-cta-champagne sl-btn-full">
-              <span>Đặt ngay</span>
-            </a>
-            {% endif %}
           </div>
         </section>
       </aside>

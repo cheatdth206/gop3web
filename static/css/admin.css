@@ -160,7 +160,7 @@
 
 /* ==========================================================================
    DTHUB ADMIN — CLEAN TRUST ADMIN STYLESHEET
-   1px Hairline Surfaces • Semantic Light/Dark/Anime-Paper Parity
+   Dense Bento Surfaces • Semantic Light/Dark/Anime-Paper Parity
    WCAG AA/AAA Contrast • High-Density Tabular Financial Tables • 0 Blur
    ========================================================================== */
 
@@ -472,7 +472,7 @@ input[type="number"],
   display: flex;
   flex-direction: column;
   background: var(--admin-sidebar);
-  border-right: 1px solid var(--admin-sidebar-border);
+  border-right: 2px solid var(--admin-sidebar-border);
   color: var(--admin-sidebar-text);
   transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -993,7 +993,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   margin-bottom: 16px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
 
@@ -1026,7 +1026,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   padding: 9px 13px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
 
@@ -1295,7 +1295,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   padding: 16px 16px 14px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -1474,7 +1474,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   gap: 4px;
   padding: 2px 7px;
   border-radius: 6px;
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   background: var(--admin-hover-bg);
   color: var(--admin-text-secondary);
   font-family: var(--font-sans);
@@ -1521,7 +1521,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   padding: 14px 15px;
   border-radius: var(--radius-card);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
@@ -1617,7 +1617,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   padding: 18px 20px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
 
@@ -1625,7 +1625,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   padding: 14px 16px;
   border-radius: var(--radius-card);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .card-header,
@@ -1654,7 +1654,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   padding: 12px 15px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   font-size: 0.85rem;
   color: var(--admin-text-secondary);
 }
@@ -1668,7 +1668,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
 .admin-collapsible {
   border-radius: var(--radius-lg);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
   overflow: hidden;
 }
@@ -2359,7 +2359,7 @@ textarea.admin-input {
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
   border-radius: var(--radius-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   background: var(--admin-surface);
 }
 
@@ -2618,7 +2618,7 @@ textarea.admin-input {
   font-weight: 600;
   color: var(--admin-text-secondary);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   width: fit-content;
   flex-wrap: wrap;
 }
@@ -2658,7 +2658,7 @@ textarea.admin-input {
   padding: 12px 14px;
   border-radius: var(--radius-card);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .topup-summary-row {
@@ -2929,7 +2929,7 @@ textarea.admin-input {
   padding: 5px 8px;
   border-radius: 7px;
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   font-size: 0.76rem;
   color: var(--admin-text-secondary);
 }
@@ -2953,7 +2953,7 @@ textarea.admin-input {
   height: 32px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   flex-shrink: 0;
 }
 
@@ -2967,7 +2967,7 @@ textarea.admin-input {
   padding: 15px 16px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .hotlike-tier-box h4 {
@@ -3028,7 +3028,7 @@ textarea.admin-input {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .quick-adjust-actions {
@@ -3053,7 +3053,7 @@ textarea.admin-input {
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .pkg-edit-info {
@@ -3081,7 +3081,7 @@ textarea.admin-input {
   padding: 16px 18px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   margin-bottom: 14px;
 }
 
@@ -3089,7 +3089,7 @@ textarea.admin-input {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .delivery-summary-card {
@@ -3112,7 +3112,7 @@ textarea.admin-input {
   margin-bottom: 16px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
 
@@ -3170,7 +3170,7 @@ textarea.admin-input {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   min-width: 0;
 }
 
@@ -3230,7 +3230,7 @@ textarea.admin-input {
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .vip-field {
@@ -3275,7 +3275,7 @@ textarea.admin-input {
   margin-top: 12px;
   border-radius: var(--radius-lg);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
 
@@ -3323,7 +3323,7 @@ textarea.admin-input {
   padding: 14px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   font-size: 0.86rem;
   color: var(--admin-text-secondary);
   white-space: pre-wrap;
@@ -3556,7 +3556,7 @@ textarea.admin-input {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -3844,7 +3844,7 @@ textarea.admin-input {
   height: 7px;
   border-radius: 999px;
   background: var(--admin-hover-bg);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   overflow: hidden;
 }
 
@@ -3878,7 +3878,7 @@ textarea.admin-input {
   padding: 11px 14px;
   border-radius: var(--radius-card);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   margin-bottom: 14px;
 }
 
@@ -3992,7 +3992,7 @@ textarea.admin-input {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -4020,7 +4020,7 @@ textarea.admin-input {
   padding: 9px 11px;
   border-radius: 10px;
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -4169,7 +4169,7 @@ textarea.admin-input {
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -4277,7 +4277,7 @@ textarea.admin-input {
   padding: 2px 7px;
   border-radius: 6px;
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   color: var(--admin-text-secondary);
   font-family: var(--font-mono);
   font-size: 0.71rem;
@@ -4339,7 +4339,7 @@ textarea.admin-input {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -4434,14 +4434,14 @@ textarea.admin-input {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
 }
 
 .tg-commands-hint-box {
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--admin-surface-elevated);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4469,7 +4469,7 @@ textarea.admin-input {
   padding: 3px 8px;
   border-radius: var(--radius-badge);
   background: var(--admin-surface);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   color: var(--admin-text-secondary);
   font-size: 0.75rem;
 }
@@ -4529,10 +4529,8 @@ textarea.admin-input {
 }
 
 .login-topbar {
-  position: fixed;
-  top: 16px;
-  left: 20px;
-  right: 20px;
+  position: relative;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4548,7 +4546,7 @@ textarea.admin-input {
   padding: 30px 28px 24px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
   text-align: center;
 }
@@ -4973,7 +4971,7 @@ textarea.admin-input {
     padding: 10px 12px;
     border-radius: var(--radius-md);
     background: var(--admin-surface);
-    border: 1px solid var(--admin-card-border);
+    border: var(--admin-card-width, 2px) solid var(--admin-card-border);
     box-shadow: var(--admin-card-shadow);
   }
 
@@ -5386,7 +5384,7 @@ body.dark-mode .btn-approve-cart-chip {
   margin-bottom: 14px;
   border-radius: var(--radius-card);
   background: var(--admin-card);
-  border: 1px solid var(--admin-card-border);
+  border: var(--admin-card-width, 2px) solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
 
@@ -9398,25 +9396,7 @@ body.dark-mode .inbox-filters .admin-select option {
 
 
 /* ===== PHASE 4: Admin Login Viewport Fix + Search Width + Horizontal Filter Actions + Maple KPI ===== */
-body.admin-login-page .login-topbar {
-  position: fixed !important;
-  top: 16px !important;
-  left: 16px !important;
-  right: 16px !important;
-  width: auto !important;
-  max-width: calc(100vw - 32px) !important;
-  padding: 0 !important;
-  box-sizing: border-box !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 12px !important;
-  z-index: 30;
-}
-body.admin-login-page .login-topbar .btn-theme-toggle {
-  flex-shrink: 0 !important;
-  margin-right: 0 !important;
-}
+/* Admin login header layout is owned by admin_ledger.css; keep it in normal flow. */
 #panel-mxh .filter-group.filter-search,
 #panel-gifts .filter-group.filter-search,
 #panel-hotlike .filter-group.filter-search {

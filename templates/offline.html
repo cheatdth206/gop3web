@@ -223,6 +223,48 @@
     .offline-tips li + li {
       margin-top: 4px;
     }
+      /* Self-contained Bento fallback: never depends on a network stylesheet. */
+    :root {
+      --paper: #F8FAFC; --surface: #FFF; --surface-2:#F1F5F9; --ink:#0F172A;
+      --text:#0F172A; --text-body:#334155; --text-muted:#475569;
+      --violet:#4F46E5; --violet-press:#4338CA; --violet-soft:#DDD6FE;
+      --line-soft:#CBD5E1; --grid:rgba(15,23,42,.07);
+      --sh-card:4px 4px 0 #0F172A; --sh-btn:3px 3px 0 #0F172A;
+    }
+    html[data-theme="dark"] {
+      --paper:#0B0F19; --surface:#111827; --surface-2:#1E293B;
+      --ink:#94A3B8; --text:#F8FAFC; --text-body:#E2E8F0; --text-muted:#CBD5E1;
+      --violet:#4F46E5; --violet-press:#4338CA; --violet-soft:#312E81;
+      --line-soft:#475569; --grid:rgba(203,213,225,.09);
+      --sh-card:4px 4px 0 #020617; --sh-btn:3px 3px 0 #020617;
+    }
+    body.dth-offline-bento {
+      display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+      width:100%; min-height:100dvh; padding:0 0 calc(20px + env(safe-area-inset-bottom,0px));
+      background-color:var(--paper);
+      background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+      background-size:24px 24px; color:var(--text); overflow-x:clip;
+    }
+    .offline-topbar {width:100%;background:var(--surface);border-bottom:2px solid var(--ink);}
+    .offline-topbar-inner {max-width:1100px;margin:auto;min-height:64px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+    .offline-brand {margin:0;font-size:1.02rem;letter-spacing:-.02em;}
+    .offline-brand svg {width:32px;height:32px;flex:none;}
+    .offline-header-badge {padding:6px 10px;border:1.5px solid #0F172A;border-radius:999px;background:#FEF08A;color:#0F172A;font-weight:800;font-size:.75rem;}
+    .offline-card {max-width:760px;width:calc(100% - 32px);margin:clamp(28px,6vw,64px) auto;padding:clamp(18px,4vw,32px);border-radius:20px;box-shadow:var(--sh-card);overflow-wrap:anywhere;}
+    .offline-heading-icon {color:var(--text);}
+    .offline-title {line-height:1.3;}
+    .offline-status {border:1.5px solid var(--ink);}
+    .offline-btn {min-height:48px;padding:10px 14px;border:2px solid var(--ink);border-radius:12px;box-shadow:var(--sh-btn);text-align:center;white-space:normal;}
+    .offline-btn--primary {background:#4F46E5;color:#fff;}
+    .offline-btn--primary:active {background:#4338CA;}
+    .offline-btn--secondary {background:var(--surface);color:var(--text);}
+    .offline-btn--handbook {background:#DDD6FE;color:#0F172A;}
+    html[data-theme="dark"] .offline-btn--handbook {background:#DDD6FE;color:#0F172A;}
+    .offline-btn:active {transform:translate(2px,2px);box-shadow:none;}
+    .offline-tips {padding:14px;border:1.5px solid var(--ink);border-radius:14px;background:var(--surface-2);}
+    .offline-tips a {color:var(--text)!important;text-decoration:underline;}
+    @media (min-width: 520px) {.offline-actions {grid-template-columns:repeat(2,minmax(0,1fr));}}
+    @media (max-width: 519px) {.offline-actions {grid-template-columns:minmax(0,1fr);}}
   </style>
   <script>
     (function () {
@@ -234,19 +276,21 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 </head>
-<body style="box-sizing:border-box;">
-  <main style="box-sizing:border-box;" class="offline-card" role="main">
-    <div class="offline-brand" aria-label="DTHub">
+<body class="dth-offline-bento" style="box-sizing:border-box;">
+  <header class="offline-topbar" aria-label="DTHub">
+    <div class="offline-topbar-inner">
+      <div class="offline-brand" aria-label="DTHub">
       <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-        <rect width="32" height="32" rx="8" fill="#6459DB"></rect>
-        <path fill="#FFFFFF" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z"></path>
-        <circle cx="24.9" cy="22.1" r="2.4" fill="#FF3D9A"></circle>
+        <rect x="1" y="1" width="30" height="30" rx="7" fill="#FEF08A" stroke="#0F172A" stroke-width="2"></rect>
+        <path d="M16 5l3.1 8 7.9 3-7.9 3.1-3.1 7.9-3.1-7.9L5 16l7.9-3z" fill="#0F172A"></path>
       </svg>
       <span>DTHub</span>
     </div>
-
+      <span class="offline-header-badge">Ngoại tuyến</span>
+    </div>
+  </header>
+  <main style="box-sizing:border-box;" class="offline-card" role="main">
     <div class="offline-heading-row">
       <svg class="offline-heading-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="2" y1="2" x2="22" y2="22"></line>

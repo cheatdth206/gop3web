@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-anime-paper-css="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
 <head>
   {% set _asset_ver = asset_ver|default('20261206_v1', true) %}
   {% if not_found or not bio %}
@@ -44,12 +44,15 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile_ux.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_standalone.css', v=asset_ver|default(asset_version|default(asset_v|default('20261224', true), true), true)) }}">
 </head>
-<body class="bio-body">
+<body class="bio-body dth-standalone-bento">
   {% include 'partials/theme_decor.html' %}
   <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
-  <header class="bio-topbar">
-    <div class="bio-topbar-inner">
+  <header class="bio-topbar dth-standalone-topbar" aria-label="Điều hướng DTHub">
+    <div class="bio-topbar-inner dth-standalone-inner">
+      <a href="/" class="dth-standalone-brand" aria-label="Trang chủ DTHub"><span class="dth-standalone-mark" aria-hidden="true">✦</span><span class="dth-standalone-brand-copy"><strong>DTHub</strong><small>Bio cá nhân</small></span></a>
+      <div class="dth-standalone-actions">
       <a href="/tao-bio-mien-phi" class="bio-nav-btn">
         <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
         <span>Tạo Bio miễn phí</span>
@@ -58,6 +61,7 @@
         <span data-theme-icon aria-hidden="true"></span>
         <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
       </button>
+      </div>
     </div>
   </header>
 

@@ -106,7 +106,7 @@ _BUDGET_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(tr|trieu|k|nghin|ngan|d|vnd)\b", 
 _QTY_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(k)?\s*(follow|fl|view|like|hot|tim)\b", re.IGNORECASE)
 
 
-def build_live_pricing_catalog(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+def build_live_pricing_catalog(cfg: dict[str, Any] | None = None, *, strict_live: bool = False) -> dict[str, Any]:
     """Generate the full live pricing JSON dynamically from catalog_registry (never hand-typed)."""
     services: list[dict[str, Any]] = []
     seen_slugs: set[str] = set()
@@ -120,7 +120,7 @@ def build_live_pricing_catalog(cfg: dict[str, Any] | None = None) -> dict[str, A
             seen_slugs.add(clean_slug)
             packages: list[dict[str, Any]] = []
             for row in landing.get("pricing_rows") or []:
-                if not isinstance(row, dict):
+                if not isinstance(row, dict) or (strict_live and row.get("is_fallback")):
                     continue
                 sample_total = int(row.get("sample_total") or 0)
                 sample_qty = int(row.get("sample_qty") or 0)
@@ -146,10 +146,10 @@ def build_live_pricing_catalog(cfg: dict[str, Any] | None = None) -> dict[str, A
                     "landing_url": f"/dich-vu/{clean_slug}",
                     "min_price_vnd": int(landing.get("min_price") or 0),
                     "max_price_vnd": int(landing.get("max_price") or 0),
-                    "price_range": str(landing.get("price_range_label") or "").strip(),
+                    "price_range": ("Xem giá trực tiếp trên DTHub" if strict_live else str(landing.get("price_range_label") or "").strip()),
                     "unit": str(landing.get("pricing_unit_label") or "").strip(),
                     "enabled": bool(landing.get("enabled", True)),
-                    "is_maintenance": bool(landing.get("is_maintenance", False)),
+                    "is_maintenance": bool(landing.get("is_maintenance", False) or (strict_live and not landing.get("enabled", True))),
                     "packages": packages,
                 }
             )

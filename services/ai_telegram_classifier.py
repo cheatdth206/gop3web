@@ -335,13 +335,35 @@ def handle_classified_telegram_message(
 ) -> dict[str, Any]:
     """Classify free-text Telegram message and execute the right workflow (ticket / order lookup / live pricing)."""
     base_url = (site_base_url or os.environ.get("APP_BASE_URL") or "https://dth206.vercel.app").rstrip("/")
-    classification, status = classify_customer_message(
-        text,
-        client_key=f"tg:{chat_id}",
-        http_post=http_post,
-    )
-    if status != 200:
-        classification = _rule_based_classify(text)
+    from services.telegram_price_consult import parse_price_request, consult_mxh_price, get_context, save_context, safe_intent_text
+    if send_fn is None:
+        from services.telegram_customer_service import send_customer_message
+        send_fn = send_customer_message
+
+    local_intent = _rule_based_classify(text)
+    price_request = parse_price_request(text, get_context(sess_row))
+    if price_request is not None and local_intent["intent"] != "hoi_don":
+        result = consult_mxh_price(price_request, base_url=base_url)
+        save_context(db, sess_row, price_request)
+        send_fn(chat_id, result["reply"])
+        return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
+
+    # Exact customer complaints / order lookups stay on-device and preserve ownership checks.
+    # The external AI classifier receives only allowlisted service/intent words, no raw customer message.
+    classification = local_intent
+    if local_intent["intent"] == "khac":
+        signal = safe_intent_text(text)
+        if signal:
+            ai_result, status = classify_customer_message(signal, client_key=f"tg:{chat_id}", http_post=http_post)
+            if status == 200:
+                classification = {**ai_result, "order_id": None, "summary": str(text or "")[:120]}
+                if classification["intent"] == "hoi_gia":
+                    price_request = parse_price_request(signal, get_context(sess_row))
+                    if price_request is not None:
+                        result = consult_mxh_price(price_request, base_url=base_url)
+                        save_context(db, sess_row, price_request)
+                        send_fn(chat_id, result["reply"])
+                        return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
 
     intent = classification["intent"]
     order_id = classification.get("order_id")
@@ -419,7 +441,7 @@ def handle_classified_telegram_message(
 
     # 3. PRICE INQUIRY -> reply using real live pricing catalog + direct order link
     if intent == "hoi_gia":
-        catalog = build_live_pricing_catalog()
+        catalog = build_live_pricing_catalog(strict_live=True)
         consult_out = local_catalog_consult(text, [], catalog)
         slug = consult_out.get("suggestSlug")
         order_link = f"{base_url}/dat-hang/{slug}" if slug else f"{base_url}/#dthServicePicker"

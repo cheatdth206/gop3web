@@ -82,9 +82,9 @@
   max-height: min(76dvh, 600px);
   background: var(--ast-surface);
   color: var(--ast-ink);
-  border: 1px solid var(--ast-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-3);
+  border: 2px solid var(--bento-edge, var(--bb-ink));
+  border-radius: var(--bb-radius-card);
+  box-shadow: var(--bento-shadow, var(--bb-shadow));
   padding: var(--space-5) 0 var(--space-2);
   display: flex;
   flex-direction: column;

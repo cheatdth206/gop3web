@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đang ngoại tuyến • DTHub</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#6459DB">
+  <meta name="theme-color" content="#4F46E5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,43 +13,45 @@
   <style>
     :root {
       color-scheme: light;
-      --paper: #FBFAFF;
+      --paper: #F8FAFC;
       --surface: #FFFFFF;
-      --surface-2: #F4F2FB;
-      --ink: #27253A;
-      --text: #14121F;
-      --text-body: #3C3856;
-      --text-muted: #6B6787;
-      --violet: #6459DB;
-      --violet-press: #5246C4;
-      --violet-soft: #ECE9FF;
-      --line-soft: #E5E2F2;
+      --surface-2: #F1F5F9;
+      --ink: #0F172A;
+      --text: #0F172A;
+      --text-body: #334155;
+      --text-muted: #475569;
+      --violet: #4F46E5;
+      --violet-press: #4338CA;
+      --violet-soft: #DDD6FE;
+      --line-soft: #CBD5E1;
+      --grid: rgba(15,23,42,.07);
       --success: #157F3C;
       --success-bg: #E9F8EF;
       --success-line: #B7E6C7;
-      --sh-card: 0 6px 0 -1px rgba(39, 37, 58, 0.10);
-      --sh-btn: 0 3px 0 0 #27253A;
+      --sh-card: 4px 4px 0 #0F172A;
+      --sh-btn: 3px 3px 0 #0F172A;
       --font-body: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     html[data-theme="dark"] {
       color-scheme: dark;
-      --paper: #191640;
-      --surface: #221E4A;
-      --surface-2: #2B265C;
-      --ink: rgba(237, 234, 255, 0.28);
-      --text: #EDEAFF;
-      --text-body: #D6D1F7;
-      --text-muted: #ABA4D8;
-      --violet: #8D83FF;
-      --violet-press: #7569F5;
-      --violet-soft: rgba(141, 131, 255, 0.20);
-      --line-soft: rgba(255, 255, 255, 0.14);
+      --paper: #0B0F19;
+      --surface: #111827;
+      --surface-2: #1E293B;
+      --ink: #94A3B8;
+      --text: #F8FAFC;
+      --text-body: #E2E8F0;
+      --text-muted: #CBD5E1;
+      --violet: #4F46E5;
+      --violet-press: #4338CA;
+      --violet-soft: #312E81;
+      --line-soft: #475569;
+      --grid: rgba(203,213,225,.09);
       --success: #4ADE80;
       --success-bg: rgba(21, 127, 60, 0.26);
       --success-line: rgba(74, 222, 128, 0.34);
-      --sh-card: 0 6px 0 -1px rgba(8, 6, 22, 0.44);
-      --sh-btn: 0 3px 0 0 rgba(8, 6, 22, 0.65);
+      --sh-card: 4px 4px 0 #020617;
+      --sh-btn: 3px 3px 0 #020617;
     }
 
     *, *::before, *::after {
@@ -223,21 +225,7 @@
     .offline-tips li + li {
       margin-top: 4px;
     }
-      /* Self-contained Bento fallback: never depends on a network stylesheet. */
-    :root {
-      --paper: #F8FAFC; --surface: #FFF; --surface-2:#F1F5F9; --ink:#0F172A;
-      --text:#0F172A; --text-body:#334155; --text-muted:#475569;
-      --violet:#4F46E5; --violet-press:#4338CA; --violet-soft:#DDD6FE;
-      --line-soft:#CBD5E1; --grid:rgba(15,23,42,.07);
-      --sh-card:4px 4px 0 #0F172A; --sh-btn:3px 3px 0 #0F172A;
-    }
-    html[data-theme="dark"] {
-      --paper:#0B0F19; --surface:#111827; --surface-2:#1E293B;
-      --ink:#94A3B8; --text:#F8FAFC; --text-body:#E2E8F0; --text-muted:#CBD5E1;
-      --violet:#4F46E5; --violet-press:#4338CA; --violet-soft:#312E81;
-      --line-soft:#475569; --grid:rgba(203,213,225,.09);
-      --sh-card:4px 4px 0 #020617; --sh-btn:3px 3px 0 #020617;
-    }
+    /* Self-contained Bento fallback: never depends on a network stylesheet. */
     body.dth-offline-bento {
       display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
       width:100%; min-height:100dvh; padding:0 0 calc(20px + env(safe-area-inset-bottom,0px));

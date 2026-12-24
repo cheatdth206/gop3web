@@ -12594,6 +12594,14 @@ def serve_seo_slug_page(seo_slug):
     if isinstance(SEO_SLUG_ALIASES, dict):
         alias_target = str(SEO_SLUG_ALIASES.get(slug) or "").strip().lstrip("/").lower()
         if alias_target and alias_target != slug:
+            if request.query_string:
+                # Preserve ordering and duplicate keys in retired tool links.
+                # Never mark query-bearing redirects as shared-cache eligible.
+                from urllib.parse import quote_from_bytes
+                query = quote_from_bytes(request.query_string, safe="!&$'()*+,-./:;=?@_%~")
+                response = redirect(f"/{alias_target}?{query}", code=301)
+                response.headers["Cache-Control"] = "private, no-store"
+                return response
             g._seo_redirect_edge_cacheable = True
             resp_301 = redirect(f"/{alias_target}", code=301)
             resp_301.headers["Cache-Control"] = "public, s-maxage=86400"

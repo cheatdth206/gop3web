@@ -4679,7 +4679,7 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
     cb_data = str(cb.get("data") or "").strip()
     _TG_ADMIN_CB_TLS.answered = False
     try:
-        from services.telegram_admin_intents import callback_requires_confirmation, claim_intent, finish_intent
+        from services.telegram_admin_intents import callback_requires_confirmation, claim_intent, finish_intent, describe_callback
         actor = str((cb.get("from") or {}).get("id") or "")
         msg = cb.get("message") or {}
         chat = msg.get("chat") or {}
@@ -4716,7 +4716,7 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
                 finish_intent(actor, token, succeeded)
         if callback_requires_confirmation(cb_data):
             tg_answer_callback(cb_id, "Vui lòng xác nhận.")
-            return _confirmation_prompt(chat["id"], cb_data[:64], {"type": "callback", "data": cb_data}, f"Thao tác: {cb_data}")
+            return _confirmation_prompt(chat["id"], cb_data[:64], {"type": "callback", "data": cb_data}, describe_callback(cb_data))
         return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
     except Exception:
         logger.exception("Telegram admin callback failed")
@@ -5945,8 +5945,19 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
             value = str(message.get("text") or "").strip()
             if re.fullmatch(r"[0-9.,%\s]+", value):
                 preview += f" • Giá trị: {value[:40]}"
+        if action.upper() in ("VCHNEW", "VOUCHER_TOPUP", "SH_WALU", "SH_PDC"):
+            amount_part = str(message.get("text") or "").split("|", 1)[0].strip()
+            if re.fullmatch(r"[+\-0-9.,%\s]+", amount_part):
+                preview += f" • Giá trị: {amount_part[:40]}"
+        if action.upper() == "MATCH" and action_parts and len(action_parts) >= 2:
+            safe_order = str(message.get("text") or "").strip().upper()
+            if re.fullmatch(r"[#A-Z0-9_-]{3,64}", safe_order):
+                preview += f" • Gán giao dịch {str(action_parts[1])[:32]} cho {safe_order}"
+        if action.upper() in ("VOUCHER_TOPUP", "SH_WALU", "SH_PDC") and action_parts and len(action_parts) >= 2:
+            preview += f" • Mã: {str(action_parts[1])[:64]}"
         if len(cmd) >= 4 and cmd[0].lower().split("@", 1)[0] in ("/shopadmin", "/khoso", "/shop") and cmd[1].lower() == "wallet":
-            preview += f" • Điều chỉnh ví {cmd[2]}: {cmd[3]}"
+            if re.fullmatch(r"[0-9]{1,19}", cmd[2]) and re.fullmatch(r"[+\-0-9.,]+", cmd[3]):
+                preview += f" • Điều chỉnh ví {cmd[2]}: {cmd[3]}"
         try:
             return _confirmation_prompt(chat_id, action, {"type": "message", "message": safe_message}, preview)
         except Exception:

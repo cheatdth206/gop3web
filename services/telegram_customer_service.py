@@ -2318,7 +2318,7 @@ def _build_hotlike_bot_packages() -> list[dict]:
     cfg = config_manager.load_config() or {}
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
 
-    from routes.orders import calculate_cart_item_server
+    from routes.orders import calculate_cart_item_server, CartUpstreamMaintenanceError
     out = []
     for key, service in hl_cfg.items():
         if key not in ("fire", "moment") or not isinstance(service, dict) or service.get("enabled", True) is False or service.get("active", True) is False:
@@ -2337,7 +2337,7 @@ def _build_hotlike_bot_packages() -> list[dict]:
         for qty in sorted(set(quantities)):
             try:
                 quote = calculate_cart_item_server(cfg, {"service_type": "hotlike", "service_key": key, "quantity": qty}, quote_only=True)
-            except ValueError:
+            except (ValueError, CartUpstreamMaintenanceError):
                 continue
             name = _scrub_partner_brands(str(quote["package_name"]))
             if _is_draft_test_package(name, key):

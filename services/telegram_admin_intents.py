@@ -41,6 +41,38 @@ def callback_requires_confirmation(data):
     return data in _MUTATING_CALLBACK_EXACT or data.startswith(_MUTATING_CALLBACK_PREFIXES)
 
 
+def describe_callback(data):
+    data = str(data)
+    entries = (
+        ("adm:approve:", "Duyệt thanh toán đơn"), ("adm:retry:", "Đẩy lại đơn"),
+        ("adm:cancel:", "Hủy đơn"), ("adm:reject:", "Từ chối đơn"),
+        ("o:ap:", "Duyệt thanh toán đơn"), ("o:rt:", "Gửi lại đơn"),
+        ("o:rf:", "Hoàn voucher đơn"), ("o:dn:", "Đánh dấu hoàn tất đơn"),
+        ("o:rmc:", "Xóa vĩnh viễn đơn"), ("o:cartretry:", "Đẩy lại giỏ hàng"),
+        ("o:ss:", "Đổi trạng thái đơn"), ("o:dt:", "Bàn giao theo mẫu cho đơn"),
+        ("v:mk:", "Tạo voucher giá trị (đ)"), ("v:tpa:", "Cộng thêm giá trị voucher"),
+        ("v:rv:", "Thu hồi voucher"), ("v:dlc:", "Xóa vĩnh viễn voucher"),
+        ("sh:uap:", "Duyệt nạp USDT"), ("sh:urj:", "Từ chối nạp USDT"),
+        ("sh:oref:", "Hoàn tiền đơn kho số về ví"), ("sh:odone:", "Đánh dấu đã giao hàng"),
+        ("s:tg:", "Bật/tắt dịch vụ"), ("s:csp:", "Đổi tỷ lệ giá Chung Sức"),
+        ("s:prpt:", "Bật/tắt gói Premium"), ("s:prt:", "Bật/tắt dịch vụ Premium"),
+    )
+    for prefix, label in entries:
+        if data.startswith(prefix):
+            return f"{label}: {data[len(prefix):]}"
+    return {
+        "d:bank": "Quét và đối soát giao dịch ngân hàng",
+        "d:sync": "Đồng bộ trạng thái đơn với đối tác",
+        "o:b_rt": "Đẩy lại hàng loạt đơn lỗi",
+        "o:b_cl": "Dọn dẹp đơn quá hạn",
+        "s:mxhsync": "Đồng bộ bảng giá MXH",
+        "s:mgrun": "Chạy bảo vệ biên lợi nhuận",
+        "p:tg": "Bật/tắt popup trên web",
+        "p:cl": "Xóa nội dung popup",
+        "p:viptg": "Bật/tắt ưu đãi VIP",
+    }.get(data, f"Thao tác quản trị: {data}")
+
+
 def message_requires_confirmation(message, action_parts):
     if action_parts:
         return str(action_parts[0]).upper() not in ("FIND", "SH_USR") and not str(action_parts[0]).upper().startswith("BC_")

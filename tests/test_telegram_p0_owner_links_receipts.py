@@ -250,3 +250,48 @@ def test_notification_retry_respects_deadline_without_http():
     from services.telegram_order_notifications import retry_customer_notifications
     import time
     assert retry_customer_notifications(limit=1, deadline_ts=time.monotonic())["skipped"] == "deadline"
+
+
+def test_stock_and_preorder_nonce_prevents_double_wallet_debit(monkeypatch):
+    """Real SQLite ledger + stock claim; no provider/Telegram/bank calls."""
+    from services import tg_shop_stock_service as stock
+    from services import tg_shop_wallet_service as wallet
+    import hashlib
+    engine = create_engine("sqlite:///:memory:")
+    tables = [models.AppConfig.__table__, models.Order.__table__, models.TelegramWalletUser.__table__,
+              models.TelegramWalletTx.__table__, models.DigitalStockCategory.__table__, models.DigitalStockProduct.__table__,
+              models.DigitalStockItem.__table__, models.DigitalPreOrder.__table__]
+    models.Base.metadata.create_all(engine, tables=tables)
+    factory = sessionmaker(bind=engine)
+    monkeypatch.setattr(models, "SessionLocal", factory)
+    monkeypatch.setattr(stock.config_manager, "load_config", lambda: {})
+    monkeypatch.setattr(stock, "get_exchange_rate_usdt", lambda **kw: 25000)
+    monkeypatch.setattr(stock, "notify_referral_bonus_safe", lambda *a, **kw: None)
+    db = factory()
+    try:
+        db.add_all([models.TelegramWalletUser(chat_id="111", balance_vnd=100000), models.DigitalStockCategory(id=1, name_vi="Synthetic QA")])
+        db.commit()
+        db.add(models.DigitalStockProduct(id=1, category_id=1, name_vi="QA stock", price_vnd=10000))
+        db.commit()
+        db.add_all([models.DigitalStockItem(product_id=1, secret_payload="SYNTHETIC-QA-ITEM-A", payload_hash=hashlib.sha256(b"qa-a").hexdigest(), acquisition_cost_vnd=1000),
+                    models.DigitalStockItem(product_id=1, secret_payload="SYNTHETIC-QA-ITEM-B", payload_hash=hashlib.sha256(b"qa-b").hexdigest(), acquisition_cost_vnd=1000)])
+        db.commit()
+        # Re-read live amount at execution. Stale quote fails before any debit.
+        stale = stock.purchase_digital_stock("111", 1, request_nonce="qa-stale", expected_total=9999)
+        assert not stale["ok"] and stale["error_code"] == "price_changed"
+        one = stock.purchase_digital_stock("111", 1, request_nonce="qa-buy", expected_total=10000)
+        assert one["ok"]
+        again = stock.purchase_digital_stock("111", 1, request_nonce="qa-buy", expected_total=10000)
+        assert not again["ok"] and again["error_code"] == "already_processed"
+        first_pre = stock.create_digital_preorder("111", 1, request_nonce="qa-pre", expected_total=10000)
+        assert first_pre["ok"]
+        repeat_pre = stock.create_digital_preorder("111", 1, request_nonce="qa-pre", expected_total=10000)
+        assert not repeat_pre["ok"] and repeat_pre["error_code"] == "already_processed"
+        db.expire_all()
+        assert db.query(models.TelegramWalletUser).filter_by(chat_id="111").one().balance_vnd == 80000
+        assert db.query(models.TelegramWalletTx).count() == 2
+        assert db.query(models.DigitalStockItem).filter_by(status="sold").count() == 1
+        assert db.query(models.DigitalPreOrder).count() == 1
+    finally:
+        db.close()
+        engine.dispose()

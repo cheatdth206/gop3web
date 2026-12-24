@@ -164,3 +164,79 @@
  header.ct-public-header.site-header .bento-auto-pill{display:inline-flex;align-items:center;gap:3px;background:var(--bb-mint);color:var(--bb-ink);border:1px solid var(--bb-ink);border-radius:6px;padding:1px 4px;font-size:8px;font-weight:900;white-space:nowrap;line-height:1.15}
  header.ct-public-header.site-header .bento-auto-pill::before{content:"";width:5px;height:5px;background:var(--bb-ink);border-radius:50%}
 }
+
+
+/* Auth surfaces: use the Bento palette on the content, not only the shared shell.
+   The login card stays a legible paper surface in every theme; the shell retains
+   the user's selected theme. Scoped rules leave other forms and auth JS intact. */
+@media screen {
+ body.dth-auth-page[data-auth-view="login"] .dth-auth-main {
+  width:100%;max-width:720px;margin-inline:auto;padding-inline:var(--bb-shell-px);
+  padding-bottom:32px;gap:16px;min-height:0
+ }
+ body.dth-auth-page[data-auth-view="login"] .dth-login-card.dth-auth-card {
+  --surface:var(--bb-surface);--surface-2:var(--bb-paper);
+  --ink:var(--bb-ink);--text:var(--bb-ink);--text-body:var(--bb-ink);
+  --color-ink:var(--bb-ink);--color-ink-2:var(--bb-muted);--color-ink-3:var(--bb-muted);
+  --color-surface:var(--bb-surface);--color-brand:var(--bb-indigo);--color-brand-hover:var(--bb-hover);
+  --color-danger-soft:#FFE4E6;--color-danger-ink:#991B1B;--color-danger-border:#991B1B;
+  --color-success-soft:var(--bb-mint-light);--color-success-ink:var(--bb-mint-ink);--color-success-border:var(--bb-mint-ink);
+  --r-card:var(--bb-radius-card);--bw-card:2px;--sh-card:var(--bb-shadow);
+  background:var(--bb-surface);color:var(--bb-ink);border:2px solid var(--bb-ink);
+  border-radius:var(--bb-radius-card);box-shadow:var(--bb-shadow);padding:16px;
+  display:grid;gap:20px;min-width:0;overflow:visible;color-scheme:light
+ }
+ .dth-login-card .dth-login-intro {
+  display:grid;grid-template-columns:minmax(0,1fr) 80px;align-items:start;gap:12px;
+  background:var(--bb-yellow);color:var(--bb-ink);border:1.5px solid var(--bb-ink);
+  border-radius:var(--bb-radius-inner);padding:18px;min-width:0;box-shadow:none
+ }
+ .dth-login-card .dth-login-intro-copy {min-width:0}
+ .dth-login-card .dth-login-badge {
+  display:inline-block;padding:5px 10px;border:1.5px solid var(--bb-ink);
+  border-radius:999px;background:var(--bb-mint);color:var(--bb-ink);
+  font-size:.72rem;font-weight:800;line-height:1.4;margin-bottom:10px
+ }
+ .dth-login-card .dth-login-intro .dth-auth-title {
+  font-family:var(--bb-font);font-size:clamp(1.5rem,4vw,2.25rem);
+  line-height:1.27;letter-spacing:-.02em;font-weight:800;color:var(--bb-ink);margin:0 0 8px
+ }
+ .dth-login-card .dth-auth-title .hl {
+  background:none;color:var(--bb-ink);-webkit-text-fill-color:currentColor;padding:0
+ }
+ .dth-login-card .dth-login-intro .dth-auth-sub {
+  color:var(--bb-ink);font-size:.9375rem;line-height:1.6;margin:0
+ }
+ .dth-login-sticker {display:block;width:80px;height:80px;max-width:100%;align-self:center}
+ .dth-login-form-panel {min-width:0;padding:2px 2px 6px}
+ .dth-login-card .dth-wizard-field label {color:var(--bb-ink);line-height:1.5;font-weight:700}
+ .dth-login-card .dth-wizard-input {
+  color:var(--bb-ink);background:var(--bb-surface);border:2px solid var(--bb-ink);
+  border-radius:var(--bb-radius-control);min-height:48px;box-shadow:none;font-size:1rem
+ }
+ .dth-login-card .dth-wizard-input::placeholder {color:var(--bb-muted);opacity:1}
+ .dth-login-card .dth-wizard-input[aria-invalid="true"] {border-color:#991B1B}
+ .dth-login-card .dth-btn-primary {
+  border:2px solid var(--bb-ink);border-radius:var(--bb-radius-control);
+  color:white;background:var(--bb-indigo);box-shadow:var(--bb-shadow-button);
+  min-height:48px;padding:10px 16px;line-height:1.45;white-space:normal;
+  transition:transform var(--bb-motion),box-shadow var(--bb-motion),background-color var(--bb-motion)
+ }
+ .dth-login-card .dth-btn-outline {border:2px solid var(--bb-ink);color:var(--bb-ink);background:var(--bb-surface);box-shadow:var(--bb-shadow-button)}
+ .dth-login-card .dth-btn-primary:disabled {box-shadow:none;transform:none;opacity:.85}
+ @media(hover:hover) {
+  .dth-login-card .dth-btn-primary:not(:disabled):hover {
+   background:var(--bb-hover);transform:translate(-2px,-2px);box-shadow:var(--bb-shadow-hover)
+  }
+ }
+ .dth-login-card .dth-btn-primary:not(:disabled):active {transform:translate(3px,3px);box-shadow:none}
+ .dth-login-card .dth-auth-alert[hidden],.dth-login-card .dth-auth-feedback[hidden] {display:none}
+ .dth-login-card .dth-auth-note {color:var(--bb-muted)}
+ @media(max-width:374px) {
+  body.dth-auth-page[data-auth-view="login"] .dth-login-card.dth-auth-card {padding:12px;gap:16px}
+  .dth-login-card .dth-login-intro {grid-template-columns:minmax(0,1fr);padding:14px}
+  .dth-login-sticker {display:none}
+ }
+ html:is([data-font-scale="115"],[data-font-scale="130"]) .dth-login-card .dth-login-intro {grid-template-columns:minmax(0,1fr)}
+ html:is([data-font-scale="115"],[data-font-scale="130"]) .dth-login-sticker {display:none}
+}

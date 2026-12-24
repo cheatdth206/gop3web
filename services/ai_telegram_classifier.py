@@ -369,6 +369,8 @@ def handle_classified_telegram_message(
             ai_result, status = classify_customer_message(signal, client_key=f"tg:{chat_id}", http_post=http_post)
             if status == 200:
                 classification = {**ai_result, "order_id": None, "summary": str(text or "")[:120]}
+                if classification["intent"] in ("khieu_nai", "hoi_don"):
+                    classification = local_intent
                 if classification["intent"] == "hoi_gia":
                     price_request = parse_price_request(signal, get_context(sess_row))
                     if price_request is not None:
@@ -465,10 +467,8 @@ def handle_classified_telegram_message(
             "reply": reply,
         }
 
-    # 4. OTHER -> concise helpful Vietnamese reply
-    reply = enforce_bot_reply_rules(
-        f"Chào bạn, mình là trợ lý hỗ trợ của DTHub! Bạn có thể nhắn mình hỏi bảng giá dịch vụ, "
-        f"gửi mã đơn để tra tiến độ hoặc báo sự cố đơn hàng cần kiểm tra. Xem nhanh tại {base_url} nhé!"
-    )
+    # General conversation is bounded to DTHub; no data access or mutation.
+    from services.telegram_conversation import customer_chat
+    reply = customer_chat(text, get_context(sess_row), chat_id, http_post=http_post)
     send_fn(chat_id, reply)
     return {"action": "ai_other_reply", "intent": intent, "reply": reply}

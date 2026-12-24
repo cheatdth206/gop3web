@@ -5940,7 +5940,8 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 from config.features import is_feature_enabled as _is_feat_enabled
                 from services.telegram_price_consult import parse_price_request, get_context
                 price_intent = parse_price_request(text, get_context(sess_row))
-                if price_intent is not None or _is_feat_enabled("ai_telegram_complaint_router"):
+                conversational = str(os.getenv("DTH_CUSTOMER_AI_CHAT_ENABLED", "true")).lower() not in ("0", "false", "off", "no")
+                if price_intent is not None or conversational or _is_feat_enabled("ai_telegram_complaint_router"):
                     from services.ai_telegram_classifier import handle_classified_telegram_message
                     res = handle_classified_telegram_message(
                         sess,
@@ -5952,7 +5953,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                     )
                     return {"handled": True, **res}
             except Exception as exc:
-                logger.warning("[ai_telegram_complaint_router fallback] %s", exc)
+                logger.warning("Telegram conversational router failed (%s)", type(exc).__name__)
 
             res = _handle_support_ticket_message(
                 sess,

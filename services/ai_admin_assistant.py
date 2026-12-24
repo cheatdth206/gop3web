@@ -337,8 +337,7 @@ def handle_admin_ai_message(message: dict, cfg: dict, *, is_admin, send_message)
     explicit = cmd in ("/ai", "/troly")
     question = (parts[1].strip() if len(parts) > 1 else "") if explicit else text
     if not explicit:
-        if text.startswith("/") or not (_phones(text) or _local_intent(text) != "unknown"
-                or re.search(r"\b(zalo|so dien thoai)\b|khach.*mua", _fold(text))):
+        if text.startswith("/") or re.fullmatch(r"#?(?:CARTB?|HL|CS|LK|TT|PR|BUY|PRE)[A-Z0-9-]{4,24}", text, re.I):
             return None
     sender = str((message.get("from") or {}).get("id") or "")
     chat = message.get("chat") or {}
@@ -354,6 +353,9 @@ def handle_admin_ai_message(message: dict, cfg: dict, *, is_admin, send_message)
         return {"ok": bool(isinstance(sent, dict) and sent.get("ok")), "handled": True, "is_admin": True}
     try:
         reply = answer_admin_question(question, cfg, explicit=explicit)
+        if question and reply == _HELP:
+            from services.telegram_conversation import admin_chat
+            reply = admin_chat(question, chat_id)
     except Exception:
         reply = "⚠️ Chưa thể đọc dữ liệu DTHub. Hãy thử lại sau."
     sent = send_message(chat_id, reply)

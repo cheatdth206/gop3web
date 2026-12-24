@@ -16,7 +16,10 @@ from services.telegram_update_receipts import claim_update, finish_update, get_u
 @pytest.fixture
 def db(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
-    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__])
+    from models_growth_security import AdminAuditLog
+    import models_growth_security
+    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, AdminAuditLog.__table__])
+    monkeypatch.setattr(models_growth_security, "ensure_growth_security_tables", lambda: None)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(models, "SessionLocal", factory)
     sess = factory()
@@ -102,3 +105,35 @@ def test_canonical_progress_does_not_reach_100_before_completed():
     assert models.compute_public_order_tracking_state(order)["buff_percent"] == 99
     order["status"] = "COMPLETED"
     assert models.compute_public_order_tracking_state(order)["buff_percent"] == 100
+
+
+def test_admin_intent_actor_bound_encrypted_and_one_use(db, monkeypatch):
+    from services.telegram_admin_intents import create_intent, claim_intent, finish_intent
+    from models_growth_security import AdminAuditLog
+    monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)
+    token = create_intent("111", "o:rf:TTQA", {"type": "callback", "data": "o:rf:TTQA"})
+    row = db.query(models.TelegramAdminIntent).first()
+    assert "o:rf:TTQA" not in row.payload_cipher
+    assert claim_intent("222", token) is None
+    assert claim_intent("111", token) == {"type": "callback", "data": "o:rf:TTQA"}
+    assert claim_intent("111", token) is None
+    finish_intent("111", token, True)
+    db.expire_all()
+    assert row.state == "DONE"
+    assert row.payload_cipher == ""
+    assert db.query(AdminAuditLog).count() == 3
+
+
+def test_admin_mutation_gate_and_cancel(db, monkeypatch):
+    from services.telegram_admin_intents import callback_requires_confirmation, message_requires_confirmation, create_intent, claim_intent
+    monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)
+    for data in ("o:ap:TTQA", "o:rf:TTQA", "v:tpa:QA:50000", "sh:uap:5", "adm:approve:TTQA", "s:csp:150"):
+        assert callback_requires_confirmation(data)
+    for data in ("m:home", "o:v:TTQA", "adm:cart:CARTQA", "o:ed:TTQA"):
+        assert not callback_requires_confirmation(data)
+    assert message_requires_confirmation({"text": "/shopadmin wallet 111 +50000"}, None)
+    assert message_requires_confirmation({"text": "50000"}, ["VCHNEW"])
+    assert not message_requires_confirmation({"text": "/stats"}, None)
+    token = create_intent("111", "wallet", {"type": "message"})
+    assert claim_intent("111", token, cancel=True) == {}
+    assert claim_intent("111", token) is None

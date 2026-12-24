@@ -105,6 +105,8 @@ def get_telegram_webhook_secret(bot_token: str = None) -> str:
     env_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
     if env_secret:
         return env_secret
+    if str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes"):
+        return ""
     token = str(bot_token if bot_token is not None else (os.getenv("TELEGRAM_BOT_TOKEN") or "")).strip()
     if not token:
         return ""
@@ -1491,22 +1493,20 @@ def _render_dash_screen() -> tuple[str, dict]:
     db = models.SessionLocal()
     try:
         profit = models.get_profit_summary(db)
-        paid_orders = db.query(models.Order).filter(
-            models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"])
-        ).all()
-        total_rev = 0
-        total_cost = 0
-        svc_rev = {k: 0 for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
-        svc_cnt = {k: 0 for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
-        for o in paid_orders:
-            amt = int(o.amount or 0)
-            cost = int(getattr(o, "cost_amount", 0) or 0)
-            total_rev += amt
-            total_cost += cost
-            st = str(o.service_type or "").strip().lower()
-            if st in svc_rev:
-                svc_rev[st] += amt
-                svc_cnt[st] += 1
+        from datetime import timedelta
+        from sqlalchemy import func
+        all_b = profit.get("all_time") or {}
+        total_rev = int(all_b.get("cash_revenue") or 0)
+        total_cost = int(all_b.get("cost") or 0)
+        svc = all_b.get("by_service") or {}
+        svc_rev = {k: int((svc.get(k) or {}).get("cash_revenue") or 0) for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
+        svc_cnt = {k: int((svc.get(k) or {}).get("orders") or 0) for k in svc_rev}
+        now = models.now_gmt7()
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        created_today = db.query(models.Order).filter(models.Order.created_at >= today_start).count()
+        failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
+        delayed = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING", "DISPATCHING", "COORDINATING"]),
+            func.coalesce(models.Order.updated_at, models.Order.paid_at, models.Order.created_at) <= now - timedelta(hours=1)).count()
         unmatched_cnt = db.query(models.UnmatchedTransaction).filter(models.UnmatchedTransaction.status == "PENDING").count()
     finally:
         db.close()
@@ -1533,7 +1533,11 @@ def _render_dash_screen() -> tuple[str, dict]:
             f"• {_esc(_SERVICE_LABELS[k])}: <b>{_esc(_fmt_vnd(rev_val))}</b> ({svc_cnt[k]} đơn)\n"
             f"  <code>{bar}</code>"
         )
-    lines.append(f"\n⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
+    lines.append(f"\n📦 Đơn tạo hôm nay: <b>{created_today}</b> • Lỗi: <b>{failed_cnt}</b> • Đang chạy chưa cập nhật ≥ 1 giờ: <b>{delayed}</b>")
+    lines.append(f"⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
+    if int(all_b.get("unknown_cost_orders") or 0):
+        lines.append(f"⚠️ {int(all_b['unknown_cost_orders'])} đơn thiếu giá vốn; lãi ròng chưa đầy đủ.")
+    lines.append("Số dư nguồn: bấm Kiểm tra ví để lấy số liệu mới. • /receipts: lượt webhook cần kiểm tra.")
 
     kb = {
         "inline_keyboard": [
@@ -4636,13 +4640,15 @@ def _is_admin(sender_id, cfg: dict = None) -> bool:
 def _confirmation_prompt(chat_id, action, payload, preview):
     from services.telegram_admin_intents import create_intent
     token = create_intent(str(chat_id), action, payload)
-    tg_send_message(chat_id,
+    sent = tg_send_message(chat_id,
         "<b>🔐 XÁC NHẬN THAO TÁC ADMIN</b>\n"
         f"{_esc(preview[:220])}\n\nChỉ áp dụng khi bạn bấm Xác nhận trong 5 phút.",
         reply_markup={"inline_keyboard": [
             [{"text": "✅ Xác nhận", "callback_data": f"cf:y:{token}"}, {"text": "Hủy", "callback_data": f"cf:n:{token}"}],
             [{"text": "🏠 Trang chủ", "callback_data": "m:home"}],
         ]})
+    if not isinstance(sent, dict) or not sent.get("ok"):
+        return {"ok": False, "handled": True, "confirmation_required": True, "is_admin": True}
     return {"ok": True, "handled": True, "confirmation_required": True, "is_admin": True}
 
 
@@ -4690,7 +4696,7 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
                 finish_intent(actor, token, succeeded)
         if callback_requires_confirmation(cb_data):
             tg_answer_callback(cb_id, "Vui lòng xác nhận.")
-            return _confirmation_prompt(chat["id"], cb_data.split(":")[0] + ":" + cb_data.split(":")[1], {"type": "callback", "data": cb_data}, f"Thao tác: {cb_data}")
+            return _confirmation_prompt(chat["id"], cb_data[:64], {"type": "callback", "data": cb_data}, f"Thao tác: {cb_data}")
         return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
     except Exception:
         logger.exception("Telegram admin callback failed")
@@ -5993,6 +5999,28 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
     ai_result = handle_admin_ai_message(message, active_cfg, is_admin=_is_admin, send_message=tg_send_message)
     if ai_result is not None:
         return ai_result
+
+    if cmd in ("/receipts", "/tele_errors"):
+        import models
+        from datetime import timedelta
+        from sqlalchemy import and_, or_
+        db = models.SessionLocal()
+        try:
+            cutoff = models.now_gmt7() - timedelta(minutes=15)
+            rows = db.query(models.TelegramUpdateReceipt).filter(or_(
+                models.TelegramUpdateReceipt.state == "FAILED",
+                and_(models.TelegramUpdateReceipt.state == "PROCESSING", models.TelegramUpdateReceipt.created_at <= cutoff),
+            )).order_by(models.TelegramUpdateReceipt.created_at.desc()).limit(20).all()
+            lines = ["<b>Telegram • lượt xử lý cần kiểm tra</b>"]
+            if not rows:
+                lines.append("Không có lượt lỗi hoặc quá 15 phút chưa hoàn tất.")
+            for row in rows:
+                lines.append(f"• {_esc(row.bot)} / <code>{row.update_id}</code> — {_esc(row.state)}")
+            lines.append("Kiểm tra đơn/giao dịch thật trên web trước khi thao tác lại. Bot không tự chạy lại tác vụ có thể đã chuyển tiền.")
+            tg_send_message(chat_id, "\n".join(lines), reply_markup={"inline_keyboard": [[{"text": "Trang chủ", "callback_data": "m:home"}]]})
+            return {"ok": True, "handled": True, "is_admin": True}
+        finally:
+            db.close()
 
     if cmd in ("/admin", "/start", "/menu", "/help"):
         resp_text, kb = _render_home_screen(active_cfg, site_base_url)

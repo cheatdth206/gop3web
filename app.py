@@ -8726,8 +8726,17 @@ def telegram_webhook():
         logger.warning("[Telegram Webhook] Rejected invalid X-Telegram-Bot-Api-Secret-Token (returning 200 ignored to stop retry loop).")
         return jsonify({"ok": True, "ignored": True}), 200
 
+    from services.telegram_update_receipts import claim_update, finish_update, get_update_state
+    update_id = update.get("update_id")
+    if type(update_id) is not int or update_id < 0:
+        return jsonify({"ok": False, "error": "invalid_update_id"}), 400
+    if not claim_update("admin", update_id):
+        state = get_update_state("admin", update_id)
+        if state != "DONE":
+            logger.warning("Telegram receipt requires review: bot=admin update_id=%s state=%s", update_id, state)
+        return jsonify({"ok": state == "DONE", "duplicate": True, "receipt_state": state}), 200
     try:
-        return _handle_telegram_webhook_update(
+        result = _handle_telegram_webhook_update(
             update,
             bot_token=bot_token,
             cfg=cfg,
@@ -8741,8 +8750,11 @@ def telegram_webhook():
             _strip_html_plain=_strip_html_plain,
             truncate_telegram_html=truncate_telegram_html,
         )
+        finish_update("admin", update_id)
+        return result
     except Exception as exc:
-        logger.exception("[Telegram Webhook] unhandled error: %s", exc)
+        finish_update("admin", update_id, failed=True)
+        logger.exception("[Telegram Webhook] unhandled error")
         cb_id_fallback = ((update.get("callback_query") or {}).get("id") if isinstance(update, dict) else None)
         if cb_id_fallback:
             try:

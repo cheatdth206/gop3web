@@ -108,7 +108,7 @@ def claim_intent(actor, token, cancel=False):
     db = models.SessionLocal()
     try:
         row = db.get(models.TelegramAdminIntent, key)
-        if row is None or row.actor_id != str(actor):
+        if row is None or row.actor_id != str(actor) or row.state != "PENDING":
             return None
         action = row.action_name
         state = "CANCELLED" if cancel else "EXECUTING"

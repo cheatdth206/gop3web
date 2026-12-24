@@ -315,7 +315,8 @@ def get_customer_bot_config(db=None) -> dict:
         db=db,
     )
 
-    db_tok = str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
+    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
+    db_tok = "" if env_only else str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
     env_tok = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
     if db_tok and not _is_masked_placeholder(db_tok):
         token = db_tok
@@ -327,7 +328,7 @@ def get_customer_bot_config(db=None) -> dict:
         token = ""
         token_source = ""
 
-    db_sec = str(db_vals.get(SETTING_KEY_WEBHOOK_SECRET) or "").strip()
+    db_sec = "" if env_only else str(db_vals.get(SETTING_KEY_WEBHOOK_SECRET) or "").strip()
     env_sec = str(os.environ.get("CUSTOMER_TELEGRAM_WEBHOOK_SECRET") or "").strip()
     if db_sec and not _is_masked_placeholder(db_sec):
         webhook_secret = db_sec
@@ -561,6 +562,10 @@ def sync_customer_bot_webhook(
     """
     cur_cfg = get_customer_bot_config(db=db)
     raw_input_token = str(bot_token or "").strip()
+    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
+    if env_only and (not cur_cfg.get("has_webhook_secret") or (raw_input_token and not _is_masked_placeholder(raw_input_token))):
+        return {"ok": False, "success": False, "error": "env_credentials_required", "status_code": 400,
+                "msg": "Cấu hình lại token và webhook secret trong biến môi trường; không lưu khóa vào DB."}
     using_new_token = bool(raw_input_token and not _is_masked_placeholder(raw_input_token))
     token = raw_input_token if using_new_token else cur_cfg["token"]
 
@@ -600,7 +605,7 @@ def sync_customer_bot_webhook(
 
     # Persist generated secret BEFORE calling Telegram setWebhook so the DB is always in sync
     # with the secret sent to Telegram (prevents 403 mismatch if DB write fails after setWebhook).
-    if not str(cur_cfg.get("webhook_secret") or "").strip() or using_new_token:
+    if not env_only and (not str(cur_cfg.get("webhook_secret") or "").strip() or using_new_token):
         pre_updates = {
             SETTING_KEY_WEBHOOK_SECRET: webhook_secret,
             SETTING_KEY_BOT_USERNAME: real_username,
@@ -615,7 +620,7 @@ def sync_customer_bot_webhook(
         payload={
             "url": webhook_url,
             "secret_token": webhook_secret,
-            "allowed_updates": ["message", "edited_message", "callback_query"],
+            "allowed_updates": ["message", "callback_query"],
             "drop_pending_updates": False,
         },
         use_get=False,
@@ -682,6 +687,9 @@ def sync_customer_bot_webhook(
     }
     if using_new_token:
         db_updates[SETTING_KEY_BOT_TOKEN] = token
+    if env_only:
+        db_updates.pop(SETTING_KEY_WEBHOOK_SECRET, None)
+        db_updates.pop(SETTING_KEY_BOT_TOKEN, None)
     _write_db_settings_map(db_updates, db=db)
 
     url_matches = (actual_url == webhook_url)

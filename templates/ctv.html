@@ -55,6 +55,7 @@
 </main>
 {{ public_footer(brand_name='DTHub') }}
 {% include 'partials/mobile_sticky_bar.html' %}
+<script src="{{ url_for('static',filename='js/theme.js',v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static',filename='js/ctv.js',v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static',filename='js/ux_upgrade.js',v=asset_ver) }}" defer></script>
 </body>

@@ -34,11 +34,9 @@
       var pref = (saved === "light" || saved === "dark" || saved === "anime-paper" || saved === "system") ? saved : "light";
       var sysDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
       var t = pref === "system" ? (sysDark ? "dark" : "light") : pref;
-      // Bento storefront and its order lookup have an intentionally light palette.
-      // Preserve the stored preference for all other pages (including Admin).
-      {% if request.path in ['/', '/home', '/tra-cuu'] %}
-      root.dataset.bentoLight = "1";
-      t = "light";
+      // Bento layout is independent of the customer's chosen color mode.
+      {% if not request.path.startswith('/admin') %}
+      root.dataset.bentoSurface = "1";
       {% endif %}
       var isDark = t === "dark";
       root.dataset.theme = t;

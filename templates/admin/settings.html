@@ -6,12 +6,13 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-settings" data-screen-label="admin-settings">
-  <!-- 5 tab độc lập: mỗi lần chỉ hiện 1 tab -->
+  <!-- 6 tab độc lập: mỗi lần chỉ hiện 1 tab -->
   <nav class="adm-page-tabs" data-adm-tabs="settings" aria-label="Nhóm cài đặt cốt lõi">
     <button type="button" class="adm-page-tab" data-adm-tab="bank" aria-controls="settingsTabBank"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> Ngân hàng &amp; VietQR</button>
     <button type="button" class="adm-page-tab" data-adm-tab="wallet" aria-controls="settingsTabWallet"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Ví Web Mẹ &amp; Margin</button>
     <button type="button" class="adm-page-tab" data-adm-tab="vip" aria-controls="settingsTabVip"><i class="fa-solid fa-gem" aria-hidden="true"></i> VIP &amp; Affiliate</button>
     <button type="button" class="adm-page-tab" data-adm-tab="bot" aria-controls="settingsTabBot"><i class="fa-solid fa-robot" aria-hidden="true"></i> Bot &amp; Đồng bộ</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="ai" aria-controls="settingsTabAi">AI &amp; API</button>
     <button type="button" class="adm-page-tab" data-adm-tab="security" aria-controls="settingsTabSecurity"><i class="fa-solid fa-lock" aria-hidden="true"></i> Mật khẩu &amp; Backup</button>
   </nav>
 
@@ -473,6 +474,44 @@
   </div>
   </div>
 
+  <div id="settingsTabAi" data-adm-tab-panel="ai" role="tabpanel">
+    <div class="admin-card">
+      <div class="card-header">
+        <h3>Nhà cung cấp AI Gợi ý Combo</h3>
+        <p class="card-subtitle">AI giải thích combo theo bảng giá thật và thứ tự sử dụng; không thay đổi giá hay số lượng. API key chỉ lưu mã hoá bên máy chủ.</p>
+      </div>
+      <p id="aiProviderStatus" role="status" aria-live="polite">Đang tải trạng thái…</p>
+      <form id="aiProviderForm" class="admin-form" autocomplete="off">
+        <div class="form-group">
+          <label for="aiProviderChoice">Nhà cung cấp</label>
+          <select id="aiProviderChoice" class="admin-input">
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="env">Dùng cấu hình máy chủ (ENV)</option>
+          </select>
+        </div>
+        <div id="aiProviderFields">
+          <div class="form-group">
+            <label for="aiProviderModel">Mô hình</label>
+            <input class="admin-input" id="aiProviderModel" maxlength="100" placeholder="Để trống để dùng mặc định">
+          </div>
+          <div class="form-group">
+            <label for="aiProviderKey">API key</label>
+            <input class="admin-input" id="aiProviderKey" type="password" maxlength="512" autocomplete="new-password" placeholder="Để trống để giữ key của nhà cung cấp hiện tại">
+          </div>
+        </div>
+        <div class="form-group" id="aiProviderReset" hidden>
+          <label><input id="aiProviderConfirmReset" type="checkbox"> Xác nhận xoá key đã lưu trong Admin và quay về cấu hình máy chủ.</label>
+        </div>
+        <div class="form-group">
+          <label for="aiProviderPassword">Mật khẩu quản trị để xác nhận</label>
+          <input id="aiProviderPassword" class="admin-input" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" id="aiProviderSave" class="btn-admin-action">Lưu cấu hình AI</button>
+      </form>
+    </div>
+  </div>
+
   <div id="settingsTabSecurity" data-adm-tab-panel="security" role="tabpanel">
   <div class="settings-two-col-grid">
     <div class="admin-card">
@@ -546,4 +585,5 @@
 
 {% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin/settings.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/ai_settings.js', v=asset_ver) }}"></script>
 {% endblock %}

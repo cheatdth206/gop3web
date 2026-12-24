@@ -799,3 +799,16 @@ html[data-theme="dark"], html.dark {
 
 /* Grid remains visible with either contrast palette. */
 html:is([data-theme="dark"],.dark):not([data-bento-light="1"]) { --bb-grid-line: rgba(248,250,252,.045); }
+
+/* Public Bento color pairs. Keep layout independent of the selected theme. */
+:root {--bb-link:var(--bb-indigo);--bb-shadow-ink:#0F172A}
+html[data-bento-surface="1"][data-theme="dark"] {
+ --bb-paper:#0D121D;--bb-surface:#172131;--bb-ink:#E2E8F0;--bb-muted:#B8C5D7;
+ --bb-link:#B5B2FF;--bb-yellow:#453B18;--bb-yellow-accent:#645220;
+ --bb-pink:#48253B;--bb-pink-accent:#684056;
+ --bb-lav:#302955;--bb-lav-accent:#46386F;--bb-mint:#22483B;--bb-mint-light:#173B31;--bb-mint-ink:#A7F3D0;
+ --bb-blue:#203A54;--bb-blue-light:#29496B;--bb-warning:#493617;--bb-warning-ink:#FDE68A;
+ --bb-danger:#B91C1C;--bb-shadow-ink:#020617;--bb-grid-line:rgba(248,250,252,.045);
+ --bb-shadow:4px 4px 0 var(--bb-shadow-ink);--bb-shadow-hover:5px 5px 0 var(--bb-shadow-ink);
+ --bb-shadow-small:2px 2px 0 var(--bb-shadow-ink);--bb-shadow-button:3px 3px 0 var(--bb-shadow-ink);
+}

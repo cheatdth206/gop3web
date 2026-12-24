@@ -49,7 +49,8 @@
     const homeNav = doc.querySelector("#dthMobileStickyBar.dth-native-home-nav");
     if (homeNav && isLand()) {
       homeNav.querySelectorAll("a").forEach(a => {
-        const selected = a.getAttribute("aria-label") === (open ? "Dịch vụ" : "Trang chủ");
+        const section = doc.body.dataset.homeSection;
+        const selected = a.getAttribute("aria-label") === ((open && (nTab(exp) === "guide" || doc.documentElement.dataset.activeTab === "guide")) || section === "support" ? "Hỗ trợ" : open || section === "services" ? "Dịch vụ" : "Trang chủ");
         a.classList.toggle("is-active", selected);
         if (selected) a.setAttribute("aria-current", "page");
         else a.removeAttribute("aria-current");
@@ -92,6 +93,10 @@
   function openStep2(tabName, opts) {
     if (!doc.body) return;
     const o = opts || {}, key = nTab(tabName) || "hotlike";
+    if (doc.body.dataset.homeSection) {
+      delete doc.body.dataset.homeSection;
+      try { const u = new URL(location.href); u.searchParams.delete("view"); if (["#khac","#dthServicePicker"].includes(u.hash)) u.hash = ""; history.replaceState({}, "", u); } catch (_) {}
+    }
     if (key === "lookup") {
       window.location.href = "/tra-cuu";
       return;
@@ -124,7 +129,7 @@
   const toHomeUrl = (st) => {
     try {
       const u = new URL(location.href);
-      "tab topic platform action tool subtool giftcode gc cart".split(" ").forEach((p) => u.searchParams.delete(p));
+      "view tab topic platform action tool subtool giftcode gc cart".split(" ").forEach((p) => u.searchParams.delete(p));
       if (u.hash && u.hash !== "#dthServicePicker") u.hash = "";
       u.pathname = "/";
       history?.replaceState?.(st, "", u.pathname + u.search + u.hash);
@@ -132,6 +137,7 @@
   };
 
   function closeStep2() {
+    delete doc.body.dataset.homeSection;
     resetStep1();
     toHomeUrl({});
     go($("dthServicePicker"));
@@ -189,16 +195,11 @@
     const t = ev.target;
     if (!t?.closest || !isLand()) return;
     const stop = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-    if (t.closest("[data-nav-services]")) {
+    const sectionLink = t.closest("[data-nav-services],[data-bento-support]");
+    if (sectionLink && sectionLink.closest("#dthMobileStickyBar")) {
       stop();
-      if (doc.body.classList.contains(S2)) closeStep2();
-      go($("dthServicePicker"));
-      const nav = doc.querySelector("#dthMobileStickyBar");
-      nav?.querySelectorAll("a").forEach(a => {
-        const on = a.hasAttribute("data-nav-services");
-        a.classList.toggle("is-active", on);
-        if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-      });
+      const section = sectionLink.hasAttribute("data-nav-services") ? "services" : "support";
+      showHomeSection(section, true);
       return;
     }
     const cta = t.closest("#heroPrimaryCta");
@@ -238,6 +239,30 @@
     if (btn) burst(btn, ev);
   }
 
+  // Explicit service/support destinations survive a cross-page navigation, PWA
+  // launch and back/forward; the view is not just a hash that can lose scroll.
+  function showHomeSection(section, push) {
+    const target = section === "support" ? $("khac") : $("dthServicePicker");
+    if (!target) return;
+    doc.body.dataset.homeSection = section;
+    resetStep1();
+    if (push) {
+      const u = new URL(location.origin + "/");
+      u.searchParams.set("view", section);
+      u.hash = section === "support" ? "khac" : "dthServicePicker";
+      history.pushState({}, "", u);
+    }
+    requestAnimationFrame(() => target.scrollIntoView({block:"start",behavior:"instant"}));
+    syncPicker();
+  }
+  function requestedHomeSection() {
+    const p = new URLSearchParams(location.search);
+    if (p.get("tab") || p.get("cart") || p.get("giftcode") || p.get("gc")) return "";
+    const v = p.get("view");
+    return v === "support" || location.hash === "#khac" ? "support" :
+      v === "services" || location.hash === "#dthServicePicker" ? "services" : "";
+  }
+
   function init() {
     initAnn(); showNap(); wrapSw();
     if (isLand()) {
@@ -254,7 +279,9 @@
       } else {
         // Clean Home landing: show ONLY Step 1 Service Picker until customer chooses a service
         resetStep1();
-        if (location.pathname === "/home" || wantOpenCart) toHomeUrl(null);
+        const section = requestedHomeSection();
+        if (section) showHomeSection(section, false);
+        else if (location.pathname === "/home" || wantOpenCart) toHomeUrl(null);
       }
       if (wantOpenCart) {
         setTimeout(() => {
@@ -263,9 +290,14 @@
       }
       syncStep3();
       obs($("paymentModal"), syncStep3, ["style", "class", "aria-hidden", "hidden"]);
+      addEventListener("popstate", () => {
+        const section = requestedHomeSection();
+        if (section) showHomeSection(section, false);
+        else if (!getUrlTab() && !new URLSearchParams(location.search).get("tab")) {delete doc.body.dataset.homeSection;resetStep1();}
+      });
       addEventListener("hashchange", () => {
         const h = location.hash;
-        if (h === "#dthServicePicker") return;
+        if (h === "#dthServicePicker" || h === "#khac") { if (!new URLSearchParams(location.search).get("tab")) showHomeSection(h === "#khac" ? "support" : "services", false); return; }
         const k = /^#tool-/i.test(h) ? "tools" : nTab(h);
         if (k === "lookup") { window.location.href = "/tra-cuu"; return; }
         if (k) openStep2(k);

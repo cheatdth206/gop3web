@@ -5938,7 +5938,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         ):
             try:
                 from config.features import is_feature_enabled as _is_feat_enabled
-                if _is_feat_enabled("ai_telegram_complaint_router"):
+                from services.telegram_price_consult import parse_price_request, get_context
+                price_intent = parse_price_request(text, get_context(sess_row))
+                if price_intent is not None or _is_feat_enabled("ai_telegram_complaint_router"):
                     from services.ai_telegram_classifier import handle_classified_telegram_message
                     res = handle_classified_telegram_message(
                         sess,

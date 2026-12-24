@@ -4719,8 +4719,9 @@ function renderMxhSelectedSummary() {
   if (summaryEl) {
     const selected = gMxhSelectedService;
     const searching = Boolean(String(gMxhPickerSearch || "").trim());
-    summaryEl.hidden = !selected || !searching;
-    summaryEl.textContent = selected && searching ? "Đang chọn: " + parseMxhServiceMeta(selected).radioName : "";
+    const outside=selected&&!gMxhFilteredServices.some(e=>e.meta.serviceId===String(selected.service_id));
+    summaryEl.hidden=!selected||(!searching&&!outside);
+    summaryEl.textContent=selected&&(searching||outside)?`Đang chọn #${selected.service_id}: ${parseMxhServiceMeta(selected).radioName}${outside?" · Ngoài nhóm lọc hiện tại":""}`:"";
   }
   if (bodyEl) {
     bodyEl.hidden = false;
@@ -4731,7 +4732,10 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   const { service, meta } = entry;
   const displayIndex = entry.displayIndex ?? rowIndex;
   const isSel = meta.serviceId === selectedId;
-  const badge = entry.highlight || pickMxhRadioBadge(service, meta, displayIndex);
+  const badge = entry.highlight || (meta.isMaintenance ? {text:"Bảo trì",cls:"badge-nowarranty"} : meta.hasWarranty ? {text:meta.warrantyLabel,cls:"badge-warranty"} : meta.isFast ? {text:"Lên nhanh",cls:"badge-fast"} : {text:"Không bảo hành",cls:"badge-nowarranty"});
+  const shortenedName=meta.radioName.replace(/^(?:TikTok|Facebook|Instagram|YouTube|Telegram|Threads|Twitter|Shopee)\s*[-:–]?\s*/i,"").replace(/^(?:Video\s+Views?|Views?\s+Video|View|Like|Follow|Sub|Comment|Share|Tim|Lượt\s+xem)\s*[–—:\-]\s*/i,"").trim()||meta.radioName;
+  const sourceText=`${service.name||""} ${normalizeMxhPlainText(service.description||service.desc||"")}`;
+  const explicitStart=sourceText.match(/(?:bắt\s*đầu|start(?:\s*time)?|khởi\s*chạy)\s*[:\-]\s*([^\n.;•|]{2,42})/i)?.[1] || sourceText.match(/(\d+\s*[-–]\s*\d+\s*(?:giây|phút|giờ))/i)?.[1] || "";
   const row = document.createElement("div");
   row.className = `mxh-radio-row${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
   row.setAttribute("role", "radio");
@@ -4744,12 +4748,12 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
     <span class="mxh-radio-dot" aria-hidden="true"></span>
     <span class="mxh-radio-main">
       <span class="mxh-radio-code">${!meta.isMaintenance&&service.active===true?'<i class="mxh-service-live-dot" aria-label="Hoạt động"></i>':""}S${displayIndex+1}</span>
-      <span class="mxh-radio-name">${escapeHtmlSafe(meta.radioName.replace(/^(?:TikTok|Facebook|Instagram|YouTube|Telegram|Threads|Twitter|Shopee)\s*[-:–]?\s*/i,"")||meta.radioName)}</span>
+      <span class="mxh-radio-name">${escapeHtmlSafe(shortenedName)}</span>
       <span class="mxh-radio-badge ${escapeHtmlSafe(badge.cls)}">${escapeHtmlSafe(badge.text)}</span>
     </span>
     <span class="mxh-radio-pricing"><strong class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatDthPrice(Math.round(meta.unitPrice*1000))} / 1k`)}</strong><small class="mxh-radio-unit">${escapeHtmlSafe(meta.unitLabel)}</small></span>
     <span class="mxh-radio-specs"><span>⚡ ${escapeHtmlSafe(getMxhSpeedBadgeText(service,meta))}</span><span class="${meta.hasWarranty?"mxh-warranty-yes":"mxh-warranty-no"}">🛡 ${escapeHtmlSafe(meta.warrantyLabel)}</span><span>${escapeHtmlSafe(meta.originLabel)} · Min ${meta.minQ.toLocaleString("vi-VN")}</span></span>
-    <span class="mxh-radio-expanded"><span>${escapeHtmlSafe(meta.startText||"")}</span><span>Max ${meta.maxQ.toLocaleString("vi-VN")}</span><span>Giữ link công khai nếu máy chủ yêu cầu</span></span>
+    <span class="mxh-radio-expanded">${explicitStart ? `<span>⚡ ${escapeHtmlSafe(explicitStart)}</span>` : ""}<span>Max ${meta.maxQ.toLocaleString("vi-VN")}</span>${["like","follow","sub","view","share","comment"].includes(String(service.action||"").toLowerCase()) ? "<span>Giữ liên kết công khai</span>" : ""}</span>
   `;
   return row;
 }
@@ -4802,7 +4806,7 @@ function mxhRecommendedEntries(entries,selectedId){
   add(active.find(e=>/(?:ưu tiên|khuyên dùng|nên dùng|đề xuất|tốt nhất)/i.test(e.service.name||"")),"Khuyên dùng","badge-priority");
   add(active[0],"Tiết kiệm nhất","badge-best");
   add(active.filter(e=>mxhWarrantyDays(e)>0).sort((a,b)=>mxhWarrantyDays(b)-mxhWarrantyDays(a))[0],"Bảo hành dài nhất","badge-warranty");
-  add(entries.find(e=>e.meta.serviceId===selectedId));for(const e of entries){if(picks.length>=4)break;add(e);}return picks;
+  add(entries.find(e=>e.meta.serviceId===selectedId),"Đang chọn","badge-priority");for(const e of entries){if(picks.length>=4)break;add(e);}return picks;
 }
 function syncMxhQuickGroups(entries,selectedId){
   const active=entries.filter(e=>!e.meta.isMaintenance),threshold=active.length?active[Math.floor((active.length-1)/2)].meta.unitPrice:0;
@@ -4875,7 +4879,7 @@ function renderMxhSmartPicker() {
   listEl.innerHTML = "";
 
   if (visible.length === 0) {
-    listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".</div>`;
+    listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${q?`Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".`:"Không có gói phù hợp trong nhóm này."}</div>`;
   } else {
     // Ensure selected item is included in initial render if beyond chunk 1
     const selIdx = visible.findIndex((x) => x.meta.serviceId === selectedId);
@@ -4898,6 +4902,7 @@ function updateMxhRadioSelectionInPlace(selectedId) {
     row.classList.toggle("is-selected", isSel);
     row.setAttribute("aria-checked", isSel ? "true" : "false");
   });
+  renderMxhSelectedSummary();
 }
 
 function syncMxhLinkPlaceholder(platform) {
@@ -13508,7 +13513,8 @@ async function runMxhLinkDoctor(rawArg = null) {
 
 function syncMxhAutoDetection(rawUrl){
   const badge=document.getElementById("mxhAutoDetectBadge"),url=String(rawUrl||"").trim();
-  if(url!==gMxhAutoDetectedUrl){gMxhAutoDetectedUrl=url;gMxhManualLinkFilter=false;}
+  const rawKey=String(document.getElementById("mxhLinkInput")?.value||url).trim();
+  if(rawKey!==gMxhAutoDetectedUrl){gMxhAutoDetectedUrl=rawKey;gMxhManualLinkFilter=false;}
   const platform=detectMxhPlatformFromUrl(url);if(!MXH_PLATFORM_KEYS.includes(platform)){if(badge)badge.hidden=true;return false;}
   let kind=detectMxhLinkTypeFromUrl(url);if(kind==="all"){
     if(/https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[^/?#]+\/status\//i.test(url)||/https?:\/\/fb\.watch\//i.test(url))kind="video";

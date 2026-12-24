@@ -43,14 +43,14 @@ html[data-theme] body.lh-landing-body #panel-mxh #mxhServerList .mxh-radio-price
 #panel-mxh #mxhServerList .mxh-radio-specs{grid-column:1/-1!important;grid-row:2!important;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-size:.64rem;line-height:1.35;color:var(--mxh-muted);text-align:center}
 #panel-mxh .mxh-radio-specs>span{overflow-wrap:anywhere;border-right:1px solid #d4d4d8;padding:2px 3px}
 #panel-mxh .mxh-radio-specs>span:last-child{border:none}
-#panel-mxh .mxh-warranty-yes{color:#166534;font-weight:700}
-#panel-mxh .mxh-warranty-no{color:var(--mxh-muted)}
+#panel-mxh .mxh-radio-specs .mxh-warranty-yes{color:#166534;font-weight:700;background:#dcfce7;border:1px solid #86efac;border-radius:7px}
+#panel-mxh .mxh-radio-specs .mxh-warranty-no{color:#52525b;background:#f1f2f5;border:1px solid #d4d4d8;border-radius:7px}
 #panel-mxh .mxh-radio-expanded{display:none;grid-column:1/-1;grid-row:3;gap:5px;flex-wrap:wrap;border-top:1px solid #c7d2fe;padding-top:6px;font-size:.66rem;color:var(--mxh-muted)}
 #panel-mxh .mxh-radio-row.is-selected .mxh-radio-expanded{display:flex}
 #panel-mxh .mxh-radio-expanded>span:not(:last-child)::after{content:" •"}
 #panel-mxh .mxh-refresh-card .dth-sticky-summary{position:static!important;max-height:none;top:auto!important}
 #panel-mxh .mxh-refresh-card #mxhCalloutPanel{gap:5px!important;padding:8px!important}
-#panel-mxh #mxhCalloutPanel .dth-sticky-total-row,#panel-mxh #mxhCalloutPanel .mxh-callout-pkg-title,#panel-mxh #mxhCalloutLimits{display:none!important}
+#panel-mxh #mxhCalloutPanel .dth-sticky-total-row,#panel-mxh #mxhCalloutPanel .mxh-callout-pkg-title,#panel-mxh #mxhCalloutLimits .mxh-callout-title,#panel-mxh #mxhCalloutLimitsText{display:none!important}
 #panel-mxh #mxhCalloutPanel .mxh-callout-card{padding:5px 0!important;font-size:.74rem}
 #panel-mxh #mxhCalloutPanel .mxh-callout-title{font-size:.8rem}
 #panel-mxh .mxh-qty-stepper{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:5px;align-items:center}
@@ -81,3 +81,7 @@ html[data-theme] body.lh-landing-body #panel-mxh #mxhServerList .mxh-radio-price
  #panel-mxh .mxh-checkout-actions #btnAddMxhToCart>svg{width:20px;height:20px;flex:none}
 }
 @media(max-width:400px){#panel-mxh .mxh-refresh-card{padding:10px;gap:9px}#panel-mxh .mxh-auto-detect{margin-left:0}#panel-mxh .mxh-radio-price{font-size:.78rem!important}#panel-mxh .mxh-radio-main{gap:4px}}
+
+#panel-mxh .mxh-selected-summary{font-size:.74rem;padding:7px 9px;border:1px solid #a5b4fc;background:var(--mxh-selected);border-radius:9px;color:var(--mxh-ink);margin:6px 0;overflow-wrap:anywhere}
+@media(min-width:1024px){#panel-mxh .mxh-mobile-checkout-summary{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:10px;color:var(--mxh-ink);font-size:.75rem}#panel-mxh .mxh-mobile-checkout-summary strong{color:var(--mxh-indigo);font-size:.95rem}}
+@media(max-width:640px){html[data-theme] body.lh-landing-body #panel-mxh #mxhForm .mxh-link-group .dth-inline-action-btn span:not([aria-hidden]){display:inline!important}}

@@ -27,7 +27,7 @@ from utils import (
     verify_hmac_video_token, format_datetime_vn,
     classify_order_service_type, is_locket_order_classification,
     is_sale_campaign_active, apply_vip_discount_vnd,
-    resolve_locket_package_pricing, compute_mxh_unit_and_total,
+    resolve_locket_package_pricing, validate_locket_order_package, compute_mxh_unit_and_total,
     validate_mxh_link_platform, check_upstream_balance_guard,
 )
 from validation import (
@@ -812,6 +812,15 @@ def create_order():
     else:
         service_type = "locket"
 
+    locket_cfg = None
+    locket_pkg_type = None
+    if service_type == "locket":
+        locket_cfg = config_manager.load_config() or {}
+        try:
+            locket_pkg_type = validate_locket_order_package(locket_cfg, data)
+        except ValueError as exc:
+            return jsonify({"success": False, "msg": str(exc)}), 400
+
     is_gift = bool(data.get("is_gift"))
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=500)
@@ -901,7 +910,7 @@ def create_order():
         or req_package_id in ("fire", "moment")
     )
 
-    cfg = config_manager.load_config() or {}
+    cfg = locket_cfg if locket_cfg is not None else (config_manager.load_config() or {})
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
     bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
@@ -1184,7 +1193,7 @@ def create_order():
 
     elif service_type == "locket":
         val = safe_str(data.get("username") or data.get("target_user"), max_len=120)
-        pkg_type_raw = data.get("package_type") or data.get("package_id") or "with_dns"
+        pkg_type_raw = locket_pkg_type
         zalo = zalo_raw
         uid = safe_str(data.get("uid"), max_len=120)
         avatar = _sanitize_optional_http_url(data.get("avatar"))
@@ -5763,6 +5772,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         }
 
     if stype == "locket":
+        pkg_type_raw = validate_locket_order_package(cfg, item)
         if se_flags.get("locket", True) is False:
             raise ValueError("Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn.")
         lk_active, lk_maint_msg = check_service_active("locket")
@@ -5793,7 +5803,6 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             lim_ok, lim_msg = models.check_uid_activation_limit(lk_uid)
             if not lim_ok:
                 raise ValueError(lim_msg or "UID đã vượt quá giới hạn kích hoạt.")
-        pkg_type_raw = item.get("package_type") or item.get("package_id") or "with_dns"
         lk_pricing = resolve_locket_package_pricing(cfg, pkg_type_raw, vip_pct=vip_pct)
         if not lk_pricing.get("found"):
             raise ValueError("Gói Locket không hợp lệ.")

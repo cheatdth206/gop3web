@@ -1010,7 +1010,8 @@ def _classify_mxh_item(item: dict[str, Any]) -> tuple[str, str]:
 
 
 def _is_mxh_item_active(item: dict[str, Any]) -> bool:
-    if not isinstance(item, dict):
+    from services.tangtim_client import is_mxh_test_service
+    if not isinstance(item, dict) or is_mxh_test_service(item):
         return False
     if item.get("is_maintenance") is True:
         return False

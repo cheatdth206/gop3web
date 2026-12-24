@@ -77,7 +77,7 @@ from utils import (
     is_locket_order_classification,
     is_sale_campaign_active,
     apply_vip_discount_vnd,
-    resolve_locket_package_pricing,
+    resolve_locket_package_pricing, validate_locket_order_package,
     extract_mxh_raw_unit_price,
     compute_mxh_unit_and_total,
     validate_mxh_link_platform,
@@ -1203,7 +1203,9 @@ def _get_public_catalog_version(cfg=None, services_enabled=None, premium_service
 
 
 def _is_mxh_service_publicly_available(s, cfg=None) -> bool:
-    if not isinstance(s, dict):
+    from services.tangtim_client import is_mxh_test_service
+
+    if not isinstance(s, dict) or is_mxh_test_service(s, cfg=cfg):
         return False
     if s.get("active", True) is False:
         return False
@@ -1690,6 +1692,8 @@ def _apply_config_defaults(data):
         normalize_legacy_brand_fields(data)
     except Exception:
         data["site_name"] = "DTHub"
+    from services.tangtim_client import enforce_mxh_test_catalog_lock
+    enforce_mxh_test_catalog_lock(data)
     return data
 
 _APP_BRAND_DB_MIGRATED_ONCE = False
@@ -1839,6 +1843,8 @@ def _save_config_to_postgres(cfg):
 
 def save_config(cfg, sync_github=True):
     global _config_cache_mem, _config_cache_mtime, _config_cache_ts
+    from services.tangtim_client import enforce_mxh_test_catalog_lock
+    enforce_mxh_test_catalog_lock(cfg)
     with _file_locks["config"]:
         database_saved = False
         try:
@@ -3029,6 +3035,8 @@ def format_mxh_service_for_client(
 ) -> dict:
     """Làm sạch tên gói và chuẩn hóa giá MXH trước khi trả về cho khách hàng / Admin."""
     s_copy = dict(item) if isinstance(item, dict) else {}
+    from services.tangtim_client import lock_mxh_test_service
+    lock_mxh_test_service(s_copy, cfg=cfg)
     if "name" in s_copy:
         s_copy["name"] = clean_mxh_service_name(s_copy.get("name"))
     if s_copy.get("custom_name"):
@@ -6975,7 +6983,6 @@ def create_locket_order():
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=500)
     gift_3d_opts = _parse_gift_3d_options(data) if is_gift else {}
-    pkg_type_raw = data.get("package_type") or data.get("package_id") or "with_dns"
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     uid = safe_str(data.get("uid"), max_len=128)
@@ -6984,6 +6991,10 @@ def create_locket_order():
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
+    try:
+        pkg_type_raw = validate_locket_order_package(cfg, data)
+    except ValueError as exc:
+        return jsonify({"success": False, "msg": str(exc)}), 400
     from routes.orders import idempotency_fingerprint, stamp_order_replay_metadata, idempotency_replay_matches, idempotency_conflict_response
     replay_fingerprint = idempotency_fingerprint(data)
     idem_resp = _lookup_app_idempotent_order(idem_key, cfg, replay_fingerprint)
@@ -10705,6 +10716,8 @@ def admin_sync_mxh_services():
         for sid_k, s_val in existing_map.items()
     }
 
+    from services.tangtim_client import is_mxh_test_service, lock_mxh_test_service
+
     new_services = []
     seen_ids = set()
 
@@ -10771,6 +10784,9 @@ def admin_sync_mxh_services():
         }
         if old_s.get("custom_name"):
             entry["custom_name"] = old_s["custom_name"]
+        if is_mxh_test_service(s) or is_mxh_test_service(old_s):
+            entry["is_test"] = True
+        lock_mxh_test_service(entry)
         new_services.append(entry)
 
     # Giữ lại các gói không còn trên upstream nhưng đánh dấu upstream_available=False (ẩn khỏi khách, giữ nguyên hàng)
@@ -11099,7 +11115,7 @@ def admin_get_mxh_services_list():
                 if is_vip_like_or_monthly(name, cat):
                     continue
                 plat, action = classify_service(cat, name)
-                live_clean.append({
+                entry = {
                     "id": str(sid),
                     "service_id": sid,
                     "service": sid,
@@ -11112,7 +11128,12 @@ def admin_get_mxh_services_list():
                     "max": s.get("max"),
                     "refill": bool(s.get("refill", False)),
                     "active": True,
-                })
+                }
+                from services.tangtim_client import is_mxh_test_service, lock_mxh_test_service
+                if is_mxh_test_service(s):
+                    entry["is_test"] = True
+                lock_mxh_test_service(entry, cfg=cfg)
+                live_clean.append(entry)
             return jsonify({"success": True, "services": live_clean, "total": len(live_clean), "source": "live"})
         live_err = getattr(_MXH_LAST_ERROR_TLS, "services", "") or "Không thể tải danh sách dịch vụ live từ TangTim."
         services = cfg.get("services", [])
@@ -11138,10 +11159,13 @@ def admin_toggle_mxh_service_active(service_id):
     data = safe_json_dict(request)
     new_active = data.get("active")
     cfg = load_config()
+    from services.tangtim_client import is_mxh_test_service, MXH_TEST_SERVICE_REASON
     services = cfg.get("services", [])
     found = False
     for s in services:
         if str(s.get("id")) == str(service_id) or str(s.get("service_id")) == str(service_id):
+            if is_mxh_test_service(s, cfg=cfg) and (new_active is None or bool(new_active)):
+                return jsonify({"success": False, "msg": MXH_TEST_SERVICE_REASON}), 400
             if new_active is not None:
                 s["active"] = bool(new_active)
             else:
@@ -11169,6 +11193,12 @@ def admin_batch_toggle_mxh_services():
 
     cfg = load_config()
     services = cfg.get("services", [])
+    from services.tangtim_client import is_mxh_test_service, MXH_TEST_SERVICE_REASON
+    if make_active and any(
+        str(s.get("id") or s.get("service_id")) in service_ids and is_mxh_test_service(s, cfg=cfg)
+        for s in services if isinstance(s, dict)
+    ):
+        return jsonify({"success": False, "msg": MXH_TEST_SERVICE_REASON}), 400
     updated = 0
     for s in services:
         sid = str(s.get("id") or s.get("service_id"))
@@ -11191,6 +11221,9 @@ def admin_toggle_service_maintenance(service_id):
     service_label = f"Dịch vụ #{service_id}"
     for s in services:
         if str(s.get("service_id") or s.get("service")) == str(service_id):
+            from services.tangtim_client import is_mxh_test_service, MXH_TEST_SERVICE_REASON
+            if is_mxh_test_service(s, cfg=cfg):
+                return jsonify({"success": False, "msg": MXH_TEST_SERVICE_REASON}), 400
             was_maintenance = bool(s.get("is_maintenance", False))
             s["is_maintenance"] = not was_maintenance
             new_state = s["is_maintenance"]

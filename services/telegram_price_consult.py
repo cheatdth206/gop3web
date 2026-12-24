@@ -120,7 +120,7 @@ def save_context(db, sess_row, data):
     draft = dict(sess_row.get_draft() or {})
     draft[_CONTEXT_KEY] = {
         "platform": data.get("platform"), "action": data.get("action"),
-        "quantity": data.get("quantity"), "expires": time.time() + _CONTEXT_TTL,
+        "quantity": data.get("quantity"), "budget_vnd": data.get("budget_vnd"), "expires": time.time() + _CONTEXT_TTL,
     }
     sess_row.set_draft(draft)
     try:
@@ -136,7 +136,9 @@ def parse_price_request(text, context=None):
     # "Xem giá" / "xem bảng giá" is a request to see prices, not the view service.
     action_text = re.sub(r"\bxem\s+(?:bang\s+)?gia\b", " ", norm)
     platforms, actions = _matching(norm, _PLATFORMS), _matching(action_text, _ACTIONS)
-    price_signal = any(_has(norm, p) for p in _PRICE_TERMS)
+    from services.telegram_conversation import budget_vnd
+    budget = budget_vnd(text)
+    price_signal = bool(budget) or any(_has(norm, p) for p in _PRICE_TERMS)
     if any(_has(norm, p) for p in _COMPLAINT_GUARD):
         return None
     if any(_has(norm, p) for p in _OTHER_SERVICES) and not platforms:
@@ -150,11 +152,11 @@ def parse_price_request(text, context=None):
     qty = requested_quantity(text, action, follow_up=follow_up)
     if qty is None and follow_up and platform == ctx.get("platform") and action == ctx.get("action"):
         qty = ctx.get("quantity")
-    return {
-        "platform": platform if platform in _PLATFORMS else None,
-        "action": action if action in _ACTIONS else None,
-        "quantity": qty,
-    }
+    result = {"platform": platform if platform in _PLATFORMS else None,
+              "action": action if action in _ACTIONS else None, "quantity": qty}
+    if budget or ctx.get("budget_vnd"):
+        result["budget_vnd"] = budget or ctx["budget_vnd"]
+    return result
 
 
 def _catalog_kind(row):
@@ -176,8 +178,19 @@ def _fmt_unit(value):
 
 def _public_name(row):
     from services.catalog_registry import _clean_mxh_name
-    clean = _clean_mxh_name(row.get("custom_name") or row.get("name"))
-    return html.escape(str(clean or "Gói DTHub")[:90])
+    clean = str(_clean_mxh_name(row.get("custom_name") or row.get("name")) or "Gói DTHub")
+    parts = [part.strip() for part in clean.split("~") if part.strip()]
+    title = parts[0] if parts else clean
+    # Keep identifying server name; move operational qualifiers to their own line.
+    return html.escape(title[:90] + ("…" if len(title) > 90 else ""))
+
+
+def _public_details(row):
+    from services.catalog_registry import _clean_mxh_name
+    clean = str(_clean_mxh_name(row.get("custom_name") or row.get("name")) or "")
+    parts = [x.strip() for x in clean.split("~")[1:] if x.strip()]
+    details = " · ".join(x for x in parts if normalize_vi(x) not in ("cheapest", "re nhat", "gia re"))
+    return html.escape(details[:140] + ("… (xem chi tiết)" if len(details) > 140 else ""))
 
 
 def _public_warranty(row):
@@ -230,7 +243,9 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
         elif action:
             reply = f"Bạn cần tăng {_ACTIONS[action][0]} trên TikTok, Facebook, Instagram hay nền tảng nào khác?"
         else:
-            reply = "Bạn muốn xem giá dịch vụ nào? Ví dụ: tim TikTok, follow TikTok hoặc like Facebook."
+            budget = request.get("budget_vnd")
+            reply = (f"Với {_fmt_num(budget)}đ, mình có thể giúp chọn gói phù hợp. Bạn muốn tăng tương tác TikTok, Facebook, Instagram hay nền tảng nào?"
+                     if budget else "Bạn muốn xem giá dịch vụ nào? Ví dụ: tim TikTok, follow TikTok hoặc like Facebook.")
         return {"reply": reply, "suggestSlug": None, "order_url": None, "status": "clarify"}
     maintenance_error = ValueError
     if cfg is None or quote_fn is None:
@@ -278,12 +293,24 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
                  f"Gói gần nhất: {name}\n{rate_line}\n{limits}\nBạn muốn điều chỉnh số lượng bao nhiêu?")
         return {"reply": reply, "suggestSlug": slug, "order_url": None, "status": "quantity_out_of_range"}
     amount = int(quote["amount"])
-    total = f"{_fmt_num(row['qty'])} lượt: {format_currency_vnd(amount)}"
-    minimum_qr = " (VietQR tối thiểu 2.000đ)" if amount < 2000 else ""
-    reply = (f"Mình tìm được gói {title} rẻ nhất {'cho số lượng bạn chọn' if qty else 'theo đơn giá'}:\n"
-             f"{name}\n{rate_line}\n{limits}\n"
-             f"{total}{minimum_qr}. {_public_warranty(raw)}.\n"
-             f"Giá hiện tại, chưa áp VIP/mã giảm. Xem hoặc đặt trên DTHub: {html.escape(url)}")
+    budget = request.get("budget_vnd")
+    if budget and max(2000, amount) > budget:
+        return {"reply": f"Gói {title} có giá đơn {format_currency_vnd(amount)} cho {_fmt_num(row['qty'])} lượt. "
+                         f"VietQR tối thiểu 2.000đ; vượt ngân sách {_fmt_num(budget)}đ. Bạn muốn giảm số lượng hoặc đổi dịch vụ?",
+                "suggestSlug": slug, "order_url": None, "status": "budget_exceeded"}
+    total = f"{_fmt_num(row['qty'])} lượt: <b>{html.escape(format_currency_vnd(amount))}</b>"
+    minimum_qr = "\nVietQR tối thiểu 2.000đ" if amount < 2000 else ""
+    details = _public_details(raw)
+    # The service identifier here is the same public selection key used by checkout, not its supplier mapping.
+    public_code = html.escape(str(row["service_id"])[:64])
+    heading = f"<b>💡 {html.escape(title[:1].upper() + title[1:])} • Gói rẻ nhất</b>" + ("\n<i>Theo số lượng đã chọn</i>" if qty else "\n<i>Rẻ nhất theo đơn giá</i>")
+    reply = (f"{heading}\n\n"
+             f"<b>{name}</b>\nMã gói: <code>{public_code}</code>"
+             + (f"\n{details}" if details else "")
+             + f"\n\n<b>Đơn giá</b>\n{_fmt_unit(unit)}đ/lượt • {_fmt_num(per_1k)}đ/1.000 lượt.\n"
+             f"{limits}\n{_public_warranty(raw)}.\n\n"
+             f"<b>Giá {'cho số lượng đã chọn' if qty else 'đơn tối thiểu'}</b>\n{total}{minimum_qr}\n"
+             f"<i>Chưa áp VIP/mã giảm giá.</i>\n\n<a href=\"{html.escape(url, quote=True)}\">Xem gói trên DTHub →</a>")
     return {"reply": reply, "suggestSlug": slug, "order_url": url, "status": "quoted" if qty else "rate",
             "quantity": row["qty"], "total_vnd": amount, "unit_price": unit}
 

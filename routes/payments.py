@@ -424,12 +424,18 @@ def webhook_bank_receiver():
     if not valid_trans:
         return jsonify({"status": "already_processed", "success": True, "count": 0}), 200
 
-    try:
-        matched_ids = match_and_process_transactions(valid_trans, deadline_ts=req_deadline)
-    except TypeError:
-        matched_ids = match_and_process_transactions(valid_trans)
+    match_stats = {}
+    matched_ids = match_and_process_transactions(valid_trans, deadline_ts=req_deadline, stats_out=match_stats)
     if matched_ids:
         _invalidate_leaderboard_cache_safe()
+    if int(match_stats.get("failed_count") or 0):
+        # A failed settlement has not claimed the transaction permanently.
+        # The sender can retry this batch; successful transactions deduplicate.
+        return jsonify({
+            "success": False, "status": "retry_required",
+            "matched": matched_ids, "count": len(matched_ids),
+            "failed_count": int(match_stats["failed_count"]),
+        }), 503
 
     return jsonify({
         "success": True,

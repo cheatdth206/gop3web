@@ -1235,7 +1235,7 @@ def _extract_tx_bank_name(tx: dict) -> str:
 
 def match_and_process_transactions(trans_list, deadline_ts: float | None = None, stats_out: dict | None = None):
     global _last_match_run_stats
-    run_stats = {"new_saved_count": 0, "latest_tx_time": None}
+    run_stats = {"new_saved_count": 0, "latest_tx_time": None, "failed_count": 0}
     if not trans_list:
         _last_match_run_stats = dict(run_stats)
         if isinstance(stats_out, dict):
@@ -1296,6 +1296,7 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None,
                     db.rollback()
                 except Exception:
                     pass
+                run_stats["failed_count"] += 1
                 logger.warning("[match_and_process_transactions item rollback] err=%s", item_exc)
 
         # Check for expired pending orders (> 15 minutes)
@@ -1306,6 +1307,7 @@ def match_and_process_transactions(trans_list, deadline_ts: float | None = None,
             db.rollback()
         except Exception:
             pass
+        run_stats["failed_count"] += 1
         logger.error(f"[match_and_process_transactions Error] {e}")
     finally:
         db.close()
@@ -1600,6 +1602,7 @@ def _process_single_incoming_tx_item(
                             if cb_row is not None:
                                 cb_row.status = "PAID"
                                 cb_row.paid_at = cb_row.paid_at or paid_dt_batch
+                        db.flush()
                         db.expire_all()
                         for child_id in batch_oids:
                             child = db.get(models.Order, child_id)
@@ -2058,6 +2061,8 @@ def _process_single_incoming_tx_item(
                         gateway_tx_id=s_trans_id,
                         clean_desc=clean_desc,
                     )
+                    if nap_res.get("error"):
+                        raise RuntimeError("Wallet reconciliation did not commit; retry required")
                     if nap_res.get("matched"):
                         matched_this_item = True
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
@@ -2073,6 +2078,7 @@ def _process_single_incoming_tx_item(
                     except Exception:
                         pass
                     logger.warning("[bank tg_wallet nap hook warning] %s", nap_exc)
+                    raise
 
             # Group PoolPot (GOP<CODE>) automatic multi-contributor matching
             if not matched_this_item and amount > 0 and "GOP" in str(raw_desc or "").upper():
@@ -2091,6 +2097,7 @@ def _process_single_incoming_tx_item(
                     except Exception:
                         pass
                     logger.warning("[bank pool_pot hook warning] %s", pool_exc)
+                    raise
 
             if not matched_this_item and amount > 0:
                 if already_paid_conflict_oid:
@@ -2791,10 +2798,19 @@ def fetch_and_sync_zalopay_bank(
 
             global _last_match_run_stats
             _last_match_run_stats = {"new_saved_count": 0, "latest_tx_time": None}
-            try:
-                matched = match_and_process_transactions(trans_list, deadline_ts=eff_deadline)
-            except TypeError:
-                matched = match_and_process_transactions(trans_list)
+            match_stats = {}
+            matched = match_and_process_transactions(trans_list, deadline_ts=eff_deadline, stats_out=match_stats)
+            if int(match_stats.get("failed_count") or 0):
+                failure_msg = "Một số giao dịch chưa được đối soát; hệ thống sẽ thử lại."
+                _last_bank_scan_meta.update({"status": "error", "error": failure_msg, "last_attempt_at": attempt_dt_iso})
+                return {
+                    "ok": False, "success": False, "status": "error",
+                    "error": failure_msg, "msg": failure_msg,
+                    "failed_count": int(match_stats["failed_count"]),
+                    "matched": matched, "fetched_count": fetched_total,
+                    "new_saved_count": int(match_stats.get("new_saved_count") or 0),
+                    "last_success_scan_at": get_last_bank_scan_at(),
+                }
 
             new_saved_count = int((_last_match_run_stats or {}).get("new_saved_count") or 0)
             stats_latest_dt = (_last_match_run_stats or {}).get("latest_tx_time")

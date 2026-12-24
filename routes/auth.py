@@ -441,6 +441,44 @@ def api_auth_logout():
         db.close()
 
 
+@auth_bp.route("/api/account/telegram-link", methods=["POST"])
+def api_account_telegram_link():
+    from urllib.parse import urlsplit
+    from services.telegram_account_link import issue_account_link
+    from services.telegram_customer_service import get_customer_bot_username
+
+    # JSON and same-origin POST: never issue a bearer link cross-site.
+    origin = urlsplit(str(request.headers.get("Origin") or ""))
+    if not request.is_json or not origin.netloc or origin.netloc.lower() != request.host.lower() or origin.scheme not in ("https", "http"):
+        return jsonify({"ok": False, "error": "Yêu cầu không hợp lệ."}), 403
+    if not _check_rate_limit("telegram_account_link", 6):
+        return jsonify({"ok": False, "error": "Vui lòng thử lại sau."}), 429
+    user = get_current_user()
+    if not user:
+        return jsonify({"ok": False, "error": "Vui lòng đăng nhập DTHub."}), 401
+    db = models.SessionLocal()
+    try:
+        row = db.get(models.AuthUser, user["id"])
+        if row is None:
+            return jsonify({"ok": False, "error": "Không tìm thấy tài khoản."}), 404
+        if row.telegram_id:
+            return jsonify({"ok": True, "linked": True}), 200
+        username = str(get_customer_bot_username(db=db) or "").strip().lstrip("@")
+        if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
+            return jsonify({"ok": False, "error": "Bot chưa được cấu hình."}), 503
+        token = issue_account_link(db, row.id)
+        db.commit()
+        response = jsonify({"ok": True, "url": f"https://t.me/{username}?start=acct_{token}", "expires_in": 600})
+        response.headers["Cache-Control"] = "private, no-store"
+        return response, 200
+    except Exception:
+        db.rollback()
+        logger.exception("telegram_account_link_issue_failed")
+        return jsonify({"ok": False, "error": "Không thể tạo liên kết lúc này."}), 503
+    finally:
+        db.close()
+
+
 @auth_bp.route("/api/account/phone", methods=["POST"])
 def api_account_update_phone():
     """C7: Logged-in user self-declares phone (nullable, no OTP, not sole order ownership proof)."""

@@ -65,15 +65,19 @@ STATE_AWAITING_LQ_UID = "AWAITING_LQ_UID"
 STATE_AWAITING_TIKTOK_LINK = "AWAITING_TIKTOK_LINK"
 STATE_AWAITING_LINK = "AWAITING_LINK"
 STATE_AWAITING_LOCKET_TARGET = "AWAITING_LOCKET_TARGET"
+STATE_AWAITING_SERVICE_TARGET = "AWAITING_SERVICE_TARGET"
 STATE_AWAITING_ACTION_GROUP = "AWAITING_ACTION_GROUP"
 STATE_AWAITING_PACKAGE = "AWAITING_PACKAGE"
 STATE_AWAITING_QUANTITY = "AWAITING_QUANTITY"
 STATE_AWAITING_ZALO = "AWAITING_ZALO"
+STATE_AWAITING_ORDER_CONFIRM = "AWAITING_ORDER_CONFIRM"
 STATE_AWAITING_SUPPORT_MSG = "AWAITING_SUPPORT_MSG"
 STATE_SUPPORT_CHAT = "SUPPORT_CHAT"
 STATE_AWAITING_STOCK_QTY = "AWAITING_STOCK_QTY"
+STATE_AWAITING_STOCK_CONFIRM = "AWAITING_STOCK_CONFIRM"
 STATE_AWAITING_STOCK_COUPON = "AWAITING_STOCK_COUPON"
 STATE_AWAITING_PREORDER_QTY = "AWAITING_PREORDER_QTY"
+STATE_AWAITING_PREORDER_CONFIRM = "AWAITING_PREORDER_CONFIRM"
 STATE_AWAITING_DEPOSIT_VND = "AWAITING_DEPOSIT_VND"
 STATE_AWAITING_USDT_ORDER_ID = "AWAITING_USDT_ORDER_ID"
 STATE_AWAITING_USDT_AMOUNT = "AWAITING_USDT_AMOUNT"
@@ -314,7 +318,8 @@ def get_customer_bot_config(db=None) -> dict:
         db=db,
     )
 
-    db_tok = str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
+    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
+    db_tok = "" if env_only else str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
     env_tok = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
     if db_tok and not _is_masked_placeholder(db_tok):
         token = db_tok
@@ -326,7 +331,7 @@ def get_customer_bot_config(db=None) -> dict:
         token = ""
         token_source = ""
 
-    db_sec = str(db_vals.get(SETTING_KEY_WEBHOOK_SECRET) or "").strip()
+    db_sec = "" if env_only else str(db_vals.get(SETTING_KEY_WEBHOOK_SECRET) or "").strip()
     env_sec = str(os.environ.get("CUSTOMER_TELEGRAM_WEBHOOK_SECRET") or "").strip()
     if db_sec and not _is_masked_placeholder(db_sec):
         webhook_secret = db_sec
@@ -377,7 +382,7 @@ def _get_deeplink_signing_secret() -> bytes:
     raw = (
         str(os.environ.get("SECRET_KEY") or "").strip()
         or str(os.environ.get("FLASK_SECRET_KEY") or "").strip()
-        or "dth_customer_tg_deeplink_secret_v1"
+        or ""
     )
     return raw.encode("utf-8")
 
@@ -391,7 +396,7 @@ def _compute_order_hmac8(order_code: str) -> str:
 def build_telegram_order_start_param(order_code: str) -> str:
     """Build signed Telegram ?start= payload (`ord_<order_code>_<hmac8>`, strictly <= 64 chars)."""
     clean_code = re.sub(r"[^A-Za-z0-9_-]", "", str(order_code or "").strip().lstrip("#")).upper()
-    if not clean_code:
+    if not clean_code or not _get_deeplink_signing_secret():
         return "web"
     # Telegram start payload hard limit is 64 chars: "ord_" (4) + code (<=51) + "_" (1) + hmac8 (8) = 64
     clean_code = clean_code[:51]
@@ -409,7 +414,7 @@ def build_telegram_order_deeplink(order_code: str = "") -> str:
 def verify_telegram_order_start_param(start_param: str) -> tuple[bool, str]:
     """Verify `ord_<order_code>_<hmac8>` via constant-time HMAC comparison."""
     raw = str(start_param or "").strip()
-    if not raw.lower().startswith("ord_"):
+    if not raw.lower().startswith("ord_") or not _get_deeplink_signing_secret():
         return False, ""
     body = raw[4:]
     if "_" not in body:
@@ -486,6 +491,7 @@ def _call_telegram_bot_method_with_retry(
     http_get=None,
     http_post=None,
     timeout: float = 10.0,
+    retry_after_limit: float = 5.0,
 ) -> tuple[bool, int, dict, str]:
     """Call Telegram Bot API method with automatic retry on HTTP 429 retry_after."""
     url = f"https://api.telegram.org/bot{token}/{method.lstrip('/')}"
@@ -531,7 +537,7 @@ def _call_telegram_bot_method_with_retry(
                 ra = float(params.get("retry_after") or 1.2)
             except (TypeError, ValueError):
                 ra = 1.2
-            if ra <= 5.0:
+            if retry_after_limit > 0 and max(1.2, ra) <= retry_after_limit:
                 time.sleep(max(1.2, ra))
                 last_code, last_body, last_err = effective_code, body, err_desc
                 continue
@@ -560,6 +566,10 @@ def sync_customer_bot_webhook(
     """
     cur_cfg = get_customer_bot_config(db=db)
     raw_input_token = str(bot_token or "").strip()
+    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
+    if env_only and (not cur_cfg.get("has_webhook_secret") or (raw_input_token and not _is_masked_placeholder(raw_input_token))):
+        return {"ok": False, "success": False, "error": "env_credentials_required", "status_code": 400,
+                "msg": "Cấu hình lại token và webhook secret trong biến môi trường; không lưu khóa vào DB."}
     using_new_token = bool(raw_input_token and not _is_masked_placeholder(raw_input_token))
     token = raw_input_token if using_new_token else cur_cfg["token"]
 
@@ -599,7 +609,7 @@ def sync_customer_bot_webhook(
 
     # Persist generated secret BEFORE calling Telegram setWebhook so the DB is always in sync
     # with the secret sent to Telegram (prevents 403 mismatch if DB write fails after setWebhook).
-    if not str(cur_cfg.get("webhook_secret") or "").strip() or using_new_token:
+    if not env_only and (not str(cur_cfg.get("webhook_secret") or "").strip() or using_new_token):
         pre_updates = {
             SETTING_KEY_WEBHOOK_SECRET: webhook_secret,
             SETTING_KEY_BOT_USERNAME: real_username,
@@ -614,7 +624,7 @@ def sync_customer_bot_webhook(
         payload={
             "url": webhook_url,
             "secret_token": webhook_secret,
-            "allowed_updates": ["message", "edited_message", "callback_query"],
+            "allowed_updates": ["message", "callback_query"],
             "drop_pending_updates": False,
         },
         use_get=False,
@@ -681,6 +691,9 @@ def sync_customer_bot_webhook(
     }
     if using_new_token:
         db_updates[SETTING_KEY_BOT_TOKEN] = token
+    if env_only:
+        db_updates.pop(SETTING_KEY_WEBHOOK_SECRET, None)
+        db_updates.pop(SETTING_KEY_BOT_TOKEN, None)
     _write_db_settings_map(db_updates, db=db)
 
     url_matches = (actual_url == webhook_url)
@@ -859,6 +872,7 @@ def send_customer_message_with_id(
     reply_markup: dict | None = None,
     parse_mode: str = "HTML",
     timeout: float = 8.0,
+    retry_after_limit: float = 2.0,
 ) -> tuple[bool, int | None, str]:
     token = _get_customer_bot_token()
     if not token:
@@ -875,25 +889,16 @@ def send_customer_message_with_id(
     if safe_markup:
         payload["reply_markup"] = safe_markup
 
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    try:
-        resp = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
-        if resp.status_code == 200:
-            data = resp.json() if resp.content else {}
-            if isinstance(data, dict) and data.get("ok"):
-                res_obj = data.get("result") if isinstance(data.get("result"), dict) else {}
-                msg_id = res_obj.get("message_id")
-                try:
-                    msg_id = int(msg_id) if msg_id is not None else None
-                except (TypeError, ValueError):
-                    msg_id = None
-                return True, msg_id, "ok"
-            return False, None, str((data or {}).get("description") or "Telegram sendMessage returned not-ok")
-        return False, None, f"HTTP {resp.status_code}"
-    except Exception as exc:
-        safe_err = _scrub_token_text(str(exc), token)
-        logger.warning("[customer_bot sendMessage error] chat=%s: %s", chat_id, safe_err)
-        return False, None, safe_err
+    ok, code, data, reason = _call_telegram_bot_method_with_retry(token, "sendMessage", payload, timeout=timeout, retry_after_limit=retry_after_limit)
+    if ok:
+        result = data.get("result") if isinstance(data.get("result"), dict) else {}
+        try:
+            msg_id = int(result["message_id"]) if result.get("message_id") is not None else None
+        except (TypeError, ValueError):
+            msg_id = None
+        return True, msg_id, "ok"
+    logger.warning("Customer Telegram sendMessage failed (status=%s)", code)
+    return False, None, reason or f"HTTP {code}"
 
 
 def send_customer_message(
@@ -902,6 +907,7 @@ def send_customer_message(
     reply_markup: dict | None = None,
     parse_mode: str = "HTML",
     timeout: float = 8.0,
+    retry_after_limit: float = 2.0,
 ) -> tuple[bool, str]:
     ok, _msg_id, err = send_customer_message_with_id(
         chat_id,
@@ -909,6 +915,7 @@ def send_customer_message(
         reply_markup=reply_markup,
         parse_mode=parse_mode,
         timeout=timeout,
+        retry_after_limit=retry_after_limit,
     )
     return ok, err
 
@@ -953,6 +960,8 @@ def edit_customer_message(
             data = {}
         if resp.status_code == 200 and data.get("ok"):
             return True, "ok"
+        if resp.status_code == 429:
+            return False, "Telegram giới hạn tốc độ. Vui lòng thử lại sau."
         desc_low = str(data.get("description") or "").lower()
         if "message is not modified" in desc_low:
             return True, "not_modified"
@@ -1385,18 +1394,20 @@ def notify_customer_order_status(
                 except Exception:
                     direct_chat_id = ""
 
-        clean_zalo = _normalize_zalo_digits(raw_zalo)
-        if not clean_zalo and not direct_chat_id:
-            return {"ok": True, "sent": 0, "skipped": True, "reason": "no_recipient_key"}
+        from services.telegram_order_access import order_recipient_chat
+        direct_chat_id = order_recipient_chat(sess, oid)
+        if not direct_chat_id:
+            return {"ok": True, "sent": 0, "skipped": True, "reason": "no_verified_recipient"}
 
-        ev = str(event_type or "PAID").strip().upper()
+        from services.telegram_order_notifications import normalized_event, claim_notification, finish_notification
+        ev = normalized_event(event_type or "PAID")
         info = extra_info if isinstance(extra_info, dict) else {}
         safe_oid = _esc(oid or "DTH")
         safe_pkg = _esc(pkg_name)
         amt_str = _esc(format_currency_vnd(amount)) if amount > 0 else ""
 
         public_base = _resolve_public_base_url()
-        track_url = f"{public_base}/track/{urllib.parse.quote(oid)}" if oid else public_base
+        track_url = (f"{public_base}/tra-cuu" if oid.startswith("CART") else f"{public_base}/track/{urllib.parse.quote(oid)}") if oid else public_base
         review_url = _build_order_review_url(oid)
 
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
@@ -1412,7 +1423,7 @@ def notify_customer_order_status(
                 f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
             )
             lines.append("Cảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần đánh giá, kiểm tra chi tiết hoặc đặt thêm đơn:")
-        elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "REFUNDED"):
+        elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "VOUCHER_ISSUED") or (ev == "REFUNDED" and (info.get("code") or info.get("voucher_code"))):
             v_code = str(info.get("code") or info.get("voucher_code") or "").strip().upper()
             v_amt = safe_int(info.get("amount") or info.get("refund_amount"), default=amount, min_v=0)
             lines = [
@@ -1424,7 +1435,14 @@ def notify_customer_order_status(
             if v_amt > 0:
                 lines.append(f"• Giá trị hoàn: <b>{_esc(format_currency_vnd(v_amt))}</b>")
             lines.append("\nBạn có thể nhập mã Voucher này ở lần đặt tiếp theo trên DTHub để được trừ tiền ngay!")
-        else:
+        elif ev == "REFUNDED":
+            lines = [f"<b>Đơn #{safe_oid} đã được hoàn tiền.</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", "• Kiểm tra thông tin hoàn tiền trên DTHub."]
+        elif ev in ("FAILED", "CANCELLED", "CANCELED", "EXPIRED", "HOT_TARGET_PAUSED"):
+            detail = {"FAILED": "Đơn gặp sự cố, đang chờ hỗ trợ.", "CANCELLED": "Đơn đã được hủy.", "CANCELED": "Đơn đã được hủy.", "EXPIRED": "Đơn đã hết hạn.", "HOT_TARGET_PAUSED": "Đơn đang tạm dừng."}[ev]
+            lines = [f"<b>Cập nhật đơn #{safe_oid}</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", f"• {detail}"]
+        elif ev in ("PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL"):
+            lines = [f"<b>Cập nhật đơn #{safe_oid}</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", "• Đơn đang xử lý."]
+        elif ev in ("PAID", "PAYMENT_CONFIRMED"):
             lines = [
                 f"<b>Đã nhận thanh toán đơn #{safe_oid}!</b>",
                 f"• Dịch vụ: <b>{safe_pkg}</b>",
@@ -1438,9 +1456,12 @@ def notify_customer_order_status(
                 lines.append("• Trạng thái: <b>Đã khớp chuyển khoản — hệ thống đang tự động chạy</b>")
                 lines.append("\nDTHub sẽ nhắn ngay cho bạn khi đơn hoàn tất!")
 
+        else:
+            return {"ok": False, "sent": 0, "reason": "unknown_event_type"}
+
         msg_text = "\n".join(lines)
         kb_rows = []
-        if ev not in ("COMPLETED", "DONE", "SUCCESS", "VOUCHER_ISSUED") and order_svc_type == "premium":
+        if ev in ("PAID", "PAYMENT_CONFIRMED") and order_svc_type == "premium":
             prefill = urllib.parse.quote(f"Xin chào Admin, mình gửi mã đơn #{oid} để nhận hàng ạ!")
             kb_rows.append([{"text": "📩 Nhắn Admin @dth260106", "url": f"https://t.me/dth260106?text={prefill}"}])
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
@@ -1454,20 +1475,6 @@ def notify_customer_order_status(
         sent_count = 0
         try:
             target_subs: dict[str, models.TelegramSubscriber | None] = {}
-            if clean_zalo:
-                rows = (
-                    sess.query(models.TelegramSubscriber)
-                    .filter(
-                        models.TelegramSubscriber.zalo_phone == clean_zalo,
-                        models.TelegramSubscriber.is_blocked == False,  # noqa: E712
-                    )
-                    .all()
-                )
-                for row in rows:
-                    cid = str(row.chat_id or "").strip()
-                    if cid:
-                        target_subs[cid] = row
-
             if direct_chat_id and direct_chat_id not in target_subs:
                 direct_row = (
                     sess.query(models.TelegramSubscriber)
@@ -1478,19 +1485,22 @@ def notify_customer_order_status(
                     target_subs[direct_chat_id] = direct_row
 
             for cid, sub_row in target_subs.items():
-                ok_send, err_send = send_customer_message(
-                    cid,
-                    msg_text,
-                    reply_markup=kb,
-                    timeout=3.0,
-                )
-                if ok_send:
-                    sent_count += 1
-                    if sub_row is not None:
-                        sub_row.last_active_at = now_gmt7()
-                elif "403" in str(err_send or "") or "blocked" in str(err_send or "").lower():
-                    if sub_row is not None:
+                receipt = claim_notification(oid, ev, cid, info)
+                if not receipt:
+                    continue
+                ok_send = False
+                blocked = False
+                try:
+                    ok_send, err_send = send_customer_message(cid, msg_text, reply_markup=kb, timeout=3.0, retry_after_limit=0)
+                    blocked = not ok_send and ("403" in str(err_send or "") or "blocked" in str(err_send or "").lower())
+                    if ok_send:
+                        sent_count += 1
+                        if sub_row is not None:
+                            sub_row.last_active_at = now_gmt7()
+                    elif blocked and sub_row is not None:
                         sub_row.is_blocked = True
+                finally:
+                    finish_notification(receipt, bool(ok_send), blocked=blocked)
             if target_subs:
                 sess.commit()
         except Exception as db_exc:
@@ -1500,7 +1510,7 @@ def notify_customer_order_status(
                 pass
             logger.warning("[notify_customer_order_status db warning] order=%s: %s", oid, db_exc)
 
-        return {"ok": True, "sent": sent_count, "event_type": ev, "order_id": oid}
+        return {"ok": sent_count > 0, "sent": sent_count, "event_type": ev, "order_id": oid}
     except Exception as exc:
         if sess is not None:
             try:
@@ -1982,7 +1992,9 @@ def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
 def _main_menu_keyboard(lang: str = "vi") -> dict:
     from services.tg_shop_keyboards import build_main_inline_menu
 
-    return build_main_inline_menu(lang)
+    menu = build_main_inline_menu(lang)
+    menu["inline_keyboard"].append([{"text": "📦 Đơn của tôi", "callback_data": "ord:mine"}, {"text": "Liên kết tài khoản", "url": f"{_resolve_public_base_url()}/tai-khoan"}])
+    return menu
 
 
 def _get_live_services_enabled_for_bot(db=None) -> dict[str, bool]:
@@ -2213,21 +2225,23 @@ def _load_mxh_packages_for_bot(
     }.get(plat, (plat,))
 
     cfg = config_manager.load_config() or {}
-    raw_sources = []
-    if isinstance(cfg.get("featured_packages"), list):
-        raw_sources.extend(cfg.get("featured_packages"))
-    if isinstance(cfg.get("services"), list):
-        raw_sources.extend(cfg.get("services"))
-
-    margin_pct = safe_float((cfg.get("tangtim") or {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-    usd_rate = safe_float((cfg.get("tangtim") or {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+    from utils import compute_mxh_unit_and_total
+    from services.tangtim_client import is_mxh_service_tangtim_ready
+    raw_by_id = {str(item.get("service_id") or item.get("service")): item
+                 for item in (cfg.get("services") or []) if isinstance(item, dict)}
+    for item in cfg.get("featured_packages") or []:
+        if isinstance(item, dict):
+            raw_by_id[str(item.get("service_id"))] = item
+    raw_sources = list(raw_by_id.values())
 
     seen_ids = set()
     packages: list[dict] = []
     for svc in raw_sources:
         if not isinstance(svc, dict):
             continue
-        if svc.get("active", True) is False or svc.get("is_active", True) is False or svc.get("is_maintenance") is True:
+        if (svc.get("active", True) is False or svc.get("admin_disabled") or
+                svc.get("upstream_available", True) is False or svc.get("is_maintenance") or
+                not is_mxh_service_tangtim_ready(svc, cfg=cfg)):
             continue
         sid = safe_str(svc.get("service_id") or svc.get("service") or svc.get("id"), max_len=64)
         if not sid or sid in seen_ids:
@@ -2253,20 +2267,14 @@ def _load_mxh_packages_for_bot(
         max_qty = safe_int(svc.get("max") or svc.get("max_qty") or max(min_qty, 100000), default=max(min_qty, 100000), min_v=min_qty, max_v=50_000_000)
         qty = safe_int(svc.get("default_qty") or min_qty or 1000, default=max(min_qty, 1000), min_v=min_qty, max_v=max_qty)
 
-        unit_p = safe_float(svc.get("price_per_unit") or svc.get("unit_price"), default=0.0, min_v=0.0)
-        if unit_p <= 0 and svc.get("price"):
-            unit_p = safe_float(svc.get("price"), default=0.0, min_v=0.0) / max(1, qty)
-        if unit_p <= 0 and svc.get("base_price"):
-            unit_p = safe_float(svc.get("base_price"), default=0.0, min_v=0.0) * (1.0 + margin_pct / 100.0)
-        if unit_p <= 0 and svc.get("rate"):
-            unit_p = safe_float(svc.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1.0 + margin_pct / 100.0)
-        if unit_p <= 0:
+        pricing = compute_mxh_unit_and_total(svc, cfg, qty)
+        unit_p = float(pricing["effective_unit_price"])
+        if unit_p <= 0 or pricing["amount"] <= 0:
             continue
-
-        amount = max(2000, round_price_vnd(qty * unit_p, 1000))
-        price_per_1k = max(1000, int(round(unit_p * 1000.0)))
-        base_unit_cost = safe_float(svc.get("base_price") or svc.get("cost_price"), default=0.0, min_v=0.0)
-        cost_amount = int(round(qty * base_unit_cost)) if base_unit_cost > 0 else 0
+        amount = int(pricing["amount"])
+        price_per_1k = int(round(unit_p * 1000.0))
+        cost_amount = int(pricing["cost_amount"])
+        base_unit_cost = cost_amount / qty if qty else 0
 
         raw_name = _scrub_partner_brands(raw_name_orig)
         clean_name = re.sub(
@@ -2298,104 +2306,6 @@ def _load_mxh_packages_for_bot(
         if len(packages) >= limit:
             break
 
-    if not packages:
-        plat_lbl = _PLATFORM_LABELS_VI.get(plat, plat.title())
-        fallback_all = [
-            {
-                "service_type": "mxh",
-                "package_id": f"{plat}_like_1000",
-                "package_type": plat,
-                "action_group": "like",
-                "base_name": f"Tăng Tim / Like {plat_lbl} Nhanh",
-                "package_name": f"Tăng 1.000 Tim / Like {plat_lbl} Nhanh",
-                "short_label": f"Tim / Like {plat_lbl} Nhanh",
-                "quantity": 1000,
-                "min_qty": 100,
-                "max_qty": 100000,
-                "unit_price": 15.0,
-                "base_unit_cost": 0.0,
-                "price_per_1k": 15000,
-                "amount": 15000,
-                "cost_amount": 0,
-                "variable_qty": True,
-            },
-            {
-                "service_type": "mxh",
-                "package_id": f"{plat}_view_5000",
-                "package_type": plat,
-                "action_group": "view",
-                "base_name": f"Tăng View {plat_lbl} Siêu Tốc",
-                "package_name": f"Tăng 5.000 View {plat_lbl} Siêu Tốc",
-                "short_label": f"View {plat_lbl} Siêu Tốc",
-                "quantity": 5000,
-                "min_qty": 500,
-                "max_qty": 500000,
-                "unit_price": 2.0,
-                "base_unit_cost": 0.0,
-                "price_per_1k": 2000,
-                "amount": 10000,
-                "cost_amount": 0,
-                "variable_qty": True,
-            },
-            {
-                "service_type": "mxh",
-                "package_id": f"{plat}_follow_500",
-                "package_type": plat,
-                "action_group": "follow",
-                "base_name": f"Tăng Follow / Sub {plat_lbl} Thật",
-                "package_name": f"Tăng 500 Follow / Sub {plat_lbl} Thật",
-                "short_label": f"Follow / Sub {plat_lbl} Thật",
-                "quantity": 500,
-                "min_qty": 100,
-                "max_qty": 50000,
-                "unit_price": 50.0,
-                "base_unit_cost": 0.0,
-                "price_per_1k": 50000,
-                "amount": 25000,
-                "cost_amount": 0,
-                "variable_qty": True,
-            },
-            {
-                "service_type": "mxh",
-                "package_id": f"{plat}_comment_50",
-                "package_type": plat,
-                "action_group": "comment",
-                "base_name": f"Tăng Comment {plat_lbl} Tự Nhiên",
-                "package_name": f"Tăng 50 Comment {plat_lbl} Tự Nhiên",
-                "short_label": f"Comment {plat_lbl} Tự Nhiên",
-                "quantity": 50,
-                "min_qty": 20,
-                "max_qty": 5000,
-                "unit_price": 400.0,
-                "base_unit_cost": 0.0,
-                "price_per_1k": 400000,
-                "amount": 20000,
-                "cost_amount": 0,
-                "variable_qty": True,
-            },
-            {
-                "service_type": "mxh",
-                "package_id": f"{plat}_share_500",
-                "package_type": plat,
-                "action_group": "share",
-                "base_name": f"Tăng Share / Lưu {plat_lbl}",
-                "package_name": f"Tăng 500 Share / Lưu {plat_lbl}",
-                "short_label": f"Share / Lưu {plat_lbl}",
-                "quantity": 500,
-                "min_qty": 100,
-                "max_qty": 50000,
-                "unit_price": 20.0,
-                "base_unit_cost": 0.0,
-                "price_per_1k": 20000,
-                "amount": 10000,
-                "cost_amount": 0,
-                "variable_qty": True,
-            },
-        ]
-        if action_group:
-            packages = [p for p in fallback_all if p["action_group"] == action_group]
-        else:
-            packages = fallback_all
     return packages
 
 
@@ -2408,100 +2318,33 @@ def _build_hotlike_bot_packages() -> list[dict]:
     cfg = config_manager.load_config() or {}
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
 
-    def _calc_hl(service_key: str, qty: int, svc_obj: dict) -> tuple[int, int, str]:
-        sale_per_k = safe_int(svc_obj.get("sale_price_per_thousand"), default=0, min_v=0)
-        mother_per_k = safe_int(svc_obj.get("mother_price_per_thousand"), default=0, min_v=0)
-        if mother_per_k <= 0:
-            mother_per_k = 1000 if service_key == "fire" else 800
-        if sale_per_k <= 0:
-            markup = safe_int(svc_obj.get("markup_percent"), default=200, min_v=100, max_v=1000)
-            sale_per_k = max(2000, (mother_per_k * markup + 99) // 100)
-        amount = max(2000, int(math.ceil(qty * sale_per_k / 1000.0)))
-        cost = max(0, int(math.ceil(qty * mother_per_k / 1000.0)))
-        base_name = _scrub_partner_brands(
-            safe_str(svc_obj.get("name"), max_len=80)
-            or ("Hot lửa Liên Quân" if service_key == "fire" else "Like khoảnh khắc Liên Quân")
-        )
-        return amount, cost, f"{base_name} ({qty:,})"
-
-    out: list[dict] = []
-    # 1. Include all active configured hotlike_services and their preset tiers
-    service_keys = [k for k in hl_cfg.keys() if isinstance(hl_cfg.get(k), dict)] or ["fire", "moment"]
-    for skey in service_keys:
-        svc = hl_cfg.get(skey) if isinstance(hl_cfg.get(skey), dict) else {}
-        if svc.get("active", True) is False or svc.get("enabled", True) is False:
+    from routes.orders import calculate_cart_item_server, CartUpstreamMaintenanceError
+    out = []
+    for key, service in hl_cfg.items():
+        if key not in ("fire", "moment") or not isinstance(service, dict) or service.get("enabled", True) is False or service.get("active", True) is False:
             continue
-        raw_nm = str(svc.get("name") or skey)
-        if _is_draft_test_package(raw_nm, skey):
-            continue
-        tiers = svc.get("presets") or svc.get("tiers") or svc.get("packages")
-        if isinstance(tiers, list) and tiers:
-            for t in tiers:
-                if isinstance(t, dict):
-                    qty = safe_int(t.get("qty") or t.get("quantity"), default=0, min_v=0)
-                    t_amt = safe_int(t.get("price") or t.get("amount"), default=0, min_v=0)
-                    t_label = _scrub_partner_brands(safe_str(t.get("label") or t.get("name"), max_len=50))
-                    if qty <= 0 or _is_draft_test_package(t_label, skey):
-                        continue
-                    calc_amt, calc_cost, full_name = _calc_hl(skey, qty, svc)
-                    amt = t_amt if t_amt >= 2000 else calc_amt
-                    out.append({
-                        "service_type": "hotlike",
-                        "package_id": skey,
-                        "package_type": skey,
-                        "package_name": t_label or full_name,
-                        "short_label": (t_label or f"Tăng {qty:,} {raw_nm}")[:40],
-                        "quantity": qty,
-                        "amount": amt,
-                        "cost_amount": calc_cost,
-                    })
-                elif isinstance(t, (int, float)) and int(t) >= 500:
-                    qty = int(t)
-                    amt, cost, full_name = _calc_hl(skey, qty, svc)
-                    out.append({
-                        "service_type": "hotlike",
-                        "package_id": skey,
-                        "package_type": skey,
-                        "package_name": full_name,
-                        "short_label": f"Tăng {qty:,} {raw_nm}"[:40],
-                        "quantity": qty,
-                        "amount": amt,
-                        "cost_amount": cost,
-                    })
-        else:
-            default_qtys = (2000, 5000, 10000, 20000) if skey == "fire" else (2000, 5000)
-            short_tag = "Hot Lửa" if skey == "fire" else ("Like Khoảnh Khắc" if skey == "moment" else raw_nm[:22])
-            for qty in default_qtys:
-                amt, cost, full_name = _calc_hl(skey, qty, svc)
-                out.append({
-                    "service_type": "hotlike",
-                    "package_id": skey,
-                    "package_type": skey,
-                    "package_name": full_name,
-                    "short_label": f"Tăng {qty:,} {short_tag}",
-                    "quantity": qty,
-                    "amount": amt,
-                    "cost_amount": cost,
-                })
-
-    if not out:
-        for key, qty, label in (
-            ("fire", 2000, "Tăng 2.000 Hot Lửa"),
-            ("fire", 5000, "Tăng 5.000 Hot Lửa"),
-            ("fire", 10000, "Tăng 10.000 Hot Lửa"),
-            ("moment", 2000, "Tăng 2.000 Like Khoảnh Khắc"),
-        ):
-            amt, cost, full_name = _calc_hl(key, qty, {})
-            out.append({
-                "service_type": "hotlike",
-                "package_id": key,
-                "package_type": key,
-                "package_name": full_name,
-                "short_label": label,
-                "quantity": qty,
-                "amount": amt,
-                "cost_amount": cost,
-            })
+        tiers = service.get("presets") or service.get("tiers") or service.get("packages") or []
+        quantities = []
+        if isinstance(tiers, list):
+            for item in tiers:
+                raw = (item.get("qty") or item.get("quantity")) if isinstance(item, dict) else item
+                qty = safe_int(raw, default=0, min_v=0)
+                if qty:
+                    quantities.append(qty)
+        if not quantities:
+            minimum = safe_int(service.get("min_quantity", 2000), default=2000, min_v=2000)
+            quantities = [minimum, max(minimum, 5000), max(minimum, 10000)]
+        for qty in sorted(set(quantities)):
+            try:
+                quote = calculate_cart_item_server(cfg, {"service_type": "hotlike", "service_key": key, "quantity": qty}, quote_only=True)
+            except (ValueError, CartUpstreamMaintenanceError):
+                continue
+            name = _scrub_partner_brands(str(quote["package_name"]))
+            if _is_draft_test_package(name, key):
+                continue
+            out.append({"service_type": "hotlike", "package_id": key, "package_type": key,
+                        "package_name": name, "short_label": name[:40], "quantity": int(quote["quantity"]),
+                        "amount": int(quote["amount"]), "cost_amount": int(quote["cost_amount"])})
     return out
 
 
@@ -2539,74 +2382,22 @@ def _load_chungsuc_packages_for_bot() -> list[dict]:
 def _load_locket_packages_for_bot() -> list[dict]:
     """Load ALL active Locket Gold packages from ALL 4 config sources (exact match with web #panel-locket)."""
     cfg = config_manager.load_config() or {}
+    from utils import resolve_locket_package_pricing
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
-    raw_pkgs = (
-        cfg.get("locket_packages")
-        or cfg.get("locket_pricing")
-        or pay_cfg.get("locket_packages")
-        or pay_cfg.get("packages")
-        or cfg.get("packages")
-        or {}
-    )
-    out: list[dict] = []
-
-    items = []
-    if isinstance(raw_pkgs, dict):
-        for k in sorted(raw_pkgs.keys()):
-            v = raw_pkgs.get(k)
-            if isinstance(v, dict):
-                item = dict(v)
-                item.setdefault("id", k)
-                items.append(item)
-    elif isinstance(raw_pkgs, list):
-        items = [x for x in raw_pkgs if isinstance(x, dict)]
-
-    for item in items:
-        if item.get("active", True) is False or item.get("is_active", True) is False or item.get("enabled", True) is False:
+    catalog = cfg.get("locket_packages") or pay_cfg.get("locket_packages") or pay_cfg.get("packages") or {}
+    out = []
+    if not isinstance(catalog, dict):
+        return out
+    for pid, item in catalog.items():
+        if not isinstance(item, dict) or item.get("active", True) is False or item.get("enabled", True) is False:
             continue
-        pid = safe_str(item.get("id") or item.get("package_id") or item.get("type") or "", max_len=64)
-        name = _scrub_partner_brands(safe_str(item.get("name") or item.get("title") or pid, max_len=120))
-        if not name or _is_draft_test_package(name, pid):
+        quote = resolve_locket_package_pricing(cfg, str(pid))
+        if not quote["found"] or quote["amount"] <= 0 or _is_draft_test_package(quote["package_name"], str(pid)):
             continue
-        price = safe_int(item.get("price") or item.get("amount"), default=0, min_v=0)
-        if price < 2000:
-            continue
-        out.append({
-            "service_type": "locket",
-            "package_id": pid or "locket_gold",
-            "package_type": str(item.get("package_type") or pid or "with_dns").strip(),
-            "package_name": name,
-            "short_label": name[:38],
-            "quantity": 1,
-            "amount": price,
-            "cost_amount": safe_int(item.get("cost_price") or item.get("cost"), default=0, min_v=0),
-        })
-
-    if not out:
-        p_no = safe_int(cfg.get("locket_price_no_dns"), default=10000, min_v=2000)
-        p_with = safe_int(cfg.get("locket_price_with_dns"), default=30000, min_v=2000)
-        out = [
-            {
-                "service_type": "locket",
-                "package_id": "no_dns",
-                "package_type": "no_dns",
-                "package_name": "Không Giữ Gold",
-                "short_label": "Không Giữ Gold",
-                "quantity": 1,
-                "amount": p_no,
-                "cost_amount": 0,
-            },
-            {
-                "service_type": "locket",
-                "package_id": "with_dns",
-                "package_type": "with_dns",
-                "package_name": "Giữ Gold (Vĩnh Viễn)",
-                "short_label": "Giữ Gold (Vĩnh Viễn)",
-                "quantity": 1,
-                "amount": p_with,
-                "cost_amount": 0,
-            },
-        ]
+        name = _scrub_partner_brands(quote["package_name"])
+        out.append({"service_type": "locket", "package_id": str(pid), "package_type": quote["package_type"],
+                    "package_name": name, "short_label": name[:38], "quantity": 1,
+                    "amount": int(quote["amount"]), "cost_amount": int(quote["cost_amount"])})
     return out
 
 
@@ -2866,6 +2657,15 @@ def _handle_start_or_cancel(
         zalo_phone=str(sess_row.zalo_phone or ""),
     )
 
+    if not cancelled and raw_arg.startswith("acct_"):
+        from services.telegram_account_link import consume_account_link
+        linked = consume_account_link(db, raw_arg[5:], chat_id)
+        if linked:
+            send_customer_message(chat_id, "✅ Đã liên kết tài khoản DTHub. Bạn có thể xem các đơn thuộc tài khoản này.", reply_markup=_main_menu_keyboard(user_lang))
+            return {"action": "account_linked", "state": STATE_IDLE}
+        send_customer_message(chat_id, "🔐 Liên kết đã hết hạn, đã dùng hoặc tài khoản Telegram này đang thuộc tài khoản DTHub khác. Hãy tạo liên kết mới tại /tai-khoan.", reply_markup=_main_menu_keyboard(user_lang))
+        return {"action": "account_link_rejected", "state": STATE_IDLE}
+
     # Explicit user-triggered CTV VietQR quote; no money moved until bank reconciliation.
     if not cancelled and raw_arg.lower() == "ctv300":
         return _send_vietqr_deposit_card(db, chat_id, user_lang, 300_000)
@@ -2884,14 +2684,11 @@ def _handle_start_or_cancel(
 
         order_obj = db.get(models.Order, order_code)
         batch_obj = db.get(models.CartBatch, order_code) if (order_obj is None and hasattr(models, "CartBatch")) else None
-        if order_obj is None and batch_obj is None:
-            send_customer_message(
-                chat_id,
-                f"Không tìm thấy đơn hàng <code>#{_esc(order_code)}</code> trên hệ thống. "
-                "Bạn vẫn đã được bật nhận GiftCode &amp; ưu đãi mới nhất từ DTHub!",
-                reply_markup=_main_menu_keyboard(user_lang),
-            )
-            return {"action": "order_link_not_found", "verified": True, "order_id": order_code, "state": STATE_IDLE}
+        from services.telegram_order_access import customer_owns_order, customer_owns_batch
+        owned = customer_owns_order(db, order_obj, chat_id) if order_obj is not None else customer_owns_batch(db, batch_obj, chat_id)
+        if not owned:
+            send_customer_message(chat_id, "🔐 Không tìm thấy đơn thuộc tài khoản Telegram này. Đăng nhập DTHub tại /tai-khoan và liên kết tài khoản để xem đơn.", reply_markup=_main_menu_keyboard(user_lang))
+            return {"action": "order_link_not_authorized", "verified": False, "state": STATE_IDLE}
 
         linked_zalo = ""
         if order_obj is not None:
@@ -2899,23 +2696,13 @@ def _handle_start_or_cancel(
             pkg_label = str(order_obj.package_name or order_obj.service_type or "Dịch vụ DTHub")
             amt_val = int(order_obj.amount or 0)
             st_raw = str(order_obj.status or "PENDING").upper()
-            if hasattr(order_obj, "set_extra"):
-                try:
-                    order_obj.set_extra("customer_tg_chat_id", str(chat_id).strip()[:64])
-                    db.commit()
-                except Exception:
-                    db.rollback()
+            # The account link is authoritative; this legacy URL never grants ownership.
         else:
             linked_zalo = _normalize_zalo_digits(getattr(batch_obj, "zalo", "") or "")
             first_child = db.query(models.Order).filter(models.Order.batch_code == order_code).first()
             if not linked_zalo and first_child is not None:
                 linked_zalo = _normalize_zalo_digits(getattr(first_child, "zalo", "") or "")
-            if first_child is not None and hasattr(first_child, "set_extra"):
-                try:
-                    first_child.set_extra("customer_tg_chat_id", str(chat_id).strip()[:64])
-                    db.commit()
-                except Exception:
-                    db.rollback()
+            # Do not set an unverified chat ID on child orders.
             pkg_label = f"Giỏ hàng {int(batch_obj.item_count or 1)} dịch vụ"
             amt_val = int(batch_obj.total_amount or 0)
             st_raw = str(batch_obj.status or "PENDING").upper()
@@ -3114,12 +2901,11 @@ def _handle_start_or_cancel(
     return out
 
 
-def _build_customer_progress_bar(current: int, total: int, width: int = 10) -> str:
+def _build_customer_progress_bar(current: int, total: int, width: int = 10, *, percent: int | None = None) -> str:
     if total <= 0:
         return ""
-    ratio = max(0.0, min(1.0, float(current) / float(total)))
-    filled = int(round(ratio * width))
-    pct = int(round(ratio * 100))
+    pct = max(0, min(100, int(percent if percent is not None else current * 100 / total)))
+    filled = pct * width // 100
     return f"{'▰' * filled}{'▱' * (width - filled)} {pct}%"
 
 
@@ -3141,7 +2927,10 @@ def _build_order_lookup_keyboard(code: str, lang: str = "vi") -> dict:
     from services.tg_shop_keyboards import _cap_cb
 
     clean_code = str(code or "").strip().lstrip("#").upper()
-    track_url = f"{get_public_shop_url()}/track?code={urllib.parse.quote(clean_code)}"
+    track_url = (
+        f"{get_public_shop_url()}/tra-cuu" if clean_code.startswith("CART")
+        else f"{get_public_shop_url()}/track/{urllib.parse.quote(clean_code, safe='')}"
+    )
     rows = [
         [
             {"text": "🔄 Làm mới trạng thái", "callback_data": _cap_cb("ord:chk:", clean_code)},
@@ -3155,6 +2944,18 @@ def _build_order_lookup_keyboard(code: str, lang: str = "vi") -> dict:
     return {"inline_keyboard": rows}
 
 
+def _handle_my_orders(db, chat_id, lang="vi", edit_msg_id=None):
+    from services.telegram_order_access import owned_orders_query
+    orders = owned_orders_query(db, chat_id).order_by(models.Order.created_at.desc()).limit(10).all()
+    rows = [[{"text": f"#{o.order_id} • {_STATUS_LABELS_VI.get(str(o.status).upper(), str(o.status))}", "callback_data": f"ord:chk:{o.order_id}"}] for o in orders]
+    rows.append([{"text": "🏠 Trang chủ", "callback_data": "shop:home"}])
+    if not orders:
+        rows.insert(0, [{"text": "Liên kết tài khoản web", "url": f"{_resolve_public_base_url()}/tai-khoan"}])
+    text = "<b>📦 ĐƠN CỦA TÔI</b>\n" + ("Chọn một trong 10 đơn gần nhất để xem chi tiết." if orders else "Chưa có đơn thuộc tài khoản Telegram này.")
+    _send_or_edit(chat_id, edit_msg_id, text, reply_markup={"inline_keyboard": rows})
+    return {"action": "my_orders", "count": len(orders)}
+
+
 def _handle_order_status_lookup(
     db,
     chat_id: str,
@@ -3164,14 +2965,24 @@ def _handle_order_status_lookup(
 ) -> dict:
     code = str(order_code or "").strip().lstrip("#").upper()
     send_customer_chat_action(chat_id, "typing")
+    from services.telegram_order_access import customer_owns_order, customer_owns_batch
     order = db.get(models.Order, code)
-    if order is not None:
+    if order is not None and customer_owns_order(db, order, chat_id):
         st_upper = str(order.status or "PENDING").upper()
         st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
         qty = int(getattr(order, "quantity", 0) or 0)
-        delivered = int(getattr(order, "delivered", 0) or 0)
+        gift_info = models.get_gift_link_summary_by_order(db, code)
+        is_gift = bool(gift_info or models.is_gift_order(db, order) or order.get_extra("is_gift"))
+        claim = str((gift_info or {}).get("claim_status") or "WAITING_PAYMENT").upper() if is_gift else ""
+        if is_gift and claim == "WAITING_PAYMENT" and models._is_order_paid_status(order.status, order.paid_at):
+            claim = "READY"
+        tracking = models.compute_public_order_tracking_state(
+            order, is_gift_waiting_claim=is_gift and claim in ("READY", "WAITING_PAYMENT"),
+            gift_claim_status=claim, is_gift_waiting=is_gift and claim != "CLAIMED",
+        )
+        delivered = min(qty, int(tracking["actual_delivered"]))
         progress_line = (
-            f"\n• Tiến độ: <code>{_build_customer_progress_bar(delivered, qty)}</code> ({delivered:,}/{qty:,})"
+            f"\n• Tiến độ: <code>{_build_customer_progress_bar(delivered, qty, percent=tracking['buff_percent'])}</code> ({delivered:,}/{qty:,})"
             if qty > 0
             else ""
         )
@@ -3190,7 +3001,7 @@ def _handle_order_status_lookup(
         return {"action": "order_lookup", "found": True, "order_id": order.order_id}
 
     batch = db.get(models.CartBatch, code) if hasattr(models, "CartBatch") else None
-    if batch is not None:
+    if batch is not None and customer_owns_batch(db, batch, chat_id):
         st_upper = str(batch.status or "PENDING").upper()
         st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
         msg = (
@@ -3746,10 +3557,22 @@ def _handle_quantity_input(db, sess_row: models.TelegramCustomerSession, chat_id
         )
         return {"action": "quantity_out_of_range", "min_qty": min_q, "max_qty": max_q, "state": STATE_AWAITING_QUANTITY}
 
-    unit_p = float(pkg.get("unit_price") or 0.0)
-    base_cost = float(pkg.get("base_unit_cost") or 0.0)
-    amount = max(2000, round_price_vnd(qty * unit_p, 1000)) if unit_p > 0 else max(2000, int(pkg.get("amount") or 2000))
-    cost_amount = int(round(qty * base_cost)) if base_cost > 0 else 0
+    cfg = config_manager.load_config() or {}
+    from utils import compute_mxh_unit_and_total
+    from services.tangtim_client import is_mxh_service_tangtim_ready
+    sid = str(pkg.get("package_id") or "")
+    live = next((x for x in reversed(list(cfg.get("services") or []) + list(cfg.get("featured_packages") or []))
+                 if isinstance(x, dict) and str(x.get("service_id") or x.get("service")) == sid), None)
+    if not live or live.get("active", True) is False or live.get("admin_disabled") or live.get("upstream_available", True) is False or live.get("is_maintenance") or not is_mxh_service_tangtim_ready(live, cfg=cfg):
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Gói đã ngừng nhận đơn. Vui lòng chọn lại dịch vụ.", reply_markup=_main_menu_keyboard())
+        return {"action": "service_unavailable", "state": STATE_IDLE}
+    pricing = compute_mxh_unit_and_total(live, cfg, qty)
+    amount = int(pricing["amount"])
+    cost_amount = int(pricing["cost_amount"])
+    if amount <= 0:
+        send_customer_message(chat_id, "Gói chưa có giá hợp lệ. Vui lòng chọn lại.", reply_markup=_main_menu_keyboard())
+        return {"action": "invalid_price", "state": STATE_AWAITING_QUANTITY}
 
     chosen = dict(pkg)
     chosen["quantity"] = qty
@@ -3769,7 +3592,7 @@ def _prompt_for_zalo(sess_row: models.TelegramCustomerSession, chat_id: str, dra
     amt_val = int(chosen.get("amount") or 0)
     if saved_zalo and re.fullmatch(r"0[35789]\d{8}", saved_zalo):
         kb_rows.append([{"text": f"📱 Dùng SĐT đã lưu: {saved_zalo}", "callback_data": "zalo:reuse"}])
-        kb_rows.append([{"text": f"💳 Thanh toán bằng Ví ngay ({format_currency_vnd(amt_val)})", "callback_data": "zalo:wpay"}])
+        # Payment method is selected after the final quote, never before confirmation.
     kb_rows.append([{"text": "Hủy đơn này", "callback_data": "menu:cancel"}])
 
     target_disp = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "Nhận qua Zalo/Email")[:220]
@@ -3780,8 +3603,7 @@ def _prompt_for_zalo(sess_row: models.TelegramCustomerSession, chat_id: str, dra
         f"• Số lượng: <b>{int(chosen.get('quantity') or 1):,}</b>\n"
         f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
         f"• Tổng thanh toán: <b>{_esc(format_currency_vnd(amt_val))}</b>\n\n"
-        "Bấm chọn SĐT đã lưu / Thanh toán bằng Ví bên dưới hoặc nhập <b>Số điện thoại Zalo (10 chữ số, bắt đầu 03/05/07/08/09)</b> "
-        "để tạo đơn &amp; nhận mã VietQR thanh toán:"
+        "Chọn SĐT đã lưu hoặc nhập <b>Số điện thoại Zalo</b> để xem giá cuối cùng trước khi xác nhận:"
     )
     send_customer_message(chat_id, msg, reply_markup={"inline_keyboard": kb_rows})
     return {
@@ -3810,8 +3632,19 @@ def _handle_package_selection(db, sess_row: models.TelegramCustomerSession, chat
 
     chosen = dict(avail[idx])
     draft["selected_package"] = chosen
-    if not draft.get("target") and chosen.get("service_type") in ("bundle", "premium"):
-        draft["target"] = f"{chosen.get('service_type')}:{chosen.get('package_id')}"
+    stype = str(chosen.get("service_type") or "")
+    if stype == "bundle":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, f"<b>{_esc(chosen.get('package_name'))}</b>\nCombo cần nhập mục tiêu riêng cho từng dịch vụ và tạo giỏ hàng chung. Mở web DTHub để đặt đúng giá và nhận một mã VietQR.", reply_markup={"inline_keyboard": [
+            [{"text": "Mở web DTHub", "url": _resolve_public_base_url()}],
+            [{"text": "Trang chủ", "callback_data": "shop:home"}],
+        ]})
+        return {"action": "bundle_web_checkout", "state": STATE_IDLE}
+    if not draft.get("target") and stype in ("premium", "chungsuc"):
+        _update_customer_session(db, sess_row, STATE_AWAITING_SERVICE_TARGET, draft=draft)
+        prompt = "Nhập email hoặc tài khoản nhận gói (không gửi mật khẩu)." if stype == "premium" else "Nhập mã mời hoặc đường dẫn Chung Sức Liên Quân."
+        send_customer_message(chat_id, prompt, reply_markup=_cancel_keyboard())
+        return {"action": "service_target_required", "state": STATE_AWAITING_SERVICE_TARGET}
     _update_customer_session(db, sess_row, STATE_AWAITING_ZALO, draft=draft)
     return _prompt_for_zalo(sess_row, chat_id, draft, chosen)
 
@@ -3886,8 +3719,22 @@ def _handle_zalo_and_create_order(
     username: str = "",
     first_name: str = "",
     lang: str = "vi",
+    confirmed_nonce: str = "",
 ) -> dict:
+    # Serialize final confirmation per private Telegram chat. The order PK and consumed draft commit together.
+    sess_row = db.query(models.TelegramCustomerSession).filter_by(chat_id=str(chat_id)).populate_existing().with_for_update().first()
+    if sess_row is None:
+        return {"action": "draft_missing", "state": STATE_IDLE}
     draft = sess_row.get_draft()
+    prior = draft.get("order_confirmation") if isinstance(draft.get("order_confirmation"), dict) else {}
+    if confirmed_nonce:
+        if sess_row.state != STATE_AWAITING_ORDER_CONFIRM or not hmac.compare_digest(str(prior.get("nonce") or ""), str(confirmed_nonce)) or int(prior.get("expires", 0)) <= int(now_gmt7().timestamp()):
+            send_customer_message(chat_id, "Yêu cầu xác nhận cũ đã hết hạn hoặc đã được xử lý. Mở Đơn của tôi để kiểm tra.", reply_markup=_main_menu_keyboard(lang))
+            return {"action": "confirmation_expired", "state": sess_row.state}
+        raw_zalo = str(prior.get("zalo") or "")
+    elif sess_row.state != STATE_AWAITING_ZALO:
+        send_customer_message(chat_id, "Hãy xác nhận đơn hiện tại hoặc chọn lại dịch vụ.", reply_markup=_main_menu_keyboard(lang))
+        return {"action": "confirmation_required", "state": sess_row.state}
     selected = draft.get("selected_package") if isinstance(draft.get("selected_package"), dict) else None
     target_val = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "").strip()
 
@@ -3939,7 +3786,7 @@ def _handle_zalo_and_create_order(
                 models.get_vip_discount(
                     None,
                     phone=zalo_norm,
-                    uid=target_val if stype == "hotlike" else "",
+                    uid=target_val if stype in ("hotlike", "mxh") else "",
                 )
                 or {}
             )
@@ -3967,15 +3814,71 @@ def _handle_zalo_and_create_order(
         amount = quote["amount"]
         vip_pct = quote["discount_pct"]
 
+    canonical = {}
+    if stype == "bundle":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Combo cần đặt qua giỏ hàng web với mục tiêu từng dịch vụ.", reply_markup={"inline_keyboard": [[{"text": "Mở DTHub", "url": _resolve_public_base_url()}], [{"text": "Trang chủ", "callback_data": "shop:home"}]]})
+        return {"action": "bundle_web_checkout", "state": STATE_IDLE}
+    if stype in ("mxh", "hotlike", "locket", "premium", "chungsuc"):
+        from routes.orders import calculate_cart_item_server
+        cfg = config_manager.load_config() or {}
+        canonical_pkg_id = pkg_id.split(":", 1)[1] if stype == "premium" and ":" in pkg_id else pkg_id
+        if stype == "premium":
+            # Resolve the same DB-backed premium catalog used by the storefront.
+            from app import _load_premium_services_from_db
+            cfg = dict(cfg, premium_services=_load_premium_services_from_db(cfg.get("premium_services") or {}))
+        try:
+            canonical = calculate_cart_item_server(cfg, {
+                "service_type": stype, "package_id": canonical_pkg_id,
+                "package_type": pkg_type, "service_key": pkg_type or pkg_id,
+                "link": target_val, "target": target_val,
+                "username": target_val if stype == "locket" else "",
+                "uid": target_val if stype == "hotlike" else "",
+                "quantity": qty, "platform": pkg_type if stype in ("mxh", "premium") else "",
+                "code": target_val if stype == "chungsuc" else "",
+            }, vip_pct=vip_pct, quote_only=False)
+        except Exception:
+            logger.exception("Customer order canonical validation failed (type=%s)", stype)
+            _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+            send_customer_message(chat_id, "Không thể xác nhận dịch vụ hoặc mục tiêu hiện tại. Vui lòng kiểm tra lại trên web DTHub.", reply_markup=_main_menu_keyboard(lang))
+            return {"action": "quote_unavailable", "state": STATE_IDLE}
+        base_amount = int(canonical["base_amount"])
+        amount = int(canonical["amount"])
+        cost_amount = int(canonical["cost_amount"])
+        qty = int(canonical["quantity"])
+        pkg_id = str(canonical["package_id"])
+        pkg_type = canonical.get("package_type")
+        pkg_name = _scrub_partner_brands(str(canonical["package_name"]))
+        target_val = str(canonical.get("target") or canonical.get("code") or target_val)
+        vip_pct = int(canonical.get("discount_pct") or 0)
+
     prefix_map = {
         "hotlike": "HL",
+        "chungsuc": "CS",
         "locket": "LK",
         "premium": "PR",
         "bundle": "TT",
         "mxh": "TT",
     }
     prefix = prefix_map.get(stype, "TT")
-    order_id = generate_order_id(prefix)
+    # Persist the exact quote and an order identity before showing the confirm button.
+    fingerprint = hashlib.sha256(json.dumps([stype, pkg_id, target_val, qty, amount, cost_amount, zalo_norm], ensure_ascii=False).encode("utf-8")).hexdigest()
+    if not confirmed_nonce or prior.get("fingerprint") != fingerprint:
+        nonce = secrets.token_hex(12)
+        order_id = generate_order_id(prefix)
+        draft["order_confirmation"] = {"nonce": nonce, "order_id": order_id, "fingerprint": fingerprint, "zalo": zalo_norm, "expires": int(now_gmt7().timestamp()) + 600}
+        _update_customer_session(db, sess_row, STATE_AWAITING_ORDER_CONFIRM, draft=draft, zalo_phone=zalo_norm)
+        price_line = f"• Giá đơn: <b>{_esc(format_currency_vnd(amount))}</b>"
+        if amount < 2000:
+            price_line += "\n• VietQR tối thiểu: <b>2.000đ</b>"
+        send_customer_message(chat_id, "<b>✅ KIỂM TRA TRƯỚC KHI ĐẶT</b>\n"
+            f"• Gói: <b>{_esc(pkg_name)}</b>\n• Số lượng: {qty:,}\n• Mục tiêu: <code>{_esc(target_val[:180])}</code>\n"
+            f"{price_line}\n\nBấm xác nhận để tạo đơn. Chưa trừ tiền.", reply_markup={"inline_keyboard": [
+                [{"text": "✅ Xác nhận tạo đơn", "callback_data": f"ord:confirm:{nonce}"}],
+                [{"text": "Hủy • Trang chủ", "callback_data": "menu:cancel"}],
+            ]})
+        return {"action": "awaiting_order_confirmation", "state": STATE_AWAITING_ORDER_CONFIRM}
+    order_id = str(prior["order_id"])
     qr_info = _create_qr_for_bot_order(amount, order_id)
     now_dt = now_gmt7()
     expires_dt = now_dt + timedelta(minutes=15)
@@ -3995,6 +3898,8 @@ def _handle_zalo_and_create_order(
     }
     if stype == "hotlike":
         extra_obj["hotlike_type"] = pkg_type or pkg_id
+    extra_obj.update(canonical.get("extra_fields") or {})
+    linked_user = db.query(models.AuthUser).filter(models.AuthUser.telegram_id == str(chat_id)).first()
 
     order = models.Order(
         order_id=order_id,
@@ -4007,11 +3912,11 @@ def _handle_zalo_and_create_order(
         status="PENDING",
         partner_status="WAITING",
         zalo=zalo_norm,
-        username=target_val if stype == "locket" else None,
-        uid=target_val if stype == "hotlike" else None,
-        code=target_val if stype == "hotlike" else None,
-        raw_code=target_val if stype == "hotlike" else None,
-        link=target_val if stype == "mxh" else None,
+        username=canonical.get("username") if canonical else (target_val if stype == "locket" else None),
+        uid=canonical.get("uid") if canonical else (target_val if stype == "hotlike" else None),
+        code=canonical.get("code") if canonical else (target_val if stype == "hotlike" else None),
+        raw_code=canonical.get("raw_code") if canonical else (target_val if stype == "hotlike" else None),
+        link=canonical.get("link") if canonical else (target_val if stype == "mxh" else None),
         target=target_val,
         token=secrets.token_hex(16),
         qr_url=qr_info["qr_url"],
@@ -4020,15 +3925,19 @@ def _handle_zalo_and_create_order(
         cost_amount=cost_amount,
         discount_pct=vip_pct,
         telegram_chat_id=str(chat_id),
+        user_id=linked_user.id if linked_user else None,
+        idempotency_key=hashlib.sha256(("tg-order:" + str(chat_id) + ":" + confirmed_nonce).encode()).hexdigest(),
         extra_data=json.dumps(extra_obj, ensure_ascii=False),
         created_at=now_dt,
         expires_at=expires_dt,
     )
     db.add(order)
+    sess_row.state = STATE_IDLE
+    sess_row.set_draft({})
+    sess_row.zalo_phone = zalo_norm
+    sess_row.updated_at = now_gmt7()
     db.commit()
     db.refresh(order)
-
-    _update_customer_session(db, sess_row, STATE_IDLE, draft={}, zalo_phone=zalo_norm)
     _sync_broadcast_subscriber_safe(
         chat_id=chat_id,
         username=username,
@@ -4038,7 +3947,8 @@ def _handle_zalo_and_create_order(
     )
 
     pay_kb_rows = [
-        [{"text": f"💳 Thanh toán bằng Ví ngay ({format_currency_vnd(amount)})", "callback_data": f"svc:wpay:{order_id}"}],
+        [{"text": f"💳 Thanh toán bằng Ví ({format_currency_vnd(amount)})", "callback_data": f"svc:wpay:{order_id}"}],
+        [{"text": "Theo dõi đơn", "url": f"{_resolve_public_base_url()}/track/{urllib.parse.quote(order_id)}"}],
     ]
     pay_kb_rows.extend(_main_menu_keyboard(lang).get("inline_keyboard") or [])
     pay_kb = {"inline_keyboard": pay_kb_rows}
@@ -4055,7 +3965,8 @@ def _handle_zalo_and_create_order(
         f"• Dịch vụ: <b>{_esc(pkg_disp)}</b>\n"
         f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
         f"{vip_line}"
-        f"• Số tiền: <b>{_esc(format_currency_vnd(amount))}</b>\n"
+        f"• Giá đơn: <b>{_esc(format_currency_vnd(amount))}</b>\n"
+        f"• Chuyển khoản VietQR: <b>{_esc(format_currency_vnd(max(2000, amount)))}</b>\n"
         f"• Ngân hàng: <b>{_esc(qr_info['bank_name'][:80])}</b>\n"
         f"• Số tài khoản: <code>{_esc(qr_info['account_number'][:40])}</code>\n"
         f"• Chủ TK: <b>{_esc(qr_info['account_name'][:80])}</b>\n"
@@ -4156,6 +4067,12 @@ def upsert_customer_support_message(
     sess = _new_session() if own_db else db
     now_dt = now_gmt7()
     try:
+        if src == "telegram" and clean_ord:
+            from services.telegram_order_access import customer_owns_order, customer_owns_batch
+            linked_order = sess.get(models.Order, clean_ord)
+            linked_batch = sess.get(models.CartBatch, clean_ord) if linked_order is None else None
+            if not (customer_owns_order(sess, linked_order, cid) or customer_owns_batch(sess, linked_batch, cid)):
+                clean_ord = ""
         candidates = []
         if src == "telegram" and cid:
             candidates = (
@@ -4623,6 +4540,7 @@ def _execute_stock_buy_flow(
     product_id: int,
     quantity: int,
     edit_msg_id: int | None = None,
+    confirmed_nonce: str = "",
 ) -> dict:
     from services.tg_shop_i18n import fmt_vnd, t
     from services.tg_shop_keyboards import (
@@ -4630,14 +4548,30 @@ def _execute_stock_buy_flow(
         build_insufficient_balance_keyboard,
         build_preorder_qty_keyboard,
     )
-    from services.tg_shop_stock_service import deliver_items_to_customer, purchase_digital_stock
+    from services.tg_shop_stock_service import deliver_items_to_customer, purchase_digital_stock, quote_digital_stock
 
     draft = sess_row.get_draft()
     coupon_code = str(draft.get("stock_coupon_code") or "").strip().upper()
-    try:
-        db.commit()
-    except Exception:
-        db.rollback()
+    pending = draft.get("stock_confirmation") if isinstance(draft.get("stock_confirmation"), dict) else {}
+    if not confirmed_nonce:
+        quote = quote_digital_stock(db, chat_id, product_id, quantity, coupon_code)
+        if not quote.get("ok"):
+            _send_or_edit(chat_id, edit_msg_id, _esc(quote.get("error") or "Không thể tạo báo giá."), reply_markup=build_back_home_keyboard(lang))
+            return {"action": "stock_quote_failed", "state": sess_row.state}
+        nonce = secrets.token_hex(12)
+        draft["stock_confirmation"] = {"nonce": nonce, "pid": int(product_id), "qty": int(quantity), "total": int(quote["total"]), "coupon": coupon_code, "expires": int(now_gmt7().timestamp()) + 600}
+        _update_customer_session(db, sess_row, STATE_AWAITING_STOCK_CONFIRM, draft=draft)
+        _send_or_edit(chat_id, edit_msg_id, f"<b>XÁC NHẬN MUA HÀNG</b>\n• Sản phẩm: {_esc(quote['product_name'])}\n• Số lượng: {quantity}\n• Trừ ví: <b>{_esc(fmt_vnd(quote['total']))}</b>\nChưa trừ tiền.",
+            reply_markup={"inline_keyboard": [[{"text": "✅ Xác nhận trừ ví", "callback_data": f"shop:buycf:{nonce}"}], [{"text": "Quay lại", "callback_data": f"shop:prod:{product_id}"}], [{"text": "Trang chủ", "callback_data": "shop:home"}]]})
+        return {"action": "stock_awaiting_confirm", "state": STATE_AWAITING_STOCK_CONFIRM}
+    if (sess_row.state != STATE_AWAITING_STOCK_CONFIRM or not hmac.compare_digest(str(pending.get("nonce") or ""), str(confirmed_nonce))
+        or int(pending.get("expires", 0)) <= int(now_gmt7().timestamp())):
+        _send_or_edit(chat_id, edit_msg_id, "Xác nhận đã hết hạn hoặc đã được xử lý. Kiểm tra Đơn của tôi trước khi mua lại.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "stock_confirm_expired", "state": sess_row.state}
+    product_id = int(pending["pid"])
+    quantity = int(pending["qty"])
+    coupon_code = str(pending["coupon"])
+    db.commit()
     res = purchase_digital_stock(
         chat_id=chat_id,
         product_id=int(product_id),
@@ -4646,6 +4580,8 @@ def _execute_stock_buy_flow(
         apply_partner_discount=True,
         source="telegram_bot",
         db=None,
+        request_nonce=confirmed_nonce,
+        expected_total=int(pending["total"]),
     )
     db.expire_all()
 
@@ -4871,16 +4807,10 @@ def _handle_service_wallet_pay_order(
         _send_or_edit(chat_id, edit_msg_id, f"❌ Không tìm thấy đơn hàng <code>#{_esc(oid)}</code>.", reply_markup=build_back_home_keyboard(lang))
         return {"action": "svc_wpay_not_found", "order_id": oid, "state": STATE_IDLE}
 
-    extra_tg = ""
-    if hasattr(order, "get_extra"):
-        try:
-            extra_tg = str(order.get_extra("customer_tg_chat_id") or order.get_extra("telegram_chat_id") or "").strip()
-        except Exception:
-            extra_tg = ""
-    owner_tg = str(order.telegram_chat_id or extra_tg or "").strip()
-    if owner_tg and owner_tg != str(chat_id).strip():
-        _send_or_edit(chat_id, edit_msg_id, "🚫 Bạn không phải chủ sở hữu đơn hàng này.", reply_markup=build_back_home_keyboard(lang))
-        return {"action": "svc_wpay_forbidden", "order_id": oid, "state": STATE_IDLE}
+    from services.telegram_order_access import customer_owns_order
+    if not customer_owns_order(db, order, chat_id):
+        _send_or_edit(chat_id, edit_msg_id, f"❌ Không tìm thấy đơn hàng <code>#{_esc(oid)}</code>.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_not_found", "order_id": oid, "state": STATE_IDLE}
 
     if str(order.status or "").upper() != "PENDING":
         _send_or_edit(
@@ -4891,6 +4821,10 @@ def _handle_service_wallet_pay_order(
         )
         return {"action": "svc_wpay_not_pending", "order_id": oid, "status": order.status, "state": STATE_IDLE}
 
+    expires = _to_vn_aware_dt(order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else None))
+    if expires is not None and expires <= now_gmt7():
+        _send_or_edit(chat_id, edit_msg_id, "Đơn đã hết hạn thanh toán; vui lòng tạo đơn mới.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_expired", "state": STATE_IDLE}
     amt = max(0, int(order.amount or 0))
     pkg_name_disp = str(order.package_name or order.service_type or "DTHub")[:140]
     target_disp = str(order.target or order.uid or order.username or order.link or order.code or "N/A")[:220]
@@ -4903,6 +4837,7 @@ def _handle_service_wallet_pay_order(
         ord_upd = (
             db.query(models.Order)
             .filter(models.Order.order_id == oid, models.Order.status == "PENDING")
+            .filter((models.Order.expires_at.is_(None)) | (models.Order.expires_at > now_dt))
             .update(
                 {
                     "status": "PAID",
@@ -4979,6 +4914,49 @@ def _handle_service_wallet_pay_order(
     }
 
 
+def _execute_preorder_confirmation(db, sess_row, chat_id, lang, product_id=0, quantity=1, edit_msg_id=None, confirmed_nonce=""):
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard, build_insufficient_balance_keyboard
+    from services.tg_shop_stock_service import quote_digital_stock, create_digital_preorder
+    draft = sess_row.get_draft()
+    pending = draft.get("preorder_confirmation") if isinstance(draft.get("preorder_confirmation"), dict) else {}
+    if not confirmed_nonce:
+        if not 1 <= int(quantity) <= 100:
+            return {"action": "preorder_qty_invalid", "state": sess_row.state}
+        quote = quote_digital_stock(db, chat_id, product_id, quantity)
+        if not quote.get("ok"):
+            _send_or_edit(chat_id, edit_msg_id, _esc(quote.get("error") or "Không thể báo giá."), reply_markup=build_back_home_keyboard(lang))
+            return {"action": "preorder_quote_failed", "state": sess_row.state}
+        nonce = secrets.token_hex(12)
+        draft["preorder_confirmation"] = {"nonce": nonce, "pid": int(product_id), "qty": int(quantity), "total": int(quote["total"]), "expires": int(now_gmt7().timestamp()) + 600}
+        _update_customer_session(db, sess_row, STATE_AWAITING_PREORDER_CONFIRM, draft=draft)
+        _send_or_edit(chat_id, edit_msg_id,
+            f"<b>XÁC NHẬN ĐẶT TRƯỚC</b>\n• Sản phẩm: {_esc(quote['product_name'])}\n• Số lượng: {quantity}\n• Tạm giữ ví: <b>{_esc(fmt_vnd(quote['total']))}</b>\nChưa trừ tiền.",
+            reply_markup={"inline_keyboard": [[{"text": "✅ Xác nhận giữ tiền", "callback_data": f"shop:precf:{nonce}"}], [{"text": "Trang chủ", "callback_data": "shop:home"}]]})
+        return {"action": "preorder_awaiting_confirm", "state": STATE_AWAITING_PREORDER_CONFIRM}
+    if (sess_row.state != STATE_AWAITING_PREORDER_CONFIRM or not hmac.compare_digest(str(pending.get("nonce") or ""), str(confirmed_nonce))
+            or int(pending.get("expires", 0)) <= int(now_gmt7().timestamp())):
+        _send_or_edit(chat_id, edit_msg_id, "Xác nhận đã hết hạn hoặc đã xử lý. Kiểm tra lịch sử đặt trước.", reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
+        return {"action": "preorder_confirmation_expired", "state": sess_row.state}
+    pid, qty = int(pending["pid"]), int(pending["qty"])
+    db.commit()
+    res = create_digital_preorder(chat_id, pid, quantity=qty, request_nonce=confirmed_nonce, expected_total=int(pending["total"]))
+    db.expire_all()
+    _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+    if not res.get("ok"):
+        if res.get("error_code") == "insufficient_balance":
+            msg = t("err_insufficient_balance", lang, needed_vnd=fmt_vnd(res.get("needed_vnd") or 0), balance_vnd=fmt_vnd(res.get("balance_vnd") or 0), shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0))
+            kb = build_insufficient_balance_keyboard(lang, back_cb=f"shop:prod:{pid}")
+        else:
+            msg = _esc(res.get("error") or "Không thể đặt trước.")
+            kb = build_back_home_keyboard(lang, back_cb=f"shop:prod:{pid}")
+        _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=kb)
+        return {"action": "preorder_failed", **res, "state": STATE_IDLE}
+    msg = t("preorder_created_body", lang, preorder_code=_esc(res["preorder_code"]), product_name=_esc(res["product_name"]), quantity=res["quantity"], total_paid_vnd=fmt_vnd(res["total_paid_vnd"]), balance_after_vnd=fmt_vnd(res["balance_after_vnd"]))
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
+    return {"action": "preorder_created", **res, "state": STATE_IDLE}
+
+
 def _handle_shop_or_wallet_callback(
     db,
     sess_row: models.TelegramCustomerSession,
@@ -5053,6 +5031,9 @@ def _handle_shop_or_wallet_callback(
         _update_customer_session(db, sess_row, STATE_IDLE, draft=sess_row.get_draft())
         return _render_stock_product_detail_view(db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id)
 
+    if cb_data.startswith("shop:buycf:"):
+        return _execute_stock_buy_flow(db, sess_row, chat_id, wallet_user, lang, product_id=0, quantity=1, edit_msg_id=cb_msg_id, confirmed_nonce=cb_data.split(":", 2)[2])
+
     if cb_data.startswith("shop:buy:"):
         parts = cb_data.split(":")
         pid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
@@ -5125,46 +5106,14 @@ def _handle_shop_or_wallet_callback(
         )
         return {"action": "prompt_preorder_qty", "product_id": pid, "state": STATE_AWAITING_PREORDER_QTY}
 
+    if cb_data.startswith("shop:precf:"):
+        return _execute_preorder_confirmation(db, sess_row, chat_id, lang, edit_msg_id=cb_msg_id, confirmed_nonce=cb_data.split(":", 2)[2])
+
     if cb_data.startswith("shop:premk:"):
         parts = cb_data.split(":")
         pid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
         qty = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=100)
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
-        res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
-        db.expire_all()
-        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
-        if not res.get("ok"):
-            if res.get("error_code") == "insufficient_balance":
-                msg = t(
-                    "err_insufficient_balance",
-                    lang,
-                    needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
-                    balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
-                    shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
-                )
-                _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_insufficient_balance_keyboard(lang, back_cb=f"shop:prod:{pid}"))
-            else:
-                _send_or_edit(
-                    chat_id,
-                    cb_msg_id,
-                    t("err_purchase_failed", lang, error=_esc(res.get("error") or "")),
-                    reply_markup=build_back_home_keyboard(lang, back_cb=f"shop:prod:{pid}"),
-                )
-            return {"action": "preorder_failed", **res, "state": STATE_IDLE}
-        msg = t(
-            "preorder_created_body",
-            lang,
-            preorder_code=_esc(res["preorder_code"]),
-            product_name=_esc(res["product_name"]),
-            quantity=res["quantity"],
-            total_paid_vnd=fmt_vnd(res["total_paid_vnd"]),
-            balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
-        )
-        _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
-        return {"action": "preorder_created", **res, "state": STATE_IDLE}
+        return _execute_preorder_confirmation(db, sess_row, chat_id, lang, product_id=pid, quantity=qty, edit_msg_id=cb_msg_id)
 
     if cb_data.startswith("shop:pre:"):
         _update_customer_session(db, sess_row, STATE_IDLE, draft={})
@@ -5309,11 +5258,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             cb_msg_id = msg_obj.get("message_id")
             chat_obj = msg_obj.get("chat") if isinstance(msg_obj.get("chat"), dict) else {}
             chat_type = str(chat_obj.get("type") or "").strip().lower()
-            if chat_type and chat_type != "private":
-                return {"handled": False, "reason": "non_private_chat"}
-            chat_id = str(chat_obj.get("id") or (cb.get("from") or {}).get("id") or "").strip()
-            if not chat_id:
-                return {"handled": False, "reason": "missing_chat_id"}
+            chat_id = str(chat_obj.get("id") or "").strip()
+            sender_id = str((cb.get("from") or {}).get("id") or "").strip()
+            if chat_type != "private" or not chat_id or sender_id != chat_id:
+                return {"handled": False, "reason": "non_private_or_mismatched_sender"}
 
             cb_username, cb_first_name = _extract_telegram_user_profile(cb, fallback_chat=chat_obj)
             sess_row = _get_or_create_customer_session(sess, chat_id)
@@ -5357,6 +5305,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 )
                 if shop_res is not None:
                     return {"handled": True, **shop_res}
+
+            if cb_data == "ord:mine":
+                res = _handle_my_orders(sess, chat_id, user_lang, cb_msg_id)
+                return {"handled": True, **res}
 
             if cb_data.startswith("ord:chk:"):
                 ocode = cb_data.split("ord:chk:", 1)[1].strip()
@@ -5497,6 +5449,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 res = _handle_package_selection(sess, sess_row, chat_id, idx_str)
                 return {"handled": True, **res}
 
+            if cb_data.startswith("ord:confirm:"):
+                res = _handle_zalo_and_create_order(sess, sess_row, chat_id, "", username=cb_username, first_name=cb_first_name, lang=user_lang, confirmed_nonce=cb_data.split(":", 2)[2])
+                return {"handled": True, **res}
+
             if cb_data == "zalo:reuse":
                 res = _handle_zalo_and_create_order(
                     sess,
@@ -5519,26 +5475,22 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                     first_name=cb_first_name,
                     lang=user_lang,
                 )
-                if res.get("action") == "order_created" and res.get("order_id"):
-                    wres = _handle_service_wallet_pay_order(sess, chat_id, res["order_id"], lang=user_lang)
-                    return {"handled": True, **wres}
                 return {"handled": True, **res}
 
             return {"handled": False, "reason": "unknown_callback", "callback_data": cb_data}
 
         # 2. Handle standard text message
-        message = update.get("message") or update.get("edited_message")
+        message = update.get("message")
         if not isinstance(message, dict):
             return {"handled": False, "reason": "unsupported_update_type"}
 
         chat_obj = message.get("chat") if isinstance(message.get("chat"), dict) else {}
         chat_type = str(chat_obj.get("type") or "").strip().lower()
-        if chat_type and chat_type != "private":
-            return {"handled": False, "reason": "non_private_chat"}
         chat_id = str(chat_obj.get("id") or "").strip()
+        sender_id = str((message.get("from") or {}).get("id") or "").strip()
         text = str(message.get("text") or message.get("caption") or "").strip()
-        if not chat_id:
-            return {"handled": False, "reason": "missing_chat_id"}
+        if chat_type != "private" or not chat_id or sender_id != chat_id:
+            return {"handled": False, "reason": "non_private_or_mismatched_sender"}
 
         msg_username, msg_first_name = _extract_telegram_user_profile(message, fallback_chat=chat_obj)
         sess_row = _get_or_create_customer_session(sess, chat_id)
@@ -5797,58 +5749,15 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": True, **res}
 
         if cur_state == STATE_AWAITING_PREORDER_QTY:
-            from services.tg_shop_i18n import fmt_vnd, t
-            from services.tg_shop_keyboards import build_back_home_keyboard, build_cancel_shop_keyboard, build_insufficient_balance_keyboard
-            from services.tg_shop_stock_service import create_digital_preorder
-
+            from services.tg_shop_i18n import t
+            from services.tg_shop_keyboards import build_cancel_shop_keyboard
             draft = sess_row.get_draft()
             pid = safe_int(draft.get("preorder_product_id"), default=0, min_v=0)
             clean_num = re.sub(r"[.,\s]", "", text)
             if not clean_num.isdigit() or not (1 <= int(clean_num) <= 100):
                 send_customer_message(chat_id, t("err_invalid_qty", user_lang), reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"))
                 return {"handled": True, "action": "preorder_qty_invalid", "state": STATE_AWAITING_PREORDER_QTY}
-            qty = int(clean_num)
-            try:
-                sess.commit()
-            except Exception:
-                sess.rollback()
-            res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
-            sess.expire_all()
-            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
-            if not res.get("ok"):
-                if res.get("error_code") == "insufficient_balance":
-                    send_customer_message(
-                        chat_id,
-                        t(
-                            "err_insufficient_balance",
-                            user_lang,
-                            needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
-                            balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
-                            shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
-                        ),
-                        reply_markup=build_insufficient_balance_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
-                    )
-                else:
-                    send_customer_message(
-                        chat_id,
-                        t("err_purchase_failed", user_lang, error=_esc(res.get("error") or "")),
-                        reply_markup=build_back_home_keyboard(user_lang),
-                    )
-                return {"handled": True, "action": "preorder_failed", **res, "state": STATE_IDLE}
-            send_customer_message(
-                chat_id,
-                t(
-                    "preorder_created_body",
-                    user_lang,
-                    preorder_code=_esc(res["preorder_code"]),
-                    product_name=_esc(res["product_name"]),
-                    quantity=res["quantity"],
-                    total_paid_vnd=fmt_vnd(res["total_paid_vnd"]),
-                    balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
-                ),
-                reply_markup=build_back_home_keyboard(user_lang, back_cb="shop:pre:1"),
-            )
-            return {"handled": True, "action": "preorder_created", **res, "state": STATE_IDLE}
+            return {"handled": True, **_execute_preorder_confirmation(sess, sess_row, chat_id, user_lang, product_id=pid, quantity=int(clean_num))}
 
         if cur_state == STATE_AWAITING_DEPOSIT_VND:
             from services.tg_shop_i18n import t
@@ -5931,6 +5840,20 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": True, "action": "usdt_deposit_submitted", **res, "state": STATE_IDLE}
 
         # State-specific handling
+        if cur_state == STATE_AWAITING_SERVICE_TARGET:
+            draft = sess_row.get_draft()
+            chosen = draft.get("selected_package") or {}
+            if not chosen or not text or len(text) > 256 or text.startswith("/"):
+                send_customer_message(chat_id, "Mục tiêu không hợp lệ. Nhập lại email/tài khoản hoặc mã mời.", reply_markup=_cancel_keyboard())
+                return {"handled": True, "action": "service_target_invalid", "state": cur_state}
+            draft["target"] = text
+            _update_customer_session(sess, sess_row, STATE_AWAITING_ZALO, draft=draft)
+            return {"handled": True, **_prompt_for_zalo(sess_row, chat_id, draft, chosen)}
+
+        if cur_state in (STATE_AWAITING_ORDER_CONFIRM, STATE_AWAITING_STOCK_CONFIRM, STATE_AWAITING_PREORDER_CONFIRM):
+            send_customer_message(chat_id, "Vui lòng bấm Xác nhận hoặc Hủy trong tin nhắn báo giá.", reply_markup=_cancel_keyboard())
+            return {"handled": True, "action": "confirmation_pending", "state": cur_state}
+
         if cur_state == STATE_AWAITING_ZALO:
             res = _handle_zalo_and_create_order(
                 sess,

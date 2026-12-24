@@ -50,6 +50,13 @@
       </div>
     </section>
 
+    <section class="dth-auth-card" aria-labelledby="telegramLinkHeading">
+      <h2 id="telegramLinkHeading" class="dth-group-title dth-section-title">Liên kết Telegram</h2>
+      <p class="dth-auth-sub dth-section-sub">Nhận thông báo và xem đơn hàng thuộc tài khoản này trong bot khách DTHub.</p>
+      <button type="button" id="btnLinkTelegram" class="dth-btn-primary">Liên kết Telegram</button>
+      <p id="telegramLinkFeedback" class="dth-phone-feedback" role="status" aria-live="polite" hidden></p>
+    </section>
+
     <section class="dth-auth-card" aria-labelledby="phoneHeading">
       <h2 id="phoneHeading" class="dth-group-title dth-section-title">Số điện thoại liên kết đơn cũ</h2>
       <p class="dth-auth-sub dth-section-sub">Tự khai báo SĐT đặt hàng cũ để xem nhanh lịch sử (chỉ hiển thị, không tự đổi chủ sở hữu và không dùng OTP SMS).</p>
@@ -179,6 +186,29 @@
           btnLogout.disabled = true;
           try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {}
           window.location.href = "/dang-nhap";
+        });
+      }
+      var tgBtn = document.getElementById("btnLinkTelegram");
+      var tgFeedback = document.getElementById("telegramLinkFeedback");
+      if (tgBtn) {
+        tgBtn.addEventListener("click", async function () {
+          tgBtn.disabled = true;
+          tgFeedback.hidden = false;
+          tgFeedback.textContent = "Đang tạo liên kết...";
+          try {
+            var response = await fetch("/api/account/telegram-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+            var result = await response.json();
+            if (response.ok && result.linked) {
+              tgFeedback.textContent = "Tài khoản đã liên kết Telegram.";
+            } else if (response.ok && result.url) {
+              tgFeedback.textContent = "Mở Telegram và bấm Start trong 10 phút để hoàn tất.";
+              window.location.href = result.url;
+            } else {
+              tgFeedback.textContent = result.error || "Không thể tạo liên kết.";
+            }
+          } catch (_) {
+            tgFeedback.textContent = "Kết nối gián đoạn. Vui lòng thử lại.";
+          } finally { tgBtn.disabled = false; }
         });
       }
       var form = document.getElementById("accountPhoneForm");

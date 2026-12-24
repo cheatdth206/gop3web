@@ -89,7 +89,7 @@ def build_daily_executive_brief(db=None) -> dict:
         cutoff_dt = now_dt - timedelta(days=10)
         recent_orders = (
             sess.query(models.Order)
-            .filter(models.Order.created_at >= cutoff_dt)
+            .filter((models.Order.created_at >= cutoff_dt) | (models.Order.paid_at >= cutoff_dt))
             .all()
         )
 
@@ -119,10 +119,16 @@ def build_daily_executive_brief(db=None) -> dict:
                     svc_rev_today[sk] = svc_rev_today.get(sk, 0) + amt
                     svc_cnt_today[sk] = svc_cnt_today.get(sk, 0) + 1
 
-            if is_paid and odate in day_buckets:
-                day_buckets[odate] += amt
+            paid_date = _to_vn_date(o.paid_at or o.created_at)
+            if st in {"PAID", "PROCESSING", "COMPLETED", "DONE"} and paid_date in day_buckets:
+                day_buckets[paid_date] += models.extract_order_financials(o, cfg=cost_cfg)["cash_paid_amount"]
 
-        today_profit = today_revenue - today_cost
+        canonical = models.get_profit_summary(sess, cfg=cost_cfg)["today"]
+        today_revenue = int(canonical["cash_revenue"])
+        today_cost = int(canonical["cost"])
+        today_profit = int(canonical["real_net_profit"])
+        svc_rev_today = {name: int(item["cash_revenue"]) for name, item in canonical["by_service"].items() if item["orders"]}
+        svc_cnt_today = {name: int(item["orders"]) for name, item in canonical["by_service"].items() if item["orders"]}
         conv_rate = round((paid_today * 100.0 / created_today), 1) if created_today > 0 else 0.0
 
         top_services = sorted(

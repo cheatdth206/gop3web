@@ -8726,8 +8726,17 @@ def telegram_webhook():
         logger.warning("[Telegram Webhook] Rejected invalid X-Telegram-Bot-Api-Secret-Token (returning 200 ignored to stop retry loop).")
         return jsonify({"ok": True, "ignored": True}), 200
 
+    from services.telegram_update_receipts import claim_update, finish_update, get_update_state
+    update_id = update.get("update_id")
+    if type(update_id) is not int or update_id < 0:
+        return jsonify({"ok": False, "error": "invalid_update_id"}), 400
+    if not claim_update("admin", update_id):
+        state = get_update_state("admin", update_id)
+        if state != "DONE":
+            logger.warning("Telegram receipt requires review: bot=admin update_id=%s state=%s", update_id, state)
+        return jsonify({"ok": state == "DONE", "duplicate": True, "receipt_state": state}), 200
     try:
-        return _handle_telegram_webhook_update(
+        result = _handle_telegram_webhook_update(
             update,
             bot_token=bot_token,
             cfg=cfg,
@@ -8741,8 +8750,11 @@ def telegram_webhook():
             _strip_html_plain=_strip_html_plain,
             truncate_telegram_html=truncate_telegram_html,
         )
+        finish_update("admin", update_id)
+        return result
     except Exception as exc:
-        logger.exception("[Telegram Webhook] unhandled error: %s", exc)
+        finish_update("admin", update_id, failed=True)
+        logger.exception("[Telegram Webhook] unhandled error")
         cb_id_fallback = ((update.get("callback_query") or {}).get("id") if isinstance(update, dict) else None)
         if cb_id_fallback:
             try:
@@ -8786,6 +8798,13 @@ def _handle_telegram_webhook_update(
         raw_msg_chat_id = (msg_obj.get("chat") or {}).get("id")
         chat_id = raw_msg_chat_id or admin_chat_id
 
+        if not (from_id and str(raw_msg_chat_id or "") == from_id and str((msg_obj.get("chat") or {}).get("type") or "").lower() == "private" and is_telegram_admin_user(from_id, cfg)):
+            app.logger.warning("Telegram admin callback denied")
+            if cb_id:
+                from services.telegram_admin_bot import tg_answer_callback
+                tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
+            return jsonify({"ok": True, "ignored": True}), 200
+
         if cb_data.startswith("bc:"):
             from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
             bc_cb_res = handle_admin_broadcast_callback(
@@ -8820,11 +8839,24 @@ def _handle_telegram_webhook_update(
                     pass
             return jsonify({"ok": True, "ignored": True, "text": "Không có quyền thao tác."}), 200
 
+        # Legacy inline buttons pass through the same actor-bound confirmation gate.
+        legacy_prefix = {"btn:duyet:": "o:ap:", "btn:day:": "o:rt:", "btn:sua:": "o:ed:", "btn:xoa:": "o:rm:"}
+        legacy_exact = {"btn:bank": "d:bank", "btn:check": "d:sync", "btn:popup_toggle": "p:tg", "btn:popup_clear": "p:cl"}
+        canonical_cb = legacy_exact.get(cb_data)
+        if canonical_cb is None:
+            for old, new in legacy_prefix.items():
+                if cb_data.startswith(old):
+                    canonical_cb = new + cb_data[len(old):]
+                    break
+        if canonical_cb:
+            process_telegram_callback(dict(cb, data=canonical_cb), base_url=base_url, cfg=cfg)
+            return jsonify({"ok": True}), 200
+
         if cb_data.startswith("adm:"):
             import html as _html
             res = process_telegram_callback(cb, base_url=base_url, cfg=cfg) or {}
             res_text = str(res.get("text") or "")
-            if res.get("ok") and not res.get("html_text") and not cb_data.startswith("adm:tkr:"):
+            if res.get("ok") and not res.get("confirmation_required") and not res.get("html_text") and not cb_data.startswith("adm:tkr:"):
                 msg_id = msg_obj.get("message_id")
                 msg_chat_id = raw_msg_chat_id or chat_id
                 if msg_id and msg_chat_id:
@@ -9024,7 +9056,10 @@ def _handle_telegram_webhook_update(
 
     is_admin_sender = is_telegram_admin_user(from_id, cfg)
     is_admin_chat = (raw_chat_id is None) or is_telegram_admin_user(raw_chat_id, cfg)
-    is_admin_actor = bool(is_admin_sender and is_admin_chat)
+    is_admin_actor = bool(is_admin_sender and is_admin_chat and chat_type == "private" and str(raw_chat_id or "") == from_id)
+    if not is_admin_actor:
+        app.logger.warning("Telegram admin message denied")
+        return jsonify({"ok": True, "ignored": True}), 200
 
     if chat_type in ("group", "supergroup", "channel") and not is_admin_actor:
         return jsonify({"ok": True, "ignored": True}), 200

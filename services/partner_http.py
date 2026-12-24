@@ -981,7 +981,8 @@ def mxh_partner_request(
 
             # Automatic Chrome TLS fallback strictly on non-JSON HTTP 403 Cloudflare/WAF blocks
             if (
-                not ok_json
+                read_only
+                and not ok_json
                 and status_code == 403
                 and allow_cf_fallback
                 and ((not is_patched) or cf_hook_patched)
@@ -1416,7 +1417,8 @@ def safe_partner_request(
             )
             status_code = getattr(resp, "status_code", None)
             if (
-                not ok_json
+                read_only
+                and not ok_json
                 and status_code == 403
                 and ((not is_patched) or cf_hook_patched)
                 and not used_cf_tls

@@ -8786,6 +8786,10 @@ def _handle_telegram_webhook_update(
         raw_msg_chat_id = (msg_obj.get("chat") or {}).get("id")
         chat_id = raw_msg_chat_id or admin_chat_id
 
+        if not (from_id and str(raw_msg_chat_id or "") == from_id and str((msg_obj.get("chat") or {}).get("type") or "").lower() == "private" and is_telegram_admin_user(from_id, cfg)):
+            app.logger.warning("Telegram admin callback denied")
+            return jsonify({"ok": True, "ignored": True}), 200
+
         if cb_data.startswith("bc:"):
             from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
             bc_cb_res = handle_admin_broadcast_callback(
@@ -9024,7 +9028,10 @@ def _handle_telegram_webhook_update(
 
     is_admin_sender = is_telegram_admin_user(from_id, cfg)
     is_admin_chat = (raw_chat_id is None) or is_telegram_admin_user(raw_chat_id, cfg)
-    is_admin_actor = bool(is_admin_sender and is_admin_chat)
+    is_admin_actor = bool(is_admin_sender and is_admin_chat and chat_type == "private" and str(raw_chat_id or "") == from_id)
+    if not is_admin_actor:
+        app.logger.warning("Telegram admin message denied")
+        return jsonify({"ok": True, "ignored": True}), 200
 
     if chat_type in ("group", "supergroup", "channel") and not is_admin_actor:
         return jsonify({"ok": True, "ignored": True}), 200

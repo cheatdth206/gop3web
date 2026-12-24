@@ -1385,9 +1385,10 @@ def notify_customer_order_status(
                 except Exception:
                     direct_chat_id = ""
 
-        clean_zalo = _normalize_zalo_digits(raw_zalo)
-        if not clean_zalo and not direct_chat_id:
-            return {"ok": True, "sent": 0, "skipped": True, "reason": "no_recipient_key"}
+        from services.telegram_order_access import order_recipient_chat
+        direct_chat_id = order_recipient_chat(sess, oid)
+        if not direct_chat_id:
+            return {"ok": True, "sent": 0, "skipped": True, "reason": "no_verified_recipient"}
 
         ev = str(event_type or "PAID").strip().upper()
         info = extra_info if isinstance(extra_info, dict) else {}
@@ -1424,7 +1425,12 @@ def notify_customer_order_status(
             if v_amt > 0:
                 lines.append(f"• Giá trị hoàn: <b>{_esc(format_currency_vnd(v_amt))}</b>")
             lines.append("\nBạn có thể nhập mã Voucher này ở lần đặt tiếp theo trên DTHub để được trừ tiền ngay!")
-        else:
+        elif ev in ("FAILED", "CANCELLED", "CANCELED", "EXPIRED", "HOT_TARGET_PAUSED"):
+            detail = {"FAILED": "Đơn gặp sự cố, đang chờ hỗ trợ.", "CANCELLED": "Đơn đã được hủy.", "CANCELED": "Đơn đã được hủy.", "EXPIRED": "Đơn đã hết hạn.", "HOT_TARGET_PAUSED": "Đơn đang tạm dừng."}[ev]
+            lines = [f"<b>Cập nhật đơn #{safe_oid}</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", f"• {detail}"]
+        elif ev in ("PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL"):
+            lines = [f"<b>Cập nhật đơn #{safe_oid}</b>", f"• Dịch vụ: <b>{safe_pkg}</b>", "• Đơn đang xử lý."]
+        elif ev in ("PAID", "PAYMENT_CONFIRMED"):
             lines = [
                 f"<b>Đã nhận thanh toán đơn #{safe_oid}!</b>",
                 f"• Dịch vụ: <b>{safe_pkg}</b>",
@@ -1437,6 +1443,9 @@ def notify_customer_order_status(
             else:
                 lines.append("• Trạng thái: <b>Đã khớp chuyển khoản — hệ thống đang tự động chạy</b>")
                 lines.append("\nDTHub sẽ nhắn ngay cho bạn khi đơn hoàn tất!")
+
+        else:
+            return {"ok": False, "sent": 0, "reason": "unknown_event_type"}
 
         msg_text = "\n".join(lines)
         kb_rows = []
@@ -1454,20 +1463,6 @@ def notify_customer_order_status(
         sent_count = 0
         try:
             target_subs: dict[str, models.TelegramSubscriber | None] = {}
-            if clean_zalo:
-                rows = (
-                    sess.query(models.TelegramSubscriber)
-                    .filter(
-                        models.TelegramSubscriber.zalo_phone == clean_zalo,
-                        models.TelegramSubscriber.is_blocked == False,  # noqa: E712
-                    )
-                    .all()
-                )
-                for row in rows:
-                    cid = str(row.chat_id or "").strip()
-                    if cid:
-                        target_subs[cid] = row
-
             if direct_chat_id and direct_chat_id not in target_subs:
                 direct_row = (
                     sess.query(models.TelegramSubscriber)
@@ -2893,6 +2888,12 @@ def _handle_start_or_cancel(
             )
             return {"action": "order_link_not_found", "verified": True, "order_id": order_code, "state": STATE_IDLE}
 
+        from services.telegram_order_access import customer_owns_order, customer_owns_batch
+        owned = customer_owns_order(db, order_obj, chat_id) if order_obj is not None else customer_owns_batch(db, batch_obj, chat_id)
+        if not owned:
+            send_customer_message(chat_id, "🔐 Đơn chưa thuộc tài khoản Telegram này. Vui lòng đăng nhập DTHub để liên kết tài khoản.", reply_markup=_main_menu_keyboard(user_lang))
+            return {"action": "order_link_not_authorized", "verified": False, "state": STATE_IDLE}
+
         linked_zalo = ""
         if order_obj is not None:
             linked_zalo = _normalize_zalo_digits(getattr(order_obj, "zalo", "") or "")
@@ -3114,12 +3115,11 @@ def _handle_start_or_cancel(
     return out
 
 
-def _build_customer_progress_bar(current: int, total: int, width: int = 10) -> str:
+def _build_customer_progress_bar(current: int, total: int, width: int = 10, *, percent: int | None = None) -> str:
     if total <= 0:
         return ""
-    ratio = max(0.0, min(1.0, float(current) / float(total)))
-    filled = int(round(ratio * width))
-    pct = int(round(ratio * 100))
+    pct = max(0, min(100, int(percent if percent is not None else current * 100 / total)))
+    filled = pct * width // 100
     return f"{'▰' * filled}{'▱' * (width - filled)} {pct}%"
 
 
@@ -3141,7 +3141,7 @@ def _build_order_lookup_keyboard(code: str, lang: str = "vi") -> dict:
     from services.tg_shop_keyboards import _cap_cb
 
     clean_code = str(code or "").strip().lstrip("#").upper()
-    track_url = f"{get_public_shop_url()}/track?code={urllib.parse.quote(clean_code)}"
+    track_url = f"{get_public_shop_url()}/track/{urllib.parse.quote(clean_code, safe='')}"
     rows = [
         [
             {"text": "🔄 Làm mới trạng thái", "callback_data": _cap_cb("ord:chk:", clean_code)},
@@ -3164,14 +3164,16 @@ def _handle_order_status_lookup(
 ) -> dict:
     code = str(order_code or "").strip().lstrip("#").upper()
     send_customer_chat_action(chat_id, "typing")
+    from services.telegram_order_access import customer_owns_order, customer_owns_batch
     order = db.get(models.Order, code)
-    if order is not None:
+    if order is not None and customer_owns_order(db, order, chat_id):
         st_upper = str(order.status or "PENDING").upper()
         st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
         qty = int(getattr(order, "quantity", 0) or 0)
-        delivered = int(getattr(order, "delivered", 0) or 0)
+        tracking = models.compute_public_order_tracking_state(order)
+        delivered = min(qty, int(tracking["actual_delivered"]))
         progress_line = (
-            f"\n• Tiến độ: <code>{_build_customer_progress_bar(delivered, qty)}</code> ({delivered:,}/{qty:,})"
+            f"\n• Tiến độ: <code>{_build_customer_progress_bar(delivered, qty, percent=tracking['buff_percent'])}</code> ({delivered:,}/{qty:,})"
             if qty > 0
             else ""
         )
@@ -3190,7 +3192,7 @@ def _handle_order_status_lookup(
         return {"action": "order_lookup", "found": True, "order_id": order.order_id}
 
     batch = db.get(models.CartBatch, code) if hasattr(models, "CartBatch") else None
-    if batch is not None:
+    if batch is not None and customer_owns_batch(db, batch, chat_id):
         st_upper = str(batch.status or "PENDING").upper()
         st_label = _STATUS_LABELS_VI.get(st_upper, st_upper)
         msg = (
@@ -4871,16 +4873,10 @@ def _handle_service_wallet_pay_order(
         _send_or_edit(chat_id, edit_msg_id, f"❌ Không tìm thấy đơn hàng <code>#{_esc(oid)}</code>.", reply_markup=build_back_home_keyboard(lang))
         return {"action": "svc_wpay_not_found", "order_id": oid, "state": STATE_IDLE}
 
-    extra_tg = ""
-    if hasattr(order, "get_extra"):
-        try:
-            extra_tg = str(order.get_extra("customer_tg_chat_id") or order.get_extra("telegram_chat_id") or "").strip()
-        except Exception:
-            extra_tg = ""
-    owner_tg = str(order.telegram_chat_id or extra_tg or "").strip()
-    if owner_tg and owner_tg != str(chat_id).strip():
-        _send_or_edit(chat_id, edit_msg_id, "🚫 Bạn không phải chủ sở hữu đơn hàng này.", reply_markup=build_back_home_keyboard(lang))
-        return {"action": "svc_wpay_forbidden", "order_id": oid, "state": STATE_IDLE}
+    from services.telegram_order_access import customer_owns_order
+    if not customer_owns_order(db, order, chat_id):
+        _send_or_edit(chat_id, edit_msg_id, f"❌ Không tìm thấy đơn hàng <code>#{_esc(oid)}</code>.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_not_found", "order_id": oid, "state": STATE_IDLE}
 
     if str(order.status or "").upper() != "PENDING":
         _send_or_edit(

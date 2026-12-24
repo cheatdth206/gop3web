@@ -748,3 +748,12 @@ html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHo
 html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage):not(:disabled):active {
   transform:translate(3px,3px);box-shadow:none;
 }
+
+/* BUG-09: a raised shell, flat nested controls. No checkout state changes. */
+html[data-theme] body.lh-landing-body #panel-tools .tools-studio-shell {
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+  box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body :is(#panel-locket,#panel-hotlike,#panel-chungsuc,#panel-premium,#panel-top,#nap) :is(.dth-gift-option-card,.dth-summary-tier-top,.lb-period-tabs) {
+  border:1.5px solid var(--bento-edge);box-shadow:none;
+}

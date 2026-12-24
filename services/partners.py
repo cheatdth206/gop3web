@@ -3687,6 +3687,7 @@ def compute_catalog_version(
     }
 
     canonical_payload = {
+        "mxh_catalog_resolution": "services_first_v1",
         "services_enabled": canonical_enabled,
         "maintenance": maint_snap,
         "sale_campaign": sale_snap,

@@ -947,50 +947,13 @@ def _resolve_mxh_category_label(raw_category: str, raw_action: str, raw_name: st
 
 
 def _extract_mxh_price_per_1k(svc: dict, cfg: dict) -> int:
-    """Compute clean integer VND price per 1,000 units without leaking cost fields."""
-    explicit_1k = safe_float(svc.get("price_per_1k"), default=0.0, min_v=0.0, max_v=500_000_000.0)
-    if explicit_1k > 0:
-        return max(1, int(round(explicit_1k)))
+    """Use the same real pre-sale unit rate/rounding as the web order quote."""
+    from utils import extract_mxh_raw_unit_price
 
-    raw_unit = safe_float(
-        svc.get("price_per_unit") if svc.get("price_per_unit") is not None else svc.get("unit_price"),
-        default=0.0,
-        min_v=0.0,
-        max_v=10_000_000.0,
-    )
-    if raw_unit > 0:
-        rounded_unit = round(raw_unit, 2)
-        if rounded_unit <= 0:
-            rounded_unit = 0.01
-        return max(1, int(round(rounded_unit * 1000.0)))
-
-    if svc.get("price") is not None:
-        raw_price = safe_float(svc.get("price"), default=0.0, min_v=0.0, max_v=500_000_000.0)
-        if raw_price > 0:
-            qty = max(1, safe_int(svc.get("default_qty") or svc.get("quantity"), default=1000, min_v=1))
-            return max(1, int(round((raw_price / qty) * 1000.0)))
-
-    tt = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
-    margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-    mult = 1.0 + (margin_pct / 100.0)
-
-    base_p = safe_float(svc.get("base_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
-    if base_p > 0:
-        unit_v = round(base_p * mult, 2)
-        return max(1, int(round((unit_v if unit_v > 0 else 0.01) * 1000.0)))
-
-    rate_usd = safe_float(
-        svc.get("rate_usd_per_1k") if svc.get("rate_usd_per_1k") is not None else svc.get("rate"),
-        default=0.0,
-        min_v=0.0,
-        max_v=1_000_000.0,
-    )
-    if rate_usd > 0:
-        usd_rate = safe_float(tt.get("usd_rate", 25500), default=25500.0, min_v=1000.0, max_v=100_000.0)
-        unit_v = round((rate_usd * usd_rate / 1000.0) * mult, 2)
-        return max(1, int(round((unit_v if unit_v > 0 else 0.01) * 1000.0)))
-
-    return 10000
+    raw = extract_mxh_raw_unit_price(svc, cfg=cfg)
+    if raw <= 0:
+        return 0
+    return int(round(max(0.01, round(float(raw), 2)) * 1000.0))
 
 
 def _resolve_hotlike_sale_per_1k(key: str, svc: dict) -> int:
@@ -1525,21 +1488,11 @@ def get_unified_bundle_catalog(db=None) -> dict:
     # ------------------------------------------------------------------
     # 4. MXH: 100% gói Mạng Xã Hội đang bật (TUYỆT ĐỐI KHÔNG CẮT LIMIT!)
     # ------------------------------------------------------------------
-    seen_mxh: set[str] = set()
-    mxh_sources: list[dict] = []
-    if isinstance(cfg.get("services"), list):
-        mxh_sources.extend(cfg.get("services"))
-    if isinstance(cfg.get("featured_packages"), list):
-        mxh_sources.extend(cfg.get("featured_packages"))
-
-    from services.tangtim_client import is_mxh_test_service
-    for svc in mxh_sources:
-        if not isinstance(svc, dict) or is_mxh_test_service(svc, cfg=cfg) or not _is_catalog_entry_active(svc):
+    from services.tangtim_client import canonical_mxh_services_by_id, is_mxh_test_service
+    for sid, svc in canonical_mxh_services_by_id(cfg).items():
+        if (is_mxh_test_service(svc, cfg=cfg) or not _is_catalog_entry_active(svc)
+                or svc.get("admin_disabled", False) or svc.get("upstream_available", True) is False):
             continue
-        sid = safe_str(svc.get("service_id") or svc.get("service") or svc.get("id") or svc.get("package_id"), max_len=64)
-        if not sid or sid in seen_mxh:
-            continue
-        seen_mxh.add(sid)
 
         raw_name = svc.get("custom_name") or svc.get("name") or f"Dịch vụ MXH #{sid}"
         clean_name = _clean_mxh_catalog_name(raw_name) or f"Dịch vụ MXH #{sid}"
@@ -1557,6 +1510,8 @@ def get_unified_bundle_catalog(db=None) -> dict:
         )
 
         price_per_1k = _extract_mxh_price_per_1k(svc, cfg)
+        if price_per_1k <= 0:
+            continue
         min_qty = safe_int(
             svc.get("min") if svc.get("min") is not None else (svc.get("min_qty") or svc.get("min_quantity")),
             default=100,

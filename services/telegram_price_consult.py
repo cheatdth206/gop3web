@@ -201,12 +201,8 @@ def _public_warranty(row):
 
 
 def _active_candidates(cfg, platform, action, requested_qty):
-    # Same base/featured precedence and numeric provider mapping as web checkout.
-    indexed = {str(row.get("service_id") or row.get("service")): row
-               for row in (cfg.get("services") or []) if isinstance(row, dict)}
-    for row in cfg.get("featured_packages") or []:
-        if isinstance(row, dict) and row.get("service_id") is not None:
-            indexed[str(row["service_id"])] = row
+    from services.tangtim_client import canonical_mxh_services_by_id
+    indexed = canonical_mxh_services_by_id(cfg)
     candidates = []
     for service_id, row in indexed.items():
         if service_id in ("", "None") or not isinstance(row, dict):

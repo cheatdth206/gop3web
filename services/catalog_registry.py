@@ -1015,7 +1015,8 @@ def _is_mxh_item_active(item: dict[str, Any]) -> bool:
         return False
     if item.get("is_maintenance") is True:
         return False
-    if item.get("enabled") is False or item.get("active") is False or item.get("is_active") is False:
+    if (item.get("enabled") is False or item.get("active") is False or item.get("is_active") is False
+            or item.get("admin_disabled", False) or item.get("upstream_available", True) is False):
         return False
     return True
 
@@ -1048,9 +1049,9 @@ def _build_mxh_landing_rows(
     fallback_rows: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], bool]:
     is_sale, sale_pct = is_sale_campaign_active(cfg)
-    raw_services = cfg.get("services") or []
+    from services.tangtim_client import canonical_mxh_services_by_id
     matched: list[dict[str, Any]] = []
-    for s in raw_services:
+    for s in canonical_mxh_services_by_id(cfg).values():
         if not _is_mxh_item_active(s):
             continue
         plat, act = _classify_mxh_item(s)

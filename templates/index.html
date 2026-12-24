@@ -375,7 +375,7 @@
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000, bento=True) }}
         {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None), bento=True) }}
 {{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min, bento=True) }}
-        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'Qua Telegram', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000, bento=True) }}
+        {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'VietQR', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000, bento=True) }}
         {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None, bento=True) }}
         {% if en_top %}
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None, bento=True) }}
@@ -441,10 +441,30 @@
       {{ sakura_corner() }}
       <div class="dth-group-header">
         <h2 id="heading-nap" class="dth-group-title"><span>Nạp tiền tự động</span></h2>
-        <p class="dth-group-desc">Tạm ngưng nạp tiền trực tiếp tại website để tránh chuyển khoản không được đối soát. Vui lòng nạp qua <a href="https://t.me/huonglyai_bot" target="_blank" rel="noopener noreferrer">Bot Telegram chính thức</a>.</p>
+        <p class="dth-group-desc">Nạp vào ví Telegram của bạn qua VietQR ngay trên website. Mỗi mã nạp được liên kết với ví đã xác thực và tự đối soát khi chuyển khoản thành công.</p>
       </div>
 
-      <div id="dthTopupWizard" class="dth-topup-wizard" data-step="1">
+      <div id="topupWalletAccess" class="dth-wizard-summary" aria-labelledby="topupWalletHeading">
+        <h3 id="topupWalletHeading">Xác thực chủ ví</h3>
+        <p id="topupWalletStatus" role="status" aria-live="polite">Xác thực ví một lần để tạo mã VietQR. Chưa chuyển tiền ở bước này.</p>
+        <div id="topupWalletLinkActions" class="dth-wizard-actions">
+          <button type="button" id="btnTopupWalletLink" class="dth-btn-primary">Xác thực qua Telegram</button>
+          <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-btn-outline">Mở bot hỗ trợ</a>
+        </div>
+        <div id="topupWalletCodePane" hidden style="display:none">
+          <p>Bấm Start trong bot, sao chép mã xác thực rồi quay lại đúng trình duyệt này. Không gửi mã cho người khác.</p>
+          <div class="dth-wizard-actions">
+            <a id="topupWalletBotUrl" href="#" target="_blank" rel="noopener noreferrer" class="dth-btn-outline">Mở bot Telegram để nhận mã</a>
+          </div>
+          <div class="dth-wizard-field">
+            <label for="topupWalletCode">Mã xác thực từ bot</label>
+            <input type="text" id="topupWalletCode" class="dth-wizard-input" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1024" placeholder="Dán mã xác thực">
+          </div>
+          <p>Xác thực sẽ đăng nhập website bằng chính tài khoản Telegram sở hữu ví này.</p>
+          <button type="button" id="btnTopupWalletVerify" class="dth-btn-primary">Xác thực và tiếp tục nạp</button>
+        </div>
+      </div>
+      <div id="dthTopupWizard" class="dth-topup-wizard" data-step="1" hidden style="display:none">
         <div class="dth-wizard-steps" aria-label="Các bước nạp tiền">
           <span class="dth-wizard-step-pill is-active" data-wizard-pill="1" aria-current="step">1. Số tiền</span>
           <span class="dth-wizard-step-pill" data-wizard-pill="2">2. Phương thức</span>

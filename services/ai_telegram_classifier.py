@@ -117,6 +117,9 @@ _STATUS_VI_MAP: dict[str, str] = {
 
 def extract_order_id_from_text(text: str) -> str | None:
     raw = str(text or "").strip()
+    # A Telegram @handle or email beginning with PR/TT is not an order code.
+    # Genuine IDs supplied as plain text or after "mã đơn" still use the original patterns.
+    raw = re.sub(r"https?://[^\s]+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\w)@[\w.-]+", " ", raw)
     for pat in _ORDER_ID_PATTERNS:
         m = pat.search(raw)
         if m:

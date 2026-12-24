@@ -4735,6 +4735,9 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   const badge = entry.highlight || (meta.isMaintenance ? {text:"Bảo trì",cls:"badge-nowarranty"} : meta.hasWarranty ? {text:meta.warrantyLabel,cls:"badge-warranty"} : meta.isFast ? {text:"Lên nhanh",cls:"badge-fast"} : {text:"Không bảo hành",cls:"badge-nowarranty"});
   const shortenedName=meta.radioName.replace(/^(?:TikTok|Facebook|Instagram|YouTube|Telegram|Threads|Twitter|Shopee)\s*[-:–]?\s*/i,"").replace(/^(?:Video\s+Views?|Views?\s+Video|View|Like|Follow|Sub|Comment|Share|Tim|Lượt\s+xem)\s*[–—:\-]\s*/i,"").trim()||meta.radioName;
   const sourceText=`${service.name||""} ${normalizeMxhPlainText(service.description||service.desc||"")}`;
+  const liveSpeed=String(service.speed_24h_label||"").trim() || (Number(service.speed_24h_per_hour||service.speed_per_hour)>0?getMxhSpeedBadgeText(service,meta):"");
+  const describedSpeed=sourceText.match(/(?:tốc\s*độ|speed)\s*[:~\-]?\s*([^~\n.;•|]{2,32})/i)?.[1]?.trim();
+  const checkoutSpeed=liveSpeed||describedSpeed||(/(?:tức thì|instant|lên ngay)/i.test(sourceText)?"Tức thì":/(?:từ từ|chậm|slow)/i.test(sourceText)?"Tăng đều":"Chưa rõ tốc độ");
   const explicitStart=sourceText.match(/(?:bắt\s*đầu|start(?:\s*time)?|khởi\s*chạy)\s*[:\-]\s*([^\n.;•|]{2,42})/i)?.[1] || sourceText.match(/(\d+\s*[-–]\s*\d+\s*(?:giây|phút|giờ))/i)?.[1] || "";
   const row = document.createElement("div");
   row.className = `mxh-radio-row${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
@@ -4752,7 +4755,7 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
       <span class="mxh-radio-badge ${escapeHtmlSafe(badge.cls)}">${escapeHtmlSafe(badge.text)}</span>
     </span>
     <span class="mxh-radio-pricing"><strong class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatDthPrice(Math.round(meta.unitPrice*1000))} / 1k`)}</strong><small class="mxh-radio-unit">${escapeHtmlSafe(meta.unitLabel)}</small></span>
-    <span class="mxh-radio-specs"><span>⚡ ${escapeHtmlSafe(getMxhSpeedBadgeText(service,meta))}</span><span class="${meta.hasWarranty?"mxh-warranty-yes":"mxh-warranty-no"}">🛡 ${escapeHtmlSafe(meta.warrantyLabel)}</span><span>${escapeHtmlSafe(meta.originLabel)} · Min ${meta.minQ.toLocaleString("vi-VN")}</span></span>
+    <span class="mxh-radio-specs"><span>⚡ ${escapeHtmlSafe(checkoutSpeed)}</span><span class="${meta.hasWarranty?"mxh-warranty-yes":"mxh-warranty-no"}">🛡 ${escapeHtmlSafe(meta.warrantyLabel)}</span><span>${escapeHtmlSafe(meta.originLabel)} · Min ${meta.minQ.toLocaleString("vi-VN")}</span></span>
     <span class="mxh-radio-expanded">${explicitStart ? `<span>⚡ ${escapeHtmlSafe(explicitStart)}</span>` : ""}<span>Max ${meta.maxQ.toLocaleString("vi-VN")}</span>${["like","follow","sub","view","share","comment"].includes(String(service.action||"").toLowerCase()) ? "<span>Giữ liên kết công khai</span>" : ""}</span>
   `;
   return row;
@@ -4883,7 +4886,7 @@ function renderMxhSmartPicker() {
   } else {
     // Ensure selected item is included in initial render if beyond chunk 1
     const selIdx = visible.findIndex((x) => x.meta.serviceId === selectedId);
-    appendNextMxhChunk(listEl, MXH_INITIAL_VISIBLE_COUNT);
+    appendNextMxhChunk(listEl, gMxhQuickGroup === "recommend" ? MXH_INITIAL_VISIBLE_COUNT : visible.length);
     while (selIdx >= gMxhRenderedCount && gMxhRenderedCount < visible.length) {
       appendNextMxhChunk(listEl, MXH_RENDER_CHUNK_SIZE);
     }

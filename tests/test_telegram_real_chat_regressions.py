@@ -134,3 +134,61 @@ def test_ai_one_bounded_same_provider_retry_and_no_unrequested_provider(monkeypa
     assert "status=503" in caplog.text and "key-for-qa" not in caplog.text
     monkeypatch.setattr(ai_common,"get_ai_provider_config",lambda: {"provider":"openai","api_key":"other-qa-key","model":"gpt-4o-mini"})
     assert conversation._generate("admin","hello",[],"qa",http_post=lambda *a: pytest.fail("must not use other provider"))==""
+
+
+def test_probe_existing_configs_same_key_no_fallback_or_secret_response(monkeypatch):
+    from services import ai_provider_settings as settings
+    env={"provider":"gemini","model":"gemini-3.8-flash","api_key":"qa-env-key-only"}
+    override={"provider":"gemini","model":"gemini-3.5-flash-lite","api_key":"qa-current-key-only"}
+    monkeypatch.setenv("AI_PROVIDER","gemini")
+    monkeypatch.setattr(settings,"read_override",lambda: override)
+    calls=[]
+    def ok(url,headers,body,timeout):
+        calls.append((url,headers["x-goog-api-key"],body,timeout))
+        return {"candidates":[{"content":{"parts":[{"text":'{"ok":true}'}]}}]}
+    env_result=settings.probe_provider_connection("env",env,http_post=ok)
+    current_result=settings.probe_provider_connection("current",env,http_post=ok)
+    assert env_result["source"]=="env" and current_result["source"]=="admin"
+    assert env_result["connection_status"]==current_result["connection_status"]=="verified"
+    assert calls[0][1]=="qa-env-key-only" and calls[1][1]=="qa-current-key-only"
+    assert all(c[2]["contents"][0]["parts"][0]["text"]=="Connection test only." and c[3]==4.0 for c in calls)
+    def fail(url,headers,body,timeout):
+        raise HTTPError(url,404,"secret-response",{},io.BytesIO(b"private provider error"))
+    result=settings.probe_provider_connection("env",env,http_post=fail)
+    assert result["connection_status"]=="failed" and result["http_status"]==404
+    assert result["error_type"]=="HTTPError" and result["model"]=="gemini-3.8-flash"
+    assert "qa-env-key" not in str(result) and "secret-response" not in str(result) and "private provider error" not in str(result)
+    monkeypatch.setattr(settings,"read_override",lambda: (_ for _ in ()).throw(settings.AISettingsError("private")))
+    result=settings.probe_provider_connection("current",env,http_post=lambda *a: pytest.fail("no fallback"))
+    assert result["connection_status"]=="storage_error" and "private" not in str(result)
+
+
+def test_admin_strict_webhook_setup_keeps_pending_and_verifies_url(monkeypatch):
+    import services.telegram_admin_bot as tg
+    monkeypatch.setenv("DTH_TELEGRAM_ENV_ONLY","1")
+    monkeypatch.setenv("DTH_TELEGRAM_ENV_MIGRATION","0")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN","synthetic-admin-token")
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET","synthetic_admin_secret")
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET","synthetic_customer_secret")
+    monkeypatch.setenv("ADMIN_TELEGRAM_IDS","111")
+    monkeypatch.setenv("PUBLIC_BASE_URL","https://dth206.vercel.app")
+    import services.telegram_bot
+    monkeypatch.setattr(services.telegram_bot,"get_allowed_telegram_admin_ids",lambda cfg: {"111"})
+    calls=[]
+    def call(method,payload=None,**kwargs):
+        calls.append((method,payload))
+        if method=="getWebhookInfo":
+            return {"ok":True,"result":{"url":"https://dth206.vercel.app/api/telegram/webhook"}}
+        return {"ok":True,"result":True}
+    monkeypatch.setattr(tg,"tg_api_call",call)
+    monkeypatch.setattr(tg,"_save_cfg",lambda *a,**kw: None)
+    monkeypatch.setattr(services.telegram_bot,"get_telegram_bot_username",lambda: "qa_admin_bot")
+    result=tg.setup_telegram_webhook_and_commands("https://dth206.vercel.app",{})
+    assert result["ok"]
+    assert calls[0][0]=="setWebhook" and calls[0][1]["drop_pending_updates"] is False
+    assert calls[0][1]["secret_token"]=="synthetic_admin_secret"
+    assert any(method=="getWebhookInfo" for method,_ in calls)
+    calls.clear()
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET")
+    assert not tg.setup_telegram_webhook_and_commands("https://dth206.vercel.app",{})["ok"]
+    assert not calls

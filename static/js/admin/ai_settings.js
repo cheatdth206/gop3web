@@ -8,6 +8,12 @@
   const key = id("aiProviderKey"), password = id("aiProviderPassword");
   const reset = id("aiProviderConfirmReset"), save = id("aiProviderSave");
   const status = id("aiProviderStatus");
+  const testCurrent = id("aiProviderTestCurrent"), testEnv = id("aiProviderTestEnv");
+  function busy(active) {
+    save.disabled = active;
+    if (testCurrent) testCurrent.disabled = active;
+    if (testEnv) testEnv.disabled = active;
+  }
   function syncChoice() {
     const env = choice.value === "env";
     id("aiProviderFields").hidden = env;
@@ -25,13 +31,37 @@
       (data.storage_ready ? "" : " Chưa có khoá mã hoá máy chủ; chỉ có thể dùng ENV.");
   }
   choice.addEventListener("change", () => { model.value = ""; syncChoice(); });
-  save.disabled = true;
+  busy(true);
   C.adminFetch("/api/admin/ai-provider").then(render).catch(() => {
     status.textContent = "Không tải được cấu hình AI.";
-  }).finally(() => { save.disabled = false; });
+  }).finally(() => { busy(false); });
+  async function testConnection(source) {
+    if (!password.reportValidity()) return;
+    busy(true);
+    try {
+      const body = JSON.stringify({ action: "test", source, password: password.value });
+      password.value = "";
+      const data = await C.adminFetch("/api/admin/ai-provider", { method: "POST", body });
+      const label = source === "env" ? "ENV (Telegram)" : "AI web";
+      const identity = [data.provider, data.model].filter(Boolean).join(" · ");
+      const verified = data.connection_status === "verified";
+      const detail = data.http_status == null ? (data.error_type || data.connection_status) : "HTTP " + data.http_status;
+      status.textContent = label + (identity ? " · " + identity : "") + ": " +
+        (verified ? "Kết nối thành công" : "Chưa kết nối được") + " (" + detail + ").";
+      C.showToast(status.textContent, verified ? "success" : "error");
+    } catch (err) {
+      status.textContent = err.message || "Không kiểm tra được kết nối AI.";
+      if (!err.isAuthRedirect) C.showToast(status.textContent, "error");
+    } finally {
+      password.value = "";
+      busy(false);
+    }
+  }
+  if (testCurrent) testCurrent.addEventListener("click", () => testConnection("current"));
+  if (testEnv) testEnv.addEventListener("click", () => testConnection("env"));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    save.disabled = true;
+    busy(true);
     try {
       const body = JSON.stringify({ provider: choice.value, model: model.value.trim(),
         api_key: key.value.trim(), password: password.value, confirm_reset: reset.checked });
@@ -44,7 +74,7 @@
       if (!err.isAuthRedirect) C.showToast(status.textContent, "error");
     } finally {
       key.value = ""; password.value = "";
-      save.disabled = false;
+      busy(false);
     }
   });
 })();

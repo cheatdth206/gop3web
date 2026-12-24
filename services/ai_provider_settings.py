@@ -119,3 +119,63 @@ def public_status(env_config):
     except AISettingsError:
         return {"provider": "", "model": "", "source": "error", "configured": False,
                 "storage_ready": storage_ready(), "connection_status": "storage_error"}
+
+
+def probe_provider_connection(source, env_config, *, http_post=None):
+    """One fixed, nonprivate request to an already configured provider; no writes or failover."""
+    from urllib.error import HTTPError
+    from services.ai_common import call_llm_structured_json
+
+    result = {"source": source, "provider": "", "model": "", "http_status": None,
+              "connection_status": "unconfigured", "error_type": None}
+    if source not in ("env", "current"):
+        result["error_type"] = "invalid_source"
+        return result
+    try:
+        override = read_override() if source == "current" else None
+    except AISettingsError:
+        result.update(connection_status="storage_error", error_type="storage_error")
+        return result
+    cfg = override or env_config
+    result["source"] = "admin" if override else "env"
+    provider = cfg.get("provider")
+    if provider not in DEFAULT_MODELS:
+        result["error_type"] = "configuration_missing"
+        return result
+    result["provider"] = provider
+    # Mirror Telegram ENV fail-closed selection; never silently test a different key.
+    preferred = str(os.environ.get("AI_PROVIDER") or "").strip().lower()
+    if source == "env" and preferred in DEFAULT_MODELS and provider != preferred:
+        result["provider"] = preferred
+        result["error_type"] = "selected_provider_missing"
+        return result
+    try:
+        cfg = _validate(provider, cfg.get("model"), cfg.get("api_key"))
+    except AISettingsError:
+        result["error_type"] = "invalid_configuration"
+        return result
+    result["model"] = cfg["model"]
+    try:
+        output = call_llm_structured_json(
+            provider=provider, model=cfg["model"], api_key=cfg["api_key"],
+            system_prompt="Connection self-test. Return valid JSON with ok set to true.",
+            messages=[{"role": "user", "content": "Connection test only."}],
+            json_schema={"type": "OBJECT", "properties": {"ok": {"type": "BOOLEAN"}}, "required": ["ok"]},
+            timeout=4.0, temperature=0.0, max_output_tokens=64, http_post=http_post,
+        )
+        if output.get("ok") is not True:
+            result.update(connection_status="failed", error_type="invalid_probe_response")
+        else:
+            result.update(connection_status="verified", http_status=200)
+    except HTTPError as exc:
+        code = exc.code
+        result.update(connection_status="failed", error_type="HTTPError",
+                      http_status=code if type(code) is int and 100 <= code <= 599 else None)
+    except (TimeoutError, OSError, ValueError) as exc:
+        # Return only a fixed classification, never a URL, raw error body or key.
+        result.update(connection_status="failed", error_type=(
+            "timeout" if isinstance(exc, TimeoutError) else
+            "invalid_provider_response" if isinstance(exc, ValueError) else "network_error"))
+    except Exception:
+        result.update(connection_status="failed", error_type="provider_error")
+    return result

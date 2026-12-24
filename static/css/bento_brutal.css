@@ -57,6 +57,11 @@
   #dthSpeedDialRoot.dth-speed-dial,#dthAssistantLauncher{right:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:910}
   :is(.reviews-grid,.seo-related-grid,.vip-tier-grid,.dth-tools-4:not(.blog-cards-grid))>:last-child:nth-child(odd){grid-column:1/-1}
  }
+ /* The service-related grid uses two columns only at 769–991px in style.css.
+    Do not expand odd cards across a three-column desktop grid. */
+ @media(min-width:768.01px) and (max-width:991px){
+  body.seo-page[data-page="service-landing"] .seo-related-grid>:last-child:nth-child(odd){grid-column:1/-1}
+ }
  @media(min-width:768px){
   #dthMobileStickyBar{display:none!important}
   .ct-public-header.site-header .dth-pc-nav{display:flex!important;align-items:center;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}

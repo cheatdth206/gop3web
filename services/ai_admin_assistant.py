@@ -114,8 +114,8 @@ def _intent_from_model(question: str) -> str:
     if not safe_question:
         return "unknown"
     try:
-        from services.ai_common import get_ai_provider_config, call_llm_structured_json
-        cfg = get_ai_provider_config()
+        from services.ai_common import get_telegram_ai_provider_config, call_llm_structured_json
+        cfg = get_telegram_ai_provider_config()
         if not cfg.get("api_key") or cfg.get("provider") not in ("openai", "gemini"):
             return "unknown"
         allowed, _ = _MODEL_LIMITER.check_and_consume("admin-ai-router")

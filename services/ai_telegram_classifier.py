@@ -21,6 +21,8 @@ from services.ai_common import (
     call_llm_structured_json,
     compute_input_hash,
     get_ai_provider_config,
+    get_telegram_ai_provider_config,
+    telegram_ai_source,
 )
 from services.ai_consult import build_live_pricing_catalog, local_catalog_consult
 from services.search_index import normalize_vi
@@ -31,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 CLASSIFY_RATE_LIMITER = InMemoryRateLimiter(max_requests=20, window_seconds=60.0)
 CLASSIFY_CACHE = InMemoryHashCache(ttl_seconds=300.0, max_entries=256)
+TELEGRAM_CLASSIFY_RATE_LIMITER = InMemoryRateLimiter(max_requests=20, window_seconds=60.0)
+TELEGRAM_CLASSIFY_CACHE = InMemoryHashCache(ttl_seconds=300.0, max_entries=256)
 
 _GEMINI_CLASSIFY_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
@@ -202,6 +206,7 @@ def classify_customer_message(
     http_post: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
     rate_limiter: InMemoryRateLimiter | None = None,
     cache: InMemoryHashCache | None = None,
+    telegram: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Classify free-form customer message into {intent, order_id, urgency, summary}."""
     clean_text = re.sub(r"\s+", " ", str(text or "").strip())
@@ -210,7 +215,7 @@ def classify_customer_message(
     if len(clean_text) > 1000:
         clean_text = clean_text[:1000]
 
-    limiter = rate_limiter or CLASSIFY_RATE_LIMITER
+    limiter = rate_limiter or (TELEGRAM_CLASSIFY_RATE_LIMITER if telegram else CLASSIFY_RATE_LIMITER)
     limit_per_min = int(os.environ.get("AI_RATE_LIMIT_PER_MIN") or 20)
     allowed, retry_after = limiter.check_and_consume(client_key, limit=limit_per_min)
     if not allowed:
@@ -220,11 +225,12 @@ def classify_customer_message(
             "retry_after": retry_after,
         }, 429
 
-    provider_cfg = get_ai_provider_config()
-    cache_store = cache or CLASSIFY_CACHE
+    provider_cfg = get_telegram_ai_provider_config() if telegram else get_ai_provider_config()
+    cache_store = cache or (TELEGRAM_CLASSIFY_CACHE if telegram else CLASSIFY_CACHE)
     cache_key = compute_input_hash(
         "ai_tg_classify_v1",
-        {"text": normalize_vi(clean_text), "provider": provider_cfg["provider"], "model": provider_cfg["model"]},
+        {"text": normalize_vi(clean_text), "provider": provider_cfg["provider"], "model": provider_cfg["model"],
+         "source": "telegram:" + telegram_ai_source() if telegram else "api:env"},
     )
     cached_val = cache_store.get(cache_key)
     if isinstance(cached_val, dict):
@@ -373,7 +379,7 @@ def handle_classified_telegram_message(
     if local_intent["intent"] == "khac":
         signal = safe_intent_text(text)
         if signal:
-            ai_result, status = classify_customer_message(signal, client_key=f"tg:{chat_id}", http_post=http_post)
+            ai_result, status = classify_customer_message(signal, client_key=f"tg:{chat_id}", http_post=http_post, telegram=True)
             if status == 200:
                 classification = {**ai_result, "order_id": None, "summary": str(text or "")[:120]}
                 if classification["intent"] in ("khieu_nai", "hoi_don"):

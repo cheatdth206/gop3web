@@ -73,6 +73,22 @@ def get_combo_ai_provider_config() -> dict[str, str]:
         return {"provider": "storage_error", "api_key": "", "model": "catalog-grounding-v1"}
 
 
+def telegram_ai_source() -> str:
+    """Only explicit opt-in selects the already configured web AI source."""
+    return "web" if str(os.getenv("DTH_TELEGRAM_AI_SOURCE") or "").strip().lower() == "web" else "env"
+
+
+def get_telegram_ai_provider_config() -> dict[str, str]:
+    """Share the web resolver without copying credentials; unreadable overrides fail closed."""
+    if telegram_ai_source() == "web":
+        return get_combo_ai_provider_config()
+    cfg = get_ai_provider_config()
+    preferred = str(os.environ.get("AI_PROVIDER") or "").strip().lower()
+    if preferred in ("gemini", "openai") and cfg.get("provider") != preferred:
+        return {"provider": "local_fallback", "api_key": "", "model": "catalog-grounding-v1"}
+    return cfg
+
+
 def compute_input_hash(namespace: str, payload: Any) -> str:
     """Compute a deterministic SHA-256 hex digest for cache keying."""
     serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

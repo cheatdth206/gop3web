@@ -140,6 +140,102 @@
     if (!root || root.dataset.bound === "1") return;
     root.dataset.bound = "1";
 
+    const walletAccess = document.getElementById("topupWalletAccess");
+    const walletStatus = document.getElementById("topupWalletStatus");
+    const walletActions = document.getElementById("topupWalletLinkActions");
+    const walletCodePane = document.getElementById("topupWalletCodePane");
+    const walletCode = document.getElementById("topupWalletCode");
+    const walletLinkBtn = document.getElementById("btnTopupWalletLink");
+    const walletVerifyBtn = document.getElementById("btnTopupWalletVerify");
+    const walletBotUrl = document.getElementById("topupWalletBotUrl");
+    let walletReady = false;
+    let walletBinding = '';
+    let walletChecking = false;
+
+    function walletMessage(message) {
+      if (walletStatus) walletStatus.textContent = message;
+    }
+
+    function showElement(element, visible) {
+      if (!element) return;
+      element.hidden = !visible;
+      if (visible) element.style.removeProperty("display");
+      else element.style.display = "none";
+    }
+
+    async function walletRequest(url, data) {
+      const opts = { credentials: "same-origin", cache: "no-store" };
+      if (data !== undefined) Object.assign(opts, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const response = await fetch(url, opts);
+      return await response.json().catch(() => ({}));
+    }
+
+    async function refreshWallet() {
+      if (walletChecking) return;
+      walletChecking = true;
+      try {
+        const result = await walletRequest("/api/topup/wallet");
+        walletReady = Boolean(result.ok && result.ready && result.wallet_binding);
+        walletBinding = walletReady ? String(result.wallet_binding) : "";
+        showElement(root, walletReady);
+        showElement(walletActions, !walletReady);
+        if (walletReady) {
+          showElement(walletCodePane, false);
+          walletMessage("✓ Ví đã xác thực: " + String(result.wallet_label || "Ví Telegram") + " (…" + String(result.wallet_suffix || "") + "). Chọn số tiền để nạp VietQR.");
+          if (walletCode) walletCode.value = "";
+          try { sessionStorage.removeItem("dth_wallet_pending_link"); } catch {}
+        } else {
+          walletMessage(result.message || result.error || "Xác thực chủ ví Telegram để nạp tiền trực tiếp trên web.");
+          try {
+            const saved = JSON.parse(sessionStorage.getItem("dth_wallet_pending_link") || "null");
+            if (saved && saved.expires > Date.now() && /^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=webnap_[a-f0-9]{32}$/.test(saved.url)) {
+              if (walletBotUrl) walletBotUrl.href = saved.url;
+              showElement(walletCodePane, true);
+            }
+          } catch {}
+        }
+      } catch {
+        walletMessage("Chưa kết nối được dịch vụ xác thực ví. Vui lòng thử lại.");
+      } finally { walletChecking = false; }
+    }
+
+    walletLinkBtn?.addEventListener("click", async () => {
+      walletLinkBtn.disabled = true;
+      try {
+        const result = await walletRequest("/api/topup/wallet-link", {});
+        if (!result.ok || !/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=webnap_[a-f0-9]{32}$/.test(result.bot_url || "")) {
+          walletMessage(result.error || "Chưa thể tạo mã xác thực.");
+          return;
+        }
+        if (walletBotUrl) walletBotUrl.href = result.bot_url;
+        try { sessionStorage.setItem("dth_wallet_pending_link", JSON.stringify({url: result.bot_url, expires: Date.now() + 600000})); } catch {}
+        showElement(walletCodePane, true);
+        walletMessage("Đã tạo yêu cầu xác thực 10 phút. Mở bot bên dưới để nhận mã.");
+      } catch { walletMessage("Không thể kết nối. Vui lòng thử lại."); }
+      finally { walletLinkBtn.disabled = false; }
+    });
+
+    walletVerifyBtn?.addEventListener("click", async () => {
+      const code = String(walletCode?.value || "").trim();
+      if (!code) { walletMessage("Vui lòng dán mã xác thực từ bot."); walletCode?.focus(); return; }
+      walletVerifyBtn.disabled = true;
+      try {
+        const result = await walletRequest("/api/topup/wallet-link/verify", { code });
+        if (!result.ok) { walletMessage(result.error || "Không thể xác thực ví."); return; }
+        await refreshWallet();
+      } catch { walletMessage("Kết nối gián đoạn. Vui lòng thử lại."); }
+      finally { walletVerifyBtn.disabled = false; }
+    });
+
+    // Don't add an auth query to storefront LCP; check only when the top-up section is visible.
+    if (walletAccess && typeof IntersectionObserver === "function") {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); refreshWallet(); }
+      }, { rootMargin: "100px" });
+      observer.observe(walletAccess);
+    } else if (walletAccess) refreshWallet();
+    if (new URLSearchParams(location.search).get("tab") === "nap") refreshWallet();
+
     const state = {
       step: 1,
       amount: 0,
@@ -327,7 +423,7 @@
     const btnSubmit = root.querySelector("#btnTopupConfirmSubmit");
     if (btnSubmit) {
       btnSubmit.addEventListener("click", async () => {
-        if (btnSubmit.disabled || root.dataset.quoteReady === "true") return;
+        if (btnSubmit.disabled || root.dataset.quoteReady === "true" || !walletReady) return;
         showError("");
         btnSubmit.disabled = true;
         const oldLabel = btnSubmit.textContent;
@@ -337,6 +433,7 @@
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
+              wallet_binding: walletBinding,
               amount: state.amount,
               method: state.method,
               contact: state.contact,
@@ -346,6 +443,7 @@
           const payload = await resp.json().catch(() => ({}));
           if (!resp.ok || !payload.ok || !payload.quote) {
             showError(payload.error || "Không thể khởi tạo mã nạp lúc này. Vui lòng kiểm tra lại và thử lại.");
+            if (payload.code === "TOPUP_WALLET_LINK_REQUIRED" || payload.code === "TOPUP_WALLET_UNAVAILABLE" || payload.code === "TOPUP_WALLET_CHANGED") await refreshWallet();
             return;
           }
           const q = payload.quote;
@@ -360,10 +458,24 @@
               `<p class="dth-topup-result-method">${escapeHtml(q.method_label)}</p>` +
               (qrHtml ? `<div class="dth-topup-qr-wrap">${qrHtml}</div>` : "") +
               `<div class="dth-topup-transfer"><span>Nội dung chuyển khoản</span><div><strong>${code}</strong><button type="button" class="dth-btn-outline dth-topup-copy" data-copy-text="${code}" data-copy-msg="Đã sao chép nội dung chuyển khoản">Sao chép</button></div></div>` +
-              `<p class="dth-topup-result-hint">Chuyển khoản đúng nội dung để hệ thống tự động đối soát. Sau đó, xem tiến độ ở mục Đơn hàng.</p>` +
-              `<div class="dth-topup-result-actions"><a class="dth-btn-primary" href="/tra-cuu?order=${encodeURIComponent(q.ref_code)}">Xem đơn hàng →</a><button type="button" class="dth-btn-ghost" id="btnTopupNewQuote">Tạo yêu cầu nạp khác</button></div>`;
+              `<p class="dth-topup-result-hint">Chuyển khoản đúng số tiền và nội dung để hệ thống tự động đối soát vào ví đã xác thực. Không sử dụng mã nạp cũ.</p>` +
+              `<div class="dth-topup-result-actions"><button type="button" class="dth-btn-primary" id="btnTopupStatus">Kiểm tra trạng thái nạp</button><button type="button" class="dth-btn-ghost" id="btnTopupNewQuote">Tạo yêu cầu nạp khác</button></div><p id="topupLedgerStatus" role="status" aria-live="polite"></p>`;
             root.dataset.quoteReady = "true";
             resultBox.hidden = false;
+            const statusBtn = resultBox.querySelector("#btnTopupStatus");
+            const ledgerStatus = resultBox.querySelector("#topupLedgerStatus");
+            statusBtn?.addEventListener("click", async () => {
+              statusBtn.disabled = true;
+              try {
+                const result = await walletRequest("/api/topup/status?ref_code=" + encodeURIComponent(q.ref_code));
+                if (ledgerStatus) ledgerStatus.textContent = !result.ok
+                  ? result.error || "Chưa kiểm tra được trạng thái."
+                  : result.status === "completed" ? "✓ Đã đối soát và cộng tiền vào ví: " + result.amount_formatted
+                    : result.status === "pending" ? "Đang chờ ngân hàng đối soát. Bạn có thể kiểm tra lại sau."
+                    : "Trạng thái giao dịch: " + result.status;
+              } catch { if (ledgerStatus) ledgerStatus.textContent = "Không thể kết nối. Vui lòng thử lại."; }
+              finally { statusBtn.disabled = false; }
+            });
             // The existing request stays valid; a new request requires an explicit action.
             resultBox.querySelector("#btnTopupNewQuote")?.addEventListener("click", () => {
               delete root.dataset.quoteReady;

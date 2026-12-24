@@ -483,6 +483,38 @@ def apply_vip_discount_vnd(base_amount: int, vip_pct: int, min_amount: int = 100
     return max(int(min_amount), math.ceil(amt * (100 - pct) / 100))
 
 
+def _locket_package_catalog(cfg) -> dict:
+    cfg_dict = cfg if isinstance(cfg, dict) else {}
+    pay_cfg = cfg_dict.get("payment") if isinstance(cfg_dict.get("payment"), dict) else {}
+    catalog = (
+        cfg_dict.get("locket_packages") or cfg_dict.get("locket_pricing")
+        or pay_cfg.get("locket_packages") or pay_cfg.get("packages") or {}
+    )
+    return catalog if isinstance(catalog, dict) else {}
+
+
+def validate_locket_order_package(cfg, payload: dict) -> str:
+    """Validate supplied package aliases before an order/quote uses the pricing helper.
+    
+    The old omitted-package default remains, but an explicitly invalid or conflicting
+    identifier can never silently select with_dns.
+    """
+    supplied = [payload[k] for k in ("package_type", "package_id") if k in payload]
+    if any(not isinstance(raw, str) or not raw.strip() or len(raw.strip()) > 64
+           for raw in supplied):
+        raise ValueError("Gói Locket không hợp lệ.")
+    ids = {raw.strip() for raw in supplied}
+    if len(ids) > 1:
+        raise ValueError("Gói Locket không hợp lệ.")
+    pkg_type = next(iter(ids)) if ids else "with_dns"
+    pkg = _locket_package_catalog(cfg).get(pkg_type)
+    if not isinstance(pkg, dict) or not pkg:
+        raise ValueError("Gói Locket không hợp lệ.")
+    if pkg.get("active", True) is False or pkg.get("enabled", True) is False or pkg.get("is_maintenance") is True:
+        raise ValueError("Gói Locket hiện không nhận đơn.")
+    return pkg_type
+
+
 def resolve_locket_package_pricing(cfg, pkg_type_raw=None, vip_pct: int = 0) -> dict:
     """
     Tính giá Locket Gold thống nhất giữa /api/locket/order, /api/order/create,
@@ -492,22 +524,18 @@ def resolve_locket_package_pricing(cfg, pkg_type_raw=None, vip_pct: int = 0) -> 
     - Áp VIP discount theo công thức apply_vip_discount_vnd thống nhất.
     """
     cfg_dict = cfg if isinstance(cfg, dict) else {}
-    pay_cfg = cfg_dict.get("payment") if isinstance(cfg_dict.get("payment"), dict) else {}
-    locket_pkgs = (
-        cfg_dict.get("locket_packages")
-        or pay_cfg.get("locket_packages")
-        or pay_cfg.get("packages")
-        or {}
-    )
-    if not isinstance(locket_pkgs, dict):
-        locket_pkgs = {}
-
+    locket_pkgs = _locket_package_catalog(cfg_dict)
     pkg_type = safe_str(pkg_type_raw, max_len=64) or "with_dns"
-    if locket_pkgs and pkg_type not in locket_pkgs:
-        if "with_dns" in locket_pkgs:
-            pkg_type = "with_dns"
 
     pkg = locket_pkgs.get(pkg_type, {}) if isinstance(locket_pkgs.get(pkg_type), dict) else {}
+    if not pkg and (locket_pkgs or pkg_type not in ("with_dns", "no_dns")):
+        return {
+            "package_type": pkg_type, "pkg": {}, "package_name": "",
+            "base_amount": 0, "amount_after_sale": 0, "amount": 0,
+            "cost_amount": 0, "sale_applied": False, "found": False,
+        }
+    # The public landing may display legacy default rows without a catalog.
+    # The order-specific validator always requires a configured package.
     default_price = 30000 if pkg_type == "with_dns" else 10000
     base_amount = safe_amount(pkg.get("price"), min_v=1000, max_v=500_000_000, default=default_price)
 

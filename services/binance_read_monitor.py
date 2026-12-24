@@ -181,7 +181,7 @@ def status():
         _, snap = _read(STATE_KEY)
         # Never return key, secret, raw history or payer identity.
         safe = {k: snap.get(k) for k in ("last_success", "last_attempt", "balance", "locked",
-                "recent", "error", "notification", "truncated") if k in snap} if snap and cfg else {}
+                "recent", "error", "notification", "truncated", "memo_stats") if k in snap} if snap and cfg else {}
         return {"configured": bool(cfg), "notify": bool(cfg and cfg.get("notify")),
                 "storage_ready": storage_ready(), "snapshot": safe}
     except MonitorError:
@@ -228,6 +228,36 @@ def incoming_usdt(history, pay_id, start_ms, end_ms):
             continue
         result[tx_id] = {"id": tx_id, "amount": amount, "time_ms": timestamp}
     return sorted(result.values(), key=lambda t: (t["time_ms"], t["id"]), reverse=True)
+
+
+# These are candidate field names, not a guarantee of Binance's personal API.
+# Count only validated incoming USDT records, never store or log note contents.
+_MEMO_FIELDS = ("note", "memo", "remark", "remarks")
+
+def memo_diagnostics(history, records, pay_id, start_ms, end_ms):
+    by_id = {r["id"]: r for r in records}
+    ids = set(by_id)
+    present, nonempty = set(), set()
+    field_counts = {field: set() for field in _MEMO_FIELDS}
+    for row in history.get("data", []):
+        if not isinstance(row, dict) or str(row.get("transactionId") or "") not in ids:
+            continue
+        tx_id = str(row.get("transactionId"))
+        # A malformed duplicate or outgoing record must not affect evidence.
+        filtered = incoming_usdt({"success": True, "data": [row]}, pay_id, start_ms, end_ms)
+        if filtered != [by_id[tx_id]]:
+            continue
+        for field in _MEMO_FIELDS:
+            if field not in row:
+                continue
+            present.add(tx_id)
+            value = row[field]
+            if isinstance(value, str) and value.strip():
+                nonempty.add(tx_id)
+                field_counts[field].add(tx_id)
+    return {"incoming": len(ids), "field_present": len(present),
+            "nonempty": len(nonempty),
+            "fields": {name: len(matches) for name, matches in field_counts.items()}}
 
 
 def enrich_manual_matches(records):
@@ -318,14 +348,16 @@ def scan(automatic=False, request_fn=None, notify_fn=None, now=None):
         end_ms = stamp*1000
         start_ms = end_ms-48*3600*1000
         history = api(HISTORY, key, secret, {"startTime":start_ms,"endTime":end_ms,"limit":100})
-        recent = enrich_manual_matches(incoming_usdt(history, pay_id, start_ms, end_ms))
+        incoming = incoming_usdt(history, pay_id, start_ms, end_ms)
+        memo_stats = memo_diagnostics(history, incoming, pay_id, start_ms, end_ms)
+        recent = enrich_manual_matches(incoming)
         truncated = len(history["data"]) >= 100
         seen = set(old.get("seen") or [])
         new = [r for r in recent if r["id"] not in seen and old.get("last_success")]
         # First scan establishes baseline, so no stale transaction alerts.
         new_ids = list(dict.fromkeys([r["id"] for r in recent] + list(old.get("seen") or [])))[:500]
         snap = {**claim, "last_success":stamp, "balance":balance, "locked":locked,
-                "recent":recent[:15], "seen":new_ids, "truncated":truncated, "error":"",
+                "recent":recent[:15], "seen":new_ids, "truncated":truncated, "error":"", "memo_stats":memo_stats,
                 "notification":"none"}
         # Mark seen before notifying so a repeated cron does not announce the same transfer.
         if new and cfg.get("notify"):
@@ -333,6 +365,10 @@ def scan(automatic=False, request_fn=None, notify_fn=None, now=None):
         next_raw = _cas_state(claim_raw, snap)
         if not next_raw:
             return {"ok":True,"skipped":True,"reason":"config_changed"}
+        # Aggregate operational evidence only, with no transaction ID, amount,
+        # personal details, note content, or credentials.
+        print("[binance-note-diagnostic] incoming=%d presence=%d nonempty=%d truncated=%d" %
+              (memo_stats["incoming"], memo_stats["field_present"], memo_stats["nonempty"], int(truncated)))
         if new and cfg.get("notify"):
             lines = ["📥 <b>Binance Pay — giao dịch USDT đến</b>",
                      f"Ví Funding khả dụng: <b>{html.escape(balance)} USDT</b>",

@@ -62,7 +62,7 @@ def test_incoming_filter_rejects_unmatched_and_ambiguous():
 def test_save_validate_scan_dedupe_and_no_credit(monkeypatch):
     from services import tg_shop_wallet_service as wallet
     monkeypatch.setattr(wallet,"get_binance_pay_id",lambda db=None:PAY)
-    now=int(time.time()); history=[tx("DTHQA0001",(now-20)*1000)]
+    now=int(time.time()); history=[{**tx("DTHQA0001",(now-20)*1000), "note":"PRIVATE_QA_NOTE"}]
     def request(path,key,secret,params=None):
         assert key==KEY and secret==SEC
         if path==mon.PERMISSIONS:return PERMS
@@ -90,6 +90,8 @@ def test_save_validate_scan_dedupe_and_no_credit(monkeypatch):
     assert mon.scan(True,request,notify,now=now+240)["new_count"]==0 and len(sent)==1
     data=mon.status()
     assert data["snapshot"]["balance"]=="125.5"
+    assert data["snapshot"]["memo_stats"]["nonempty"] == 1
+    assert "PRIVATE_QA_NOTE" not in json.dumps(data)
     assert "NOT_TO_BE_RETURNED" not in json.dumps(data)
     assert KEY not in json.dumps(data) and SEC not in json.dumps(data)
     db=mon._session()
@@ -129,3 +131,33 @@ def test_claim_matching_is_read_only():
     finally:
         db.query(models.TelegramWalletTx).filter_by(tx_code="QAONLYCLAIM01").delete()
         db.commit();db.close()
+
+
+def test_memo_diagnostics_only_counts_verified_incoming():
+    history = {"success": True, "data": [
+        {**tx("MEMO1", 1000), "note": "PRIVATE_TEST_NOTE"},
+        {**tx("MEMO2", 1000), "memo": " "},
+        {**tx("MEMO3", 1000), "remark": None},
+        tx("MEMO4", 1000),
+        {**tx("MEMO4", 1000, receiver="OTHER"), "note": "NOT_OURS"},
+        {**tx("MEMO5", 1000, amount="-2"), "note": "OUTGOING"},
+        {**tx("MEMO6", 3000), "note": "LATE"},
+        {**tx("MEMO1", 1000), "note": "PRIVATE_TEST_NOTE"},
+        {**tx("MEMO1", 1000), "remarks": "SECOND_NOTE"},
+    ]}
+    records = mon.incoming_usdt(history, PAY, 0, 2000)
+    stats = mon.memo_diagnostics(history, records, PAY, 0, 2000)
+    assert stats == {"incoming": 4, "field_present": 3, "nonempty": 1,
+                     "fields": {"note": 1, "memo": 0, "remark": 0, "remarks": 1}}
+    data = json.dumps(stats)
+    assert "PRIVATE_TEST_NOTE" not in data and "MEMO1" not in data
+
+
+def test_memo_diagnostics_missing_or_nontext():
+    history = {"success": True, "data": [
+        {**tx("MEMO1", 1000), "note": {"private": "DO_NOT_RETURN"}},
+        tx("MEMO2", 1000)]}
+    records = mon.incoming_usdt(history, PAY, 0, 2000)
+    stats = mon.memo_diagnostics(history, records, PAY, 0, 2000)
+    assert stats["incoming"] == 2 and stats["field_present"] == 1 and stats["nonempty"] == 0
+    assert "DO_NOT_RETURN" not in json.dumps(stats)

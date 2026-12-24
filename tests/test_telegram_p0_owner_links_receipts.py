@@ -244,3 +244,9 @@ def test_second_admin_confirmation_request_supersedes_previous(db, monkeypatch):
     second = create_intent("111", "o:rf:TTQA", {"type": "callback", "data": "o:rf:TTQA"})
     assert claim_intent("111", first) is None
     assert claim_intent("111", second) is not None
+
+
+def test_notification_retry_respects_deadline_without_http():
+    from services.telegram_order_notifications import retry_customer_notifications
+    import time
+    assert retry_customer_notifications(limit=1, deadline_ts=time.monotonic())["skipped"] == "deadline"

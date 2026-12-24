@@ -491,6 +491,7 @@ def _call_telegram_bot_method_with_retry(
     http_get=None,
     http_post=None,
     timeout: float = 10.0,
+    retry_after_limit: float = 5.0,
 ) -> tuple[bool, int, dict, str]:
     """Call Telegram Bot API method with automatic retry on HTTP 429 retry_after."""
     url = f"https://api.telegram.org/bot{token}/{method.lstrip('/')}"
@@ -536,7 +537,7 @@ def _call_telegram_bot_method_with_retry(
                 ra = float(params.get("retry_after") or 1.2)
             except (TypeError, ValueError):
                 ra = 1.2
-            if ra <= 5.0:
+            if retry_after_limit > 0 and max(1.2, ra) <= retry_after_limit:
                 time.sleep(max(1.2, ra))
                 last_code, last_body, last_err = effective_code, body, err_desc
                 continue
@@ -871,6 +872,7 @@ def send_customer_message_with_id(
     reply_markup: dict | None = None,
     parse_mode: str = "HTML",
     timeout: float = 8.0,
+    retry_after_limit: float = 2.0,
 ) -> tuple[bool, int | None, str]:
     token = _get_customer_bot_token()
     if not token:
@@ -887,7 +889,7 @@ def send_customer_message_with_id(
     if safe_markup:
         payload["reply_markup"] = safe_markup
 
-    ok, code, data, reason = _call_telegram_bot_method_with_retry(token, "sendMessage", payload, timeout=timeout)
+    ok, code, data, reason = _call_telegram_bot_method_with_retry(token, "sendMessage", payload, timeout=timeout, retry_after_limit=retry_after_limit)
     if ok:
         result = data.get("result") if isinstance(data.get("result"), dict) else {}
         try:
@@ -905,6 +907,7 @@ def send_customer_message(
     reply_markup: dict | None = None,
     parse_mode: str = "HTML",
     timeout: float = 8.0,
+    retry_after_limit: float = 2.0,
 ) -> tuple[bool, str]:
     ok, _msg_id, err = send_customer_message_with_id(
         chat_id,
@@ -912,6 +915,7 @@ def send_customer_message(
         reply_markup=reply_markup,
         parse_mode=parse_mode,
         timeout=timeout,
+        retry_after_limit=retry_after_limit,
     )
     return ok, err
 
@@ -1487,7 +1491,7 @@ def notify_customer_order_status(
                 ok_send = False
                 blocked = False
                 try:
-                    ok_send, err_send = send_customer_message(cid, msg_text, reply_markup=kb, timeout=3.0)
+                    ok_send, err_send = send_customer_message(cid, msg_text, reply_markup=kb, timeout=3.0, retry_after_limit=0)
                     blocked = not ok_send and ("403" in str(err_send or "") or "blocked" in str(err_send or "").lower())
                     if ok_send:
                         sent_count += 1
@@ -2314,100 +2318,33 @@ def _build_hotlike_bot_packages() -> list[dict]:
     cfg = config_manager.load_config() or {}
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
 
-    def _calc_hl(service_key: str, qty: int, svc_obj: dict) -> tuple[int, int, str]:
-        sale_per_k = safe_int(svc_obj.get("sale_price_per_thousand"), default=0, min_v=0)
-        mother_per_k = safe_int(svc_obj.get("mother_price_per_thousand"), default=0, min_v=0)
-        if mother_per_k <= 0:
-            mother_per_k = 1000 if service_key == "fire" else 800
-        if sale_per_k <= 0:
-            markup = safe_int(svc_obj.get("markup_percent"), default=200, min_v=100, max_v=1000)
-            sale_per_k = max(2000, (mother_per_k * markup + 99) // 100)
-        amount = max(2000, int(math.ceil(qty * sale_per_k / 1000.0)))
-        cost = max(0, int(math.ceil(qty * mother_per_k / 1000.0)))
-        base_name = _scrub_partner_brands(
-            safe_str(svc_obj.get("name"), max_len=80)
-            or ("Hot lửa Liên Quân" if service_key == "fire" else "Like khoảnh khắc Liên Quân")
-        )
-        return amount, cost, f"{base_name} ({qty:,})"
-
-    out: list[dict] = []
-    # 1. Include all active configured hotlike_services and their preset tiers
-    service_keys = [k for k in hl_cfg.keys() if isinstance(hl_cfg.get(k), dict)] or ["fire", "moment"]
-    for skey in service_keys:
-        svc = hl_cfg.get(skey) if isinstance(hl_cfg.get(skey), dict) else {}
-        if svc.get("active", True) is False or svc.get("enabled", True) is False:
+    from routes.orders import calculate_cart_item_server
+    out = []
+    for key, service in hl_cfg.items():
+        if key not in ("fire", "moment") or not isinstance(service, dict) or service.get("enabled", True) is False or service.get("active", True) is False:
             continue
-        raw_nm = str(svc.get("name") or skey)
-        if _is_draft_test_package(raw_nm, skey):
-            continue
-        tiers = svc.get("presets") or svc.get("tiers") or svc.get("packages")
-        if isinstance(tiers, list) and tiers:
-            for t in tiers:
-                if isinstance(t, dict):
-                    qty = safe_int(t.get("qty") or t.get("quantity"), default=0, min_v=0)
-                    t_amt = safe_int(t.get("price") or t.get("amount"), default=0, min_v=0)
-                    t_label = _scrub_partner_brands(safe_str(t.get("label") or t.get("name"), max_len=50))
-                    if qty <= 0 or _is_draft_test_package(t_label, skey):
-                        continue
-                    calc_amt, calc_cost, full_name = _calc_hl(skey, qty, svc)
-                    amt = t_amt if t_amt >= 2000 else calc_amt
-                    out.append({
-                        "service_type": "hotlike",
-                        "package_id": skey,
-                        "package_type": skey,
-                        "package_name": t_label or full_name,
-                        "short_label": (t_label or f"Tăng {qty:,} {raw_nm}")[:40],
-                        "quantity": qty,
-                        "amount": amt,
-                        "cost_amount": calc_cost,
-                    })
-                elif isinstance(t, (int, float)) and int(t) >= 500:
-                    qty = int(t)
-                    amt, cost, full_name = _calc_hl(skey, qty, svc)
-                    out.append({
-                        "service_type": "hotlike",
-                        "package_id": skey,
-                        "package_type": skey,
-                        "package_name": full_name,
-                        "short_label": f"Tăng {qty:,} {raw_nm}"[:40],
-                        "quantity": qty,
-                        "amount": amt,
-                        "cost_amount": cost,
-                    })
-        else:
-            default_qtys = (2000, 5000, 10000, 20000) if skey == "fire" else (2000, 5000)
-            short_tag = "Hot Lửa" if skey == "fire" else ("Like Khoảnh Khắc" if skey == "moment" else raw_nm[:22])
-            for qty in default_qtys:
-                amt, cost, full_name = _calc_hl(skey, qty, svc)
-                out.append({
-                    "service_type": "hotlike",
-                    "package_id": skey,
-                    "package_type": skey,
-                    "package_name": full_name,
-                    "short_label": f"Tăng {qty:,} {short_tag}",
-                    "quantity": qty,
-                    "amount": amt,
-                    "cost_amount": cost,
-                })
-
-    if not out:
-        for key, qty, label in (
-            ("fire", 2000, "Tăng 2.000 Hot Lửa"),
-            ("fire", 5000, "Tăng 5.000 Hot Lửa"),
-            ("fire", 10000, "Tăng 10.000 Hot Lửa"),
-            ("moment", 2000, "Tăng 2.000 Like Khoảnh Khắc"),
-        ):
-            amt, cost, full_name = _calc_hl(key, qty, {})
-            out.append({
-                "service_type": "hotlike",
-                "package_id": key,
-                "package_type": key,
-                "package_name": full_name,
-                "short_label": label,
-                "quantity": qty,
-                "amount": amt,
-                "cost_amount": cost,
-            })
+        tiers = service.get("presets") or service.get("tiers") or service.get("packages") or []
+        quantities = []
+        if isinstance(tiers, list):
+            for item in tiers:
+                raw = (item.get("qty") or item.get("quantity")) if isinstance(item, dict) else item
+                qty = safe_int(raw, default=0, min_v=0)
+                if qty:
+                    quantities.append(qty)
+        if not quantities:
+            minimum = safe_int(service.get("min_quantity", 2000), default=2000, min_v=2000)
+            quantities = [minimum, max(minimum, 5000), max(minimum, 10000)]
+        for qty in sorted(set(quantities)):
+            try:
+                quote = calculate_cart_item_server(cfg, {"service_type": "hotlike", "service_key": key, "quantity": qty}, quote_only=True)
+            except ValueError:
+                continue
+            name = _scrub_partner_brands(str(quote["package_name"]))
+            if _is_draft_test_package(name, key):
+                continue
+            out.append({"service_type": "hotlike", "package_id": key, "package_type": key,
+                        "package_name": name, "short_label": name[:40], "quantity": int(quote["quantity"]),
+                        "amount": int(quote["amount"]), "cost_amount": int(quote["cost_amount"])})
     return out
 
 
@@ -2445,74 +2382,22 @@ def _load_chungsuc_packages_for_bot() -> list[dict]:
 def _load_locket_packages_for_bot() -> list[dict]:
     """Load ALL active Locket Gold packages from ALL 4 config sources (exact match with web #panel-locket)."""
     cfg = config_manager.load_config() or {}
+    from utils import resolve_locket_package_pricing
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
-    raw_pkgs = (
-        cfg.get("locket_packages")
-        or cfg.get("locket_pricing")
-        or pay_cfg.get("locket_packages")
-        or pay_cfg.get("packages")
-        or cfg.get("packages")
-        or {}
-    )
-    out: list[dict] = []
-
-    items = []
-    if isinstance(raw_pkgs, dict):
-        for k in sorted(raw_pkgs.keys()):
-            v = raw_pkgs.get(k)
-            if isinstance(v, dict):
-                item = dict(v)
-                item.setdefault("id", k)
-                items.append(item)
-    elif isinstance(raw_pkgs, list):
-        items = [x for x in raw_pkgs if isinstance(x, dict)]
-
-    for item in items:
-        if item.get("active", True) is False or item.get("is_active", True) is False or item.get("enabled", True) is False:
+    catalog = cfg.get("locket_packages") or pay_cfg.get("locket_packages") or pay_cfg.get("packages") or {}
+    out = []
+    if not isinstance(catalog, dict):
+        return out
+    for pid, item in catalog.items():
+        if not isinstance(item, dict) or item.get("active", True) is False or item.get("enabled", True) is False:
             continue
-        pid = safe_str(item.get("id") or item.get("package_id") or item.get("type") or "", max_len=64)
-        name = _scrub_partner_brands(safe_str(item.get("name") or item.get("title") or pid, max_len=120))
-        if not name or _is_draft_test_package(name, pid):
+        quote = resolve_locket_package_pricing(cfg, str(pid))
+        if not quote["found"] or quote["amount"] <= 0 or _is_draft_test_package(quote["package_name"], str(pid)):
             continue
-        price = safe_int(item.get("price") or item.get("amount"), default=0, min_v=0)
-        if price < 2000:
-            continue
-        out.append({
-            "service_type": "locket",
-            "package_id": pid or "locket_gold",
-            "package_type": str(item.get("package_type") or pid or "with_dns").strip(),
-            "package_name": name,
-            "short_label": name[:38],
-            "quantity": 1,
-            "amount": price,
-            "cost_amount": safe_int(item.get("cost_price") or item.get("cost"), default=0, min_v=0),
-        })
-
-    if not out:
-        p_no = safe_int(cfg.get("locket_price_no_dns"), default=10000, min_v=2000)
-        p_with = safe_int(cfg.get("locket_price_with_dns"), default=30000, min_v=2000)
-        out = [
-            {
-                "service_type": "locket",
-                "package_id": "no_dns",
-                "package_type": "no_dns",
-                "package_name": "Không Giữ Gold",
-                "short_label": "Không Giữ Gold",
-                "quantity": 1,
-                "amount": p_no,
-                "cost_amount": 0,
-            },
-            {
-                "service_type": "locket",
-                "package_id": "with_dns",
-                "package_type": "with_dns",
-                "package_name": "Giữ Gold (Vĩnh Viễn)",
-                "short_label": "Giữ Gold (Vĩnh Viễn)",
-                "quantity": 1,
-                "amount": p_with,
-                "cost_amount": 0,
-            },
-        ]
+        name = _scrub_partner_brands(quote["package_name"])
+        out.append({"service_type": "locket", "package_id": str(pid), "package_type": quote["package_type"],
+                    "package_name": name, "short_label": name[:38], "quantity": 1,
+                    "amount": int(quote["amount"]), "cost_amount": int(quote["cost_amount"])})
     return out
 
 
@@ -4936,6 +4821,10 @@ def _handle_service_wallet_pay_order(
         )
         return {"action": "svc_wpay_not_pending", "order_id": oid, "status": order.status, "state": STATE_IDLE}
 
+    expires = _to_vn_aware_dt(order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else None))
+    if expires is not None and expires <= now_gmt7():
+        _send_or_edit(chat_id, edit_msg_id, "Đơn đã hết hạn thanh toán; vui lòng tạo đơn mới.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_expired", "state": STATE_IDLE}
     amt = max(0, int(order.amount or 0))
     pkg_name_disp = str(order.package_name or order.service_type or "DTHub")[:140]
     target_disp = str(order.target or order.uid or order.username or order.link or order.code or "N/A")[:220]
@@ -4948,6 +4837,7 @@ def _handle_service_wallet_pay_order(
         ord_upd = (
             db.query(models.Order)
             .filter(models.Order.order_id == oid, models.Order.status == "PENDING")
+            .filter((models.Order.expires_at.is_(None)) | (models.Order.expires_at > now_dt))
             .update(
                 {
                     "status": "PAID",

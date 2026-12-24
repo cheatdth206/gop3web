@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import time
 
 from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
@@ -79,8 +80,10 @@ def finish_notification(key, succeeded, *, blocked=False):
         db.close()
 
 
-def retry_customer_notifications(limit=3):
-    """Bounded retry intended for an existing authenticated cron, not a background thread."""
+def retry_customer_notifications(limit=1, deadline_ts=None):
+    """Bounded retry for existing authenticated cron; deadline_ts is time.monotonic()."""
+    if deadline_ts is not None and deadline_ts - time.monotonic() < 4.5:
+        return {"attempted": 0, "sent": 0, "skipped": "deadline"}
     from services.telegram_customer_service import notify_customer_order_status
     now = datetime.now(timezone.utc)
     db = models.SessionLocal()
@@ -123,7 +126,11 @@ def retry_customer_notifications(limit=3):
     finally:
         db.close()
     sent = 0
+    attempted = 0
     for order_code, event, info in retry:
+        if deadline_ts is not None and deadline_ts - time.monotonic() < 4.5:
+            break
+        attempted += 1
         # Re-resolve authoritative recipient in the sender before transmitting.
         db = models.SessionLocal()
         try:
@@ -132,4 +139,4 @@ def retry_customer_notifications(limit=3):
                 sent += int(notify_customer_order_status(order, event, info, db=db).get("sent") or 0)
         finally:
             db.close()
-    return {"attempted": len(retry), "sent": sent}
+    return {"attempted": attempted, "sent": sent}

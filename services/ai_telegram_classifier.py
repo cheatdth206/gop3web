@@ -385,7 +385,7 @@ def handle_classified_telegram_message(
     # The external AI classifier receives only allowlisted service/intent words, no raw customer message.
     classification = local_intent
     if local_intent["intent"] == "khac":
-        signal = safe_intent_text(text)
+        signal = safe_intent_text(text, context)
         if signal:
             ai_result, status = classify_customer_message(signal, client_key=f"tg:{chat_id}", http_post=http_post, telegram=True)
             if status == 200:

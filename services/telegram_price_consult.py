@@ -386,12 +386,36 @@ def consult_locket_price(*, base_url=None, cfg=None):
         return unavailable("Mình chưa đọc được bảng giá Locket Gold hiện tại. Bạn thử lại sau hoặc mở DTHub nhé.")
 
 
-def safe_intent_text(text):
-    """Only known nonidentifying service/intent words may leave Telegram for the existing AI classifier."""
-    words = set("gia bang bao nhieu chi phi re nhat goi nao tu van ngan sach tiet kiem tien tang buff mua can muon hoi dich vu chua len khong chay loi don tra cuu trang thai tien do bao hanh hoan tat da nhan khong xem xin chao minh ban giup cho".split())
-    for _, tokens in (*_PLATFORMS.values(), *_ACTIONS.values()):
-        for token in tokens:
-            words.update(token.split())
-    for phrase in _OTHER_SERVICES:
-        words.update(phrase.split())
-    return " ".join(w for w in normalize_vi(text).split() if w in words)[:300]
+def safe_intent_text(text, context=None):
+    """Only intact, nonidentifying service/intent phrases leave Telegram for AI."""
+    norm = normalize_vi(text)
+    # Do not split phrases into independent allowed words: e.g. "tiết" in
+    # "thời tiết" is not the service request "tiết kiệm".
+    service_phrases = {token for _, tokens in (*_PLATFORMS.values(), *_ACTIONS.values()) for token in tokens}
+    service_phrases.update(_OTHER_SERVICES)
+    commerce_phrases = set(_PRICE_TERMS) | {
+        "tang", "buff", "mua", "dich vu", "don", "chua len", "khong chay", "loi don",
+        "tra cuu", "trang thai", "tien do", "bao hanh", "hoan tat", "da nhan",
+    }
+    greetings = {"xin chao", "chao"}
+    followups = {"re nhat", "goi nao", "tu van", "tiet kiem", "bao nhieu", "bao tien", "them", "gia"}
+    generic = {"minh", "ban", "giup", "cho", "can", "muon", "hoi", "khong"}
+    ctx = context if isinstance(context, dict) else {}
+    platform, action = ctx.get("platform"), ctx.get("action")
+    valid_context = ((isinstance(platform, str) and platform in _PLATFORMS)
+                     or (isinstance(action, str) and action in _ACTIONS)
+                     or (type(ctx.get("budget_vnd")) is int and ctx["budget_vnd"] > 0))
+    if not any(_has(norm, phrase) for phrase in service_phrases | commerce_phrases | greetings):
+        if not valid_context or not any(_has(norm, phrase) for phrase in followups):
+            return ""
+    # Mark only full contiguous phrase spans and reconstruct in original order.
+    # Generic surrounding words are allowed only in an otherwise valid domain turn.
+    words = norm.split()
+    keep = set()
+    for phrase in service_phrases | commerce_phrases | greetings | followups | generic:
+        parts = phrase.split()
+        n = len(parts)
+        for start in range(len(words) - n + 1):
+            if words[start:start+n] == parts:
+                keep.update(range(start, start+n))
+    return " ".join(word for i, word in enumerate(words) if i in keep)[:300]

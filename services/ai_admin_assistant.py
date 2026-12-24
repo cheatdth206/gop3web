@@ -190,7 +190,6 @@ def _customer_history(db, models, phone: str, page: int) -> str:
         "🛍 <b>LỊCH SỬ MUA HÀNG</b>",
         f"Zalo: <code>{masked}</code>",
         f"Tìm thấy <b>{count}</b> đơn • trang {page}/{pages}",
-        DIVIDER,
     ]
     shortened = False
     for index, (oid, name, service, amount, status, paid_at, created_at) in enumerate(
@@ -205,7 +204,7 @@ def _customer_history(db, models, phone: str, page: int) -> str:
             f"🕒 {_date(paid_at or created_at, models.VN_TZ)}</blockquote>\n"
             f"Mã đơn: <code>{_esc(oid)}</code>"
         )
-    lines.append(f"\n{DIVIDER}\n<i>Giá trị đơn, không nhất thiết là tiền thực thu.</i>")
+    lines.append("\n<i>Giá trị đơn, không nhất thiết là tiền thực thu.</i>")
     if shortened:
         lines.append("<i>Tên gói dài được rút gọn. Xem chi tiết bằng /tim MÃ_ĐƠN.</i>")
     if page < pages:
@@ -221,7 +220,6 @@ def _finance(db, models, period: str, cfg: dict) -> str:
     lines = [
         "📊 <b>Tài chính DTHub</b>",
         f"{label} • GMT+7",
-        DIVIDER,
         f"\n💰 <b>Lợi nhuận: {_money(b['profit'])}</b>",
         "<i>Theo giá vốn đã ghi</i>",
         f"<blockquote>Thực thu: <b>{_money(b['cash_revenue'])}</b>\n"
@@ -246,7 +244,7 @@ def _late_orders(db, models) -> str:
     late = q.filter(o.status.in_(("PAID", "PROCESSING")),
                     reference <= now - dt.timedelta(minutes=LATE_MINUTES))
     failed = q.filter(o.status == "FAILED")
-    lines = ["📦 <b>Đơn cần kiểm tra</b>", DIVIDER,
+    lines = ["📦 <b>Đơn cần kiểm tra</b>\n",
              f"<blockquote>🟡 Chậm quá {LATE_MINUTES} phút: <b>{late.count()}</b>\n"
              f"🔴 Đơn lỗi: <b>{failed.count()}</b></blockquote>"]
     for title, query in (("Đơn chậm nhất", late.order_by(reference.asc())), ("Đơn lỗi gần đây", failed.order_by(o.created_at.desc()))):
@@ -270,7 +268,7 @@ def _overview(db, models) -> str:
     rows = (db.query(o.status, func.count(o.order_id))
             .filter(o.created_at >= start, o.created_at < start + dt.timedelta(days=1))
             .group_by(o.status).all())
-    lines = ["📦 <b>Đơn tạo hôm nay</b>", "GMT+7", DIVIDER,
+    lines = ["📦 <b>Đơn tạo hôm nay</b>", "GMT+7\n",
              f"Tổng: <b>{sum(int(n) for _, n in rows)}</b>\n"]
     for status, n in sorted(rows, key=lambda row: str(row[0])):
         icon, label = _status_display(status)

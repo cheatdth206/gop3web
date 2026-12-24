@@ -53,3 +53,23 @@ def test_customer_chat_warm_and_bound_when_ai_unavailable(monkeypatch):
     assert "Chào bạn" in out["reply"]
     out=customer.handle_classified_telegram_message(None, SimpleNamespace(), "111", "thời tiết sao", send_fn=lambda c,r: sent.append(r))
     assert "DTHub" in out["reply"] and "dịch vụ" in out["reply"]
+
+
+def test_price_card_long_service_name_conditions_and_short_safe_link():
+    from services.telegram_price_consult import consult_mxh_price
+    from utils import compute_mxh_unit_and_total
+    cfg = {"services":[{"service_id":"123","tangtim_service_id":123,"platform":"tiktok","action":"like",
+        "name":"TikTok Likes Tây S3 ~ Cheapest ~ 2k/Days ~ Lên từ từ trong ngày & <gói>",
+        "price_per_unit":15.75,"min":50,"max":200}]}
+    def quote(cfg, item, **kwargs):
+        assert kwargs["quote_only"]
+        return compute_mxh_unit_and_total(cfg["services"][0],cfg,item["quantity"])
+    result=consult_mxh_price({"platform":"tiktok","action":"like","quantity":None},base_url="https://dth206.vercel.app",cfg=cfg,quote_fn=quote)
+    reply=result["reply"]
+    assert "TikTok Likes Tây S3" in reply
+    assert "15,75đ/lượt" in reply and "15.750đ/1.000 lượt" in reply
+    assert "Tối thiểu 50 • tối đa 200 lượt" in reply and "VietQR tối thiểu 2.000đ" in reply
+    assert "50 lượt: <b>1.000đ</b>" in reply and "Mã gói: <code>123</code>" in reply
+    assert "Lên từ từ trong ngày" in reply and "<gói>" not in reply
+    assert '<a href="https://dth206.vercel.app/?tab=mxh&amp;service_id=123">Xem gói trên DTHub →</a>' in reply
+    assert result["order_url"] == "https://dth206.vercel.app/?tab=mxh&service_id=123"

@@ -178,8 +178,19 @@ def _fmt_unit(value):
 
 def _public_name(row):
     from services.catalog_registry import _clean_mxh_name
-    clean = _clean_mxh_name(row.get("custom_name") or row.get("name"))
-    return html.escape(str(clean or "Gói DTHub")[:90])
+    clean = str(_clean_mxh_name(row.get("custom_name") or row.get("name")) or "Gói DTHub")
+    parts = [part.strip() for part in clean.split("~") if part.strip()]
+    title = parts[0] if parts else clean
+    # Keep identifying server name; move operational qualifiers to their own line.
+    return html.escape(title[:90] + ("…" if len(title) > 90 else ""))
+
+
+def _public_details(row):
+    from services.catalog_registry import _clean_mxh_name
+    clean = str(_clean_mxh_name(row.get("custom_name") or row.get("name")) or "")
+    parts = [x.strip() for x in clean.split("~")[1:] if x.strip()]
+    details = " · ".join(x for x in parts if normalize_vi(x) not in ("cheapest", "re nhat", "gia re"))
+    return html.escape(details[:140] + ("… (xem chi tiết)" if len(details) > 140 else ""))
 
 
 def _public_warranty(row):
@@ -287,12 +298,19 @@ def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):
         return {"reply": f"Gói {title} có giá đơn {format_currency_vnd(amount)} cho {_fmt_num(row['qty'])} lượt. "
                          f"VietQR tối thiểu 2.000đ; vượt ngân sách {_fmt_num(budget)}đ. Bạn muốn giảm số lượng hoặc đổi dịch vụ?",
                 "suggestSlug": slug, "order_url": None, "status": "budget_exceeded"}
-    total = f"{_fmt_num(row['qty'])} lượt: {format_currency_vnd(amount)}"
-    minimum_qr = " (VietQR tối thiểu 2.000đ)" if amount < 2000 else ""
-    reply = (f"Mình tìm được gói {title} rẻ nhất {'cho số lượng bạn chọn' if qty else 'theo đơn giá'}:\n"
-             f"{name}\n{rate_line}\n{limits}\n"
-             f"{total}{minimum_qr}. {_public_warranty(raw)}.\n"
-             f"Giá hiện tại, chưa áp VIP/mã giảm. Xem hoặc đặt trên DTHub: {html.escape(url)}")
+    total = f"{_fmt_num(row['qty'])} lượt: <b>{html.escape(format_currency_vnd(amount))}</b>"
+    minimum_qr = "\nVietQR tối thiểu 2.000đ" if amount < 2000 else ""
+    details = _public_details(raw)
+    # The service identifier here is the same public selection key used by checkout, not its supplier mapping.
+    public_code = html.escape(str(row["service_id"])[:64])
+    heading = f"<b>💡 {html.escape(title.capitalize())} • Gói rẻ nhất</b>"
+    reply = (f"{heading}\n\n"
+             f"<b>{name}</b>\nMã gói: <code>{public_code}</code>"
+             + (f"\n{details}" if details else "")
+             + f"\n\n<b>Đơn giá</b>\n{_fmt_unit(unit)}đ/lượt • {_fmt_num(per_1k)}đ/1.000 lượt.\n"
+             f"{limits}\n{_public_warranty(raw)}.\n\n"
+             f"<b>Giá {'cho số lượng đã chọn' if qty else 'đơn tối thiểu'}</b>\n{total}{minimum_qr}\n"
+             f"<i>Chưa áp VIP/mã giảm giá.</i>\n\n<a href=\"{html.escape(url, quote=True)}\">Xem gói trên DTHub →</a>")
     return {"reply": reply, "suggestSlug": slug, "order_url": url, "status": "quoted" if qty else "rate",
             "quantity": row["qty"], "total_vnd": amount, "unit_price": unit}
 

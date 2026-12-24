@@ -1419,10 +1419,9 @@ def notify_customer_order_status(
                 lines.append(f"• Giá trị: <b>{amt_str}</b>")
             lines.append("• Trạng thái: <b>Hoàn thành</b>")
             lines.append(
-                f"\n⭐ Đánh giá đơn 1 chạm tại <a href=\"{_esc(review_url)}\">{_esc(review_url)}</a> "
-                f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
+                f"\n⭐ <a href=\"{_esc(review_url)}\">Đánh giá đơn</a> để nhận <b>voucher 3%–5%</b> (2.000đ – 10.000đ) cho lần sau."
             )
-            lines.append("Cảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần đánh giá, kiểm tra chi tiết hoặc đặt thêm đơn:")
+            lines.append("Cảm ơn bạn đã sử dụng DTHub!")
         elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "VOUCHER_ISSUED") or (ev == "REFUNDED" and (info.get("code") or info.get("voucher_code"))):
             v_code = str(info.get("code") or info.get("voucher_code") or "").strip().upper()
             v_amt = safe_int(info.get("amount") or info.get("refund_amount"), default=amount, min_v=0)
@@ -2987,15 +2986,15 @@ def _handle_order_status_lookup(
             else ""
         )
         msg = (
-            f"📦 <b>TRA CỨU ĐƠN HÀNG <code>#{_esc(order.order_id)}</code></b>\n"
+            f"📦 <b>Đơn hàng #{_esc(order.order_id)}</b>\n\n"
+            f"<b>{_esc(order.package_name or order.service_type)}</b>\n"
             "<blockquote>"
-            f"• Gói: <b>{_esc(order.package_name or order.service_type)}</b>\n"
-            f"• Số tiền: <b>{_esc(format_currency_vnd(int(order.amount or 0)))}</b>\n"
-            f"• Trạng thái: <b>{_esc(st_label)}</b>"
+            f"Giá trị đơn: <b>{_esc(format_currency_vnd(int(order.amount or 0)))}</b>\n"
+            f"Trạng thái: <b>{_esc(st_label)}</b>"
             f"{progress_line}\n"
-            f"• Hành trình:\n<code>{_build_order_timeline_line(st_upper)}</code>"
+            f"\n<code>{_build_order_timeline_line(st_upper)}</code>"
             "</blockquote>\n"
-            "<i>Bấm <b>🔄 Làm mới</b> để cập nhật tiến độ ngay lập tức.</i>"
+            "<i>Bấm Làm mới để cập nhật.</i>"
         )
         _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=_build_order_lookup_keyboard(order.order_id, lang))
         return {"action": "order_lookup", "found": True, "order_id": order.order_id}
@@ -3961,17 +3960,19 @@ def _handle_zalo_and_create_order(
     pkg_disp = pkg_name[:120]
     target_disp = target_val[:180]
     caption = (
-        f"<b>ĐƠN HÀNG MỚI #{_esc(order_id)}</b>\n"
-        f"• Dịch vụ: <b>{_esc(pkg_disp)}</b>\n"
-        f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
+        f"<b>🧾 Đơn mới #{_esc(order_id)}</b>\n\n"
+        f"<b>{_esc(pkg_disp)}</b>\n"
+        f"Mục tiêu: <code>{_esc(target_disp)}</code>\n"
         f"{vip_line}"
-        f"• Giá đơn: <b>{_esc(format_currency_vnd(amount))}</b>\n"
-        f"• Chuyển khoản VietQR: <b>{_esc(format_currency_vnd(max(2000, amount)))}</b>\n"
-        f"• Ngân hàng: <b>{_esc(qr_info['bank_name'][:80])}</b>\n"
+        f"\n<b>Thanh toán</b>\n"
+        f"Giá đơn: <b>{_esc(format_currency_vnd(amount))}</b>\n"
+        f"Chuyển khoản VietQR: <b>{_esc(format_currency_vnd(max(2000, amount)))}</b>\n"
+        f"\n<b>Thông tin chuyển khoản</b>\n"
+        f"Ngân hàng: <b>{_esc(qr_info['bank_name'][:80])}</b>\n"
         f"• Số tài khoản: <code>{_esc(qr_info['account_number'][:40])}</code>\n"
         f"• Chủ TK: <b>{_esc(qr_info['account_name'][:80])}</b>\n"
         f"• Nội dung CK (chính xác): <code>{_esc(order_id)}</code>\n\n"
-        "Quét mã VietQR ở trên (hiệu lực 15 phút) HOẶC bấm <b>💳 Thanh toán bằng Ví ngay</b> để duyệt &amp; chạy tự động lập tức!"
+        "Quét VietQR trong 15 phút hoặc chọn Thanh toán bằng Ví."
     )
 
     photo_ok, _photo_err = send_customer_photo(

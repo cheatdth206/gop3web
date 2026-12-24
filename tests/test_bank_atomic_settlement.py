@@ -145,3 +145,45 @@ def test_wallet_commit_failure_does_not_consume_deposit(ledger, monkeypatch):
         assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 10000
         assert wallet.reconcile_vietqr_wallet_deposit(db, code, 10000, tid, code)["already_processed"]
         assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 10000
+
+
+def test_wallet_underpaid_claim_and_inbox_rollback_together(ledger, monkeypatch):
+    code, tid, chat = "NAPABC124", txid(), "999999002"
+    with ledger.session_factory() as db:
+        wallet.get_or_create_wallet_user(chat, db=db)
+        db.add(models.TelegramWalletTx(tx_code=code, chat_id=chat,
+                    tx_type="deposit_vietqr", amount_vnd=10000, status="pending"))
+        db.commit()
+    injected = inject_commit_failure(monkeypatch)
+    with ledger.session_factory() as db:
+        with pytest.raises(RuntimeError, match="simulated commit outage"):
+            wallet.reconcile_vietqr_wallet_deposit(db, code, 3000, tid, code)
+        assert injected["failed"]
+        assert db.get(models.ProcessedTransaction, tid) is None
+        assert db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first() is None
+        replay = wallet.reconcile_vietqr_wallet_deposit(db, code, 3000, tid, code)
+        assert replay["matched"] and replay["underpaid"]
+        assert db.get(models.ProcessedTransaction, tid) is not None
+        assert db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).one().reason_code == "UNDERPAID"
+        assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 0
+        assert db.query(models.TelegramWalletTx).filter_by(tx_code=code).one().status == "pending"
+
+
+def test_direct_wallet_credit_retries_without_double_balance(ledger, monkeypatch):
+    chat, tid = "999999003", txid()
+    code = "NAP" + chat
+    with ledger.session_factory() as db:
+        wallet.get_or_create_wallet_user(chat, db=db)
+        db.commit()
+    injected = inject_commit_failure(monkeypatch)
+    with ledger.session_factory() as db:
+        failed = wallet.reconcile_vietqr_wallet_deposit(db, code, 10000, tid, code)
+        assert injected["failed"] and not failed["matched"]
+        assert db.get(models.ProcessedTransaction, tid) is None
+        assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 0
+        assert db.query(models.TelegramWalletTx).filter_by(gateway_tx_id=tid).first() is None
+        result = wallet.reconcile_vietqr_wallet_deposit(db, code, 10000, tid, code)
+        assert result["matched"] and result["amount_vnd"] == 10000
+        assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 10000
+        assert wallet.reconcile_vietqr_wallet_deposit(db, code, 10000, tid, code)["already_processed"]
+        assert db.query(models.TelegramWalletUser).filter_by(chat_id=chat).one().balance_vnd == 10000

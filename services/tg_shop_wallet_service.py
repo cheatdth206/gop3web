@@ -979,7 +979,9 @@ def reconcile_vietqr_wallet_deposit(
             "chat_id": matched_chat_id,
         }
 
-    rate = get_exchange_rate_usdt(db=db)
+    # The config reader may roll back its own failed lookup. Keep that
+    # best-effort read outside the settlement session to preserve its claim.
+    rate = get_exchange_rate_usdt()
     amt_usdt = round(amt / rate, 4) if rate > 0 else 0.0
     now_dt = now_gmt7()
     final_tx_code = matched_code
@@ -1007,7 +1009,7 @@ def reconcile_vietqr_wallet_deposit(
                 )
             )
             if int(updated_tx or 0) == 1:
-                db.query(models.TelegramWalletUser).filter(
+                credited_rows = db.query(models.TelegramWalletUser).filter(
                     models.TelegramWalletUser.chat_id == matched_chat_id
                 ).update(
                     {
@@ -1017,6 +1019,9 @@ def reconcile_vietqr_wallet_deposit(
                     },
                     synchronize_session=False,
                 )
+                if credited_rows != 1:
+                    db.rollback()
+                    return {"matched": False, "error": "wallet_user_transition_failed"}
                 bal_after = int(
                     (
                         db.query(models.TelegramWalletUser.balance_vnd)

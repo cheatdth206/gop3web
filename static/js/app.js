@@ -262,7 +262,8 @@ let gMxhFeatured = [];
 let gMxhServices = [];
 let gMxhSelectedService = null;
 let gMxhPlatform = "tiktok";
-let gMxhAction = "all";
+let gMxhAction = "view";
+let gMxhAutoDetectedUrl="",gMxhManualLinkFilter=false,gMxhQuickGroup="recommend",gMxhSortMode="recommend",gMxhQuickTotal=0;
 let gPayForMeControlsBound = false;
 let gStorefrontBoostInited = false;
 let gMxhOrigin = "all";
@@ -666,7 +667,8 @@ function refreshAllCurrencyDisplays() {
       if (priceEl && Number.isFinite(rawVnd)) {
         priceEl.removeAttribute("data-vnd");
         priceEl.setAttribute("data-currency-managed", "1");
-        priceEl.textContent = `${formatMxhUnitPriceText(rawVnd)}/lượt`;
+        priceEl.textContent = `${formatDthPrice(Math.round(rawVnd * 1000))} / 1k`;
+        const unitEl=row.querySelector(".mxh-radio-unit");if(unitEl)unitEl.textContent=`${formatMxhUnitPriceText(rawVnd)} / lượt`;
       }
     });
     const catalogSel = document.getElementById("mxhCatalogSelect");
@@ -4618,6 +4620,7 @@ function updateMxhCalloutCards(service) {
       summaryBaseEl.textContent = "—";
     }
     if (summaryNameEl) summaryNameEl.textContent = "Chưa chọn gói";
+    const sel=document.getElementById("mxhCheckoutSelection"),amt=document.getElementById("mxhCheckoutAmount");if(sel)sel.textContent="Chọn gói";if(amt){amt.removeAttribute("data-vnd");amt.textContent="—";}
     if (summaryQtyEl) summaryQtyEl.textContent = "—";
     if (speedTextEl) speedTextEl.textContent = "Tốc độ 24h: —";
     if (originTextEl) originTextEl.textContent = "Đang cập nhật theo gói đã chọn";
@@ -4716,8 +4719,9 @@ function renderMxhSelectedSummary() {
   if (summaryEl) {
     const selected = gMxhSelectedService;
     const searching = Boolean(String(gMxhPickerSearch || "").trim());
-    summaryEl.hidden = !selected || !searching;
-    summaryEl.textContent = selected && searching ? "Đang chọn: " + parseMxhServiceMeta(selected).radioName : "";
+    const outside=selected&&!gMxhFilteredServices.some(e=>e.meta.serviceId===String(selected.service_id));
+    summaryEl.hidden=!selected||(!searching&&!outside);
+    summaryEl.textContent=selected&&(searching||outside)?`Đang chọn #${selected.service_id}: ${parseMxhServiceMeta(selected).radioName}${outside?" · Ngoài nhóm lọc hiện tại":""}`:"";
   }
   if (bodyEl) {
     bodyEl.hidden = false;
@@ -4728,7 +4732,13 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   const { service, meta } = entry;
   const displayIndex = entry.displayIndex ?? rowIndex;
   const isSel = meta.serviceId === selectedId;
-  const badge = pickMxhRadioBadge(service, meta, displayIndex);
+  const badge = entry.highlight || (meta.isMaintenance ? {text:"Bảo trì",cls:"badge-nowarranty"} : meta.hasWarranty ? {text:meta.warrantyLabel,cls:"badge-warranty"} : meta.isFast ? {text:"Lên nhanh",cls:"badge-fast"} : {text:"Không bảo hành",cls:"badge-nowarranty"});
+  const shortenedName=meta.radioName.replace(/^(?:TikTok|Facebook|Instagram|YouTube|Telegram|Threads|Twitter|Shopee)\s*[-:–]?\s*/i,"").replace(/^(?:Video\s+Views?|Views?\s+Video|View|Like|Follow|Sub|Comment|Share|Tim|Lượt\s+xem)\s*[–—:\-]\s*/i,"").trim()||meta.radioName;
+  const sourceText=`${service.name||""} ${normalizeMxhPlainText(service.description||service.desc||"")}`;
+  const liveSpeed=String(service.speed_24h_label||"").trim() || (Number(service.speed_24h_per_hour||service.speed_per_hour)>0?getMxhSpeedBadgeText(service,meta):"");
+  const describedSpeed=sourceText.match(/(?:tốc\s*độ|speed)\s*[:~\-]?\s*([^~\n.;•|]{2,55})/i)?.[1]?.split(/(?:tỷ\s*lệ|tỉ\s*lệ|bảo\s*hành|📊|🔰|🛡)/i)[0]?.trim();
+  const checkoutSpeed=liveSpeed||describedSpeed||(/(?:tức thì|instant|lên ngay)/i.test(sourceText)?"Tức thì":/(?:từ từ|chậm|slow)/i.test(sourceText)?"Tăng đều":"Chưa rõ tốc độ");
+  const explicitStart=sourceText.match(/(?:bắt\s*đầu|start(?:\s*time)?|khởi\s*chạy)\s*[:\-]\s*([^\n.;•|]{2,42})/i)?.[1] || sourceText.match(/(\d+\s*[-–]\s*\d+\s*(?:giây|phút|giờ))/i)?.[1] || "";
   const row = document.createElement("div");
   row.className = `mxh-radio-row${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
   row.setAttribute("role", "radio");
@@ -4740,11 +4750,13 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   row.innerHTML = `
     <span class="mxh-radio-dot" aria-hidden="true"></span>
     <span class="mxh-radio-main">
-      <span class="mxh-radio-code">S${displayIndex + 1}</span>
-      <span class="mxh-radio-name">${escapeHtmlSafe(meta.radioName)}</span>
+      <span class="mxh-radio-code">${!meta.isMaintenance&&service.active===true?'<i class="mxh-service-live-dot" aria-label="Hoạt động"></i>':""}S${displayIndex+1}</span>
+      <span class="mxh-radio-name">${escapeHtmlSafe(shortenedName)}</span>
+      <span class="mxh-radio-badge ${escapeHtmlSafe(badge.cls)}">${escapeHtmlSafe(badge.text)}</span>
     </span>
-    <span class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatMxhUnitPriceText(meta.unitPrice)}/lượt`)}</span>
-    <span class="mxh-radio-badge ${escapeHtmlSafe(badge.cls)}">${escapeHtmlSafe(badge.text)}</span>
+    <span class="mxh-radio-pricing"><strong class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatDthPrice(Math.round(meta.unitPrice*1000))} / 1k`)}</strong><small class="mxh-radio-unit">${escapeHtmlSafe(meta.unitLabel)}</small></span>
+    <span class="mxh-radio-specs"><span>⚡ ${escapeHtmlSafe(checkoutSpeed)}</span><span class="${meta.hasWarranty?"mxh-warranty-yes":"mxh-warranty-no"}">🛡 ${escapeHtmlSafe(meta.warrantyLabel)}</span><span>${escapeHtmlSafe(meta.originLabel)} · Min ${meta.minQ.toLocaleString("vi-VN")}</span></span>
+    <span class="mxh-radio-expanded">${explicitStart ? `<span>⚡ ${escapeHtmlSafe(explicitStart)}</span>` : ""}<span>Max ${meta.maxQ.toLocaleString("vi-VN")}</span>${["like","follow","sub","view","share","comment"].includes(String(service.action||"").toLowerCase()) ? "<span>Giữ liên kết công khai</span>" : ""}</span>
   `;
   return row;
 }
@@ -4768,12 +4780,12 @@ function appendNextMxhChunk(listEl, chunkSize = MXH_RENDER_CHUNK_SIZE) {
   gMxhRenderedCount = end;
 
   const remaining = total - gMxhRenderedCount;
-  if (remaining > 0) {
+  if (remaining > 0 || (gMxhQuickGroup==="recommend" && gMxhQuickTotal>total)) {
     const moreBtn = document.createElement("button");
     moreBtn.type = "button";
     moreBtn.className = "mxh-load-more-btn";
     moreBtn.dataset.action = "mxh-load-more";
-    moreBtn.innerHTML = `<span>Xem thêm gói ▾</span> <span class="mxh-load-more-count">(${remaining})</span>`;
+    moreBtn.innerHTML = gMxhQuickGroup==="recommend"?`<span>Xem tất cả ${gMxhQuickTotal} máy chủ ▾</span>`:`<span>Xem thêm máy chủ ▾</span> <span class="mxh-load-more-count">(${remaining})</span>`;
     frag.appendChild(moreBtn);
   }
 
@@ -4787,6 +4799,27 @@ function clearMxhPickerSearch() {
   if (searchInput) searchInput.value = "";
 }
 
+function mxhWarrantyDays(e){
+  if(!e.meta.hasWarranty)return 0;if(/trọn đời/i.test(e.meta.warrantyLabel))return Infinity;
+  const m=e.meta.warrantyLabel.match(/(\d+)\s*(ngày|tháng|năm)/i);return m?Number(m[1])*({ngày:1,tháng:30,năm:365}[m[2].toLowerCase()]||1):0;
+}
+function mxhRecommendedEntries(entries,selectedId){
+  const active=entries.filter(e=>!e.meta.isMaintenance),picks=[];
+  const add=(e,text,cls)=>{if(e&&!picks.some(x=>x.meta.serviceId===e.meta.serviceId))picks.push({...e,highlight:text?{text,cls}:undefined});};
+  add(active.find(e=>/(?:ưu tiên|khuyên dùng|nên dùng|đề xuất|tốt nhất)/i.test(e.service.name||"")),"Khuyên dùng","badge-priority");
+  add(active[0],"Tiết kiệm nhất","badge-best");
+  add(active.filter(e=>mxhWarrantyDays(e)>0).sort((a,b)=>mxhWarrantyDays(b)-mxhWarrantyDays(a))[0],"Bảo hành dài nhất","badge-warranty");
+  add(entries.find(e=>e.meta.serviceId===selectedId),"Đang chọn","badge-priority");for(const e of entries){if(picks.length>=4)break;add(e);}return picks;
+}
+function syncMxhQuickGroups(entries,selectedId){
+  const active=entries.filter(e=>!e.meta.isMaintenance),threshold=active.length?active[Math.floor((active.length-1)/2)].meta.unitPrice:0;
+  const groups={recommend:mxhRecommendedEntries(entries,selectedId),cheap:active.filter(e=>e.meta.unitPrice<=threshold),warranty:entries.filter(e=>e.meta.hasWarranty),viet:entries.filter(e=>e.meta.originKey==="viet"),all:entries};
+  gMxhQuickTotal=entries.length;const count=document.getElementById("mxhFilteredCount");if(count)count.textContent=`${groups[gMxhQuickGroup].length} / ${entries.length} gói phù hợp`;
+  document.querySelectorAll("#mxhNeedPresets [data-mxh-group]").forEach(b=>{const key=b.dataset.mxhGroup,active=key===gMxhQuickGroup;b.setAttribute("aria-pressed",String(active));b.classList.toggle("is-active",active);const c=b.querySelector("[data-group-count]");if(c)c.textContent=`(${groups[key].length})`;});
+  const out=groups[gMxhQuickGroup].slice();
+  if(gMxhSortMode==="price")out.sort((a,b)=>a.meta.unitPrice-b.meta.unitPrice);else if(gMxhSortMode==="warranty")out.sort((a,b)=>mxhWarrantyDays(b)-mxhWarrantyDays(a)||a.meta.unitPrice-b.meta.unitPrice);
+  return out;
+}
 function renderMxhSmartPicker() {
   const listEl = document.getElementById("mxhServerList");
   if (!listEl) return;
@@ -4818,6 +4851,7 @@ function renderMxhSmartPicker() {
   if (clearButton) clearButton.hidden = !gMxhPickerSearch;
   if (resultCount) resultCount.textContent = "";
   if (baseList.length === 0) {
+    syncMxhQuickGroups([],selectedId);
     gMxhFilteredServices = [];
     gMxhRenderedCount = 0;
     listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-box-open" aria-hidden="true"></i> Nền tảng này đang cập nhật thêm dịch vụ mới.</div>`;
@@ -4840,18 +4874,19 @@ function renderMxhSmartPicker() {
     });
   }
 
-  if (resultCount) resultCount.textContent = q ? `${visible.length} / ${baseList.length} gói phù hợp` : `${visible.length} gói · Giá từ thấp đến cao`;
-  gMxhFilteredServices = visible;
+  visible=syncMxhQuickGroups(visible,selectedId);
+  if(resultCount)resultCount.textContent=`${visible.length} / ${baseList.length} gói phù hợp`;
+  gMxhFilteredServices=visible;
   gMxhRenderedCount = 0;
   listEl.setAttribute("role", "radiogroup");
   listEl.innerHTML = "";
 
   if (visible.length === 0) {
-    listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".</div>`;
+    listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${q?`Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".`:"Không có gói phù hợp trong nhóm này."}</div>`;
   } else {
     // Ensure selected item is included in initial render if beyond chunk 1
     const selIdx = visible.findIndex((x) => x.meta.serviceId === selectedId);
-    appendNextMxhChunk(listEl, MXH_INITIAL_VISIBLE_COUNT);
+    appendNextMxhChunk(listEl, gMxhQuickGroup === "recommend" ? MXH_INITIAL_VISIBLE_COUNT : visible.length);
     while (selIdx >= gMxhRenderedCount && gMxhRenderedCount < visible.length) {
       appendNextMxhChunk(listEl, MXH_RENDER_CHUNK_SIZE);
     }
@@ -4870,6 +4905,7 @@ function updateMxhRadioSelectionInPlace(selectedId) {
     row.classList.toggle("is-selected", isSel);
     row.setAttribute("aria-checked", isSel ? "true" : "false");
   });
+  renderMxhSelectedSummary();
 }
 
 function syncMxhLinkPlaceholder(platform) {
@@ -4886,6 +4922,7 @@ function syncMxhLinkPlaceholder(platform) {
 }
 
 function selectMxhServiceFromPicker(serviceId) {
+  gMxhManualLinkFilter=true;
   const s = gMxhServices.find((x) => String(x.service_id) === String(serviceId));
   if (!s) return;
   const select = document.getElementById("mxhCatalogSelect");
@@ -4955,7 +4992,7 @@ function initMxhSmartPicker() {
     const loadMoreBtn = e.target.closest(".mxh-load-more-btn, [data-action='mxh-load-more']");
     if (loadMoreBtn) {
       e.preventDefault();
-      appendNextMxhChunk(document.getElementById("mxhServerList"));
+      if(gMxhQuickGroup==="recommend"){gMxhQuickGroup="all";renderMxhSmartPicker();}else appendNextMxhChunk(document.getElementById("mxhServerList"));
       return;
     }
 
@@ -5001,6 +5038,9 @@ function initMxhSmartPicker() {
     });
   }
 
+  document.getElementById("mxhNeedPresets")?.addEventListener("click",e=>{const b=e.target.closest("[data-mxh-group]");if(b){gMxhQuickGroup=b.dataset.mxhGroup;renderMxhSmartPicker();}});
+  document.getElementById("mxhSortCycle")?.addEventListener("click",e=>{const modes=["recommend","price","warranty"];gMxhSortMode=modes[(modes.indexOf(gMxhSortMode)+1)%modes.length];e.currentTarget.textContent={recommend:"⇅ Đề xuất",price:"Giá thấp ↑",warranty:"Bảo hành lâu"}[gMxhSortMode];renderMxhSmartPicker();});
+  for(const [id,delta] of [["mxhQtyMinus",-1],["mxhQtyPlus",1]])document.getElementById(id)?.addEventListener("click",()=>{const input=document.getElementById("mxhQtyInput");if(!input||input.readOnly||input.disabled)return;input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),(Number(input.value)||Number(input.min))+delta)));input.dispatchEvent(new Event("input",{bubbles:true}));});
   const mxhSlider = document.getElementById("mxhQtySlider");
   if (mxhSlider && !mxhSlider.dataset.bound) {
     mxhSlider.dataset.bound = "1";
@@ -5021,6 +5061,7 @@ function initMxhSmartPicker() {
       const pill = e.target.closest("[data-link-type]");
       if (!pill) return;
       e.preventDefault();
+      gMxhManualLinkFilter=true;
       gMxhLinkType = String(pill.dataset.linkType || "all").toLowerCase();
       syncMxhLinkTypePillsUi();
       clearMxhPickerSearch();
@@ -5116,6 +5157,7 @@ function applyMxhServicesData(data, options = {}) {
   applyMxhMaintenanceStatus(data.hotlike_service_status);
   gMxhFeatured = data.featured || [];
   gMxhServices = data.services || [];
+  const pasted=document.getElementById("mxhLinkInput")?.value;if(pasted)syncMxhAutoDetection(pasted);
   updateMxhFilterBadges();
   populateMxhCatalogSelect("", { preserveUserState: Boolean(options.preserveUserState) });
 }
@@ -5224,6 +5266,7 @@ function initMxh() {
     btn.addEventListener("click", () => {
       platformBtns.forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
+      gMxhManualLinkFilter=true;gMxhQuickGroup="recommend";gMxhLinkType="all";syncMxhLinkTypePillsUi();
       gMxhPlatform = normalizeMxhPlatformKey(btn.dataset.platform) || btn.dataset.platform;
       syncMxhLinkPlaceholder(gMxhPlatform);
       gMxhPickerCollapsed = false;
@@ -5237,8 +5280,8 @@ function initMxh() {
           .map(s => String(s.action || "").toLowerCase())
       );
       if (gMxhAction !== "all" && !availActions.has(gMxhAction)) {
-        gMxhAction = "all";
-        actionBtns.forEach(b => b.classList.toggle("active", b.dataset.action === "all"));
+        gMxhAction=["view","like","follow","share","comment"].find(a=>availActions.has(a))||"all";
+        actionBtns.forEach(b => b.classList.toggle("active", b.dataset.action === gMxhAction));
       }
 
       // Tự động kiểm tra nguồn gốc Việt/Tây
@@ -5268,6 +5311,7 @@ function initMxh() {
     btn.addEventListener("click", () => {
       actionBtns.forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
+      gMxhManualLinkFilter=true;gMxhQuickGroup="recommend";gMxhLinkType="all";syncMxhLinkTypePillsUi();
       gMxhAction = btn.dataset.action;
       gMxhPickerCollapsed = false;
       clearMxhPickerSearch();
@@ -5285,6 +5329,7 @@ function initMxh() {
     btn.addEventListener("click", () => {
       originBtns.forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
+      gMxhManualLinkFilter=true;
       gMxhOrigin = btn.dataset.origin;
       gMxhPickerCollapsed = false;
       updateMxhSecondaryFilterBadge();
@@ -5794,6 +5839,18 @@ function parsePositiveWholeNumber(raw) {
   return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null;
 }
 
+function getMxhQuoteBeforeQr(qty,service,vipPct){
+  const baseRate=roundMxhUnitPrice(service.price_per_unit||service.unit_price||0.05)||0.05;
+  const baseTotal=Math.round(qty*baseRate),saleRate=service.has_sale&&service.sale_price?roundMxhUnitPrice(service.sale_price):baseRate;
+  const saleTotal=Math.round(qty*saleRate),afterSale=qty>0?Math.max(1000,saleTotal):0;
+  return {baseTotal,saleRate,saleTotal,rawAfterVip:afterSale>0?applyVipDiscountVnd(afterSale,vipPct,1000,1000):0};
+}
+function getMxhQrOptimization(qty,minQ,maxQ,service,vipPct){
+  const rate=getMxhQuoteBeforeQr(qty,service,vipPct).saleRate*(1-vipPct/100);if(!(rate>0))return 0;
+  const estimate=Math.min(maxQ,Math.max(minQ,Math.ceil(2000/rate))),fits=n=>getMxhQuoteBeforeQr(n,service,vipPct).rawAfterVip<=2000;
+  let lo=qty,hi=estimate;if(fits(estimate))return estimate>qty?estimate:0;
+  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(fits(mid))lo=mid;else hi=mid-1;}return lo>qty?lo:0;
+}
 function updateMxhSummary() {
   if (!gMxhSelectedService) return;
 
@@ -5830,31 +5887,11 @@ function updateMxhSummary() {
     qtySliderEl.style.setProperty("--slider-pct", `${pct.toFixed(1)}%`);
   }
 
-  const baseRate = roundMxhUnitPrice(gMxhSelectedService.price_per_unit || gMxhSelectedService.unit_price || 0.05) || 0.05;
-  const baseTotal = Math.round(qty * baseRate);
-  let afterSale = qty > 0 ? Math.max(1000, baseTotal) : 0;
-
-  if (baseAmountElem) {
-    setElementVndPrice(baseAmountElem, baseTotal);
-  }
-
-  if (gMxhSelectedService.has_sale && gMxhSelectedService.sale_price) {
-    const saleRate = roundMxhUnitPrice(gMxhSelectedService.sale_price);
-    const saleTotal = Math.round(qty * saleRate);
-    afterSale = qty > 0 ? Math.max(1000, saleTotal) : 0;
-    const saved = baseTotal - saleTotal;
-    if (saved > 0 && discountRow && discountElem) {
-      discountRow.style.display = "flex";
-      setElementVndPrice(discountElem, saved, { prefix: "-" });
-    } else if (discountRow) {
-      discountRow.style.display = "none";
-    }
-  } else if (discountRow) {
-    discountRow.style.display = "none";
-  }
-
-  const mxhVipPct = Math.max(0, Math.min(50, Math.trunc(Number(window.gMxhVipDiscountPct) || 0)));
-  const rawAfterVip = afterSale > 0 ? applyVipDiscountVnd(afterSale, mxhVipPct, 1000, 1000) : 0;
+  const mxhVipPct=Math.max(0,Math.min(50,Math.trunc(Number(window.gMxhVipDiscountPct)||0)));
+  const {baseTotal,saleTotal,rawAfterVip}=getMxhQuoteBeforeQr(qty,gMxhSelectedService,mxhVipPct);
+  if(baseAmountElem)setElementVndPrice(baseAmountElem,baseTotal);
+  const saved=gMxhSelectedService.has_sale&&gMxhSelectedService.sale_price?baseTotal-saleTotal:0;
+  if(saved>0&&discountRow&&discountElem){discountRow.style.display="flex";setElementVndPrice(discountElem,saved,{prefix:"-"});}else if(discountRow)discountRow.style.display="none";
   window.gMxhRawAmountBeforeFloor = rawAfterVip;
   const finalAmount = rawAfterVip > 0 ? Math.max(2000, rawAfterVip) : 0;
   window.gMxhSubtotalAfterSale = finalAmount;
@@ -5867,8 +5904,9 @@ function updateMxhSummary() {
       minQrHint.innerHTML =
         `<span class="mxh-min-qr-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Trước mức tối thiểu VietQR: <strong class="vip-num">${rawFmt}</strong></span></span>` +
         `<span class="mxh-min-qr-line">Áp mức thanh toán VietQR tối thiểu: <strong class="vip-num">2.000đ</strong></span>`;
-      minQrHint.hidden = false;
-      minQrHint.style.display = "flex";
+      minQrHint.hidden=false;minQrHint.style.display="flex";
+      const target=!isFixedQty&&!isCmt&&!getAppliedVoucher("mxh")?getMxhQrOptimization(qty,minQ,maxQ,gMxhSelectedService,mxhVipPct):0;
+      if(target>qty){const button=document.createElement("button");button.type="button";button.className="mxh-floor-optimize";button.textContent=`✨ Tăng lên ${target.toLocaleString("vi-VN")} lượt (vẫn 2.000đ)`;button.addEventListener("click",()=>{if(!qtyInputEl||qtyInputEl.disabled||qtyInputEl.readOnly)return;qtyInputEl.value=String(target);qtyInputEl.dispatchEvent(new Event("input",{bubbles:true}));});minQrHint.appendChild(button);}
     } else {
       minQrHint.hidden = true;
       minQrHint.style.display = "none";
@@ -5886,7 +5924,10 @@ function updateMxhSummary() {
       Boolean(voucherInfo && voucherInfo.applied && voucherInfo.applied.code)
     );
   }
-  window.gMxhLastDisplayPrice = voucherInfo.finalAmt;
+  window.gMxhLastDisplayPrice=voucherInfo.finalAmt;
+  const selection=document.getElementById("mxhCheckoutSelection"),checkoutAmount=document.getElementById("mxhCheckoutAmount"),expected=document.getElementById("mxhExpectedAdd");
+  if(selection)selection.textContent=`#${gMxhSelectedService.service_id} • ${qtyValid?qty.toLocaleString("vi-VN"):"—"} lượt`;
+  if(checkoutAmount)setElementVndPrice(checkoutAmount,voucherInfo.finalAmt);if(expected)expected.textContent=qtyValid?`+${qty.toLocaleString("vi-VN")} lượt`:"—";
   if (summaryName) summaryName.textContent = cleanMxhRadioName(gMxhSelectedService.name || "", gMxhSelectedService.service_id);
   if (summaryQty) summaryQty.textContent = qtyValid ? qty.toLocaleString("vi-VN") : "—";
   const totalOpts = (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0)
@@ -5902,6 +5943,7 @@ function updateMxhSummary() {
     setElementVndPrice(stickyTotalEl, voucherInfo.finalAmt, totalOpts);
   }
   syncMxhQtyPresets(gMxhSelectedService, qty);
+  const minus=document.getElementById("mxhQtyMinus"),plus=document.getElementById("mxhQtyPlus");if(minus)minus.disabled=isFixedQty||isCmt||qty<=minQ;if(plus)plus.disabled=isFixedQty||isCmt||qty>=maxQ;
   if (typeof syncMobileStickyCheckout === "function") {
     syncMobileStickyCheckout();
   }
@@ -13395,7 +13437,7 @@ async function runMxhLinkDoctor(rawArg = null) {
       detectedPlat &&
       MXH_PLATFORM_KEYS.includes(detectedPlat) &&
       detectedPlat !== curPlat;
-    if (isCrossPlatformSwitch) {
+    if (isCrossPlatformSwitch && !gMxhManualLinkFilter) {
       const rawGuardUrl = url.replace(/\?+$/, "").toLowerCase();
       const canonGuardUrl = String(data.canonical_url || data.clean_url || url)
         .trim()
@@ -13447,7 +13489,7 @@ async function runMxhLinkDoctor(rawArg = null) {
     if (respStatus !== "INVALID") {
       const detectedType = detectMxhLinkTypeFromUrl(data.canonical_url || url, data.link_kind || data.type || "");
       gLastMxhLinkKind = detectedType;
-      applyAutoMxhLinkTypeFilter(detectedType);
+      if (!gMxhManualLinkFilter) applyAutoMxhLinkTypeFilter(detectedType);
     }
   } catch (err) {
     if (err && err.name === "AbortError") return;
@@ -13472,6 +13514,29 @@ async function runMxhLinkDoctor(rawArg = null) {
   }
 }
 
+function syncMxhAutoDetection(rawUrl){
+  const badge=document.getElementById("mxhAutoDetectBadge"),url=String(rawUrl||"").trim();
+  const rawKey=String(document.getElementById("mxhLinkInput")?.value||url).trim();
+  if(rawKey!==gMxhAutoDetectedUrl){gMxhAutoDetectedUrl=rawKey;gMxhManualLinkFilter=false;}
+  const platform=detectMxhPlatformFromUrl(url);if(!MXH_PLATFORM_KEYS.includes(platform)){if(badge)badge.hidden=true;return false;}
+  let kind=detectMxhLinkTypeFromUrl(url);if(kind==="all"){
+    if(/https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[^/?#]+\/status\//i.test(url)||/https?:\/\/fb\.watch\//i.test(url))kind="video";
+    else if(/https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|t\.me)\/[^/?#]+\/?(?:[?#].*)?$/i.test(url))kind="profile";
+    else if(/https?:\/\/live\.shopee\.vn\//i.test(url))kind="livestream";
+  }
+  if(badge){badge.textContent=`✓ Đã nhận diện: ${MXH_PLATFORM_LABELS[platform]} • ${({video:"Video / bài viết",profile:"Hồ sơ / kênh",livestream:"Livestream",story:"Story"})[kind]||"Liên kết"}`;badge.hidden=false;}
+  if(gMxhManualLinkFilter||!gMxhServices.length)return true;
+  const entries=gMxhServices.filter(s=>normalizeMxhPlatformKey(s.platform)===platform&&doesMxhServiceMatchLinkType(s,kind));
+  const order=kind==="profile"?["follow"]:kind==="livestream"?["view","like"]:["view","like","follow","share","comment"];
+  const nextAction=order.find(a=>entries.some(s=>s.action===a||(a==="follow"&&s.action==="sub")))||"all",nextType=entries.length?kind:"all";
+  if(gMxhPlatform!==platform||gMxhAction!==nextAction||gMxhLinkType!==nextType){
+    gMxhPlatform=platform;gMxhAction=nextAction;gMxhLinkType=nextType;gMxhOrigin="all";gMxhQuickGroup="recommend";
+    document.querySelectorAll("#mxhPlatformFilter .platform-pill").forEach(b=>b.classList.toggle("active",b.dataset.platform===platform));
+    document.querySelectorAll("#mxhActionFilter .action-pill").forEach(b=>b.classList.toggle("active",b.dataset.action===nextAction));
+    document.querySelectorAll("#mxhOriginFilter .origin-pill").forEach(b=>b.classList.toggle("active",b.dataset.origin==="all"));
+    syncMxhLinkTypePillsUi();updateMxhFilterBadges();clearMxhPickerSearch();populateMxhCatalogSelect("");
+  }return true;
+}
 function scheduleMxhLinkCheck(rawUrl = null, opts = {}) {
   const forceRefresh = Boolean(opts && (opts.forceRefresh || opts.force_refresh));
   const immediate = Boolean(opts && opts.immediate);
@@ -13501,7 +13566,8 @@ function scheduleMxhLinkCheck(rawUrl = null, opts = {}) {
     if (cb) cb.checked = false;
   }
 
-  if (rawText && url.length >= 5) {
+  const recognized=syncMxhAutoDetection(url);
+  if (rawText && url.length >= 5 && !recognized) {
     const quickType = detectMxhLinkTypeFromUrl(url, "");
     if (quickType !== "all") {
       gLastMxhLinkKind = quickType;
@@ -20597,6 +20663,7 @@ function detectTargetForAutoSwitch(inputEl, rawValue) {
       detected.platform !== (normalizeMxhPlatformKey(gMxhPlatform) || gMxhPlatform)
   );
 
+  if(inputEl.id==="mxhLinkInput"&&detected.tab==="mxh")return null;
   if (!isDifferentTab && !isDifferentMxhPlatform) return null;
   gPendingPasteSwitch = {
     ...detected,

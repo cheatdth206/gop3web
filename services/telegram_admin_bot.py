@@ -340,6 +340,8 @@ def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
     res = tg_api_call("editMessageText", payload=payload, timeout=8)
     if res.get("ok"):
         return res
+    if int(res.get("error_code") or 0) == 429:
+        return res
     desc = str(res.get("description") or "").lower()
     if "message is not modified" in desc:
         return {"ok": True, "not_modified": True}

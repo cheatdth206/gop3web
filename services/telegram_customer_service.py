@@ -73,6 +73,7 @@ STATE_AWAITING_ORDER_CONFIRM = "AWAITING_ORDER_CONFIRM"
 STATE_AWAITING_SUPPORT_MSG = "AWAITING_SUPPORT_MSG"
 STATE_SUPPORT_CHAT = "SUPPORT_CHAT"
 STATE_AWAITING_STOCK_QTY = "AWAITING_STOCK_QTY"
+STATE_AWAITING_STOCK_CONFIRM = "AWAITING_STOCK_CONFIRM"
 STATE_AWAITING_STOCK_COUPON = "AWAITING_STOCK_COUPON"
 STATE_AWAITING_PREORDER_QTY = "AWAITING_PREORDER_QTY"
 STATE_AWAITING_DEPOSIT_VND = "AWAITING_DEPOSIT_VND"
@@ -884,25 +885,16 @@ def send_customer_message_with_id(
     if safe_markup:
         payload["reply_markup"] = safe_markup
 
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    try:
-        resp = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
-        if resp.status_code == 200:
-            data = resp.json() if resp.content else {}
-            if isinstance(data, dict) and data.get("ok"):
-                res_obj = data.get("result") if isinstance(data.get("result"), dict) else {}
-                msg_id = res_obj.get("message_id")
-                try:
-                    msg_id = int(msg_id) if msg_id is not None else None
-                except (TypeError, ValueError):
-                    msg_id = None
-                return True, msg_id, "ok"
-            return False, None, str((data or {}).get("description") or "Telegram sendMessage returned not-ok")
-        return False, None, f"HTTP {resp.status_code}"
-    except Exception as exc:
-        safe_err = _scrub_token_text(str(exc), token)
-        logger.warning("[customer_bot sendMessage error] chat=%s: %s", chat_id, safe_err)
-        return False, None, safe_err
+    ok, code, data, reason = _call_telegram_bot_method_with_retry(token, "sendMessage", payload, timeout=timeout)
+    if ok:
+        result = data.get("result") if isinstance(data.get("result"), dict) else {}
+        try:
+            msg_id = int(result["message_id"]) if result.get("message_id") is not None else None
+        except (TypeError, ValueError):
+            msg_id = None
+        return True, msg_id, "ok"
+    logger.warning("Customer Telegram sendMessage failed (status=%s)", code)
+    return False, None, reason or f"HTTP {code}"
 
 
 def send_customer_message(
@@ -962,6 +954,8 @@ def edit_customer_message(
             data = {}
         if resp.status_code == 200 and data.get("ok"):
             return True, "ok"
+        if resp.status_code == 429:
+            return False, "Telegram giới hạn tốc độ. Vui lòng thử lại sau."
         desc_low = str(data.get("description") or "").lower()
         if "message is not modified" in desc_low:
             return True, "not_modified"
@@ -4644,6 +4638,7 @@ def _execute_stock_buy_flow(
     product_id: int,
     quantity: int,
     edit_msg_id: int | None = None,
+    confirmed_nonce: str = "",
 ) -> dict:
     from services.tg_shop_i18n import fmt_vnd, t
     from services.tg_shop_keyboards import (
@@ -4651,14 +4646,30 @@ def _execute_stock_buy_flow(
         build_insufficient_balance_keyboard,
         build_preorder_qty_keyboard,
     )
-    from services.tg_shop_stock_service import deliver_items_to_customer, purchase_digital_stock
+    from services.tg_shop_stock_service import deliver_items_to_customer, purchase_digital_stock, quote_digital_stock
 
     draft = sess_row.get_draft()
     coupon_code = str(draft.get("stock_coupon_code") or "").strip().upper()
-    try:
-        db.commit()
-    except Exception:
-        db.rollback()
+    pending = draft.get("stock_confirmation") if isinstance(draft.get("stock_confirmation"), dict) else {}
+    if not confirmed_nonce:
+        quote = quote_digital_stock(db, chat_id, product_id, quantity, coupon_code)
+        if not quote.get("ok"):
+            _send_or_edit(chat_id, edit_msg_id, _esc(quote.get("error") or "Không thể tạo báo giá."), reply_markup=build_back_home_keyboard(lang))
+            return {"action": "stock_quote_failed", "state": sess_row.state}
+        nonce = secrets.token_hex(12)
+        draft["stock_confirmation"] = {"nonce": nonce, "pid": int(product_id), "qty": int(quantity), "total": int(quote["total"]), "coupon": coupon_code, "expires": int(now_gmt7().timestamp()) + 600}
+        _update_customer_session(db, sess_row, STATE_AWAITING_STOCK_CONFIRM, draft=draft)
+        _send_or_edit(chat_id, edit_msg_id, f"<b>XÁC NHẬN MUA HÀNG</b>\n• Sản phẩm: {_esc(quote['product_name'])}\n• Số lượng: {quantity}\n• Trừ ví: <b>{_esc(fmt_vnd(quote['total']))}</b>\nChưa trừ tiền.",
+            reply_markup={"inline_keyboard": [[{"text": "✅ Xác nhận trừ ví", "callback_data": f"shop:buycf:{nonce}"}], [{"text": "Quay lại", "callback_data": f"shop:prod:{product_id}"}], [{"text": "Trang chủ", "callback_data": "shop:home"}]]})
+        return {"action": "stock_awaiting_confirm", "state": STATE_AWAITING_STOCK_CONFIRM}
+    if (sess_row.state != STATE_AWAITING_STOCK_CONFIRM or not hmac.compare_digest(str(pending.get("nonce") or ""), str(confirmed_nonce))
+        or int(pending.get("expires", 0)) <= int(now_gmt7().timestamp())):
+        _send_or_edit(chat_id, edit_msg_id, "Xác nhận đã hết hạn hoặc đã được xử lý. Kiểm tra Đơn của tôi trước khi mua lại.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "stock_confirm_expired", "state": sess_row.state}
+    product_id = int(pending["pid"])
+    quantity = int(pending["qty"])
+    coupon_code = str(pending["coupon"])
+    db.commit()
     res = purchase_digital_stock(
         chat_id=chat_id,
         product_id=int(product_id),
@@ -4667,6 +4678,8 @@ def _execute_stock_buy_flow(
         apply_partner_discount=True,
         source="telegram_bot",
         db=None,
+        request_nonce=confirmed_nonce,
+        expected_total=int(pending["total"]),
     )
     db.expire_all()
 
@@ -5067,6 +5080,9 @@ def _handle_shop_or_wallet_callback(
         pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
         _update_customer_session(db, sess_row, STATE_IDLE, draft=sess_row.get_draft())
         return _render_stock_product_detail_view(db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("shop:buycf:"):
+        return _execute_stock_buy_flow(db, sess_row, chat_id, wallet_user, lang, product_id=0, quantity=1, edit_msg_id=cb_msg_id, confirmed_nonce=cb_data.split(":", 2)[2])
 
     if cb_data.startswith("shop:buy:"):
         parts = cb_data.split(":")

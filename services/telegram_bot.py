@@ -1044,7 +1044,7 @@ def get_allowed_telegram_admin_ids(cfg=None) -> set:
         if env_val:
             for part in str(env_val).split(","):
                 s = part.strip()
-                if s:
+                if re.fullmatch(r"[1-9][0-9]{0,18}", s):
                     allowed.add(s)
 
     try:
@@ -1065,7 +1065,7 @@ def get_allowed_telegram_admin_ids(cfg=None) -> set:
             if raw_val:
                 for part in str(raw_val).split(","):
                     s = part.strip()
-                    if s:
+                    if re.fullmatch(r"[1-9][0-9]{0,18}", s):
                         allowed.add(s)
     return allowed
 

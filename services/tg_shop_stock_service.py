@@ -892,6 +892,26 @@ def _sync_digital_order_record(
     sess.flush()
 
 
+def quote_digital_stock(db, chat_id, product_id, quantity, coupon_code="", apply_partner_discount=True):
+    """Read-only stock quote using the same guarded unit price and voucher validation as checkout."""
+    qty = int(quantity)
+    prod = db.get(models.DigitalStockProduct, int(product_id))
+    if prod is None or not bool(prod.is_active) or not 1 <= qty <= 500:
+        return {"ok": False, "error": "Sản phẩm hoặc số lượng không hợp lệ."}
+    user, _ = get_or_create_wallet_user(chat_id, db=db)
+    if user.is_banned:
+        return {"ok": False, "error": "Tài khoản đang bị khóa."}
+    pct = float(user.partner_discount_pct or 0) if apply_partner_discount and bool(user.is_partner) else 0
+    pct = _stock_partner_rate(db, user, pct) if apply_partner_discount else 0
+    total = _guard_stock_price(db, prod.id, int(prod.price_vnd or 0), pct) * qty
+    if coupon_code:
+        voucher = models.validate_refund_voucher(db, code=coupon_code, order_amount=total, candidates=[user.zalo_phone, str(chat_id)])
+        if not voucher.get("ok"):
+            return voucher
+        total = int(voucher["final_amount"])
+    return {"ok": True, "product_name": str(prod.name_vi or ""), "total": total}
+
+
 def purchase_digital_stock(
     chat_id: str | int,
     product_id: int,
@@ -900,6 +920,8 @@ def purchase_digital_stock(
     apply_partner_discount: bool = True,
     source: str = "telegram_bot",
     db=None,
+    request_nonce: str = "",
+    expected_total: int | None = None,
 ) -> dict[str, Any]:
     """
     Execute an atomic, race-condition-safe purchase from the Digital Stock Vault:
@@ -917,12 +939,20 @@ def purchase_digital_stock(
         return {"ok": False, "error_code": "invalid_quantity", "error": "Số lượng phải từ 1 đến 500."}
 
     clean_coupon = str(coupon_code or "").strip().upper()
+    if request_nonce:
+        import hashlib
+        stable_order_code = "BUY" + hashlib.sha256(f"tg-stock:{cid}:{request_nonce}".encode()).hexdigest()[:20].upper()
+    else:
+        stable_order_code = ""
     own_db = db is None
     max_attempts = 20
 
     for attempt in range(max_attempts):
         sess = _new_session() if own_db else db
         try:
+            if stable_order_code and sess.get(models.Order, stable_order_code) is not None:
+                return {"ok": False, "error_code": "already_processed", "order_code": stable_order_code,
+                        "error": "Giao dịch đã được ghi nhận. Kiểm tra Đơn của tôi trước khi mua lại."}
             prod = sess.get(models.DigitalStockProduct, int(product_id))
             if prod is None or not bool(prod.is_active):
                 if own_db:
@@ -968,7 +998,7 @@ def purchase_digital_stock(
             unit_price = _guard_stock_price(sess, prod.id, list_unit_price, disc_pct)
             subtotal_vnd = unit_price * qty
 
-            order_code = f"BUY{secrets.token_hex(4).upper()}"
+            order_code = stable_order_code or f"BUY{secrets.token_hex(4).upper()}"
             coupon_discount_vnd = 0
             applied_coupon = ""
 
@@ -993,6 +1023,9 @@ def purchase_digital_stock(
                 applied_coupon = str(v_res.get("code") or clean_coupon).upper()
 
             final_cost_vnd = max(0, subtotal_vnd - coupon_discount_vnd)
+            if expected_total is not None and int(expected_total) != final_cost_vnd:
+                sess.rollback()
+                return {"ok": False, "error_code": "price_changed", "error": "Giá đã thay đổi. Vui lòng xem lại giá và xác nhận mới."}
             rate = get_exchange_rate_usdt(db=sess)
             cost_usdt = round(final_cost_vnd / rate, 4) if rate > 0 else 0.0
 

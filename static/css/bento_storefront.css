@@ -710,3 +710,41 @@ html[data-theme][data-bento-surface="1"] body.lh-landing-body #panel-mxh #mxhFor
 html[data-theme][data-bento-surface="1"] body.lh-landing-body #panel-mxh #mxhForm :is(.mxh-link-group,.mxh-zalo-group) .dth-inline-action-btn{
  min-width:44px!important;min-height:44px!important;
 }
+
+/* BUG-02: home VIP surface only. The member pass keeps its deliberate dark
+   face and existing high-contrast identity/progress colours. */
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-head {
+  background:var(--bb-yellow);color:var(--bb-ink);padding:clamp(14px,2vw,22px);
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-head :is(.home-vip-eyebrow,.home-vip-title,.home-vip-subtitle,.home-vip-subtitle strong) {
+  color:var(--bb-ink);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-share-link {
+  border:2px solid var(--bento-edge);background:var(--bento-face);
+  color:var(--bento-type);box-shadow:var(--bento-small-shadow);min-height:44px;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+html[data-theme] body.lh-landing-body #panel-vip #homeVipPassCard.home-vip-pass-card {
+  background:#111827;border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+  box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-pass-sheen {display:none}
+html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-card,.home-vip-tier-card,.dth-home-vip-full-cta) {
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+  background:var(--bento-face);box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-current-tier,.is-current,[data-tier-state="current"]) {
+  border-color:var(--bb-indigo)
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-next-tier,.is-next,[data-tier-state="next"]) {
+  border-style:dashed;
+}
+html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage) {
+  background:var(--bb-indigo);color:var(--bb-action-ink);border:2px solid var(--bento-edge);
+  border-radius:var(--bb-radius-control);box-shadow:var(--bb-shadow-button);
+  min-height:44px;max-width:100%;white-space:normal;text-align:center;
+}
+html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage):not(:disabled):active {
+  transform:translate(3px,3px);box-shadow:none;
+}

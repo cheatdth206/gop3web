@@ -216,3 +216,9 @@ def test_xem_gia_is_not_view_and_budget_does_not_become_quantity():
     assert parse_price_request("xem bảng giá view TikTok")["action"] == "view"
     assert parse_price_request("ngân sách 50k tim TikTok")["quantity"] is None
     assert parse_price_request("50k") is None
+
+
+def test_order_extractor_does_not_confuse_telegram_handle_or_email_with_order_code():
+    from services.ai_telegram_classifier import extract_order_id_from_text
+    assert extract_order_id_from_text("xin chào @private_handle PRshop@example.com") is None
+    assert extract_order_id_from_text("tra cứu mã đơn PRQA1234") == "PRQA1234"

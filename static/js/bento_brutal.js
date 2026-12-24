@@ -18,24 +18,39 @@
     const count=cart&&q(".bento-cart-count",cart);
     if(count&&badge){const sync=()=>{const text=(badge.textContent.trim()||"0")+"/10";if(count.textContent!==text)count.textContent=text;};new MutationObserver(sync).observe(badge,{childList:true,characterData:true,subtree:true});sync();}
     const hero=q(".dth-ux-hero"),picker=q("#dthServicePicker");
-    const grid=q(".dth-svc-grid",picker||doc),filter=q(".bento-filters");
-    if(grid&&filter){
+    const grid=q(".dth-svc-grid",picker||doc),filters=qa("[data-bento-filter]");
+    if(grid&&filters.length){
       const byKey=card=>card.dataset.serviceCardTab||card.dataset.tabTarget||"tools";
       const groups={all:null,locket:new Set(["locket"]),game:new Set(["hotlike","chungsuc"]),mxh:new Set(["mxh"])};
-      qa("[data-bento-filter]",filter).forEach(button=>{
+      const applyFilter=(key)=>{
+        if(!Object.prototype.hasOwnProperty.call(groups,key))key="all";
+        filters.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bentoFilter===key)));
+        qa(".dth-svc-card",grid).forEach(card=>card.classList.toggle("bento-filter-hidden",groups[key]!==null&&!groups[key].has(byKey(card))));
+      };
+      const urlFilter=()=>new URLSearchParams(location.search).get("filter")||"all";
+      filters.forEach(button=>{
         const key=button.dataset.bentoFilter;
         if(!Object.prototype.hasOwnProperty.call(groups,key))return;
         button.addEventListener("click",()=>{
-          qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
-          qa(".dth-svc-card",grid).forEach(card=>card.classList.toggle("bento-filter-hidden",groups[key]!==null&&!groups[key].has(byKey(card))));
+          if(home.dataset.homeSection!=="services"){
+            if(typeof window.dthShowHomeSection!=="function"){
+              location.href="/?view=services"+(key==="all"?"":"&filter="+encodeURIComponent(key))+"#dthServicePicker";return;
+            }
+            window.dthShowHomeSection("services",true);
+          }
+          const u=new URL(location.href);
+          if(key==="all")u.searchParams.delete("filter");else u.searchParams.set("filter",key);
+          history.replaceState({}, "", u);applyFilter(key);
         });
       });
+      doc.addEventListener("dth-home-section",()=>applyFilter(urlFilter()));
+      applyFilter(urlFilter());
       const locket=q("[data-bento-kind=locket]",grid),featured=hero&&q(".bento-featured-link",hero);
       if(featured&&locket){
         const sync=()=>{const name=q(".dth-svc-card__title",locket)?.textContent.trim()||"Locket Gold";const price=q(".dth-svc-card__price",locket)?.textContent.trim()||"";const maintenance=locket.classList.contains("is-maintenance");const text=maintenance?name+" · Đang bảo trì":name+" · "+price+" →";if(featured.textContent!==text)featured.textContent=text;if(featured.hidden!==maintenance)featured.hidden=maintenance;};
         new MutationObserver(sync).observe(locket,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["class"]});sync();
       }
-      const reset=()=>{if(home.classList.contains("lh-step2-open")){qa(".bento-filter-hidden",grid).forEach(c=>c.classList.remove("bento-filter-hidden"));qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bentoFilter==="all")));}};
+      const reset=()=>{if(home.classList.contains("lh-step2-open"))applyFilter("all");};
       new MutationObserver(reset).observe(home,{attributes:true,attributeFilter:["class"]});
     }
     // Use actual cart service_type from the existing read-only cart getter. Never parse names or set prices.

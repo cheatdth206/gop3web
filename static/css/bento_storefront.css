@@ -501,6 +501,12 @@ html[data-theme] body.lh-landing-body #heroQuickSearchForm{padding:10px!importan
 
 /* Dedicated dock destinations: show the selected area immediately, even when
    arriving from a different URL or a standalone PWA. Keep dialogs in DOM. */
+/* Home is an introduction, search, trust and support surface. The catalogue
+   belongs to the Services destination; keep its hooks mounted for checkout. */
+body.lh-landing-body[data-home-section="home"]:not(.lh-step2-open) #dthBentoStation.dth-bento-station,
+html[data-theme] body.lh-landing-body[data-home-section="home"]:not(.lh-step2-open) #dthBentoStation.dth-bento-station{display:none!important}
+html[data-theme] body.lh-landing-body[data-home-section="support"]:not(.lh-step2-open) #dthTrustBar.dth-trust-bar{display:none!important}
+
 html[data-theme] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #main-content > :is(.bento-intro,.dth-service-groups,.dth-native-howto,section[aria-labelledby="headingFeaturedTools"]){display:none!important}
 html[data-theme] body.lh-landing-body[data-home-section="support"]:not(.lh-step2-open) #main-content > :is(.bento-intro,#dthBentoStation,.dth-native-howto,section[aria-labelledby="headingFeaturedTools"]){display:none!important}
 html[data-theme] body.lh-landing-body .dth-support-contact-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}

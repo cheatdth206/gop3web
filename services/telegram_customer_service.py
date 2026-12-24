@@ -1395,7 +1395,8 @@ def notify_customer_order_status(
         if not direct_chat_id:
             return {"ok": True, "sent": 0, "skipped": True, "reason": "no_verified_recipient"}
 
-        ev = str(event_type or "PAID").strip().upper()
+        from services.telegram_order_notifications import normalized_event, claim_notification, finish_notification
+        ev = normalized_event(event_type or "PAID")
         info = extra_info if isinstance(extra_info, dict) else {}
         safe_oid = _esc(oid or "DTH")
         safe_pkg = _esc(pkg_name)
@@ -1480,19 +1481,22 @@ def notify_customer_order_status(
                     target_subs[direct_chat_id] = direct_row
 
             for cid, sub_row in target_subs.items():
-                ok_send, err_send = send_customer_message(
-                    cid,
-                    msg_text,
-                    reply_markup=kb,
-                    timeout=3.0,
-                )
-                if ok_send:
-                    sent_count += 1
-                    if sub_row is not None:
-                        sub_row.last_active_at = now_gmt7()
-                elif "403" in str(err_send or "") or "blocked" in str(err_send or "").lower():
-                    if sub_row is not None:
+                receipt = claim_notification(oid, ev, cid, info)
+                if not receipt:
+                    continue
+                ok_send = False
+                blocked = False
+                try:
+                    ok_send, err_send = send_customer_message(cid, msg_text, reply_markup=kb, timeout=3.0)
+                    blocked = not ok_send and ("403" in str(err_send or "") or "blocked" in str(err_send or "").lower())
+                    if ok_send:
+                        sent_count += 1
+                        if sub_row is not None:
+                            sub_row.last_active_at = now_gmt7()
+                    elif blocked and sub_row is not None:
                         sub_row.is_blocked = True
+                finally:
+                    finish_notification(receipt, bool(ok_send), blocked=blocked)
             if target_subs:
                 sess.commit()
         except Exception as db_exc:
@@ -1502,7 +1506,7 @@ def notify_customer_order_status(
                 pass
             logger.warning("[notify_customer_order_status db warning] order=%s: %s", oid, db_exc)
 
-        return {"ok": True, "sent": sent_count, "event_type": ev, "order_id": oid}
+        return {"ok": sent_count > 0, "sent": sent_count, "event_type": ev, "order_id": oid}
     except Exception as exc:
         if sess is not None:
             try:

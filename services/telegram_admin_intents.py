@@ -64,11 +64,8 @@ def message_requires_confirmation(message, action_parts):
 
 
 def _cipher():
-    raw = str(os.getenv("SESSION_SECRET") or os.getenv("HMAC_SECRET_KEY") or os.getenv("SECRET_KEY") or "").encode()
-    if len(raw) < 32:
-        raise RuntimeError("Admin confirmation encryption secret not configured")
-    key = hmac.new(raw, b"dth-telegram-admin-intent-v1", hashlib.sha256).digest()
-    return Fernet(base64.urlsafe_b64encode(key))
+    from services.telegram_payload_crypto import telegram_cipher
+    return telegram_cipher(b"dth-telegram-admin-intent-v1")
 
 
 def _digest(token):

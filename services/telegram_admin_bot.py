@@ -6018,6 +6018,11 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
                 lines.append("Không có lượt lỗi hoặc quá 15 phút chưa hoàn tất.")
             for row in rows:
                 lines.append(f"• {_esc(row.bot)} / <code>{row.update_id}</code> — {_esc(row.state)}")
+            notifications = db.query(models.TelegramOrderNotification).filter(models.TelegramOrderNotification.state.in_(["FAILED", "BLOCKED"])).order_by(models.TelegramOrderNotification.last_attempt_at.desc()).limit(20).all()
+            if notifications:
+                lines.append("<b>Thông báo khách chưa gửi được:</b>")
+                for notice in notifications:
+                    lines.append(f"• #{_esc(notice.order_code)} • {_esc(notice.event_type)} • {_esc(notice.state)} ({notice.attempts} lần)")
             lines.append("Kiểm tra đơn/giao dịch thật trên web trước khi thao tác lại. Bot không tự chạy lại tác vụ có thể đã chuyển tiền.")
             tg_send_message(chat_id, "\n".join(lines), reply_markup={"inline_keyboard": [[{"text": "Trang chủ", "callback_data": "m:home"}]]})
             return {"ok": True, "handled": True, "is_admin": True}

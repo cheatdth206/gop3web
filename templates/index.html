@@ -358,11 +358,12 @@
 
     <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
     {% from 'partials/service_card.html' import render_service_card, native_service_icon %}
+    {% from 'partials/status_chip.html' import render_status_chip %}
     <div id="dthBentoStation" class="dth-bento-station">
     <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
       <div class="dth-sec-head">
         <div>
-          <h2 id="headingServicePicker"><span class="dth-desktop-copy">Chọn dịch vụ</span><span class="dth-mobile-copy">Dịch vụ đang hoạt động</span></h2>
+          <h2 id="headingServicePicker"><span class="dth-desktop-copy">Chọn dịch vụ</span><span class="dth-mobile-copy">Dịch vụ đang hoạt động</span><span class="dth-service-view-only">Dịch vụ</span></h2>
           <p>Chạm vào dịch vụ để xem gói và đặt đơn.</p>
         </div>
         <a href="/status" class="dth-btn-outline">Trạng thái</a>
@@ -380,14 +381,14 @@
         {{ render_service_card('Locket Gold', 'Từ ' ~ ('{:,}'.format(_lk_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-heart', 'maintenance' if _svc_map.get('locket', {}).get('is_maintenance') else 'active', None, None, 'locket', "switchTab('locket'); " ~ _svc_go, False, maint_url='/?tab=locket', min_price_vnd=_lk_min, bento=True) }}
         {{ render_service_card('Mạng Xã Hội', 'Từ 1.000đ', 'fa-solid fa-chart-line', 'maintenance' if _svc_map.get('mxh', {}).get('is_maintenance') else 'active', None, None, 'mxh', "switchTab('mxh'); " ~ _svc_go, False, maint_url='/?tab=mxh', min_price_vnd=1000, bento=True) }}
         {{ render_service_card('Chợ Premium', ('Từ ' ~ ('{:,}'.format(_prem_min)|replace(',', '.')) ~ 'đ') if _prem_min > 0 else 'Theo gói', 'fa-solid fa-crown', 'maintenance' if _svc_map.get('premium', {}).get('is_maintenance') else 'active', None, None, 'premium', "switchTab('premium'); " ~ _svc_go, False, maint_url='/?tab=premium', min_price_vnd=(_prem_min if _prem_min > 0 else None), bento=True) }}
-{{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if hotlike_service_status.is_maintenance else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min, bento=True) }}
+{{ render_service_card('Tăng Hot Liên Quân', 'Từ ' ~ ('{:,}'.format(_hl_min)|replace(',', '.')) ~ 'đ', 'fa-solid fa-fire-flame-curved', 'maintenance' if (not en_hotlike or hotlike_service_status.is_maintenance) else 'active', None, None, 'hotlike', "switchTab('hotlike'); " ~ _svc_go, False, maint_url=('/?tab=hotlike' if en_hotlike else '/dich-vu/tang-hot-lien-quan'), min_price_vnd=_hl_min, bento=True) }}
         {{ render_service_card('Nạp tiền VietQR', 'Nạp từ 10.000đ', 'fa-solid fa-wallet', 'active', 'VietQR', None, 'nap', "switchTab('nap'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'}); if (window.innerWidth > 768) setTimeout(function(){ document.getElementById('topupAmountInput')?.focus(); }, 120);", False, min_price_vnd=10000, bento=True) }}
         {{ render_service_card('GiftCode', 'Miễn phí', 'fa-solid fa-gift', 'vip', 'Ưu đãi', None, 'giftcode', "switchTab('giftcode'); (document.getElementById('lhStep2Bar') || document.getElementById('mainServiceNav'))?.scrollIntoView({behavior:'smooth'});", False, min_price_vnd=None, bento=True) }}
         {% if en_top %}
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None, bento=True) }}
         {% endif %}
         <a class="dth-svc-card dth-mobile-tools-card BentoCard" data-bento-kind="tools" href="/blog" aria-label="Mở {{ _tools_count }} công cụ miễn phí">
-          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}</span></div>
+          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}</span><span class="dth-service-view-only">{{ render_status_chip('vip', 'Miễn phí') }}</span></div>
           <div><h3 class="dth-svc-card__title">{{ _tools_count }} Công cụ Free</h3><div class="dth-svc-card__price">Miễn phí</div></div>
         </a>
 
@@ -3348,24 +3349,30 @@
     <!-- B5. Live Trust Bar (shown once; numeric stats shown only when >= trust_min_orders threshold) -->
     {% set _orders_raw = (_ts.get('orders_processed')|default(0, true))|int %}
     {% set _show_trust_nums = (_orders_raw >= (trust_min_orders|default(100, true)|int)) %}
-    <section id="dthTrustBar" class="dth-trust-bar BentoCard" aria-label="Chỉ số vận hành thực tế">
+    <section id="dthTrustBar" class="dth-trust-bar BentoCard" aria-label="Thông tin vận hành và cam kết dịch vụ">
       <div class="dth-trust-item">
-        <span class="dth-trust-label">{{ 'Số đơn đã xử lý' if _show_trust_nums else 'Thanh toán tự động' }}</span>
-        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') if _show_trust_nums else 'VietQR 24/7' }}</strong>
+        <span class="dth-trust-label dth-trust-live-copy">{{ 'Số đơn đã xử lý' if _show_trust_nums else 'Thanh toán tự động' }}</span>
+        <span class="dth-service-view-only dth-service-commit-label">Thanh toán tự động</span>
+        <strong class="dth-trust-value dth-trust-live-copy{% if _show_trust_nums %} num{% endif %}" id="trustOrdersCount">{{ _ts.get('orders_processed_display', '—') if _show_trust_nums else 'VietQR 24/7' }}</strong>
+        <strong class="dth-service-view-only dth-service-commit-value">VietQR 24/7</strong>
       </div>
       <div class="dth-trust-item">
-        <span class="dth-trust-label">{{ 'Thời gian xử lý TB' if _show_trust_nums else 'An toàn tài khoản' }}</span>
-        <strong class="dth-trust-value{% if _show_trust_nums %} num{% endif %}" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') if _show_trust_nums else 'Không cần mật khẩu' }}</strong>
+        <span class="dth-trust-label dth-trust-live-copy">{{ 'Thời gian xử lý TB' if _show_trust_nums else 'An toàn tài khoản' }}</span>
+        <span class="dth-service-view-only dth-service-commit-label">An toàn tài khoản</span>
+        <strong class="dth-trust-value dth-trust-live-copy{% if _show_trust_nums %} num{% endif %}" id="trustAvgTime">{{ _ts.get('avg_processing_display', '—') if _show_trust_nums else 'Không cần mật khẩu' }}</strong>
+        <strong class="dth-service-view-only dth-service-commit-value">Không cần mật khẩu</strong>
       </div>
       <div class="dth-trust-item">
-        <span class="dth-trust-label">Kênh hỗ trợ</span>
-        <strong class="dth-trust-value" id="trustSupportChannel">
+        <span class="dth-trust-label dth-trust-live-copy">Kênh hỗ trợ</span>
+        <span class="dth-service-view-only dth-service-commit-label">Kênh hỗ trợ</span>
+        <strong class="dth-trust-value dth-trust-live-copy" id="trustSupportChannel">
           {% if _ts.get('support_url') and _ts.get('support_channel', '—') != '—' %}
           <a href="{{ _ts.get('support_url') }}" {% if _ts.get('support_url', '').startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %}>{{ _ts.get('support_channel') }}</a>
           {% else %}
           {{ _ts.get('support_channel', '—') }}
           {% endif %}
         </strong>
+        <strong class="dth-service-view-only dth-service-commit-value"><a href="/?view=support#khac">Zalo &amp; Telegram</a></strong>
       </div>
     </section>
 

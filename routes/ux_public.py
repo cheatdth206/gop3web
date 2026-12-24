@@ -16,10 +16,11 @@ from flask import Blueprint, jsonify, request
 import models
 from config_manager import config_manager
 from services.auth_providers import AuthIdentity
-from services.auth_session import get_current_user, get_session_secret, is_secure_request, issue_session, upsert_auth_user
+from services.auth_session import is_secure_request, upsert_auth_user
 from services.web_wallet_auth import (
     CHALLENGE_COOKIE, LINK_TTL_SECONDS, challenge_id, new_challenge,
-    verify_wallet_link_code, wallet_auth_configured,
+    verify_wallet_link_code, wallet_auth_configured, wallet_secret,
+    get_wallet_session_user, issue_wallet_session, clear_wallet_session,
 )
 from sqlalchemy.exc import IntegrityError
 from utils import format_currency_vnd
@@ -95,12 +96,9 @@ def _wallet_context():
     """Resolve identity ONLY from a verified Telegram session and matching ledger wallet."""
     if not wallet_auth_configured():
         return None, None, ("TOPUP_UNAVAILABLE", "Nạp tiền web đang tạm gián đoạn. Vui lòng thử lại sau.", 503)
-    info = get_current_user()
-    if not info or info.get("session_provider") != "telegram":
-        return None, None, ("TOPUP_WALLET_LINK_REQUIRED", "Vui lòng xác thực chủ ví Telegram trước khi nạp tiền.", 409)
     db = models.SessionLocal()
     try:
-        user = db.get(models.AuthUser, str(info["id"]))
+        user = get_wallet_session_user(db, request)
         cid = str(user.telegram_id or "") if user is not None else ""
         if not re.fullmatch(r"[1-9][0-9]{0,18}", cid):
             db.close()
@@ -122,7 +120,7 @@ def _wallet_error(error):
 
 
 def _wallet_binding(wallet):
-    return hmac.new(get_session_secret(), ("topup-wallet-v1:" + str(wallet.chat_id)).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(wallet_secret(), ("topup-wallet-v1:" + str(wallet.chat_id)).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 @ux_public_bp.route("/api/topup/wallet", methods=["GET"])
@@ -182,7 +180,7 @@ def api_topup_wallet_link_verify():
         db.flush()
         user = upsert_auth_user(db, AuthIdentity(provider="telegram", external_id=cid, display_name=str(wallet.full_name or wallet.username or "Khách Telegram")[:160]))
         resp, status = _wallet_json({"ok": True, "ready": True})
-        issue_session(db, resp, user, provider="telegram", req=request)
+        issue_wallet_session(db, resp, user, request)
         db.commit()
         resp.delete_cookie(CHALLENGE_COOKIE, path="/api/topup/")
         return resp, status
@@ -193,6 +191,23 @@ def api_topup_wallet_link_verify():
         db.rollback()
         logger.warning("web_wallet_link_verify_failed")
         return _wallet_json({"ok": False, "error": "Không thể xác thực ví lúc này. Vui lòng thử lại."}, 503)
+    finally:
+        db.close()
+
+
+@ux_public_bp.route("/api/topup/wallet/logout", methods=["POST"])
+def api_topup_wallet_logout():
+    if not _same_site_json():
+        return _wallet_json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    db = models.SessionLocal()
+    try:
+        resp, status = _wallet_json({"ok": True})
+        clear_wallet_session(db, resp, request)
+        db.commit()
+        return resp, status
+    except Exception:
+        db.rollback()
+        return _wallet_json({"ok": False, "error": "Chưa thể ngắt ví. Vui lòng thử lại."}, 503)
     finally:
         db.close()
 

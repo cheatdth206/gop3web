@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_23_stock_cost_v2"
+CURRENT_SCHEMA_VERSION = "2026_12_24_telegram_links_receipts_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2277,6 +2277,26 @@ class AuthUsedCode(Base):
     code_hash = Column(String(64), primary_key=True)
     provider = Column(String(32), nullable=False)
     used_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+
+
+class TelegramAccountLink(Base):
+    """Hashed, expiring one-use link issued to an authenticated web account."""
+    __tablename__ = "telegram_account_links"
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(String(64), index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramUpdateReceipt(Base):
+    """DB-backed at-most-once webhook receipt. Uncertain updates require review, never blind replay."""
+    __tablename__ = "telegram_update_receipts"
+    bot = Column(String(16), primary_key=True)
+    update_id = Column(BIGINT_VND, primary_key=True)
+    state = Column(String(16), nullable=False, default="PROCESSING", index=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, nullable=False)
 
 
 class AuthMagicLink(Base):

@@ -13,12 +13,9 @@ from __future__ import annotations
 
 import hmac
 import logging
-import os
-import threading
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 
-from config.features import is_feature_enabled
 from services import telegram_customer_service as cust_bot_svc
 from validation import safe_json_dict
 
@@ -93,39 +90,19 @@ def customer_telegram_webhook_receive():
             "msg": "Invalid Telegram update payload.",
         }, 400)
 
-    is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
-    msg_obj = update.get("message") if isinstance(update.get("message"), dict) else {}
-    msg_text = str(msg_obj.get("text") or "").strip()
-    is_fast_interactive = bool(isinstance(update.get("callback_query"), dict) or msg_text.startswith("/"))
-
-    # CRITICAL: Never spawn a daemon thread on Vercel/AWS Lambda serverless — returning HTTP 200
-    # freezes the execution container immediately and kills the thread before the bot replies!
-    # Also execute slash commands (/start, /menu, ...) & callback queries synchronously.
-    if (
-        not is_serverless
-        and not is_fast_interactive
-        and is_feature_enabled("ai_telegram_complaint_router")
-        and str(request.args.get("sync") or "").strip() != "1"
-    ):
-        # Persistent server only: return HTTP 200 immediately while AI classifies free-text async
-        app_obj = current_app._get_current_object()
-
-        def _bg_worker(upd: dict) -> None:
-            try:
-                with app_obj.app_context():
-                    cust_bot_svc.process_customer_telegram_update(upd)
-            except Exception as exc:
-                logger.warning("[customer_telegram_webhook async error] %s", exc)
-
-        t = threading.Thread(target=_bg_worker, args=(dict(update),), daemon=True, name="tg-ai-webhook")
-        t.start()
-        return _no_store_json({
-            "ok": True,
-            "success": True,
-            "queued": True,
-        }, 200)
-
-    result = cust_bot_svc.process_customer_telegram_update(update)
+    from services.telegram_update_receipts import claim_update, finish_update
+    update_id = update.get("update_id")
+    if type(update_id) is not int or update_id < 0:
+        return _no_store_json({"ok": False, "error": "invalid_update_id"}, 400)
+    if not claim_update("customer", update_id):
+        return _no_store_json({"ok": True, "duplicate": True}, 200)
+    try:
+        result = cust_bot_svc.process_customer_telegram_update(update)
+        finish_update("customer", update_id, failed=bool((result or {}).get("error")))
+    except Exception:
+        finish_update("customer", update_id, failed=True)
+        logger.exception("Customer Telegram update failed; review receipt before replay.")
+        return _no_store_json({"ok": False, "error": "internal_error"}, 200)
     logger.info(
         "[customer_telegram_webhook] update_id=%s mode=sync handled=%s action=%s",
         update.get("update_id"),

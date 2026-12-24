@@ -1977,7 +1977,9 @@ def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
 def _main_menu_keyboard(lang: str = "vi") -> dict:
     from services.tg_shop_keyboards import build_main_inline_menu
 
-    return build_main_inline_menu(lang)
+    menu = build_main_inline_menu(lang)
+    menu["inline_keyboard"].append([{"text": "📦 Đơn của tôi", "callback_data": "ord:mine"}, {"text": "Liên kết tài khoản", "url": f"{_resolve_public_base_url()}/tai-khoan"}])
+    return menu
 
 
 def _get_live_services_enabled_for_bot(db=None) -> dict[str, bool]:
@@ -2861,6 +2863,15 @@ def _handle_start_or_cancel(
         zalo_phone=str(sess_row.zalo_phone or ""),
     )
 
+    if not cancelled and raw_arg.startswith("acct_"):
+        from services.telegram_account_link import consume_account_link
+        linked = consume_account_link(db, raw_arg[5:], chat_id)
+        if linked:
+            send_customer_message(chat_id, "✅ Đã liên kết tài khoản DTHub. Bạn có thể xem các đơn thuộc tài khoản này.", reply_markup=_main_menu_keyboard(user_lang))
+            return {"action": "account_linked", "state": STATE_IDLE}
+        send_customer_message(chat_id, "🔐 Liên kết đã hết hạn, đã dùng hoặc tài khoản Telegram này đang thuộc tài khoản DTHub khác. Hãy tạo liên kết mới tại /tai-khoan.", reply_markup=_main_menu_keyboard(user_lang))
+        return {"action": "account_link_rejected", "state": STATE_IDLE}
+
     # Explicit user-triggered CTV VietQR quote; no money moved until bank reconciliation.
     if not cancelled and raw_arg.lower() == "ctv300":
         return _send_vietqr_deposit_card(db, chat_id, user_lang, 300_000)
@@ -3153,6 +3164,18 @@ def _build_order_lookup_keyboard(code: str, lang: str = "vi") -> dict:
         ],
     ]
     return {"inline_keyboard": rows}
+
+
+def _handle_my_orders(db, chat_id, lang="vi", edit_msg_id=None):
+    from services.telegram_order_access import owned_orders_query
+    orders = owned_orders_query(db, chat_id).order_by(models.Order.created_at.desc()).limit(10).all()
+    rows = [[{"text": f"#{o.order_id} • {_STATUS_LABELS_VI.get(str(o.status).upper(), str(o.status))}", "callback_data": f"ord:chk:{o.order_id}"}] for o in orders]
+    rows.append([{"text": "🏠 Trang chủ", "callback_data": "shop:home"}])
+    if not orders:
+        rows.insert(0, [{"text": "Liên kết tài khoản web", "url": f"{_resolve_public_base_url()}/tai-khoan"}])
+    text = "<b>📦 ĐƠN CỦA TÔI</b>\n" + ("Chọn một trong 10 đơn gần nhất để xem chi tiết." if orders else "Chưa có đơn thuộc tài khoản Telegram này.")
+    _send_or_edit(chat_id, edit_msg_id, text, reply_markup={"inline_keyboard": rows})
+    return {"action": "my_orders", "count": len(orders)}
 
 
 def _handle_order_status_lookup(
@@ -5305,11 +5328,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             cb_msg_id = msg_obj.get("message_id")
             chat_obj = msg_obj.get("chat") if isinstance(msg_obj.get("chat"), dict) else {}
             chat_type = str(chat_obj.get("type") or "").strip().lower()
-            if chat_type and chat_type != "private":
-                return {"handled": False, "reason": "non_private_chat"}
-            chat_id = str(chat_obj.get("id") or (cb.get("from") or {}).get("id") or "").strip()
-            if not chat_id:
-                return {"handled": False, "reason": "missing_chat_id"}
+            chat_id = str(chat_obj.get("id") or "").strip()
+            sender_id = str((cb.get("from") or {}).get("id") or "").strip()
+            if chat_type != "private" or not chat_id or sender_id != chat_id:
+                return {"handled": False, "reason": "non_private_or_mismatched_sender"}
 
             cb_username, cb_first_name = _extract_telegram_user_profile(cb, fallback_chat=chat_obj)
             sess_row = _get_or_create_customer_session(sess, chat_id)
@@ -5353,6 +5375,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 )
                 if shop_res is not None:
                     return {"handled": True, **shop_res}
+
+            if cb_data == "ord:mine":
+                res = _handle_my_orders(sess, chat_id, user_lang, cb_msg_id)
+                return {"handled": True, **res}
 
             if cb_data.startswith("ord:chk:"):
                 ocode = cb_data.split("ord:chk:", 1)[1].strip()
@@ -5523,18 +5549,17 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": False, "reason": "unknown_callback", "callback_data": cb_data}
 
         # 2. Handle standard text message
-        message = update.get("message") or update.get("edited_message")
+        message = update.get("message")
         if not isinstance(message, dict):
             return {"handled": False, "reason": "unsupported_update_type"}
 
         chat_obj = message.get("chat") if isinstance(message.get("chat"), dict) else {}
         chat_type = str(chat_obj.get("type") or "").strip().lower()
-        if chat_type and chat_type != "private":
-            return {"handled": False, "reason": "non_private_chat"}
         chat_id = str(chat_obj.get("id") or "").strip()
+        sender_id = str((message.get("from") or {}).get("id") or "").strip()
         text = str(message.get("text") or message.get("caption") or "").strip()
-        if not chat_id:
-            return {"handled": False, "reason": "missing_chat_id"}
+        if chat_type != "private" or not chat_id or sender_id != chat_id:
+            return {"handled": False, "reason": "non_private_or_mismatched_sender"}
 
         msg_username, msg_first_name = _extract_telegram_user_profile(message, fallback_chat=chat_obj)
         sess_row = _get_or_create_customer_session(sess, chat_id)

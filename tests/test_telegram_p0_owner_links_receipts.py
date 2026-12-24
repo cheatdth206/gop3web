@@ -18,7 +18,7 @@ def db(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
     from models_growth_security import AdminAuditLog
     import models_growth_security
-    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, AdminAuditLog.__table__])
+    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, AdminAuditLog.__table__])
     monkeypatch.setattr(models_growth_security, "ensure_growth_security_tables", lambda: None)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(models, "SessionLocal", factory)
@@ -137,3 +137,82 @@ def test_admin_mutation_gate_and_cancel(db, monkeypatch):
     token = create_intent("111", "wallet", {"type": "message"})
     assert claim_intent("111", token, cancel=True) == {}
     assert claim_intent("111", token) is None
+
+
+def test_customer_webhook_real_flask_entrypoint_rejects_bad_secret_and_dedupes(db, monkeypatch):
+    from flask import Flask
+    import routes.telegram_customer_bot as route
+    app = Flask(__name__)
+    app.register_blueprint(route.telegram_customer_bot_bp)
+    monkeypatch.setattr(route.cust_bot_svc, "get_customer_bot_config",
+        lambda: {"has_token": True, "webhook_secret": "qa-secret", "secret_source": "qa"})
+    seen = []
+    monkeypatch.setattr(route.cust_bot_svc, "process_customer_telegram_update", lambda update: seen.append(update["update_id"]) or {"handled": True})
+    update = {"update_id": 41923, "message": {"chat": {"id": 111, "type": "private"}, "from": {"id": 111}, "text": "/menu"}}
+    with app.test_client() as cli:
+        assert cli.post("/api/telegram/customer-webhook", json=update).status_code == 403
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "qa-secret"}
+        assert cli.post("/api/telegram/customer-webhook", json=update, headers=headers).get_json()["ok"]
+        assert cli.post("/api/telegram/customer-webhook", json=update, headers=headers).get_json()["duplicate"]
+    assert seen == [41923]
+
+
+def test_admin_callback_does_not_execute_until_confirmed(db, monkeypatch):
+    import services.telegram_admin_bot as admin
+    monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)
+    monkeypatch.setattr(admin, "_is_admin", lambda sender, cfg=None: str(sender) == "111")
+    sent = []
+    applied = []
+    monkeypatch.setattr(admin, "tg_answer_callback", lambda *a, **kw: {"ok": True})
+    monkeypatch.setattr(admin, "tg_send_message", lambda chat, text, reply_markup=None: sent.append(reply_markup) or {"ok": True})
+    monkeypatch.setattr(admin, "_process_telegram_callback_impl", lambda cb, **kw: applied.append(cb["data"]) or {"ok": True})
+    def cb(data, actor=111, chat_type="private"):
+        return {"id": "qa", "from": {"id": actor}, "message": {"message_id": 1, "chat": {"id": actor, "type": chat_type}}, "data": data}
+    assert admin.process_telegram_callback(cb("o:rf:TTQA", actor=222), cfg={})["forbidden"]
+    report = admin.process_telegram_callback(cb("o:rf:TTQA"), cfg={})
+    assert report["confirmation_required"]
+    assert not applied
+    confirm = sent[-1]["inline_keyboard"][0][0]["callback_data"]
+    assert len(confirm.encode()) <= 64
+    assert admin.process_telegram_callback(cb(confirm), cfg={})["ok"]
+    assert not admin.process_telegram_callback(cb(confirm), cfg={})["ok"]
+    assert applied == ["o:rf:TTQA"]
+
+
+def test_customer_order_quote_confirmation_and_duplicate_without_network(db, monkeypatch):
+    import services.telegram_customer_service as cust
+    import services.telegram_bot as bot
+    import routes.orders as orders
+    import services.partner_tiers as tiers
+    cfg = {"services": [{"service_id": "991", "name": "TikTok Views QA", "platform": "tiktok", "category": "Views",
+                         "price_per_unit": 1.234, "base_price": 0.5, "min": 1000, "max": 100000, "tangtim_service_id": 991}]}
+    monkeypatch.setattr(cust.config_manager, "load_config", lambda: cfg)
+    monkeypatch.setattr(cust, "_check_firewall_safe", lambda **kwargs: (False, ""))
+    monkeypatch.setattr(models, "get_vip_discount", lambda *args, **kwargs: {})
+    monkeypatch.setattr(tiers, "group_vip", lambda *args, **kwargs: {"discount_pct": 0})
+    monkeypatch.setattr(tiers, "enabled", lambda cfg: False)
+    monkeypatch.setattr(orders, "_get_resolved_services_enabled", lambda cfg: {"mxh": True})
+    monkeypatch.setattr(orders, "check_service_active", lambda key: (True, ""))
+    monkeypatch.setattr(orders, "check_upstream_balance_guard", lambda *args, **kwargs: (True, ""))
+    monkeypatch.setattr(cust, "_create_qr_for_bot_order", lambda amount, oid: {"qr_url": "https://example.invalid/qa-qr", "bank_name": "QA", "account_number": "QA", "account_name": "QA"})
+    monkeypatch.setattr(cust, "_main_menu_keyboard", lambda lang="vi": {"inline_keyboard": []})
+    monkeypatch.setattr(cust, "_sync_broadcast_subscriber_safe", lambda **kw: None)
+    monkeypatch.setattr(cust, "send_customer_message", lambda *a, **kw: (True, "ok"))
+    monkeypatch.setattr(cust, "send_customer_photo", lambda *a, **kw: (True, "ok"))
+    monkeypatch.setattr(bot, "notify_new_order", lambda *a, **kw: None)
+    sess = models.TelegramCustomerSession(chat_id="111", state=cust.STATE_AWAITING_ZALO)
+    sess.set_draft({"target": "https://www.tiktok.com/@qa/video/1234567890123456789", "selected_package":
+        {"service_type": "mxh", "package_id": "991", "package_type": "tiktok", "package_name": "QA", "quantity": 1000, "amount": 999999}})
+    db.add(sess)
+    db.commit()
+    before = cust._handle_zalo_and_create_order(db, sess, "111", "0900000000")
+    assert before["action"] == "awaiting_order_confirmation"
+    assert db.query(models.Order).count() == 0
+    nonce = sess.get_draft()["order_confirmation"]["nonce"]
+    result = cust._handle_zalo_and_create_order(db, sess, "111", "", confirmed_nonce=nonce)
+    assert result["action"] == "order_created"
+    # Canonical code rounds unit 1.234 to 1.23, not raw bot snapshot 999999.
+    assert result["amount"] == 1230
+    assert db.query(models.Order).count() == 1
+    assert cust._handle_zalo_and_create_order(db, sess, "111", "", confirmed_nonce=nonce)["action"] == "confirmation_expired"
+    assert db.query(models.Order).count() == 1

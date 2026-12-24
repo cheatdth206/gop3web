@@ -178,6 +178,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/public_mobile.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_storefront.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mxh_checkout_refresh.css', v=asset_ver) }}">
 </head>
 <body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1"{% if not request.args.get("tab") %} data-home-section="{{ request.args.get("view") if request.args.get("view") in ["services", "support"] else "home" }}"{% endif %}>
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
@@ -1328,13 +1329,7 @@
     <!-- ========================================== -->
     {% if en_mxh %}
 <section class="tab-content-panel {% if first_tab == 'mxh' %}active{% endif %}" id="panel-mxh" data-brand-theme="mxh" data-screen-label="Màn Hình Dịch Vụ Mạng Xã Hội" role="tabpanel" aria-labelledby="tab-mxh">
-      <div class="hero-section hero-mxh">
-        <div class="hero-badge blue-badge"><i class="fa-solid fa-rocket"></i> DỊCH VỤ MẠNG XÃ HỘI 24/7</div>
-        <h2 class="hero-title">Đặt đơn mạng xã hội</h2>
-        <p class="hero-desc">Chọn nền tảng và loại tương tác, sau đó chọn gói phù hợp.</p>
-      </div>
-
-      <!-- Sale Campaign Banner (if active) -->
+<div class="mxh-compact-heading"><h2>⚡ Đặt đơn mạng xã hội 24/7</h2><span>MXH • Tự động</span></div>      <!-- Sale Campaign Banner (if active) -->
       {% if is_sale and sale_pct > 0 %}
       <div class="sale-countdown-banner">
         <div>
@@ -1344,7 +1339,82 @@
       </div>
       {% endif %}
 
-      <section class="mxh-filter-deck" aria-label="Chọn nền tảng và loại tương tác">
+<form id="mxhForm" class="mxh-refresh-grid" onsubmit="return false;"><div class="mxh-refresh-left"><div class="mxh-refresh-card mxh-target-card">                <div class="form-group mxh-link-group">
+                  <label for="mxhLinkInput">
+                    <span class="step-num">1.</span> Đường dẫn <span class="req">*</span><span id="mxhAutoDetectBadge" class="mxh-auto-detect" hidden role="status"></span>
+                  </label>
+                  <div class="dth-input-wrap">
+                    <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link TikTok, FB..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
+                    <div class="dth-inline-actions">
+                      <button type="button" class="dth-inline-action-btn" id="btnPasteMXH" data-action="paste" data-target="mxhLinkInput" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
+                      <button type="button" class="dth-inline-action-btn is-clear" id="btnClearMXH" data-action="clear" data-target="mxhLinkInput" aria-label="Xóa link"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
+                    </div>
+                  </div>
+                </div>
+
+              <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
+              <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
+              <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
+                <i class="fa-solid fa-id-card" aria-hidden="true"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
+              </div>
+              <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
+              </div>
+
+</div><div class="mxh-refresh-card mxh-catalog-card">            <div class="form-group mxh-picker-group">
+              <div class="mxh-picker-heading"><div><label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">2</span> Chọn gói dịch vụ <span class="req">*</span></label><small id="mxhFilteredCount" role="status"></small></div><div class="mxh-picker-controls"><button type="button" id="mxhSortCycle" class="mxh-sort-cycle">⇅ Đề xuất</button>      <details class="mxh-secondary-filters-bar" id="mxhSecondaryFilters">
+        <summary class="mxh-secondary-filters-summary">
+          <span class="mxh-sec-filter-title">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+            <span>🔍</span><span class="sr-only">Tìm mã / Lọc</span>
+            <span class="mxh-sec-filter-active-badge" id="mxhSecondaryFilterBadge" hidden></span>
+          </span>
+          <span class="mxh-sec-filter-hint">
+            
+            <i class="fa-solid fa-chevron-down mxh-sec-chevron" aria-hidden="true"></i>
+          </span>
+        </summary>
+        <div class="mxh-secondary-filters-body">
+          <div class="mxh-subfilter-inline-row">
+            <!-- BỘ LỌC TÀI NGUYÊN: LỌC TÂY RA TÂY, VIỆT RA VIỆT -->
+            <div class="mxh-origin-filter-group" id="mxhOriginFilter">
+              <button type="button" class="origin-pill active" data-origin="all">
+                <i class="fa-solid fa-layer-group"></i> Tất Cả Tài Nguyên
+              </button>
+              <button type="button" class="origin-pill btn-orig-viet" data-origin="viet">
+                <i class="fa-solid fa-flag text-red"></i> Tài Nguyên Việt
+              </button>
+              <button type="button" class="origin-pill btn-orig-tay" data-origin="tay">
+                <i class="fa-solid fa-earth-americas text-cyan"></i> Quốc Tế (Tây)
+              </button>
+            </div>
+
+            <!-- Bộ lọc loại Link (Tất cả / Video / Profile / Livestream / Story) -->
+            <div class="dth-link-type-filter dth-scroll-fade-x" id="mxhLinkTypeFilter" role="group" aria-label="Lọc theo loại liên kết">
+              <button type="button" class="dth-qty-chip is-active" data-link-type="all" aria-pressed="true">Tất cả link</button>
+              <button type="button" class="dth-qty-chip" data-link-type="video" aria-pressed="false">Video / Reels</button>
+              <button type="button" class="dth-qty-chip" data-link-type="profile" aria-pressed="false">Profile / Kênh</button>
+              <button type="button" class="dth-qty-chip" data-link-type="livestream" aria-pressed="false">Livestream</button>
+              <button type="button" class="dth-qty-chip" data-link-type="story" aria-pressed="false">Story</button>
+            </div>
+          </div>
+
+                  <div id="mxhPickerSearchWrap" class="mxh-picker-search-wrap" hidden>
+                    <div class="mxh-picker-search">
+                      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm mã, tên gói, Việt/Tây…" autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
+                      <button type="button" id="btnClearMxhPickerSearch" class="btn-copy" hidden aria-label="Xóa từ khóa tìm gói">Xóa</button>
+                    </div>
+                    <p id="mxhPickerResultCount" role="status" aria-live="polite"></p>
+                  </div>
+
+</div></details></div></div>
+              <select id="mxhCatalogSelect" class="sr-only" tabindex="-1" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
+                <option value="">-- Đang tải danh sách dịch vụ --</option>
+              </select>
+
+              <div id="mxhSmartPicker" class="mxh-smart-picker mxh-radio-picker" data-screen-label="Danh Sách Gói MXH Dạng Radio">
+                      <section class="mxh-filter-deck" aria-label="Chọn nền tảng và loại tương tác">
       <h3 class="mxh-filter-label">Nền tảng</h3>
       <!-- Platform Filter Pills (Toàn Bộ 8 Nền Tảng MXH) -->
       <div class="platform-pill-group dth-scroll-fade-x" id="mxhPlatformFilter">
@@ -1377,8 +1447,8 @@
       <h3 class="mxh-filter-label">Loại tương tác</h3>
       <!-- Action Type Filter Pills -->
       <div class="mxh-action-filter-group dth-scroll-fade-x" id="mxhActionFilter">
-        <button type="button" class="action-pill active" data-action="all">
-          <i class="fa-solid fa-sparkles"></i> Tất Cả
+        <button type="button" class="action-pill active" data-action="view">
+          <i class="fa-solid fa-eye text-gold"></i> View / Xem
         </button>
         <button type="button" class="action-pill" data-action="like">
           <i class="fa-solid fa-heart text-pink"></i> Tim / Like
@@ -1386,102 +1456,27 @@
         <button type="button" class="action-pill" data-action="follow">
           <i class="fa-solid fa-user-plus text-cyan"></i> Follow / Sub
         </button>
-        <button type="button" class="action-pill" data-action="view">
-          <i class="fa-solid fa-eye text-gold"></i> View / Xem
-        </button>
         <button type="button" class="action-pill" data-action="share">
           <i class="fa-solid fa-share text-green"></i> Share / Chia Sẻ
         </button>
         <button type="button" class="action-pill" data-action="comment">
           <i class="fa-solid fa-comment-dots"></i> Comment
         </button>
+        <button type="button" class="action-pill" data-action="all">
+          <i class="fa-solid fa-sparkles"></i> Tất Cả
+        </button>
       </div>
 
-      <!-- Bộ lọc phụ & Gợi ý nhanh (Gom gọn) -->
-      <details class="mxh-secondary-filters-bar" id="mxhSecondaryFilters">
-        <summary class="mxh-secondary-filters-summary">
-          <span class="mxh-sec-filter-title">
-            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-            <span>Bộ lọc nâng cao</span>
-            <span class="mxh-sec-filter-active-badge" id="mxhSecondaryFilterBadge" hidden></span>
-          </span>
-          <span class="mxh-sec-filter-hint">
-            <span>Nguồn • Loại link • Gợi ý</span>
-            <i class="fa-solid fa-chevron-down mxh-sec-chevron" aria-hidden="true"></i>
-          </span>
-        </summary>
-        <div class="mxh-secondary-filters-body">
-          <div class="mxh-subfilter-inline-row">
-            <!-- BỘ LỌC TÀI NGUYÊN: LỌC TÂY RA TÂY, VIỆT RA VIỆT -->
-            <div class="mxh-origin-filter-group" id="mxhOriginFilter">
-              <button type="button" class="origin-pill active" data-origin="all">
-                <i class="fa-solid fa-layer-group"></i> Tất Cả Tài Nguyên
-              </button>
-              <button type="button" class="origin-pill btn-orig-viet" data-origin="viet">
-                <i class="fa-solid fa-flag text-red"></i> Tài Nguyên Việt
-              </button>
-              <button type="button" class="origin-pill btn-orig-tay" data-origin="tay">
-                <i class="fa-solid fa-earth-americas text-cyan"></i> Quốc Tế (Tây)
-              </button>
-            </div>
-
-            <!-- Bộ lọc loại Link (Tất cả / Video / Profile / Livestream / Story) -->
-            <div class="dth-link-type-filter dth-scroll-fade-x" id="mxhLinkTypeFilter" role="group" aria-label="Lọc theo loại liên kết">
-              <button type="button" class="dth-qty-chip is-active" data-link-type="all" aria-pressed="true">Tất cả link</button>
-              <button type="button" class="dth-qty-chip" data-link-type="video" aria-pressed="false">Video / Reels</button>
-              <button type="button" class="dth-qty-chip" data-link-type="profile" aria-pressed="false">Profile / Kênh</button>
-              <button type="button" class="dth-qty-chip" data-link-type="livestream" aria-pressed="false">Livestream</button>
-              <button type="button" class="dth-qty-chip" data-link-type="story" aria-pressed="false">Story</button>
-            </div>
-          </div>
-
-          <!-- 3 Thẻ Gợi Ý Nhu Cầu MXH -->
-          <div class="dth-mxh-presets-grid" id="mxhNeedPresets" role="group" aria-label="Gợi ý chọn nhanh gói theo nhu cầu">
-            <button type="button" class="dth-mxh-preset-card" data-need-preset="fast_cheap" aria-pressed="false">
-              <span class="dth-mxh-preset-title">⚡ Lên nhanh giá rẻ</span>
-              <span class="dth-mxh-preset-desc">Ưu tiên tốc độ chạy tức thì &amp; chi phí tối ưu nhất</span>
-            </button>
-            <button type="button" class="dth-mxh-preset-card" data-need-preset="safe_nodrop" aria-pressed="false">
-              <span class="dth-mxh-preset-title">🛡️ An toàn không tụt</span>
-              <span class="dth-mxh-preset-desc">Máy chủ ổn định, tỷ lệ tụt thấp &amp; có bảo hành</span>
-            </button>
-            <button type="button" class="dth-mxh-preset-card" data-need-preset="real_vn" aria-pressed="false">
-              <span class="dth-mxh-preset-title">🇻🇳 Tương tác Việt thật</span>
-              <span class="dth-mxh-preset-desc">Tài khoản Việt Nam tự nhiên, phù hợp bán hàng &amp; seeding</span>
-            </button>
-          </div>
-        </div>
-      </details>
-
-      </section><!-- /mxh-filter-deck -->
-
-      <div class="order-grid mxh-studio-grid">
-        <!-- Left Column: Radio 1-Line List + Order Form + Total Hero Box -->
-        <div class="order-form-card mxh-order-card">
-          <h2 class="card-title"><i class="fa-solid fa-cart-plus text-cyan" aria-hidden="true"></i> Thông tin đơn hàng</h2>
-
-          <form id="mxhForm" onsubmit="return false;">
-            <!-- Step 1: Compact 1-Line Radio Package List -->
-            <div class="form-group mxh-picker-group">
-              <label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">1</span> Chọn gói <span class="req">*</span></label>
-              <select id="mxhCatalogSelect" class="sr-only" tabindex="-1" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
-                <option value="">-- Đang tải danh sách dịch vụ --</option>
-              </select>
-
-              <div id="mxhSmartPicker" class="mxh-smart-picker mxh-radio-picker" data-screen-label="Danh Sách Gói MXH Dạng Radio">
-                <div id="mxhSelectedSummary" class="mxh-selected-summary" hidden></div>
+</section><div id="mxhNeedPresets" class="mxh-segment-track" role="group" aria-label="Lọc nhanh theo nhu cầu">
+<button type="button" data-mxh-group="recommend" aria-pressed="true">⭐ Đề xuất <span data-group-count></span></button>
+<button type="button" data-mxh-group="cheap" aria-pressed="false">⚡ Giá rẻ <span data-group-count></span></button>
+<button type="button" data-mxh-group="warranty" aria-pressed="false">🛡 Bảo hành <span data-group-count></span></button>
+<button type="button" data-mxh-group="viet" aria-pressed="false">🇻🇳 Nick Việt <span data-group-count></span></button>
+<button type="button" data-mxh-group="all" aria-pressed="false">Tất cả <span data-group-count></span></button></div>
+<div id="mxhSelectedSummary" class="mxh-selected-summary" hidden></div>
 
                 <div id="mxhPickerBody" class="mxh-picker-body">
                   <!-- Search within the current platform and service filters. -->
-                  <div id="mxhPickerSearchWrap" class="mxh-picker-search-wrap" hidden>
-                    <div class="mxh-picker-search">
-                      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm mã, tên gói, Việt/Tây…" autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
-                      <button type="button" id="btnClearMxhPickerSearch" class="btn-copy" hidden aria-label="Xóa từ khóa tìm gói">Xóa</button>
-                    </div>
-                    <p id="mxhPickerResultCount" role="status" aria-live="polite"></p>
-                  </div>
-
                   <!-- 1-Line Full-Row-Clickable Radio Server List (Initial Skeleton Shimmer) -->
                   <div class="mxh-server-list mxh-radio-list" id="mxhServerList" role="radiogroup" aria-label="Danh sách gói dịch vụ Mạng Xã Hội" aria-busy="true">
                     <div class="dth-skeleton dth-skeleton-row" aria-hidden="true"></div>
@@ -1495,52 +1490,27 @@
 
             <p id="mxhMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" hidden></p>
 
-            <!-- Step 2 & 3: Link + Quantity Control Wrap -->
-            <div id="mxhQtyControlWrap" class="dth-qty-control-group">
+</div></div><div class="mxh-refresh-right"><div class="mxh-refresh-card">            <div id="mxhQtyControlWrap" class="dth-qty-control-group">
               <div class="mxh-link-qty-row">
-                <div class="form-group mxh-link-group">
-                  <label for="mxhLinkInput">
-                    <span class="step-num">2</span> Đường dẫn <span class="req">*</span>
-                  </label>
-                  <div class="dth-input-wrap">
-                    <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link TikTok, FB..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
-                    <div class="dth-inline-actions">
-                      <button type="button" class="dth-inline-action-btn" id="btnPasteMXH" data-action="paste" data-target="mxhLinkInput" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
-                      <button type="button" class="dth-inline-action-btn is-clear" id="btnClearMXH" data-action="clear" data-target="mxhLinkInput" aria-label="Xóa link"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
-                    </div>
-                  </div>
-                </div>
-
                 <div class="form-group mxh-qty-group">
                   <div class="mxh-qty-label-row">
                     <label for="mxhQtyInput"><span class="step-num">3</span> Số lượng: <span class="req">*</span></label>
                     <span class="mxh-qty-hint-pill" id="mxhQtyHint">100 – 50.000</span>
                   </div>
-                  <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="1" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
+                  <div class="mxh-qty-stepper"><button type="button" id="mxhQtyMinus" aria-label="Giảm số lượng">−</button><input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="1" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required><button type="button" id="mxhQtyPlus" aria-label="Tăng số lượng">+</button></div>
                   <small id="mxhFixedQtyNote" class="mxh-fixed-qty-note" hidden></small>
                 </div>
-              </div>
-
-              <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
-              <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
-              <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
-                <i class="fa-solid fa-id-card" aria-hidden="true"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
-              </div>
-              <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
-                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
               </div>
 
               <input type="range" id="mxhQtySlider" class="dth-price-slider" min="100" max="50000" step="100" value="1000" aria-label="Kéo chọn nhanh số lượng tương tác MXH">
 
               <div class="mxh-qty-presets dth-qty-presets" id="mxhQtyPresets" role="group" aria-label="Chọn nhanh số lượng phổ biến">
-                <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="100">100</button>
-                <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="500">500</button>
                 <button type="button" class="mxh-qty-chip dth-qty-chip active is-active" data-qty="1000" aria-pressed="true">1.000</button>
                 <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="5000">5.000</button>
                 <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="10000">10.000</button>
                 <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="50000">50.000</button>
               </div>
-            </div>
+            <div class="mxh-qty-preview"><span>Dự kiến lượt cộng thêm</span><strong id="mxhExpectedAdd">—</strong></div><details class="mxh-timing-guide"><summary>🕒 Khung Giờ Vàng &amp; Mẹo Seeding 15 Phút Đầu (GMT+7)</summary><p>Chọn thời điểm người xem thường hoạt động theo số liệu của nền tảng; không có khung giờ cố định cho mọi tài khoản.</p><p>Trong 15 phút đầu, kiểm tra trạng thái đơn và giữ liên kết công khai. Không đặt đơn chồng. Tốc độ thực tế tùy máy chủ.</p></details></div>
 
             <!-- Comment Input Box (Tự động hiển thị khi chọn dịch vụ bình luận) -->
             <div class="form-group" id="mxhCommentGroup" style="display: none; margin-top: 16px;">
@@ -1560,7 +1530,7 @@
             <!-- Zalo Phone -->
             <div class="form-group mxh-zalo-group">
               <label for="mxhZaloInput">
-                <span class="step-num">4</span> Số Zalo nhận thông báo <span class="req text-danger" aria-hidden="true">*</span>
+                <span class="step-num">4</span> Số Zalo nhận thông báo &amp; bảo hành <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
                 <input type="tel" id="mxhZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
@@ -1696,8 +1666,7 @@
               <div class="privacy-consent-error" id="privacyConsentErr_mxh" data-privacy-consent-error role="alert" hidden></div>
             </div>
 
-            <!-- Submit & Add-to-Cart Actions -->
-          <div class="dth-order-action-row">
+          <div class="dth-order-action-row mxh-checkout-actions"><div class="mxh-mobile-checkout-summary" aria-live="polite"><span id="mxhCheckoutSelection">Chọn gói</span><strong id="mxhCheckoutAmount">—</strong></div>
               <button type="button" id="btnSubmitMXH" class="btn-primary-gradient btn-blue">
                 <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Thanh Toán Ngay</span>
               </button>
@@ -1710,10 +1679,6 @@
                 <span>Thêm Vào Giỏ</span>
               </button>
             </div>
-          </form>
-        </div>
-
-        <!-- Right Column: Sticky Two-Tier Summary & Callout Cards -->
         <aside class="order-info-column mxh-callout-column dth-sticky-summary is-loading-summary" id="mxhCalloutPanel" aria-label="Tóm tắt gói dịch vụ và lưu ý quan trọng" aria-busy="true">
           <!-- Tier 1: Key Pricing, 24h Speed, Warranty & Total -->
           <div class="dth-summary-tier-top">
@@ -1724,7 +1689,7 @@
               <div class="dth-skeleton mxh-skel-total"></div>
             </div>
             <div class="mxh-callout-card mxh-callout-emerald" id="mxhCalloutLimits">
-              <div class="mxh-callout-title">🟢 Đánh giá &amp; Giới hạn</div>
+              <div class="mxh-callout-title">Chi tiết gói đã chọn</div>
               <div id="mxhMaintenanceBadgeWrap" class="mxh-callout-maint-wrap" hidden>
                 <span id="mxhMaintenanceBadge" class="badge-maintenance">[Bảo trì]</span>
               </div>
@@ -1803,7 +1768,7 @@
             </div>
           </div>
         </aside>
-      </div>
+</div></div></form>
     </section>
 {% endif %}
 

@@ -356,14 +356,7 @@ def handle_classified_telegram_message(
         return {"action": "ai_price_reply", "intent": "hoi_gia", **result}
 
     local_intent = _rule_based_classify(text)
-    from services.telegram_conversation import customer_concern_reply
-    context = get_context(sess_row)
-    # A prospective worry is not itself proof of an order problem; explicit identifiers retain priority.
-    concern = customer_concern_reply(text, context)
-    if concern and not extract_order_id_from_text(text) and not extract_phone_from_text(text) and local_intent["intent"] != "hoi_don":
-        send_fn(chat_id, concern)
-        return {"action": "ai_other_reply", "intent": "khac", "reply": concern}
-    price_request = parse_price_request(text, context)
+    price_request = parse_price_request(text, get_context(sess_row))
     if price_request is not None and local_intent["intent"] not in ("hoi_don", "khieu_nai"):
         return send_live_price(price_request)
 
@@ -376,8 +369,6 @@ def handle_classified_telegram_message(
             ai_result, status = classify_customer_message(signal, client_key=f"tg:{chat_id}", http_post=http_post)
             if status == 200:
                 classification = {**ai_result, "order_id": None, "summary": str(text or "")[:120]}
-                if classification["intent"] in ("khieu_nai", "hoi_don"):
-                    classification = local_intent
                 if classification["intent"] == "hoi_gia":
                     price_request = parse_price_request(signal, get_context(sess_row))
                     if price_request is not None:
@@ -474,8 +465,10 @@ def handle_classified_telegram_message(
             "reply": reply,
         }
 
-    # General conversation is bounded to DTHub; no data access or mutation.
-    from services.telegram_conversation import customer_chat
-    reply = customer_chat(text, get_context(sess_row), chat_id, http_post=http_post)
+    # 4. OTHER -> concise helpful Vietnamese reply
+    reply = enforce_bot_reply_rules(
+        f"Chào bạn, mình là trợ lý hỗ trợ của DTHub! Bạn có thể nhắn mình hỏi bảng giá dịch vụ, "
+        f"gửi mã đơn để tra tiến độ hoặc báo sự cố đơn hàng cần kiểm tra. Xem nhanh tại {base_url} nhé!"
+    )
     send_fn(chat_id, reply)
     return {"action": "ai_other_reply", "intent": intent, "reply": reply}

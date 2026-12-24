@@ -65,8 +65,10 @@ def customer_telegram_webhook_receive():
         }, 503)
 
     provided_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
-    from services.telegram_env_migration import accepted_secret
-    if not accepted_secret("customer", provided_secret, expected_secret):
+    if not provided_secret or not hmac.compare_digest(
+        provided_secret.encode("utf-8"),
+        expected_secret.encode("utf-8"),
+    ):
         logger.warning(
             "[customer_telegram_webhook 403] secret mismatch (has_header=%s secret_source=%s)",
             bool(provided_secret),

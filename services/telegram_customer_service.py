@@ -308,12 +308,17 @@ def get_customer_bot_config(db=None) -> dict:
     Priority: DB Setting (`models.AppConfig`) -> Environment Variable -> safe default (`huonglyai_bot`).
     NEVER falls back to Admin Bot (`TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET`).
     """
-    from services.telegram_env_migration import switched
-    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes") or switched("customer", db)
-    keys = (SETTING_KEY_BOT_USERNAME, SETTING_KEY_WEBHOOK_STRICT)
-    if not env_only:
-        keys += (SETTING_KEY_BOT_TOKEN, SETTING_KEY_WEBHOOK_SECRET)
-    db_vals = _read_db_settings_map(keys, db=db)
+    db_vals = _read_db_settings_map(
+        (
+            SETTING_KEY_BOT_TOKEN,
+            SETTING_KEY_WEBHOOK_SECRET,
+            SETTING_KEY_BOT_USERNAME,
+            SETTING_KEY_WEBHOOK_STRICT,
+        ),
+        db=db,
+    )
+
+    env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
     db_tok = "" if env_only else str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
     env_tok = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
     if db_tok and not _is_masked_placeholder(db_tok):
@@ -543,49 +548,6 @@ def _call_telegram_bot_method_with_retry(
     return False, last_code, last_body, last_err
 
 
-def _sync_customer_env_migration(bot_token="", bot_username="", db=None, http_get=None, http_post=None):
-    from services.telegram_env_migration import env_secret, expected_url, read_settings, mark_switched
-    def fail(code, msg):
-        return {"ok": False, "success": False, "status_code": 400, "error": code, "msg": msg}
-    token = str(os.getenv("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
-    secret = env_secret("customer")
-    if not token or not secret or not env_secret("admin"):
-        return fail("migration_env_missing", "Thiếu token/secret ENV hợp lệ; chưa đổi webhook.")
-    if bot_token and not _is_masked_placeholder(bot_token):
-        return fail("migration_use_env", "Dùng token ENV hiện có, không nhập token vào biểu mẫu.")
-    try:
-        settings = read_settings([SETTING_KEY_BOT_TOKEN, SETTING_KEY_BOT_USERNAME], db)
-    except Exception:
-        return fail("migration_db_unavailable", "Chưa đọc được cấu hình cũ; chưa đổi webhook.")
-    old = settings.get(SETTING_KEY_BOT_TOKEN, "")
-    if old and not _is_masked_placeholder(old) and not hmac.compare_digest(old, token):
-        return fail("migration_token_mismatch", "Token ENV không khớp bot hiện có; chưa đổi webhook.")
-    expected_name = _clean_bot_username(settings.get(SETTING_KEY_BOT_USERNAME) or os.getenv("CUSTOMER_TELEGRAM_BOT_USERNAME") or DEFAULT_CUSTOMER_BOT_USERNAME)
-    ok, _, me, _ = _call_telegram_bot_method_with_retry(token, "getMe", use_get=True, http_get=http_get, http_post=http_post, timeout=5)
-    actual_raw = str((me.get("result") or {}).get("username") or "").strip() if ok else ""
-    actual_name = _clean_bot_username(actual_raw) if re.fullmatch(r"[A-Za-z0-9_]{5,32}", actual_raw) else ""
-    if not actual_name or actual_name.lower() != expected_name.lower():
-        return fail("migration_identity_mismatch", "Chưa xác minh ENV đúng bot khách hiện có; chưa đổi webhook.")
-    url = expected_url("customer")
-    ok, _, _, _ = _call_telegram_bot_method_with_retry(token, "setWebhook", payload={"url": url, "secret_token": secret, "allowed_updates": ["message", "callback_query"], "drop_pending_updates": False}, http_get=http_get, http_post=http_post, timeout=5)
-    if not ok:
-        return fail("migration_setup_failed", "Telegram chưa xác nhận webhook; giữ chế độ tương thích.")
-    ok, _, info, _ = _call_telegram_bot_method_with_retry(token, "getWebhookInfo", use_get=True, http_get=http_get, http_post=http_post, timeout=5)
-    remote = (info.get("result") or {}) if ok else {}
-    if not ok or remote.get("url") != url or not mark_switched("customer", url, db):
-        return fail("migration_confirmation_failed", "Chưa xác nhận URL/marker; giữ chế độ tương thích.")
-    # Persist only public metadata; never overwrite either legacy credential.
-    _write_db_settings_map({SETTING_KEY_BOT_USERNAME: actual_name, SETTING_KEY_WEBHOOK_STRICT: "1",
-        SETTING_KEY_WEBHOOK_INFO: json.dumps({"url": url, "expected_url": url, "bot_username": actual_name,
-            "pending_update_count": int(remote.get("pending_update_count") or 0),
-            "synced_at": models.format_datetime_vn(now_gmt7())}, ensure_ascii=False)}, db=db)
-    return {"ok": True, "success": True, "migration_complete": True, "configured": True, "has_token": True,
-            "has_webhook_secret": True, "token_source": "env", "bot_username": actual_name,
-            "webhook_url": url, "expected_url": url, "url_matches": True,
-            "pending_update_count": int(remote.get("pending_update_count") or 0),
-            "msg": "Đã xác minh webhook ENV của bot khách; khóa cũ được giữ để hoàn tác."}
-
-
 def sync_customer_bot_webhook(
     bot_token: str = "",
     bot_username: str = "",
@@ -602,9 +564,6 @@ def sync_customer_bot_webhook(
        (auto-waiting 1.2s+ and retrying on 429 retry_after).
     5. Enable strict secret verification (`customer_telegram_webhook_strict = "1"`) & call `getWebhookInfo`.
     """
-    from services.telegram_env_migration import migration_enabled
-    if migration_enabled():
-        return _sync_customer_env_migration(bot_token, bot_username, db=db, http_get=http_get, http_post=http_post)
     cur_cfg = get_customer_bot_config(db=db)
     raw_input_token = str(bot_token or "").strip()
     env_only = str(os.environ.get("DTH_TELEGRAM_ENV_ONLY") or "").lower() in ("1", "true", "yes")
@@ -1460,9 +1419,10 @@ def notify_customer_order_status(
                 lines.append(f"• Giá trị: <b>{amt_str}</b>")
             lines.append("• Trạng thái: <b>Hoàn thành</b>")
             lines.append(
-                f"\n⭐ <a href=\"{_esc(review_url)}\">Đánh giá đơn</a> để nhận <b>voucher 3%–5%</b> (2.000đ – 10.000đ) cho lần sau."
+                f"\n⭐ Đánh giá đơn 1 chạm tại <a href=\"{_esc(review_url)}\">{_esc(review_url)}</a> "
+                f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
             )
-            lines.append("Cảm ơn bạn đã sử dụng DTHub!")
+            lines.append("Cảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần đánh giá, kiểm tra chi tiết hoặc đặt thêm đơn:")
         elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "VOUCHER_ISSUED") or (ev == "REFUNDED" and (info.get("code") or info.get("voucher_code"))):
             v_code = str(info.get("code") or info.get("voucher_code") or "").strip().upper()
             v_amt = safe_int(info.get("amount") or info.get("refund_amount"), default=amount, min_v=0)
@@ -3027,15 +2987,15 @@ def _handle_order_status_lookup(
             else ""
         )
         msg = (
-            f"📦 <b>Đơn hàng #{_esc(order.order_id)}</b>\n\n"
-            f"<b>{_esc(order.package_name or order.service_type)}</b>\n"
+            f"📦 <b>TRA CỨU ĐƠN HÀNG <code>#{_esc(order.order_id)}</code></b>\n"
             "<blockquote>"
-            f"Giá trị đơn: <b>{_esc(format_currency_vnd(int(order.amount or 0)))}</b>\n"
-            f"Trạng thái: <b>{_esc(st_label)}</b>"
+            f"• Gói: <b>{_esc(order.package_name or order.service_type)}</b>\n"
+            f"• Số tiền: <b>{_esc(format_currency_vnd(int(order.amount or 0)))}</b>\n"
+            f"• Trạng thái: <b>{_esc(st_label)}</b>"
             f"{progress_line}\n"
-            f"\n<code>{_build_order_timeline_line(st_upper)}</code>"
+            f"• Hành trình:\n<code>{_build_order_timeline_line(st_upper)}</code>"
             "</blockquote>\n"
-            "<i>Bấm Làm mới để cập nhật.</i>"
+            "<i>Bấm <b>🔄 Làm mới</b> để cập nhật tiến độ ngay lập tức.</i>"
         )
         _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=_build_order_lookup_keyboard(order.order_id, lang))
         return {"action": "order_lookup", "found": True, "order_id": order.order_id}
@@ -4001,19 +3961,17 @@ def _handle_zalo_and_create_order(
     pkg_disp = pkg_name[:120]
     target_disp = target_val[:180]
     caption = (
-        f"<b>🧾 Đơn mới #{_esc(order_id)}</b>\n\n"
-        f"<b>{_esc(pkg_disp)}</b>\n"
-        f"Mục tiêu: <code>{_esc(target_disp)}</code>\n"
+        f"<b>ĐƠN HÀNG MỚI #{_esc(order_id)}</b>\n"
+        f"• Dịch vụ: <b>{_esc(pkg_disp)}</b>\n"
+        f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
         f"{vip_line}"
-        f"\n<b>Thanh toán</b>\n"
-        f"Giá đơn: <b>{_esc(format_currency_vnd(amount))}</b>\n"
-        f"Chuyển khoản VietQR: <b>{_esc(format_currency_vnd(max(2000, amount)))}</b>\n"
-        f"\n<b>Thông tin chuyển khoản</b>\n"
-        f"Ngân hàng: <b>{_esc(qr_info['bank_name'][:80])}</b>\n"
+        f"• Giá đơn: <b>{_esc(format_currency_vnd(amount))}</b>\n"
+        f"• Chuyển khoản VietQR: <b>{_esc(format_currency_vnd(max(2000, amount)))}</b>\n"
+        f"• Ngân hàng: <b>{_esc(qr_info['bank_name'][:80])}</b>\n"
         f"• Số tài khoản: <code>{_esc(qr_info['account_number'][:40])}</code>\n"
         f"• Chủ TK: <b>{_esc(qr_info['account_name'][:80])}</b>\n"
         f"• Nội dung CK (chính xác): <code>{_esc(order_id)}</code>\n\n"
-        "Quét VietQR trong 15 phút hoặc chọn Thanh toán bằng Ví."
+        "Quét mã VietQR ở trên (hiệu lực 15 phút) HOẶC bấm <b>💳 Thanh toán bằng Ví ngay</b> để duyệt &amp; chạy tự động lập tức!"
     )
 
     photo_ok, _photo_err = send_customer_photo(
@@ -5982,8 +5940,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 from config.features import is_feature_enabled as _is_feat_enabled
                 from services.telegram_price_consult import parse_price_request, get_context
                 price_intent = parse_price_request(text, get_context(sess_row))
-                conversational = str(os.getenv("DTH_CUSTOMER_AI_CHAT_ENABLED", "true")).lower() not in ("0", "false", "off", "no")
-                if price_intent is not None or conversational or _is_feat_enabled("ai_telegram_complaint_router"):
+                if price_intent is not None or _is_feat_enabled("ai_telegram_complaint_router"):
                     from services.ai_telegram_classifier import handle_classified_telegram_message
                     res = handle_classified_telegram_message(
                         sess,
@@ -5995,7 +5952,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                     )
                     return {"handled": True, **res}
             except Exception as exc:
-                logger.warning("Telegram conversational router failed (%s)", type(exc).__name__)
+                logger.warning("[ai_telegram_complaint_router fallback] %s", exc)
 
             res = _handle_support_ticket_message(
                 sess,

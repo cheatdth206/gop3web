@@ -451,6 +451,7 @@
           <button type="button" id="btnTopupWalletLink" class="dth-btn-primary">Xác thực qua Telegram</button>
           <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-btn-outline">Mở bot hỗ trợ</a>
         </div>
+        <button type="button" id="btnTopupWalletLogout" class="dth-btn-outline" hidden style="display:none">Ngắt kết nối ví</button>
         <div id="topupWalletCodePane" hidden style="display:none">
           <p>Bấm Start trong bot, sao chép mã xác thực rồi quay lại đúng trình duyệt này. Không gửi mã cho người khác.</p>
           <div class="dth-wizard-actions">
@@ -460,7 +461,7 @@
             <label for="topupWalletCode">Mã xác thực từ bot</label>
             <input type="text" id="topupWalletCode" class="dth-wizard-input" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1024" placeholder="Dán mã xác thực">
           </div>
-          <p>Xác thực sẽ đăng nhập website bằng chính tài khoản Telegram sở hữu ví này.</p>
+          <p>Chỉ liên kết ví trên trình duyệt này, không đổi tài khoản website hiện tại.</p>
           <button type="button" id="btnTopupWalletVerify" class="dth-btn-primary">Xác thực và tiếp tục nạp</button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-name: DTHub isolated Telegram and bank QA
+name: DTHub isolated full regression QA
 on:
   push:
     branches: ['qa/dth-telegram-bank-20261225']
@@ -19,6 +19,12 @@ jobs:
         run: |
           python -m venv .qa-venv
           .qa-venv/bin/pip install --disable-pip-version-check -r requirements.txt pytest
-      - name: Run exact integration tests without network or production credentials
+      - name: Parse changed frontend scripts
         run: |
-          sudo unshare --net -- env -i PATH=/usr/bin:/bin HOME=/tmp PYTHONPATH="$PWD" DATABASE_URL=sqlite:////tmp/dth-qa.sqlite SESSION_SECRET=isolated-test-session-secret-not-for-production SECRET_KEY=isolated-test-secret-not-for-production "$PWD/.qa-venv/bin/python" -m pytest -q tests/test_telegram_p0_owner_links_receipts.py tests/test_bank_atomic_settlement.py --tb=short
+          node --check static/js/app.js
+          node --check static/js/vip_client_suite.js
+          node --check static/js/handbook_offline.js
+          node --check static/sw.js
+      - name: Run bot, bank and public UI regression tests without network or production credentials
+        run: |
+          sudo unshare --net -- env -i PATH=/usr/bin:/bin HOME=/tmp PYTHONPATH="$PWD" DATABASE_URL=sqlite:////tmp/dth-qa.sqlite SESSION_SECRET=isolated-test-session-secret-not-for-production SECRET_KEY=isolated-test-secret-not-for-production "$PWD/.qa-venv/bin/python" -m pytest -q tests/test_telegram_p0_owner_links_receipts.py tests/test_bank_atomic_settlement.py tests/test_bento_audit_assets.py tests/test_offline_handbook.py tests/test_bento_color_pairs.py --tb=short

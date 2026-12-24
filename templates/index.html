@@ -1510,7 +1510,7 @@
                 <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="10000">10.000</button>
                 <button type="button" class="mxh-qty-chip dth-qty-chip" data-qty="50000">50.000</button>
               </div>
-            <div class="mxh-qty-preview"><span>Dự kiến lượt cộng thêm</span><strong id="mxhExpectedAdd">—</strong></div><details class="mxh-timing-guide"><summary>🕒 Khung Giờ Vàng &amp; Mẹo Seeding 15 Phút Đầu (GMT+7)</summary><p>Chọn thời điểm người xem thường hoạt động theo số liệu của nền tảng; không có khung giờ cố định cho mọi tài khoản.</p><p>Trong 15 phút đầu, kiểm tra trạng thái đơn và giữ liên kết công khai. Không đặt đơn chồng. Tốc độ thực tế tùy máy chủ.</p></details></div>
+            </div>
 
             <!-- Comment Input Box (Tự động hiển thị khi chọn dịch vụ bình luận) -->
             <div class="form-group" id="mxhCommentGroup" style="display: none; margin-top: 16px;">
@@ -1549,7 +1549,7 @@
               <div id="mxhVipBadge" class="vip-tier-badge" hidden style="display: none;"></div>
             </div>
 
-            <details class="dth-adv-collapse">
+            <details class="dth-adv-collapse mxh-inline-details mxh-gift-disclosure">
               <summary class="dth-adv-summary">
                 <span><i class="fa-solid fa-gift" aria-hidden="true"></i> Quà tặng &amp; mã giảm giá</span>
                 <i class="fa-solid fa-chevron-down dth-adv-chevron" aria-hidden="true"></i>
@@ -1616,19 +1616,10 @@
             </div>
             </details>
 
-            <!-- Wide Total Payment Hero Box (WCAG AAA >= 7:1 Light & Dark) -->
-            <div id="mxhTotalHeroBox" class="mxh-total-hero-box is-loading-summary">
+            <div id="mxhTotalHeroBox" class="mxh-mini-receipt is-loading-summary" aria-label="Tóm tắt đơn hàng">
               <div class="mxh-hero-loading-skeleton" aria-hidden="true">
                 <div class="dth-skeleton mxh-skel-line is-sm"></div>
                 <div class="dth-skeleton mxh-skel-total"></div>
-              </div>
-              <div class="mxh-total-hero-main">
-                <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num">—</strong>
-                <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
-                <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;">
-                  <span class="mxh-floor-line">Trước mức tối thiểu VietQR: <strong id="mxhMinQrBaseText">—</strong></span>
-                  <span class="mxh-floor-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp mức thanh toán VietQR tối thiểu: <strong>2.000đ</strong></span></span>
-                </div>
               </div>
               <div class="mxh-total-hero-breakdown">
                 <div class="mxh-breakdown-row mxh-breakdown-detail-row">
@@ -1652,9 +1643,11 @@
                   <strong id="voucherDiscount_mxh" class="mxh-discount-val">-0đ</strong>
                 </div>
               </div>
+              <div class="mxh-total-hero-main"><span class="mxh-total-hero-label">Tổng thanh toán</span><strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num">—</strong></div>
+              <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;"></div>
             </div>
 
-            <div class="privacy-consent-row" id="privacyConsentRow_mxh" data-privacy-consent-scope="mxh">
+            <div class="privacy-consent-row mxh-terms-inline" id="privacyConsentRow_mxh" data-privacy-consent-scope="mxh">
               <label class="privacy-consent-label" for="privacyConsentCb_mxh">
                 <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_mxh" data-privacy-consent-checkbox>
                 <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
@@ -1666,21 +1659,17 @@
               <div class="privacy-consent-error" id="privacyConsentErr_mxh" data-privacy-consent-error role="alert" hidden></div>
             </div>
 
-          <div class="dth-order-action-row mxh-checkout-actions"><div class="mxh-mobile-checkout-summary" aria-live="polite"><span id="mxhCheckoutSelection">Chọn gói</span><strong id="mxhCheckoutAmount">—</strong></div>
-              <button type="button" id="btnSubmitMXH" class="btn-primary-gradient btn-blue">
-                <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Thanh Toán Ngay</span>
-              </button>
-              <button type="button" id="btnAddMxhToCart" class="dth-btn-cart-add" onclick="addToCart('mxh')" aria-label="Thêm dịch vụ MXH vào giỏ hàng">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="9" cy="21" r="1"></circle>
-                  <circle cx="20" cy="21" r="1"></circle>
-                  <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-                </svg>
-                <span>Thêm Vào Giỏ</span>
+            <div id="mxhMaintenanceCard" class="mxh-callout-card is-maintenance-card" hidden>
+              <div class="mxh-callout-title">⚠️ Gói đang tạm bảo trì</div>
+              <div class="mxh-callout-body" id="mxhMaintenanceCardMsg">Máy chủ này đang tạm ngưng bảo trì để nâng cấp. Đăng ký nhận tin ngay khi mở lại.</div>
+              <button type="button" id="btnMaintenanceNotify" class="dth-maint-alert-btn" data-maint-service="mxh">
+                <span>🔔 Nhắn tôi qua Telegram khi mở lại</span>
               </button>
             </div>
-        <aside class="order-info-column mxh-callout-column dth-sticky-summary is-loading-summary" id="mxhCalloutPanel" aria-label="Tóm tắt gói dịch vụ và lưu ý quan trọng" aria-busy="true">
-          <!-- Tier 1: Key Pricing, 24h Speed, Warranty & Total -->
+
+            <details class="mxh-specs-details mxh-inline-details mxh-package-disclosure is-loading-summary" id="mxhCalloutPanel" aria-label="Thông tin bổ sung về gói" aria-busy="true">
+              <summary>Thông tin bổ sung về gói <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+              <div class="mxh-info-content">
           <div class="dth-summary-tier-top">
             <div id="mxhStickySummarySkeleton" class="mxh-sticky-summary-skeleton" aria-hidden="true">
               <div class="dth-skeleton mxh-skel-line is-sm"></div>
@@ -1711,63 +1700,55 @@
               </span>
             </div>
 
-            <div class="dth-sticky-total-row">
-              <span>Tổng thanh toán</span>
-              <strong id="mxhStickyTotal" class="text-gold vip-num">—</strong>
-            </div>
+
           </div>
 
-          <!-- Tier 2: Maintenance Alert + Secondary Callout Specs -->
-          <div class="dth-summary-tier-meta">
-            <div id="mxhMaintenanceCard" class="mxh-callout-card is-maintenance-card" hidden>
-              <div class="mxh-callout-title">⚠️ Gói đang tạm bảo trì</div>
-              <div class="mxh-callout-body" id="mxhMaintenanceCardMsg">Máy chủ này đang tạm ngưng bảo trì để nâng cấp. Đăng ký nhận tin ngay khi mở lại.</div>
-              <button type="button" id="btnMaintenanceNotify" class="dth-maint-alert-btn" data-maint-service="mxh">
-                <span>🔔 Nhắn tôi qua Telegram khi mở lại</span>
-              </button>
-            </div>
-
-            <details class="mxh-specs-details">
-              <summary>Thông tin bổ sung về gói <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
-            <!-- Card 2: Tài nguyên -->
             <div class="mxh-callout-card mxh-callout-sky" id="mxhCalloutOrigin">
               <div class="mxh-callout-title">🌍 Tài nguyên</div>
               <div class="mxh-callout-body" id="mxhCalloutOriginText">Hệ thống tự hiển thị nguồn tài nguyên Việt Nam hoặc Quốc tế theo gói đang chọn.</div>
             </div>
 
-            <!-- Card 3: Bắt đầu -->
             <div class="mxh-callout-card mxh-callout-amber" id="mxhCalloutStart">
               <div class="mxh-callout-title">⚡ Bắt đầu</div>
               <div class="mxh-callout-body" id="mxhCalloutStartText">Bắt đầu tự động sau 0 – 15 phút kể từ khi thanh toán VietQR thành công.</div>
             </div>
 
-            <!-- Card 4: Tỉ lệ tụt -->
             <div class="mxh-callout-card mxh-callout-slate" id="mxhCalloutDrop">
               <div class="mxh-callout-title">📉 Tỉ lệ tụt</div>
               <div class="mxh-callout-body" id="mxhCalloutDropText">Ổn định • Tỉ lệ tụt thấp tùy đợt quét thuật toán nền tảng.</div>
             </div>
 
-            </details>
 
-            <!-- Card 5: Bảo hành (toggled .is-warranty-yes / .is-warranty-no by JS) -->
+
             <div class="mxh-callout-card mxh-callout-warranty is-warranty-no" id="mxhCalloutWarranty">
               <div class="mxh-callout-title" id="mxhCalloutWarrantyTitle">🛡️ Bảo hành</div>
               <div class="mxh-callout-body" id="mxhCalloutWarrantyText">Chọn gói bên trái để xem chính sách bảo hành chi tiết.</div>
             </div>
 
-            <!-- Card 6: Hỗ trợ -->
             <div class="mxh-callout-card mxh-callout-violet" id="mxhCalloutSupport">
               <div class="mxh-callout-title">🔒 Hỗ trợ</div>
               <div class="mxh-callout-body" id="mxhCalloutSupportText">Không hoàn tiền nếu bài viết/tài khoản để chế độ Riêng tư (Private), sai định dạng link hoặc tự ý xóa bài sau khi đặt.</div>
             </div>
 
-            <!-- Card 7: Không đè đơn -->
             <div class="mxh-callout-card mxh-callout-peach" id="mxhCalloutNoOverlap">
               <div class="mxh-callout-title">🚫 Không đè đơn</div>
               <div class="mxh-callout-body" id="mxhCalloutNoOverlapText">Không đặt nhiều đơn chồng cùng 1 link (kể cả server hoặc web khác) khi đơn trước chưa hoàn thành để tránh lỗi đếm số lượng.</div>
             </div>
-          </div>
-        </aside>
+              </div>
+            </details>
+          <div class="dth-order-action-row mxh-checkout-actions"><div class="mxh-mobile-checkout-summary" aria-live="polite"><span id="mxhCheckoutSelection">Chọn gói</span><span class="mxh-checkout-details"><span id="mxhCheckoutQty">—</span><span aria-hidden="true">·</span><strong id="mxhCheckoutAmount">—</strong></span></div>
+              <button type="button" id="btnSubmitMXH" class="btn-primary-gradient btn-blue">
+                <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Thanh Toán Ngay</span>
+              </button>
+              <button type="button" id="btnAddMxhToCart" class="dth-btn-cart-add" onclick="addToCart('mxh')" aria-label="Thêm dịch vụ MXH vào giỏ hàng">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="9" cy="21" r="1"></circle>
+                  <circle cx="20" cy="21" r="1"></circle>
+                  <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                </svg>
+                <span>Thêm Vào Giỏ</span>
+              </button>
+            </div>
 </div></div></form>
     </section>
 {% endif %}

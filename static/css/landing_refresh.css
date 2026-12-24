@@ -3061,7 +3061,8 @@ body.lh-sheet-open #liveTickerToast {
   z-index: calc(var(--lh-z-sheet) + 1) !important;
   border-radius: 24px 24px 0 0 !important;
   max-height: 86dvh !important;
-  border-top: 1.5px solid var(--lh-border-strong, #CBD5E1) !important;
+  border-top: 2px solid var(--bento-edge, var(--bb-ink)) !important;
+  box-shadow: 0 -4px 0 var(--bb-shadow-ink);
   background: var(--bg-card, #FFFFFF) !important;
 }
 
@@ -3125,8 +3126,8 @@ body.lh-sheet-open #liveTickerToast {
 }
 
 :is(body.lh-landing-body, body[data-lh-refresh="1"]) #popupAnnouncementModal .modal-card {
-  border: 1px solid var(--lh-border-strong, #CBD5E1) !important;
-  box-shadow: var(--lh-shadow-card) !important;
+  border: 2px solid var(--bento-edge, var(--bb-ink)) !important;
+  box-shadow: var(--bento-shadow, var(--bb-shadow)) !important;
   max-width: 520px;
   max-height: 80dvh;
 }

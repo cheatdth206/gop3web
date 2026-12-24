@@ -25,6 +25,13 @@
  :is(.dth-currency-pill,.dth-a11y-seg){min-height:44px;height:auto;max-width:100%;flex-wrap:wrap;border:2px solid var(--bento-edge)}
  :is(.dth-currency-opt,.dth-a11y-seg-btn){min-width:44px;min-height:44px}
  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.modal-card,.ct-modal,.ct-toast,.toast,.dth-toast,.dth-notif-dropdown,.dth-cmdk-panel,.cmd-palette-card){background:var(--bento-face);color:var(--bento-type);border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);backdrop-filter:none;-webkit-backdrop-filter:none}
+ /* Keep the in-app WebView exit link legible against its own face. */
+ #inAppBrowserWarning.in-app-banner{border-bottom:2px solid var(--bento-edge)}
+ #inAppBrowserWarning .btn-copy-url{
+  background:var(--bb-yellow);color:var(--bb-ink);border:2px solid var(--bento-edge);
+  border-radius:10px;box-shadow:var(--bento-small-shadow);min-height:44px;
+ }
+ #inAppBrowserWarning .btn-copy-url:focus-visible{outline:2px solid var(--bb-ink);outline-offset:2px}
  :is(.modal-card,.ct-modal,.cmd-palette-card){max-width:calc(100vw - 24px)}
  :is(.modal-body,.dth-cmdk-results){min-width:0;overflow-wrap:anywhere}
  :is(.modal-close,.dth-modal-close,.ct-modal-close){min-width:44px;min-height:44px}
@@ -49,6 +56,11 @@
   html[data-theme]:not(.is-embedded) body.has-dth-sticky-bar:not(.is-order-checkout-context) {padding-bottom:var(--bb-dock-reserve)}
   #dthSpeedDialRoot.dth-speed-dial,#dthAssistantLauncher{right:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:910}
   :is(.reviews-grid,.seo-related-grid,.vip-tier-grid,.dth-tools-4:not(.blog-cards-grid))>:last-child:nth-child(odd){grid-column:1/-1}
+ }
+ /* The service-related grid uses two columns only at 769–991px in style.css.
+    Do not expand odd cards across a three-column desktop grid. */
+ @media(min-width:768.01px) and (max-width:991px){
+  body.seo-page[data-page="service-landing"] .seo-related-grid>:last-child:nth-child(odd){grid-column:1/-1}
  }
  @media(min-width:768px){
   #dthMobileStickyBar{display:none!important}
@@ -184,9 +196,10 @@
   border-radius:var(--bb-radius-card);box-shadow:var(--bb-shadow);padding:16px;
   display:grid;gap:20px;min-width:0;overflow:visible;color-scheme:light
  }
+ html[data-theme="light"] body.dth-auth-page[data-auth-view="login"] .dth-login-card.dth-auth-card{background:#fff}
  .dth-login-card .dth-login-intro {
   display:grid;grid-template-columns:minmax(0,1fr) 80px;align-items:start;gap:12px;
-  background:var(--bb-yellow);color:var(--bb-ink);border:1.5px solid var(--bb-ink);
+  background:var(--bb-yellow);color:var(--bb-ink);border:2px solid var(--bento-edge);
   border-radius:var(--bb-radius-inner);padding:18px;min-width:0;box-shadow:none
  }
  .dth-login-card .dth-login-intro-copy {min-width:0}
@@ -253,6 +266,7 @@
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"][data-service-slug*="premium"] .seo-hero {background:#16334C;color:var(--bento-type)}
  html:is([data-theme="dark"],.dark) body.seo-page[data-page="service-landing"][data-service-slug*="giftcode"] .seo-hero {background:#103D35;color:var(--bento-type)}
  :is(.dth-cb-hero .dth-cb-form,.dth-cap-hero .dth-cap-form,.vip-hero-section .vip-lookup-card,.vip-hero-section .vip-pass-card) {border:1.5px solid var(--bento-edge);box-shadow:none;border-radius:var(--bb-radius-inner)}
+ .vip-hero-section #vipPassCard.vip-pass-card {border:2px solid var(--bento-edge);box-shadow:none;border-radius:var(--bb-radius-inner)}
  :is(.seo-live-tool-box,.dth-cb-hero,.dth-cap-hero) :is(.seo-tool-form,.dth-cb-form,.dth-cap-form) {min-width:0}
  .blog-page .blog-card {border:2px solid var(--bento-edge);box-shadow:var(--bento-shadow)}
  .blog-page .blog-cards-grid {align-items:stretch;gap:var(--bb-grid-gap)}
@@ -363,7 +377,7 @@ html[data-theme] body.vip-body .vip-hero-section{border:2px solid var(--bento-ed
 html[data-theme] body.vip-body .vip-hero-section :is(.vip-hero-title,.vip-hero-lead,.vip-hero-title .hl){color:var(--bb-ink);line-height:1.3}
 html[data-theme] body.vip-body .vip-lookup-card{border:1.5px solid var(--bento-edge);box-shadow:none;background:var(--bb-surface);padding:16px}
 html[data-theme] body.vip-body .vip-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-html[data-theme] body.vip-body .vip-tier-card{padding:16px;border:1.5px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:16px}
+html[data-theme] body.vip-body .vip-tier-card{padding:16px;border:2px solid var(--bento-edge);box-shadow:var(--bento-small-shadow);border-radius:16px}
 html[data-theme] body.vip-body .vip-tier-card :is(.vip-tier-name,.vip-tier-threshold-value,.vip-tier-discount){color:var(--bb-ink);overflow-wrap:anywhere;line-height:1.3}
 html[data-theme] body.vip-body .vip-tier-card :is(.vip-tier-threshold-label,.vip-tier-rate-caption){color:var(--bb-muted);line-height:1.45}
 html[data-theme] body.vip-body .vip-tier-card .vip-tier-name{font-size:1rem}
@@ -395,7 +409,7 @@ html[data-theme] body.status-page .telemetry-chip{background:var(--bb-surface);b
 html[data-theme] body.status-page .services-grid{gap:16px;align-items:stretch}
 html[data-theme] body.status-page .service-card{padding:18px;border:2px solid var(--bento-edge);border-radius:16px;box-shadow:var(--bento-small-shadow);background:var(--bento-face);color:var(--bento-type);min-width:0}
 html[data-theme] body.status-page .legend-bar{padding:14px;border:1.5px solid var(--bento-edge);border-radius:14px;background:var(--bento-face);color:var(--bento-type)}
-html[data-theme] body.reviews-page :is(.reviews-summary-hero,.review-submit-card,.reviews-community-summary){padding:clamp(16px,3vw,24px);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
+html[data-theme] body.reviews-page :is(.reviews-summary-hero,.review-submit-card,.reviews-community-summary,.seo-section){padding:clamp(16px,3vw,24px);border:2px solid var(--bento-edge);border-radius:20px;box-shadow:var(--bento-shadow)}
 html[data-theme] body.reviews-page .reviews-summary-hero{background:var(--bb-yellow);color:var(--bb-ink)}
 html[data-theme] body.reviews-page .reviews-summary-hero :is(.reviews-score-val,.reviews-score-meta,.reviews-dist-label,.reviews-dist-count){color:var(--bb-ink)}
 html[data-theme] body.reviews-page .review-list-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}

@@ -8,12 +8,12 @@
  * - Handles Web Push notifications & click routing
  */
 
-const SHELL_CACHE = 'dthub-shell-v15';
+const SHELL_CACHE = 'dthub-shell-v16';
 const PAGES_CACHE = 'dthub-pages-v15';
 const IMAGE_CACHE = 'dthub-img-v4';
 const FONT_CACHE = 'dthub-fonts-v4';
 const API_CACHE = 'dthub-api-v6';
-const HANDBOOK_BUILD_REV = '20261224-ui15';
+const HANDBOOK_BUILD_REV = '20261225-ui16';
 const HANDBOOK_CACHE = `dthub-handbook-${HANDBOOK_BUILD_REV}`;
 const VALID_CACHES = new Set([SHELL_CACHE, PAGES_CACHE, IMAGE_CACHE, FONT_CACHE, API_CACHE, HANDBOOK_CACHE]);
 

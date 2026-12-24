@@ -61,9 +61,9 @@ html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=premium]{order:3!important;background:var(--bb-blue)!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=nap]{order:4!important;background:var(--bb-warning)!important;grid-column:auto!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=chungsuc]{order:5!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=giftcode]{order:6!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=top]{order:7!important}
-html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=tools]{order:8!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=giftcode]{order:6!important;background:var(--bb-mint-light)!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=top]{order:7!important;background:var(--bb-yellow)!important}
+html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card[data-bento-kind=tools]{order:8!important;background:var(--bb-lav)!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__top{display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:flex-start!important;gap:4px!important;width:100%!important}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-svc-card__ico{display:flex!important;background:var(--bb-surface)!important;color:var(--bb-ink)!important;align-items:center;justify-content:center;width:34px!important;height:34px!important;min-width:34px!important;border:1.5px solid var(--bb-ink)!important;border-radius:9px!important;box-shadow:2px 2px 0 var(--bb-shadow-ink)}
 html[data-theme] body.lh-landing-body:not(.lh-step2-open) #dthServicePicker .dth-native-svc-icon{display:block!important;width:22px!important;height:22px!important;color:var(--bb-ink)!important}
@@ -709,4 +709,64 @@ html[data-theme][data-bento-surface="1"] body.lh-landing-body #panel-mxh #mxhFor
 }
 html[data-theme][data-bento-surface="1"] body.lh-landing-body #panel-mxh #mxhForm :is(.mxh-link-group,.mxh-zalo-group) .dth-inline-action-btn{
  min-width:44px!important;min-height:44px!important;
+}
+
+/* BUG-02: home VIP surface only. The member pass keeps its deliberate dark
+   face and existing high-contrast identity/progress colours. */
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-head {
+  background:var(--bb-yellow);color:var(--bb-ink);padding:clamp(14px,2vw,22px);
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-head :is(.home-vip-eyebrow,.home-vip-title,.home-vip-subtitle,.home-vip-subtitle strong) {
+  color:var(--bb-ink);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-share-link {
+  border:2px solid var(--bento-edge);background:var(--bento-face);
+  color:var(--bento-type);box-shadow:var(--bento-small-shadow);min-height:44px;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+html[data-theme] body.lh-landing-body #panel-vip #homeVipPassCard.home-vip-pass-card {
+  background:#111827;border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+  box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-pass-sheen {display:none}
+html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-card,.home-vip-tier-card,.dth-home-vip-full-cta) {
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+  background:var(--bento-face);box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-current-tier,.is-current,[data-tier-state="current"]) {
+  border-color:var(--bb-indigo)
+}
+html[data-theme] body.lh-landing-body #panel-vip .home-vip-tier-card:is(.is-next-tier,.is-next,[data-tier-state="next"]) {
+  border-style:dashed;
+}
+html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage) {
+  background:var(--bb-indigo);color:var(--bb-action-ink);border:2px solid var(--bento-edge);
+  border-radius:var(--bb-radius-control);box-shadow:var(--bb-shadow-button);
+  min-height:44px;max-width:100%;white-space:normal;text-align:center;
+}
+html[data-theme] body.lh-landing-body #panel-vip :is(.home-vip-lookup-btn,#btnHomeVipFullPage):not(:disabled):active {
+  transform:translate(3px,3px);box-shadow:none;
+}
+
+/* BUG-09: a raised shell, flat nested controls. No checkout state changes. */
+html[data-theme] body.lh-landing-body #panel-tools .tools-studio-shell {
+  border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);
+  box-shadow:var(--bento-shadow);
+}
+html[data-theme] body.lh-landing-body :is(#panel-locket,#panel-hotlike,#panel-chungsuc,#panel-premium,#panel-top,#nap) :is(.dth-gift-option-card,.dth-summary-tier-top,.lb-period-tabs) {
+  border:1.5px solid var(--bento-edge);box-shadow:none;
+}
+
+/* BUG-10: restore account access on desktop/tablet, never expand the mobile header. */
+@media(min-width:768px) {
+  html[data-theme] body.lh-landing-body header.ct-public-header.site-header .header-actions #btnHeaderLogin {
+    display:inline-flex!important;align-items:center;gap:6px;min-height:44px;
+    border:2px solid var(--bento-edge);border-radius:var(--bb-radius-control);
+    background:var(--bento-face);color:var(--bento-type);box-shadow:var(--bento-small-shadow);
+    flex-shrink:0;max-width:160px;
+  }
+  html[data-theme] body.lh-landing-body header.ct-public-header.site-header .header-actions #btnHeaderLogin .lookup-label-pc {
+    display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
 }

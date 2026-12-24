@@ -287,7 +287,9 @@
           const note =
             data.ai_status === "ok"
               ? `Đã tạo ${data.combos.length} combo tối ưu trong ngân sách ${data.inputs.budget_formatted} kèm lời khuyên từ AI.`
-              : `Đã tạo ${data.combos.length} combo tối ưu trong ngân sách ${data.inputs.budget_formatted} (phần giải thích AI tạm không khả dụng).`;
+              : data.ai_status === "unconfigured"
+                ? "Chưa cấu hình AI. Combo được tính theo bảng giá hiện tại."
+                : "API AI tạm không khả dụng. Combo được tính theo bảng giá hiện tại.";
           statusEl.textContent = note;
           statusEl.hidden = false;
         }
@@ -307,7 +309,7 @@
     });
 
     syncBudgetUi(range.value);
-    fetchCombos();
+    // Request the paid provider only after the user submits.
 
     window.DTHComboBuilder = {
       CART_KEY,

@@ -179,7 +179,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_storefront.css', v=asset_ver) }}">
 </head>
-<body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1">
+<body class="has-dth-sticky-bar lh-landing-body" data-lh-refresh="1"{% if request.args.get("view") in ["services", "support"] and not request.args.get("tab") %} data-home-section="{{ request.args.get("view") }}"{% endif %}>
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_footer %}
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
@@ -3414,10 +3414,15 @@
       <section id="khac" class="dth-sec-block BentoCard" aria-labelledby="heading-khac">
         <div class="dth-sec-head">
           <div>
-            <h2 id="heading-khac"><span>Tiện ích &amp; Hỗ trợ nhanh</span></h2>
+            <h2 id="heading-khac"><span>Trung tâm hỗ trợ</span></h2>
             <p>Tra cứu bảo hành đơn, nhận hoa hồng cộng tác viên và kiểm tra trạng thái hệ thống 24/7.</p>
           </div>
           <a href="/dac-quyen-vip" class="dth-btn-outline">Đặc quyền VIP (tới {{ _vip_max_pct }}%)</a>
+        </div>
+        <div class="dth-support-contact-row">
+          <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" class="dth-btn-outline" rel="noopener noreferrer" target="_blank">Nhắn Zalo hỗ trợ</a>
+          <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" class="dth-btn-outline" rel="noopener noreferrer" target="_blank">Hỗ trợ Telegram</a>
+          <a href="/?tab=guide" class="dth-btn-outline">Hướng dẫn A–Z</a>
         </div>
         <div class="dth-teaser-grid">
           <a id="tra-cuu" href="/tra-cuu" class="dth-teaser-row">
@@ -3727,7 +3732,7 @@
         {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
         <div class="dth-drawer-setting-row">
           <span class="dth-drawer-setting-label">Giao diện</span>
-          <span class="dth-drawer-setting-hint">Trang đặt và tra cứu đơn luôn dùng nền sáng. Chọn giao diện cho các trang khác:</span>
+          <span class="dth-drawer-setting-hint">Giao diện đã chọn áp dụng cho toàn bộ trang khách hàng:</span>
           <div class="dth-a11y-seg" role="group" aria-label="Chọn giao diện hệ thống, sáng, tối hoặc giấy Anime">
             <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="system" aria-label="Giao diện theo hệ thống" aria-pressed="false">Tự động</button>
             <button type="button" class="dth-a11y-seg-btn" data-a11y-theme-opt="light" aria-label="Chế độ sáng" aria-pressed="false">Sáng</button>

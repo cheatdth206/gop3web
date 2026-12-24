@@ -38,11 +38,6 @@
       const reset=()=>{if(home.classList.contains("lh-step2-open")){qa(".bento-filter-hidden",grid).forEach(c=>c.classList.remove("bento-filter-hidden"));qa("[data-bento-filter]",filter).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bentoFilter==="all")));}};
       new MutationObserver(reset).observe(home,{attributes:true,attributeFilter:["class"]});
     }
-    const supportNav=q("[data-bento-support]");
-    const syncSupportNav=()=>{if(location.hash==="#khac"&&!home.classList.contains("lh-step2-open")&&supportNav){qa("#dthMobileStickyBar .dth-sticky-btn").forEach(a=>{const on=a===supportNav;a.classList.toggle("is-active",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});}};
-    window.addEventListener("hashchange",syncSupportNav);
-    supportNav?.addEventListener("click",()=>requestAnimationFrame(syncSupportNav));
-    syncSupportNav();
     // Use actual cart service_type from the existing read-only cart getter. Never parse names or set prices.
     const cartList=q("#cartItemsList");
     if(cartList){const syncCart=()=>{if(typeof getCartItems!=="function")return;const items=getCartItems();qa(".dth-cart-item[data-cart-idx]",cartList).forEach(row=>{const kind=String(items[Number(row.dataset.cartIdx)]?.service_type||"").toLowerCase();row.dataset.bentoService=kind;});};new MutationObserver(syncCart).observe(cartList,{childList:true,subtree:true});syncCart();}
@@ -87,7 +82,7 @@
       const row=make("details","bento-faq-row");row.append(make("summary","",title),make("p","",body));section.append(row);
     });
     const links=make("div","bento-faq-links");
-    for(const [label,href] of [["Trạng thái hệ thống","/status"],["Hỗ trợ","/#khac"]]){const a=make("a","BrutalButton",label);a.href=href;links.append(a);}
+    for(const [label,href] of [["Trạng thái hệ thống","/status"],["Hỗ trợ","/?view=support#khac"]]){const a=make("a","BrutalButton",label);a.href=href;links.append(a);}
     section.append(links);mount.after(section);
   }
   // The original receipt action supplies the order and owns open/download/share.

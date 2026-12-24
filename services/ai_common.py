@@ -20,7 +20,7 @@ import urllib.request
 from typing import Any, Callable
 
 
-def get_ai_provider_config() -> dict[str, str]:
+def get_env_ai_provider_config() -> dict[str, str]:
     """Resolve active AI provider & model strictly from server environment variables."""
     preferred = str(os.environ.get("AI_PROVIDER") or "").strip().lower()
     gemini_key = str(os.environ.get("GEMINI_API_KEY") or "").strip()
@@ -56,6 +56,21 @@ def get_ai_provider_config() -> dict[str, str]:
         "api_key": "",
         "model": "catalog-grounding-v1",
     }
+
+
+def get_ai_provider_config() -> dict[str, str]:
+    """Existing environment-only provider configuration for other AI features."""
+    return get_env_ai_provider_config()
+
+
+def get_combo_ai_provider_config() -> dict[str, str]:
+    """Resolve encrypted Admin override for the budget combo builder only."""
+    from services.ai_provider_settings import AISettingsError, read_override
+    try:
+        return read_override() or get_env_ai_provider_config()
+    except AISettingsError:
+        # Do not silently send data using an unrelated key if an override is unreadable.
+        return {"provider": "storage_error", "api_key": "", "model": "catalog-grounding-v1"}
 
 
 def compute_input_hash(namespace: str, payload: Any) -> str:

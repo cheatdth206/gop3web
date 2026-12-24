@@ -19,7 +19,7 @@ from services.ai_common import (
     InMemoryRateLimiter,
     call_llm_structured_json,
     compute_input_hash,
-    get_ai_provider_config,
+    get_combo_ai_provider_config,
 )
 from services.catalog_registry import _resolve_cfg, _sanitize_public_obj, get_service_landing_configs
 from utils import format_currency_vnd
@@ -514,7 +514,9 @@ def enrich_combos_with_ai(
     http_post: Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], str, str]:
     """Step 2 (AI ONLY for explanation + run order <= 100 words/combo). Graceful fallback on ANY error."""
-    provider_cfg = get_ai_provider_config()
+    provider_cfg = get_combo_ai_provider_config()
+    if provider_cfg["provider"] == "storage_error":
+        return combos, "error", provider_cfg["model"]
     if provider_cfg["provider"] not in ("gemini", "openai") or not provider_cfg["api_key"]:
         return combos, "unconfigured", provider_cfg["model"]
 
@@ -624,7 +626,7 @@ def build_combo_recommendations(
         cfg=cfg,
     )
 
-    provider_cfg = get_ai_provider_config()
+    provider_cfg = get_combo_ai_provider_config()
     cache_store = cache or COMBO_CACHE
     cache_key = compute_input_hash(
         "ai_combo_v1",
@@ -633,6 +635,7 @@ def build_combo_recommendations(
             "pool_hash": pool_hash,
             "provider": provider_cfg["provider"],
             "model": provider_cfg["model"],
+            "config_fingerprint": compute_input_hash("ai-provider-cache", provider_cfg["api_key"]),
         },
     )
     cached_val = cache_store.get(cache_key)

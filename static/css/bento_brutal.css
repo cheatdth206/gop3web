@@ -25,6 +25,13 @@
  :is(.dth-currency-pill,.dth-a11y-seg){min-height:44px;height:auto;max-width:100%;flex-wrap:wrap;border:2px solid var(--bento-edge)}
  :is(.dth-currency-opt,.dth-a11y-seg-btn){min-width:44px;min-height:44px}
  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.modal-card,.ct-modal,.ct-toast,.toast,.dth-toast,.dth-notif-dropdown,.dth-cmdk-panel,.cmd-palette-card){background:var(--bento-face);color:var(--bento-type);border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);backdrop-filter:none;-webkit-backdrop-filter:none}
+ /* Keep the in-app WebView exit link legible against its own face. */
+ #inAppBrowserWarning.in-app-banner{border-bottom:2px solid var(--bento-edge)}
+ #inAppBrowserWarning .btn-copy-url{
+  background:var(--bb-yellow);color:var(--bb-ink);border:2px solid var(--bento-edge);
+  border-radius:10px;box-shadow:var(--bento-small-shadow);min-height:44px;
+ }
+ #inAppBrowserWarning .btn-copy-url:focus-visible{outline:2px solid var(--bb-ink);outline-offset:2px}
  :is(.modal-card,.ct-modal,.cmd-palette-card){max-width:calc(100vw - 24px)}
  :is(.modal-body,.dth-cmdk-results){min-width:0;overflow-wrap:anywhere}
  :is(.modal-close,.dth-modal-close,.ct-modal-close){min-width:44px;min-height:44px}

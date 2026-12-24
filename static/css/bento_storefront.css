@@ -757,3 +757,16 @@ html[data-theme] body.lh-landing-body #panel-tools .tools-studio-shell {
 html[data-theme] body.lh-landing-body :is(#panel-locket,#panel-hotlike,#panel-chungsuc,#panel-premium,#panel-top,#nap) :is(.dth-gift-option-card,.dth-summary-tier-top,.lb-period-tabs) {
   border:1.5px solid var(--bento-edge);box-shadow:none;
 }
+
+/* BUG-10: restore account access on desktop/tablet, never expand the mobile header. */
+@media(min-width:768px) {
+  html[data-theme] body.lh-landing-body header.ct-public-header.site-header .header-actions #btnHeaderLogin {
+    display:inline-flex!important;align-items:center;gap:6px;min-height:44px;
+    border:2px solid var(--bento-edge);border-radius:var(--bb-radius-control);
+    background:var(--bento-face);color:var(--bento-type);box-shadow:var(--bento-small-shadow);
+    flex-shrink:0;max-width:160px;
+  }
+  html[data-theme] body.lh-landing-body header.ct-public-header.site-header .header-actions #btnHeaderLogin .lookup-label-pc {
+    display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+}

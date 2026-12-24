@@ -107,6 +107,7 @@ def update_override(provider, model, key, env_config):
 
 def public_status(env_config):
     """Admin-safe metadata only. An installed key is not a verified connection."""
+    from services.ai_common import telegram_ai_source
     try:
         override = read_override()
         cfg = override or env_config
@@ -115,10 +116,12 @@ def public_status(env_config):
             "source": "admin" if override else "env",
             "configured": bool(cfg["api_key"]), "storage_ready": storage_ready(),
             "connection_status": "not_verified" if cfg["api_key"] else "unconfigured",
+            "telegram_ai_source": telegram_ai_source(),
         }
     except AISettingsError:
         return {"provider": "", "model": "", "source": "error", "configured": False,
-                "storage_ready": storage_ready(), "connection_status": "storage_error"}
+                "storage_ready": storage_ready(), "connection_status": "storage_error",
+                "telegram_ai_source": telegram_ai_source()}
 
 
 def probe_provider_connection(source, env_config, *, http_post=None):

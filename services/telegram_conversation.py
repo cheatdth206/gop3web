@@ -2,7 +2,6 @@
 import html
 import json
 import logging
-import os
 import re
 from urllib.error import HTTPError
 import time
@@ -88,16 +87,12 @@ def _admin_history(chat_id, exchange=None):
 
 
 def _generate(role, signal, history, client_key, http_post=None):
-    from services.ai_common import get_ai_provider_config, call_llm_structured_json
+    from services.ai_common import get_telegram_ai_provider_config, telegram_ai_source, call_llm_structured_json
     cfg = {}
     try:
-        cfg = get_ai_provider_config()
-        preferred = str(os.environ.get("AI_PROVIDER") or "").strip().lower()
-        # Do not silently send conversation to a second provider if the selected key is absent.
-        if preferred in ("gemini", "openai") and cfg.get("provider") != preferred:
-            logger.warning("Telegram conversational AI configuration missing selected provider=%s", preferred)
-            return ""
+        cfg = get_telegram_ai_provider_config()
         if not cfg.get("api_key") or cfg.get("provider") not in ("gemini", "openai"):
+            logger.warning("Telegram conversational AI configuration unavailable source=%s", telegram_ai_source())
             return ""
         allowed, _ = _LIMIT.check_and_consume(client_key)
         if not allowed:

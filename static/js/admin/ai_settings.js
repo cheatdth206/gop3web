@@ -9,6 +9,7 @@
   const reset = id("aiProviderConfirmReset"), save = id("aiProviderSave");
   const status = id("aiProviderStatus");
   const testCurrent = id("aiProviderTestCurrent"), testEnv = id("aiProviderTestEnv");
+  let telegramSource = "env";
   function busy(active) {
     save.disabled = active;
     if (testCurrent) testCurrent.disabled = active;
@@ -23,12 +24,16 @@
     reset.checked = false;
   }
   function render(data) {
+    telegramSource = data.telegram_ai_source === "web" ? "web" : "env";
+    if (testCurrent) testCurrent.textContent = telegramSource === "web" ? "Kiểm tra AI web + Telegram" : "Kiểm tra AI web";
+    if (testEnv) testEnv.textContent = telegramSource === "web" ? "Kiểm tra ENV (cấu hình riêng)" : "Kiểm tra ENV (Telegram)";
     choice.value = data.source === "env" ? "env" : (data.provider || "gemini");
     model.value = data.source === "admin" ? data.model : "";
     syncChoice();
     status.textContent = data.connection_status === "storage_error" ? "Lỗi đọc kho cấu hình AI." :
       (data.configured ? "Đã cấu hình " + data.provider + " · " + data.model + " (chưa xác minh kết nối)." : "Chưa cấu hình API AI.") +
-      (data.storage_ready ? "" : " Chưa có khoá mã hoá máy chủ; chỉ có thể dùng ENV.");
+      (data.storage_ready ? "" : " Chưa có khoá mã hoá máy chủ; chỉ có thể dùng ENV.") +
+      (telegramSource === "web" ? " Telegram đang dùng chung cấu hình AI web." : " Telegram đang dùng cấu hình ENV riêng.");
   }
   choice.addEventListener("change", () => { model.value = ""; syncChoice(); });
   busy(true);
@@ -42,7 +47,8 @@
       const body = JSON.stringify({ action: "test", source, password: password.value });
       password.value = "";
       const data = await C.adminFetch("/api/admin/ai-provider", { method: "POST", body });
-      const label = source === "env" ? "ENV (Telegram)" : "AI web";
+      const label = source === "env" ? (telegramSource === "web" ? "ENV (cấu hình riêng)" : "ENV (Telegram)") :
+        (telegramSource === "web" ? "AI web + Telegram" : "AI web");
       const identity = [data.provider, data.model].filter(Boolean).join(" · ");
       const verified = data.connection_status === "verified";
       const detail = data.http_status == null ? (data.error_type || data.connection_status) : "HTTP " + data.http_status;

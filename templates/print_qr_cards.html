@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>In Thẻ Mã QR Khổ A4 (4 Thẻ/Trang) — DTHub</title>
+  <link rel="canonical" href="{{ canonical_origin }}/in-ma">
   <style>
     @page { size: A4 portrait; margin: 10mm; }
     *{box-sizing:border-box}
@@ -19,7 +20,7 @@
     .link{font-size:12pt;font-weight:600;word-break:break-all}
     @media print {
       body{background:#fff}
-      .toolbar{display:none !important}
+      .toolbar,.dth-aux-main--print > h1{display:none !important}
       .sheet{margin:0;width:auto;min-height:277mm;padding:0;page-break-after:always}
     }
   </style>
@@ -29,11 +30,12 @@
   {% set aux_active_nav = "services" %}
   {% include 'partials/aux_public_start.html' %}
   <main id="main-content" class="wrap dth-aux-main dth-aux-main--print">
+  <h1>In thẻ mã QR dịch vụ DTHub</h1>
   <div class="toolbar">
     <strong>Trang In Thẻ QR Khổ A4 (4 thẻ / trang có đường cắt)</strong>
     <div style="display:flex;gap:8px">
       <button type="button" onclick="window.print()">In / Lưu PDF</button>
-      <a href="/api/admin/short-links/print.pdf">Tải PDF trực tiếp</a>
+      {% if is_admin_viewer %}<a href="/api/admin/short-links/print.pdf">Tải PDF trực tiếp</a>{% endif %}
     </div>
   </div>
   {% for page_cards in cards|batch(4) %}
@@ -49,7 +51,7 @@
     {% endfor %}
   </section>
   {% else %}
-  <p style="text-align:center;padding:32px">Chưa có link rút gọn nào để in. Hãy tạo tại /admin/short-links.</p>
+  <p style="text-align:center;padding:32px">{% if is_admin_viewer %}Chưa có link rút gọn nào để in. Hãy tạo tại <a href="/admin/short-links">/admin/short-links</a>.{% else %}Hiện chưa có thẻ QR nào để in. <a href="/">Xem các dịch vụ của DTHub</a>.{% endif %}</p>
   {% endfor %}
   </main>
   {% include 'partials/aux_public_end.html' %}

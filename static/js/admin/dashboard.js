@@ -1114,7 +1114,7 @@
           }
           ${
             item.mismatch_reason
-              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-amber, #d97706);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${C.escapeHtml(item.mismatch_reason)}</div>`
+              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-amber, #d97706);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${item.needs_refund ? "<strong>Cần hoàn tiền</strong> • " : ""}${C.escapeHtml(item.mismatch_reason)}</div>`
               : ""
           }
         </td>
@@ -1197,6 +1197,7 @@
         item.description,
         item.mismatch_reason,
         item.reason_code,
+        item.needs_refund ? "cần hoàn tiền" : "",
         item.matched_order_id,
         candText,
       ]

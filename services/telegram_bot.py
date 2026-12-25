@@ -1432,7 +1432,7 @@ def send_low_balance_alert_with_qr(
     }
 
 
-def notify_unmatched_transaction(trans_id: str, amount: int, description: str, bank_name: str = ""):
+def notify_unmatched_transaction(trans_id: str, amount: int, description: str, bank_name: str = "", refund_order_id: str = ""):
     """Gửi cảnh báo Telegram kèm nút [🔗 Gán Vào Mã Đơn] khi phát hiện giao dịch chưa khớp lệnh."""
     s_tid = str(trans_id or "").strip()
     try:
@@ -1444,15 +1444,20 @@ def notify_unmatched_transaction(trans_id: str, amount: int, description: str, b
     bank_safe = html.escape(str(bank_name or "").strip() or "Ngân hàng")
     tid_safe = html.escape(s_tid or "N/A")
 
+    title = "🔔 <b>[GIAO DỊCH CHƯA KHỚP LỆNH]</b>"
+    advice = "👉 Bấm nút bên dưới để gán nhanh giao dịch vào mã đơn hàng!"
+    if refund_order_id:
+        title = f"⚠️ <b>[TIỀN VÀO ĐƠN ĐÃ HỦY #{html.escape(str(refund_order_id))} - CẦN HOÀN TIỀN]</b>"
+        advice = "🛑 Hệ thống KHÔNG tự hoàn tiền. Vui lòng kiểm tra và hoàn tiền thủ công cho khách."
     msg = (
-        f"🔔 <b>[GIAO DỊCH CHƯA KHỚP LỆNH]</b>\n"
+        f"{title}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"• Số tiền: <b>+{amt_str}</b>\n"
         f"• Mã GD: <code>{tid_safe}</code>\n"
         f"• Ngân hàng: <b>{bank_safe}</b>\n"
         f"• Nội dung CK: <code>{desc_safe}</code>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"👉 Bấm nút bên dưới để gán nhanh giao dịch vào mã đơn hàng!"
+        f"{advice}"
     )
     kb = None
     try:

@@ -1394,10 +1394,13 @@ def _process_single_incoming_tx_item(
                     run_stats["new_saved_count"] = int(run_stats.get("new_saved_count") or 0) + 1
                 db.expire_all()
 
+            cancelled_order_with_money = ""
+
             def _notify_committed_unmatched():
                 try:
                     from services.telegram_bot import notify_unmatched_transaction
-                    notify_unmatched_transaction(s_trans_id, amount, raw_desc, tx_bank_name)
+                    refund = {"refund_order_id": cancelled_order_with_money} if cancelled_order_with_money else {}
+                    notify_unmatched_transaction(s_trans_id, amount, raw_desc, tx_bank_name, **refund)
                 except Exception as exc:
                     logger.warning("[bank unmatched notification failed] %s", exc)
 
@@ -1413,6 +1416,9 @@ def _process_single_incoming_tx_item(
                 notify_telegram: bool = True,
                 transaction_bound: bool = False,
             ) -> bool:
+                nonlocal cancelled_order_with_money
+                if reason_code == "CANCELLED_ORDER":
+                    cancelled_order_with_money = str(matched_order_id or "")
                 ok_u = _record_unmatched_tx_safe(
                     db,
                     tid_val,
@@ -2119,7 +2125,7 @@ def _process_single_incoming_tx_item(
                 if already_paid_conflict_oid:
                     if already_paid_status in ("CANCELLED", "CANCELED"):
                         r_code = "CANCELLED_ORDER"
-                        r_msg = f"Đã nhận tiền cho đơn #{already_paid_conflict_oid} đã hủy. Cần đối soát thủ công."
+                        r_msg = f"Đã nhận tiền cho đơn #{already_paid_conflict_oid} đã hủy. Cần kiểm tra và hoàn tiền thủ công."
                     else:
                         r_code = "ALREADY_PAID_ORDER"
                         r_msg = f"Đơn #{already_paid_conflict_oid} đã được thanh toán trước đó ({already_paid_status or 'PAID'})"

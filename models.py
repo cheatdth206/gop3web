@@ -419,6 +419,8 @@ class UnmatchedTransaction(Base):
             "status_group": status_group,
             "matched_order_id": self.matched_order_id,
             "reason_code": getattr(self, "reason_code", None),
+            # Money received for an order that can no longer be served.
+            "needs_refund": st_up == "PENDING" and self.reason_code in ("CANCELLED_ORDER", "EXPIRED_ORDER"),
             "mismatch_reason": getattr(self, "mismatch_reason", None),
         }
 

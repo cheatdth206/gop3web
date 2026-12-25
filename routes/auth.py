@@ -633,6 +633,37 @@ def api_account_link_verify():
         db.close()
 
 
+@auth_bp.route("/api/account/telegram-unlink", methods=["POST"])
+def api_account_telegram_unlink():
+    """Remove the Telegram identity. The bot and the pet stop answering it at once."""
+    from services.account_linking import unlink_telegram
+
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    if not _check_rate_limit("telegram_account_link", 6):
+        return _json({"ok": False, "error": "Vui lòng thử lại sau."}, 429)
+    user = get_current_user()
+    if not user:
+        return _json({"ok": False, "error": "Vui lòng đăng nhập DTHub."}, 401)
+    if safe_json_dict(request).get("confirm") is not True:
+        return _json({"ok": False, "error": "Hãy xác nhận trước khi hủy liên kết."}, 400)
+    db = models.SessionLocal()
+    try:
+        account = db.get(models.AuthUser, user["id"])
+        if account is None or not unlink_telegram(db, account):
+            db.rollback()
+            return _json({"ok": False, "code": "only_login",
+                          "error": "Telegram đang là cách đăng nhập duy nhất. Hãy liên kết email trước."}, 409)
+        db.commit()
+        return _json({"ok": True, "message": "Đã hủy liên kết Telegram."})
+    except Exception:
+        db.rollback()
+        logger.exception("telegram_unlink_failed")
+        return _json({"ok": False, "error": "Không thể hủy liên kết lúc này. Vui lòng thử lại."}, 503)
+    finally:
+        db.close()
+
+
 @auth_bp.route("/api/account/phone", methods=["POST"])
 def api_account_update_phone():
     """C7: Logged-in user self-declares phone (nullable, no OTP, not sole order ownership proof)."""

@@ -46,6 +46,11 @@ body.dth-auth-page .dth-acct .dth-subnav {max-width:none;width:100%;margin-inlin
 .dth-acct-link .dth-link-status {flex:1 1 auto;min-width:0;color:inherit;}
 .dth-acct-link.is-linked::after {content:"✓";font-weight:800;}
 .dth-acct-link:last-child {margin-bottom:0;}
+.dth-acct-unlink {
+  flex:none;min-height:44px;padding:0 8px;border:0;background:none;color:inherit;font:inherit;font-size:.8125rem;font-weight:700;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;
+}
+.dth-acct-unlink:focus-visible {outline:3px solid var(--color-brand);outline-offset:2px;border-radius:8px;}
 
 .dth-acct .dth-order-item {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border:1.5px solid var(--color-line-strong);border-radius:14px;}
 .dth-acct .dth-order-actions {grid-column:1/-1;justify-content:space-between;margin-top:8px;}

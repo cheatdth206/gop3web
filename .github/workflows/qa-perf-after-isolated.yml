@@ -1,0 +1,82 @@
+name: Isolated Chromium storefront after-fix comparison
+on:
+  push:
+    branches: [qa/performance-after-20261225]
+permissions:
+  contents: read
+jobs:
+  chromium-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare local browser and dependencies before isolation
+        run: |
+          python -m pip install -r requirements.txt playwright cryptography
+          if ! command -v google-chrome && ! command -v chromium && ! command -v chromium-browser; then
+            python -m playwright install chromium --with-deps
+          fi
+      - name: Measure fixture pages inside loopback-only private namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -euc '
+            ip link set lo up
+            test "$(ip -o link | wc -l)" -eq 1
+            exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" PYTHONPATH="$PWD" DTH_ISOLATED_PERF_QA=1 DTH_PERF_RUNTIME_SMOKE=1 \
+              python tests/qa_public_perf_baseline.py
+          ' _ "$(id -un)" "$HOME" "$PATH"
+      - name: Save synthetic baseline screenshots and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-storefront-after
+          path: qa-perf-output/
+          retention-days: 1
+          if-no-files-found: warn
+
+  service-header-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare dependencies before isolation
+        run: |
+          python -m pip install -r requirements.txt playwright cryptography
+          if ! command -v google-chrome && ! command -v chromium && ! command -v chromium-browser; then
+            python -m playwright install chromium --with-deps
+          fi
+      - name: Actual service page layout and header on synthetic fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          sudo unshare --net bash -euc '
+            ip link set lo up
+            test "$(ip -o link | wc -l)" -eq 1
+            exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" PYTHONPATH="$PWD" \
+              DATABASE_URL="sqlite:///$4/service.sqlite" \
+              SESSION_SECRET=isolated-service-header-qa-not-production \
+              SECRET_KEY=isolated-service-header-qa-not-production \
+              DTH_PAYMENT_DEFAULTS_JSON="$5" FEATURE_COMMAND_PALETTE_SEARCH=true \
+              python -c "import runpy,requests; from unittest.mock import patch; p=patch.object(requests.sessions.Session,\"request\",side_effect=AssertionError(\"External HTTP forbidden in QA\")); p.start(); runpy.run_path(\"tests/qa_service_bento_browser.py\",run_name=\"__main__\")"
+          ' _ "$(id -un)" "$HOME" "$PATH" "$tmp" '{"bank_id":"970454","bank_name":"QA TEST","account_number":"QA0000000000001","account_name":"QA TEST","display_name":"QA TEST","phone":"0900000000"}'
+      - name: Save actual rendered header and service screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-service-header-screenshots
+          path: qa-service-bento-output/
+          retention-days: 1
+          if-no-files-found: warn

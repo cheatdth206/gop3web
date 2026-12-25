@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import contextmanager
 
 from sqlalchemy import (
     BigInteger,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    inspect as sa_inspect,
     text,
 )
 
@@ -260,6 +262,26 @@ _lock = threading.Lock()
 _ready_engine_id: int | None = None
 
 
+@contextmanager
+def shared_session_set_aside():
+    """``models.SessionLocal()`` is one session per thread. A request that has just committed still works with its
+    own, while code that runs after the commit may open and close "the" session. Inside this block that code gets
+    another one; afterwards the request finds its session as it left it."""
+    shared = models.SessionLocal
+    registry = getattr(shared, "registry", None)
+    if registry is None:  # A plain sessionmaker shares nothing.
+        yield
+        return
+    kept = registry() if registry.has() else None
+    registry.clear()
+    try:
+        yield
+    finally:
+        shared.remove()
+        if kept is not None:
+            registry.set(kept)
+
+
 def ensure_lumi_tables(force: bool = False) -> None:
     """Create the tables once per database. Later cold starts cost a single version lookup."""
     global _ready_engine_id
@@ -272,7 +294,9 @@ def ensure_lumi_tables(force: bool = False) -> None:
         if not force and _stored_version(engine) == SCHEMA_VERSION:
             _ready_engine_id = id(engine)
             return
-        models.init_db()  # auth_users must exist before the foreign keys that point at it.
+        if not _shop_ready(engine):
+            with shared_session_set_aside():
+                models.init_db()
         try:
             Base.metadata.create_all(bind=engine, tables=list(ALL_TABLES), checkfirst=True)
         except Exception as exc:
@@ -286,6 +310,13 @@ def ensure_lumi_tables(force: bool = False) -> None:
                 "ON CONFLICT (meta_key) DO UPDATE SET meta_value = excluded.meta_value"
             ), {"k": SCHEMA_KEY, "v": SCHEMA_VERSION})
         _ready_engine_id = id(engine)
+
+
+def _shop_ready(engine) -> bool:
+    """The foreign keys point at ``auth_users``. The shop's own set-up also tidies old rows, and this code can run
+    right after somebody's order was committed, so it is only called for a database that has no shop yet."""
+    found = sa_inspect(engine)
+    return found.has_table("auth_users") and found.has_table("dth_schema_meta")
 
 
 def _stored_version(engine) -> str:

@@ -11,6 +11,7 @@ import logging
 from sqlalchemy import inspect as sa_inspect
 
 import models
+import models_lumi
 from config.features import is_feature_enabled
 
 logger = logging.getLogger("dth.lumi.hooks")
@@ -72,7 +73,8 @@ def act(session) -> None:
         return  # Only a savepoint was released; nothing is committed yet.
     queue = session.info.pop(_QUEUE, None)
     if queue:
-        run(queue)
+        with models_lumi.shared_session_set_aside():
+            run(queue)
 
 
 def _safely(what: str, work, *args) -> None:

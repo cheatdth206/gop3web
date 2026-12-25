@@ -113,12 +113,7 @@ def test_twenty_identical_requests_over_http(lumi_db, api):
 def test_tables_are_added_to_a_shop_that_never_knew_lumi(lumi_db):
     """The structure of today's shop with data in it: nothing old changes, and running twice is harmless."""
     names = {table.name for table in models_lumi.ALL_TABLES}
-    with models.engine.begin() as conn:
-        for table in reversed(models_lumi.Base.metadata.sorted_tables):
-            if table.name in names:
-                conn.execute(text(f"DROP TABLE {table.name}"))
-        conn.execute(text("DELETE FROM dth_schema_meta WHERE meta_key = :k"), {"k": models_lumi.SCHEMA_KEY})
-    models_lumi._ready_engine_id = None
+    forget_lumi_tables()
     db = lumi_db()
     user = add_user(db)
     order = add_order(db, "MXH0001", 25_000, user=user)  # The hook finds no tables and must stay quiet.
@@ -136,6 +131,43 @@ def test_tables_are_added_to_a_shop_that_never_knew_lumi(lumi_db):
     links.open_pet(user.id, announce=False)
     points.sync_account(user.id)
     assert pet_of(user.id).points_balance == 60
+
+
+def forget_lumi_tables():
+    with models.engine.begin() as conn:
+        for table in reversed(models_lumi.Base.metadata.sorted_tables):
+            if table.name in {t.name for t in models_lumi.ALL_TABLES}:
+                conn.execute(text(f"DROP TABLE {table.name}"))
+        conn.execute(text("DELETE FROM dth_schema_meta WHERE meta_key = :k"), {"k": models_lumi.SCHEMA_KEY})
+    models_lumi._ready_engine_id = None
+
+
+def test_first_order_after_switching_on_keeps_its_session(lumi_db, monkeypatch):
+    """Creating the tables happens inside the commit of that order. The request goes on with its own session."""
+    forget_lumi_tables()
+    with models.engine.begin() as conn:  # The shop's own migration is due as well.
+        conn.execute(text("DELETE FROM dth_schema_meta WHERE meta_key = 'schema_version'"))
+    monkeypatch.setattr(models, "_DB_INITIALIZED", False)
+    monkeypatch.setattr(models, "init_db", lambda *a, **k: pytest.fail("the shop's set-up ran inside an order"))
+    db = lumi_db()
+    order = add_order(db, "MXH0002", 25_000)
+    db.refresh(order)
+    assert order.status == "PAID" and models.SessionLocal() is db
+    assert "lumi_pets" in inspect(models.engine).get_table_names()
+
+
+def test_hook_may_use_and_close_the_shared_session(lumi_db, monkeypatch):
+    def careless(order_id, *_a, **_k):
+        session = models.SessionLocal()
+        assert session.get(models.Order, order_id) is not None
+        session.close()
+        models.SessionLocal.remove()
+
+    monkeypatch.setattr(points, "reconcile_order_id", careless)
+    db = lumi_db()
+    order = add_order(db, "MXH0003", 25_000)
+    db.refresh(order)
+    assert models.SessionLocal() is db
 
 
 def test_interrupted_table_creation_is_finished_later(lumi_db):
@@ -217,7 +249,10 @@ def test_ordering_paying_and_looking_up_do_not_notice_lumi(lumi_db, monkeypatch,
     off = walk("off", 1)
     for name in ("FEATURE_LUMI_PET", "FEATURE_LUMI_POINTS", "FEATURE_LUMI_BOTS"):
         monkeypatch.setenv(name, "1")
-    on = walk("on", 2)
+    forget_lumi_tables()
+    first = walk("first", 2)  # The first order after switching on also creates the tables.
+    links.open_pet(user.id, announce=False)
+    on = walk("on", 3)
     credited = pet_of(user.id).points_balance
     assert credited > 10
 
@@ -226,8 +261,8 @@ def test_ordering_paying_and_looking_up_do_not_notice_lumi(lumi_db, monkeypatch,
 
     for module, name in ((points, "reconcile_order_id"), (points, "sync_account"), (links, "open_pet"), (models_lumi, "ensure_lumi_tables")):
         monkeypatch.setattr(module, name, broken)
-    down = walk("broken", 3)
-    assert off == on == down
+    down = walk("broken", 4)
+    assert off == first == on == down
     assert off["create"][0] == off["paid"][0] == off["status"][0] == off["home"][0] == 200
 
 

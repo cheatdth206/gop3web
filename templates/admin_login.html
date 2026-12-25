@@ -234,6 +234,10 @@
               credentials: "include",
             });
             const checkData = await checkRes.json().catch(() => ({}));
+            if (checkRes.ok && checkData.requires_2fa_enrollment) {
+              window.location.replace("/admin/2fa-setup");
+              return;
+            }
             if (checkRes.ok && (checkData.ok || checkData.is_admin || checkData.success)) {
               window.location.replace(buildAuthedDestination(existingToken));
               return;
@@ -322,6 +326,11 @@
           }
           if (!response.ok || !data.success) {
             throw new Error(data.error || data.msg || data.message || ("Đăng nhập thất bại (HTTP " + response.status + ")."));
+          }
+          if (data.requires_2fa_enrollment) {
+            clearStoredToken();
+            window.location.replace("/admin/2fa-setup");
+            return;
           }
           if (data.admin_token) {
             setStoredToken(data.admin_token);

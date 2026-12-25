@@ -148,6 +148,10 @@ def _begin_2fa_change(data, action):
     sid, _ = _current_2fa_admin_context()
     if not sid:
         return _private_2fa_response({"ok": False, "error": "Vui lòng đăng nhập lại để thay đổi bảo mật."}, 409)
+    if action == "disable":
+        from services.admin_password_policy import is_admin_2fa_required
+        if is_admin_2fa_required():
+            return _private_2fa_response({"ok": False, "error": "Hệ thống đang bắt buộc 2FA (ADMIN_REQUIRE_2FA) nên không thể tắt."}, 409)
     ok, error, status = _reauth_2fa_password(data.get("password"))
     if not ok:
         return _private_2fa_response(error, status)

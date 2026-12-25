@@ -310,6 +310,44 @@ def _b64url_decode(val: str) -> bytes:
     return base64.urlsafe_b64decode((val + padding).encode("ascii"))
 
 
+# With ADMIN_REQUIRE_2FA on but no factor enrolled yet, a password-only session
+# may reach these endpoints and nothing else.
+_ADMIN_2FA_ENROLL_PATHS = frozenset({
+    "/admin/2fa-setup",
+    "/api/admin/check-auth",
+    "/api/admin/logout",
+    "/api/admin/2fa/status",
+    "/api/admin/2fa/setup/start",
+    "/api/admin/2fa/setup/confirm",
+    "/api/admin/2fa/setup/cancel",
+})
+_ADMIN_2FA_ENROLL_TTL = 900
+
+
+def _admin_session_key_fingerprint() -> str:
+    """Bind admin cookies to SESSION_SECRET too, so rotating it signs every admin out."""
+    raw = str(os.getenv("SESSION_SECRET") or "").strip()
+    return hashlib.sha256(b"dth_admin_session_key_v1:" + raw.encode("utf-8")).hexdigest()[:16] if raw else ""
+
+
+def admin_2fa_enrollment_pending() -> bool:
+    """True for a password-only session that must still enroll 2FA."""
+    from services.admin_password_policy import is_admin_2fa_required
+    from services.security_auth import is_admin_2fa_enabled
+    return bool(
+        (session.get("is_admin") or session.get("admin_logged_in"))
+        and not session.get("admin_2fa_passed")
+        and is_admin_2fa_required()
+        and not is_admin_2fa_enabled("admin")
+    )
+
+
+def _admin_2fa_satisfied(passed: bool) -> bool:
+    from services.admin_password_policy import is_admin_2fa_required
+    from services.security_auth import is_admin_2fa_enabled
+    return bool(passed) or not (is_admin_2fa_required() or is_admin_2fa_enabled("admin"))
+
+
 def _get_admin_token_secret() -> bytes:
     """Derive HMAC signing key strictly from app.secret_key / persistent DB secret (consistent across Vercel containers)."""
     secret_str = ""
@@ -337,7 +375,8 @@ def _get_admin_token_secret() -> bytes:
             or _EPHEMERAL_ADMIN_TOKEN_FALLBACK_SECRET
         )
         secret_str = hashlib.sha256(f"dth_session_v1:{seed}".encode("utf-8")).hexdigest()
-    return hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
+    label = b"dth_admin_token_v1" + _admin_session_key_fingerprint().encode("ascii")
+    return hmac.new(secret_str.encode("utf-8"), label, hashlib.sha256).digest()
 
 
 def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None, *, two_factor_passed: bool = False, session_id: str | None = None) -> str:
@@ -430,8 +469,7 @@ def verify_admin_auth_token(token, return_payload: bool = False):
         return invalid_ret
 
     try:
-        from services.security_auth import is_admin_2fa_enabled
-        if is_admin_2fa_enabled("admin") and payload.get("2fa") is not True:
+        if not _admin_2fa_satisfied(payload.get("2fa") is True):
             return invalid_ret
     except Exception:
         return invalid_ret
@@ -502,6 +540,7 @@ def _establish_admin_session(tg_id=None, *, two_factor_passed: bool = False) -> 
     session["admin_tv"] = int(current_tv)
     session["admin_2fa_passed"] = bool(two_factor_passed)
     session["admin_sid"] = secrets.token_hex(16)
+    session["admin_skf"] = _admin_session_key_fingerprint()
     if tg_id is not None and str(tg_id).strip():
         session["admin_tg_id"] = str(tg_id).strip()
     return expires_at
@@ -514,13 +553,16 @@ def is_admin_authenticated():
     if has_session_flag:
         expires_at = session.get("admin_expires_at")
         if isinstance(expires_at, (int, float)) and now_ts < expires_at:
-            # #146 Enforce 2FA session flag when Admin 2FA is explicitly enabled in DB
+            # #146 Enforce the 2FA session flag when 2FA is enrolled or required by ADMIN_REQUIRE_2FA
             try:
-                from services.security_auth import is_admin_2fa_enabled
-
-                if is_admin_2fa_enabled("admin") and not session.get("admin_2fa_passed"):
+                if not _admin_2fa_satisfied(bool(session.get("admin_2fa_passed"))) and not (
+                    request.path in _ADMIN_2FA_ENROLL_PATHS and admin_2fa_enrollment_pending()
+                ):
                     return False
             except Exception:
+                return False
+            if session.get("admin_skf", _admin_session_key_fingerprint()) != _admin_session_key_fingerprint():
+                session.clear()
                 return False
             has_rev_meta = ("admin_tv" in session) or ("admin_iat" in session)
             if not has_rev_meta and not _admin_session_revoked(_admin_cookie_identity()):
@@ -933,6 +975,18 @@ def admin_login():
         except Exception:
             current_app.logger.exception("Admin login audit log failed")
         expires_at = _establish_admin_session(tg_id=tg_id)
+        from services.admin_password_policy import is_admin_2fa_required
+        if is_admin_2fa_required():
+            # No factor is enrolled yet: grant a short session for the setup page only, no bearer token.
+            expires_at = session["admin_expires_at"] = time.time() + _ADMIN_2FA_ENROLL_TTL
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "requires_2fa_enrollment": True,
+                "redirect": "/admin/2fa-setup",
+                "expires_at": expires_at,
+                "msg": "Hệ thống yêu cầu bật xác thực 2 bước trước khi vào quản trị.",
+            })
         admin_token = issue_admin_auth_token(tg_id=tg_id, session_id=session.get("admin_sid"))
         return jsonify({
             "ok": True,
@@ -1023,8 +1077,7 @@ def admin_telegram_webapp_login():
         }), 403
 
     try:
-        from services.security_auth import is_admin_2fa_enabled
-        if is_admin_2fa_enabled("admin"):
+        if not _admin_2fa_satisfied(False):
             return jsonify({"ok": False, "success": False, "msg": "Vui lòng đăng nhập bằng mật khẩu và 2FA."}), 403
     except Exception:
         return jsonify({"ok": False, "success": False, "msg": "Không thể xác minh bảo mật đăng nhập."}), 503
@@ -1061,6 +1114,31 @@ def admin_logout():
                         "msg": "Chưa thể hủy phiên đăng nhập. Vui lòng thử lại."}), 503
     session.clear()
     return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất thiết bị này."})
+
+
+@admin_bp.route("/api/admin/logout-all", methods=["POST"])
+@admin_required
+def admin_logout_all_sessions():
+    """Revoke every admin cookie and bearer token issued so far, on every device."""
+    def _op(db, setting_cls):
+        result = _bump_admin_revocation_state_in_tx(db, setting_cls, time.time())
+        db.commit()
+        return result
+    try:
+        revoked = _run_app_config_tx(_op, None)
+    except Exception:
+        revoked = None
+    if not revoked:
+        current_app.logger.warning("Admin revoke-all could not be persisted")
+        return jsonify({"ok": False, "success": False,
+                        "msg": "Chưa thể đăng xuất mọi phiên. Vui lòng thử lại."}), 503
+    try:
+        from services.security_ops import log_admin_action
+        log_admin_action(action="logout_all", entity="admin_session", entity_id="admin", after={"success": True})
+    except Exception:
+        current_app.logger.exception("Admin logout-all audit log failed")
+    session.clear()
+    return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất mọi phiên quản trị. Hãy đăng nhập lại."})
 
 
 _DEFAULT_OPERATIONAL_MSG = "Hoạt động bình thường"
@@ -5044,7 +5122,16 @@ def _build_admin_page_ctx(active_page: str) -> dict:
     except Exception:
         vip_tiers = list(models.DEFAULT_VIP_TIERS)
 
+    from services.admin_password_policy import admin_password_problems
+    try:
+        from services.security_auth import is_admin_2fa_enabled
+        two_factor_active = is_admin_2fa_enabled("admin")
+    except Exception:
+        two_factor_active = False
+
     return {
+        "admin_password_problems": admin_password_problems(get_admin_password()),
+        "admin_2fa_active": two_factor_active,
         "active_page": active_page,
         "cfg": mask_config_secrets(cfg if isinstance(cfg, dict) else {}),
         "is_sale": is_sale,

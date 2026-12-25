@@ -12,6 +12,20 @@
 
 {% block content %}
 <section class="admin-panel active maple-dashboard" id="panel-dashboard" data-screen-label="admin-dashboard">
+  {% if admin_password_problems or not admin_2fa_active %}
+  <div class="low-balance-watchdog-banner" id="dashAdminSecurityBanner" role="alert">
+    <div class="watchdog-banner-left">
+      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+      <div>
+        {% if admin_password_problems %}<strong>Mật khẩu admin yếu:</strong> {{ admin_password_problems|join(', ') }}. Đổi ngay biến ADMIN_PASSWORD (tối thiểu 16 ký tự ngẫu nhiên).{% endif %}
+        {% if not admin_2fa_active %}<strong>Chưa bật xác thực 2 bước (2FA)</strong> cho tài khoản quản trị.{% endif %}
+      </div>
+    </div>
+    <div class="watchdog-banner-actions">
+      <a href="/admin/settings#admin2faSettings" class="btn-sm btn-secondary">Mở cài đặt bảo mật</a>
+    </div>
+  </div>
+  {% endif %}
   <!-- Low-Balance Watchdog Alert Banner (AutoNhanh & TangTim) -->
   <div class="low-balance-watchdog-banner" id="dashLowBalanceBanner" hidden role="alert">
     <div class="watchdog-banner-left">

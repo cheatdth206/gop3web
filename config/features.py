@@ -60,6 +60,10 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "restock_reopen_alerts": True,
     "stock_vault_instant_warranty": True,
     "premium_renewal_voucher_reminder": True,
+    # LUMI-DTH 4D. The first switch turns the whole feature off; the others need it on.
+    "lumi_pet": False,     # Mini App, its APIs and the /admin page
+    "lumi_points": False,  # crediting orders and the welcome bonus
+    "lumi_bots": False,    # LUMI buttons, cards and menu in the Telegram bots
 }
 
 FEATURE_ENV_MAP: dict[str, str] = {
@@ -113,6 +117,9 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "restock_reopen_alerts": "FEATURE_RESTOCK_REOPEN_ALERTS",
     "stock_vault_instant_warranty": "FEATURE_STOCK_VAULT_INSTANT_WARRANTY",
     "premium_renewal_voucher_reminder": "FEATURE_PREMIUM_RENEWAL_VOUCHER_REMINDER",
+    "lumi_pet": "FEATURE_LUMI_PET",
+    "lumi_points": "FEATURE_LUMI_POINTS",
+    "lumi_bots": "FEATURE_LUMI_BOTS",
 }
 
 PWA_INSTALL_DISMISS_DAYS: int = 7

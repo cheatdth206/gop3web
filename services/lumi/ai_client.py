@@ -1,0 +1,276 @@
+"""HTTP client of the pet AI. It shares nothing with the shop's consultation AI.
+
+Protocols, checked against the providers' own references on 2026-12-25:
+- OpenAI ``POST {base}/chat/completions`` (``max_completion_tokens``, ``response_format``)
+  https://platform.openai.com/docs/api-reference/chat/create
+- OpenRouter, same shape, 402 means no credit left
+  https://openrouter.ai/docs/api-reference/errors
+- Gemini ``POST {base}/v1beta/models/{model}:generateContent`` with the key in ``x-goog-api-key``
+  https://ai.google.dev/api/generate-content
+
+Destination policy, the same for chat and for the test button: HTTPS on port 443, a public host name, every
+resolved address public, the connection pinned to the address that was checked, and no redirects.
+"""
+from __future__ import annotations
+
+import http.client
+import ipaddress
+import json
+import re
+import socket
+import ssl
+import time
+from dataclasses import dataclass
+from urllib.parse import quote, urlsplit
+
+EMOTIONS = ("joy", "love", "hungry", "sleepy", "fire", "proud", "wink")
+TIMEOUT_SECONDS = 8.0
+MAX_RESPONSE_BYTES = 256 * 1024
+MAX_REPLY_CHARS = 600
+
+MESSAGES = {
+    "unconfigured": "Chưa nhập đủ nhà cung cấp, model và địa chỉ máy chủ.",
+    "no_token": "Chưa có token cho đích này. Nhập token rồi thử lại.",
+    "blocked_destination": "Địa chỉ máy chủ không được phép (chỉ nhận HTTPS công khai).",
+    "redirect": "Máy chủ chuyển hướng sang nơi khác, yêu cầu đã bị chặn.",
+    "auth": "Nhà cung cấp từ chối token (sai, hết hạn hoặc thiếu quyền).",
+    "quota": "Tài khoản AI đã hết hạn mức hoặc hết tiền.",
+    "rate_limited": "Nhà cung cấp báo gọi quá nhanh. Thử lại sau ít phút.",
+    "bad_request": "Nhà cung cấp không nhận yêu cầu. Kiểm tra tên model và Base URL.",
+    "server": "Máy chủ AI đang lỗi.",
+    "timeout": "Máy chủ AI trả lời quá lâu.",
+    "network": "Không kết nối được tới máy chủ AI.",
+    "bad_format": "Máy chủ có trả lời nhưng sai định dạng LUMI cần.",
+}
+
+
+class DestinationError(Exception):
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+class AIError(Exception):
+    """Only a fixed code leaves this module: never a URL, a response body or the token."""
+
+    def __init__(self, code: str, status: int | None = None):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    emotion: str
+    latency_ms: int
+
+
+# --- Destination ------------------------------------------------------------------------------------------
+
+def normalize_base_url(url) -> str:
+    text = str(url or "").strip()
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        raise DestinationError("Base URL không hợp lệ.") from None
+    host = (parts.hostname or "").lower().rstrip(".")
+    if parts.scheme != "https":
+        raise DestinationError("Base URL phải bắt đầu bằng https://")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise DestinationError("Base URL không được chứa tài khoản, tham số ? hoặc #")
+    if port not in (None, 443):
+        raise DestinationError("Base URL chỉ được dùng cổng HTTPS mặc định.")
+    if not re.fullmatch(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}", host):
+        raise DestinationError("Base URL phải là tên miền công khai, không phải địa chỉ IP.")
+    if host.endswith((".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".arpa", ".test", ".invalid")):
+        raise DestinationError("Base URL không được trỏ vào mạng nội bộ.")
+    path = parts.path.rstrip("/")
+    if len(path) > 200 or not re.fullmatch(r"[A-Za-z0-9._~/-]*", path) or ".." in path:
+        raise DestinationError("Đường dẫn trong Base URL không hợp lệ.")
+    return f"https://{host}{path}"
+
+
+def _is_public(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return _is_public(str(ip.ipv4_mapped))
+        if ip.sixtofour is not None or ip.teredo is not None or ip in ipaddress.ip_network("64:ff9b::/96"):
+            return False
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved
+
+
+def resolve_public(host: str) -> str:
+    """One checked address. A name with any private address is refused, so DNS tricks do not help."""
+    try:
+        found = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise AIError("network") from None
+    addresses = list(dict.fromkeys(entry[4][0].split("%")[0] for entry in found))
+    if not addresses or not all(_is_public(address) for address in addresses):
+        raise AIError("blocked_destination")
+    # Serverless hosts often have no IPv6 route.
+    return next((address for address in addresses if ":" not in address), addresses[0])
+
+
+class _PinnedConnection(http.client.HTTPSConnection):
+    """Connects to the address that was checked; TLS still verifies the host name."""
+
+    def __init__(self, host: str, address: str, timeout: float, context: ssl.SSLContext):
+        super().__init__(host, 443, timeout=timeout, context=context)
+        self._address, self._tls = address, context
+
+    def connect(self):
+        raw = socket.create_connection((self._address, self.port), self.timeout)
+        try:
+            self.sock = self._tls.wrap_socket(raw, server_hostname=self.host)
+        except BaseException:
+            raw.close()
+            raise
+
+
+def send(url: str, headers: dict, body: bytes, timeout: float) -> tuple[int, bytes]:
+    """One POST within ``timeout`` seconds overall. Returns the status and at most 256 KB."""
+    deadline = time.monotonic() + timeout
+    parts = urlsplit(url)
+    address = resolve_public(parts.hostname)
+    connection = _PinnedConnection(parts.hostname, address, min(4.0, timeout), ssl.create_default_context())
+    try:
+        connection.connect()
+        connection.sock.settimeout(max(0.1, deadline - time.monotonic()))
+        connection.request("POST", parts.path, body=body, headers=headers)
+        response = connection.getresponse()
+        data = b""
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError
+            if connection.sock is not None:
+                connection.sock.settimeout(left)
+            chunk = response.read1(16384)
+            if not chunk:
+                return response.status, data
+            data += chunk
+            if len(data) > MAX_RESPONSE_BYTES:
+                raise AIError("bad_format", response.status)
+    except AIError:
+        raise
+    except TimeoutError:
+        raise AIError("timeout") from None
+    except (OSError, http.client.HTTPException):
+        raise AIError("network") from None
+    finally:
+        connection.close()
+
+
+# --- Protocols --------------------------------------------------------------------------------------------
+
+_SCHEMA = {
+    "type": "object",
+    "properties": {"reply": {"type": "string"}, "emotion": {"type": "string", "enum": list(EMOTIONS)}},
+    "required": ["reply", "emotion"],
+}
+
+
+def _openai_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool) -> tuple[str, dict, dict]:
+    body = {"model": ai["model"], "messages": [{"role": "system", "content": system}, *messages]}
+    # OpenAI and OpenRouter replaced ``max_tokens``; most self-hosted servers only know the old name.
+    body["max_tokens" if ai["provider"] == "custom" else "max_completion_tokens"] = ai["max_tokens"]
+    if not plain:
+        body["temperature"] = ai["temperature"]
+        body["response_format"] = {"type": "json_object"}
+    return f"{ai['base_url']}/chat/completions", {"Authorization": f"Bearer {token}"}, body
+
+
+def _gemini_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool) -> tuple[str, dict, dict]:
+    config = {"maxOutputTokens": ai["max_tokens"], "responseMimeType": "application/json"}
+    if not plain:
+        config["temperature"] = ai["temperature"]
+        config["responseSchema"] = {**_SCHEMA, "type": "OBJECT", "properties": {
+            "reply": {"type": "STRING"}, "emotion": {"type": "STRING", "enum": list(EMOTIONS)}}}
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                     for m in messages],
+        "generationConfig": config,
+    }
+    model = quote(ai["model"].removeprefix("models/"), safe="")
+    return f"{ai['base_url']}/v1beta/models/{model}:generateContent", {"x-goog-api-key": token}, body
+
+
+def _openai_text(data: dict) -> str:
+    content = data["choices"][0]["message"]["content"]
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return content
+
+
+def _gemini_text(data: dict) -> str:
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(part.get("text", "") for part in parts if not part.get("thought"))
+
+
+def _error_for(status: int, body: bytes) -> AIError:
+    text = body[:4096].decode("utf-8", "replace").lower()
+    if 300 <= status < 400:
+        return AIError("redirect", status)
+    if status in (401, 403) or (status == 400 and "api_key_invalid" in text):
+        return AIError("auth", status)
+    if status == 402 or (status == 429 and ("insufficient_quota" in text or "billing" in text)):
+        return AIError("quota", status)
+    if status == 429:
+        return AIError("rate_limited", status)
+    if status == 408:
+        return AIError("timeout", status)
+    return AIError("server" if status >= 500 else "bad_request", status)
+
+
+def parse_reply(text) -> tuple[str, str]:
+    """Accept only the agreed shape: a short text and one of seven emotions."""
+    if not isinstance(text, str):
+        raise AIError("bad_format", 200)
+    match = re.search(r"\{.*\}", text, re.S)  # Some models wrap JSON in a code fence.
+    try:
+        data = json.loads(match.group(0)) if match else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("reply"), str) or data.get("emotion") not in EMOTIONS:
+        raise AIError("bad_format", 200)
+    reply = "".join(ch for ch in data["reply"] if ch == "\n" or ch.isprintable() or ch == "\u200d").strip()
+    if not 1 <= len(reply) <= MAX_REPLY_CHARS:
+        raise AIError("bad_format", 200)
+    return reply, data["emotion"]
+
+
+def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float = TIMEOUT_SECONDS) -> Reply:
+    if not ai.get("model") or not ai.get("base_url"):
+        raise AIError("unconfigured")
+    if not token:
+        raise AIError("no_token")
+    try:
+        if normalize_base_url(ai["base_url"]) != ai["base_url"]:
+            raise AIError("blocked_destination")
+    except DestinationError:
+        raise AIError("blocked_destination") from None
+    build, extract = ((_gemini_request, _gemini_text) if ai["protocol"] == "gemini"
+                      else (_openai_request, _openai_text))
+    started = time.monotonic()
+    for plain in (False, True):
+        url, auth, body = build(ai, token, system, messages, plain)
+        left = timeout - (time.monotonic() - started)
+        if left <= 0.5:
+            raise AIError("timeout")
+        status, raw = send(url, {"Content-Type": "application/json", "Accept": "application/json",
+                                 "User-Agent": "lumi-pet/1.0", **auth}, json.dumps(body).encode(), left)
+        if status == 400 and not plain and b"api_key_invalid" not in raw.lower():
+            continue  # Some models refuse temperature or JSON mode: ask once more without them.
+        break
+    if status != 200:
+        raise _error_for(status, raw)
+    try:
+        text = extract(json.loads(raw))
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise AIError("bad_format", status) from None
+    reply, emotion = parse_reply(text)
+    return Reply(reply, emotion, int((time.monotonic() - started) * 1000))

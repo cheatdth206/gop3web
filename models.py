@@ -2696,6 +2696,30 @@ def _dth_after_commit_order_push(session):
         pass
 
 
+@event.listens_for(Session, "after_flush")
+def _dth_after_flush_lumi(session, flush_context):
+    _call_lumi_hook("collect", session)
+
+
+@event.listens_for(Session, "after_rollback")
+def _dth_after_rollback_lumi(session):
+    _call_lumi_hook("forget", session)
+
+
+@event.listens_for(Session, "after_commit")
+def _dth_after_commit_lumi(session):
+    _call_lumi_hook("act", session)
+
+
+def _call_lumi_hook(name: str, session) -> None:
+    """The pet follows orders and accounts. It must never be able to break them."""
+    try:
+        from services.lumi import hooks
+        getattr(hooks, name)(session)
+    except Exception:
+        logging.getLogger("dth.lumi.hooks").exception("lumi_hook_failed what=%s", name)
+
+
 def dispose_stale_engine(target_engine=None) -> None:
     """Safely dispose stale pooled connections and clear thread-local scoped session."""
     eng = target_engine or engine

@@ -21,12 +21,17 @@ import socket
 import ssl
 import time
 from dataclasses import dataclass
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 EMOTIONS = ("joy", "love", "hungry", "sleepy", "fire", "proud", "wink")
 TIMEOUT_SECONDS = 8.0
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_REPLY_CHARS = 600
+GEMINI_BASE = "https://generativelanguage.googleapis.com"
+GEMINI_AUTH_REASONS = {"API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "API_KEY_EXPIRED",
+                       "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED",
+                       "API_KEY_ANDROID_APP_BLOCKED", "API_KEY_IOS_APP_BLOCKED",
+                       "ACCESS_TOKEN_TYPE_UNSUPPORTED", "CREDENTIALS_MISSING", "SERVICE_DISABLED"}
 
 MESSAGES = {
     "unconfigured": "Chưa nhập đủ nhà cung cấp, model và địa chỉ máy chủ.",
@@ -53,9 +58,10 @@ class DestinationError(Exception):
 class AIError(Exception):
     """Only a fixed code leaves this module: never a URL, a response body or the token."""
 
-    def __init__(self, code: str, status: int | None = None):
+    def __init__(self, code: str, status: int | None = None, reason: str = ""):
         super().__init__(code)
         self.code, self.status = code, status
+        self.reason = reason if reason in GEMINI_AUTH_REASONS else ""
 
 
 @dataclass(frozen=True)
@@ -131,7 +137,12 @@ class _PinnedConnection(http.client.HTTPSConnection):
 
 
 def send(url: str, headers: dict, body: bytes, timeout: float) -> tuple[int, bytes]:
-    """One POST within ``timeout`` seconds overall. Returns the status and at most 256 KB."""
+    """One POST within the deadline."""
+    return _request("POST", url, headers, body, timeout)
+
+
+def _request(method: str, url: str, headers: dict, body: bytes | None, timeout: float) -> tuple[int, bytes]:
+    """Pinned HTTPS request; no redirects, bounded response and deadline."""
     deadline = time.monotonic() + timeout
     parts = urlsplit(url)
     address = resolve_public(parts.hostname)
@@ -139,7 +150,7 @@ def send(url: str, headers: dict, body: bytes, timeout: float) -> tuple[int, byt
     try:
         connection.connect()
         connection.sock.settimeout(max(0.1, deadline - time.monotonic()))
-        connection.request("POST", parts.path, body=body, headers=headers)
+        connection.request(method, parts.path + ("?" + parts.query if parts.query else ""), body=body, headers=headers)
         response = connection.getresponse()
         data = b""
         while True:
@@ -211,12 +222,25 @@ def _gemini_text(data: dict) -> str:
     return "".join(part.get("text", "") for part in parts if not part.get("thought"))
 
 
-def _error_for(status: int, body: bytes) -> AIError:
+def _gemini_reason(body: bytes) -> str:
+    # Only known fixed reason strings, never the provider's message or metadata.
+    try:
+        error = json.loads(body).get("error", {})
+        for detail in error.get("details", []):
+            if isinstance(detail, dict) and detail.get("reason") in GEMINI_AUTH_REASONS:
+                return detail["reason"]
+    except (ValueError, TypeError, AttributeError):
+        pass
+    return ""
+
+
+def _error_for(status: int, body: bytes, *, gemini: bool = False) -> AIError:
+    reason = _gemini_reason(body) if gemini else ""
     text = body[:4096].decode("utf-8", "replace").lower()
     if 300 <= status < 400:
         return AIError("redirect", status)
-    if status in (401, 403) or (status == 400 and "api_key_invalid" in text):
-        return AIError("auth", status)
+    if status in (401, 403) or (status == 400 and (reason or "api_key_invalid" in text)):
+        return AIError("auth", status, reason)
     if status == 402 or (status == 429 and ("insufficient_quota" in text or "billing" in text)):
         return AIError("quota", status)
     if status == 429:
@@ -263,14 +287,77 @@ def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float 
             raise AIError("timeout")
         status, raw = send(url, {"Content-Type": "application/json", "Accept": "application/json",
                                  "User-Agent": "lumi-pet/1.0", **auth}, json.dumps(body).encode(), left)
-        if status == 400 and not plain and b"api_key_invalid" not in raw.lower():
+        if status == 400 and not plain and _error_for(status, raw, gemini=ai["protocol"] == "gemini").code == "bad_request":
             continue  # Some models refuse temperature or JSON mode: ask once more without them.
         break
     if status != 200:
-        raise _error_for(status, raw)
+        raise _error_for(status, raw, gemini=ai["protocol"] == "gemini")
     try:
         text = extract(json.loads(raw))
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise AIError("bad_format", status) from None
     reply, emotion = parse_reply(text)
     return Reply(reply, emotion, int((time.monotonic() - started) * 1000))
+
+
+def diagnostic_message(error: AIError, provider: str) -> str:
+    if provider != "gemini":
+        return MESSAGES[error.code]
+    if error.code == "auth":
+        if error.reason == "API_KEY_INVALID":
+            return "Google báo API_KEY_INVALID: API key không được chấp nhận. Tạo hoặc kiểm tra khóa trong Google AI Studio, dán khóa mới rồi thử lại."
+        if error.reason in {"API_KEY_SERVICE_BLOCKED", "SERVICE_DISABLED"}:
+            return "Google báo khóa hoặc dự án không có quyền Gemini API. Kiểm tra Generative Language API và giới hạn của khóa trong Google Cloud."
+        if error.reason in {"API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", "API_KEY_ANDROID_APP_BLOCKED", "API_KEY_IOS_APP_BLOCKED"}:
+            return "Giới hạn ứng dụng của khóa không phù hợp với máy chủ DTHub. Dùng khóa dành cho backend Gemini, không phải khóa giới hạn theo trình duyệt hoặc ứng dụng di động."
+        if error.reason == "ACCESS_TOKEN_TYPE_UNSUPPORTED":
+            return "Google không chấp nhận loại khóa này. Dùng API key (Authorization key) tạo trong Google AI Studio, không dùng access token OAuth."
+        return "Google từ chối API key. Kiểm tra khóa Gemini trong Google AI Studio, quyền và trạng thái dự án; khóa mới có thể cần khoảng một phút để hoạt động."
+    if error.code == "bad_request" and error.status == 404:
+        return "Google không tìm thấy model hoặc project chưa được cấp quyền dùng model đó. Bấm Kiểm tra API key & tải model để chọn lại."
+    return MESSAGES[error.code]
+
+
+def list_gemini_models(token: str, timeout: float = TIMEOUT_SECONDS) -> tuple[list[str], bool]:
+    """Read the official model catalog using the key, without generating a reply.
+
+    Keep this fixed to Google, retain the same TLS/destination checks, limit pages
+    and time, and return only validated model IDs (not provider descriptions).
+    """
+    if not token:
+        raise AIError("no_token")
+    started = time.monotonic()
+    models = set()
+    page_token = ""
+    for _ in range(4):
+        params = {"pageSize": 50}
+        if page_token:
+            params["pageToken"] = page_token
+        left = timeout - (time.monotonic() - started)
+        if left <= .5:
+            raise AIError("timeout")
+        status, raw = _request("GET", f"{GEMINI_BASE}/v1beta/models?{urlencode(params)}",
+                               {"x-goog-api-key": token, "Accept": "application/json",
+                                "User-Agent": "lumi-pet/1.0"}, None, left)
+        if status != 200:
+            raise _error_for(status, raw, gemini=True)
+        try:
+            payload = json.loads(raw)
+            entries = payload.get("models", [])
+            if not isinstance(entries, list):
+                raise ValueError
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                name = entry.get("name")
+                methods = entry.get("supportedGenerationMethods")
+                if isinstance(name, str) and re.fullmatch(r"models/[A-Za-z0-9][A-Za-z0-9._-]{0,119}", name) and isinstance(methods, list) and "generateContent" in methods:
+                    models.add(name.removeprefix("models/"))
+            page_token = payload.get("nextPageToken", "")
+            if not isinstance(page_token, str) or len(page_token) > 1024:
+                raise ValueError
+        except (AttributeError, TypeError, ValueError):
+            raise AIError("bad_format", status) from None
+        if not page_token:
+            return sorted(models), False
+    return sorted(models), True

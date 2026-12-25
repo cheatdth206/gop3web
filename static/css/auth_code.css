@@ -1,0 +1,64 @@
+/* One-time code step on /dang-nhap and /tai-khoan. Tokens only. */
+[data-code-flow] [hidden] {
+  display: none !important;
+}
+
+.dth-code-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.dth-code-step .dth-wizard-field {
+  margin: 0;
+}
+
+.dth-code-hint {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.dth-code-input.dth-wizard-input {
+  min-height: 56px;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-indent: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dth-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dth-code-actions > button {
+  flex: 1 1 140px;
+}
+
+.dth-code-bot,
+.dth-login-telegram {
+  box-sizing: border-box;
+  min-height: 48px;
+  text-align: center;
+}
+
+[data-code-feedback] {
+  margin-top: 12px;
+}
+
+.dth-link-status {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+#accountLinkFlow {
+  margin-top: 14px;
+}

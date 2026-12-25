@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Đăng nhập tài khoản • DTHub</title>
   <link rel="canonical" href="{{ canonical_origin }}/dang-nhap">
-  <meta name="description" content="Đăng nhập nhanh bằng liên kết Email 1 lần an toàn, không cần mật khẩu hay mã OTP SMS tại DTHub.">
+  <meta name="description" content="Đăng nhập DTHub bằng mã 6 số gửi qua Telegram hoặc Email. Không cần mật khẩu, không gửi SMS.">
   <meta name="theme-color" content="#6459DB">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -66,6 +66,7 @@
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/login_bundle.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth_code.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
 </head>
@@ -74,6 +75,7 @@
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner %}
+  {% from 'partials/auth_code_step.html' import auth_code_step %}
 
   {{ public_header(brand_name='DTHub', active_nav='account', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
@@ -85,7 +87,7 @@
         <div class="dth-login-intro-copy">
           <span class="dth-login-badge">✦ ĐĂNG NHẬP AN TOÀN</span>
           <h1 id="loginHeading" class="dth-auth-title">Đăng nhập <span class="hl">DTHub</span></h1>
-          <p class="dth-auth-sub">Đồng bộ lịch sử đơn hàng và tra cứu nhanh qua Email. Không gửi SMS, không yêu cầu mật khẩu.</p>
+          <p class="dth-auth-sub">Nhận mã 6 số qua Telegram hoặc Email để đồng bộ lịch sử đơn hàng. Không cần mật khẩu.</p>
         </div>
         <svg class="dth-login-sticker" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true" focusable="false">
           <rect x="9" y="19" width="68" height="51" rx="10" fill="#0F172A"/>
@@ -114,27 +116,42 @@
         <span>Đang xác thực tự động từ Telegram Mini App...</span>
       </div>
 
-      {% if email_magic_enabled %}
-      <form id="magicLinkForm" novalidate>
-        <div class="dth-wizard-field">
-          <label for="magicEmailInput">Email nhận liên kết đăng nhập (1 lần, hiệu lực 15 phút)</label>
-          <input
-            type="email"
-            id="magicEmailInput"
-            class="dth-wizard-input"
-            inputmode="email"
-            autocomplete="email"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            placeholder="ban@example.com"
-            required
-          >
+      {% if telegram_login_enabled or email_login_enabled %}
+      <div id="loginCodeFlow" data-code-flow data-next="{{ next_path }}" data-email-url="/api/auth/email-code/request" data-telegram-url="/api/auth/telegram-code/start" data-verify-url="/api/auth/code/verify" data-pending="{{ (pending_step | tojson | forceescape) if pending_step else '' }}">
+        <div data-code-choose>
+          {% if telegram_login_enabled %}
+          <button type="button" id="btnTelegramLogin" class="dth-btn-outline dth-btn-full dth-login-telegram" data-code-telegram>Đăng nhập bằng Telegram</button>
+          {% endif %}
+          {% if telegram_login_enabled and email_login_enabled %}
+          <div class="dth-auth-divider">hoặc dùng Email</div>
+          {% endif %}
+          {% if email_login_enabled %}
+          <form id="emailCodeForm" data-code-email-form novalidate>
+            <div class="dth-wizard-field">
+              <label for="loginEmailInput">Gmail hoặc email khác</label>
+              <input
+                type="email"
+                id="loginEmailInput"
+                class="dth-wizard-input"
+                data-code-email
+                inputmode="email"
+                autocomplete="email"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="ban@example.com"
+                aria-describedby="authCodeFeedback"
+                required
+              >
+            </div>
+            <button type="submit" id="btnEmailCodeSubmit" class="dth-btn-primary dth-btn-full">Gửi mã đăng nhập</button>
+          </form>
+          {% endif %}
         </div>
-        <button type="submit" id="btnMagicLinkSubmit" class="dth-btn-primary dth-btn-full">Gửi liên kết đăng nhập</button>
-        <div id="magicLinkFeedback" class="dth-auth-feedback" role="status" aria-live="polite" tabindex="-1" hidden></div>
-      </form>
-      {% else %}
+        {{ auth_code_step('Đăng nhập') }}
+      </div>
+      {% endif %}
+      {% if not email_login_enabled %}
       <p class="dth-auth-note dth-auth-email-fallback">Đăng nhập qua Email hiện đang tạm bảo trì. Vui lòng thử lại sau hoặc tra cứu trực tiếp bằng mã đơn.</p>
       {% endif %}
       </div>
@@ -147,6 +164,7 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/tma_bridge.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/auth_code.js', v=asset_ver) }}" defer></script>
   <script>
     (function () {
       var tmaBox = document.getElementById("tmaAutoLoginBox");
@@ -159,104 +177,6 @@
           tmaBox.hidden = false;
         }
       } catch (e) {}
-
-      var form = document.getElementById("magicLinkForm");
-      var emailInput = document.getElementById("magicEmailInput");
-      var submitBtn = document.getElementById("btnMagicLinkSubmit");
-      var fb = document.getElementById("magicLinkFeedback");
-      var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
-      function clearEmailError() {
-        if (emailInput) {
-          emailInput.removeAttribute("aria-invalid");
-          emailInput.removeAttribute("aria-describedby");
-        }
-      }
-
-      function showFeedback(message, isSuccess, markInvalid) {
-        if (!fb) return;
-        fb.hidden = false;
-        fb.className = isSuccess
-          ? "dth-auth-alert dth-auth-alert--ok dth-auth-feedback"
-          : "dth-auth-alert dth-auth-feedback";
-        fb.setAttribute("role", isSuccess ? "status" : "alert");
-        fb.setAttribute("aria-live", isSuccess ? "polite" : "assertive");
-        fb.textContent = message;
-        if (markInvalid && emailInput) {
-          emailInput.setAttribute("aria-invalid", "true");
-          emailInput.setAttribute("aria-describedby", "magicLinkFeedback");
-          emailInput.focus();
-        } else {
-          clearEmailError();
-          if (isSuccess) {
-            try { fb.focus({ preventScroll: true }); } catch (e) {}
-          }
-        }
-      }
-
-      if (emailInput) {
-        emailInput.addEventListener("input", function () {
-          if (emailInput.getAttribute("aria-invalid") === "true") {
-            var v = (emailInput.value || "").trim();
-            if (EMAIL_RE.test(v)) {
-              clearEmailError();
-              if (fb && !fb.classList.contains("dth-auth-alert--ok")) {
-                fb.hidden = true;
-                fb.textContent = "";
-              }
-            }
-          }
-        });
-      }
-
-      if (form) {
-        var defaultBtnLabel = submitBtn ? submitBtn.textContent : "Gửi liên kết đăng nhập";
-        form.addEventListener("submit", async function (e) {
-          e.preventDefault();
-          var email = (emailInput && emailInput.value || "").trim();
-          if (!email || !EMAIL_RE.test(email)) {
-            showFeedback("Vui lòng nhập địa chỉ email hợp lệ.", false, true);
-            return;
-          }
-
-          clearEmailError();
-          if (fb) {
-            fb.hidden = true;
-            fb.textContent = "";
-          }
-          if (emailInput) emailInput.disabled = true;
-          if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.setAttribute("aria-busy", "true");
-            submitBtn.innerHTML = '<span class="dth-zalo-spinner" aria-hidden="true"></span><span>Đang gửi liên kết...</span>';
-          }
-
-          try {
-            var res = await fetch("/api/auth/magic-link/request", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email: email, next: {{ next_path | tojson }} })
-            });
-            var data = await res.json().catch(function () { return {}; });
-            if (res.ok && data.ok) {
-              var okMsg = data.message || "Kiểm tra hộp thư của bạn để lấy liên kết đăng nhập (hiệu lực 15 phút).";
-              showFeedback(okMsg, true, false);
-            } else {
-              var errMsg = data.error || "Đăng nhập không thành công, vui lòng thử lại.";
-              showFeedback(errMsg, false, res.status === 400);
-            }
-          } catch (err) {
-            showFeedback("Không thể kết nối máy chủ, vui lòng thử lại.", false, false);
-          } finally {
-            if (emailInput) emailInput.disabled = false;
-            if (submitBtn) {
-              submitBtn.disabled = false;
-              submitBtn.removeAttribute("aria-busy");
-              submitBtn.textContent = defaultBtnLabel;
-            }
-          }
-        });
-      }
     })();
   </script>
 </body>

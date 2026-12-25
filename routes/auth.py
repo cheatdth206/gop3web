@@ -1,4 +1,4 @@
-"""Zalo Login OAuth v4 (PKCE S256), Email Magic Link fallback, and Account routes (Item C)."""
+"""Customer login by one-time code (email or Telegram), account linking, and account routes."""
 
 from __future__ import annotations
 
@@ -13,19 +13,21 @@ import string
 import sys
 import threading
 import time
-from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from datetime import datetime, timezone
+from urllib.parse import urlencode, urlsplit
 
 from flask import Blueprint, has_request_context, jsonify, make_response, redirect, render_template, request
 from sqlalchemy import desc, event
 from sqlalchemy.exc import IntegrityError
 
 import models
+from services import login_challenge
 from services.auth_providers import (
+    AuthIdentity,
     AuthProviderError,
     DevConsoleProvider,
     ZaloAuthProvider,
-    get_email_magic_provider,
+    get_email_code_provider,
     is_production_runtime,
 )
 from services.auth_session import (
@@ -50,7 +52,6 @@ auth_bp = Blueprint("auth_bp", __name__)
 logger = logging.getLogger("dth.auth")
 
 UNIFIED_LOGIN_ERROR = "Đăng nhập không thành công, vui lòng thử lại."
-MAGIC_LINK_TTL_SECONDS = 15 * 60
 
 _RL_LOCK = threading.Lock()
 _RL_BUCKETS: dict[str, list[float]] = {}
@@ -121,13 +122,6 @@ def _emit_route_warn(msg: str) -> None:
         pass
 
 
-def _app_base_url() -> str:
-    env_url = str(os.environ.get("APP_BASE_URL") or "").strip().rstrip("/")
-    if env_url:
-        return env_url
-    return request.url_root.rstrip("/")
-
-
 def _wants_html() -> bool:
     accept = str(request.headers.get("Accept") or "").lower()
     return "text/html" in accept and "application/json" not in accept
@@ -141,14 +135,13 @@ def _render_auth_error(
     req_id: str = "",
 ):
     if _wants_html():
-        email_provider = get_email_magic_provider()
         resp = make_response(
             render_template(
                 "login.html",
                 next_path=sanitize_next_path(next_path, "/tai-khoan"),
                 error_message=UNIFIED_LOGIN_ERROR,
                 error_req_id=req_id,
-                email_magic_enabled=bool(getattr(email_provider, "is_configured", False)),
+                **_login_options(),
             )
         )
     else:
@@ -157,6 +150,47 @@ def _render_auth_error(
         _delete_pkce_cookie(resp)
     resp.headers["Cache-Control"] = "no-store"
     return resp, status_code
+
+
+def _telegram_login_bot(db) -> str:
+    """Customer bot username, or "" when the bot cannot send codes."""
+    from services.telegram_customer_service import get_customer_bot_config
+
+    config = get_customer_bot_config(db=db)
+    username = str(config.get("bot_username") or "").strip().lstrip("@")
+    return username if config.get("has_token") and re.fullmatch(r"[A-Za-z0-9_]{5,32}", username) else ""
+
+
+def _bot_link(username: str, raw: str) -> str:
+    return f"https://t.me/{username}?start=login_{login_challenge.deeplink_token(raw)}"
+
+
+def _pending_code_step(db, purpose: str, bot: str) -> dict | None:
+    """Let the page reopen its code step after a reload (phones often reload on return from an app)."""
+    raw = login_challenge.read_cookie(request)
+    row = login_challenge.load_pending(db, raw, purpose)
+    if row is None:
+        return None
+    if row.channel == "telegram":
+        return {"channel": "telegram", "url": _bot_link(bot, raw), "bot": bot} if bot else None
+    return {"channel": "email", "email": login_challenge.mask_email(row.email)}
+
+
+def _login_options() -> dict:
+    db = models.SessionLocal()
+    try:
+        bot = _telegram_login_bot(db)
+        pending = _pending_code_step(db, "login", bot)
+    except Exception:
+        logger.exception("login_options_failed")
+        bot, pending = "", None
+    finally:
+        db.close()
+    return {
+        "email_login_enabled": bool(get_email_code_provider().is_configured),
+        "telegram_login_enabled": bool(bot),
+        "pending_step": pending,
+    }
 
 
 def _wants_json() -> bool:
@@ -176,15 +210,8 @@ def login_page():
     if err_flag:
         error_message = UNIFIED_LOGIN_ERROR
 
-    email_provider = get_email_magic_provider()
-
     resp = make_response(
-        render_template(
-            "login.html",
-            next_path=next_path,
-            error_message=error_message,
-            email_magic_enabled=bool(getattr(email_provider, "is_configured", False)),
-        )
+        render_template("login.html", next_path=next_path, error_message=error_message, **_login_options())
     )
     resp.headers["Cache-Control"] = "private, no-store, max-age=0"
     return resp
@@ -251,6 +278,11 @@ def account_page():
                     )
                     if len(phone_matched_orders) >= 20:
                         break
+
+        account = db.get(models.AuthUser, user["id"])
+        linked_email = login_challenge.mask_email(getattr(account, "email", "") or "")
+        telegram_linked = bool(getattr(account, "telegram_id", None))
+        pending_link = _pending_code_step(db, "link", _telegram_login_bot(db))
     finally:
         db.close()
 
@@ -258,6 +290,10 @@ def account_page():
         render_template(
             "account.html",
             user=user,
+            linked_email=linked_email,
+            telegram_linked=telegram_linked,
+            pending_step=pending_link,
+            email_login_enabled=bool(get_email_code_provider().is_configured),
             owned_orders=owned_orders,
             phone_matched_orders=phone_matched_orders,
         )
@@ -293,128 +329,174 @@ def api_auth_zalo_callback():
     return resp
 
 
-@auth_bp.route("/api/auth/magic-link/request", methods=["POST"])
-def api_magic_link_request():
-    """C5: Email magic link fallback (1-time hashed token, 15 min TTL, NO OTP/SMS)."""
-    req_id = secrets.token_hex(6)
-    if not _check_rate_limit("magic_link_req", 5):
-        return jsonify({"ok": False, "error": "Bạn gửi yêu cầu quá nhanh, vui lòng chờ 1 phút."}), 429
+def _json(payload: dict, status: int = 200):
+    resp = jsonify(payload)
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp, status
 
-    data = safe_json_dict(request)
-    email = str(data.get("email") or "").strip().lower()
-    next_path = sanitize_next_path(data.get("next"), "/tai-khoan")
 
+def _same_origin_json() -> bool:
+    try:
+        origin = urlsplit(str(request.headers.get("Origin") or ""))
+    except ValueError:
+        return False
+    return bool(request.is_json and origin.scheme in ("https", "http") and origin.netloc
+                and origin.netloc.lower() == request.host.lower())
+
+
+def _send_email_code(*, purpose: str, email: str, user_id: str | None = None, next_path: str = "/tai-khoan"):
+    """Mail a one-time code and bind it to this browser."""
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
-        return jsonify({"ok": False, "error": "Địa chỉ email không hợp lệ."}), 400
-
-    provider = get_email_magic_provider()
+        return _json({"ok": False, "error": "Địa chỉ email không hợp lệ."}, 400)
+    provider = get_email_code_provider()
     if isinstance(provider, DevConsoleProvider) and is_production_runtime():
-        resp = jsonify({
-            "ok": False,
-            "error": "Đăng nhập qua Email hiện đang tạm thời bảo trì. Vui lòng thử lại sau.",
-        })
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 503
+        return _json({"ok": False, "error": "Gửi mã qua Email hiện đang tạm thời bảo trì. Vui lòng thử lại sau."}, 503)
 
-    raw_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-    now = _utc_now()
-
+    req_id = secrets.token_hex(6)
     db = models.SessionLocal()
     try:
-        db.add(
-            models.AuthMagicLink(
-                token_hash=token_hash,
-                email=email,
-                next_path=next_path,
-                created_at=now,
-                expires_at=now + timedelta(seconds=MAGIC_LINK_TTL_SECONDS),
-                consumed_at=None,
-            )
+        raw, code = login_challenge.create_email_challenge(
+            db, email, purpose=purpose, user_id=user_id, next_path=next_path,
+            previous_raw=login_challenge.read_cookie(request),
         )
         db.commit()
+        try:
+            provider.send_code(email=email, code=code)
+        except AuthProviderError as exc:
+            logger.warning("login_code_send_failed req_id=%s code=%s", req_id, exc.code)
+            login_challenge.discard(db, raw)
+            db.commit()
+            return _json({"ok": False, "error": "Chưa gửi được mã. Vui lòng thử lại sau."}, 503)
+    except login_challenge.ChallengeLimited as exc:
+        db.rollback()
+        return _json({"ok": False, "error": exc.message}, 429)
     except Exception:
         db.rollback()
-        logger.warning("magic_link_store_failed req_id=%s", req_id)
-        return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 503
+        logger.exception("login_code_create_failed req_id=%s", req_id)
+        return _json({"ok": False, "error": UNIFIED_LOGIN_ERROR}, 503)
     finally:
         db.close()
 
-    verify_url = f"{_app_base_url()}/api/auth/magic-link/verify?{urlencode({'token': raw_token})}"
-    try:
-        provider.send_magic_link(email=email, verify_url=verify_url)
-    except AuthProviderError as exc:
-        logger.warning("magic_link_send_failed req_id=%s code=%s", req_id, exc.code)
-        return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 503
-
-    payload = {
+    resp, status = _json({
         "ok": True,
-        "message": "Kiểm tra hộp thư của bạn để lấy liên kết đăng nhập. Liên kết chỉ dùng 1 lần và có hiệu lực trong 15 phút.",
-    }
-    resp = jsonify(payload)
-    resp.headers["Cache-Control"] = "no-store"
-    return resp, 200
+        "channel": "email",
+        "email": login_challenge.mask_email(email),
+        "message": "Đã gửi mã 6 số. Kiểm tra hộp thư đến và mục Spam. Mã có hiệu lực trong 10 phút.",
+        "resend_after": login_challenge.RESEND_COOLDOWN_SECONDS,
+    })
+    login_challenge.set_cookie(resp, raw, request)
+    return resp, status
+
+
+def _start_telegram_code(db, *, purpose: str, user_id: str | None = None, next_path: str = "/tai-khoan"):
+    """Return the bot link. The bot sends the code; the link alone signs nobody in."""
+    bot = _telegram_login_bot(db)
+    if not bot:
+        return _json({"ok": False, "error": "Bot Telegram đang tạm bảo trì. Vui lòng thử lại sau."}, 503)
+    raw = login_challenge.create_telegram_challenge(
+        db, purpose=purpose, user_id=user_id, next_path=next_path,
+        previous_raw=login_challenge.read_cookie(request),
+    )
+    db.commit()
+    resp, status = _json({
+        "ok": True, "channel": "telegram", "url": _bot_link(bot, raw), "bot": bot,
+        "expires_in": login_challenge.CODE_TTL_SECONDS,
+    })
+    login_challenge.set_cookie(resp, raw, request)
+    return resp, status
+
+
+def _code_error(status: str, attempts_left: int):
+    if status == "wrong":
+        return _json({"ok": False, "code": "wrong", "error": f"Mã chưa đúng. Bạn còn {attempts_left} lần thử."}, 400)
+    if status == "not_sent":
+        return _json({"ok": False, "code": "not_sent", "error": "Hãy mở bot Telegram và bấm Bắt đầu để nhận mã trước."}, 409)
+    return _json({"ok": False, "code": "expired", "error": "Mã đã hết hạn hoặc nhập sai quá nhiều lần. Vui lòng lấy mã mới."}, 410)
+
+
+def _submitted_code() -> str:
+    code = re.sub(r"[\s-]+", "", str(safe_json_dict(request).get("code") or ""))
+    return code if re.fullmatch(r"[0-9]{6}", code) else ""
+
+
+@auth_bp.route("/api/auth/email-code/request", methods=["POST"])
+def api_email_code_request():
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    if not _check_rate_limit("login_code_req", 5):
+        return _json({"ok": False, "error": "Bạn gửi yêu cầu quá nhanh, vui lòng chờ 1 phút."}, 429)
+    data = safe_json_dict(request)
+    return _send_email_code(
+        purpose="login",
+        email=str(data.get("email") or "").strip().lower(),
+        next_path=sanitize_next_path(data.get("next"), "/tai-khoan"),
+    )
+
+
+@auth_bp.route("/api/auth/telegram-code/start", methods=["POST"])
+def api_telegram_code_start():
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    if not _check_rate_limit("telegram_code_start", 10):
+        return _json({"ok": False, "error": "Bạn gửi yêu cầu quá nhanh, vui lòng chờ 1 phút."}, 429)
+    db = models.SessionLocal()
+    try:
+        next_path = sanitize_next_path(safe_json_dict(request).get("next"), "/tai-khoan")
+        return _start_telegram_code(db, purpose="login", next_path=next_path)
+    except Exception:
+        db.rollback()
+        logger.exception("telegram_code_start_failed")
+        return _json({"ok": False, "error": UNIFIED_LOGIN_ERROR}, 503)
+    finally:
+        db.close()
+
+
+@auth_bp.route("/api/auth/code/verify", methods=["POST"])
+def api_login_code_verify():
+    """Exchange the typed code for a session, in the browser that asked for it."""
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    if not _check_rate_limit("login_code_verify", 20):
+        return _json({"ok": False, "error": "Bạn thao tác quá nhanh, vui lòng thử lại sau."}, 429)
+    code = _submitted_code()
+    if not code:
+        return _json({"ok": False, "code": "format", "error": "Mã gồm đúng 6 chữ số."}, 400)
+    db = models.SessionLocal()
+    try:
+        status, row, left = login_challenge.verify_code(db, login_challenge.read_cookie(request), code, purpose="login")
+        if status != "ok":
+            return _code_error(status, left)
+        if row.channel == "email":
+            identity = get_email_code_provider().exchange_code("", row.email)
+        else:
+            identity = AuthIdentity(provider="telegram", external_id=row.telegram_id,
+                                    display_name=row.display_name or "Khách Telegram", avatar_url="")
+        user = upsert_auth_user(db, identity)
+        resp, http_status = _json({"ok": True, "redirect": sanitize_next_path(row.next_path, "/tai-khoan")})
+        issue_session(db, resp, user, provider=row.channel, req=request)
+        db.commit()
+        login_challenge.clear_cookie(resp)
+        return resp, http_status
+    except Exception:
+        db.rollback()
+        logger.exception("login_code_verify_failed")
+        return _json({"ok": False, "error": UNIFIED_LOGIN_ERROR}, 503)
+    finally:
+        db.close()
+
+
+@auth_bp.route("/api/auth/magic-link/request", methods=["POST"])
+def api_magic_link_request():
+    """Retired: a login page cached before the change may still call this."""
+    return _json({"ok": False, "error": "Đăng nhập nay dùng mã 6 số. Vui lòng tải lại trang để nhận mã."}, 410)
 
 
 @auth_bp.route("/api/auth/magic-link/verify", methods=["GET"])
 def api_magic_link_verify():
-    """Verify one-time email magic link token, issue shared session, redirect."""
-    if not _check_rate_limit("magic_link_verify", 20):
-        return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 429
-
-    raw_token = str(request.args.get("token") or "").strip()
-    if not raw_token or len(raw_token) < 16:
-        if _wants_json():
-            return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 400
-        return redirect("/dang-nhap?error=invalid", code=302)
-
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-    db = models.SessionLocal()
-    try:
-        now = _utc_now()
-        row = db.get(models.AuthMagicLink, token_hash)
-        if row is None or row.consumed_at is not None:
-            if _wants_json():
-                return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 400
-            return redirect("/dang-nhap?error=invalid", code=302)
-
-        exp = _ensure_aware(row.expires_at)
-        if exp is None or exp <= now:
-            row.consumed_at = now
-            db.commit()
-            if _wants_json():
-                return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 400
-            return redirect("/dang-nhap?error=invalid", code=302)
-
-        # Atomically consume one-time magic link token (prevents concurrent double-use TOCTOU)
-        updated = (
-            db.query(models.AuthMagicLink)
-            .filter(
-                models.AuthMagicLink.token_hash == token_hash,
-                models.AuthMagicLink.consumed_at.is_(None),
-            )
-            .update({models.AuthMagicLink.consumed_at: now}, synchronize_session=False)
-        )
-        if updated != 1:
-            db.rollback()
-            if _wants_json():
-                return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 400
-            return redirect("/dang-nhap?error=invalid", code=302)
-
-        provider = get_email_magic_provider()
-        identity = provider.exchange_code(raw_token, row.email)
-        user = upsert_auth_user(db, identity)
-        next_target = sanitize_next_path(row.next_path, "/tai-khoan")
-        resp = redirect(next_target, code=302)
-        issue_session(db, resp, user, provider="email", req=request)
-        db.commit()
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-    except Exception:
-        db.rollback()
-        return jsonify({"ok": False, "error": UNIFIED_LOGIN_ERROR}), 503
-    finally:
-        db.close()
+    """Retired: links from older emails no longer sign anyone in."""
+    if _wants_json():
+        return _json({"ok": False, "error": UNIFIED_LOGIN_ERROR}, 410)
+    return redirect("/dang-nhap", code=302)
 
 
 @auth_bp.route("/api/auth/me", methods=["GET"])
@@ -443,38 +525,94 @@ def api_auth_logout():
 
 @auth_bp.route("/api/account/telegram-link", methods=["POST"])
 def api_account_telegram_link():
-    from urllib.parse import urlsplit
-    from services.telegram_account_link import issue_account_link
-    from services.telegram_customer_service import get_customer_bot_username
-
-    # JSON and same-origin POST: never issue a bearer link cross-site.
-    origin = urlsplit(str(request.headers.get("Origin") or ""))
-    if not request.is_json or not origin.netloc or origin.netloc.lower() != request.host.lower() or origin.scheme not in ("https", "http"):
-        return jsonify({"ok": False, "error": "Yêu cầu không hợp lệ."}), 403
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
     if not _check_rate_limit("telegram_account_link", 6):
-        return jsonify({"ok": False, "error": "Vui lòng thử lại sau."}), 429
+        return _json({"ok": False, "error": "Vui lòng thử lại sau."}, 429)
     user = get_current_user()
     if not user:
-        return jsonify({"ok": False, "error": "Vui lòng đăng nhập DTHub."}), 401
+        return _json({"ok": False, "error": "Vui lòng đăng nhập DTHub."}, 401)
     db = models.SessionLocal()
     try:
         row = db.get(models.AuthUser, user["id"])
         if row is None:
-            return jsonify({"ok": False, "error": "Không tìm thấy tài khoản."}), 404
+            return _json({"ok": False, "error": "Không tìm thấy tài khoản."}, 404)
         if row.telegram_id:
-            return jsonify({"ok": True, "linked": True}), 200
-        username = str(get_customer_bot_username(db=db) or "").strip().lstrip("@")
-        if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
-            return jsonify({"ok": False, "error": "Bot chưa được cấu hình."}), 503
-        token = issue_account_link(db, row.id)
-        db.commit()
-        response = jsonify({"ok": True, "url": f"https://t.me/{username}?start=acct_{token}", "expires_in": 600})
-        response.headers["Cache-Control"] = "private, no-store"
-        return response, 200
+            return _json({"ok": True, "linked": True})
+        return _start_telegram_code(db, purpose="link", user_id=row.id)
     except Exception:
         db.rollback()
         logger.exception("telegram_account_link_issue_failed")
-        return jsonify({"ok": False, "error": "Không thể tạo liên kết lúc này."}), 503
+        return _json({"ok": False, "error": "Không thể tạo liên kết lúc này."}, 503)
+    finally:
+        db.close()
+
+
+@auth_bp.route("/api/account/email-link", methods=["POST"])
+def api_account_email_link():
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    if not _check_rate_limit("login_code_req", 5):
+        return _json({"ok": False, "error": "Bạn gửi yêu cầu quá nhanh, vui lòng chờ 1 phút."}, 429)
+    user = get_current_user()
+    if not user:
+        return _json({"ok": False, "error": "Vui lòng đăng nhập DTHub."}, 401)
+    db = models.SessionLocal()
+    try:
+        row = db.get(models.AuthUser, user["id"])
+        if row is not None and row.email:
+            return _json({"ok": True, "linked": True})
+    finally:
+        db.close()
+    email = str(safe_json_dict(request).get("email") or "").strip().lower()
+    return _send_email_code(purpose="link", email=email, user_id=user["id"])
+
+
+@auth_bp.route("/api/account/link/verify", methods=["POST"])
+def api_account_link_verify():
+    """Attach the proven email or Telegram identity to the signed-in account."""
+    from models_growth_security import ensure_growth_security_tables
+    from services.account_linking import link_identity
+
+    if not _same_origin_json():
+        return _json({"ok": False, "error": "Yêu cầu không hợp lệ."}, 403)
+    if not _check_rate_limit("login_code_verify", 20):
+        return _json({"ok": False, "error": "Bạn thao tác quá nhanh, vui lòng thử lại sau."}, 429)
+    user = get_current_user()
+    if not user:
+        return _json({"ok": False, "error": "Vui lòng đăng nhập DTHub."}, 401)
+    code = _submitted_code()
+    if not code:
+        return _json({"ok": False, "code": "format", "error": "Mã gồm đúng 6 chữ số."}, 400)
+    ensure_growth_security_tables()
+    db = models.SessionLocal()
+    try:
+        status, row, left = login_challenge.verify_code(
+            db, login_challenge.read_cookie(request), code, purpose="link", user_id=user["id"])
+        if status != "ok":
+            return _code_error(status, left)
+        account = db.get(models.AuthUser, user["id"])
+        label = "Email" if row.channel == "email" else "Telegram"
+        result = link_identity(
+            db, account,
+            email=row.email if row.channel == "email" else "",
+            telegram_id=row.telegram_id if row.channel == "telegram" else "",
+        ) if account is not None else "conflict"
+        db.commit()
+        if result == "conflict":
+            resp, http_status = _json({
+                "ok": False, "code": "conflict",
+                "error": f"{label} này đang gắn với một tài khoản DTHub khác nên không thể liên kết. Vui lòng liên hệ hỗ trợ.",
+            }, 409)
+        else:
+            merged = " Đơn hàng của tài khoản cũ đã được gộp vào đây." if result == "merged" else ""
+            resp, http_status = _json({"ok": True, "message": f"Đã liên kết {label}.{merged}"})
+        login_challenge.clear_cookie(resp)
+        return resp, http_status
+    except Exception:
+        db.rollback()
+        logger.exception("account_link_verify_failed")
+        return _json({"ok": False, "error": "Không thể liên kết lúc này. Vui lòng thử lại."}, 503)
     finally:
         db.close()
 

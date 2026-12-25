@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_24_telegram_links_receipts_confirm_notify_v3"
+CURRENT_SCHEMA_VERSION = "2026_12_25_auth_login_challenges_v4"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -2282,7 +2282,7 @@ class AuthUsedCode(Base):
 
 
 class TelegramAccountLink(Base):
-    """Hashed, expiring one-use link issued to an authenticated web account."""
+    """Retired: linking now uses AuthLoginChallenge. Kept so existing databases stay valid."""
     __tablename__ = "telegram_account_links"
     token_hash = Column(String(64), primary_key=True)
     user_id = Column(String(64), index=True, nullable=False)
@@ -2328,8 +2328,29 @@ class TelegramOrderNotification(Base):
     next_attempt_at = Column(DateTime(timezone=True), nullable=True, index=True)
 
 
+class AuthLoginChallenge(Base):
+    """One browser-bound login or account-link attempt, completed by a one-time code."""
+    __tablename__ = "auth_login_challenges"
+
+    challenge_hash = Column(String(64), primary_key=True)
+    purpose = Column(String(16), nullable=False)  # login | link
+    channel = Column(String(16), nullable=False)  # email | telegram
+    user_id = Column(String(64), nullable=True)  # set for "link" only
+    email = Column(String(255), index=True, nullable=True)
+    telegram_id = Column(String(64), index=True, nullable=True)
+    display_name = Column(String(160), nullable=True)
+    deeplink_hash = Column(String(64), unique=True, nullable=True)
+    code_hash = Column(String(64), nullable=True)
+    sends = Column(Integer, default=0, nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    next_path = Column(String(255), default="/tai-khoan", nullable=False)
+    created_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class AuthMagicLink(Base):
-    """One-time hashed email magic link tokens (TTL 15 minutes, no OTP/SMS)."""
+    """Retired: email login now uses AuthLoginChallenge. Kept so existing databases stay valid."""
     __tablename__ = "auth_magic_links"
 
     token_hash = Column(String(64), primary_key=True)
@@ -3462,6 +3483,7 @@ def init_db(force: bool = False):
                                 "AND to_regclass('public.auth_oauth_pkce') IS NOT NULL "
                                 "AND to_regclass('public.auth_used_codes') IS NOT NULL "
                                 "AND to_regclass('public.auth_magic_links') IS NOT NULL "
+                                "AND to_regclass('public.auth_login_challenges') IS NOT NULL "
                                 "AND to_regclass('public.payment_self_claims') IS NOT NULL "
                                 "AND EXISTS ("
                                 "  SELECT 1 FROM dth_schema_meta "

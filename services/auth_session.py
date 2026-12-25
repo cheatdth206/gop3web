@@ -189,7 +189,8 @@ def upsert_auth_user(db, identity: AuthIdentity) -> models.AuthUser:
         )
         db.add(user)
     else:
-        if identity.display_name:
+        # A linked account keeps the name of the identity it was created with.
+        if identity.display_name and user.provider == identity.provider:
             user.display_name = identity.display_name[:160]
         if identity.avatar_url:
             user.avatar_url = identity.avatar_url

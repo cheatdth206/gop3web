@@ -177,6 +177,11 @@
 
     const avgOrderVal = paidOrders > 0 ? Math.round(grossRev / paidOrders) : 0;
     setText("statAvgOrderBadge", `TB: ${C.formatVND(avgOrderVal)}/đơn`);
+    const avgBadge = document.getElementById("statAvgOrderBadge");
+    if (avgBadge) {
+      const periodLabel = { today: "Hôm nay", month: "Tháng này", all_time: "Toàn thời gian" }[period] || "Hôm nay";
+      avgBadge.title = `Giá trị đơn trung bình (gộp cả voucher) của kỳ đang chọn: ${periodLabel}`;
+    }
 
     const marginBadge = document.getElementById("statTodayMarginPct");
     if (marginBadge) {
@@ -583,8 +588,15 @@
       const totalOrdersNum = Number(counts.all ?? data.total_orders ?? 0);
       const totalRevFormatted = data.total_revenue_formatted || C.formatVND(totalRevRaw);
 
+      // Same measure as "Tổng gộp" / "Gộp tháng" beside it (cash + voucher); the cash-only
+      // `total_revenue` stays available in the title for whoever needs the bank figure.
+      const allTimeP = (data.profit_summary && data.profit_summary.all_time) || {};
       const statTotalRevEl = document.getElementById("statTotalRev");
-      if (statTotalRevEl) statTotalRevEl.textContent = `Tổng: ${totalRevFormatted}`;
+      if (statTotalRevEl) {
+        const allTimeGross = allTimeP.gross_revenue_formatted || (allTimeP.gross_revenue !== undefined ? C.formatVND(allTimeP.gross_revenue) : totalRevFormatted);
+        statTotalRevEl.textContent = `Tổng gộp toàn thời gian: ${allTimeGross}`;
+        statTotalRevEl.title = `Tiền mặt qua ngân hàng toàn thời gian: ${totalRevFormatted}`;
+      }
       setText("dashTotalRevenue", totalRevFormatted);
       setText(["statTotalOrders", "dashTotalOrders"], String(totalOrdersNum));
       setText(["statPendingOrders", "dashPendingOrders"], String(statusCounts.PENDING ?? 0));

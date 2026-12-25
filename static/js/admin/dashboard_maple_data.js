@@ -46,7 +46,8 @@
     const totalOrdersNote = isOrdersLoading
       ? "Đang tải số đơn…"
       : (giftOrders > 0
-          ? `${totalOrdersNum} mua • +${giftOrders} quà`
+          // Gift orders are already part of the total (see the title of #statTotalOrders).
+          ? `Tổng ${totalOrdersNum} đơn = ${Math.max(0, totalOrdersNum - giftOrders)} mua + ${giftOrders} quà`
           : `Tổng ${totalOrdersNum} đơn`);
     const returningPctText = readElText("trMetricReturningPct", "0%");
     const conversionPctText = readElText("trMetricConversionRate", "0%");

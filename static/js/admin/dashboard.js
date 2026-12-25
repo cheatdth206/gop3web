@@ -153,7 +153,9 @@
     setText("dashTodayProfit", profitText);
     setText(["statTodayCost", "dashTodayCost"], unknownCost ? `${C.formatVND(costVal)} + ${unknownCost} đơn chưa rõ vốn` : (bucket.cost_formatted || C.formatVND(costVal)));
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
-    setText(["statMonthRev", "dashMonthRevenue"], monthP.cash_revenue_formatted || C.formatVND(monthP.cash_revenue ?? monthP.revenue ?? 0));
+    // Shown right after "Gộp (kỳ)", so it has to be the same measure: cash + voucher.
+    const monthGross = Number(monthP.gross_revenue ?? (Number(monthP.cash_revenue ?? monthP.revenue ?? 0) + Number(monthP.voucher_revenue || 0)));
+    setText(["statMonthRev", "dashMonthRevenue"], monthP.gross_revenue_formatted || C.formatVND(monthGross));
 
     const monthProfitVal = Number(monthP.real_net_profit ?? monthP.profit ?? 0);
     const monthEl = document.getElementById("statMonthProfit");

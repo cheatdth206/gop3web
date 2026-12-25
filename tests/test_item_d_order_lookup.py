@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 
 import app as app_mod
@@ -178,8 +179,11 @@ def test_ssr_order_lookup_has_no_existence_oracle():
         r_fake = client.get(f"/tra-cuu?order={oid_fake}")
         assert r_real.status_code == 200
         assert r_fake.status_code == 200
-        html_real = r_real.get_data(as_text=True).replace(oid_real, "ORDER_PLACEHOLDER")
-        html_fake = r_fake.get_data(as_text=True).replace(oid_fake, "ORDER_PLACEHOLDER")
+        # The CSP nonce is random in every response, whether the order exists or not.
+        html_real, html_fake = (
+            re.sub(r'nonce="[\w-]{22}"', 'nonce=""', r.get_data(as_text=True)).replace(oid, "ORDER_PLACEHOLDER")
+            for r, oid in ((r_real, oid_real), (r_fake, oid_fake))
+        )
         assert html_real == html_fake
         assert 'name="robots" content="noindex, nofollow"' in html_real
     finally:

@@ -549,6 +549,7 @@ from routes.admin import (
     verify_telegram_webapp_init_data,
 )
 from services.bank import create_zalopay_qr
+from services import csp
 from services.admin_password_policy import admin_password_problems
 
 if admin_password_problems(os.environ.get("ADMIN_PASSWORD")):
@@ -1513,6 +1514,7 @@ def add_cache_headers(response):
             "object-src 'none'", "base-uri 'self'", "form-action 'self'", frame_policy,
         ))
         response.headers.setdefault("Content-Security-Policy", document_policy)
+        csp.add_report_only_header(response)
     elif is_admin_document:
         # Preserve the prior framing policy for non-HTML admin responses.
         response.headers.setdefault("Content-Security-Policy", frame_policy)
@@ -4736,6 +4738,7 @@ from services.share_utils import (
     sanitize_share_url as _sanitize_share_url_global,
 )
 
+csp.init_app(app)
 app.jinja_env.globals["is_feature_enabled"] = _is_feature_enabled_global
 app.jinja_env.globals["get_app_features"] = _get_app_features_global
 app.jinja_env.globals["build_og_image_url"] = _build_og_image_url_global

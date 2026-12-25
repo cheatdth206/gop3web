@@ -71,11 +71,12 @@ def test_webhook_secret_token_and_admin_sender_auth(monkeypatch):
     )
 
     client = app.test_client()
+    update_base = secrets.randbelow(2**30) + 1
 
     # 1. Missing or invalid X-Telegram-Bot-Api-Secret-Token -> HTTP 200 ignored (stops Telegram retry storm) & zero admin actions
     r_no_hdr = client.post(
         "/api/telegram/webhook",
-        json={"message": {"from": {"id": 900111222}, "chat": {"id": 900111222}, "text": "/admin"}},
+        json={"update_id": update_base, "message": {"from": {"id": 900111222}, "chat": {"id": 900111222, "type": "private"}, "text": "/admin"}},
     )
     assert r_no_hdr.status_code == 200
     assert r_no_hdr.get_json().get("ignored") is True
@@ -97,16 +98,30 @@ def test_webhook_secret_token_and_admin_sender_auth(monkeypatch):
         "/api/telegram/webhook",
         headers={"X-Telegram-Bot-Api-Secret-Token": expected_secret},
         json={
+            "update_id": update_base + 1,
             "callback_query": {
                 "id": "cb_stranger",
                 "from": {"id": 555000111},
-                "message": {"chat": {"id": 900111222}, "message_id": 99},
+                "message": {"chat": {"id": 555000111, "type": "private"}, "message_id": 99},
                 "data": "m:dash",
             }
         },
     )
     assert r_stranger.status_code == 200
+    assert r_stranger.get_json().get("ignored") is True
     assert not any(m == "editMessageText" for m, _, _ in api_calls)
+
+    # Valid secret + whitelisted sender in a group is still denied.
+    api_calls.clear()
+    group_update = client.post(
+        "/api/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": expected_secret},
+        json={"update_id": update_base + 3, "message": {
+            "from": {"id": 900111222}, "chat": {"id": -100111222, "type": "supergroup"}, "text": "/admin"
+        }},
+    )
+    assert group_update.status_code == 200 and group_update.get_json().get("ignored") is True
+    assert not any(m in ("sendMessage", "sendMessage_app", "editMessageText") for m, _, _ in api_calls)
 
     # 3. Valid secret + authorized admin from ADMIN_TELEGRAM_IDS -> opens Home Console with WebApp + 6 subsystems
     # Trusted base URL comes from server env (PUBLIC_BASE_URL), NEVER spoofed X-Forwarded-Host
@@ -119,7 +134,7 @@ def test_webhook_secret_token_and_admin_sender_auth(monkeypatch):
             "X-Forwarded-Proto": "https",
             "X-Forwarded-Host": "evil.attacker.example",
         },
-        json={"message": {"from": {"id": 900111333}, "chat": {"id": 900111333}, "text": "/admin"}},
+        json={"update_id": update_base + 2, "message": {"from": {"id": 900111333}, "chat": {"id": 900111333, "type": "private"}, "text": "/admin"}},
     )
     assert r_admin.status_code == 200
     send_msgs = [p for m, p, _ in api_calls if m == "sendMessage"]
@@ -135,7 +150,7 @@ def test_webhook_secret_token_and_admin_sender_auth(monkeypatch):
         assert sub in cb_values, sub
 
 
-def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypatch):
+def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypatch, tmp_path):
     bot_token = "123456:TEST_CONSOLE_FLOW"
     secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
@@ -152,6 +167,29 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
         "tg_download_file_text",
         lambda file_id: "tok_alpha_001\ntok_beta_002\ntok_alpha_001\n",
     )
+
+    def confirm_latest(label):
+        # Use the actual one-time button returned by the bot, not an invented
+        # confirmation token or a call to an implementation that skips approval.
+        buttons = []
+        for method, payload, _ in api_calls:
+            if method != "sendMessage" or not isinstance(payload, dict):
+                continue
+            markup = payload.get("reply_markup")
+            if isinstance(markup, str):
+                markup = json.loads(markup)
+            if isinstance(markup, dict):
+                buttons.extend(btn["callback_data"] for row in markup.get("inline_keyboard", [])
+                               for btn in row if str(btn.get("callback_data", "")).startswith("cf:y:"))
+        assert len(buttons) == 1, label
+        result = tg_admin.process_telegram_callback(
+            {"id": f"confirm_{label}", "from": {"id": 888000111},
+             "message": {"chat": {"id": 888000111, "type": "private"}, "message_id": 42},
+             "data": buttons[0]},
+            base_url="https://dth206.vercel.app",
+        )
+        assert result.get("ok") is True, label
+        return result
 
     oid_pr = f"PRTG{secrets.token_hex(3).upper()}"
     tid = f"GDTG{secrets.token_hex(3).upper()}"
@@ -197,7 +235,7 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
             {
                 "id": "cb_m1",
                 "from": {"id": 888000111},
-                "message": {"chat": {"id": 888000111}, "message_id": 5},
+                "message": {"chat": {"id": 888000111, "type": "private"}, "message_id": 5},
                 "data": f"u:m:{tid}",
             },
             base_url="https://dth206.vercel.app",
@@ -210,13 +248,17 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
         handled = tg_admin.process_telegram_message(
             {
                 "from": {"id": 888000111},
-                "chat": {"id": 888000111},
+                "chat": {"id": 888000111, "type": "private"},
                 "text": oid_pr,
                 "reply_to_message": {"text": force_msgs[0]["text"]},
             },
             base_url="https://dth206.vercel.app",
         )
-        assert handled.get("handled") is True
+        assert handled.get("handled") is True and handled.get("confirmation_required") is True
+        db.expire_all()
+        assert db.get(models.Order, oid_pr).status == "PENDING"
+        assert db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first().status == "PENDING"
+        confirm_latest("match")
         db.expire_all()
         o_after = db.get(models.Order, oid_pr)
         u_after = db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first()
@@ -229,13 +271,16 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
         handled_deliv = tg_admin.process_telegram_message(
             {
                 "from": {"id": 888000111},
-                "chat": {"id": 888000111},
+                "chat": {"id": 888000111, "type": "private"},
                 "text": "Email: vip@dth.vn | Pass: 123456 | Da moi Family",
                 "reply_to_message": {"text": f"Nhập nội dung bàn giao\n[#ACTION:DELIV:{oid_pr}]"},
             },
             base_url="https://dth206.vercel.app",
         )
-        assert handled_deliv.get("handled") is True
+        assert handled_deliv.get("handled") is True and handled_deliv.get("confirmation_required") is True
+        db.expire_all()
+        assert db.get(models.Order, oid_pr).status == "PAID"
+        confirm_latest("delivery")
         db.expire_all()
         o_done = db.get(models.Order, oid_pr)
         assert o_done.status == "COMPLETED"
@@ -243,15 +288,19 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
 
         # 4. Quick voucher creation (v:mk:50000) & revoke (v:rv:<code>)
         api_calls.clear()
+        voucher_count_before = db.query(models.RefundVoucher).count()
         tg_admin.process_telegram_callback(
             {
                 "id": "cb_v1",
                 "from": {"id": 888000111},
-                "message": {"chat": {"id": 888000111}, "message_id": 6},
+                "message": {"chat": {"id": 888000111, "type": "private"}, "message_id": 6},
                 "data": "v:mk:50000",
             },
             base_url="https://dth206.vercel.app",
         )
+        db.expire_all()
+        assert db.query(models.RefundVoucher).count() == voucher_count_before
+        confirm_latest("create_voucher")
         import re
         v_texts = " ".join(str(p.get("text", "")) for _, p, _ in api_calls if isinstance(p, dict))
         m_code = re.search(r"<code>(RF[A-Z0-9]+)</code>", v_texts)
@@ -261,15 +310,19 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
         v_row = db.query(models.RefundVoucher).filter_by(code=vcode).first()
         assert v_row is not None and v_row.initial_amount == 50000 and v_row.remaining_amount == 50000
 
+        api_calls.clear()
         tg_admin.process_telegram_callback(
             {
                 "id": "cb_v2",
                 "from": {"id": 888000111},
-                "message": {"chat": {"id": 888000111}, "message_id": 6},
+                "message": {"chat": {"id": 888000111, "type": "private"}, "message_id": 6},
                 "data": f"v:rv:{vcode}",
             },
             base_url="https://dth206.vercel.app",
         )
+        db.expire_all()
+        assert db.query(models.RefundVoucher).filter_by(code=vcode).first().status != "REVOKED"
+        confirm_latest("revoke_voucher")
         db.expire_all()
         assert db.query(models.RefundVoucher).filter_by(code=vcode).first().status == "REVOKED"
 
@@ -279,7 +332,7 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
             {
                 "id": "cb_csv",
                 "from": {"id": 888000111},
-                "message": {"chat": {"id": 888000111}, "message_id": 7},
+                "message": {"chat": {"id": 888000111, "type": "private"}, "message_id": 7},
                 "data": "d:csv",
             },
             base_url="https://dth206.vercel.app",
@@ -293,28 +346,33 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
         assert fname.endswith(".csv") and len(fbytes) > 10
 
         # 6. Locket Token .txt document import via ForceReply [#ACTION:LKTOK]
-        from pathlib import Path
-        tokens_txt_path = Path(app_mod.BASE_DIR) / "tokens.txt"
-        had_tokens_txt = tokens_txt_path.exists()
-        orig_tokens_txt = tokens_txt_path.read_text(encoding="utf-8") if had_tokens_txt else None
+        # Redirect the actual module's token-file fallback to a disposable
+        # directory; never read/write any repository-root token file.
+        tokens_txt_path = tmp_path / "tokens.txt"
+        monkeypatch.setattr(tg_admin, "__file__", str(tmp_path / "services" / "telegram_admin_bot.py"))
+        api_calls.clear()
         orig_tok_row = db.query(models.AppConfig).filter_by(key="locket_tokens").first()
         orig_tok_val = orig_tok_row.value if orig_tok_row else None
         try:
             handled_tok = tg_admin.process_telegram_message(
                 {
                     "from": {"id": 888000111},
-                    "chat": {"id": 888000111},
+                    "chat": {"id": 888000111, "type": "private"},
                     "document": {"file_id": "file_tok_1", "file_name": "tokens.txt"},
                     "reply_to_message": {"text": "Gửi file .txt\n[#ACTION:LKTOK]"},
                 },
                 base_url="https://dth206.vercel.app",
             )
-            assert handled_tok.get("handled") is True
+            assert handled_tok.get("handled") is True and handled_tok.get("confirmation_required") is True
+            db.expire_all()
+            before_row = db.query(models.AppConfig).filter_by(key="locket_tokens").first()
+            assert (before_row.value if before_row else None) == orig_tok_val
+            confirm_latest("import_locket")
             db.expire_all()
             saved_tok = db.query(models.AppConfig).filter_by(key="locket_tokens").first()
             assert saved_tok is not None
             parsed_toks = json.loads(saved_tok.value)
-            assert "tok_alpha_001" in parsed_toks and "tok_beta_002" in parsed_toks
+            assert parsed_toks.count("tok_alpha_001") == 1 and parsed_toks.count("tok_beta_002") == 1
         finally:
             row_t = db.query(models.AppConfig).filter_by(key="locket_tokens").first()
             if orig_tok_val is None and row_t:
@@ -322,15 +380,13 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
             elif row_t and orig_tok_val is not None:
                 row_t.value = orig_tok_val
             db.commit()
-            if not had_tokens_txt and tokens_txt_path.exists():
+            if tokens_txt_path.exists():
                 tokens_txt_path.unlink()
-            elif had_tokens_txt and orig_tokens_txt is not None:
-                tokens_txt_path.write_text(orig_tokens_txt, encoding="utf-8")
 
         # 7. Search order command /tim <oid_pr>
         api_calls.clear()
         res_tim = tg_admin.process_telegram_message(
-            {"from": {"id": 888000111}, "chat": {"id": 888000111}, "text": f"/tim {oid_pr}"},
+            {"from": {"id": 888000111}, "chat": {"id": 888000111, "type": "private"}, "text": f"/tim {oid_pr}"},
             base_url="https://dth206.vercel.app",
         )
         assert res_tim.get("handled") is True
@@ -343,7 +399,7 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
                 {
                     "id": f"cb_{cb_key}",
                     "from": {"id": 888000111},
-                    "message": {"chat": {"id": 888000111}, "message_id": 10},
+                    "message": {"chat": {"id": 888000111, "type": "private"}, "message_id": 10},
                     "data": cb_key,
                 },
                 base_url="https://dth206.vercel.app",

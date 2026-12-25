@@ -342,6 +342,34 @@ def resolve_tangtim_service_id(source: Any, cfg: dict | None = None) -> int | No
     return None
 
 
+def mxh_catalog_service_id(row: Any) -> str:
+    """Public order key (distinct from an optional merchandising/featured card ID)."""
+    if not isinstance(row, dict):
+        return ""
+    value = row.get("service_id") or row.get("service")
+    return str(value).strip() if value is not None else ""
+
+
+def canonical_mxh_services_by_id(cfg: dict | None) -> dict[str, dict]:
+    """One source of truth for sale: services first, then distinct featured-only rows.
+
+    Index before filtering so a disabled canonical row is never resurrected by a
+    stale featured duplicate. Never change saved prices, bounds, or provider IDs.
+    """
+    rows: dict[str, dict] = {}
+    if not isinstance(cfg, dict):
+        return rows
+    for key in ("services", "featured_packages"):
+        source = cfg.get(key)
+        if not isinstance(source, list):
+            continue
+        for row in source:
+            sid = mxh_catalog_service_id(row)
+            if sid:
+                rows.setdefault(sid, row)
+    return rows
+
+
 def has_synced_tangtim_catalog(cfg: dict | None) -> bool:
     """True when config contains at least one synced numeric TangTim service."""
     if not isinstance(cfg, dict):

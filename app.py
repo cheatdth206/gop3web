@@ -1209,7 +1209,7 @@ def _is_mxh_service_publicly_available(s, cfg=None) -> bool:
         return False
     if s.get("active", True) is False:
         return False
-    if s.get("admin_disabled", False):
+    if s.get("admin_disabled", False) or s.get("enabled", True) is False or s.get("is_active", True) is False:
         return False
     if s.get("upstream_available", True) is False:
         return False
@@ -5308,13 +5308,14 @@ def public_services_catalog():
             "no_dns": {"name": "Locket Gold Cơ Bản", "price": int(cfg.get("locket_price_no_dns", 15000) or 15000)},
         }
 
+    from services.tangtim_client import canonical_mxh_services_by_id
     speed_map = _get_mxh_recent_24h_speed_map_safe()
     raw_mxh = [
         format_mxh_service_for_client(
             s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct, speed_map=speed_map
         )
-        for s in (cfg.get("services") or [])
-        if _is_mxh_service_publicly_available(s) and not s.get("is_maintenance", False)
+        for s in canonical_mxh_services_by_id(cfg).values()
+        if _is_mxh_service_publicly_available(s, cfg=cfg) and not s.get("is_maintenance", False)
     ]
     premium_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
 
@@ -5608,13 +5609,14 @@ def get_chungsuc_packages():
         hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
     catalog_version = _get_public_catalog_version(cfg=cfg)
+    from services.tangtim_client import canonical_mxh_services_by_id
     speed_map = _get_mxh_recent_24h_speed_map_safe()
     mxh_services_out = [
         format_mxh_service_for_client(
             s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct, speed_map=speed_map
         )
-        for s in (cfg.get("services") or [])
-        if _is_mxh_service_publicly_available(s) and not s.get("is_maintenance", False)
+        for s in canonical_mxh_services_by_id(cfg).values()
+        if _is_mxh_service_publicly_available(s, cfg=cfg) and not s.get("is_maintenance", False)
     ]
     payload = _sanitize_public_catalog_obj({
         "success": True,
@@ -7441,8 +7443,9 @@ def get_mxh_services():
             return jsonify(cached)
 
     cfg = load_config()
-    featured = cfg.get("featured_packages", [])
-    services = cfg.get("services", [])
+    from services.tangtim_client import canonical_mxh_services_by_id, mxh_catalog_service_id
+    indexed = canonical_mxh_services_by_id(cfg)
+    featured = cfg.get("featured_packages")
     is_sale, sale_pct = is_sale_active()
     try:
         hotlike_service_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
@@ -7470,13 +7473,22 @@ def get_mxh_services():
             s_copy["maintenance_reason"] = hotlike_reason
         return s_copy
 
-    clean_services = [
-        s for s in services
+    public_rows = {
+        sid: _apply_sale(s) for sid, s in indexed.items()
         if _is_mxh_service_publicly_available(s, cfg=cfg)
         and (not s.get("is_maintenance", False) or _is_followhot_service_item(s))
-    ]
-    featured_out = [_apply_sale(f) for f in featured if _is_mxh_service_publicly_available(f, cfg=cfg)]
-    services_out = [_apply_sale(s) for s in clean_services]
+    }
+    # Featured is membership, not a second source of catalog names/price/bounds.
+    # Emit each featured service once, using the same live row as the picker/quote.
+    featured_out = []
+    featured_seen = set()
+    for f in featured if isinstance(featured, list) else []:
+        sid = mxh_catalog_service_id(f)
+        if sid in featured_seen or sid not in public_rows or not _is_mxh_service_publicly_available(f, cfg=cfg):
+            continue
+        featured_seen.add(sid)
+        featured_out.append(dict(public_rows[sid]))
+    services_out = list(public_rows.values())
     catalog_version = _get_public_catalog_version(cfg=cfg)
 
     payload = _sanitize_public_catalog_obj({
@@ -7557,14 +7569,8 @@ def create_mxh_order():
         if fw_err is not None:
             return fw_err
 
-    services = cfg.get("services", [])
-    featured = cfg.get("featured_packages", [])
-    all_s = {str(s.get("service_id") or s.get("service")): s for s in services if isinstance(s, dict)}
-    for f in featured:
-        if isinstance(f, dict):
-            all_s[str(f.get("service_id"))] = f
-
-    s_target = all_s.get(str(service_id))
+    from services.tangtim_client import canonical_mxh_services_by_id
+    s_target = canonical_mxh_services_by_id(cfg).get(str(service_id))
     if not s_target:
         return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
     if not _is_mxh_service_publicly_available(s_target, cfg=cfg):

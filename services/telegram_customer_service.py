@@ -2242,6 +2242,15 @@ def _classify_mxh_action_group(name: str, category: str = "") -> str:
     return "like"
 
 
+def _clean_mxh_bot_package_name(raw_name, fallback):
+    return re.sub(
+        r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
+        "",
+        _scrub_partner_brands(raw_name),
+        flags=re.IGNORECASE,
+    ).strip() or fallback
+
+
 def _load_mxh_packages_for_bot(
     platform: str = "tiktok",
     action_group: str | None = None,
@@ -2266,13 +2275,8 @@ def _load_mxh_packages_for_bot(
 
     cfg = config_manager.load_config() or {}
     from utils import compute_mxh_unit_and_total
-    from services.tangtim_client import is_mxh_service_tangtim_ready
-    raw_by_id = {str(item.get("service_id") or item.get("service")): item
-                 for item in (cfg.get("services") or []) if isinstance(item, dict)}
-    for item in cfg.get("featured_packages") or []:
-        if isinstance(item, dict):
-            raw_by_id[str(item.get("service_id"))] = item
-    raw_sources = list(raw_by_id.values())
+    from services.tangtim_client import canonical_mxh_services_by_id, is_mxh_service_tangtim_ready
+    raw_sources = canonical_mxh_services_by_id(cfg).values()
 
     seen_ids = set()
     packages: list[dict] = []
@@ -2280,6 +2284,7 @@ def _load_mxh_packages_for_bot(
         if not isinstance(svc, dict):
             continue
         if (svc.get("active", True) is False or svc.get("admin_disabled") or
+                svc.get("enabled", True) is False or svc.get("is_active", True) is False or
                 svc.get("upstream_available", True) is False or svc.get("is_maintenance") or
                 not is_mxh_service_tangtim_ready(svc, cfg=cfg)):
             continue
@@ -2316,13 +2321,7 @@ def _load_mxh_packages_for_bot(
         cost_amount = int(pricing["cost_amount"])
         base_unit_cost = cost_amount / qty if qty else 0
 
-        raw_name = _scrub_partner_brands(raw_name_orig)
-        clean_name = re.sub(
-            r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
-            "",
-            raw_name,
-            flags=re.IGNORECASE,
-        ).strip() or f"Tương tác {plat.title()} #{sid}"
+        clean_name = _clean_mxh_bot_package_name(raw_name_orig, f"Tương tác {plat.title()} #{sid}")
 
         seen_ids.add(sid)
         packages.append({
@@ -3587,8 +3586,26 @@ def _handle_quantity_input(db, sess_row: models.TelegramCustomerSession, chat_id
         return {"action": "quantity_invalid", "state": STATE_AWAITING_QUANTITY}
 
     qty = int(clean_num)
-    min_q = max(10, int(pkg.get("min_qty") or 100))
-    max_q = max(min_q, int(pkg.get("max_qty") or 100000))
+    cfg = config_manager.load_config() or {}
+    from utils import compute_mxh_unit_and_total
+    from services.tangtim_client import canonical_mxh_services_by_id, is_mxh_service_tangtim_ready
+    sid = str(pkg.get("package_id") or "")
+    live = canonical_mxh_services_by_id(cfg).get(sid)
+    if not live or live.get("active", True) is False or live.get("admin_disabled") or live.get("enabled", True) is False or live.get("is_active", True) is False or live.get("upstream_available", True) is False or live.get("is_maintenance") or not is_mxh_service_tangtim_ready(live, cfg=cfg):
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Gói đã ngừng nhận đơn. Vui lòng chọn lại dịch vụ.", reply_markup=_main_menu_keyboard())
+        return {"action": "service_unavailable", "state": STATE_IDLE}
+    # A pre-release draft might still contain the wrong featured action/name.
+    plat = str(pkg.get("package_type") or live.get("platform") or "")
+    live_name_raw = safe_str(live.get("name") or f"Gói {plat.title()} #{sid}", max_len=140)
+    live_name = _clean_mxh_bot_package_name(live_name_raw, f"Tương tác {plat.title()} #{sid}")
+    if pkg.get("base_name") and pkg["base_name"] != live_name:
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Thông tin gói đã thay đổi. Vui lòng chọn lại dịch vụ để tránh đặt nhầm.", reply_markup=_main_menu_keyboard())
+        return {"action": "service_changed", "state": STATE_IDLE}
+
+    min_q = safe_int(live.get("min") or live.get("min_qty") or 100, default=100, min_v=10, max_v=1_000_000)
+    max_q = safe_int(live.get("max") or live.get("max_qty") or max(min_q, 100000), default=max(min_q, 100000), min_v=min_q, max_v=50_000_000)
     if qty < min_q or qty > max_q:
         send_customer_message(
             chat_id,
@@ -3596,17 +3613,6 @@ def _handle_quantity_input(db, sess_row: models.TelegramCustomerSession, chat_id
             reply_markup=_cancel_keyboard(),
         )
         return {"action": "quantity_out_of_range", "min_qty": min_q, "max_qty": max_q, "state": STATE_AWAITING_QUANTITY}
-
-    cfg = config_manager.load_config() or {}
-    from utils import compute_mxh_unit_and_total
-    from services.tangtim_client import is_mxh_service_tangtim_ready
-    sid = str(pkg.get("package_id") or "")
-    live = next((x for x in reversed(list(cfg.get("services") or []) + list(cfg.get("featured_packages") or []))
-                 if isinstance(x, dict) and str(x.get("service_id") or x.get("service")) == sid), None)
-    if not live or live.get("active", True) is False or live.get("admin_disabled") or live.get("upstream_available", True) is False or live.get("is_maintenance") or not is_mxh_service_tangtim_ready(live, cfg=cfg):
-        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
-        send_customer_message(chat_id, "Gói đã ngừng nhận đơn. Vui lòng chọn lại dịch vụ.", reply_markup=_main_menu_keyboard())
-        return {"action": "service_unavailable", "state": STATE_IDLE}
     pricing = compute_mxh_unit_and_total(live, cfg, qty)
     amount = int(pricing["amount"])
     cost_amount = int(pricing["cost_amount"])
@@ -3618,8 +3624,12 @@ def _handle_quantity_input(db, sess_row: models.TelegramCustomerSession, chat_id
     chosen["quantity"] = qty
     chosen["amount"] = int(amount)
     chosen["cost_amount"] = int(cost_amount)
-    base_nm = str(chosen.get("base_name") or chosen.get("short_label") or "Dịch vụ MXH")
-    chosen["package_name"] = f"{base_nm} ({qty:,})"
+    chosen["base_name"] = live_name
+    chosen["short_label"] = live_name[:38]
+    chosen["min_qty"], chosen["max_qty"] = min_q, max_q
+    chosen["unit_price"] = float(pricing["effective_unit_price"])
+    chosen["price_per_1k"] = int(round(chosen["unit_price"] * 1000))
+    chosen["package_name"] = f"{live_name} ({qty:,})"
     draft["selected_package"] = chosen
     _update_customer_session(db, sess_row, STATE_AWAITING_ZALO, draft=draft)
 

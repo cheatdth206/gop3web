@@ -1338,18 +1338,15 @@ def create_order():
             finally:
                 db_chk.close()
 
-        services = cfg.get("services", [])
-        featured = cfg.get("featured_packages", [])
-        all_s = {str(s.get("service_id") or s.get("service")): s for s in services}
-        for f in featured:
-            all_s[str(f.get("service_id"))] = f
-
-        s_target = all_s.get(str(service_id))
+        from services.tangtim_client import canonical_mxh_services_by_id
+        s_target = canonical_mxh_services_by_id(cfg).get(str(service_id))
         if not s_target:
             return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
         if (
             s_target.get("active", True) is False
             or s_target.get("admin_disabled", False)
+            or s_target.get("enabled", True) is False
+            or s_target.get("is_active", True) is False
             or s_target.get("upstream_available", True) is False
             or s_target.get("is_maintenance") is True
         ):
@@ -5859,18 +5856,15 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         if quantity <= 0:
             raise ValueError("Số lượng MXH phải lớn hơn 0.")
 
-        services = cfg.get("services", [])
-        featured = cfg.get("featured_packages", [])
-        all_s = {str(s.get("service_id") or s.get("service")): s for s in services if isinstance(s, dict)}
-        for f in featured:
-            if isinstance(f, dict):
-                all_s[str(f.get("service_id"))] = f
-        s_target = all_s.get(str(service_id))
+        from services.tangtim_client import canonical_mxh_services_by_id
+        s_target = canonical_mxh_services_by_id(cfg).get(str(service_id))
         if not s_target:
             raise ValueError("Dịch vụ mạng xã hội không tồn tại.")
         if (
             s_target.get("active", True) is False
             or s_target.get("admin_disabled", False)
+            or s_target.get("enabled", True) is False
+            or s_target.get("is_active", True) is False
             or s_target.get("upstream_available", True) is False
             or s_target.get("is_maintenance") is True
         ):

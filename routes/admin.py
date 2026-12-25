@@ -6423,9 +6423,10 @@ def _build_giftcode_service_catalog(cfg: dict) -> dict:
             {"package_id": "no_dns", "package_name": "Locket Gold (1 Lần)", "default_quantity": 1},
         ]
 
+    from services.tangtim_client import canonical_mxh_services_by_id, is_mxh_test_service
     tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
     mxh_seen = set()
-    for raw_list in (cfg.get("featured_packages"), cfg.get("services"), tt_cfg.get("services"), cfg.get("mxh_services")):
+    for raw_list in (list(canonical_mxh_services_by_id(cfg).values()), tt_cfg.get("services"), cfg.get("mxh_services")):
         if isinstance(raw_list, dict):
             raw_list = list(raw_list.values())
         if not isinstance(raw_list, list):
@@ -6433,12 +6434,16 @@ def _build_giftcode_service_catalog(cfg: dict) -> dict:
         for item in raw_list:
             if len(catalog["mxh"]) >= 180:
                 break
-            if not isinstance(item, dict) or item.get("active", True) is False:
+            if not isinstance(item, dict):
                 continue
-            sid = str(item.get("service_id") or item.get("id") or item.get("service") or "").strip()
+            sid = str(item.get("service_id") or item.get("service") or item.get("id") or "").strip()
             if not sid or sid in mxh_seen:
                 continue
             mxh_seen.add(sid)
+            if (item.get("active", True) is False or item.get("admin_disabled") or item.get("enabled", True) is False
+                    or item.get("is_active", True) is False or item.get("upstream_available", True) is False
+                    or item.get("is_maintenance") or is_mxh_test_service(item, cfg=cfg)):
+                continue
             sname = str(item.get("name") or item.get("custom_name") or sid).strip()
             catalog["mxh"].append({
                 "package_id": sid,

@@ -135,7 +135,7 @@ def create_quick_landing_order(
     norm_phone = normalize_phone_canonical(phone)
     if not clean_name or len(clean_name) < 2:
         return {"ok": False, "error": "Vui lòng nhập họ tên hợp lệ."}, 400
-    if not norm_phone or not re.fullmatch(r"0\d{8,10}", norm_phone):
+    if not norm_phone or not re.fullmatch(r"0[0-9]{8,10}", norm_phone):
         return {"ok": False, "error": "Vui lòng nhập số điện thoại Việt Nam hợp lệ."}, 400
 
     snap = resolve_service_snapshot(landing.service_slug)

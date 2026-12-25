@@ -3545,7 +3545,7 @@ def admin_convert_unmatched_transaction_to_voucher(trans_id):
         digits = re.sub(r"\D+", "", str(norm_p or ""))
         if digits.startswith("84") and len(digits) == 11:
             digits = "0" + digits[2:]
-        bound_target = digits if re.fullmatch(r"0[35789]\d{8}", digits) else raw_target
+        bound_target = digits if re.fullmatch(r"0[35789][0-9]{8}", digits) else raw_target
 
     custom_note = safe_str(data.get("note"), max_len=300)
 
@@ -4351,7 +4351,7 @@ def _admin_update_order_target_impl(data):
 
         if stype == "hotlike":
             cleaned = re.sub(r"\s+", "", raw_target)
-            if not re.fullmatch(r"\d{5,25}", cleaned):
+            if not re.fullmatch(r"[0-9]{5,25}", cleaned):
                 return jsonify({"ok": False, "success": False, "error": "UID Liên Quân phải gồm 5–25 chữ số.", "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
             order.uid = cleaned
             order.code = cleaned

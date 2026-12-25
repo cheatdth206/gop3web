@@ -1664,7 +1664,7 @@ def _validate_and_resolve_child_target(item: dict, idx: int, raw_target_dict: di
     if stype == "hotlike":
         raw_uid = safe_str(raw_target_dict.get("uid") or raw_any, max_len=64)
         cleaned_uid = re.sub(r"\s+", "", raw_uid)
-        if not re.fullmatch(r"\d{5,25}", cleaned_uid):
+        if not re.fullmatch(r"[0-9]{5,25}", cleaned_uid):
             raise ValueError(f"Món #{num} ({pkg_name}): Vui lòng nhập UID Liên Quân hợp lệ (5–25 chữ số).")
         uid_val = cleaned_uid
         code_val = cleaned_uid

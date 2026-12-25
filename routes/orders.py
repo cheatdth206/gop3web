@@ -1026,7 +1026,7 @@ def create_order():
             hl_uid = "GIFT_PENDING"
         else:
             hl_uid = re.sub(r"\s+", "", raw_hl_uid)
-            if not re.fullmatch(r"\d{5,25}", hl_uid):
+            if not re.fullmatch(r"[0-9]{5,25}", hl_uid):
                 return jsonify({"success": False, "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
 
         min_qty = max(2000, safe_int(svc.get("min_quantity"), default=2000, min_v=2000, max_v=10_000_000))
@@ -7513,7 +7513,7 @@ def api_claim_gift(gift_token):
         svc_type = str(public_info.get("service_code") or "").strip().lower()
         if svc_type == "hotlike":
             clean_target = re.sub(r"\s+", "", raw_target)
-            if not re.fullmatch(r"\d{5,25}", clean_target):
+            if not re.fullmatch(r"[0-9]{5,25}", clean_target):
                 return jsonify({"ok": False, "success": False, "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
         elif svc_type == "locket":
             clean_target = clean_locket_username(raw_target)
@@ -8725,7 +8725,7 @@ def _validate_and_clean_reward_target(service_type: str, raw_val: str) -> tuple[
         return False, "", "Vui lòng nhập đầy đủ thông tin tài khoản/mục tiêu nhận quà."
     if st == "hotlike":
         cleaned = re.sub(r"\s+", "", raw)
-        if not re.fullmatch(r"\d{5,25}", cleaned):
+        if not re.fullmatch(r"[0-9]{5,25}", cleaned):
             return False, "", "UID Liên Quân phải gồm 5–25 chữ số."
         return True, cleaned, ""
     if st == "locket":

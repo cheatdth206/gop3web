@@ -791,6 +791,49 @@ def _detect_host_social_platform(host: str) -> str:
     return ""
 
 
+_FB_POST_SEGMENTS = frozenset({
+    "posts", "videos", "video", "photos", "photo", "reel", "reels", "permalink", "share",
+    "story", "stories", "live_videos",
+})
+_FB_POST_QUERY_KEYS = frozenset({"fbid", "story_fbid", "v", "post_id", "multi_permalinks", "set"})
+_FB_POST_ACTIONS = frozenset({"like", "comment", "share"})
+
+
+def _ascii_fold(text: str) -> str:
+    import unicodedata
+
+    folded = unicodedata.normalize("NFD", str(text or "").lower().replace("đ", "d"))
+    return "".join(ch for ch in folded if not unicodedata.combining(ch))
+
+
+def _is_facebook_post_package(s_dict: dict) -> bool:
+    """Like / comment / share packages act on one post; monthly packages watch a whole profile or page."""
+    folded = _ascii_fold(f"{s_dict.get('category', '')} {s_dict.get('name', '')}")
+    if "thang" in folded:
+        return False
+    action = str(s_dict.get("action") or "").strip().lower()
+    if action in _FB_POST_ACTIONS:
+        return True
+    return bool(re.search(r"like bai viet|binh luan|share", _ascii_fold(s_dict.get("category", ""))))
+
+
+def _facebook_url_points_at_post(parsed) -> bool:
+    """True for post / video / reel / photo / share links; False for profile.php, bare usernames and pages."""
+    from urllib.parse import parse_qs
+
+    host = (parsed.hostname or "").lower()
+    if host == "fb.watch":
+        return True
+    if host == "fb.me":
+        return True  # short link: the real target is unknown until it is followed
+    if set(parse_qs(parsed.query or "")) & _FB_POST_QUERY_KEYS:
+        return True
+    segments = [seg.lower() for seg in (parsed.path or "").split("/") if seg]
+    # The keyword must be followed by an id: "/user/posts/123" is a post, "/user/videos" is a tab.
+    return any(seg in _FB_POST_SEGMENTS for seg in segments[:-1])
+
+
+
 def validate_mxh_link_platform(link: str, s_target: dict = None, explicit_platform: str = "") -> tuple[bool, str]:
     """
     Xác thực tên miền của link MXH khớp đúng nền tảng của gói dịch vụ đã chọn.
@@ -824,8 +867,16 @@ def validate_mxh_link_platform(link: str, s_target: dict = None, explicit_platfo
         if m_dom:
             candidate_url = "https://" + raw.lstrip("/")
 
+    post_only = expected == "facebook" and _is_facebook_post_package(s_dict)
+    post_hint = (
+        "Gói này tăng tương tác cho một bài viết / video / ảnh cụ thể, không dùng cho trang cá nhân. "
+        "Vui lòng dán link bài viết Facebook (ví dụ: https://www.facebook.com/tên.trang/posts/…)."
+    )
+
     if not candidate_url:
         # Bare username / numeric UID (cho phép cho một số dịch vụ Follow / Profile)
+        if post_only and not re.fullmatch(r"[0-9]{5,25}", raw):
+            return False, post_hint  # a bare name is a profile; a numeric id may be a post id
         return True, ""
 
     try:
@@ -842,6 +893,8 @@ def validate_mxh_link_platform(link: str, s_target: dict = None, explicit_platfo
     exp_hint = _MXH_PLATFORM_HINTS.get(expected, "")
 
     if detected == expected:
+        if post_only and not _facebook_url_points_at_post(parsed):
+            return False, post_hint
         return True, ""
 
     if detected and detected != expected:

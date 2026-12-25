@@ -585,7 +585,7 @@ def validate_premium_target(target, platform="", platform_config=None, *, is_gif
         return None
     if not val or len(val) > 256 or val == "GIFT_PENDING":
         return "Vui lòng nhập tài khoản / Email nhận gói Premium hợp lệ."
-    if any(ch.isspace() for ch in val) or any(ord(ch) < 32 for ch in val):
+    if any(ch.isspace() or ord(ch) < 32 or ch in "<>" for ch in val):
         return "Tài khoản / Email nhận gói Premium không hợp lệ."
     # Canva invitations need an email; other products can use account identifiers
     # unless their configurable label explicitly requires only email.

@@ -196,12 +196,12 @@ const MXH_PLATFORM_ALIASES = {
 const MXH_PLATFORM_DOMAINS = {
   youtube: ["youtube.com", "m.youtube.com", "music.youtube.com", "gaming.youtube.com", "youtu.be", "youtube-nocookie.com"],
   tiktok: ["tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "t.tiktok.com", "tiktokv.com"],
-  facebook: ["facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch", "fb.com"],
+  facebook: ["facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch", "fb.com", "fb.me"],
   threads: ["threads.net", "threads.com"],
   instagram: ["instagram.com", "instagr.am"],
   twitter: ["x.com", "twitter.com", "mobile.twitter.com", "t.co"],
   telegram: ["t.me", "telegram.me", "telegram.dog"],
-  shopee: ["shopee.vn", "s.shopee.vn", "live.shopee.vn", "sv.shopee.vn", "vn.shp.ee", "shp.ee"],
+  shopee: ["shopee.vn", "s.shopee.vn", "live.shopee.vn", "sv.shopee.vn", "vn.shp.ee", "shp.ee", "shopee.com"],
   locket: ["locket.cam", "locket.camera"],
 };
 const MXH_PLATFORM_ICONS = {
@@ -9405,7 +9405,7 @@ function validatePremiumTarget(value, svc) {
   const target = String(value ?? "").trim();
   const label = String(svc?.input_label || "").toLowerCase();
   const email = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(target);
-  if (!target || target.length < 3 || target.length > 256) return false;
+  if (!target || target.length < 3 || target.length > 256 || /[<>]/.test(target)) return false;
   if (target.includes("@")) return email;
   if (label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)/i.test(label)) return false;
   if (label.includes("zalo") && label.includes("email")) return validateVnZaloValue(target).ok;
@@ -15822,7 +15822,8 @@ function toggleGiftFields(scope) {
   }
 }
 
-// Read-only pricing quote state is never persisted or sent customer targets.
+// Read-only pricing quote state is never persisted. Targets are sent so that the quote
+// applies the same validation as checkout; the server neither stores nor logs them.
 let gCartQuote = null, gCartQuoteInFlight = null, gCartQuoteError = null;
 let gCartQuoteSeq = 0, isCartQuoteCheckingOut = false;
 let gCartBundleOffersCache = null, gCartBundleOffersFlight = null;
@@ -15845,7 +15846,8 @@ function cartQuoteKey(items, phone = cartPricingPhone()) {
   return JSON.stringify([items, phone]);
 }
 function cartQuoteRows(items) {
-  const keys=["service_type","package_id","package_type","service_id","service_key","platform","hotlike_type","quantity","custom_packs","is_gift"];
+  const keys=["service_type","package_id","package_type","service_id","service_key","platform","hotlike_type","quantity","custom_packs","is_gift",
+    "target","uid","username","target_user","link","code","invite_code","email","account"];
   return items.map(item => Object.fromEntries(keys.filter(key => ["string","number","boolean"].includes(typeof item[key])).map(key => [key,item[key]])));
 }
 function getCurrentCartQuote(items) {
@@ -15878,7 +15880,7 @@ async function ensureFreshCartQuote({force=false}={}) {
       const rows=items.map((item,index)=>{
         const row=data.items.find(r=>r.index===index);
         if (!row || typeof row.eligible!=="boolean" || (row.eligible && (!Number.isSafeInteger(row.amount)||row.amount<=0))) throw new Error("invalid_quote");
-        return {eligible:row.eligible, amount:row.eligible?row.amount:null, reason:String(row.reason||"Gói hiện không khả dụng.")};
+        return {eligible:row.eligible, amount:row.eligible?row.amount:null, reason:String(row.reason||"Gói hiện không khả dụng."), badTarget:row.code==="INVALID_TARGET"};
       });
       const ok=rows.every(row=>row.eligible), total=ok?rows.reduce((sum,row)=>sum+row.amount,0):null;
       if (total!==data.total_amount) throw new Error("invalid_quote_total");
@@ -16212,6 +16214,12 @@ function updateCartQuantity(itemId, rawQuantity) {
   renderCartModalBody();
 }
 
+function rejectCartTarget(input, message) {
+  setInputValidationState(input, false, message);
+  showToast(message, "error");
+  input?.focus();
+}
+
 function addToCart(type) {
   const items = getCartItems();
   const cartTypeZaloMap = {
@@ -16230,7 +16238,8 @@ function addToCart(type) {
 
   let newItem = null;
   if (type === "hotlike") {
-    const uid = (document.getElementById("hotLikeUid")?.value || "").trim();
+    const uidInput = document.getElementById("hotLikeUid");
+    const uid = (uidInput?.value || "").replace(/\s+/g, "");
     const quantity = Number(document.getElementById("hotLikeQuantity")?.value || 0);
     const selected = document.querySelector('input[name="hotLikeService"]:checked');
     const minimum = selected ? Number(selected.dataset.minimum || 2000) : 2000;
@@ -16242,9 +16251,8 @@ function addToCart(type) {
       showToast("Dịch vụ Tăng Hot hiện không khả dụng để thêm vào giỏ.", "error");
       return;
     }
-    if (!isGift && (!uid || uid.length < 4)) {
-      showToast("Vui lòng nhập đúng UID cần tăng hot trước khi thêm vào giỏ.", "error");
-      document.getElementById("hotLikeUid")?.focus();
+    if ((uid || !isGift) && !/^\d{5,25}$/.test(uid)) {
+      rejectCartTarget(uidInput, "UID Liên Quân phải gồm 5–25 chữ số.");
       return;
     }
     if (!Number.isSafeInteger(quantity) || quantity < minimum) {
@@ -16282,8 +16290,7 @@ function addToCart(type) {
     const rawCode = (document.getElementById("csCodeInput")?.value || "").trim();
     const cleanCode = typeof extractInviteCode === "function" ? extractInviteCode(rawCode) : rawCode;
     if (!cleanCode || cleanCode.length < 4) {
-      showToast("Vui lòng nhập đúng mã mời hoặc link Chung Sức trước khi thêm vào giỏ.", "error");
-      document.getElementById("csCodeInput")?.focus();
+      rejectCartTarget(document.getElementById("csCodeInput"), "Vui lòng nhập đúng mã mời hoặc link Chung Sức trước khi thêm vào giỏ.");
       return;
     }
     const pkgKey = (typeof gSelectedCsPkg === "string" && gSelectedCsPkg) ? gSelectedCsPkg : "full_3_ruong";
@@ -16350,8 +16357,7 @@ function addToCart(type) {
     const senderName = (document.getElementById("locketSenderName")?.value || "").trim();
     const wishMessage = (document.getElementById("locketWishMessage")?.value || "").trim();
     if (!isGift && !normTarget) {
-      showToast("Vui lòng nhập Username hoặc Link Locket trước khi thêm vào giỏ.", "error");
-      document.getElementById("locketUserInput")?.focus();
+      rejectCartTarget(document.getElementById("locketUserInput"), "Vui lòng nhập Username hoặc Link Locket hợp lệ trước khi thêm vào giỏ.");
       return;
     }
     if (!isGift && !hasVerifiedLocketProfile(gLocketUser, rawUser)) {
@@ -16472,10 +16478,18 @@ function addToCart(type) {
     const qty = parsePositiveWholeNumber(document.getElementById("mxhQtyInput")?.value);
     const minQ = gMxhSelectedService.min || gMxhSelectedService.min_qty || 10;
     const maxQ = gMxhSelectedService.max || gMxhSelectedService.max_qty || 10000000;
-    if (!isGift && !link) {
-      showToast("Vui lòng nhập Link hoặc Tên người dùng MXH.", "error");
-      document.getElementById("mxhLinkInput")?.focus();
-      return;
+    if (!isGift) {
+      const linkInput = document.getElementById("mxhLinkInput");
+      const cleanLink = extractCleanUrlClient(link, gMxhPlatform, isCurrentMxhFollowService()) || link;
+      const servicePlatform = normalizeMxhPlatformKey(gMxhSelectedService.platform);
+      if (!cleanLink || /[\s<>"'`]/.test(cleanLink)) {
+        rejectCartTarget(linkInput, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.");
+        return;
+      }
+      if (servicePlatform && /^https?:\/\//i.test(cleanLink) && detectMxhPlatformFromUrl(cleanLink) !== servicePlatform) {
+        rejectCartTarget(linkInput, `Link không thuộc ${MXH_PLATFORM_LABELS[servicePlatform] || servicePlatform}. Vui lòng dán đúng link của gói đã chọn.`);
+        return;
+      }
     }
     if (!checkMxhLinkSafetyGate(link, isGift)) {
       return;
@@ -16668,7 +16682,7 @@ function renderCartModalBody() {
       quoteStatus.append(" ",retryButton);
     }
   } else {
-    quoteStatus.textContent=quote.ok ? "Đã kiểm tra giá hiện hành trước khi thanh toán." : "Có gói không còn khả dụng. Vui lòng xóa hoặc sửa gói đó.";
+    quoteStatus.textContent=quote.ok ? "Đã kiểm tra giá hiện hành trước khi thanh toán." : "Có mục chưa hợp lệ hoặc không còn khả dụng. Vui lòng xóa hoặc thêm lại mục đó để thanh toán.";
   }
   listEl.appendChild(quoteStatus);
   const itemErrors = (window._dthCartItemErrors && typeof window._dthCartItemErrors === "object")
@@ -16735,7 +16749,7 @@ function renderCartModalBody() {
         info.appendChild(change);
       }
     } else {
-      price.textContent = quotedRow && !quotedRow.eligible ? "Hiện không khả dụng" : "Chờ báo giá";
+      price.textContent = quotedRow && !quotedRow.eligible ? (quotedRow.badTarget ? "Thông tin chưa hợp lệ" : "Hiện không khả dụng") : "Chờ báo giá";
     }
 
     info.append(title, meta, price);

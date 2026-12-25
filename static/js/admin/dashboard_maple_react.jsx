@@ -286,7 +286,19 @@
                   <p className="maple-font-mono text-xl font-semibold text-[#4a4239] m-0 maple-kpi-money" title={snap.todayProfit}>
                     {snap.todayProfit}
                   </p>
-                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5 maple-kpi-money">Vốn: {snap.todayCost}</p>
+                  {snap.unknownCostOrders > 0 && (
+                    <a
+                      href="#dashPendingQueue"
+                      className="maple-cost-badge"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        DataApi.openUnknownCostOrders();
+                      }}
+                    >
+                      {snap.unknownCostOrders} đơn chưa có giá vốn
+                    </a>
+                  )}
+                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5">Vốn: {snap.todayCost}</p>
                 </div>
               </article>
 

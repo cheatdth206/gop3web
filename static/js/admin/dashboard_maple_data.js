@@ -31,6 +31,7 @@
     const voucherRev = readElText("statVoucherRev", "0đ");
     const todayProfit = readElText("statTodayProfit", "0đ");
     const todayCost = readElText("statTodayCost", "0đ");
+    const unknownCostOrders = Math.max(0, parseInt(readElText("statUnknownCostOrders", "0"), 10) || 0);
     const marginText = readElText("statTodayMarginPct", "Biên lãi: 0%");
     const marginKnown = /%/.test(marginText);
     const marginPct = marginKnown ? parsePercentage(marginText) : 0;
@@ -110,6 +111,7 @@
       voucherRev,
       todayProfit,
       todayCost,
+      unknownCostOrders,
       marginPct,
       marginKnown,
       monthVisitors,
@@ -177,7 +179,16 @@
     if (btn) btn.click();
   }
 
+  function openUnknownCostOrders() {
+    const chip = document.querySelector('#dashPendingQueue [data-pending-status="COST_UNKNOWN"]');
+    if (!chip) return;
+    chip.click();
+    document.getElementById("dashPendingQueue").scrollIntoView({ block: "start" });
+    chip.focus({ preventScroll: true });
+  }
+
   window.MapleDashboardData = {
+    openUnknownCostOrders,
     readSnapshot: readAdminDashboardSnapshot,
     triggerElementClick,
     switchProfitPeriod,

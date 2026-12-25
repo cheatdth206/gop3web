@@ -143,15 +143,16 @@
 
     const profitSign = netProfit > 0 ? "+" : "";
     const unknownCost = Number(bucket.unknown_cost_orders || 0);
-    const profitText = unknownCost ? "Chưa đủ giá vốn" : `${profitSign}${C.formatVND(netProfit)}`;
+    const profitText = unknownCost ? "—" : `${profitSign}${C.formatVND(netProfit)}`;
     const profitEl = document.getElementById("statTodayProfit");
     if (profitEl) {
       profitEl.textContent = profitText;
-      profitEl.classList.toggle("text-danger", netProfit < 0);
-      profitEl.classList.toggle("text-green", netProfit >= 0);
+      profitEl.classList.toggle("text-danger", !unknownCost && netProfit < 0);
+      profitEl.classList.toggle("text-green", !unknownCost && netProfit >= 0);
     }
     setText("dashTodayProfit", profitText);
-    setText(["statTodayCost", "dashTodayCost"], unknownCost ? `${C.formatVND(costVal)} + ${unknownCost} đơn chưa rõ vốn` : (bucket.cost_formatted || C.formatVND(costVal)));
+    setText("statUnknownCostOrders", String(unknownCost));
+    setText(["statTodayCost", "dashTodayCost"], bucket.cost_formatted || C.formatVND(costVal));
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
     // Shown right after "Gộp (kỳ)", so it has to be the same measure: cash + voucher.
     const monthGross = Number(monthP.gross_revenue ?? (Number(monthP.cash_revenue ?? monthP.revenue ?? 0) + Number(monthP.voucher_revenue || 0)));

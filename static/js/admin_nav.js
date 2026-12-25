@@ -385,7 +385,7 @@
     const svcSelect = root.querySelector("[data-pending-service]");
     let current = (chips.find((c) => c.classList.contains("is-active")) || chips[0])?.dataset.pendingStatus || "PAID";
     let lastOrders = [];
-    let loading = false;
+    let loadSeq = 0;
 
     const esc = (v) => (typeof C.escapeHtml === "function" ? C.escapeHtml(v) : String(v ?? ""));
 
@@ -416,24 +416,31 @@
     }
 
     async function load() {
-      if (loading) return;
-      loading = true;
+      // A filter picked while an earlier list is still loading wins over it.
+      const seq = ++loadSeq;
+      const status = current;
       if (listEl) listEl.innerHTML = '<div class="adm-pending-empty"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang tải đơn...</div>';
       try {
         const svc = svcSelect ? svcSelect.value : "all";
-        const params = new URLSearchParams({ status: current, service: svc || "all" });
+        const params = new URLSearchParams({ service: svc || "all" });
+        if (current === "COST_UNKNOWN") {
+          // Same period as the "Lãi Ròng" card, so the list has exactly the orders it counts.
+          params.set("cost", "unknown");
+          params.set("period", document.querySelector("#dashProfitPeriodTabs [data-profit-period].active")?.dataset.profitPeriod || "today");
+        } else {
+          params.set("status", current);
+        }
         const data = await C.adminFetch(`/api/admin/orders?${params.toString()}`);
+        if (seq !== loadSeq) return;
         const orders = Array.isArray(data && data.orders) ? data.orders : [];
         lastOrders = orders;
-        const activeChip = chips.find((c) => c.dataset.pendingStatus === current);
+        const activeChip = chips.find((c) => c.dataset.pendingStatus === status);
         const cnt = activeChip?.querySelector(".adm-tab-count");
         if (cnt) cnt.textContent = orders.length > 499 ? "500+" : String(orders.length);
         render(orders);
       } catch (err) {
-        if (err && err.isAuthRedirect) return;
+        if (seq !== loadSeq || (err && err.isAuthRedirect)) return;
         if (listEl) listEl.innerHTML = `<div class="adm-pending-empty">Không tải được danh sách đơn: ${esc((err && err.message) || "lỗi kết nối")}</div>`;
-      } finally {
-        loading = false;
       }
     }
 
@@ -449,6 +456,9 @@
       });
     });
     svcSelect?.addEventListener("change", load);
+    document.getElementById("dashProfitPeriodTabs")?.addEventListener("click", () => {
+      if (current === "COST_UNKNOWN") setTimeout(load, 0);
+    });
     root.querySelector("[data-pending-reload]")?.addEventListener("click", load);
 
     listEl?.addEventListener("click", (e) => {

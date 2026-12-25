@@ -3663,6 +3663,13 @@ def admin_get_orders():
         if status_filter != "ALL":
             query = query.filter(models.Order.status == status_filter)
 
+        if (request.args.get("cost") or "").strip().lower() == "unknown":
+            period = (request.args.get("period") or "all_time").strip().lower()
+            query = query.filter(models.Order.order_id.in_(models.list_unknown_cost_order_ids(
+                db, period if period in ("today", "month") else "all_time",
+                service="" if service_filter == "all" else service_filter,
+            )))
+
         bundle_parent_by_child = {}
         if batch_filter:
             batch_conds = [

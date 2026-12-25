@@ -76,6 +76,7 @@
       <button type="button" class="adm-pending-chip" data-pending-status="PROCESSING" aria-pressed="false">Đang xử lý <span class="adm-tab-count">•</span></button>
       <button type="button" class="adm-pending-chip" data-pending-status="PENDING" aria-pressed="false">Chờ thanh toán <span class="adm-tab-count">•</span></button>
       <button type="button" class="adm-pending-chip" data-pending-status="FAILED" aria-pressed="false">Lỗi cần xem <span class="adm-tab-count">•</span></button>
+      <button type="button" class="adm-pending-chip" data-pending-status="COST_UNKNOWN" aria-pressed="false">Chưa có giá vốn <span class="adm-tab-count">•</span></button>
     </div>
     <div class="adm-pending-list" data-pending-list aria-live="polite"></div>
   </div>
@@ -215,6 +216,7 @@
           <span class="kpi-badge-inline" id="statTodayMarginPct" title="Tỷ suất lợi nhuận ròng trên tổng giá trị giao dịch">Biên lãi: 0%</span>
         </div>
         <strong class="stat-value text-green" id="statTodayProfit">0đ</strong>
+        <span id="statUnknownCostOrders">0</span>
         <div class="stat-meta-row">
           <span>Vốn đối tác: <strong id="statTodayCost">0đ</strong></span>
           <span id="statMonthProfit">Tháng này: 0đ</span>

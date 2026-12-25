@@ -1,0 +1,45 @@
+/* /admin/lumi: layout only. Colours and controls come from the admin tokens. */
+.lumi-admin { display: grid; gap: 16px; min-width: 0; }
+.lumi-admin section { display: grid; gap: 16px; min-width: 0; }
+.lumi-admin section.adm-tab-hidden { display: none; }
+.lumi-admin h2 { font-size: 1.05rem; margin: 0 0 4px; }
+.lumi-admin small.card-subtitle { display: block; margin-top: 6px; }
+.lumi-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.lumi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.lumi-wide { grid-column: 1 / -1; }
+.lumi-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.lumi-admin button:not(.btn-toggle-secret):not(.adm-page-tab) { min-height: 44px; }
+.lumi-admin .btn-toggle-secret { width: 40px; height: 40px; right: 2px; }
+.lumi-admin .password-toggle-wrap .admin-input { padding-right: 48px; }
+.lumi-admin .admin-form { display: block; }
+.lumi-admin select.admin-input { width: 100%; max-width: none; }
+.lumi-note:empty { display: none; }
+.lumi-note { margin: 12px 0 0; font-size: .86rem; font-weight: 600; color: var(--admin-text-secondary); }
+.lumi-note[data-kind="error"] { color: var(--danger); }
+.lumi-note[data-kind="success"] { color: var(--success); }
+.lumi-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--admin-edge); border-radius: 12px; background: var(--status-pending-bg); color: var(--admin-text); font-weight: 600; }
+.lumi-banner[hidden] { display: none; }
+.lumi-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.lumi-stats > div { border: 1.5px solid var(--admin-border-subtle); border-radius: 12px; padding: 12px; background: var(--admin-surface-soft); }
+.lumi-stats dt { font-size: .8rem; color: var(--admin-text-secondary); font-weight: 600; }
+.lumi-stats dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lumi-stats small { display: block; margin-top: 4px; font-size: .75rem; color: var(--admin-text-secondary); }
+.lumi-health { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lumi-health li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--admin-border-subtle); }
+.lumi-health li:last-child { border-bottom: 0; }
+.lumi-health strong { min-width: 150px; }
+.lumi-health span:last-child { flex: 1 1 220px; font-size: .85rem; color: var(--admin-text-secondary); }
+.lumi-result { margin-top: 14px; padding: 12px 14px; border: 1.5px solid var(--admin-border-subtle); border-radius: 12px; background: var(--admin-surface-soft); font-size: .9rem; line-height: 1.55; overflow-wrap: anywhere; }
+.lumi-result[data-kind="error"] { border-color: var(--danger); }
+.lumi-result p { margin: 0 0 4px; }
+.lumi-search { display: flex; gap: 10px; }
+.lumi-search .admin-input { flex: 1; min-width: 0; }
+.lumi-customer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--admin-border-subtle); }
+.lumi-customer p { margin: 0; font-size: .86rem; color: var(--admin-text-secondary); overflow-wrap: anywhere; }
+.lumi-customer p strong { color: var(--admin-text); font-size: .95rem; }
+#lumiLedgerWrap { margin-top: 12px; }
+#lumiMore, #lumiSyncRun { margin-top: 12px; }
+@media (max-width: 640px) {
+  .lumi-actions > button { flex: 1 1 100%; }
+  .lumi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

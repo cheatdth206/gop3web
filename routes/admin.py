@@ -720,6 +720,34 @@ def admin_required(f):
 
 
 
+def check_owner_password(password) -> tuple[str, int] | None:
+    """Re-check the owner password for a sensitive change. None means it is right."""
+    if not isinstance(password, str) or not password.strip() or len(password) > 4096:
+        return "Nhập mật khẩu quản trị để xác nhận.", 400
+
+    from routes.orders import get_client_ip
+    ip_key = _admin_login_ip_key(get_client_ip())
+    now_wall = time.time()
+    if len(_get_admin_login_fails_db(ip_key, now_wall)) >= _ADMIN_LOGIN_MAX_FAILS:
+        return "Quá nhiều lần thử mật khẩu. Vui lòng thử lại sau.", 429
+    correct_pwd = get_admin_password()
+    if not correct_pwd:
+        return "Chưa cấu hình mật khẩu quản trị.", 503
+    try:
+        if correct_pwd.startswith(("pbkdf2:", "scrypt:")):
+            from werkzeug.security import check_password_hash
+            pwd_ok = check_password_hash(correct_pwd, password.strip())
+        else:
+            pwd_ok = hmac.compare_digest(password.strip().encode("utf-8"), correct_pwd.encode("utf-8"))
+    except Exception:
+        pwd_ok = False
+    if not pwd_ok:
+        _record_admin_login_fail_db(ip_key, now_wall)
+        return "Mật khẩu quản trị không đúng.", 403
+    _clear_admin_login_fail_db(ip_key)
+    return None
+
+
 @admin_bp.route("/api/admin/ai-provider", methods=["GET", "POST"])
 @admin_required
 def admin_ai_provider():
@@ -738,30 +766,9 @@ def admin_ai_provider():
     # Existing admin session + owner password reauthentication. CSRF is enforced
     # centrally by app.py for /api/admin/*, including this route.
     data = safe_json_dict(request)
-    password = data.get("password")
-    if not isinstance(password, str) or not password.strip() or len(password) > 4096:
-        return respond({"ok": False, "msg": "Nhập mật khẩu quản trị để xác nhận."}, 400)
-
-    from routes.orders import get_client_ip
-    ip_key = _admin_login_ip_key(get_client_ip())
-    now_wall = time.time()
-    if len(_get_admin_login_fails_db(ip_key, now_wall)) >= _ADMIN_LOGIN_MAX_FAILS:
-        return respond({"ok": False, "msg": "Quá nhiều lần thử mật khẩu. Vui lòng thử lại sau."}, 429)
-    correct_pwd = get_admin_password()
-    if not correct_pwd:
-        return respond({"ok": False, "msg": "Chưa cấu hình mật khẩu quản trị."}, 503)
-    try:
-        if correct_pwd.startswith(("pbkdf2:", "scrypt:")):
-            from werkzeug.security import check_password_hash
-            pwd_ok = check_password_hash(correct_pwd, password.strip())
-        else:
-            pwd_ok = hmac.compare_digest(password.strip().encode("utf-8"), correct_pwd.encode("utf-8"))
-    except Exception:
-        pwd_ok = False
-    if not pwd_ok:
-        _record_admin_login_fail_db(ip_key, now_wall)
-        return respond({"ok": False, "msg": "Mật khẩu quản trị không đúng."}, 403)
-    _clear_admin_login_fail_db(ip_key)
+    refused = check_owner_password(data.get("password"))
+    if refused:
+        return respond({"ok": False, "msg": refused[0]}, refused[1])
     if data.get("action") == "test":
         source = data.get("source")
         if source not in ("env", "current"):

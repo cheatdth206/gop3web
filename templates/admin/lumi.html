@@ -1,0 +1,198 @@
+{% extends "admin/base.html" %}
+{% set active_page = "lumi" %}
+
+{% block title %}Thú cưng LUMI-DTH{% endblock %}
+{% block page_title %}Thú cưng LUMI-DTH{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_lumi.css', v=asset_ver) }}">
+{% endblock %}
+
+{% block content %}
+<div id="lumiAdmin" class="admin-panel lumi-admin">
+  <h1 class="sr-only">Thú cưng LUMI-DTH</h1>
+  <nav class="adm-page-tabs" data-adm-tabs="lumi" aria-label="Nhóm quản lý LUMI">
+    <button type="button" class="adm-page-tab" data-adm-tab="overview"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Tổng quan</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="ai"><i class="fa-solid fa-plug" aria-hidden="true"></i> Kết nối</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="persona"><i class="fa-solid fa-heart" aria-hidden="true"></i> Tính cách</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="economy"><i class="fa-solid fa-coins" aria-hidden="true"></i> Kinh tế</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="ops"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> Vận hành</button>
+  </nav>
+
+  <div class="lumi-banner" id="lumiBanner" role="alert" hidden>
+    <span id="lumiBannerText"></span>
+    <button type="button" class="btn-admin-secondary" id="lumiReload">Tải lại</button>
+  </div>
+
+  <!-- Tổng quan -->
+  <section data-adm-tab-panel="overview" role="tabpanel" aria-label="Tổng quan">
+    <div class="admin-card">
+      <div class="card-header lumi-head">
+        <div>
+          <h2>Tình hình LUMI</h2>
+          <p class="card-subtitle" id="lumiOverviewTime" role="status" aria-live="polite">Đang tải số liệu…</p>
+        </div>
+        <button type="button" class="btn-admin-secondary" id="lumiRefresh">Làm mới</button>
+      </div>
+      <dl class="lumi-stats" id="lumiStats" aria-busy="true"></dl>
+    </div>
+    <div class="admin-card">
+      <div class="card-header"><h2>Sức khỏe từng phần</h2>
+        <p class="card-subtitle">Chỉ hiện kết quả đã đo thật. Có token không có nghĩa là đang hoạt động.</p></div>
+      <ul class="lumi-health" id="lumiHealth"></ul>
+    </div>
+  </section>
+
+  <!-- Kết nối và Kiểm tra -->
+  <section data-adm-tab-panel="ai" role="tabpanel" aria-label="Kết nối AI">
+    <form class="admin-card admin-form" id="lumiAiForm" autocomplete="off">
+      <div class="card-header"><h2>AI trò chuyện của LUMI</h2>
+        <p class="card-subtitle">Tách riêng hoàn toàn với AI tư vấn đơn hàng: token, hạn mức và lỗi không ảnh hưởng nhau. Khi AI tắt hoặc lỗi, LUMI trả lời bằng lời thoại có sẵn và khách không mất điểm.</p></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Bật AI cho LUMI</label>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lumiProvider">Nhà cung cấp</label>
+          <select class="admin-input" id="lumiProvider" name="provider">
+            {% for key, provider in providers.items() %}<option value="{{ key }}" data-url="{{ provider.base_url }}" data-protocol="{{ provider.protocol }}">{{ provider.label }}</option>{% endfor %}
+          </select></div>
+        <div class="form-group"><label for="lumiProtocol">Giao thức</label>
+          <select class="admin-input" id="lumiProtocol" name="protocol"><option value="openai">Tương thích OpenAI</option><option value="gemini">Gemini API</option></select></div>
+        <div class="form-group lumi-wide"><label for="lumiBaseUrl">Base URL</label>
+          <input class="admin-input" id="lumiBaseUrl" name="base_url" inputmode="url" maxlength="300" placeholder="https://may-chu-cua-ban.com/v1">
+          <small class="card-subtitle" id="lumiBaseHint">Địa chỉ của nhà cung cấp có sẵn được cố định. Chỉ máy chủ tùy chỉnh mới sửa được, và phải là HTTPS công khai.</small></div>
+        <div class="form-group lumi-wide"><label for="lumiModel">Model</label>
+          <input class="admin-input" id="lumiModel" name="model" maxlength="120" placeholder="Tên model đúng như trên trang nhà cung cấp"></div>
+        <div class="form-group lumi-wide"><label for="lumiToken">Token</label>
+          <div class="password-toggle-wrap">
+            <input class="admin-input" id="lumiToken" type="password" maxlength="512" autocomplete="new-password" placeholder="Để trống để giữ token đang lưu">
+            <button type="button" class="btn-toggle-secret" id="lumiTokenShow" aria-label="Hiện token đang nhập" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+          </div>
+          <small class="card-subtitle" id="lumiTokenState" role="status"></small></div>
+        <div class="form-group lumi-wide" id="lumiPasswordRow" hidden><label for="lumiPassword">Mật khẩu quản trị để xác nhận</label>
+          <input class="admin-input" id="lumiPassword" type="password" autocomplete="current-password"></div>
+      </div>
+      <div class="lumi-actions">
+        <button type="submit" class="btn-admin-primary">Lưu kết nối</button>
+        <button type="button" class="btn-admin-secondary" id="lumiTest">Kiểm tra kết nối token</button>
+        <button type="button" class="btn-admin-secondary" id="lumiDeleteToken">Xóa token</button>
+      </div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+      <div class="lumi-result" id="lumiTestResult" role="status" aria-live="polite" hidden></div>
+    </form>
+  </section>
+
+  <!-- Tính cách -->
+  <section data-adm-tab-panel="persona" role="tabpanel" aria-label="Tính cách">
+    <form class="admin-card admin-form" id="lumiPersonaForm">
+      <div class="card-header"><h2>Tính cách</h2>
+        <p class="card-subtitle">LUMI luôn xưng “mình” và chỉ trò chuyện. AI không thể cộng điểm, sửa đơn hay đổi giá, dù bạn viết gì ở đây.</p></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lumiName">Biệt danh</label><input class="admin-input" id="lumiName" name="name" maxlength="24" required></div>
+        <div class="form-group lumi-wide"><label for="lumiStyle">Phong cách trò chuyện</label><textarea class="admin-input" id="lumiStyle" name="style" rows="2" maxlength="300"></textarea></div>
+        <div class="form-group lumi-wide"><label for="lumiPrompt">System prompt riêng</label><textarea class="admin-input" id="lumiPrompt" name="system_prompt" rows="6" maxlength="2000" placeholder="Ví dụ: hay kể chuyện vũ trụ, thích đố vui."></textarea></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu tính cách</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+    <form class="admin-card admin-form" id="lumiTuningForm">
+      <div class="card-header"><h2>Độ sáng tạo và độ dài</h2></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lumiTemperature">Temperature (0 đến 2)</label><input class="admin-input" id="lumiTemperature" name="temperature" type="number" min="0" max="2" step="0.05" required>
+          <small class="card-subtitle">Một số model đời mới không nhận temperature. Khi đó LUMI tự gọi lại không kèm giá trị này.</small></div>
+        <div class="form-group"><label for="lumiMaxTokens">Max output tokens</label><input class="admin-input" id="lumiMaxTokens" name="max_tokens" type="number" min="{{ token_limits[0] }}" max="{{ token_limits[1] }}" step="1" required>
+          <small class="card-subtitle">Từ {{ token_limits[0] }} đến {{ token_limits[1] }}. Model có suy luận cần khoảng 800 trở lên, nếu không câu trả lời bị cắt.</small></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Kinh tế -->
+  <section data-adm-tab-panel="economy" role="tabpanel" aria-label="Kinh tế">
+    <form class="admin-card admin-form" id="lumiEconomyForm">
+      <div class="card-header"><h2>Điểm và lượt trò chuyện</h2>
+        <p class="card-subtitle">Điểm Mua Hàng là đơn vị riêng, không đổi thành tiền và không dính tới ví. Đổi tỷ lệ chỉ áp dụng cho đơn mới, đơn cũ giữ tỷ lệ lúc cộng.</p></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="ecoRate">Điểm cho mỗi 1.000đ</label><input class="admin-input" id="ecoRate" name="rate" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="ecoBonus">Thưởng xác minh lần đầu</label><input class="admin-input" id="ecoBonus" name="welcome_bonus" type="number" min="0" max="100000" step="1" required></div>
+        <div class="form-group"><label for="ecoFree">Lượt AI miễn phí mỗi ngày</label><input class="admin-input" id="ecoFree" name="free_turns" type="number" min="0" max="500" step="1" required></div>
+        <div class="form-group"><label for="ecoFee">Điểm cho mỗi lượt AI tiếp theo</label><input class="admin-input" id="ecoFee" name="turn_fee" type="number" min="0" max="10000" step="1" required></div>
+        <div class="form-group"><label for="ecoMinute">Tin tối đa mỗi phút</label><input class="admin-input" id="ecoMinute" name="per_minute" type="number" min="1" max="60" step="1" required></div>
+        <div class="form-group"><label for="ecoDay">Tin tối đa mỗi ngày</label><input class="admin-input" id="ecoDay" name="per_day" type="number" min="1" max="5000" step="1" required></div>
+      </div>
+      <div class="lumi-result" id="lumiEcoPreview" role="status" aria-live="polite" hidden></div>
+      <div class="lumi-actions">
+        <button type="button" class="btn-admin-secondary" id="lumiEcoCheck">Xem trước tác động</button>
+        <button type="submit" class="btn-admin-primary">Lưu kinh tế</button>
+      </div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+    <form class="admin-card admin-form" id="lumiPricesForm">
+      <div class="card-header"><h2>Giá cửa hàng</h2><p class="card-subtitle">Khách đang mở cửa hàng sẽ được báo giá mới trước khi mua.</p></div>
+      <div class="lumi-grid lumi-prices">
+        {% for item in items %}
+        <div class="form-group"><label for="price_{{ item.code }}">{{ item.name }}</label><input class="admin-input" id="price_{{ item.code }}" name="{{ item.code }}" type="number" min="1" max="100000" step="1" required></div>
+        {% endfor %}
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu giá</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Vận hành -->
+  <section data-adm-tab-panel="ops" role="tabpanel" aria-label="Vận hành">
+    <form class="admin-card admin-form" id="lumiAccessForm">
+      <div class="card-header"><h2>Ai được mở LUMI</h2></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="accessMode">Phạm vi</label><select class="admin-input" id="accessMode" name="mode"><option value="all">Mọi khách đã xác minh</option><option value="pilot">Chỉ nhóm thử</option></select></div>
+        <div class="form-group lumi-wide"><label for="accessPilot">Telegram ID của nhóm thử</label><textarea class="admin-input" id="accessPilot" name="pilot_ids" rows="2" placeholder="Mỗi ID một dòng hoặc cách nhau bằng dấu phẩy"></textarea></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu phạm vi</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Tra sổ điểm</h2><p class="card-subtitle">Tìm theo mã đơn, Telegram ID, email, số điện thoại đã lưu hoặc mã tài khoản.</p></div>
+      <form class="lumi-search" id="lumiSearch" role="search"><label class="sr-only" for="lumiQuery">Từ khóa</label>
+        <input class="admin-input" id="lumiQuery" type="search" maxlength="120" required placeholder="VD: MXH123456"><button class="btn-admin-primary" type="submit">Tìm</button></form>
+      <div id="lumiFound" role="status" aria-live="polite"></div>
+      <div class="admin-table-responsive" id="lumiLedgerWrap" tabindex="0" role="region" aria-label="Bút toán" hidden>
+        <table class="admin-table"><thead><tr><th>Thời điểm</th><th>Loại</th><th>Điểm</th><th>Số dư sau</th><th>Đơn / ghi chú</th><th>Cách tính</th><th>Nguồn</th></tr></thead><tbody id="lumiLedger"></tbody></table>
+      </div>
+      <button type="button" class="btn-admin-secondary" id="lumiMore" hidden>Xem cũ hơn</button>
+    </div>
+
+    <form class="admin-card admin-form" id="lumiAdjustForm" hidden>
+      <div class="card-header"><h2>Cộng hoặc trừ điểm</h2><p class="card-subtitle">Cho khách <strong id="adjustName"></strong>. Mỗi lần ghi một bút toán có lý do, không sửa được bút toán cũ.</p></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="adjustPoints">Số điểm (âm để trừ)</label><input class="admin-input" id="adjustPoints" name="points" type="number" step="1" min="-100000" max="100000" required></div>
+        <div class="form-group lumi-wide"><label for="adjustReason">Lý do</label><input class="admin-input" id="adjustReason" name="reason" minlength="5" maxlength="200" required></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Ghi sổ</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Đồng bộ đơn cũ</h2><p class="card-subtitle">Xem trước không ghi gì. Chạy lại nhiều lần không cộng trùng, và chạy tiếp được nếu bị ngắt giữa chừng.</p></div>
+      <div class="lumi-actions">
+        <button type="button" class="btn-admin-secondary" data-sync="all">Xem trước mọi khách</button>
+        <button type="button" class="btn-admin-secondary" data-sync="one" id="lumiSyncOne" disabled>Xem trước khách đang chọn</button>
+      </div>
+      <div class="lumi-result" id="lumiSyncResult" role="status" aria-live="polite" hidden></div>
+      <button type="button" class="btn-admin-primary" id="lumiSyncRun" hidden>Xác nhận và ghi sổ</button>
+    </div>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Ca thiếu điểm</h2><p class="card-subtitle">Đơn được hoàn sau khi khách đã tiêu điểm. Không tự chuyển thành nợ tiền.</p></div>
+      <div id="lumiCases">Đang tải…</div>
+    </div>
+    <div class="admin-card">
+      <div class="card-header"><h2>Tin nhắn bot chưa gửi được</h2></div>
+      <div class="lumi-actions"><button type="button" class="btn-admin-secondary" id="lumiRetryMessages">Gửi lại tin đang chờ</button></div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script defer src="{{ url_for('static', filename='js/admin_lumi.js', v=asset_ver) }}"></script>
+{% endblock %}

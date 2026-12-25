@@ -159,7 +159,8 @@
       profitEl.classList.toggle("text-green", !unknownCost && netProfit >= 0);
     }
     setText("dashTodayProfit", profitText);
-    setText("statUnknownCostOrders", String(unknownCost));
+    // Number first: the Maple data bridge reads it with parseInt().
+    setText("statUnknownCostOrders", `${unknownCost} đơn chưa có giá vốn`);
     setText(["statTodayCost", "dashTodayCost"], bucket.cost_formatted || C.formatVND(costVal));
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
     // Shown right after "Gộp (kỳ)", so it has to be the same measure: cash + voucher.

@@ -610,8 +610,81 @@ def _attach_order_tracking_extras(
     return payload
 
 
-def _build_order_status_json(order, client_order: dict, exp_ms, server_ms: int, is_paid: bool) -> dict:
+# Presentation-only keys that are safe to show to anyone who merely knows the order code.
+_PUBLIC_STATUS_ORDER_KEYS = (
+    "display_status",
+    "status_text",
+    "is_system_dispatching",
+    "is_terminal_negative",
+    "note",
+    "needs_customer_update",
+    "batch_code",
+    "expires_at_ms",
+    "server_time_ms",
+)
+
+
+def _mask_order_status_for_non_owner(client_order: dict, order) -> dict:
+    """Allowlisted status payload for callers who have NOT proven they own the order.
+
+    Knowing only the short order code must never reveal phone, email, delivery target,
+    account credentials, tokens or private Locket VIP install links. This is an
+    allowlist (not a denylist): any field added to the full serializer later stays
+    private until it is explicitly listed here or in `serialize_order_whitelisted`.
+    """
+    from services.order_lookup_service import serialize_order_whitelisted
+
+    safe = serialize_order_whitelisted(order)
+    if isinstance(client_order, dict):
+        for key in _PUBLIC_STATUS_ORDER_KEYS:
+            if key in client_order:
+                safe[key] = client_order[key]
+    safe["show_locket_vip_config"] = False
+    safe["is_masked_non_owner"] = True
+    return safe
+
+
+def order_status_caller_is_owner(order, oid=None) -> bool:
+    """True only when this request proves it may see `order` in full.
+
+    Uses the same gate as /track and /api/orders/lookup (`_verified_lookup_order`):
+    the logged-in account that owns it, the browser that created it, the per-order
+    token sent in the `X-Order-Token` header, or a /tra-cuu session verified for this
+    exact order. An admin session is also accepted. A token in the query string is
+    deliberately NOT accepted because URLs leak through logs and Referer headers.
+    """
+    if order is None:
+        return False
+    target_oid = str(oid or getattr(order, "order_id", "") or "").strip().upper()
+    try:
+        from routes.admin import is_admin_authenticated
+        if is_admin_authenticated():
+            return True
+    except Exception:
+        pass
+    try:
+        from services.auth_session import get_current_user
+        current_user = get_current_user(request)
+    except Exception:
+        current_user = None
+    try:
+        from services.order_lookup_service import verify_lookup_session_cookie
+        verified_oid, _ = verify_lookup_session_cookie(request, expected_order_id=target_oid)
+    except Exception:
+        verified_oid = None
+    token = safe_str(request.headers.get("X-Order-Token"), max_len=160)
+    try:
+        return bool(_verified_lookup_order(
+            order, current_user, token=token, cookie_oid=str(verified_oid or "").strip().upper()
+        ))
+    except Exception:
+        return False
+
+
+def _build_order_status_json(order, client_order: dict, exp_ms, server_ms: int, is_paid: bool, is_owner: bool = True) -> dict:
     """Build consistent public `/api/orders/<order_id>/status` JSON with start_count and review/support extras."""
+    if not is_owner:
+        client_order = _mask_order_status_for_non_owner(client_order, order)
     _attach_order_tracking_extras(client_order, order, allow_review_and_ticket=True)
     body = {
         "success": True,
@@ -2089,7 +2162,10 @@ def check_order_status(order_id=None):
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
             client_order = enrich_order_with_signed_links(order, client_ip)
-            res = jsonify(_build_order_status_json(order, client_order, exp_ms, server_ms, True))
+            res = jsonify(_build_order_status_json(
+                order, client_order, exp_ms, server_ms, True,
+                is_owner=order_status_caller_is_owner(order, oid),
+            ))
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             return res
 
@@ -2238,7 +2314,10 @@ def check_order_status(order_id=None):
 
         final_srv_ms = int(time.time() * 1000)
         is_paid = models._is_order_paid_status(order.status, order.paid_at)
-        res = jsonify(_build_order_status_json(order, client_order, exp_ms, final_srv_ms, is_paid))
+        res = jsonify(_build_order_status_json(
+            order, client_order, exp_ms, final_srv_ms, is_paid,
+            is_owner=order_status_caller_is_owner(order, oid),
+        ))
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
     except Exception:
@@ -7192,6 +7271,8 @@ def get_cart_batch_status(batch_code):
             item_d["batch_code"] = bcode
             item_d["expires_at_ms"] = exp_ms
             item_d["server_time_ms"] = final_srv_ms
+            if not order_status_caller_is_owner(o):
+                item_d = _mask_order_status_for_non_owner(item_d, o)
             _attach_order_tracking_extras(item_d, o, allow_review_and_ticket=True)
             child_list.append(item_d)
 

@@ -212,14 +212,14 @@
       {% endif %}
 
       {% set _cart_tag = 'button' if is_home else 'a' %}
-      <{{ _cart_tag }}{% if is_home %} type="button"{% else %} href="/?cart=open"{% endif %} id="headerCartBtn" class="dth-header-cart-btn"{% if is_home %} onclick="openCartModal()"{% endif %} aria-label="Mở giỏ hàng thanh toán gộp">
+      <{{ _cart_tag }}{% if is_home %} type="button"{% else %} href="/?cart=open"{% endif %} id="headerCartBtn" class="dth-header-cart-btn"{% if is_home %} onclick="openCartModal()"{% endif %} aria-label="Giỏ hàng (0 trên 10 sản phẩm)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="9" cy="21" r="1"></circle>
           <circle cx="20" cy="21" r="1"></circle>
           <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
         </svg>
         <span class="dth-cart-label">Giỏ hàng</span>
-        <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span><span class="bento-cart-count" aria-hidden="true">0/10</span>
+        <span id="headerCartBadge" class="dth-cart-badge" aria-hidden="true" hidden>0</span><span class="bento-cart-count" aria-hidden="true">0/10</span>
       </{{ _cart_tag }}>
 
       <div class="dth-notif-wrap" id="headerNotifWrap">

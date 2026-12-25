@@ -151,6 +151,8 @@ def extract_invite_code(text):
     if not text:
         return ""
     text = str(text).strip()
+    if "<" in text or ">" in text:
+        return ""  # markup is not an invite code; stripping the brackets would turn '<b>xx</b>' into 'bxxb'
     match_dash = re.search(r"--\s*([A-Za-z0-9_-]+)\s*--", text)
     if match_dash:
         return match_dash.group(1).strip()

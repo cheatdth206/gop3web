@@ -8734,7 +8734,7 @@ def _validate_and_clean_reward_target(service_type: str, raw_val: str) -> tuple[
             return False, "", "Username Locket không hợp lệ."
         return True, cleaned, ""
     if st == "chungsuc":
-        cleaned = extract_invite_code(raw) or raw.strip()
+        cleaned = extract_invite_code(raw) or ("" if re.search(r"[<>]", raw) else raw.strip())
         if len(cleaned) < 4:
             return False, "", "Mã mời Chung Sức không hợp lệ."
         return True, cleaned, ""

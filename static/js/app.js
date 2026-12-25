@@ -15890,6 +15890,9 @@ function renderCartBadge() {
     headerBadge.textContent = countStr;
     headerBadge.hidden = items.length <= 0;
     headerBadge.style.display = items.length <= 0 ? "none" : "";
+    // The badge and the "n/10" counter are visual only; the button gets one spoken name.
+    const headerCartBtn = document.getElementById("headerCartBtn");
+    if (headerCartBtn) headerCartBtn.setAttribute("aria-label", `Giỏ hàng (${items.length} trên ${DTH_CART_MAX_ITEMS} sản phẩm)`);
   }
   if (mobileBadge) {
     mobileBadge.textContent = countStr;

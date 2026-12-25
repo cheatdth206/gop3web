@@ -963,6 +963,8 @@
       if (cartCount) cartCount.textContent = `${count}/10`;
       cartBadge.hidden = count === 0;
       cartBadge.style.display = count === 0 ? "none" : "";
+      const cartBtn = document.getElementById("headerCartBtn");
+      if (cartBtn) cartBtn.setAttribute("aria-label", `Giỏ hàng (${count} trên 10 sản phẩm)`);
     };
     if (isSubpage) {
       syncCart();

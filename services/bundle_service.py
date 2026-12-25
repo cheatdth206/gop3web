@@ -1674,7 +1674,8 @@ def _validate_and_resolve_child_target(item: dict, idx: int, raw_target_dict: di
     elif stype == "chungsuc":
         raw_cs = safe_str(raw_target_dict.get("code") or raw_target_dict.get("uid") or raw_any, max_len=300)
         extracted = extract_invite_code(raw_cs) if raw_cs else ""
-        cleaned_cs = extracted or re.sub(r"\s+", "", raw_cs)
+        # Never fall back to the raw text when it contains markup (extract_invite_code refused it).
+        cleaned_cs = extracted or ("" if re.search(r"[<>]", raw_cs) else re.sub(r"\s+", "", raw_cs))
         if not cleaned_cs or len(cleaned_cs) < 4:
             raise ValueError(f"Món #{num} ({pkg_name}): Vui lòng nhập mã mời hoặc link Chung Sức hợp lệ.")
         code_val = cleaned_cs[:120]

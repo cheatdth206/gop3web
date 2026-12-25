@@ -1045,7 +1045,7 @@ def test_group7_ai_comment_generator_exact_count_20plus_unique_and_zero_ban_hang
 
 
 def test_group8_seo_verification_regex_extraction_and_self_cleaning(phase2_env):
-    admin_client, _ = phase2_env["make_admin_client"]()
+    admin_client, admin_token = phase2_env["make_admin_client"]()
     cfg = phase2_env["cfg_holder"]["cfg"]
 
     # 1. Seed a corrupted value directly in stored SEO settings and verify /api/admin/seo/overview auto-cleans it
@@ -1069,7 +1069,7 @@ def test_group8_seo_verification_regex_extraction_and_self_cleaning(phase2_env):
             "google_site_verification": '<meta name="google-site-verification" content="GSC_AbC-123_xyz" />',
             "bing_site_verification": '<meta name="msvalidate.01" content="BING987654321" />',
         },
-        headers=ADMIN_HDR,
+        headers={**ADMIN_HDR, "X-Admin-Token": admin_token},
     )
     assert r_save.status_code == 200, r_save.get_data(as_text=True)
     saved = r_save.get_json()
@@ -1083,7 +1083,7 @@ def test_group8_seo_verification_regex_extraction_and_self_cleaning(phase2_env):
 
 
 def test_group8_orphan_cleanup_on_all_delete_endpoints_and_gift_404(phase2_env):
-    admin_client, _ = phase2_env["make_admin_client"]()
+    admin_client, admin_token = phase2_env["make_admin_client"]()
     pub_client = phase2_env["client"]
     session_local = phase2_env["session_local"]
     now_vn = models.now_gmt7()
@@ -1136,7 +1136,7 @@ def test_group8_orphan_cleanup_on_all_delete_endpoints_and_gift_404(phase2_env):
 
     # Case A: POST /api/admin/order/delete
     _seed_order_with_links("CARTDEL1-1", "CARTDEL1", "gtok_del1", "ptok_del1")
-    r_del1 = admin_client.post("/api/admin/order/delete", json={"order_id": "CARTDEL1-1"}, headers=ADMIN_HDR)
+    r_del1 = admin_client.post("/api/admin/order/delete", json={"order_id": "CARTDEL1-1"}, headers={**ADMIN_HDR, "X-Admin-Token": admin_token})
     assert r_del1.status_code == 200, r_del1.get_data(as_text=True)
 
     # Case B: POST /api/admin/orders/bulk-delete
@@ -1144,13 +1144,13 @@ def test_group8_orphan_cleanup_on_all_delete_endpoints_and_gift_404(phase2_env):
     r_del2 = admin_client.post(
         "/api/admin/orders/bulk-delete",
         json={"order_ids": ["CARTDEL2-1"]},
-        headers=ADMIN_HDR,
+        headers={**ADMIN_HDR, "X-Admin-Token": admin_token},
     )
     assert r_del2.status_code == 200, r_del2.get_data(as_text=True)
 
     # Case C: DELETE /api/admin/order/<order_id>/delete (app.py route)
     _seed_order_with_links("CARTDEL3-1", "CARTDEL3", "gtok_del3", "ptok_del3")
-    r_del3 = admin_client.delete("/api/admin/order/CARTDEL3-1/delete", headers=ADMIN_HDR)
+    r_del3 = admin_client.delete("/api/admin/order/CARTDEL3-1/delete", headers={**ADMIN_HDR, "X-Admin-Token": admin_token})
     assert r_del3.status_code == 200, r_del3.get_data(as_text=True)
 
     # Verify ZERO orphan GiftLink, PayForMeLink, CartBatch rows remain

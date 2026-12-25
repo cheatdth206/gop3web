@@ -17,12 +17,13 @@ from app import app
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 
 
-def _admin_client():
+def _admin_client(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-enterprise-owner")
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
-    return client
+    assert client.post("/api/admin/login", json={"password": "qa-enterprise-owner"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    return client, {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
 
 def _cleanup_orders(order_ids):
@@ -115,7 +116,7 @@ def test_part_a_bulk_approve_and_complete_api(monkeypatch):
     finally:
         db.close()
 
-    client = _admin_client()
+    client, headers = _admin_client(monkeypatch)
     try:
         # Bulk approve
         monkeypatch.setattr(
@@ -123,7 +124,7 @@ def test_part_a_bulk_approve_and_complete_api(monkeypatch):
             "approve_admin_order_in_db",
             lambda code: ({"ok": True, "order_id": code}, 200),
         )
-        res_app = client.post("/api/admin/orders/bulk", json={"action": "approve", "order_codes": [oid1, oid2]})
+        res_app = client.post("/api/admin/orders/bulk", json={"action": "approve", "order_codes": [oid1, oid2]}, headers=headers)
         assert res_app.status_code == 200
         d_app = res_app.get_json()
         assert d_app["ok"] is True
@@ -131,7 +132,7 @@ def test_part_a_bulk_approve_and_complete_api(monkeypatch):
         assert set(d_app["succeeded"]) == {oid1, oid2}
 
         # Bulk complete
-        res_cmp = client.post("/api/admin/orders/bulk", json={"action": "complete", "order_codes": [oid1, oid2]})
+        res_cmp = client.post("/api/admin/orders/bulk", json={"action": "complete", "order_codes": [oid1, oid2]}, headers=headers)
         assert res_cmp.status_code == 200
         d_cmp = res_cmp.get_json()
         assert d_cmp["ok"] is True
@@ -192,7 +193,7 @@ def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
     assert "leaderboardExcludedPhones" in settings_js
     assert "{% set en_top = services_enabled.get('top', True) %}" in index_html
 
-    client = _admin_client()
+    client, headers = _admin_client(monkeypatch)
     tag = uuid.uuid4().hex[:6].upper()
     oid_shop = f"LBSHOP{tag}"
     oid_excl = f"LBEXCL{tag}"
@@ -207,7 +208,7 @@ def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
 
     try:
         # 1. Disable 'top' toggle -> hidden on homepage & feature-flags
-        r_off = client.post("/api/admin/services-toggle", json={"top": False})
+        r_off = client.post("/api/admin/services-toggle", json={"top": False}, headers=headers)
         assert r_off.status_code == 200
         assert r_off.get_json()["services_enabled"]["top"] is False
 
@@ -221,7 +222,7 @@ def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
         assert 'id="panel-top"' not in home_off
 
         # Re-enable 'top' toggle -> visible again
-        r_on = client.post("/api/admin/services-toggle", json={"top": True})
+        r_on = client.post("/api/admin/services-toggle", json={"top": True}, headers=headers)
         assert r_on.status_code == 200
         assert r_on.get_json()["services_enabled"]["top"] is True
         home_on = client.get("/").get_data(as_text=True)
@@ -232,6 +233,7 @@ def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
         # 2. Save leaderboard_excluded_phones via /api/admin/vip-tiers
         r_vip = client.post(
             "/api/admin/vip-tiers",
+            headers=headers,
             json={
                 "vip_enabled": True,
                 "vip_tiers": orig_tiers,
@@ -313,9 +315,10 @@ def test_part_b_settings_top_toggle_and_excluded_phones(monkeypatch):
         assert f"{cust_phone[:3]}***{cust_phone[-3:]}" in masked_list
     finally:
         _cleanup_orders([oid_shop, oid_excl, oid_cust])
-        client.post("/api/admin/services-toggle", json={"top": True})
+        client.post("/api/admin/services-toggle", json={"top": True}, headers=headers)
         client.post(
             "/api/admin/vip-tiers",
+            headers=headers,
             json={
                 "vip_enabled": orig_vip_enabled,
                 "vip_tiers": orig_tiers,

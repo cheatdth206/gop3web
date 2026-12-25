@@ -125,6 +125,9 @@ def test_admin_approve_order_blocks_unpaid_expired_and_completed_and_handles_pai
     monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-password")
     client = app.test_client()
     assert client.post("/api/admin/login", json={"password": "test-admin-password"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    headers = {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
     oid_exp = f"HLEXP{secrets.token_hex(3).upper()}"
     oid_done = f"HLDONE{secrets.token_hex(3).upper()}"
@@ -161,7 +164,7 @@ def test_admin_approve_order_blocks_unpaid_expired_and_completed_and_handles_pai
             "autonhanh_process_order",
             lambda order, force=False: (_ for _ in ()).throw(RuntimeError("partner timeout")),
         )
-        blocked = client.post("/api/admin/order/accept", json={"order_id": oid_exp})
+        blocked = client.post("/api/admin/order/accept", json={"order_id": oid_exp}, headers=headers)
         assert blocked.status_code == 409
         db = models.SessionLocal()
         try:
@@ -172,7 +175,7 @@ def test_admin_approve_order_blocks_unpaid_expired_and_completed_and_handles_pai
             db.commit()
         finally:
             db.close()
-        r_ok = client.post("/api/admin/order/accept", json={"order_id": oid_exp})
+        r_ok = client.post("/api/admin/order/accept", json={"order_id": oid_exp}, headers=headers)
         assert r_ok.status_code == 200
         d_ok = r_ok.get_json()
         assert d_ok["ok"] is True
@@ -188,7 +191,7 @@ def test_admin_approve_order_blocks_unpaid_expired_and_completed_and_handles_pai
             db.close()
 
         # Cannot re-approve COMPLETED order
-        r_done = client.post("/api/admin/order/approve", json={"order_id": oid_done})
+        r_done = client.post("/api/admin/order/approve", json={"order_id": oid_done}, headers=headers)
         assert r_done.status_code == 409
         assert r_done.get_json()["ok"] is False
     finally:
@@ -259,10 +262,12 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
     assert r_anon.status_code == 401
     assert r_anon.is_json
 
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-password")
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    assert client.post("/api/admin/login", json={"password": "test-admin-password"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    headers = {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
     oid_ok = f"HLBLK1{secrets.token_hex(2).upper()}"
     oid_del = f"HLBLK2{secrets.token_hex(2).upper()}"
@@ -300,6 +305,7 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
         r_push = client.post(
             "/api/admin/orders/bulk",
             json={"action": "push", "order_codes": [oid_ok, oid_missing]},
+            headers=headers,
         )
         assert r_push.status_code == 200
         d_push = r_push.get_json()
@@ -314,6 +320,7 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
         r_del = client.post(
             "/api/admin/orders/bulk",
             json={"action": "delete", "order_codes": [oid_ok, oid_del]},
+            headers=headers,
         )
         assert r_del.status_code == 200
         d_del = r_del.get_json()
@@ -331,24 +338,26 @@ def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
         db.close()
 
 
-def test_admin_services_toggle_persists_services_order():
+def test_admin_services_toggle_persists_services_order(monkeypatch):
     import routes.admin as admin_module
 
     orig_cfg = admin_module._load_admin_cfg()
     orig_order = list(orig_cfg.get("services_order") or admin_module.DEFAULT_SERVICES_ORDER)
     orig_enabled = dict(orig_cfg.get("services_enabled") or {})
 
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-password")
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    assert client.post("/api/admin/login", json={"password": "test-admin-password"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    headers = {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
     custom_order = ["locket", "mxh", "chungsuc", "hotlike", "premium", "top"]
     try:
         r_post = client.post(
             "/api/admin/services-toggle",
             json={"services_order": custom_order},
-            headers={"X-Requested-With": "XMLHttpRequest"},
+            headers=headers,
         )
         assert r_post.status_code == 200
         body = r_post.get_json()

@@ -2273,6 +2273,12 @@
       clearAdminToken();
       window.location.replace("/admin/login?logged_out=1");
     } catch (err) {
+      if (err && err.status === 401) {
+        // Server already considers this credential invalid.
+        clearAdminToken();
+        window.location.replace("/admin/login?logged_out=1");
+        return;
+      }
       gRedirecting = false;
       if (btn) btn.disabled = false;
       showToast(err.message || "Chưa thể đăng xuất. Vui lòng thử lại.", "error");

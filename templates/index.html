@@ -3610,6 +3610,20 @@
         </button>
       </div>
 
+      <div class="lh-drawer-quick-actions dth-service-extra-actions" role="group" aria-label="Mua sắm và tiện ích">
+        <button type="button" class="lh-drawer-quick-btn" data-lh-proxy-click="#btnHeaderCmdPalette">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Tìm kiếm</span>
+        </button>
+        <button type="button" class="lh-drawer-quick-btn" data-lh-proxy-click="#headerCartBtn">
+          <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i><span>Giỏ hàng <span data-dth-drawer-cart-count>0/10</span></span>
+        </button>
+        {% if is_feature_enabled is defined and is_feature_enabled('ai_package_consultant') %}
+        <button type="button" class="lh-drawer-quick-btn" data-lh-proxy-click="#btnOpenAiConsult">
+          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Trợ lý AI</span>
+        </button>
+        {% endif %}
+      </div>
+
       <div class="dth-drawer-group" role="tablist" aria-label="Dịch vụ chính">
         <div class="dth-drawer-group-title">Dịch vụ chính</div>
         {% if en_hotlike %}

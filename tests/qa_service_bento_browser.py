@@ -140,17 +140,25 @@ def verify_geometry(page, width, all_cards):
     print(json.dumps({"sticker_width":width,"art":stickers},ensure_ascii=False),flush=True)
     metrics = page.evaluate("""() => {
       const head = document.querySelector('#bentoSiteHeader');
-      const nodes=['#dthMenuToggleBtn','.brand-icon','.brand-title','.bento-auto-pill','#btnHeaderCmdPalette','#headerCartBtn','#btnOpenAiConsult'];
+      const nodes=['.dth-service-header-star','.dth-service-header-title','.bento-auto-pill','#dthMenuToggleBtn'];
       const bounds=nodes.map(s=>{const e=head.querySelector(s);if(!e)return [s,null];const r=e.getBoundingClientRect();return [s,{left:r.left,right:r.right,width:r.width,display:getComputedStyle(e).display}];});
       const trust=[...document.querySelectorAll('#dthTrustBar .dth-trust-item')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,txt:e.innerText};});
       const dock=document.querySelector('#dthMobileStickyBar');const r=dock.getBoundingClientRect();
-      return {vw:innerWidth,scrollWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,bounds,trust,dock:{display:getComputedStyle(dock).display,bottom:r.bottom,top:r.top,active:dock.querySelector('[aria-current="page"]')?.innerText,items:dock.querySelectorAll('a').length}};
+      const card=head.querySelector('.header-container'), cr=card.getBoundingClientRect(), cs=getComputedStyle(card);
+      const hidden=['#btnHeaderCmdPalette','#headerCartBtn','#btnOpenAiConsult'].map(s=>{const e=head.querySelector(s);return !!e&&!e.getBoundingClientRect().width;});
+      const headerCard={left:cr.left,right:cr.right,border:cs.borderTopWidth,shadow:cs.boxShadow,title:head.querySelector('.dth-service-header-title').innerText,pill:head.querySelector('.bento-auto-pill').innerText,hidden,menuDot:getComputedStyle(head.querySelector('#dthMenuToggleBtn'),'::after').content};
+      return {vw:innerWidth,scrollWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,bounds,headerCard,trust,dock:{display:getComputedStyle(dock).display,bottom:r.bottom,top:r.top,active:dock.querySelector('[aria-current="page"]')?.innerText,items:dock.querySelectorAll('a').length}};
     }""")
     assert metrics["scrollWidth"] <= width and metrics["bodyWidth"] <= width,(width,metrics)
     for name, bound in metrics["bounds"]:
         assert bound and bound["width"]>0 and bound["left"]>=-1 and bound["right"]<=width+1,(width,name,metrics)
-    assert metrics["bounds"][4][1]["right"]<=metrics["bounds"][5][1]["left"]+1,(width,metrics)
-    assert metrics["bounds"][5][1]["right"]<=metrics["bounds"][6][1]["left"]+1,(width,metrics)
+    for (_, a), (_, b) in zip(metrics["bounds"], metrics["bounds"][1:]):
+        assert a["right"]<=b["left"]+1,(width,metrics)
+    header = metrics["headerCard"]
+    assert header["title"]=="DTH" and header["pill"]=="24/7 AUTO",(width,header)
+    assert header["border"]=="2px" and re.search(r"\b5px 6px 0px\b",header["shadow"]),(width,header)
+    assert header["left"]>0 and header["right"]+5<=width and all(header["hidden"]),(width,header)
+    assert header["menuDot"] not in ("none","normal"),(width,header)
     assert all(abs(item["y"]-metrics["trust"][0]["y"])<2 for item in metrics["trust"]),(width,metrics["trust"])
     trust = " ".join(i["txt"] for i in metrics["trust"])
     assert "VietQR 24/7" in trust and "Không cần mật khẩu" in trust and "Zalo & Telegram" in trust and "150" not in trust,(width,trust)
@@ -190,15 +198,31 @@ def run():
                 page.evaluate("closeModal('dthMaintAlertModal')")
                 page.evaluate("saveCartItems([{service_type:'locket',package_id:'qa-display-only'}])")
                 page.wait_for_function("document.querySelector('.bento-cart-count').textContent === '1/10'")
+                page.locator("#dthMenuToggleBtn").click()
+                drawer = page.locator("#dthSideDrawer")
+                drawer.locator("[data-lh-proxy-click='#headerCartBtn']").wait_for(state="visible")
+                assert drawer.locator("[data-dth-drawer-cart-count]").inner_text()=="1/10"
                 page.evaluate("saveCartItems([])")
-                page.wait_for_function("document.querySelector('.bento-cart-count').textContent === '0/10'")
-                page.locator("#headerCartBtn").click()
+                page.wait_for_function("document.querySelector('[data-dth-drawer-cart-count]').textContent === '0/10'")
+                drawer.locator("[data-lh-proxy-click='#headerCartBtn']").click()
                 page.locator("#cartModal").wait_for(state="visible")
                 page.evaluate("closeCartModal()")
+                page.locator("#dthMenuToggleBtn").click()
+                drawer.locator("[data-lh-proxy-click='#btnHeaderCmdPalette']").click()
+                page.locator("#dthCmdkOverlay").wait_for(state="visible")
+                page.keyboard.press("Escape")
+                page.locator("#dthCmdkOverlay").wait_for(state="hidden")
+                page.locator("#dthMenuToggleBtn").click()
+                drawer.locator("[data-lh-proxy-click='#btnOpenAiConsult']").click()
+                page.locator("#aiConsultPanel").wait_for(state="visible")
+                page.locator("#btnCloseAiConsult").click()
+                page.locator("#aiConsultPanel").wait_for(state="hidden")
                 page.locator(f'{PICKER}[data-bento-kind="locket"]').click()
                 page.wait_for_function("document.body.classList.contains('lh-step2-open') && document.querySelector('#panel-locket').classList.contains('active')")
                 assert page.locator("#dthServicePicker .dth-svc-grid").evaluate("e=>getComputedStyle(e).display")=="flex"
                 assert not page.locator("#dthTrustBar").is_visible()
+                assert not page.locator(".dth-service-header-star").is_visible()
+                assert page.locator("#headerCartBtn").is_visible()
                 assert not page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
                 page.locator("#lhStep2BackBtn").click()
                 page.wait_for_function("!document.body.classList.contains('lh-step2-open')")
@@ -229,16 +253,23 @@ def run():
         page.reload(wait_until="domcontentloaded")
         assert page.locator("html").get_attribute("data-theme")=="dark"
         assert not page.locator("#dthTrustBar .dth-service-commit-value").first.is_visible()
+        assert not page.locator(".dth-service-header-star").is_visible()
+        assert page.locator("#headerCartBtn").is_visible()
         assert not page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
         assert page.locator("#trustOrdersCount").is_visible()
         page.evaluate("localStorage.setItem('dth:theme','anime-paper')")
         page.reload(wait_until="domcontentloaded")
         assert page.locator("html").get_attribute("data-theme")=="anime-paper"
         assert not page.locator("#dthTrustBar .dth-service-commit-value").first.is_visible()
+        assert not page.locator(".dth-service-header-star").is_visible()
+        assert page.locator("#headerCartBtn").is_visible()
         assert not page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
         page.goto("http://dth.test/",wait_until="domcontentloaded")
         assert page.locator("body").get_attribute("data-home-section")=="home"
         assert not page.locator("#dthServicePicker").is_visible()
+        assert not page.locator(".dth-service-header-star").is_visible()
+        assert not page.locator(".dth-service-header-title").is_visible()
+        assert not page.locator(".dth-service-extra-actions").is_visible()
         ctx.close()
         browser.close()
     print("PASS: six viewports; colorful individually scoped stickers, one visible icon per card, no label/status overlap; actual filters, maintenance modal, actual local cart count/modal, real step2/back, data-driven optional service, dark/anime/home scoping.",flush=True)

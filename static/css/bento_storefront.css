@@ -776,53 +776,54 @@ html[data-theme] body.lh-landing-body :is(#panel-locket,#panel-hotlike,#panel-ch
    Scoped !important declarations override earlier storefront/public-mobile
    presentation rules (not business or visibility state). */
 .dth-service-view-only { display:none; }
+.dth-service-header-star,.dth-service-header-title,.lh-drawer-quick-actions.dth-service-extra-actions{display:none!important}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader.ct-public-header {
-  background:var(--bb-surface)!important; border-bottom:2px solid var(--bb-ink)!important;
+  background:var(--bb-paper)!important; border:0!important; box-shadow:none!important;
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-container {
-  display:flex!important; flex-wrap:nowrap!important; align-items:center!important; justify-content:space-between!important; gap:6px!important; padding-block:8px!important;
+  display:flex!important; flex-wrap:nowrap!important; align-items:center!important; gap:0!important;
+  width:calc(100% - 36px)!important; max-width:calc(var(--bb-shell-max) - 2 * var(--bb-shell-px))!important;
+  margin:12px auto 10px!important; min-height:70px!important; padding:10px 12px!important;
+  background:var(--bb-surface)!important; border:2px solid var(--bb-ink)!important; border-radius:18px!important;
+  box-shadow:5px 6px 0 var(--bb-ink)!important; box-sizing:border-box!important;
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-left {
-  display:flex!important; align-items:center!important; gap:6px!important; min-width:0!important; flex:1 1 auto!important;
+  display:flex!important; align-items:center!important; gap:8px!important; min-width:0!important; flex:1 1 auto!important;
 }
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions {
-  display:flex!important; align-items:center!important; flex:0 0 auto!important; gap:7px!important;
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions {display:contents!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader :is(#bentoDesktopNav,#bentoDesktopCurrency,#btnHeaderFontScale,#btnHeaderLogin,#btnHeaderLookup,#btnThemeToggle,#btnHeaderCmdPalette,#headerCartBtn,#headerNotifBtn),
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions #dthSpeedDialRoot.dth-speed-dial--header {display:none!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader #dthMenuToggleBtn {
+  order:2!important; margin:0 0 0 auto!important; width:44px!important; min-width:44px!important; height:44px!important;
+  border:2px solid var(--bb-ink)!important; background:var(--bb-surface)!important; border-radius:11px!important; box-shadow:3px 3px 0 var(--bb-ink)!important;
 }
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader :is(#bentoDesktopNav,#bentoDesktopCurrency,#btnHeaderFontScale,#btnHeaderLogin,#btnHeaderLookup,#btnThemeToggle) {
-  display:none!important;
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader #dthMenuToggleBtn::after {
+  content:""; position:absolute; right:-4px; top:-5px; width:13px; height:13px; border:2px solid var(--bb-ink);
+  background:var(--bb-yellow-accent); border-radius:50%; box-sizing:border-box; pointer-events:none;
 }
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader :is(#dthMenuToggleBtn,#btnHeaderCmdPalette,#headerCartBtn) {
-  background:var(--bb-surface)!important; border:var(--bb-line)!important; border-radius:10px!important; box-shadow:var(--bb-shadow-small)!important;
-}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-wrapper {flex:1 1 auto!important; min-width:0!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-link {display:flex!important; align-items:center!important; gap:clamp(5px,2vw,12px)!important; width:fit-content}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-icon {
-  background:var(--bb-yellow)!important; border:var(--bb-line)!important;
+  display:grid!important; width:clamp(37px,10vw,51px)!important; height:clamp(37px,10vw,51px)!important;
+  min-width:0!important; flex:0 0 auto!important; background:transparent!important; border:0!important; box-shadow:none!important;
 }
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-icon .bento-star-mark {display:none!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .dth-service-header-star {display:block!important;width:100%;height:100%}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-text {display:flex!important; flex-direction:row!important; align-items:center!important; gap:clamp(7px,2vw,15px)!important; min-width:0!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-title {font:900 clamp(25px,6.5vw,38px)/1 var(--bb-font)!important; letter-spacing:-.045em!important; color:var(--bb-ink)!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-title>span:not(.dth-service-header-title) {display:none!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .dth-service-header-title {display:inline!important}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .bento-auto-pill {
-  background:var(--bb-mint-light); color:var(--bb-mint-ink); border-color:var(--bb-mint-ink);
+  padding:5px 9px!important; background:var(--bb-mint)!important; color:var(--bb-ink)!important; border:1.5px solid var(--bb-ink)!important;
+  border-radius:999px!important; font:800 clamp(10px,2.9vw,14px)/1.05 var(--bb-font)!important; white-space:nowrap;
 }
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .bento-auto-pill::before {
-  background:var(--bb-mint-ink);
-}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader #headerCartBtn .bento-cart-count {
-  background:var(--bb-yellow-accent); color:var(--bb-ink);
-}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions #dthSpeedDialRoot.dth-speed-dial--header {
-  display:flex!important; position:relative!important; inset:auto!important; width:44px; height:44px; flex:0 0 44px; order:3; align-items:center; justify-content:center;
-}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader #dthSpeedDialRoot .dth-speed-dial__trigger {
-  width:44px!important; height:44px!important; min-width:44px!important; min-height:44px!important; padding:0!important; border:var(--bb-line)!important; border-radius:10px!important; background:var(--bb-indigo)!important; color:var(--bb-surface)!important; box-shadow:var(--bb-shadow-small)!important;
-}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .bento-auto-pill::before {display:none!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) .lh-drawer-quick-actions.dth-service-extra-actions {display:grid!important;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:6px}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) .dth-service-extra-actions .lh-drawer-quick-btn {min-width:0;white-space:normal}
 @media(max-width:359px) {
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-container {
-  padding-inline:8px!important; gap:4px!important;
-}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-left {
-  gap:4px!important;
-}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions {
-  gap:3px!important;
-}
-
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-container {width:calc(100% - 28px)!important;padding:9px 8px!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-text {gap:6px!important}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .bento-auto-pill {padding:5px 6px!important}
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthBentoStation.dth-bento-station {
   width:100%!important; max-width:920px!important; margin-inline:auto!important;

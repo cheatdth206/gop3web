@@ -143,7 +143,7 @@ h1:focus, h2:focus { outline: none; }
 .meter-bar { grid-column: 1 / -1; height: 9px; border: 1.6px solid var(--line); border-radius: 99px; background: var(--subtle); overflow: hidden; }
 .meter-bar i { display: block; height: 100%; background: var(--tone); transform: scaleX(0); transform-origin: 0 50%; transition: transform .8s cubic-bezier(.3, 1.2, .5, 1); }
 .meter-fullness { --tone: var(--food); } .meter-energy { --tone: var(--energy); } .meter-happiness { --tone: var(--happy); } .meter-exp { --tone: var(--exp); }
-.gain { position: absolute; right: 0; bottom: 100%; padding: 1px 8px; border-radius: 99px; background: var(--tone); border: 2px solid var(--line); color: #FFF; font-weight: 800; font-size: 14px; animation: gain 1.5s ease-out both; }
+.gain { position: absolute; right: 34px; top: -4px; padding: 1px 8px; border-radius: 99px; background: var(--tone); border: 2px solid var(--line); color: #FFF; font-weight: 800; font-size: 14px; animation: gain 1.5s ease-out both; }
 :is([data-skin="dark"], [data-skin="skin_midnight"]) .gain { color: #0D121D; }
 
 .dock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

@@ -153,12 +153,14 @@
             return step(.72, n) * smoothstep(.09 * n, 0., length(f - at)) * (.55 + .45 * sin(uTime * 2. + n * 40.));
           }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
-          diffuseColor.rgb = mix(diffuseColor.rgb, uTip, smoothstep(.62, 1.42, length(vStar.xy)) * uTipAmount);`)
+          if (uTipAmount > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, uTip, smoothstep(.62, 1.42, length(vStar.xy)) * uTipAmount);`)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-          totalEmissiveRadiance += uTip * lumiSpeck(vStar.xy * 7.) * uSpeck;
-          float band = vStar.y - uScan;
-          totalEmissiveRadiance += uScanColor * (smoothstep(.05, 0., abs(band)) * 1.5
-            + smoothstep(.75, 0., band) * step(0., band) * (.16 + .1 * sin(vStar.y * 70.)));`);
+          if (uSpeck > 0.) totalEmissiveRadiance += uTip * lumiSpeck(vStar.xy * 7.) * uSpeck;
+          if (uScan > -8.) {
+            float band = vStar.y - uScan;
+            totalEmissiveRadiance += uScanColor * (smoothstep(.05, 0., abs(band)) * 1.5
+              + smoothstep(.75, 0., band) * step(0., band) * (.16 + .1 * sin(vStar.y * 70.)));
+          }`);
     };
     const star = new THREE.Mesh(geometry, material);
     const outline = new THREE.Mesh(geometry, new THREE.ShaderMaterial({

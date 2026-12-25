@@ -28,6 +28,8 @@
     let turned = false, gazeAt = null, gazeUntil = 0, clock = 0, wander = 3, wanderTo = { x: 0, y: 0 };
     let petUntil = 0, petSpark = 0, zzz = 0, feeling = 0, playing = false, curious = 0;
     const timers = new Set();
+    let leave;
+    const gone = new Promise((resolve) => { leave = resolve; });  // a scene that never ends must not hold the buttons
 
     const wait = (seconds) => new Promise((resolve) => {
       const entry = { at: clock + seconds, resolve };
@@ -363,7 +365,7 @@
     stage.start();
 
     return {
-      kind: "3d", stage, effects,
+      kind: "3d", stage, effects, gone,
       setState(next) {
         const fellAsleep = next.sleeping && state && !state.sleeping, woke = !next.sleeping && state && state.sleeping;
         state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping };
@@ -438,6 +440,7 @@
         timers.clear();
         audio.purr(false);
         stage.dispose();
+        leave();
       },
     };
   }

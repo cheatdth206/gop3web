@@ -59,7 +59,7 @@
         else { $("gate").hidden = true; $("splash").hidden = false; boot(); }
       } }, icon(lock ? "chat" : "refresh"), label));
     $("gate-title").focus();
-    telegram.setColors(...pageColors());
+    dress();
   }
 
   function shutDown() {
@@ -208,9 +208,11 @@
 
   function dress() {
     const skin = (app.preview && app.preview.skin) || (app.state && app.state.skin) || "light";
-    if (page.dataset.skin === skin) return;
     page.dataset.skin = skin;
-    telegram.setColors(...pageColors());
+    const colors = pageColors();
+    if (colors.join() === dress.last) return;
+    dress.last = colors.join();
+    telegram.setColors(...colors);
   }
   const pageColors = () => { const style = root.getComputedStyle(page); return [style.getPropertyValue("--bar").trim(), style.getPropertyValue("--paper").trim()]; };
 
@@ -302,7 +304,7 @@
       try {
         if (closed) return;
         countTo($("points"), answer.state.points, calm.matches ? 0 : 0.8);
-        if (scene) await scene(answer);
+        if (scene) await watched(scene(answer));
         if (closed) return;
         accept(answer.state);
         gain(answer.delta);
@@ -377,6 +379,9 @@
     speak({ text: "Zzz… Bấm Thức để gọi mình dậy trước nha…", emotion: "sleepy" });
     return false;
   }
+
+  /** Wait for a scene, but no longer than its stage lives: the graphics may be lost halfway through a bite. */
+  const watched = (scene) => Promise.race([scene, app.show.gone]);
 
   const actions = {
     food: () => drawers.food(),
@@ -478,7 +483,7 @@
         speak({ text: count > 1 ? `${count} đơn của ${app.state.nickname} vừa hóa thành ${number(points)} điểm sao!` : `Đơn mới của ${app.state.nickname} hóa thành ${number(points)} điểm sao rồi!`, emotion: "joy" });
         const flying = app.show.orders(count);
         root.setTimeout(() => { app.holdPoints = false; if (!closed) countTo($("points"), app.state.points, calm.matches ? 0 : 1.6); }, calm.matches ? 0 : 1300);
-        await flying;
+        await watched(flying);
       }
       if (!closed && moments.level_up) await levelUp(moments.level_up);
     });
@@ -495,7 +500,7 @@
     $("overlay").replaceChildren(node);
     telegram.push(layer);
     chatter("level");
-    await promise;
+    await watched(promise);
     telegram.pop(layer);
     node.dataset.leaving = "true";
     root.setTimeout(() => node.remove(), 260);
@@ -651,7 +656,7 @@
       if (closed || moments.orders) return;
       chatter(firstTouch ? "hello" : LUMI.greetingKind(app.state));
     }, 1100);
-    if (moments.orders || moments.level_up) { await arriving; await celebrate(moments); }
+    if (moments.orders || moments.level_up) { if (arriving) await watched(arriving); await celebrate(moments); }
   }
 
   build();

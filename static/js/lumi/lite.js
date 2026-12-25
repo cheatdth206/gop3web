@@ -114,7 +114,7 @@
     draw();
 
     return {
-      kind: "lite",
+      kind: "lite", gone: new Promise(() => null),  // its scenes run on timers and always end
       setState(next) {
         const woke = state.sleeping && !next.sleeping, slept = !state.sleeping && next.sleeping;
         state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping, mood: next.mood };

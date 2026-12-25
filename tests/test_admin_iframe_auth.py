@@ -81,7 +81,10 @@ def test_layer1_chips_cookie_on_https_and_lax_fallback_on_local_http(monkeypatch
         r = vercel_client.get(path, headers={"X-Forwarded-Proto": "https"})
         assert r.status_code == 200
         assert "X-Frame-Options" not in r.headers
-        assert r.headers["Content-Security-Policy"] == "frame-ancestors 'self' https://web.telegram.org"
+        assert {directive.strip() for directive in r.headers["Content-Security-Policy"].split(";")} == {
+            "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+            "frame-ancestors 'self' https://web.telegram.org",
+        }
 
 
 def test_layer2_signed_admin_token_lifecycle_and_cookie_free_access(monkeypatch):

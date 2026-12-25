@@ -476,14 +476,11 @@ def submit_payment_self_claim(
                     fresh_claim.admin_note = f"Tự động khớp 100% FT {raw_ft} -> đơn #{verified_order.order_id}"
                     sess.commit()
                 try:
-                    from services.telegram_bot import send_telegram_msg
-                    send_telegram_msg(
-                        f"🤖 <b>[SELF-CLAIM TỰ KHỚP 100% #{html.escape(claim_code)}]</b>\n"
-                        f"• Đơn hàng: <code>#{html.escape(verified_order.order_id)}</code>\n"
-                        f"• Số tiền: <b>{format_currency_vnd(amount)}</b>\n"
-                        f"• Mã GD Bank: <code>{html.escape(exact_ft_amount_tx.trans_id)}</code>\n"
-                        f"✅ Đã tự động kích hoạt đơn hàng cho khách!"
-                    )
+                    from services.telegram_admin_cards import button, code, send_notice, vnd
+                    send_notice("🤖", "Khách quên ghi mã, hệ thống đã tự khớp", [
+                        f"Đơn {code(verified_order.order_id)}, yêu cầu {code(claim_code)}",
+                        f"💵 Số tiền: <b>{vnd(amount)}</b>", f"🧾 Giao dịch: {code(exact_ft_amount_tx.trans_id)}"],
+                        "Đơn đã chạy. Không cần làm gì thêm.", [button("📋 Mở đơn", f"o:v:{verified_order.order_id}")])
                 except Exception:
                     pass
                 return {
@@ -497,21 +494,14 @@ def submit_payment_self_claim(
 
         # Notify Admin Telegram of queued Self-Claim with candidate score
         try:
-            from services.telegram_bot import send_telegram_msg
-            cand_line = (
-                f"• Gợi ý khớp ({best_score}%): GD <code>{html.escape(str(best_tx.trans_id))}</code> ({format_currency_vnd(int(best_tx.amount or 0))})\n"
-                if best_tx is not None
-                else "• Chưa thấy GD chờ trùng khớp ngay — sẽ đối chiếu khi bank quét kỳ tới.\n"
-            )
-            send_telegram_msg(
-                f"💸 <b>[KHÁCH BÁO QUÊN GHI MÃ ĐƠN #{html.escape(claim_code)}]</b>\n"
-                f"• Mã đơn khách khai: <code>{html.escape(order_code or 'Chưa rõ')}</code>\n"
-                f"• SĐT Zalo: <code>{html.escape(norm_phone)}</code>\n"
-                f"• Số tiền: <b>{format_currency_vnd(amount)}</b> • Mã FT: <code>{html.escape(raw_ft)}</code>\n"
-                f"• Biên lai đính kèm: {'Có ảnh' if receipt_clean else 'Không'}\n"
-                f"{cand_line}"
-                f"👉 Mở Admin Dòng Tiền Chờ để duyệt 1 chạm."
-            )
+            from services.telegram_admin_cards import button, code, send_notice, vnd
+            send_notice("💸", "Khách báo quên ghi mã đơn", [
+                f"Yêu cầu {code(claim_code)}, đơn khách khai: {code(order_code or 'chưa rõ')}",
+                f"👤 Khách: {code(norm_phone)}", f"💵 Số tiền: <b>{vnd(amount)}</b>, giao dịch {code(raw_ft)}",
+                f"🧾 Biên lai: {'có ảnh' if receipt_clean else 'không có'}",
+                f"🔎 Gợi ý khớp {best_score}%: {code(best_tx.trans_id)}, {vnd(best_tx.amount)}" if best_tx is not None
+                else "🔎 Chưa thấy giao dịch trùng, sẽ đối chiếu khi quét lần tới"],
+                "So giao dịch rồi gán vào đơn.", [button("⚠️ Giao dịch chưa khớp", "d:unm")])
         except Exception:
             pass
 
@@ -1181,12 +1171,10 @@ def try_instant_fulfill_premium_from_vault(
         pass
 
     try:
-        from services.telegram_bot import send_telegram_msg
-        send_telegram_msg(
-            f"⚡ <b>[KHO SỐ TỰ XUẤT PREMIUM #{html.escape(str(order.order_id))}]</b>\n"
-            f"• Sản phẩm kho: <b>{html.escape(str(prod.name_vi))}</b> (còn tồn: <b>{remaining_after}</b>)\n"
-            f"• Khách Zalo: <code>{html.escape(str(order.zalo or 'N/A'))}</code>"
-        )
+        from services.telegram_admin_cards import button, code, esc, send_notice
+        send_notice("⚡", "Kho số đã tự giao đơn Premium", [
+            f"Đơn {code(order.order_id)}: {esc(prod.name_vi)}", f"👤 Khách: {code(order.zalo or 'chưa để số')}",
+            f"📦 Kho còn <b>{remaining_after}</b>"], "Không cần làm gì thêm.", [button("📋 Mở đơn", f"o:v:{order.order_id}")])
     except Exception:
         pass
 
@@ -1356,12 +1344,10 @@ def claim_premium_order_warranty(
                 sess.commit()
 
                 try:
-                    from services.telegram_bot import send_telegram_msg
-                    send_telegram_msg(
-                        f"🛡️ <b>[ĐỔI BẢO HÀNH TỰ ĐỘNG #{html.escape(clean_oid)}]</b>\n"
-                        f"• Lần đổi: <b>{new_used}/{max_rep}</b> (Tồn kho còn: {rem_after})\n"
-                        f"• Lý do khách báo: {html.escape(clean_reason)}"
-                    )
+                    from services.telegram_admin_cards import button, code, esc, send_notice
+                    send_notice("🛡", "Đã tự đổi bảo hành", [
+                        f"Đơn {code(clean_oid)}, lần <b>{new_used}/{max_rep}</b>", f"📝 Khách báo: {esc(clean_reason)}",
+                        f"📦 Kho còn {rem_after}"], "Không cần làm gì thêm.", [button("📋 Mở đơn", f"o:v:{clean_oid}")])
                 except Exception:
                     pass
 
@@ -1427,14 +1413,12 @@ def claim_premium_order_warranty(
         sess.commit()
 
         try:
-            from services.telegram_bot import send_telegram_msg
-            send_telegram_msg(
-                f"🆘 <b>[TICKET BẢO HÀNH PREMIUM #{html.escape(ticket_code)}]</b>\n"
-                f"• Đơn hàng: <code>#{html.escape(clean_oid)}</code> ({html.escape(str(order.package_name or ''))})\n"
-                f"• SĐT Zalo: <code>{html.escape(str(order.zalo or 'N/A'))}</code>\n"
-                f"• Lỗi khách báo: {html.escape(clean_reason)}\n"
-                f"👉 Xử lý ngay tại <code>/admin/inbox</code>."
-            )
+            from services.telegram_admin_cards import button, code, esc, send_notice
+            send_notice("🆘", "Khách yêu cầu bảo hành Premium", [
+                f"Phiếu {code(ticket_code)}, đơn {code(clean_oid)}: {esc(order.package_name)}",
+                f"👤 Khách: {code(order.zalo or 'chưa để số')}", f"📝 Khách báo: {esc(clean_reason)}"],
+                "Kiểm tra tài khoản đã giao rồi trả lời khách.",
+                [button("🎫 Mở phiếu", f"adm:tkv:{ticket_code}")], [button("📋 Mở đơn", f"o:v:{clean_oid}")])
         except Exception:
             pass
 

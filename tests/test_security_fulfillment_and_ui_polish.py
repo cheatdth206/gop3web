@@ -399,8 +399,9 @@ def test_instant_qr_low_balance_alert_with_retry_button_and_timeout_alert(monkey
         sent_text, sent_kw = msg_calls[0]
         assert "TIMEOUT" in sent_text.upper()
         assert oid_hl in sent_text
-        assert sent_kw["reply_markup"]["inline_keyboard"][0][1]["text"] == "🚀 Đẩy Lại Đơn Ngay"
-        assert sent_kw["reply_markup"]["inline_keyboard"][0][1]["callback_data"] == f"o:rt:{oid_hl}"
+        retry = [b for row in sent_kw["reply_markup"]["inline_keyboard"] for b in row
+                 if b.get("callback_data") == f"o:rt:{oid_hl}"]
+        assert len(retry) == 1 and "Đẩy lại" in retry[0]["text"]
 
         db = models.SessionLocal()
         try:

@@ -341,6 +341,9 @@ def _answer_admin_callback(
     if not cb_id:
         return {"ok": False}
     _BC_CB_TLS.answered = True
+    from services.telegram_admin_bot import _TG_ADMIN_CB_TLS, tg_answer_callback
+    if _TG_ADMIN_CB_TLS.answered_id == str(cb_id):  # Answered on arrival: an alert goes on the card.
+        return tg_answer_callback(cb_id, text, show_alert=show_alert)
     return _tg_admin_api_call(
         "answerCallbackQuery",
         payload={

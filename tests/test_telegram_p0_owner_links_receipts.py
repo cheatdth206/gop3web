@@ -17,9 +17,9 @@ from services.telegram_update_receipts import claim_update, finish_update, get_u
 @pytest.fixture
 def db(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
-    from models_growth_security import AdminAuditLog
+    from models_growth_security import AdminAuditLog, TelegramAdminResource
     import models_growth_security
-    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.AuthLoginChallenge.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, models.TelegramOrderNotification.__table__, AdminAuditLog.__table__])
+    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.AuthLoginChallenge.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, models.TelegramOrderNotification.__table__, AdminAuditLog.__table__, TelegramAdminResource.__table__])
     monkeypatch.setattr(models_growth_security, "ensure_growth_security_tables", lambda: None)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(models, "SessionLocal", factory)

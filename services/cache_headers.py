@@ -26,10 +26,12 @@ _SENSITIVE_EXACT_PATHS = frozenset({
     "/gift",
     "/gop-quy",
     "/download-config",
+    "/lumi",
 })
 
 _SENSITIVE_PREFIXES = (
     "/admin/",
+    "/api/lumi/",
     "/api/admin/",
     "/api/v1/",
     "/api/order",

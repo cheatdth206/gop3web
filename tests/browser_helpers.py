@@ -15,8 +15,9 @@ _PRELUDE = r"""
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const base = process.argv[1];
+const launchArgs = JSON.parse(process.argv[2]);
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: launchArgs });
   const errors = [];
   const open = async (path, opts = {}) => {
     const { mock = {}, ...ctx } = opts;
@@ -62,7 +63,7 @@ def admin_storage_state(client):
     }]})
 
 
-def run_in_browser(body):
+def run_in_browser(body, args=()):
     if not _playwright_ready():
         pytest.skip("Node Playwright is not installed")
     from app import app
@@ -71,7 +72,8 @@ def run_in_browser(body):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         done = subprocess.run(
-            ["node", "-e", _PRELUDE.replace("/*BODY*/", body), f"http://127.0.0.1:{server.server_port}"],
+            ["node", "-e", _PRELUDE.replace("/*BODY*/", body), f"http://127.0.0.1:{server.server_port}",
+             json.dumps(list(args))],
             capture_output=True, text=True, timeout=90,
         )
     finally:

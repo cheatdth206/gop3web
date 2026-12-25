@@ -1122,30 +1122,15 @@ def purchase_digital_stock(
             notify_referral_bonus_safe(bonus_info)
             if use_unlimited_backorder:
                 try:
-                    from services.telegram_bot import send_telegram_msg
 
-                    alert_kb = {
-                        "inline_keyboard": [
-                            [
-                                {"text": "✅ Đã giao cho khách", "callback_data": f"sh:odone:{order_code}"[:64]},
-                                {"text": "📋 Chi tiết", "callback_data": f"o:v:{order_code}"[:64]},
-                            ],
-                            [
-                                {"text": "↩️ Hoàn 100% về ví", "callback_data": f"sh:oref:{order_code}"[:64]},
-                                {"text": "🤖 DS Đơn Tele", "callback_data": "sh:ord:R:1"},
-                            ],
-                        ]
-                    }
-                    send_telegram_msg(
-                        f"🛍 <b>ĐƠN HÀNG MỚI — CHỜ KHÁCH NHẮN @dth260106 #{html.escape(order_code)}</b>\n"
-                        "<blockquote>"
-                        f"• Sản phẩm: <b>{html.escape(str(prod.name_vi or ''))}</b> × <b>{qty}</b>\n"
-                        f"• Khách Tele: <code>{html.escape(cid)}</code>\n"
-                        f"• Đã trừ ví: <b>{fmt_vnd(final_cost_vnd)}</b>\n"
-                        "• Trạng thái: <b>ĐÃ THANH TOÁN — GIAO THỦ CÔNG QUA @dth260106</b>"
-                        "</blockquote>",
-                        reply_markup=alert_kb,
-                    )
+                    from services.telegram_admin_cards import button, code, esc, send_notice
+                    send_notice("🛍", "Đơn kho số đã trả tiền, chờ bàn giao", [
+                        f"Đơn {code(order_code)}: {esc(prod.name_vi)} × <b>{qty}</b>", f"👤 Telegram: {code(cid)}",
+                        f"💵 Đã trừ ví: <b>{fmt_vnd(final_cost_vnd)}</b>"],
+                        "Khách sẽ nhắn @dth260106. Giao xong thì bấm nút dưới.",
+                        [button("✅ Đã giao cho khách", f"sh:odone:{order_code}")],
+                        [button("📋 Chi tiết", f"o:v:{order_code}"), button("↩️ Hoàn về ví", f"sh:oref:{order_code}")],
+                        [button("🤖 Đơn mua qua bot", "sh:ord:R:1")])
                 except Exception:
                     pass
 
@@ -1238,7 +1223,6 @@ def deliver_items_to_customer(
     """
     from services.telegram_customer_service import send_customer_document, send_customer_message
     from services.tg_shop_i18n import SUPPORT_TELEGRAM
-    from services.tg_shop_keyboards import build_back_home_keyboard
 
     code = normalize_lang(lang)
     cid = str(chat_id)
@@ -1304,7 +1288,7 @@ def deliver_items_to_customer(
         kb = {
             "inline_keyboard": [
                 [{"text": btn_lbl, "url": admin_url}],
-                [{"text": t("btn_back_main", code), "callback_data": "shop:home"}],
+                [{"text": t("btn_back_main", code), "callback_data": "menu:new"}],
             ]
         }
         msg_ok, msg_err = send_customer_message(cid, msg, reply_markup=kb)
@@ -1358,7 +1342,9 @@ def deliver_items_to_customer(
         )
         msg = f"{header}\n{body}"
 
-    msg_ok, msg_err = send_customer_message(cid, msg, reply_markup=build_back_home_keyboard(code))
+    # "menu:new" leaves this message alone: "shop:home" would overwrite the goods the customer just bought.
+    msg_ok, msg_err = send_customer_message(cid, msg, reply_markup={"inline_keyboard": [
+        [{"text": t("btn_back_main", code), "callback_data": "menu:new"}]]})
 
     doc_sent = False
     doc_err = ""
@@ -2018,7 +2004,7 @@ def complete_telegram_order(
                     reply_markup={
                         "inline_keyboard": [
                             [{"text": "📩 Nhắn Admin @dth260106", "url": "https://t.me/dth260106"}],
-                            [{"text": "🏠 Menu chính", "callback_data": "shop:home"}],
+                            [{"text": "🏠 Menu chính", "callback_data": "menu:new"}],
                         ]
                     },
                 )

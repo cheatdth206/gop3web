@@ -1306,13 +1306,11 @@ def fetch_mother_balance_and_alert(force=False):
                 )
                 alert_sent = bool(tg_res.get("ok"))
             except Exception:
-                ok_tg, _ = send_telegram_msg(
-                    f"🚨 <b>[CẢNH BÁO SỐ DƯ WEB MẸ THẤP]</b>\n"
-                    f"• Số dư hiện tại: <b>{int(balance):,} Xu</b>\n"
-                    f"• Ngưỡng cảnh báo: <b>{threshold:,} Xu</b>\n"
-                    f"👉 Vui lòng nạp thêm số dư để đơn tự động không bị gián đoạn!"
-                )
-                alert_sent = bool(ok_tg)
+                from services.telegram_admin_bot import build_low_balance_keyboard
+                from services.telegram_admin_cards import send_notice
+                alert_sent = send_notice(
+                    "🚨", "Số dư AutoNhanh sắp hết", [f"💰 Còn <b>{int(balance):,} Xu</b>, ngưỡng báo {threshold:,} Xu"],
+                    "Nạp thêm để đơn tự động không bị dừng.", *build_low_balance_keyboard("autonhanh")["inline_keyboard"])
 
     return {
         "ok": True,
@@ -1474,11 +1472,10 @@ def enforce_hotlike_margin_guard(mother_prices_per_thousand: dict, cfg: dict | N
     alert_sent = False
     if alerts:
         try:
-            lines = "\n".join(f"• {escape(str(item))}" for item in alerts)
-            ok_tg, _ = send_telegram_msg(
-                f"🛡️ <b>[BẢO VỆ BIÊN LỢI NHUẬN TĂNG HOT]</b>\n{lines}"
-            )
-            alert_sent = bool(ok_tg)
+            from services.telegram_admin_cards import button, send_notice
+            alert_sent = send_notice(
+                "🛡", "Đã chỉnh giá Tăng Hot để không bán lỗ", [f"• {escape(str(item))}" for item in alerts],
+                "Xem lại giá bán nếu muốn đổi khác.", [button("🎛 Dịch vụ & bảng giá", "m:svc")])
         except Exception as exc:
             logger.warning("enforce_hotlike_margin_guard telegram alert failed: %s", exc)
 
@@ -2418,26 +2415,14 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None, *, timeout=None, allow_re
                 alert_sent = True
             else:
                 from services.telegram_bot import _send_msg_with_optional_markup
-                kb = None
-                try:
-                    from services.telegram_admin_bot import build_order_alert_keyboard
-                    kb = build_order_alert_keyboard(order_id, "hotlike", status="FAILED")
-                except Exception:
-                    kb = None
-                sync_note = (
-                    "\n🛡 <i>Đã bật cờ chống đẩy trùng (needs_sync_verify=True): bấm Đẩy Lại sẽ kiểm tra /batches trước khi tạo mới.</i>"
-                    if timed_out_flag else ""
-                )
-                header = (
-                    "⏱ <b>[AUTONHANH READ TIMED OUT — CẦN KIỂM TRA]</b>"
-                    if timed_out_flag
-                    else "⚠️ <b>[LỖI ĐẨY ĐƠN TĂNG HOT AUTONHANH]</b>"
-                )
-                _send_msg_with_optional_markup(
-                    send_telegram_msg,
-                    f"{header}\nĐơn #{escape(order_id)} (UID: {escape(uid)}): {escape(str(result))}{sync_note}",
-                    reply_markup=kb,
-                )
+                from services.telegram_admin_cards import order_alert
+                text, markup = order_alert(
+                    "⏱" if timed_out_flag else "🚨",
+                    "Timeout đối tác AutoNhanh" if timed_out_flag else "Lỗi gửi đơn Tăng Hot sang AutoNhanh", order_id,
+                    "Bấm Đẩy lại: hệ thống kiểm tra đơn đã có bên đối tác chưa trước khi gửi, nên không chạy trùng."
+                    if timed_out_flag else "Bấm Đẩy lại khi đã xử lý nguyên nhân, hoặc hoàn voucher cho khách.",
+                    [f"❗ Lý do: <code>{escape(str(result)[:320])}</code>"])
+                _send_msg_with_optional_markup(send_telegram_msg, text, reply_markup=markup)
                 alert_sent = True
             if alert_sent and order_id:
                 db_flag = _new_independent_session()
@@ -2479,7 +2464,11 @@ def autonhanh_process_order(order, force=False, *, timeout=None, allow_retry=Fal
     headers, _, err = _autonanh_headers(an_cfg)
     if not headers:
         try:
-            send_telegram_msg(f"⚠️ <b>[LỖI ĐĂNG NHẬP AUTONHANH]</b>\nĐơn #{escape(str(order.get('order_id') or ''))}: {escape(str(err or ''))}")
+            from services.telegram_admin_cards import order_alert
+            text, _ = order_alert("🚨", "AutoNhanh từ chối đăng nhập", order,
+                                  "Kiểm tra tài khoản AutoNhanh trong trang quản trị rồi đẩy lại đơn.",
+                                  [f"❗ Lý do: <code>{escape(str(err or '')[:320])}</code>"])
+            send_telegram_msg(text)
         except Exception:
             pass
         return False, err
@@ -2525,7 +2514,9 @@ def autonhanh_process_order(order, force=False, *, timeout=None, allow_retry=Fal
                 finally:
                     db_f.close()
         except Exception:
-            send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{escape(oid_cs)}: {escape(err_msg)}")
+            from services.telegram_admin_cards import button, code as code_tag, send_notice
+            send_notice("⚠️", "AutoNhanh chưa nhận đơn", [f"Đơn {code_tag(oid_cs)}", f"📝 {escape(err_msg)}"],
+                        "Kiểm tra số dư AutoNhanh rồi đẩy lại đơn.", [button("📋 Mở đơn", f"o:v:{oid_cs}")])
         return False, err_msg
 
     url = f"{AUTONHANH_API_BASE}/batches"

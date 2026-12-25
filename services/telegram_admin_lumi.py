@@ -1,0 +1,340 @@
+"""LUMI and points inside the staff bot. Reads and writes go through the same services as /admin/lumi."""
+from __future__ import annotations
+
+import hashlib
+import logging
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+from sqlalchemy import text as sql
+
+import models
+import models_lumi
+from services.lumi import health, outbox, points, settings as lumi_settings, staff
+from services.telegram_cards import button, code, esc, keyboard, points as fmt_points, when
+
+logger = logging.getLogger("services.telegram_admin_lumi")
+
+HOME_ROW = [button("« LUMI", "lm:home"), button("🏠 Menu", "m:home")]
+LEDGER_PAGE = 8
+FIND_FORM = "🔎 <b>Tìm khách</b>\nTrả lời tin này bằng mã đơn, số điện thoại, email hoặc ID Telegram:"
+_ADJUST = re.compile(r"([+-]?\d{1,6})\s*\|?\s*(\S.*)", re.S)
+
+
+def ready() -> bool:
+    return lumi_settings.pet_enabled() or models_lumi.tables_exist()
+
+
+def _off() -> tuple[str, dict]:
+    return ("🌟 <b>LUMI-DTH đang tắt</b>\nBật <code>FEATURE_LUMI_PET</code> trên máy chủ rồi mở lại mục này.",
+            keyboard([button("🏠 Menu", "m:home")]))
+
+
+def render(data: str) -> tuple[str, dict]:
+    """Every read-only card of this section by its button."""
+    if not ready():
+        return _off()
+    _, kind, value = (data + "::").split(":")[:3]
+    with lumi_settings.new_session() as db:
+        if kind == "c":
+            return customer(db, db.get(models.AuthUser, value))
+        if kind == "t":
+            return customer(db, db.query(models.AuthUser).filter(models.AuthUser.telegram_id == value).first())
+        if kind == "led":
+            return ledger(db, value, data.split(":")[3] if data.count(":") > 2 else "")
+        if kind == "o":
+            return order(db, value)
+        if kind == "cases":
+            return cases(db)
+        return home(db)
+
+
+def home(db) -> tuple[str, dict]:
+    from services.telegram_bot import _resolve_public_base_url
+
+    facts = staff.overview(db)
+    switches = facts["switches"]
+    names = {"pet": "thú cưng", "points": "điểm", "bots": "bot"}
+    off = [names[key] for key, on in switches.items() if not on]
+    lines = [
+        "🌟 <b>LUMI-DTH: " + ("đang bật" if not off else f"đang tắt {', '.join(off)}") + "</b>",
+        "",
+        f"🐾 {facts['pets']} thú cưng, {facts['pets_active_7d']} được chăm trong 7 ngày",
+        f"⭐ Khách đang giữ {fmt_points(facts['points_available'])}, đã tiêu {fmt_points(facts['points_spent'])}",
+        f"💬 Hôm nay: {facts['ai_today']} câu do AI trả lời, {facts['fallback_today']} lời thoại có sẵn",
+    ]
+    todo = [text for count, text in (
+        (facts["books_wrong"], f"{facts['books_wrong']} sổ điểm lệch số dư"),
+        (facts["cases_open"], f"{facts['cases_open']} ca thiếu điểm"),
+        (facts["messages_failed"], f"{facts['messages_failed']} thẻ chưa gửi được")) if count]
+    lines += ["", "⚠️ Cần xem: " + "; ".join(todo) if todo else "✅ Không có việc tồn."]
+    base = _resolve_public_base_url()
+    return "\n".join(lines), keyboard(
+        [button("🔎 Tìm khách & điểm", "lm:find")],
+        [button(f"Ca thiếu điểm ({facts['cases_open']})", "lm:cases")]
+        + ([button(f"Gửi lại thẻ lỗi ({facts['messages_failed']})", "lm:retry")] if facts["messages_failed"] else []),
+        [{"text": "🖥 Cấu hình trên web", "web_app": {"url": f"{base}/admin/lumi"}}] if base.startswith("https://") else None,
+        [button("🩺 Kiểm tra nhanh", "y:hlth")],
+        [button("🔄 Làm mới", "lm:home"), button("🏠 Menu", "m:home")])
+
+
+def customer(db, user) -> tuple[str, dict]:
+    from services.lumi import auth
+    from services.telegram_admin_confirm import last_line
+
+    if user is None:
+        return "Không tìm thấy khách này.", keyboard([button("🔎 Tìm lại", "lm:find")], HOME_ROW)
+    card = staff.customer_card(db, user)
+    banned = bool(card["telegram_id"]) and auth.is_banned(db, card["telegram_id"])
+    lines = [f"👤 <b>{esc(card['name'])}</b>: " + ("🔒 đang bị khóa" if banned else "🟢 hoạt động"), ""]
+    lines.append(f"Telegram: {code(card['telegram_id'])} đã xác minh" if card["telegram_id"]
+                 else "Telegram: chưa liên kết, nên chưa mở được LUMI")
+    if user.phone:
+        lines.append(f"Điện thoại: {code(user.phone)}")
+    if user.email:
+        lines.append(f"Email: {code(user.email)}")
+    if card["has_pet"]:
+        lines += [
+            "",
+            f"🌟 LUMI cấp {card['level']} ({esc(card['title'])}), gọi khách là “{esc(card['nickname'])}”",
+            f"⭐ Dùng được: <b>{fmt_points(card['balance'] - card['held'])}</b>"
+            + (f", đang giữ {card['held']}" if card["held"] else "") + f", đã tiêu {card['spent']}",
+            "📒 Sổ điểm khớp với số dư" if card["books_agree"]
+            else f"⚠️ Sổ ghi {card['ledger_sum']}, số dư {card['balance']}. Cần kiểm tra trên web.",
+            "🕒 Đơn cũ: " + (f"đồng bộ xong lúc {when(card['synced_at'])}" if card["synced_at"] else "đang đồng bộ dở"),
+        ]
+    else:
+        lines += ["", "🌟 Khách chưa mở LUMI. Điểm từ đơn cũ được cộng ở lần mở đầu tiên."]
+    last = last_line(f"customer:{user.id}")
+    if last:
+        lines += ["", last]
+    return "\n".join(lines), keyboard(
+        [button("⭐ Cộng hoặc trừ điểm", f"lm:adj:{user.id}")] if card["has_pet"] else None,
+        [button("📒 Sổ điểm", f"lm:led:{user.id}"), button("🔄 Đồng bộ đơn cũ", f"lm:syn:{user.id}")]
+        if card["has_pet"] else None,
+        [button("🔓 Mở khóa khách" if banned else "🔒 Khóa khách", f"sh:ban:{card['telegram_id']}"),
+         button("👛 Ví bot", f"sh:usr:{card['telegram_id']}")] if card["telegram_id"] else None,
+        HOME_ROW)
+
+
+def ledger(db, user_id: str, before: str) -> tuple[str, dict]:
+    rows = staff.ledger(db, user_id=user_id, before=int(before) if before.isdigit() else None, limit=LEDGER_PAGE + 1)
+    lines = ["📒 <b>Sổ điểm</b>" + (", trang cũ hơn" if before else ", mới nhất trước"), ""]
+    for row in rows[:LEDGER_PAGE]:
+        about = f" {code(row['order_id'])}" if row["order_id"] else ""
+        lines.append(f"<b>{fmt_points(row['points'], signed=True)}</b>: {esc(row['label'])}{about}")
+        lines.append(f"      {when(row['at'])}, còn {row['balance_after']}"
+                     + (f", {esc(row['note'][:80])}" if row["note"] else ""))
+    if not rows:
+        lines.append("Chưa có dòng nào.")
+    older = [button("Cũ hơn »", f"lm:led:{user_id}:{rows[LEDGER_PAGE - 1]['id']}")] if len(rows) > LEDGER_PAGE else None
+    return "\n".join(lines), keyboard(older, [button("« Hồ sơ khách", f"lm:c:{user_id}"), button("🏠 Menu", "m:home")])
+
+
+def order(db, order_id: str) -> tuple[str, dict]:
+    facts = staff.explain_order(db, order_id)
+    if facts is None:
+        return f"Không tìm thấy đơn {code(order_id)}.", keyboard(HOME_ROW)
+    lines = [
+        f"⭐ <b>Điểm của đơn</b> {code(facts['order_id'])}", "",
+        f"Đúng ra: <b>{fmt_points(facts['expected'])}</b>, sổ đã ghi: <b>{fmt_points(facts['recorded'])}</b>",
+        f"Giá trị tính điểm: {int(facts['eligible_vnd'] or 0):,}đ, {facts['rate']} điểm cho mỗi 1.000đ".replace(",", ".", 1),
+        "", esc(facts["why"]),
+    ]
+    return "\n".join(lines), keyboard(
+        [button("👤 Hồ sơ khách", f"lm:c:{facts['owner']}")] if facts["owner"] else None,
+        [button("« Chi tiết đơn", f"o:v:{facts['order_id']}"), button("🏠 Menu", "m:home")])
+
+
+def cases(db) -> tuple[str, dict]:
+    found = staff.open_cases(db, limit=8)
+    lines = ["⚠️ <b>Ca thiếu điểm</b>", "",
+             "Đơn đã hoàn tiền nhưng khách tiêu điểm trước đó. Điểm mới của khách tự bù dần.", ""]
+    lines += [f"• {code(case['order_id'])}: thiếu {fmt_points(case['missing'])}, {when(case['at'])}" for case in found]
+    if not found:
+        lines[-1:] = ["", "✅ Không có ca nào đang mở."]
+    return "\n".join(lines), keyboard(*[[button(f"👤 Khách của {case['order_id']}"[:40], f"lm:c:{case['user_id']}")]
+                                        for case in found], HOME_ROW)
+
+
+def points_line(order_id: str) -> str:
+    """One line for the order cards. Empty when points are off or the lookup fails: the card must still go out."""
+    if not lumi_settings.points_enabled():
+        return ""
+    try:
+        with lumi_settings.new_session() as db:
+            facts = staff.explain_order(db, order_id)
+    except Exception:
+        logger.exception("staff_points_line_failed")
+        return ""
+    if facts is None:
+        return ""
+    if facts["recorded"] and facts["recorded"] == facts["expected"]:
+        return f"⭐ Điểm LUMI: <b>{fmt_points(facts['recorded'], signed=True)}</b> đã ghi cho khách"
+    return f"⭐ Điểm LUMI: {esc(facts['why'])}"
+
+
+# --- Actions -------------------------------------------------------------------------------------------------------
+
+def find(query: str) -> tuple[str, dict]:
+    if not ready():
+        return _off()
+    with lumi_settings.new_session() as db:
+        found = staff.find_customers(db, query)
+        if len(found) == 1:
+            return customer(db, found[0])
+        rows = [[button(f"👤 {user.display_name or user.id}"[:40], f"lm:c:{user.id}")] for user in found]
+    if not found:
+        return ("🔎 Không có khách nào khớp.\nKiểm tra lại mã đơn, số điện thoại, email hoặc ID Telegram.",
+                keyboard([button("🔎 Tìm lại", "lm:find")], HOME_ROW))
+    return f"🔎 Có {len(found)} khách khớp. Chọn một người:", keyboard(*rows, HOME_ROW)
+
+
+def adjust_form(user_id: str, problem: str = "") -> str:
+    return (f"⚠️ {esc(problem)}\n\n" if problem else "") + (
+        "⭐ <b>Cộng hoặc trừ điểm</b>\nTrả lời tin này bằng số điểm rồi tới lý do. Lý do được ghi vào sổ.\n"
+        "Ví dụ: <code>+50 Bù lỗi đơn CS12AB34</code> hoặc <code>-20 Cộng nhầm hôm qua</code>")
+
+
+def parse_adjust(text: str) -> tuple[int, str]:
+    match = _ADJUST.fullmatch(str(text or "").strip())
+    if not match or not int(match[1]):
+        raise staff.StaffError("Chưa đọc được số điểm và lý do.")
+    reason = re.sub(r"\s+", " ", match[2]).strip()
+    if not 5 <= len(reason) <= 200:
+        raise staff.StaffError("Lý do cần từ 5 đến 200 ký tự.")
+    return int(match[1]), reason
+
+
+def adjust_summary(user_id: str, text: str) -> tuple[str, str, str]:
+    """Title, reason line and effect of a typed adjustment, for its confirmation."""
+    amount, reason = parse_adjust(text)
+    with lumi_settings.new_session() as db:
+        pet = db.get(models_lumi.LumiPet, user_id)
+        left = (pet.points_balance - pet.points_held if pet else 0) + amount
+    effect = (f"Khách dùng được <b>{fmt_points(left)}</b> sau khi xác nhận." if left >= 0
+              else "⚠️ Khách không đủ điểm để trừ, thao tác này sẽ bị từ chối.")
+    return f"{'Cộng' if amount > 0 else 'Trừ'} {abs(amount)} điểm", f"Lý do: {esc(reason)}", effect
+
+
+def adjust(user_id: str, text: str, intent_token: str, actor: str) -> tuple[bool, str]:
+    """The key comes from the one-time confirmation, so a repeated delivery books nothing twice."""
+    key = "tg_" + hashlib.sha256(intent_token.encode()).hexdigest()[:40]
+    try:
+        amount, reason = parse_adjust(text)
+        result = staff.adjust(user_id, amount, reason, key, actor)
+    except staff.StaffError as exc:
+        return False, str(exc)
+    return True, f"Đã {'cộng' if amount > 0 else 'trừ'} {abs(amount)} điểm. Số dư mới: {result['balance']}."
+
+
+def sync(user_id: str) -> tuple[bool, str]:
+    try:
+        with lumi_settings.new_session() as db:
+            confirm = staff.preview_sync(db, user_id).get("confirm")
+        result = staff.run_sync(user_id, confirm)
+    except staff.StaffError as exc:
+        return False, str(exc)
+    more = "" if result["finished"] else " Còn đơn chưa xét, bấm đồng bộ lần nữa để tiếp tục."
+    return True, f"Đã ghi thêm {result['points']} điểm.{more}"
+
+
+def retry_messages() -> tuple[bool, str]:
+    rows = points.run(lambda db: outbox.revive_failed(db))
+    sent = outbox.deliver(rows)
+    return sent == len(rows), f"Đã gửi {sent}/{len(rows)} thẻ."
+
+
+# --- Quick system check ------------------------------------------------------------------------------------------------
+
+ADVICE = {
+    "no_bot_token": "Chưa có token. Thêm biến môi trường của bot rồi triển khai lại.",
+    "bad_bot_token": "Token sai hoặc đã thu hồi. Lấy token mới ở BotFather.",
+    "telegram_down": "Không kết nối được Telegram. Thử lại sau vài phút.",
+    "webhook_missing": "Webhook chưa trỏ về web. Bấm đồng bộ webhook trong trang quản trị.",
+    "webhook_error": "Telegram gọi web bị lỗi. Xem chi tiết lỗi bên trên.",
+    "database": "Không truy vấn được cơ sở dữ liệu. Kiểm tra Neon.",
+}
+
+
+def _check_bot(which: str) -> dict:
+    """Ask Telegram about one bot. Reads only; the webhook is never changed from here."""
+    from services.telegram_admin_bot import _get_bot_token, tg_api_call
+    from services.telegram_customer_service import _call_telegram_bot_method_with_retry, _get_customer_bot_token
+
+    started = time.perf_counter()
+    if which == "admin":
+        token = _get_bot_token()
+        body = tg_api_call("getWebhookInfo", timeout=3) if token else {}
+        ok, status = bool(body.get("ok")), int(body.get("error_code") or 0)
+    else:
+        token = _get_customer_bot_token()
+        ok, status, body, _ = (_call_telegram_bot_method_with_retry(
+            token, "getWebhookInfo", use_get=True, timeout=3.0, retry_after_limit=0) if token else (False, 0, {}, ""))
+    latency = int((time.perf_counter() - started) * 1000)
+    info = body.get("result") if isinstance(body.get("result"), dict) else {}
+    recent_error = int(info.get("last_error_date") or 0) > time.time() - 3600
+    problem = ("no_bot_token" if not token else "bad_bot_token" if status == 401 else "telegram_down" if not ok
+               else "webhook_missing" if not info.get("url") else "webhook_error" if recent_error else "")
+    detail = [f"{int(info.get('pending_update_count') or 0)} tin đang chờ"] if ok else []
+    if recent_error:
+        detail.append(str(info.get("last_error_message") or "")[:120])
+    return {"problem": problem, "latency": latency if token else None, "detail": ", ".join(detail)}
+
+
+def _check_database() -> dict:
+    started = time.perf_counter()
+    try:
+        with lumi_settings.new_session() as db:
+            db.execute(sql("SELECT 1"))
+        return {"problem": "", "latency": int((time.perf_counter() - started) * 1000), "detail": ""}
+    except Exception:
+        logger.exception("staff_check_database_failed")
+        return {"problem": "database", "latency": None, "detail": ""}
+
+
+def _history(name: str, checked: dict | None = None) -> dict:
+    """Store the measurement when the table exists, then read the last good and bad moments."""
+    if not ready():
+        return {}
+    if checked is not None:
+        health.record(name, checked["problem"], checked["latency"])
+    with lumi_settings.new_session() as db:
+        return health.public(health.get(db, name))
+
+
+def _part(name: str, state: str, first: str, facts: dict, advice: str = "", detail: str = "") -> list[str]:
+    lines = [f"{ {'ok': '🟢', 'error': '🔴'}.get(state, '⚪') } <b>{name}</b>: {first}"]
+    if detail:
+        lines.append(f"      {esc(detail)}")
+    if facts.get("last_ok_at"):
+        lines.append(f"      Tốt gần nhất: {when(facts['last_ok_at'])}")
+    if facts.get("last_error_at"):
+        lines.append(f"      Lỗi gần nhất: {when(facts['last_error_at'])}")
+    if state == "error" and advice:
+        lines.append(f"      👉 {esc(advice)}")
+    return lines
+
+
+def system_check() -> str:
+    """Measures both bots and the database now; points and AI show their last real run."""
+    with ThreadPoolExecutor(2) as pool:
+        bots = dict(zip(("admin", "customer"), pool.map(_check_bot, ("admin", "customer"))))
+    database = _check_database()
+    lines = ["🩺 <b>Kiểm tra nhanh hệ thống</b>", ""]
+    for name, key, checked in (("Bot Admin", "bot_admin", bots["admin"]), ("Bot Khách", "bot_customer", bots["customer"]),
+                               ("Cơ sở dữ liệu", "database", database)):
+        good = not checked["problem"]
+        facts = {} if database["problem"] else _history(key, checked)
+        first = f"hoạt động, {checked['latency']} ms" if good else "đang lỗi"
+        lines += _part(name, "ok" if good else "error", first, facts, ADVICE.get(checked["problem"], ""), checked["detail"])
+    if not database["problem"]:
+        for name, key in (("Đồng bộ điểm", "points_sync"), ("AI LUMI", health.AI)):
+            facts = _history(key) or {"state": "unchecked"}
+            first = {"ok": f"lần chạy gần nhất tốt, {facts.get('latency_ms')} ms", "error": "đang lỗi"}.get(
+                facts["state"], "Chưa kiểm tra")
+            advice = (facts.get("message", "") if key == health.AI
+                      else "Mở LUMI → Tìm khách → Đồng bộ đơn cũ để chạy lại, rồi xem nhật ký máy chủ.")
+            lines += _part(name, facts["state"], first, facts, advice)
+    return "\n".join(lines)

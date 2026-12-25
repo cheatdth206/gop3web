@@ -710,7 +710,7 @@ def test_telegram_admin_bot_giftcode_command(client):
                 cfg=fake_cfg,
             )
             assert res1["ok"] is True
-            assert "10 → 15" in sent[-1]
+            assert "10 → 15" in sent[-2] and "Đã thực hiện" in sent[-1]
 
             # -3 -> 12
             res2 = confirmed_admin_message(
@@ -718,7 +718,7 @@ def test_telegram_admin_bot_giftcode_command(client):
                 cfg=fake_cfg,
             )
             assert res2["ok"] is True
-            assert "15 → 12" in sent[-1]
+            assert "15 → 12" in sent[-2] and "Đã thực hiện" in sent[-1]
 
             # 0 -> close remaining (0)
             res3 = confirmed_admin_message(
@@ -726,7 +726,7 @@ def test_telegram_admin_bot_giftcode_command(client):
                 cfg=fake_cfg,
             )
             assert res3["ok"] is True
-            assert "còn lại 0 suất" in sent[-1]
+            assert "còn lại 0 suất" in sent[-2] and "Đã thực hiện" in sent[-1]
     finally:
         _cleanup_giftcodes(codes=[code])
 

@@ -637,6 +637,8 @@ _register_blueprint_if_available("routes.marketing_share", "marketing_share_bp")
 _register_blueprint_if_available("routes.affiliate_v2", "affiliate_v2_bp")
 _register_blueprint_if_available("routes.marketing_growth", "marketing_growth_bp")
 _register_blueprint_if_available("routes.security_suite", "security_suite_bp")
+_register_blueprint_if_available("routes.lumi", "lumi_bp")
+_register_blueprint_if_available("routes.admin_lumi", "admin_lumi_bp")
 
 from routes.seo import seo_bp
 
@@ -932,10 +934,11 @@ def _fallback_is_sensitive_private_path(path: str) -> bool:
     p = str(path or "").strip().lower()
     if not p:
         return False
-    if p in ("/admin", "/api/admin", "/api/vip", "/api/pool", "/pay", "/gift", "/gop-quy", "/download-config"):
+    if p in ("/admin", "/api/admin", "/api/vip", "/api/pool", "/pay", "/gift", "/gop-quy", "/download-config", "/lumi"):
         return True
     return p.startswith((
         "/admin/",
+        "/api/lumi/",
         "/api/admin/",
         "/api/v1/",
         "/api/order",
@@ -1508,8 +1511,9 @@ def add_cache_headers(response):
         set_no_store_fn(response)
 
     is_admin_document = req_path == "/admin" or req_path.startswith("/admin/")
-    frame_policy = "frame-ancestors 'self' https://web.telegram.org" if is_admin_document else "frame-ancestors 'self'"
-    if is_admin_document:
+    telegram_may_frame = is_admin_document or req_path == "/lumi"
+    frame_policy = "frame-ancestors 'self' https://web.telegram.org" if telegram_may_frame else "frame-ancestors 'self'"
+    if telegram_may_frame:
         # Native Telegram opens a top-level WebView; only its web client needs framing.
         response.headers.pop("X-Frame-Options", None)
     else:
@@ -2086,6 +2090,8 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
         )
         return False
 
+    from services.telegram_bot import _for_target
+    msg_text, reply_markup = _for_target(target_chat_id, msg_text, reply_markup)
     safe_msg_text = truncate_telegram_html(str(msg_text or ""), max_len=4096)
 
     # Debounce check only for automated admin broadcasts (never suppress direct customer/webhook replies)
@@ -2154,79 +2160,20 @@ def _send_telegram_alert_safe(msg_text, order_id=None, service_type="", status="
     except TypeError:
         return send_telegram_msg(msg_text)
 
+def _send_order_card(icon, title, order, need, extra=()):
+    from services.telegram_admin_cards import order_alert
+
+    text, markup = order_alert(icon, title, order, need, extra)
+    return send_telegram_msg(text, reply_markup=markup)
+
+
 def notify_new_order(order):
-    import html as _html
-    from services.telegram_bot import safe_callback_data
+    from services.telegram_bot import notify_new_order as notify
 
-    stype = classify_order_service_type(order)
-    oid = str(order.get("order_id") or "").strip()
-    oid_safe = _html.escape(oid)
-    amt_safe = _html.escape(str(order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0))))
-    zalo_safe = _html.escape(str(order.get("zalo") or "Chưa nhập"))
-    pkg_safe = _html.escape(str(order.get("package_name") or ""))
-
-    if stype == "chungsuc":
-        title = "🎮 <b>[ĐƠN CHUNG SỨC MỚI]</b>"
-        detail = (
-            f"• Gói: <b>{pkg_safe}</b> ({_html.escape(str(order.get('turns') or ''))} lượt)\n"
-            f"• Mã mời: <code>{_html.escape(str(order.get('code') or ''))}</code>\n"
-        )
-    elif stype == "locket":
-        title = "💛 <b>[ĐƠN LOCKET GOLD MỚI]</b>"
-        detail = (
-            f"• Username: <b>@{_html.escape(str(order.get('username') or ''))}</b>\n"
-            f"• Gói: <b>{pkg_safe}</b>\n"
-        )
-    elif stype == "hotlike":
-        title = "🔥 <b>[ĐƠN TĂNG HOT MỚI]</b>"
-        detail = (
-            f"• Dịch vụ: <b>{pkg_safe}</b>\n"
-            f"• UID: <code>{_html.escape(str(order.get('uid') or order.get('code') or ''))}</code>\n"
-            f"• Số lượng: <b>{int(order.get('quantity') or 0):,}</b>\n"
-        )
-    elif stype == "premium":
-        plat = str(order.get("platform_name") or "Chợ Premium")
-        title = f"💎 <b>[ĐƠN CHỢ PREMIUM MỚI - {_html.escape(plat.upper())}]</b>"
-        detail = (
-            f"• Nền tảng: <b>{_html.escape(plat)}</b>\n"
-            f"• Gói: <b>{pkg_safe}</b> ({_html.escape(str(order.get('duration', '') or ''))})\n"
-            f"• Tài khoản/Email: <code>{_html.escape(str(order.get('target') or ''))}</code>\n"
-            f"• Ghi chú: {_html.escape(str(order.get('note') or 'Không có'))}\n"
-        )
-    else:
-        title = "🚀 <b>[ĐƠN MẠNG XÃ HỘI MỚI]</b>"
-        detail = (
-            f"• Dịch vụ: <b>{pkg_safe}</b>\n"
-            f"• Link: <code>{_html.escape(str(order.get('link') or ''))}</code>\n"
-            f"• Số lượng: <b>{int(order.get('quantity') or 0):,}</b>\n"
-        )
-
-    msg = (
-        f"{title}\n"
-        f"• Mã đơn: <b>#{oid_safe}</b>\n"
-        f"{detail}"
-        f"• Số tiền: <b>{amt_safe}</b> | Zalo: <code>{zalo_safe}</code>\n"
-        f"⏳ <i>Trạng thái: Chờ thanh toán</i>"
-    )
-    reply_markup = {
-        "inline_keyboard": [
-            [
-                {"text": f"✅ Duyệt #{oid}", "callback_data": safe_callback_data("btn:duyet:", oid)},
-                {"text": f"🚀 Đẩy #{oid}", "callback_data": safe_callback_data("btn:day:", oid)},
-            ],
-            [
-                {"text": "🏦 Quét Bank", "callback_data": "btn:bank"},
-                {"text": "📊 Thống Kê", "callback_data": "btn:stats"},
-            ],
-        ]
-    }
-    send_telegram_msg(msg, reply_markup=reply_markup)
+    notify({**order, "service_type": classify_order_service_type(order)}, send=send_telegram_msg)
 
 
 def notify_payment_success(order, trans_id=None, force=False):
-    import html as _html
-    from services.telegram_bot import safe_callback_data
-
     if not order:
         return
     s_tid = str(trans_id or "").strip()
@@ -2236,42 +2183,10 @@ def notify_payment_success(order, trans_id=None, force=False):
         return
     order["telegram_paid_notified"] = True
     order["notified_paid"] = True
-    stype = order.get("service_type")
-    oid = str(order.get("order_id") or "").strip()
-    oid_safe = _html.escape(oid)
-    amt_safe = _html.escape(str(order.get("amount_formatted") or f"{int(order.get('amount') or 0):,}đ"))
-    pkg_name = str(order.get("package_name") or "")
+    from services.telegram_bot import payment_card
 
-    if stype == "chungsuc":
-        svc_name = f"Chung Sức - {pkg_name}"
-    elif stype == "locket":
-        svc_name = f"Locket Gold - {pkg_name} (@{order.get('username') or ''})"
-    elif stype == "hotlike":
-        uid_val = order.get("uid") or order.get("code") or ""
-        qty_val = int(order.get("quantity") or 0)
-        svc_name = f"Tăng Hot - {pkg_name} (UID: {uid_val}, SL: {qty_val:,})"
-    elif stype == "premium" or (oid and str(oid).startswith("PR")):
-        plat = str(order.get("platform_name") or "Chợ Premium")
-        svc_name = f"Chợ Premium - {plat} ({pkg_name})"
-    else:
-        svc_name = f"MXH - {pkg_name}"
-
-    msg = (
-        f"💰 <b>[THANH TOÁN THÀNH CÔNG: #{oid_safe}]</b> (+{amt_safe})\n"
-        f"• Dịch vụ: <b>{_html.escape(svc_name)}</b>\n"
-        f"• Zalo: <code>{_html.escape(str(order.get('zalo', 'N/A') or 'N/A'))}</code> | "
-        f"GD: <code>{_html.escape(str(trans_id or 'Auto VietQR'))}</code>\n"
-        f"⚡ <i>Hệ thống đang tự động kích hoạt...</i>"
-    )
-    reply_markup = {
-        "inline_keyboard": [
-            [
-                {"text": f"🚀 Đẩy Ngay #{oid}", "callback_data": safe_callback_data("btn:day:", oid)},
-                {"text": "🔄 Check Web Mẹ", "callback_data": "btn:check"},
-            ]
-        ]
-    }
-    send_telegram_msg(msg, reply_markup=reply_markup)
+    text, markup = payment_card(order, trans_id)
+    send_telegram_msg(text, reply_markup=markup)
 
 # ==========================================
 # SERVICE 1: CHUNG SỨC LIÊN QUÂN (AUTONHANH)
@@ -2542,24 +2457,9 @@ def autonhanh_process_order(order, force=False):
             orders[order.get("order_id")] = order
             save_orders(orders)
 
-            reply_kb = {
-                "inline_keyboard": [
-                    [
-                        {"text": "🔄 Check Trạng Thái", "callback_data": "btn:check"},
-                        {"text": "📊 Thống Kê", "callback_data": "btn:stats"}
-                    ]
-                ]
-            }
-            send_telegram_msg(
-                f"🚀 <b>[AUTONHANH ĐÃ NHẬN BATCH CHUNG SỨC]</b>\n"
-                f"• Đơn: <b>#{order.get('order_id')}</b>\n"
-                f"• Gói: {order.get('package_name')} ({packs} packs)\n"
-                f"• Mã mời: <code>{raw_code}</code>\n"
-                f"• Batch ID: <code>{batch_id}</code>\n"
-                f"• Trạng thái máy chủ: <b>{order['autonhanh_status']}</b>\n"
-                f"<i>Hệ thống cron sẽ tự động theo dõi và báo Telegram khi hoàn tất 100%!</i>",
-                reply_markup=reply_kb
-            )
+            _send_order_card("🚀", "Đối tác đã nhận đơn Chung Sức", {**order, "code": raw_code, "partner_order_id": batch_id},
+                             "Hệ thống tự theo dõi và báo khi xong.",
+                             extra=[f"🔗 Mã đối tác: <code>{html_lib.escape(str(batch_id))}</code>, {int(packs)} pack"])
             return True, res_data
         else:
             err = res_data.get("message") or f"HTTP {res.status_code}"
@@ -3231,12 +3131,10 @@ def recalculate_service_prices(cfg):
 
     if mg_alerts:
         try:
-            preview_lines = "\n".join(f"• {a}" for a in mg_alerts[:10])
-            more_note = f"\n<i>...và {len(mg_alerts) - 10} gói khác.</i>" if len(mg_alerts) > 10 else ""
-            send_telegram_msg(
-                f"🛡️ <b>[MARGIN GUARD MXH]</b> Đã kích hoạt cho <b>{len(mg_alerts)}</b> dịch vụ:\n"
-                f"{preview_lines}{more_note}"
-            )
+            from services.telegram_admin_cards import button, esc, send_notice
+            send_notice("🛡", f"Đã chỉnh giá {len(mg_alerts)} gói MXH để không bán lỗ", [f"• {esc(a)}" for a in mg_alerts[:10]]
+                        + ([f"và {len(mg_alerts) - 10} gói khác"] if len(mg_alerts) > 10 else []),
+                        "Xem lại giá bán nếu muốn đổi khác.", [button("🎛 Dịch vụ & bảng giá", "m:svc")])
         except Exception as tg_exc:
             logger.warning("Margin guard summary Telegram failed: %s", tg_exc)
 
@@ -3371,23 +3269,8 @@ def tangtim_process_order(order):
                 },
             )
 
-            reply_kb = {
-                "inline_keyboard": [
-                    [
-                        {"text": "🔄 Check Tiến Độ", "callback_data": "btn:check"},
-                        {"text": "📊 Thống Kê", "callback_data": "btn:stats"}
-                    ]
-                ]
-            }
-            send_telegram_msg(
-                f"🚀 <b>[MXH ĐÃ NHẬN ĐƠN]</b>\n"
-                f"• Đơn: <b>#{html.escape(oid)}</b>\n"
-                f"• Gói: {html.escape(str(order.get('package_name') or ''))}\n"
-                f"• Order ID máy chủ: <code>{html.escape(str(tt_order_id))}</code>\n"
-                f"• Số lượng: <b>{quantity:,}</b>\n"
-                f"<i>Hệ thống sẽ tự động kiểm tra và báo Telegram khi hoàn tất 100%!</i>",
-                reply_markup=reply_kb
-            )
+            _send_order_card("🚀", "Đối tác đã nhận đơn Mạng xã hội", order, "Hệ thống tự theo dõi và báo khi xong.",
+                             extra=[f"🔗 Mã đối tác: <code>{html_lib.escape(str(tt_order_id))}</code>"])
             return True, res_data
 
         raw_err = res_data.get("error") or res_data.get("message") or f"HTTP {getattr(res, 'status_code', 'N/A')}"
@@ -3756,26 +3639,9 @@ def check_web_me_orders_status():
                     changed = True
                     completed_orders.append(oid)
 
-                    reply_kb = {
-                        "inline_keyboard": [
-                            [
-                                {"text": "📊 Xem Thống Kê", "callback_data": "btn:stats"},
-                                {"text": "📋 Xem Đơn Khác", "callback_data": "btn:orders"}
-                            ]
-                        ]
-                    }
-                    send_telegram_msg(
-                        f"🎉 <b>[CHUNG SỨC ĐÃ HOÀN THÀNH - AUTONHANH]</b>\n"
-                        f"━━━━━━━━━━━━━━━━━━\n"
-                        f"• Mã đơn: <b>#{oid}</b>\n"
-                        f"• Mã mời: <code>{o.get('code')}</code>\n"
-                        f"• Gói: <b>{o.get('package_name')}</b>\n"
-                        f"• Lượt buff: <b>{processed}/{requested}</b> lượt hoàn tất 100%!\n"
-                        f"• Batch ID: <code>{batch_id}</code>\n"
-                        f"• Hoàn tất lúc: {now_str}\n"
-                        f"━━━━━━━━━━━━━━━━━━",
-                        reply_markup=reply_kb
-                    )
+                    _send_order_card("🎉", "Đơn Chung Sức đã xong", o, "Không cần làm gì thêm.",
+                                     extra=[f"📈 Đã chạy {processed}/{requested} lượt",
+                                            f"🔗 Mã đối tác: <code>{html_lib.escape(str(batch_id))}</code>"])
                 elif st in ("RUNNING", "PENDING"):
                     if o.get("autonhanh_status") != st or o.get("status") != "PROCESSING":
                         o["autonhanh_status"] = st
@@ -3842,26 +3708,8 @@ def check_web_me_orders_status():
                 changed = True
                 completed_orders.append(oid)
 
-                reply_kb = {
-                    "inline_keyboard": [
-                        [
-                            {"text": "📊 Xem Thống Kê", "callback_data": "btn:stats"},
-                            {"text": "📋 Xem Đơn Khác", "callback_data": "btn:orders"}
-                        ]
-                    ]
-                }
-                send_telegram_msg(
-                    f"🎉 <b>[ĐƠN MXH ĐÃ HOÀN THÀNH - TANGTIM]</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━\n"
-                    f"• Mã đơn: <b>#{oid}</b>\n"
-                    f"• Dịch vụ: <b>{o.get('package_name')}</b>\n"
-                    f"• Link: <code>{o.get('link')}</code>\n"
-                    f"• Số lượng: <b>{qty:,}</b> (Hoàn tất 100%)\n"
-                    f"• Order ID TangTim: <code>{tt_id}</code>\n"
-                    f"• Hoàn tất lúc: {now_str}\n"
-                    f"━━━━━━━━━━━━━━━━━━",
-                    reply_markup=reply_kb
-                )
+                _send_order_card("🎉", "Đơn Mạng xã hội đã xong", o, "Không cần làm gì thêm.",
+                                 extra=[f"🔗 Mã đối tác: <code>{html_lib.escape(str(tt_id))}</code>"])
             elif tt_st == "partial":
                 o["status"] = "COMPLETED"
                 o["tangtim_status"] = "Partial"
@@ -5842,11 +5690,7 @@ def _fulfill_paid_voucher_order(service_type, order_dict, order_id, is_gift):
             except Exception:
                 pass
             try:
-                send_telegram_msg(
-                    f"🎁 <b>[ĐƠN QUÀ TẶNG THANH TOÁN BẰNG VOUCHER #{order_id}]</b>\n"
-                    f"• Dịch vụ: <b>{order_dict.get('package_name') or service_type}</b>\n"
-                    f"• Voucher: <code>{order_dict.get('voucher_code')}</code> (-{format_currency_vnd(order_dict.get('voucher_discount') or 0)})"
-                )
+                _send_order_card("🎁", "Đơn quà tặng trả bằng voucher", order_dict, "Chờ người nhận mở quà.")
             except Exception:
                 pass
         else:
@@ -8786,6 +8630,7 @@ def handle_admin_check_web():
 def telegram_webhook():
     if request.method == "GET":
         return jsonify({"ok": True, "status": "Telegram Webhook endpoint ready (POST)"}), 200
+    received = time.perf_counter()
     cfg = load_config()
     tg = cfg.get("telegram", {})
     update = safe_json_dict(request)
@@ -8814,6 +8659,12 @@ def telegram_webhook():
     update_id = update.get("update_id")
     if type(update_id) is not int or update_id < 0:
         return jsonify({"ok": False, "error": "invalid_update_id"}), 400
+    callback = update.get("callback_query")
+    if isinstance(callback, dict) and callback.get("id"):
+        # Before the receipt, so a repeated or stale press stops spinning too.
+        from services.telegram_admin_bot import ack_callback
+        logger.info("telegram_ack bot=admin ms=%.0f", (time.perf_counter() - received) * 1000)
+        ack_callback(callback, cfg, new_request=True)
     if not claim_update("admin", update_id):
         state = get_update_state("admin", update_id)
         if state != "DONE":
@@ -8839,21 +8690,9 @@ def telegram_webhook():
     except Exception as exc:
         finish_update("admin", update_id, failed=True)
         logger.exception("[Telegram Webhook] unhandled error")
-        cb_id_fallback = ((update.get("callback_query") or {}).get("id") if isinstance(update, dict) else None)
-        if cb_id_fallback:
-            try:
-                pooled_post(
-                    f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery",
-                    json={
-                        "callback_query_id": cb_id_fallback,
-                        "text": "❌ Lỗi hệ thống khi xử lý thao tác.",
-                        "show_alert": True,
-                    },
-                    requests_mod=requests,
-                    timeout=5,
-                )
-            except Exception:
-                pass
+        if isinstance(callback, dict):
+            from services.telegram_admin_bot import report_callback_failure
+            report_callback_failure(callback, cfg)
         return jsonify({"ok": False, "ignored": False, "error": "internal_error"}), 200
 
 
@@ -8890,13 +8729,7 @@ def _handle_telegram_webhook_update(
             return jsonify({"ok": True, "ignored": True}), 200
 
         if cb_data.startswith("bc:"):
-            from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
-            bc_cb_res = handle_admin_broadcast_callback(
-                cb,
-                cfg=cfg,
-                site_base_url=base_url,
-                base_url=base_url,
-            )
+            bc_cb_res = process_telegram_callback(cb, base_url=base_url, cfg=cfg)
             if isinstance(bc_cb_res, dict) and bc_cb_res.get("denied"):
                 return jsonify({"ok": True, "ignored": True}), 200
             return jsonify({"ok": True}), 200
@@ -8907,20 +8740,6 @@ def _handle_telegram_webhook_update(
             or is_telegram_admin_user(raw_msg_chat_id, cfg)
         )
         if not is_cb_admin:
-            if cb_id:
-                try:
-                    pooled_post(
-                        f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery",
-                        json={
-                            "callback_query_id": cb_id,
-                            "text": "⚠️ Bạn không có quyền quản trị bot này!",
-                            "show_alert": True,
-                        },
-                        requests_mod=requests,
-                        timeout=5,
-                    )
-                except Exception:
-                    pass
             return jsonify({"ok": True, "ignored": True, "text": "Không có quyền thao tác."}), 200
 
         # Legacy inline buttons pass through the same actor-bound confirmation gate.
@@ -8972,14 +8791,6 @@ def _handle_telegram_webhook_update(
         if cb_data.startswith(CONSOLE_CALLBACK_PREFIXES):
             process_telegram_callback(cb, base_url=base_url, cfg=cfg)
             return jsonify({"ok": True})
-
-        try:
-            pooled_post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
-                "callback_query_id": cb_id,
-                "text": "⚡ Đang xử lý lệnh..."
-            }, requests_mod=requests, timeout=5)
-        except Exception:
-            pass
 
         if cb_data.startswith("btn:duyet:"):
             oid = cb_data.split("btn:duyet:")[1].strip().upper()
@@ -9597,14 +9408,11 @@ def customer_update_target():
             logger.warning("customer_update_target dispatch warning %s: %s", order_id, disp_err)
 
         try:
-            import html as _html
-            send_telegram_msg(
-                f"🔄 <b>[KHÁCH CẬP NHẬT MỤC TIÊU #{_html.escape(order_id)}]</b>\n"
-                f"• Gói: {_html.escape(str(pkg_name_for_tg))}\n"
-                f"• Cũ: <code>{_html.escape(str(old_val))}</code>\n"
-                f"• Mới: <code>{_html.escape(str(cleaned_val))}</code>\n"
-                f"• Trạng thái đẩy: <b>{'Đã đẩy lại thành công' if ok_disp else 'Đang điều phối xử lý'}</b>"
-            )
+            from services.telegram_admin_cards import button, code, esc, send_notice
+            send_notice("🔄", "Khách vừa sửa đích của đơn", [
+                f"Đơn {code(order_id)}: {esc(pkg_name_for_tg)}", f"Cũ: {code(old_val)}", f"Mới: {code(cleaned_val)}"],
+                "Đã đẩy lại thành công." if ok_disp else "Chưa đẩy lại được ngay, hệ thống đang điều phối.",
+                [button("📋 Mở đơn", f"o:v:{order_id}")])
         except Exception:
             pass
 

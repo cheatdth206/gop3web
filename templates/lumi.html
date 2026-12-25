@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="vi" data-skin="light" data-night="false">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#4F46E5">
+  <title>LUMI-DTH 4D · Thú cưng của bạn tại DTHub</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/be-vietnam-pro-700-vn.woff2">
+  <link rel="preload" as="image" href="{{ lumi_config.images }}splash.webp?v={{ lumi_config.version }}">
+  <link rel="stylesheet" href="/static/css/lumi.css?v={{ asset_ver }}">
+</head>
+<body>
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z" class="solid"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4L2.8 19.5h18.4zM12 10v4M12 17v.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8V8"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M18.700 5.300l-1.800 1.800M7.100 16.900l-1.800 1.800"/></symbol>
+    <symbol id="i-food" viewBox="0 0 24 24"><path d="M8.500 8.500a5 5 0 0 1 7 7 5 5 0 0 1-7-7zM8.500 8.500L4 7l3-3zM15.500 15.500L20 17l-3 3z"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.500 2.500L5 13.500h6l-1 8 8.500-11h-6z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S3.500 14.800 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 5.800-8.500 11-8.500 11z"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 2.500c1 4 6 6 6 11.500a6 6 0 0 1-12 0c0-2.500 1.500-4 2.500-5 .5 2 1.500 2.500 2 2.500C11 8.500 10.500 5 12 2.500z"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5.500 3v18l2.200-1.500 2.100 1.500 2.200-1.500 2.200 1.500 2.100-1.500 2.200 1.500V3zM9 8.500h6M9 12.500h6"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><path d="M4 11.500h16V20H4zM3 7.500h18v4H3zM12 7.500V20M12 7.500C10 7.500 7 7 7 4.900 7 3 10.500 2.500 12 7.500zM12 7.500c2 0 5-.5 5-2.600C17 3 13.500 2.500 12 7.500z"/></symbol>
+    <symbol id="i-shop" viewBox="0 0 24 24"><path d="M4.500 10v10h15V10M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9.500 20v-5.500h5V20"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4.500h16v11.500h-9L6.500 20v-4H4zM8.500 10.200v.1M12 10.200v.1M15.500 10.200v.1"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 12.500H4zM8.500 10.500V7a3.500 3.500 0 0 1 7 0v3.500"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.300l3.500 2"/></symbol>
+    <symbol id="i-bath" viewBox="0 0 24 24"><circle cx="9" cy="14.500" r="5.500"/><circle cx="17.500" cy="8" r="3.500"/><circle cx="9.500" cy="4.500" r="1.800"/><path d="M6.500 13.500a2.800 2.800 0 0 1 2-2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.500-3.500L3.500 9.500M3.500 4.500v5h5M4 13a8 8 0 0 0 14.500 3.500l2-2M20.500 19.500v-5h-5"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 3l18 18M2.500 9a14 14 0 0 1 5-3.100M12 5a14 14 0 0 1 9.500 4M5.500 12.600a9.500 9.500 0 0 1 4.500-2.400M15.500 11a9.500 9.500 0 0 1 3 1.600M9 16a4.500 4.500 0 0 1 6 0M12 19.500v.1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12L20.500 4 15 20.500l-3.500-7zM11.500 13.500L20.500 4"/></symbol>
+    <symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 4l11 11M4 4h3.500l9 9M20 4L9 15M20 4h-3.500l-3 3M13 17l4-4M15.500 15.500L20 20M11 17l-4-4M8.500 15.500L4 20"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 2.800-6.500 6.500-6.500s6.500 2.500 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14c2.300.8 3.500 3 3.500 6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 10.500h14V20.500H5zM8 10.500V7.500a4 4 0 0 1 8 0v3M12 14.500v2"/></symbol>
+    <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8.500 3.500L3 6.500l2 5 2.500-1V20.500h9V10.500l2.500 1 2-5-5.500-3a3.500 3.500 0 0 1-7 0z"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200" class="solid"/><path d="M4.200 16.500C1.500 13 8 7 13.500 5s8.500 0 6.300 3.500M19.800 7.500c2.700 3.500-3.800 9.500-9.300 11.500s-8.500 0-6.300-3.500"/><circle cx="19.500" cy="6.500" r="1.500" class="solid"/></symbol>
+    <symbol id="i-turn" viewBox="0 0 24 24"><path d="M3.500 12c0-2 3.800-3.500 8.500-3.500s8.500 1.500 8.500 3.500-3 3.200-7 3.500M15.500 13l-3 2.700 3 2.800M3.500 12c0 1.200 1.500 2.300 4 3"/></symbol>
+  </svg>
+
+  <div id="splash" class="splash" role="status">
+    <img src="{{ lumi_config.images }}splash.webp?v={{ lumi_config.version }}" alt="" width="220" height="220">
+    <p>Đang gọi LUMI…</p>
+  </div>
+
+  <main id="gate" class="gate" hidden><section id="gate-card" class="gate-card" aria-live="polite"></section></main>
+
+  <main id="app" class="app" hidden>
+    <h1 class="sr-only">LUMI-DTH 4D</h1>
+    <div id="stage-box" class="stage"><div class="stars" aria-hidden="true"></div></div>
+    <p id="stage" class="sr-only" role="img"></p>
+    <p id="mood" class="sr-only" role="status"></p>
+    <p id="spoken" class="sr-only" aria-live="polite"></p>
+
+    <header id="hud" class="hud">
+      <button type="button" class="tile who" data-action="profile" aria-describedby="title">
+        <span class="who-name"><strong id="name" data-private></strong><em id="level" data-private></em></span><span id="title" class="who-title" data-private></span>
+      </button>
+      <button type="button" class="tile wallet" id="points-button" data-action="points">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg><b id="points" data-private></b>
+      </button>
+      <button type="button" class="icon-button" data-action="skins" aria-label="Đổi áo cho LUMI"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shirt"/></svg></button>
+      <button type="button" class="icon-button" id="sound" data-action="sound" aria-label="Âm thanh" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="sound-icon" href="#i-sound"/></svg></button>
+    </header>
+
+    <button type="button" id="bubble" class="bubble" data-open="false" aria-hidden="true" tabindex="-1"><span data-words data-private></span></button>
+
+    <div class="pills">
+      <p id="sync" class="pill" role="status" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg>Đang gom sao từ đơn hàng…</p>
+      <p id="connection" class="pill pill-warn" role="status" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wifi"/></svg>Mạng chập chờn, đang chờ nối lại</p>
+    </div>
+
+    <p id="hint" class="hint" hidden><span aria-hidden="true"></span>Chạm vào LUMI thử xem</p>
+    <button type="button" id="front" class="icon-button front" data-action="front" aria-label="Quay LUMI về chính diện" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-turn"/></svg></button>
+    <button type="button" class="skip" data-action="pet">Xoa đầu LUMI</button>
+
+    <div id="low" class="low">
+      <div class="quick">
+        <button type="button" class="button" data-action="storage"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bag"/></svg>Kho</button>
+        <button type="button" class="button quick-chat" data-action="chat"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg>Trò chuyện</button>
+        <button type="button" class="button" data-action="shop"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shop"/></svg>Cửa hàng</button>
+      </div>
+      <div id="meters" class="meters"></div>
+      <nav class="dock" aria-label="Chăm sóc LUMI">
+        <button type="button" data-action="food"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-food"/></svg><span>Ăn</span></button>
+        <button type="button" data-action="play"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg><span>Chơi</span><small id="play-wait" hidden></small></button>
+        <button type="button" data-action="bath"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bath"/></svg><span>Tắm</span><small id="bath-wait" hidden></small></button>
+        <button type="button" data-action="sleep"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="sleep-icon" href="#i-moon"/></svg><span id="sleep-label">Ngủ</span></button>
+      </nav>
+    </div>
+
+    <section id="game" class="game" aria-label="Bắt vệ tinh" hidden></section>
+    <div id="sheets"></div>
+    <div id="overlay" class="overlay"></div>
+    <div id="toasts" class="toasts"></div>
+  </main>
+
+  <noscript><p class="gate-card">LUMI cần JavaScript để chuyển động. Hãy bật JavaScript rồi mở lại nhé.</p></noscript>
+
+  <script type="application/json" id="lumi-config">{{ lumi_config | tojson }}</script>
+  <script src="/static/vendor/three/three.r128.min.js?v={{ asset_ver }}" defer></script>
+  {% for name in ["moods", "body", "face", "mascot", "cosmos", "stage", "effects", "items", "wardrobe", "gestures", "audio", "telegram", "api", "ui", "speech", "show", "lite", "game", "sheets", "app"] %}
+  <script src="/static/js/lumi/{{ name }}.js?v={{ asset_ver }}" defer></script>
+  {% endfor %}
+</body>
+</html>

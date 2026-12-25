@@ -521,7 +521,7 @@ def test_late_payment_on_expired_order_does_not_activate_and_alerts_telegram(mon
     assert matched == []
     assert activated == []
     assert len(alerts) == 1
-    assert "QUÁ HẠN 15 PHÚT" in alerts[0]
+    assert "quá hạn 15 phút" in alerts[0] and order_id in alerts[0]
 
     db = models.SessionLocal()
     try:

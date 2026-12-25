@@ -24,7 +24,7 @@
       ]
     },
     {
-      "source": "/((?!admin(?:/|$)).*)",
+      "source": "/((?!admin(?:/|$)|lumi$).*)",
       "headers": [
         {
           "key": "X-Frame-Options",

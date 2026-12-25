@@ -498,6 +498,26 @@ class AdminAuditLog(Base):
 
 
 # ---------------------------------------------------------------------------
+# Staff bot: one row per order, basket, ticket, voucher... that staff handled from Telegram
+# ---------------------------------------------------------------------------
+class TelegramAdminResource(Base):
+    """Lets only one staff action run on a thing at a time, and makes older confirmation cards of it stale."""
+    __tablename__ = "telegram_admin_resources"
+
+    resource = Column(String(96), primary_key=True)        # "order:CS12AB34"
+    revision = Column(Integer, nullable=False, default=0)  # +1 whenever a confirmed action ended
+    busy_until = Column(Integer, nullable=False, default=0)  # epoch seconds; an abandoned action expires
+    busy_token = Column(String(32), nullable=False, default="")
+    holder_id = Column(String(64), nullable=False, default="")   # who took the ticket
+    holder_name = Column(String(120), nullable=False, default="")
+    held_at = Column(Integer, nullable=True)
+    last_action = Column(String(120), nullable=False, default="")
+    last_actor = Column(String(120), nullable=False, default="")
+    last_ok = Column(Boolean, nullable=True)
+    last_at = Column(Integer, nullable=True)
+
+
+# ---------------------------------------------------------------------------
 # #154 — Encrypted Lookup Index Companion Table (zero-alter migration safety)
 # ---------------------------------------------------------------------------
 class SensitiveFieldVault(Base):
@@ -549,6 +569,7 @@ _ALL_NEW_TABLES = (
     BackupPayload.__table__,
     AdminAuditLog.__table__,
     SensitiveFieldVault.__table__,
+    TelegramAdminResource.__table__,
 )
 
 _ENSURE_LOCK = threading.Lock()

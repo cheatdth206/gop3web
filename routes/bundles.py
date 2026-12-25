@@ -16,7 +16,6 @@ Exports `bundles_bp` registered by `app.py` via `_register_blueprint_if_availabl
 
 from __future__ import annotations
 
-import html
 import logging
 import urllib.parse
 
@@ -231,20 +230,17 @@ def api_public_create_bundle_order():
 
     if status_code == 200 and payload.get("ok"):
         try:
-            from services.telegram_bot import send_telegram_msg
+            from services.telegram_admin_cards import button, code, esc, send_notice
 
             b_title = str((payload.get("bundle") or {}).get("title") or "Combo Ưu Đãi")
             p_code = str(payload.get("order_id") or "")
             amt_fmt = str(payload.get("amount_formatted") or "")
             n_children = len(payload.get("children") or [])
             zalo_safe = safe_str(raw_zalo, max_len=24)
-            send_telegram_msg(
-                f"🎁 <b>[ĐƠN COMBO MỚI: #{html.escape(p_code)}]</b>\n"
-                f"• Gói: <b>{html.escape(b_title)}</b> ({n_children} dịch vụ)\n"
-                f"• Tổng thanh toán: <b>{html.escape(amt_fmt)}</b>\n"
-                f"• Zalo: <code>{html.escape(zalo_safe)}</code>\n"
-                f"⏳ <i>Đang chờ khách quét mã VietQR...</i>"
-            )
+            send_notice("🎁", "Đơn combo mới", [
+                f"Combo {code(p_code)}: {esc(b_title)}, {n_children} dịch vụ", f"💵 Số tiền: <b>{esc(amt_fmt)}</b>",
+                f"👤 Khách: {code(zalo_safe)}"], "Chờ khách chuyển khoản. Chưa cần làm gì.",
+                [button("🧺 Mở giỏ", f"adm:cart:{p_code}")])
         except Exception as tg_err:
             logger.warning("[api_public_create_bundle_order telegram warning] %s", tg_err)
 

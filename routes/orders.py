@@ -7691,12 +7691,11 @@ def api_claim_gift(gift_token):
                     order.partner_status = "PROCESSING"
                     db.commit()
                     try:
-                        from services.telegram_bot import send_telegram_msg
-                        send_telegram_msg(
-                            f"🎁 <b>[QUÀ TẶNG ĐÃ ĐƯỢC NHẬN: #{html.escape(str(order.order_id))}]</b>\n"
-                            f"• Dịch vụ: <b>{html.escape(str(order.package_name or service_code))}</b>\n"
-                            f"• Tài khoản nhận: <code>{html.escape(str(clean_target))}</code>"
-                        )
+                        from services.telegram_admin_cards import button, code, esc, send_notice
+                        send_notice("🎁", "Quà tặng đã có người nhận", [
+                            f"Đơn {code(order.order_id)}: {esc(order.package_name or service_code)}",
+                            f"🎯 Tài khoản nhận: {code(clean_target)}"], "Hệ thống tiếp tục xử lý đơn.",
+                            [button("📋 Mở đơn", f"o:v:{order.order_id}")])
                     except Exception:
                         pass
                     order_status_final = order.status
@@ -8602,6 +8601,12 @@ def cron_daily_digest():
     except Exception:
         pass
 
+    try:
+        from services.lumi.links import run_daily_job
+        run_daily_job()
+    except Exception:
+        pass
+
     return jsonify({
         "ok": True,
         "success": True,
@@ -9286,17 +9291,12 @@ def redeem_public_giftcode():
 
     # Compact Telegram Admin notification (best-effort, non-blocking)
     try:
-        from services.telegram_bot import send_telegram_msg
-        import html as _html
-        zalo_disp = zalo_norm or zalo_raw or "Không nhập"
-        tg_text = (
-            f"🎁 <b>[KHÁCH VỪA NHẬN GIFTCODE: {_html.escape(gc_code)}]</b>\n"
-            f"• Suất còn lại: <b>{remaining_after}/{max_uses_after}</b>\n"
-            f"• Mã đơn quà: <code>{_html.escape(', '.join(created_order_ids))}</code>\n"
-            f"• Mục tiêu: <code>{_html.escape(targets_summary_str[:180])}</code>\n"
-            f"• Zalo: <code>{_html.escape(zalo_disp)}</code> • IP: <code>{_html.escape(client_ip)}</code>"
-        )
-        send_telegram_msg(tg_text)
+        from services.telegram_admin_cards import code as code_tag, send_notice
+        send_notice("🎁", "Khách vừa nhận GiftCode", [
+            f"Mã {code_tag(gc_code)}, còn <b>{remaining_after}/{max_uses_after}</b> suất",
+            f"Đơn quà: {code_tag(', '.join(created_order_ids))}", f"🎯 Đích: {code_tag(targets_summary_str[:180])}",
+            f"👤 Khách: {code_tag(zalo_norm or zalo_raw or 'chưa để số')}, IP {code_tag(client_ip)}"],
+            "Không cần làm gì thêm.")
     except Exception:
         pass
 
@@ -9664,23 +9664,13 @@ def submit_public_privacy_request():
 
         # Structured HTML Telegram Admin Bot alert (all user inputs strictly escaped; non-blocking on failure)
         try:
-            from services.telegram_bot import send_telegram_msg
-
-            tg_lines = [
-                "🛡️ <b>[YÊU CẦU QUYỀN DỮ LIỆU CÁ NHÂN — NĐ 13/2023/NĐ-CP]</b>",
-                f"• Mã tiếp nhận: <code>{html.escape(request_code)}</code>",
-                f"• Loại yêu cầu: <b>{html.escape(req_label)}</b> (<code>{html.escape(req_type)}</code>)",
-                f"• Zalo liên hệ: <code>{html.escape(zalo_norm)}</code>",
-            ]
-            if order_code:
-                tg_lines.append(f"• Mã đơn liên quan: <code>{html.escape(order_code)}</code>")
-            if details:
-                tg_lines.append(f"• Nội dung chi tiết: {html.escape(details[:600])}")
-            tg_lines.append(
-                f"• IP gửi: <code>{html.escape(client_ip)}</code> • Thời điểm: {html.escape(submitted_at_str)}"
-            )
-            tg_lines.append("⏳ <b>Hạn phản hồi theo Nghị định 13/2023/NĐ-CP: tối đa 72 giờ kể từ thời điểm tiếp nhận.</b>")
-            send_telegram_msg("\n".join(tg_lines))
+            from services.telegram_admin_cards import button, code, esc, send_notice
+            send_notice("🛡", f"Yêu cầu về dữ liệu cá nhân: {req_label}", [
+                f"Mã tiếp nhận {code(request_code)}, loại {code(req_type)}", f"👤 Khách: {code(zalo_norm)}, IP {code(client_ip)}",
+                f"Đơn liên quan: {code(order_code)}" if order_code else "",
+                f"📝 {esc(details[:600])}" if details else "", f"🕒 Gửi lúc: {esc(submitted_at_str)}"],
+                "Phản hồi trong 72 giờ theo Nghị định 13/2023/NĐ-CP.",
+                [button("📋 Mở đơn", f"o:v:{order_code}")] if order_code else None)
         except Exception as tg_exc:
             current_app.logger.warning("DSAR Telegram notify warning for %s: %s", request_code, tg_exc)
 

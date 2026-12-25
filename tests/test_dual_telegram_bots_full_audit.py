@@ -1029,6 +1029,7 @@ def _seed_owned_order(session_factory, order_id, chat_id, **fields):
 
 
 def test_01_customer_webhook_security_isolation_and_config(audit_env, monkeypatch):
+    monkeypatch.setenv("FEATURE_LUMI_BOTS", "0")  # With LUMI a group gets a link to the private chat.
     client = audit_env["client"]
     ledger = audit_env["ledger"]
     post_cust = audit_env["post_cust"]

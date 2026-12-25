@@ -58,6 +58,7 @@ const NEVER_CACHE_PREFIXES = [
   '/api/v1',
   '/dang-nhap',
   '/tai-khoan',
+  '/lumi',
   '/tra-cuu',
   '/don-hang',
   '/track',

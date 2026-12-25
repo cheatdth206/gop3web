@@ -74,7 +74,8 @@
     'ctv': 'Mã cộng tác viên',
     'landing_pages': 'Landing page chiến dịch',
     'leads': 'Liên hệ chăm sóc khách hàng',
-    'short_links': 'Link rút gọn & in QR'
+    'short_links': 'Link rút gọn & in QR',
+    'lumi': 'Thú cưng LUMI-DTH'
   } %}
   <div class="admin-layout" id="adminLayout" data-admin-page="{{ current_page }}">
     <!-- Sidebar -->
@@ -96,7 +97,7 @@
       </div>
 
       {% set _grp_ops = ['dashboard', 'orders', 'cashflow', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
-      {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast', 'qr_cards', 'blog', 'landing_pages', 'short_links', 'ctv'] %}
+      {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast', 'qr_cards', 'blog', 'landing_pages', 'short_links', 'ctv', 'lumi'] %}
       {% set _grp_crm = ['customers', 'inbox', 'reviews', 'affiliate', 'leads'] %}
       {% set _grp_sys = ['firewall', 'db_health', 'settings', 'backup', 'audit'] %}
       <nav class="sidebar-nav" id="adminSidebarNav" aria-label="Danh mục quản trị">
@@ -204,6 +205,12 @@
               <i class="fa-solid fa-handshake"></i>
               <span>Mã cộng tác viên</span>
             </a>
+            {% if is_feature_enabled is defined and is_feature_enabled('lumi_pet') %}
+            <a href="/admin/lumi" class="sidebar-tab {{ 'active' if current_page == 'lumi' else '' }}" title="Thú cưng LUMI-DTH"{% if current_page == 'lumi' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-star text-gold"></i>
+              <span>Thú cưng LUMI-DTH</span>
+            </a>
+            {% endif %}
             {% if is_feature_enabled is defined and is_feature_enabled('admin_qr_cards') %}
             <a href="/admin/qr-cards" class="sidebar-tab {{ 'active' if current_page == 'qr_cards' else '' }}" title="Thẻ QR Catalog"{% if current_page == 'qr_cards' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-qrcode text-gold"></i>

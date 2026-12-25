@@ -51,7 +51,7 @@ def test_expired_order(alerts):
     code, matched, rows, status = _pay("PENDING", minutes_left=-5)
     assert (matched, status, len(rows)) == ([], "EXPIRED", 1)
     assert rows[0]["needs_refund"] is True and rows[0]["matched_order_id"] == code
-    assert any("HOÀN TIỀN" in text and code in text for text in alerts)
+    assert any("hoàn tiền cho khách" in text and code in text for text in alerts)
 
 
 def test_paid_order_paid_twice_is_not_marked(alerts):

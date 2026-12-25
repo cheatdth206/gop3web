@@ -16,6 +16,7 @@ from config_manager import config_manager
 import models
 from utils import now_gmt7
 from services.telegram_bot import notify_payment_success
+from services.telegram_cards import vnd as format_vnd
 from services.partners import autonhanh_process_order, tangtim_process_order
 
 _ORIG_NOTIFY_PAYMENT_FN = notify_payment_success
@@ -1770,11 +1771,12 @@ def _process_single_incoming_tx_item(
                                 kb = None
                             _send_msg_with_optional_markup(
                                 send_telegram_msg,
-                                f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN GIỎ HÀNG #{html.escape(bc)}]</b>\n"
-                                f"• Số tiền cần chuyển: <b>{batch_total:,}đ</b>\n"
-                                f"• Giao dịch này: <b>{amount:,}đ</b>\n"
-                                f"• Tổng ĐÃ nhận (cộng dồn): <b>{cumulative_batch_paid:,}đ</b> (Còn thiếu: {rem_batch:,}đ)\n"
-                                f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>",
+                                f"⚠️ <b>Khách chuyển thiếu tiền giỏ hàng</b>\n\n"
+                                f"Giỏ <code>{html.escape(bc)}</code>\n"
+                                f"🏦 Lần này {format_vnd(amount)}, đã nhận {format_vnd(cumulative_batch_paid)}"
+                                f"/{format_vnd(batch_total)}, còn thiếu <b>{format_vnd(rem_batch)}</b>\n"
+                                f"🧾 Giao dịch: <code>{html.escape(s_trans_id)}</code>\n\n"
+                                f"➡️ Khách chuyển thêm phần thiếu cùng mã giỏ thì hệ thống tự duyệt.",
                                 reply_markup=kb,
                             )
                         logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=UNDERPAID_CART order=%s", s_trans_id, amount, bc)
@@ -1876,37 +1878,20 @@ def _process_single_incoming_tx_item(
                         )
                         _commit_claimed()
 
-                        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
-                        kb_late = None
                         try:
                             from services.telegram_admin_bot import build_unmatched_alert_keyboard
-                            kb_late = build_unmatched_alert_keyboard(s_trans_id)
+                            from services.telegram_admin_cards import order_alert
+                            from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+                            text, markup = order_alert(
+                                "⚠️", "Tiền vào sau khi đơn đã quá hạn 15 phút", order,
+                                "Đơn chưa được kích hoạt. Kiểm tra rồi gán giao dịch vào đơn hoặc hoàn tiền cho khách.",
+                                [f"🏦 Nhận {format_vnd(amount)}, cần {format_vnd(expected_amount)}",
+                                 f"🧾 Giao dịch: <code>{html.escape(s_trans_id)}</code>"])
+                            markup["inline_keyboard"] = (build_unmatched_alert_keyboard(s_trans_id)["inline_keyboard"]
+                                                         + markup["inline_keyboard"][-1:])
+                            _send_msg_with_optional_markup(send_telegram_msg, text, reply_markup=markup)
                         except Exception:
-                            kb_late = None
-                        _send_msg_with_optional_markup(
-                            send_telegram_msg,
-                            f"⚠️ <b>[THANH TOÁN QUÁ HẠN 15 PHÚT - CẦN ADMIN KIỂM TRA/HOÀN TIỀN]</b>\n"
-                            f"━━━━━━━━━━━━━━━━━━\n"
-                            f"• Mã đơn: <b>#{html.escape(oid)}</b> (Đã EXPIRED)\n"
-                            f"• Dịch vụ: <b>{html.escape(str(order.package_name or order.service_type or 'N/A'))}</b>\n"
-                            f"• Số tiền nhận: <b>{amount:,}đ</b> (Đơn: {expected_amount:,}đ)\n"
-                            f"• Số Zalo khách: <code>{html.escape(str(order.zalo or 'Không có'))}</code>\n"
-                            f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>\n"
-                            f"━━━━━━━━━━━━━━━━━━\n"
-                            f"🛑 Hệ thống KHÔNG tự kích hoạt đơn quá hạn. Vui lòng kiểm tra & hoàn tiền/xử lý thủ công!",
-                            reply_markup=kb_late,
-                        )
-                        try:
-                            from services.telegram_bot import send_admin_order_alert
-                            send_admin_order_alert(
-                                oid,
-                                "THANH TOÁN QUÁ HẠN 15 PHÚT",
-                                f"Nhận: {amount:,}đ | Zalo: {order.zalo or 'N/A'} | GD: {s_trans_id}",
-                                target=str(order.code or order.username or order.uid or order.target or order.link or "").strip(),
-                                ip=str(getattr(order, "ip_address", None) or (order.get_extra("ip") if hasattr(order, "get_extra") else None) or "").strip(),
-                            )
-                        except Exception:
-                            pass
+                            logger.exception("late payment alert failed: order=%s", oid)
                         logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=EXPIRED_ORDER order=%s", s_trans_id, amount, oid)
                         # Critical #1: Never allow one transaction to fall through to other orders
                         break
@@ -2045,29 +2030,16 @@ def _process_single_incoming_tx_item(
                         if affected_partial == 1:
                             order = db.get(models.Order, oid)
                             if order:
+                                from services.telegram_admin_cards import order_alert
                                 from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
-                                kb_partial = None
-                                try:
-                                    from services.telegram_admin_bot import build_order_alert_keyboard
-                                    kb_partial = build_order_alert_keyboard(oid, getattr(order, "service_type", ""), status="PARTIAL_PAID")
-                                except Exception:
-                                    kb_partial = None
-                                _send_msg_with_optional_markup(
-                                    send_telegram_msg,
-                                    f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN]</b>\n"
-                                    f"━━━━━━━━━━━━━━━━━━\n"
-                                    f"• Mã đơn: <b>#{html.escape(oid)}</b>\n"
-                                    f"• Dịch vụ: <b>{html.escape(str(order.package_name or order.service_type or 'N/A'))}</b>\n"
-                                    f"• Số tiền cần chuyển: <b>{expected_amount:,}đ</b>\n"
-                                    f"• Giao dịch này: <b>{amount:,}đ</b>\n"
-                                    f"• Tổng ĐÃ chuyển (cộng dồn): <b>{cumulative_paid:,}đ</b> (Còn thiếu: {remaining_amt:,}đ)\n"
-                                    f"• Số Zalo khách: <code>{html.escape(str(order.zalo or 'Không có'))}</code>\n"
-                                    f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>\n"
-                                    f"• Nội dung: <i>{html.escape(raw_desc[:200])}</i>\n"
-                                    f"━━━━━━━━━━━━━━━━━━\n"
-                                    f"👉 Khách chuyển thêm <b>{remaining_amt:,}đ</b> cùng mã đơn để hệ thống tự cộng dồn và duyệt!",
-                                    reply_markup=kb_partial,
-                                )
+                                text, markup = order_alert(
+                                    "⚠️", "Khách chuyển thiếu tiền", order,
+                                    f"Khách chuyển thêm {format_vnd(remaining_amt)} cùng mã đơn thì hệ thống tự duyệt.",
+                                    [f"🏦 Lần này {format_vnd(amount)}, đã nhận {format_vnd(cumulative_paid)}"
+                                     f"/{format_vnd(expected_amount)}, còn thiếu <b>{format_vnd(remaining_amt)}</b>",
+                                     f"🧾 Giao dịch: <code>{html.escape(s_trans_id)}</code>",
+                                     f"📝 {html.escape(raw_desc[:200])}"])
+                                _send_msg_with_optional_markup(send_telegram_msg, text, reply_markup=markup)
                         logger.info("[BANK_INCOMING_TX] tx=%s amount=%s status=UNDERPAID_ORDER order=%s", s_trans_id, amount, oid)
                         # Critical #1: Immediately break so 1 partial transfer cannot match other orders
                         break
@@ -2929,20 +2901,14 @@ def _notify_manual_partial_payment(order_id: str, expected_amt: int, tx_amount: 
     try:
         from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
         remaining_amt = max(0, expected_amt - cumulative_paid)
-        title = (
-            f"⚠️ <b>[GÁN THỦ CÔNG — THANH TOÁN 1 PHẦN GIỎ #{html.escape(order_id)}]</b>"
-            if is_cart
-            else f"⚠️ <b>[GÁN THỦ CÔNG — THANH TOÁN 1 PHẦN ĐƠN #{html.escape(order_id)}]</b>"
-        )
-        msg = (
-            f"{title}\n"
-            f"• Dịch vụ: <b>{html.escape(str(package_name or 'N/A'))}</b>\n"
-            f"• Tổng cần thanh toán: <b>{expected_amt:,}đ</b>\n"
-            f"• Giao dịch vừa gán: <b>{tx_amount:,}đ</b>\n"
-            f"• Tổng ĐÃ nhận (cộng dồn): <b>{cumulative_paid:,}đ</b> (Còn thiếu: <b>{remaining_amt:,}đ</b>)\n"
-            f"• SĐT Zalo: <code>{html.escape(str(zalo or 'Không có'))}</code>\n"
-            f"• Mã GD Bank: <code>{html.escape(trans_id)}</code>"
-        )
+        msg = "\n".join([
+            f"⚠️ <b>Đã gán giao dịch, {'giỏ' if is_cart else 'đơn'} vẫn thiếu tiền</b>", "",
+            f"{'Giỏ' if is_cart else 'Đơn'} <code>{html.escape(order_id)}</code>: {html.escape(str(package_name or 'chưa rõ gói'))}",
+            f"🏦 Lần này {format_vnd(tx_amount)}, đã nhận {format_vnd(cumulative_paid)}/{format_vnd(expected_amt)}, "
+            f"còn thiếu <b>{format_vnd(remaining_amt)}</b>",
+            f"👤 Khách: <code>{html.escape(str(zalo or 'chưa để số điện thoại'))}</code>",
+            f"🧾 Giao dịch: <code>{html.escape(trans_id)}</code>",
+            "", "➡️ Khách chuyển thêm phần thiếu cùng mã thì hệ thống tự duyệt."])
         _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=None)
     except Exception as exc:
         logger.warning("[_notify_manual_partial_payment Error] #%s: %s", order_id, exc)

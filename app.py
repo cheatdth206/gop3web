@@ -634,6 +634,8 @@ _register_blueprint_if_available("routes.marketing_share", "marketing_share_bp")
 _register_blueprint_if_available("routes.affiliate_v2", "affiliate_v2_bp")
 _register_blueprint_if_available("routes.marketing_growth", "marketing_growth_bp")
 _register_blueprint_if_available("routes.security_suite", "security_suite_bp")
+_register_blueprint_if_available("routes.lumi", "lumi_bp")
+_register_blueprint_if_available("routes.admin_lumi", "admin_lumi_bp")
 
 from routes.seo import seo_bp
 
@@ -929,10 +931,11 @@ def _fallback_is_sensitive_private_path(path: str) -> bool:
     p = str(path or "").strip().lower()
     if not p:
         return False
-    if p in ("/admin", "/api/admin", "/api/vip", "/api/pool", "/pay", "/gift", "/gop-quy", "/download-config"):
+    if p in ("/admin", "/api/admin", "/api/vip", "/api/pool", "/pay", "/gift", "/gop-quy", "/download-config", "/lumi"):
         return True
     return p.startswith((
         "/admin/",
+        "/api/lumi/",
         "/api/admin/",
         "/api/v1/",
         "/api/order",
@@ -1505,8 +1508,9 @@ def add_cache_headers(response):
         set_no_store_fn(response)
 
     is_admin_document = req_path == "/admin" or req_path.startswith("/admin/")
-    frame_policy = "frame-ancestors 'self' https://web.telegram.org" if is_admin_document else "frame-ancestors 'self'"
-    if is_admin_document:
+    telegram_may_frame = is_admin_document or req_path == "/lumi"
+    frame_policy = "frame-ancestors 'self' https://web.telegram.org" if telegram_may_frame else "frame-ancestors 'self'"
+    if telegram_may_frame:
         # Native Telegram opens a top-level WebView; only its web client needs framing.
         response.headers.pop("X-Frame-Options", None)
     else:

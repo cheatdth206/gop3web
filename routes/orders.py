@@ -8593,6 +8593,12 @@ def cron_daily_digest():
     except Exception:
         pass
 
+    try:
+        from services.lumi.links import run_daily_job
+        run_daily_job()
+    except Exception:
+        pass
+
     return jsonify({
         "ok": True,
         "success": True,

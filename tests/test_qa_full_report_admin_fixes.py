@@ -186,7 +186,7 @@ def test_every_declared_feature_flag_is_checked_somewhere():
     root = Path(__file__).resolve().parent.parent
     code = "\n".join(
         p.read_text(encoding="utf-8", errors="ignore")
-        for pattern in ("*.py", "routes/*.py", "services/*.py", "templates/**/*.html", "static/js/*.js", "static/js/mod/*.js")
+        for pattern in ("*.py", "routes/*.py", "services/**/*.py", "templates/**/*.html", "static/js/*.js", "static/js/mod/*.js")
         for p in root.glob(pattern)
     )
     assert [f for f in DEFAULT_FEATURES if f not in code] == []

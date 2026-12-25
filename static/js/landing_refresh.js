@@ -315,7 +315,7 @@
       });
     }
 
-    // Hero Quick Search: order code -> /tra-cuu?order=..., service keyword -> open service tab
+    // Hero Quick Search: service keyword -> tab, info keyword -> page, real order code/phone -> /tra-cuu
     const heroSearchForm = $("heroQuickSearchForm");
     const heroSearchInput = $("heroQuickSearchInput");
     if (heroSearchForm && heroSearchInput && !heroSearchForm.dataset.bound) {
@@ -349,10 +349,6 @@
             return;
           }
         }
-        if (/^#?(?:(HL|LK|TT|CS|PR|GC)[A-Z0-9]{4,}|CART[A-Z0-9]{6}(?:-\d+)?)$/i.test(q) || (/^0[35789]\d{8}$/.test(q) && Boolean(window.DTHPublicValidation?.isVietnamMobile(q, { rejectJunk: true })))) {
-          window.location.href = "/tra-cuu?order=" + encodeURIComponent(q.replace(/^#/, ""));
-          return;
-        }
         const kwMap = [
           [/\b(locket|lcoket|gold|dns|shadowrocket)\b/, "locket"],
           [/\b(chung\s*suc|cs)\b/, "chungsuc"],
@@ -370,6 +366,12 @@
             return;
           }
         }
+        const PV = window.DTHPublicValidation;
+        const order = PV?.parseOrderCode(q);
+        if (order?.certain || PV?.isVietnamMobile(q, { rejectJunk: true })) {
+          location.href = "/tra-cuu?order=" + encodeURIComponent(order?.code || q);
+          return;
+        }
         const overlay = $("dthCmdkOverlay") || doc.querySelector(".dth-cmdk-overlay");
         if (window.DTHCmdK?.open && overlay) {
           window.DTHCmdK.open(q);
@@ -384,6 +386,12 @@
             heroSearchForm.insertAdjacentElement("afterend", feedback);
           }
           feedback.textContent = "Không tìm thấy dịch vụ phù hợp. Thử Locket, TikTok, Liên Quân hoặc Premium.";
+          if (order) {
+            const link = doc.createElement("a");
+            link.href = "/tra-cuu?order=" + encodeURIComponent(order.code);
+            link.textContent = " Tra cứu đơn #" + order.code;
+            feedback.appendChild(link);
+          }
         }
       });
     }

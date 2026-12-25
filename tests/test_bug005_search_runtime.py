@@ -47,6 +47,7 @@ const selected=[];
 const window={location,switchTab:key=>selected.push(key),detectMxhPlatformFromUrl:()=>null};
 const doc={body:root,documentElement:root,readyState:'complete',getElementById:id=>id==='heroQuickSearchForm'?form:id==='heroQuickSearchInput'?field:null,querySelector(){return null},querySelectorAll(){return []},addEventListener(){}};
 const ctx=vm.createContext({window,location,document:doc,innerWidth:800,URL,URLSearchParams,history:{replaceState(){}},addEventListener(){},setTimeout(){},clearTimeout(){}});
+vm.runInContext(fs.readFileSync('static/js/public_validation.js','utf8'),ctx);
 vm.runInContext(fs.readFileSync('static/js/landing_refresh.js','utf8'),ctx);
 function submit(value){field.value=value;listeners.submit({preventDefault(){}})}
 submit('lcoket');assert.equal(selected.at(-1),'locket');

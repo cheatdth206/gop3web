@@ -1,6 +1,6 @@
-"""APIs of the LUMI-DTH 4D Mini App.
+"""The LUMI-DTH 4D Mini App: its page and its APIs.
 
-Every route here goes through ``require_owner`` and works on ``g.lumi_owner`` only: a user id, balance, price
+The page itself holds nothing private. Every API route goes through ``require_owner`` and works on ``g.lumi_owner`` only: a user id, balance, price
 or reward sent by the client is never used. Writes carry an operation key; see ``services.lumi.pets.act``.
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ import threading
 import time
 from functools import wraps
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, render_template, request
 
 from models_lumi import LumiPet
 from services.lumi import chat, clock, links, pets, points, settings as lumi_settings
@@ -63,6 +63,18 @@ def api(rule: str, methods=("GET",)):
                 return _refusal("unavailable", MESSAGES["unavailable"], 500)
         return wrapper
     return decorate
+
+
+@lumi_bp.route("/lumi")
+def lumi_page():
+    """The same page for everyone. Who may see a pet is decided by the APIs, never here."""
+    from services.telegram_customer_service import get_customer_bot_username
+
+    return render_template("lumi.html", lumi_config={
+        "enabled": lumi_settings.pet_enabled(), "points_on": lumi_settings.points_enabled(),
+        "bot": f"https://t.me/{get_customer_bot_username()}?start=lumi",
+        "images": "/static/img/lumi/", "version": current_app.jinja_env.globals.get("app_asset_ver", ""),
+    })
 
 
 def _me() -> str:

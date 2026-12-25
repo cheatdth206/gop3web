@@ -1,0 +1,214 @@
+# LUMI-DTH 4D: hồ sơ bàn giao
+
+Cập nhật 26/12/2026 (giờ Việt Nam). Nhánh `claude/amazing-pasteur-v3493t`. **Đã commit và push. Chưa gộp vào `main`, chưa triển khai, chưa nối bot thật.** Ba công tắc `FEATURE_LUMI_*` tắt sẵn, nên gộp code vào `main` chưa làm khách thấy gì mới, trừ phần nâng cấp Bot Admin (xem `docs/TELEGRAM_BOTS.md`).
+
+LUMI là thú cưng 3D/4D trong Telegram Mini App. Khách đã xác minh Telegram có một thú, nhận điểm từ đơn đã trả tiền, cho ăn, chơi, tắm, ngủ, mặc đồ và trò chuyện. Điểm LUMI là đơn vị riêng: không đổi ra tiền, không chạm ví, voucher hay hạng VIP.
+
+![Màn hình chính](lumi/man-hinh.jpg)
+
+## 1. Kết quả theo năm bước
+
+| Bước | Đã có | Bằng chứng |
+|---|---|---|
+| 1. Khảo sát | Đọc luồng đơn, hoàn tiền, tài khoản, hai bot, `/admin`, file linh vật gốc. Chọn cách nối: một cửa duy nhất `services/lumi/hooks.py` chạy sau commit | `git diff 1ebd236 -- models.py`: chỉ thêm ba sự kiện phiên |
+| 2. Backend | Sổ điểm, thú, kho, AI riêng, đồng bộ đơn cũ, trang `/admin/lumi` | `test_lumi_points`, `test_lumi_pet`, `test_lumi_ai`, `test_lumi_admin` |
+| 3. Hai bot | Thẻ gọn, xác nhận một lần, menu LUMI, thẻ chúc mừng | `test_lumi_bots`, `docs/TELEGRAM_BOTS.md` |
+| 4. Mini App | Linh vật gốc, xoay 360°, sáu skin, trò chơi, chat, bản 2D khi máy không có WebGL | `test_lumi_app`, `docs/lumi/so-khop-ban-goc.png` |
+| 5. Nghiệm thu | Ma trận T01–T12, hai vòng rà soát, tài liệu này | mục 6, 7 |
+
+Lỗi thật tìm ra khi nghiệm thu, đã sửa và có ca kiểm thử giữ lại:
+
+| Lỗi | Hậu quả nếu bỏ sót | Commit |
+|---|---|---|
+| Phần chạy sau commit dùng chung phiên cơ sở dữ liệu với request | Bật LUMI xong, tạo đơn hoặc chuyển giao dịch thành voucher có thể báo lỗi 500 dù đã lưu | `6723c03` |
+| Mất đồ họa giữa lúc ăn | Các nút chăm sóc bị khóa tới khi mở lại | `51d5537` |
+| Đơn đã hoàn vẫn được chúc mừng | Khách thấy khoe điểm đã bị thu lại | `b392e6f` |
+| Trang `/admin/lumi` có hai `<h1>` | Trình đọc màn hình đọc sai tiêu đề | `f6017e7` |
+
+## 2. Thành phần
+
+| Phần | Tệp |
+|---|---|
+| Bảng và phiên riêng | `models_lumi.py` |
+| Luật thời gian, phần thưởng, cấp | `services/lumi/rules.py` |
+| Món đồ, giá gốc | `services/lumi/catalog.py` |
+| Điểm từ đơn, hoàn tiền, đồng bộ đơn cũ | `services/lumi/points.py`, `links.py`, `hooks.py` |
+| Chăm sóc, mua, trò chơi | `services/lumi/pets.py` |
+| Trò chuyện, gọi AI, câu phản xạ | `services/lumi/chat.py`, `ai_client.py`, `lines.py` |
+| Xác thực `initData`, khóa, nhóm thử | `services/lumi/auth.py` |
+| Tin Telegram gửi sau commit, sức khỏe | `services/lumi/outbox.py`, `cards.py`, `health.py` |
+| Cấu hình, token mã hóa, việc của Admin | `services/lumi/settings.py`, `staff.py` |
+| API và trang | `routes/lumi.py`, `routes/admin_lumi.py`, `templates/lumi.html`, `templates/admin/lumi.html` |
+| Giao diện 3D | `static/js/lumi/`, `static/css/lumi.css`, `static/vendor/three/`, `static/img/lumi/` |
+
+Danh sách đủ: `git diff 1ebd236 --stat`.
+
+### Bảng mới
+
+Không cột nào của bảng cũ thay đổi.
+
+| Bảng | Giữ gì |
+|---|---|
+| `lumi_pets` | Một thú mỗi tài khoản, kèm số dư điểm |
+| `lumi_ledger` | Sổ điểm chỉ ghi thêm; `biz_key` khiến mỗi sự kiện chỉ tính một lần |
+| `lumi_point_cases` | Điểm cần thu lại khi hoàn đơn nhưng khách đã tiêu; chờ Admin quyết |
+| `lumi_inventory` | Đồ ăn và phụ kiện đang có |
+| `lumi_operations` | Kết quả của từng thao tác, để gửi lại không làm lần hai |
+| `lumi_games`, `lumi_chats`, `lumi_daily_quota` | Lượt chơi, lượt chat, bộ đếm theo ngày |
+| `lumi_health`, `lumi_outbox` | Tình trạng từng phần, tin Telegram chờ gửi |
+| `telegram_admin_resources` | Khóa để hai Admin không xử lý cùng một đơn |
+
+Cấu hình nằm trong `app_config`. Phiên bản bảng nằm ở `dth_schema_meta`, khóa `lumi_schema_version`.
+
+### API của Mini App
+
+Mọi đường dẫn cần `Authorization: tma <initData>` do Telegram ký. Lệnh ghi cần `op` (UUID): gửi lại cùng `op` trả kết quả cũ.
+
+| Đường dẫn | Việc |
+|---|---|
+| `GET /lumi` | Trang chung, không chứa dữ liệu khách |
+| `POST /api/lumi/open`, `GET /state`, `POST /sync` | Mở, đọc trạng thái, cộng tiếp đơn cũ |
+| `GET /shop`, `/inventory`, `/history`, `/operation/<op>` | Cửa hàng, kho, sổ điểm, hỏi lại kết quả |
+| `POST /touch`, `/bathe`, `/sleep`, `/wake`, `/play/start`, `/play/finish` | Chăm sóc và chơi |
+| `POST /buy`, `/use`, `/equip`, `/rename`, `/seen` | Mua, dùng, mặc, đổi biệt danh, đã xem |
+| `GET, POST /api/lumi/chat` | Lịch sử và gửi tin |
+
+### API của Admin
+
+Tiền tố `/api/admin/lumi`, cần phiên Admin và CSRF khi ghi: `/overview`, `/config`, `/config/<mục>`, `/economy/preview`, `/ai/test`, `/customers`, `/ledger`, `/sync/preview`, `/sync/run`, `/points/adjust`, `/cases`, `/cases/<id>`, `/messages/retry`.
+
+## 3. Biến môi trường
+
+Chỉ ghi tên. Giá trị đặt trên Vercel, không đưa vào code hay tin nhắn.
+
+| Tên | Việc |
+|---|---|
+| `FEATURE_LUMI_PET` | `1` bật Mini App, API và `/admin/lumi`. Tắt cái này là tắt tất cả |
+| `FEATURE_LUMI_POINTS` | `1` cộng điểm từ đơn và quà chào mừng |
+| `FEATURE_LUMI_BOTS` | `1` hiện LUMI trong hai bot |
+| `LUMI_AI_ENC_KEY` | Khóa mã hóa token AI của LUMI: 32 byte, mã hóa base64. Nếu bỏ trống thì dùng `DATA_ENC_KEY` |
+| `LUMI_AI_ENC_KEY_OLD` | Khóa cũ khi đổi khóa |
+| `CUSTOMER_TELEGRAM_BOT_TOKEN`, `CUSTOMER_TELEGRAM_WEBHOOK_SECRET` | Đã có. LUMI dùng token Bot Khách để kiểm chữ ký `initData` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_CHAT_ID` | Đã có, của Bot Admin |
+| `PUBLIC_BASE_URL` | Đã có. Địa chỉ `https://`, dùng cho nút mở Mini App |
+
+**Cần kiểm tra:** `services/data_crypto.py` chỉ nhận khóa base64. Một chuỗi hex 64 ký tự bị coi là không hợp lệ và mã hóa **tắt âm thầm**; đây là cách cũ của repo, LUMI không đổi nó. Với LUMI thì trang Kết nối báo thiếu khóa và không cho lưu token. Tạo khóa đúng: `python -c "import base64,os;print(base64.b64encode(os.urandom(32)).decode())"`.
+
+## 4. Cấu hình bot, Mini App và AI
+
+1. **Địa chỉ Mini App:** `https://<tên miền>/lumi`. Nút trong tin nhắn và nút cạnh ô nhập tin do server đặt cho từng khách đã xác minh, không cần khai báo nút menu chung trong BotFather.
+2. **Bot Khách:** sau khi bật `FEATURE_LUMI_BOTS`, vào `/admin/telegram-broadcast` và đồng bộ webhook Bot Khách. Bước này đăng ký lệnh `/lumi`, `/diem`.
+3. **Bot Admin:** lệnh mới dùng được ngay khi gõ. Muốn chúng hiện trong danh sách gợi ý thì gọi `POST /api/telegram/set-webhook` bằng phiên Admin (chưa có nút trong `/admin`).
+4. **AI của LUMI:** `/admin/lumi` → Kết nối. Chọn OpenAI, Gemini, OpenRouter hoặc máy chủ riêng, dán token, bấm thử, rồi lưu. Token được mã hóa, API chỉ trả bốn ký tự cuối, đổi địa chỉ thì phải nhập lại token. Chưa cấu hình AI thì LUMI trả lời bằng câu có sẵn và không trừ điểm. AI tư vấn của shop dùng cấu hình riêng, không bị ảnh hưởng.
+
+## 5. Ngưỡng kinh tế mặc định
+
+Sửa ở `/admin/lumi` → Kinh tế. Mỗi lần đổi tỷ lệ chỉ áp dụng cho đơn sau; dòng sổ cũ giữ tỷ lệ đã dùng.
+
+| Mục | Mặc định |
+|---|---|
+| Điểm từ đơn | 2 điểm mỗi 1.000đ thực trả (phần trả bằng voucher không tính) |
+| Quà xác minh | 10 điểm, một lần mỗi tài khoản và mỗi Telegram |
+| Chat AI | 5 lượt miễn phí mỗi ngày, sau đó 2 điểm mỗi lượt; tối đa 6 tin mỗi phút, 120 tin mỗi ngày |
+| Đồ ăn, tắm | Sữa 0 (một ly mỗi ngày), mochi 4, bọt tắm 6, kẹo 8, pin 10, lửa 12 |
+| Đồ mặc | Nơ 35, hào quang 45/70/90, khăn 50, kính 60, skin 100/120 |
+| Mỗi giờ khi thức | No −4, năng lượng −3, vui −2,5. LUMI đói chứ không bệnh, không mất EXP |
+| Ngủ | Năng lượng +12,5 mỗi giờ, tự dậy khi đầy |
+| Chờ | Xoa có thưởng 60 giây, chơi 5 phút, tắm 4 giờ |
+
+## 6. Ma trận nghiệm thu
+
+"Mô phỏng" nghĩa là Telegram, AI và ngân hàng giả; code, cơ sở dữ liệu, trình duyệt Chromium là thật. Không ca nào chạy với bot thật, AI thật hay máy thật.
+
+Chạy lại: `python -m pytest tests/test_lumi_*.py`. Muốn chạy thêm trên PostgreSQL thử thì đặt `LUMI_TEST_PG_URL`.
+
+| Mã | Ca chính | Kết quả thực tế | Trạng thái |
+|---|---|---|---|
+| T01 | `test_lumi_pet`: forged_or_broken_sessions, session_age, unlinked_locked_and_pilot; `test_lumi_app`: lock_screens, a_session_that_dies | Thiếu, sai, quá hạn, sửa chữ ký đều bị từ chối; khóa giữa phiên có hiệu lực ngay, màn hình xóa dữ liệu | Đạt, mô phỏng |
+| T02 | `test_lumi_points`: verifying_creates_one_pet; `test_lumi_pet`: moving_telegram…, access_ends_with_the_link…; `test_lumi_bots`: group_leads_to_the_private_chat | Một thú, một lần thưởng, nhóm chỉ có liên kết sang chat riêng | Đạt, mô phỏng |
+| T03 | `test_lumi_points`: same_order_from_many_places_at_once, history_before_linking…resumable | Một dòng cộng gốc, tổng sổ bằng số dư, cả hai cơ sở dữ liệu | Đạt, mô phỏng |
+| T04 | `test_lumi_points`: partial_then_full_refund, refund_after_spending, new_rate_leaves_history_alone | Chênh lệch đúng, dòng điều chỉnh trỏ về dòng gốc | Đạt, mô phỏng |
+| T05 | `test_lumi_acceptance`: twenty_identical_requests; `test_lumi_pet`: two_devices…; `test_lumi_app`: …when_answers_get_lost | 20 yêu cầu trùng có một hiệu lực; không âm kho, không tiêu quá số dư | Đạt, mô phỏng |
+| T06 | `test_lumi_pet`: absence…, time_split…, game_is_scored_by_the_server; `test_lumi_acceptance`: a_wrong_clock | Đồng hồ máy lệch ±5 ngày không đổi kết quả; thưởng trò chơi một lần | Đạt, mô phỏng |
+| T07 | `test_lumi_bots`: lease_lets_one_of_many_through, confirmation_expires…, answer_comes_before_everything_else, delivered_goods_stay_readable | Một Admin thắng, người kia thấy kết quả; mọi nút được trả lời | Đạt, mô phỏng |
+| T08 | `test_lumi_ai` (cả tệp), nổi bật: any_failure_still_answers_and_costs_nothing, last_free_turn… | Mọi lỗi AI đều trả lời bằng câu có sẵn và không trừ điểm; token không lộ, không đi theo địa chỉ mới | Đạt, mô phỏng |
+| T09 | `test_lumi_admin`: token_lifecycle, draft_test…, shop_consultant_keeps_its_own_ai, writes_need_the_csrf_token | Đổi model giữ token; API không trả khóa gốc | Đạt, mô phỏng |
+| T10 | `test_lumi_acceptance`: the_whole_loop_agrees_everywhere, worked_example_ends_at_fifty | Mini App, hai bot, kho, sổ, trang Admin khớp nhau; ví dụ đối soát 0→60→52→52→50→50 | Đạt, mô phỏng |
+| T11 | `test_lumi_app`: everything_fits…, telegram_bridge, graphics_lost…, without_webgl…; `test_lumi_acceptance`: going_away…, telegram_desktop… | 320×568, 375×812, 390×844, 412×915, máy ngang, bàn phím mở, chuyển nền, chuột | Đạt, giả lập. **Máy thật: chưa chạy** |
+| T12 | `test_lumi_acceptance`: ordering_paying_and_looking_up…, first_order_after_switching_on…; toàn bộ bộ kiểm thử khi tắt và khi bật | Đơn, VietQR, webhook, tra cứu, AI tư vấn trả cùng dạng và mã khi LUMI tắt, bật hoặc hỏng | Đạt, mô phỏng |
+
+| Việc | Lệnh hoặc cách làm | Kết quả | Trạng thái |
+|---|---|---|---|
+| Toàn bộ kiểm thử, LUMI tắt | `pytest` | 2.117 đạt, 2 trượt (giải thích dưới) | Đạt |
+| Toàn bộ kiểm thử, LUMI bật | `FEATURE_LUMI_*=1 pytest` | 2.118 đạt, 1 trượt (giải thích dưới) | Đạt |
+| Nâng cấp cơ sở dữ liệu của `main` | Tạo bằng code `main`, mở bằng code mới, so từng dòng | Bảng cũ giữ nguyên từng dòng, chỉ `dth_schema_meta` thêm một dòng; SQLite và PostgreSQL 16 | Đạt |
+| So với linh vật gốc | Cùng góc máy, so từng điểm ảnh | Khác 0,98% / 0,68% / 0,30% điểm ảnh (trước / nghiêng / sau) | Đạt |
+| Bot Telegram thật, webhook thật | Cần token và cho phép đổi webhook | | Bị chặn |
+| Gọi AI thật | Cần token AI nhập ở `/admin/lumi` | | Bị chặn |
+| iPhone, Android, Telegram Desktop thật | Cần máy thật | | Chưa chạy |
+| Triển khai, nâng cấp dữ liệu thật | Cần chủ shop cho phép | | Chưa chạy |
+
+Hai ca trượt không do LUMI:
+
+- `test_link_doctor_standalone_import_and_gitignore_rules` cần thư mục `.git`, mà bộ kiểm thử chạy trên bản sao không có `.git`. Chạy trong repo thì đạt.
+- `test_cart_checkout_hotlike…partial_plus_zero` trượt khi chạy sau `test_new_features.py`, vì tệp đó để lại giá like đã đổi. Code trên `main` cũng trượt y hệt với thứ tự này; theo thứ tự tên tệp thì đạt.
+
+## 7. Số đo
+
+Máy đo: container 4 nhân, 15 GB, Chromium không màn hình, **không có GPU** (vẽ bằng CPU, SwiftShader), ngày 25/12/2026. Đây không phải số đo của điện thoại.
+
+| Đo gì | Kết quả |
+|---|---|
+| Mở tới khi dùng được, hồ sơ Pixel 5, 3 lần nguội, trung vị | Mạng máy 1,6 giây · 4G 9 Mbps 2,1 giây · 4G chậm 1,6 Mbps 3,5 giây; tải 377 KB |
+| JavaScript mỗi khung, bản gốc → bản này, p95 | 2,8 → 1,9 ms (mức hình cao nhất) |
+| Khoảng cách khung p95, 390×844, mức hình tự hạ xuống thấp nhất | Đứng yên 33 ms (182 khung) · xoay 33 ms (379) · ăn 50 ms (157) · chơi 50 ms (306) |
+| Trả lời nút bấm, 200 lần, 8 luồng, p95 | Bot Admin 1,5 ms · Bot Khách 6,4 ms (SQLite) |
+
+API trong tiến trình, 200 lần gọi (chat 60), 20 khách mỗi khách 10 đơn, cơ sở dữ liệu cùng máy, p95:
+
+| | SQLite | PostgreSQL 16 |
+|---|---|---|
+| `/open` | 5,7 ms | 16,6 ms |
+| `/state` | 3,8 ms | 10,4 ms |
+| `/buy` | 8,6 ms | 17,3 ms |
+| `/touch` | 6,4 ms | 12,6 ms |
+| `/history` | 2,7 ms | 8,5 ms |
+| `/chat` không tính thời gian AI | 13,1 ms | 23,1 ms |
+
+Chưa đo được ở đây: FPS trên điện thoại, độ trễ tới Neon, khởi động nguội của Vercel.
+
+## 8. Triển khai theo thứ tự
+
+1. **Sao lưu** cơ sở dữ liệu trên Neon (tạo nhánh hoặc bản sao) và ghi lại thời điểm.
+2. **Gộp vào `main`** khi ba công tắc còn tắt. Vercel tự triển khai. Kiểm tra đặt đơn, VietQR, tra cứu, Bot Admin.
+3. **Tạo bảng:** đặt `LUMI_AI_ENC_KEY`, `FEATURE_LUMI_PET=1`, triển khai lại, mở `/admin/lumi`. Bảng được tạo ở lần mở đầu. Làm lúc vắng khách.
+4. **Nhóm thử:** `/admin/lumi` → Vận hành → Phạm vi "Chỉ nhóm thử", nhập Telegram ID của người thử.
+5. **Bật điểm:** `FEATURE_LUMI_POINTS=1`. Ở Vận hành bấm xem trước đồng bộ, đối chiếu số tài khoản và số điểm, rồi mới chạy.
+6. **Bật bot:** `FEATURE_LUMI_BOTS=1`, đồng bộ lại webhook như mục 4. Người thử đi hết: xác minh → nhận điểm → mua → ăn → chơi → tắm → ngủ → chat, trên ít nhất một iPhone, một Android và Telegram Desktop.
+7. **Theo dõi 2–3 ngày**, rồi đổi Phạm vi thành "Mọi khách đã xác minh".
+
+### Theo dõi
+
+- `/health` trong Bot Admin và Tổng quan của `/admin/lumi`: trạng thái AI, đồng bộ điểm, tin chờ gửi. Phần chưa đo hiện "Chưa kiểm tra".
+- Log Vercel, tìm: `lumi_hook_failed`, `lumi_daily_job_failed`, `lumi_ai_failed`, `lumi_ai_unexpected`, `telegram_ack`.
+- Tab Vận hành: khoản cần quyết khi hoàn đơn đã tiêu điểm.
+
+### Tắt từng phần
+
+| Muốn tắt | Cách làm | Còn lại |
+|---|---|---|
+| AI trò chuyện | `/admin/lumi` → Kết nối → tắt, có hiệu lực ngay | LUMI trả lời bằng câu có sẵn, không trừ điểm |
+| LUMI trong bot | `FEATURE_LUMI_BOTS=0`, triển khai lại | Menu bot như cũ. Nút LUMI đã đặt cạnh ô nhập tin trong chat của khách vẫn mở được Mini App |
+| Cộng điểm | `FEATURE_LUMI_POINTS=0`, triển khai lại | Thú và đồ giữ nguyên; bật lại thì đơn trong lúc tắt được cộng bù |
+| Tất cả | `FEATURE_LUMI_PET=0`, triển khai lại | Trang báo tạm nghỉ, dữ liệu giữ nguyên |
+
+### Quay lui
+
+Tắt `FEATURE_LUMI_PET`. Nếu cần gỡ code thì triển khai lại bản trước trên Vercel. **Không xóa bảng `lumi_*`:** bản code cũ không đọc chúng, còn sổ điểm cần cho lần bật lại.
+
+## 9. Rủi ro còn lại
+
+- Chưa thử trên điện thoại thật: độ mượt, nhiệt máy, vùng tai thỏ, rung và âm thanh cần người thử xác nhận.
+- Mỗi đơn đổi trạng thái chạy thêm một lượt tính điểm sau commit. Lượt này không làm hỏng đơn, nhưng cộng thêm vài truy vấn tới Neon. Xem lại nếu xử lý nhiều đơn cùng lúc.
+- Đơn sửa thẳng bằng SQL không qua sự kiện sau commit; việc chạy mỗi tối quét lại đơn trong 7 ngày, tối đa 300 đơn hoặc 6 giây.
+- Tạo bảng lần đầu khóa bảng tài khoản trong chốc lát trên PostgreSQL, nên làm lúc vắng.

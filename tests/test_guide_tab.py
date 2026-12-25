@@ -23,7 +23,7 @@ def test_guide_tab_returns_200_and_preserves_all_sections(client):
     # Loupe structural wrappers & controls
     assert 'id="panel-guide"' in html
     assert "loupe-guide" in html
-    assert "guide_loupe.css" in html
+    assert "home_deferred.bundle.css" in html  # built from guide_loupe.css and others
     assert 'id="btnGuideCopyLink"' in html
     assert 'id="guideSearchInput"' in html
     assert 'id="guideTopicPills"' in html

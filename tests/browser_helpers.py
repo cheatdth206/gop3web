@@ -20,7 +20,7 @@ const base = process.argv[1];
   const errors = [];
   const open = async (path, opts = {}) => {
     const { mock = {}, ...ctx } = opts;
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce', ...ctx });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', ...ctx });
     await context.route('**/*', (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== base) return r.abort();

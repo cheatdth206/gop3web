@@ -1933,8 +1933,7 @@ body.dth-auth-page .dth-account-main .dth-subnav {
 }
 
 /* Keep the bottom-right install banner rule harmless when rendered as top announcement strip */
-html.dth-ai-open #dthInstallAppBanner,
-body:has(#dthAssistantPanel:not([hidden])) #dthInstallAppBanner {
+html.dth-ai-open #dthInstallAppBanner {
   display: none !important;
 }
 
@@ -3486,18 +3485,10 @@ html.dark .dth-hb-checklist-progress {
   cursor: wait;
 }
 
-/* Prevent AI Consult FAB from overlapping the legacy assistant circle FAB */
-body:has(#dthAssistantLauncher) .dth-ai-fab {
-  bottom: var(--dth-ai-fab-bottom, calc(144px + env(safe-area-inset-bottom, 0px)));
-}
-
 @media (min-width: 768px) {
   .dth-ai-fab {
     right: 16px;
     bottom: 20px;
-  }
-  body:has(#dthAssistantLauncher) .dth-ai-fab {
-    bottom: var(--dth-ai-fab-bottom, 96px);
   }
   .dth-ai-panel {
     inset: auto 16px 84px auto;
@@ -3508,9 +3499,6 @@ body:has(#dthAssistantLauncher) .dth-ai-fab {
     border: 2px solid var(--bento-edge, var(--bb-ink));
     box-shadow: var(--bento-shadow, var(--bb-shadow));
     overflow: hidden;
-  }
-  body:has(#dthAssistantLauncher) .dth-ai-panel {
-    bottom: var(--dth-ai-panel-bottom, 156px);
   }
   .dth-ai-head {
     padding: 12px 14px;
@@ -5932,7 +5920,7 @@ html.dark .dth-prem-cred-pre {
     max-width: 100%;
     overflow-x: clip;
   }
-  body:has(.site-header.ct-public-header) .site-header.ct-public-header .header-container {
+  body .site-header.ct-public-header.site-header.ct-public-header .header-container {
     display: flex !important;
     width: 100% !important;
     min-height: 56px !important;
@@ -5941,7 +5929,7 @@ html.dark .dth-prem-cred-pre {
     padding: 0 8px !important;
     box-sizing: border-box;
   }
-  body:has(.site-header.ct-public-header) .site-header.ct-public-header .header-left {
+  body .site-header.ct-public-header.site-header.ct-public-header .header-left {
     display: flex !important;
     flex: 1 1 auto !important;
     min-width: 0;
@@ -6025,10 +6013,7 @@ html.dark .dth-prem-cred-pre {
     bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
   }
   body #dthSpeedDialRoot .dth-speed-dial__trigger { width: 46px; height: 46px; min-width: 46px; min-height: 46px; }
-  body:has(#dthSideDrawer.is-open, #mobileBottomSheet:not([hidden]),
-    #headerNotifDropdown:not([hidden]), dialog[open],
-    .modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"]))
-    #dthSpeedDialRoot {
+  body.dth-overlay-open #dthSpeedDialRoot#dthSpeedDialRoot {
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;

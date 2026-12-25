@@ -3719,10 +3719,10 @@ body.dark-mode {
    service picker to take half its width on desktop. The existing back control
    and site navigation still provide access to service selection. */
 @media (min-width: 1024px) {
-  body.lh-step2-open:has(#panel-tools.active) #dthBentoStation.dth-bento-station {
+  html[data-active-tab="tools"] body.lh-step2-open #dthBentoStation#dthBentoStation.dth-bento-station {
     grid-template-columns: minmax(0, 1fr);
   }
-  body.lh-step2-open:has(#panel-tools.active) #dthBentoStation .dth-bento-station__picker {
+  html[data-active-tab="tools"] body.lh-step2-open #dthBentoStation#dthBentoStation .dth-bento-station__picker {
     display: none;
   }
 }

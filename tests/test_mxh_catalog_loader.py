@@ -83,7 +83,7 @@ const populateMxhCatalogSelect = (_search, options) => {
 };
 let fetch;
 function reset() {
-    gMxhServicesPromise = null; gMxhCatalogLoadError = false; gMxhCatalogLoadSequence = 0;
+    gMxhServicesPromise = null; gMxhCatalogLoadError = false; gMxhCatalogLoadSequence = 0; gMxhCatalogFetchedAt = 0;
     gTabDataLoaded.mxh = false; gTabDataLoading.mxh = false;
     gMxhServices = []; gMxhFeatured = []; gMxhSelectedService = null;
     gKnownCatalogVersion = ""; list.innerHTML = ""; list.attrs = {}; submit.disabled = false;

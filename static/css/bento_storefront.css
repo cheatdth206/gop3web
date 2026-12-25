@@ -544,7 +544,7 @@ html[data-theme] body.lh-landing-body #panel-guide .guide-step{gap:12px!importan
 html[data-theme] body.lh-landing-body #panel-guide .guide-jump-btn{min-height:44px!important;white-space:normal;border:1.5px solid var(--bb-ink)!important;border-radius:12px!important}
 /* Guide is not a checkout flow. Keep the back link but not the payment stepper. */
 html[data-theme] body.lh-landing-body.lh-non-checkout-step #lhStep2Bar .lh-flow-steps{display:none!important}
-html[data-theme] body.lh-landing-body:has(#panel-guide.active) #utilityStripShell{display:none!important}
+html[data-theme][data-active-tab="guide"] body.lh-landing-body #utilityStripShell#utilityStripShell{display:none!important}
 html[data-theme] body.lh-landing-body #panel-guide .guide-search-wrap #guideSearchInput{border:0!important;box-shadow:none!important;background:transparent!important;padding-inline:10px!important}
 html[data-theme] body.lh-landing-body #panel-guide .loupe-top-row{margin-bottom:12px!important}
 /* High-contrast dark search and service affordances. */

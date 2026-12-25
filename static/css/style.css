@@ -10942,7 +10942,7 @@ html.dark .privacy-consent-error {
     padding-bottom: 0;
   }
 
-  body:has(.mobile-bottom-nav) .site-legal-footer:not(.site-footer .site-legal-footer) {
+  body.has-bottom-nav .site-legal-footer:not(.site-footer .site-legal-footer) {
     padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
 

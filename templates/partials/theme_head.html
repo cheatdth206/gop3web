@@ -99,9 +99,13 @@
   })();
 </script>
 <style>[hidden]{display:none!important}</style>
+{% if dth_css_bundled|default(false) %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home_core.bundle.css', v=_tv) }}">
+{% else %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=_tv) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/ui_primitives.css', v=_tv) }}">
 {# Some legacy templates place the shell after their page styles; preserve that cascade without parsing it twice. #}
 {% if not dth_defer_layout_shell|default(false) %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=_tv) }}">
+{% endif %}
 {% endif %}

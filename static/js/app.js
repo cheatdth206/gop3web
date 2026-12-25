@@ -5191,6 +5191,8 @@ function renderMxhCatalogError() {
   if (submit) submit.disabled = true;
 }
 
+let gMxhCatalogFetchedAt = 0;
+
 function fetchMxhCatalogPayload(force, options = {}) {
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   let timer;
@@ -5275,6 +5277,7 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
   renderMxhCatalogLoading();
   gMxhServicesPromise = fetchMxhCatalogPayload(force)
     .then(data => {
+      gMxhCatalogFetchedAt = Date.now();
       // Render the real catalog, not the loading skeleton, during apply.
       gTabDataLoading.mxh = false;
       applyMxhServicesData(data, { preserveUserState: Boolean(options.preserveUserState) });
@@ -6488,7 +6491,8 @@ async function pollLiveCatalogVersion(options = {}) {
   gCatalogLastPollAt = now;
   try {
     if (isPanelActive("panel-mxh")) {
-      if (gMxhServicesPromise) return false;
+      // The tab itself just downloaded this catalog: the boot check has nothing newer to learn.
+      if (gMxhServicesPromise || (!gMxhCatalogLoadError && now - gMxhCatalogFetchedAt < 15000)) return false;
       const beforeLoad = gMxhCatalogLoadSequence;
       const data = await fetchMxhCatalogPayload(false, { credentials: "omit" });
       if (gMxhServicesPromise || beforeLoad !== gMxhCatalogLoadSequence) return false;
@@ -20872,7 +20876,19 @@ function isSelectedPremiumOutOfStock() {
   return Boolean(entry && entry.unlimited === false && Number(entry.available_stock) <= 0);
 }
 
+let gMobileCheckoutSyncQueued = false;
+// Boot calls this about ten times and each run forces a full style recalculation:
+// collapse them into one run just before the next paint.
 function syncMobileStickyCheckout() {
+  if (gMobileCheckoutSyncQueued) return;
+  gMobileCheckoutSyncQueued = true;
+  requestAnimationFrame(() => {
+    gMobileCheckoutSyncQueued = false;
+    applyMobileStickyCheckout();
+  });
+}
+
+function applyMobileStickyCheckout() {
   const bar = document.getElementById("mobileStickyCheckoutBar");
   const labelEl = document.getElementById("mobileStickyLabel");
   const totalEl = document.getElementById("mobileStickyTotal");

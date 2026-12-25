@@ -236,7 +236,9 @@
     .offline-topbar {width:100%;background:var(--surface);border-bottom:2px solid var(--ink);}
     .offline-topbar-inner {max-width:1100px;margin:auto;min-height:64px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
     .offline-brand {margin:0;font-size:1.02rem;letter-spacing:-.02em;}
-    .offline-brand svg {width:32px;height:32px;flex:none;}
+    .offline-brand svg {width:36px;height:36px;flex:none;}
+    .dthub-wm {display:inline-flex;align-items:center;gap:.1em;font-weight:800;letter-spacing:-.03em;white-space:nowrap;}
+    .dthub-wm-hub {display:inline-block;margin-left:.06em;padding:.04em .34em .08em;background:#FCEB89;color:#151A26;border:.1em solid #151A26;border-radius:999px;box-shadow:.09em .09em 0 #151A26;line-height:1.05;letter-spacing:-.015em;}
     .offline-header-badge {padding:6px 10px;border:1.5px solid #0F172A;border-radius:999px;background:#FEF08A;color:#0F172A;font-weight:800;font-size:.75rem;}
     .offline-card {max-width:760px;width:calc(100% - 32px);margin:clamp(28px,6vw,64px) auto;padding:clamp(18px,4vw,32px);border-radius:20px;box-shadow:var(--sh-card);overflow-wrap:anywhere;}
     .offline-heading-icon {color:var(--text);}
@@ -269,11 +271,29 @@
   <header class="offline-topbar" aria-label="DTHub">
     <div class="offline-topbar-inner">
       <div class="offline-brand" aria-label="DTHub">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-        <rect x="1" y="1" width="30" height="30" rx="7" fill="#FEF08A" stroke="#0F172A" stroke-width="2"></rect>
-        <path d="M16 5l3.1 8 7.9 3-7.9 3.1-3.1 7.9-3.1-7.9L5 16l7.9-3z" fill="#0F172A"></path>
+      <svg width="36" height="36" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+        <defs><clipPath id="dthubBody"><rect x="14" y="13" width="464" height="464" rx="90"/></clipPath></defs>
+        <rect x="24" y="23" width="484" height="485" rx="100" fill="#151A26"/>
+        <rect x="4" y="3" width="484" height="484" rx="100" fill="#151A26"/>
+        <g clip-path="url(#dthubBody)" stroke="#151A26" stroke-width="10" stroke-linejoin="round">
+          <rect x="0" y="0" width="512" height="512" fill="#2E5AF1" stroke="none"/>
+          <rect x="313" y="-30" width="210" height="206" rx="50" fill="#FCEB89"/>
+          <rect x="-30" y="316" width="209" height="210" rx="50" fill="#FCEB89"/>
+          <rect x="44" y="42" width="235" height="105" rx="46" fill="#2E5AF1"/>
+          <rect x="213" y="343" width="235" height="105" rx="46" fill="#2E5AF1"/>
+          <rect x="44" y="178" width="105" height="105" rx="32" fill="#FCEB89"/>
+          <rect x="348" y="47" width="93" height="94" rx="30" fill="#7ECDAD"/>
+          <rect x="344" y="208" width="104" height="104" rx="32" fill="#7ECDAD"/>
+          <rect x="48" y="350" width="96" height="94" rx="30" fill="#7ECDAD"/>
+          <rect x="182" y="180" width="128" height="130" rx="42" fill="#7ECDAD" stroke-width="8"/>
+          <g fill="#F9BF2B" stroke-width="14" paint-order="stroke">
+            <path d="M314 154Q315 172 336 177Q315 182 314 199Q313 182 291 176Q313 172 314 154Z"/>
+            <path d="M180 291Q181 310 203 315Q182 320 180 338Q178 320 156 316Q178 311 180 291Z"/>
+            <path d="M263 159 187 255 188 259 239 259 244 263 245 271 229 334 307 234 254 232 248 227Z"/>
+          </g>
+        </g>
       </svg>
-      <span>DTHub</span>
+      <span class="dthub-wm">DT<span class="dthub-wm-hub">Hub</span></span>
     </div>
       <span class="offline-header-badge">Ngoại tuyến</span>
     </div>

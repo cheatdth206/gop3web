@@ -236,3 +236,11 @@ html.is-embedded[data-theme] body.has-dth-sticky-bar {
  html[data-font-scale="115"] body.has-dth-sticky-bar #dthMobileStickyBar .dth-sticky-label,
  html[data-font-scale="130"] body.has-dth-sticky-bar #dthMobileStickyBar .dth-sticky-label{font-size:calc(9px * var(--font-scale,1))!important;overflow-wrap:anywhere}
 }
+
+/* Header of the standalone and auxiliary public pages, all widths. */
+/* theme-anime-giay.css thins the shared header on wide screens; keep the bold Bento controls. */
+html[data-theme]:not([data-theme="anime-paper"]) body:is(.dth-standalone-bento,.dth-aux-page).has-dth-sticky-bar header.ct-public-header.site-header::before {content:none !important;}
+html[data-theme] body:is(.dth-standalone-bento,.dth-aux-page).has-dth-sticky-bar header.ct-public-header.site-header .header-actions :is(.action-btn,.dth-header-cart-btn,.dth-notif-bell-btn) {
+  border:2px solid var(--bento-edge) !important;box-shadow:var(--bento-small-shadow) !important;
+}
+html body:is(.dth-standalone-bento,.dth-aux-page).has-dth-sticky-bar header.ct-public-header.site-header .theme-toggle-btn {position:static;}

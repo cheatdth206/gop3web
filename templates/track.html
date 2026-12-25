@@ -31,10 +31,8 @@
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
 
-  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" /></noscript>
-  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.1') }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.1') }}"></noscript>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -138,24 +136,14 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_standalone.css', v=asset_ver|default(asset_version|default(asset_v|default('20261224', true), true), true)) }}">
 </head>
-<body class="track-page dth-standalone-bento">
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
+<body class="track-page dth-standalone-bento has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
   {% from 'partials/theme_motifs.html' import sakura_corner, brush_divider %}
   {% from 'partials/order_status_timeline.html' import status_badge, status_timeline %}
   {% from 'partials/empty_error_state.html' import ui_state_box %}
 
-  <header class="dth-standalone-topbar" aria-label="Điều hướng DTHub">
-    <div class="dth-standalone-inner">
-      <a href="/" class="dth-standalone-brand" aria-label="Trang chủ DTHub"><span class="dth-standalone-mark" aria-hidden="true">✦</span><span class="dth-standalone-brand-copy"><strong>DTHub</strong><small>Theo dõi đơn</small></span></a>
-      <div class="dth-standalone-actions">
-        <a href="/tra-cuu" class="dth-standalone-nav-btn">Tra cứu</a>
-        <button type="button" class="theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
-      <span data-theme-icon aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3z"/></svg></span>
-    </button>
-      </div>
-    </div>
-  </header>
+  {% set aux_active_nav = "orders" %}
+  {% include 'partials/aux_public_start.html' %}
 
   <main id="main-content" class="track-card dth-sakura-card">
     {{ sakura_corner() }}
@@ -730,19 +718,6 @@
       <button type="button" id="btnDismissTrackVipVideo" class="btn-action btn-primary receipt-dismiss-btn" style="margin-top:14px;">Đóng hướng dẫn</button>
     </div>
   </div>
-
-  <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý và chính sách">
-    <div class="site-legal-footer-inner">
-      <div class="site-legal-links">
-        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
-        <span class="site-legal-sep" aria-hidden="true">•</span>
-        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
-      </div>
-      <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTHub</div>
-    </div>
-  </footer>
 
   <script>
     let _igToastTimer = null;
@@ -1499,15 +1474,11 @@
       }
     });
   </script>
-  {% include 'partials/mobile_sticky_bar.html' %}
-  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  {% include 'partials/aux_public_end.html' %}
   <script src="{{ url_for('static', filename='js/lazy_loader.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/mobile_sheet.js', v=asset_ver) }}" defer></script>
   {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
   <script src="{{ url_for('static', filename='js/pwa_push.js', v=asset_ver) }}" defer></script>
-  {% endif %}
-  {% if is_feature_enabled is defined and is_feature_enabled('web_share_api') %}
-  <script src="{{ url_for('static', filename='js/web_share.js', v=asset_ver) }}" defer></script>
   {% endif %}
 </body>
 </html>

@@ -12,6 +12,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.1') }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.1') }}"></noscript>
   <style>
     .ct-error-page {
       margin: 0;
@@ -46,7 +48,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_standalone.css', v=asset_ver|default(asset_version|default(asset_v|default('20261224', true), true), true)) }}">
 </head>
-<body class="ct-error-page dth-standalone-bento">
+<body class="ct-error-page dth-standalone-bento has-dth-sticky-bar">
   {% include 'partials/theme_decor.html' %}
   {% if request.args.get('embed') != '1' %}
   {% set aux_active_nav = "home" %}
@@ -68,7 +70,11 @@
     </section>
   </main>
 
+  {% if request.args.get('embed') != '1' %}
+  {% include 'partials/aux_public_end.html' %}
+  {% else %}
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
+  {% endif %}
 </body>
 </html>

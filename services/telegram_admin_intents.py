@@ -11,16 +11,20 @@ import secrets
 from cryptography.fernet import Fernet
 import models
 
+INTENT_SECONDS = 300
+
 _MUTATING_CALLBACK_PREFIXES = (
     "adm:approve:", "adm:retry:", "adm:ban:", "adm:cancel:", "adm:reject:", "adm:tkd:",
     "d:rall:", "o:cartretry:", "o:ap:", "o:rt:", "o:dt:", "o:ss:", "o:rf:", "o:dn:", "o:rmc:",
     "s:tg:", "s:csp:", "s:prt:", "s:prpt:", "s:mxhpl:",
     "v:mk:", "v:tpa:", "v:rv:", "v:dlc:", "p:bld:",
     "sh:odone:", "sh:oref:", "sh:bcrest:", "sh:ptg:", "sh:uap:", "sh:urj:", "sh:ptn:", "sh:ban:",
+    "lm:syn:",
 )
 _MUTATING_CALLBACK_EXACT = {
     "d:bank", "d:sync", "o:b_rt", "o:b_cl", "s:hlref", "s:mgtg", "s:mgrun",
     "s:mxhsync", "p:tg", "p:cl", "p:viptg", "y:gh", "sh:unlim",
+    "lm:retry",
 }
 _MUTATING_COMMANDS = {
     "/duyet", "/accept", "/day", "/push", "/sua", "/update", "/doima", "/doilink",
@@ -35,7 +39,7 @@ def callback_requires_confirmation(data):
     data = str(data or "")
     # All adm actions other than the explicit read/open actions are state-changing.
     if data.startswith("adm:"):
-        return not data.startswith(("adm:cart:", "adm:tkr:"))
+        return not data.startswith(("adm:cart:", "adm:tkr:", "adm:tkv:", "adm:tkt:"))
     if data.startswith("s:prpi:"):
         return not data.endswith(":e")
     return data in _MUTATING_CALLBACK_EXACT or data.startswith(_MUTATING_CALLBACK_PREFIXES)
@@ -75,7 +79,7 @@ def describe_callback(data):
 
 def message_requires_confirmation(message, action_parts):
     if action_parts:
-        return str(action_parts[0]).upper() not in ("FIND", "SH_USR") and not str(action_parts[0]).upper().startswith("BC_")
+        return str(action_parts[0]).upper() not in ("FIND", "SH_USR", "LMFIND") and not str(action_parts[0]).upper().startswith("BC_")
     if isinstance(message.get("document"), dict) and message["document"].get("file_id"):
         return True
     parts = str(message.get("text") or "").strip().split()
@@ -139,11 +143,23 @@ def create_intent(actor, action, payload, *, summary=""):
             models.TelegramAdminIntent.state == "PENDING",
         ).update({"state": "CANCELLED", "payload_cipher": ""}, synchronize_session=False)
         row = models.TelegramAdminIntent(token_hash=key, actor_id=str(actor), action_name=action_name,
-                payload_cipher=encrypted, state="PENDING", created_at=now, expires_at=now + timedelta(minutes=5))
+                payload_cipher=encrypted, state="PENDING", created_at=now, expires_at=now + timedelta(seconds=INTENT_SECONDS))
         db.add(row)
         _audit(db, actor, key, row.action_name, "requested", summary=summary)
         db.commit()
         return token
+    finally:
+        db.close()
+
+
+def action_of(actor, token):
+    """What a used or expired button was for, so its card can show the current state."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32}", str(token or "")):
+        return ""
+    db = models.SessionLocal()
+    try:
+        row = db.get(models.TelegramAdminIntent, _digest(token))
+        return row.action_name if row is not None and row.actor_id == str(actor) else ""
     finally:
         db.close()
 
@@ -165,7 +181,9 @@ def claim_intent(actor, token, cancel=False):
             return None
         action = row.action_name
         state = "CANCELLED" if cancel else "EXECUTING"
-        payload = {} if cancel else json.loads(_cipher().decrypt(row.payload_cipher.encode()).decode())
+        payload = json.loads(_cipher().decrypt(row.payload_cipher.encode()).decode())
+        if cancel:
+            payload = {"back": payload["back"]} if payload.get("back") else {}  # Never the pending text.
         changed = db.query(models.TelegramAdminIntent).filter(
             models.TelegramAdminIntent.token_hash == key,
             models.TelegramAdminIntent.actor_id == str(actor),

@@ -20,12 +20,23 @@ from services.telegram_bot import (
     sanitize_inline_keyboard_markup,
     truncate_telegram_html,
 )
+from services.telegram_cards import button, keyboard, status as status_text, when
 from utils import format_datetime_vn
 
 logger = logging.getLogger(__name__)
-_TG_ADMIN_CB_TLS = threading.local()
 
-CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:", "cf:")
+
+class _CallbackState(threading.local):
+    """The button press being handled by this thread."""
+    answered_id = ""   # answerCallbackQuery was already sent for this callback
+    early_id = ""      # ... by the webhook, before any database work
+    notice = ""        # an alert raised after the answer; it goes on the card instead
+    stamp = ""         # who confirmed and when, written once under the result
+
+
+_TG_ADMIN_CB_TLS = _CallbackState()
+
+CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:", "cf:", "lm:")
 
 _SERVICE_LABELS = {
     "chungsuc": "Chung Sức",
@@ -327,7 +338,20 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
         return {"ok": False, "description": safe_err}
 
 
+def _with_notice_and_stamp(text) -> str:
+    """A press is answered before the work starts, so what used to be an alert is written on the card."""
+    state, text = _TG_ADMIN_CB_TLS, str(text or "")
+    if state.notice:
+        if _esc(state.notice) not in text and state.notice not in _strip_html_plain(text):
+            text = f"⚠️ <b>{_esc(state.notice)}</b>\n\n{text}"
+        state.notice = ""
+    if state.stamp:
+        text, state.stamp = f"{text}\n\n{state.stamp}", ""
+    return text
+
+
 def tg_send_message(chat_id, text: str, reply_markup=None) -> dict:
+    text = _with_notice_and_stamp(text)
     payload = {
         "chat_id": chat_id,
         "text": truncate_telegram_html(str(text or ""), max_len=4096),
@@ -340,6 +364,7 @@ def tg_send_message(chat_id, text: str, reply_markup=None) -> dict:
 
 
 def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
+    text = _with_notice_and_stamp(text)
     if not chat_id or not message_id:
         return tg_send_message(chat_id, text, reply_markup=reply_markup)
     payload = {
@@ -363,9 +388,15 @@ def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
 
 
 def tg_answer_callback(cb_id, text: str = "", show_alert: bool = False) -> dict:
+    """Answer once. Telegram shows only the first answer, so a later alert waits for the next card."""
     if not cb_id:
         return {"ok": False}
-    _TG_ADMIN_CB_TLS.answered = True
+    state = _TG_ADMIN_CB_TLS
+    if state.answered_id == str(cb_id):
+        if show_alert and text:
+            state.notice = _strip_html_plain(str(text))[:300]
+        return {"ok": True, "already_answered": True}
+    state.answered_id = str(cb_id)
     return tg_api_call(
         "answerCallbackQuery",
         payload={
@@ -373,8 +404,34 @@ def tg_answer_callback(cb_id, text: str = "", show_alert: bool = False) -> dict:
             "text": _strip_html_plain(str(text or ""))[:200],
             "show_alert": bool(show_alert),
         },
-        timeout=5,
+        timeout=3,
     )
+
+
+def ack_callback(cb: dict, cfg: dict = None, new_request: bool = False) -> None:
+    """Stop the spinner right after the source and the sender are checked, before anything slow."""
+    state, cb_id = _TG_ADMIN_CB_TLS, str(cb.get("id") or "")
+    if new_request:
+        state.answered_id = ""  # A worker thread keeps the marker of the press before.
+    if not cb_id or state.answered_id == cb_id:
+        return
+    data = str(cb.get("data") or "")
+    if not _callback_allowed(cb, cfg):
+        tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
+    elif data.startswith("cf:y:"):
+        tg_answer_callback(cb_id, "Đang xử lý...")
+    elif data.startswith(("d:bal:", "d:csv", "y:hlth", "y:qr:", "lm:home")):
+        tg_answer_callback(cb_id, "Đang kiểm tra...")
+    else:
+        tg_answer_callback(cb_id)
+    state.early_id = cb_id
+
+
+def _callback_allowed(cb: dict, cfg: dict = None) -> bool:
+    actor = str((cb.get("from") or {}).get("id") or "")
+    chat = (cb.get("message") or {}).get("chat") or {}
+    return bool(actor and str(chat.get("id") or "") == actor
+                and str(chat.get("type") or "").lower() == "private" and _is_admin(actor, cfg))
 
 
 def tg_send_document(chat_id, filename: str, file_bytes: bytes, caption: str = "", reply_markup=None) -> dict:
@@ -457,14 +514,14 @@ def build_support_ticket_alert_keyboard(ticket_code: str, site_base_url: str = "
     done_cb = _safe_cb("adm:tkd:", tcode)
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
     inbox_base = _resolve_site_base_url(site_base_url, cfg=active_cfg) or "https://dth206.vercel.app"
-    row = [{"text": "💬 Trả lời khách ngay", "callback_data": reply_cb}]
     if inbox_base.startswith(("http://", "https://")):
         inbox_url = f"{inbox_base.rstrip('/')}/admin/inbox?ticket={urllib.parse.quote(tcode)}"
-        row.append({"text": "📥 Mở Hộp Thư Web", "url": inbox_url})
+        inbox = {"text": "📥 Mở Hộp Thư Web", "url": inbox_url}
     else:
-        row.append({"text": "📥 Mở Hộp Thư Web", "callback_data": reply_cb})
-    row_done = [{"text": "✅ Đã xử lý", "callback_data": done_cb}]
-    return {"inline_keyboard": [row, row_done]}
+        inbox = {"text": "📥 Mở Hộp Thư Web", "callback_data": reply_cb}
+    return keyboard([button("💬 Trả lời khách ngay", reply_cb)],
+                    [button("🙋 Nhận phiếu", _safe_cb("adm:tkt:", tcode)), button("✅ Đã xử lý", done_cb)],
+                    [inbox])
 
 
 def handle_admin_ticket_done_callback(cb: dict, cfg: dict = None) -> dict:
@@ -509,6 +566,7 @@ def handle_admin_ticket_done_callback(cb: dict, cfg: dict = None) -> dict:
             return {"ok": False, "text": f"Không tìm thấy phiếu #{ticket_code}."}
 
         ticket.status = "CLOSED"
+        ticket.updated_at = models.now_gmt7()
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -521,13 +579,40 @@ def handle_admin_ticket_done_callback(cb: dict, cfg: dict = None) -> dict:
     if cb_id:
         tg_answer_callback(cb_id, f"✅ Đã đánh dấu xử lý xong phiếu #{ticket_code}!", show_alert=False)
     if chat_id and msg_id:
-        orig_txt = str(msg_obj.get("text") or f"Phiếu hỗ trợ #{ticket_code}")
-        updated_txt = f"{_esc(orig_txt)}\n\n✅ <b>ĐÃ XỬ LÝ XONG (#{_esc(ticket_code)})</b>"
         try:
-            tg_edit_message(chat_id, msg_id, updated_txt, reply_markup={"inline_keyboard": []})
+            card, markup = _render_ticket_card(ticket_code)
+            tg_edit_message(chat_id, msg_id, card, reply_markup=markup)
         except Exception:
-            pass
+            logger.exception("Ticket card refresh failed")
     return {"ok": True, "ticket_code": ticket_code, "status": "CLOSED"}
+
+
+def _render_ticket_card(ticket_code: str) -> tuple[str, dict]:
+    import models
+    from services.telegram_admin_cards import ticket_card
+
+    db = models.SessionLocal()
+    try:
+        return ticket_card(db, ticket_code)
+    finally:
+        db.close()
+
+
+def _handle_ticket_card_callback(cb: dict) -> dict:
+    """``adm:tkv:`` shows a ticket, ``adm:tkt:`` takes it. The first to press keeps it."""
+    from services.telegram_admin_confirm import take
+
+    _, action, ticket_code = str(cb.get("data") or "").split(":", 2)
+    ticket_code = ticket_code.strip().lstrip("#").upper()
+    message, actor, note, ok = cb.get("message") or {}, str(cb["from"]["id"]), "", True
+    if action == "tkt":
+        held = take(f"ticket:{ticket_code}", actor, _actor_name(cb))
+        ok = held.holder_id == actor
+        note = "🙋 <b>Bạn đang nhận phiếu này.</b>" if ok else f"⚠️ <b>{_esc(held.holder_name)} đã nhận trước.</b>"
+    text, markup = _render_ticket_card(ticket_code)
+    tg_edit_message(message["chat"]["id"], message.get("message_id"), f"{note}\n\n{text}" if note else text,
+                    reply_markup=markup)
+    return {"ok": ok, "ticket_code": ticket_code, "text": note, "html_text": text}
 
 
 def notify_admin_support_ticket(
@@ -573,13 +658,16 @@ def notify_admin_support_ticket(
             "━━━━━━━━━━━━━━━━━━",
             f"• Nguồn: <b>{_esc(src_label)}</b>",
             f"• SĐT Zalo: <code>{_esc(zalo_disp)}</code>",
-            f"• Tài khoản: <b>{_esc(user_disp)}</b>",
         ]
+        from services.telegram_admin_cards import alerts_go_to_group
+        if not alerts_go_to_group(chat_id):
+            lines.append(f"• Tài khoản: <b>{_esc(user_disp)}</b>")
         if tg_cid:
             lines.append(f"• Tele Chat ID: <code>{_esc(tg_cid)}</code>")
         if ord_code:
             lines.append(f"• Mã đơn: <code>#{_esc(ord_code)}</code>")
         lines.append(f"• Nội dung:\n<blockquote>{_esc(body_preview)}</blockquote>")
+        lines.append(f"🕒 {when(time.time())}\n➡️ Khách đang chờ trả lời.")
         alert_text = "\n".join(lines)
         kb = build_support_ticket_alert_keyboard(tcode, site_base_url=site_base_url, cfg=active_cfg)
 
@@ -997,41 +1085,9 @@ def get_telegram_webhook_status(current_base_url: str = "", cfg: dict = None) ->
 # ==============================================================================
 
 def build_order_alert_keyboard(order_id: str, service_type: str = "", status: str = "", is_gift: bool = False) -> dict:
-    oid = str(order_id or "").strip().upper()[:32]
-    stype = str(service_type or "").strip().lower()
-    is_prem = (stype == "premium") or oid.startswith("PR")
+    from services.telegram_admin_cards import order_keyboard
 
-    rows = [
-        [
-            {"text": "✅ Duyệt & Chạy", "callback_data": _safe_cb("o:ap:", oid)},
-            {"text": "🚀 Đẩy Lại Đơn Ngay", "callback_data": _safe_cb("o:rt:", oid)},
-        ]
-    ]
-    if is_prem:
-        rows.append([
-            {"text": "🔑 Bàn Giao TK", "callback_data": _safe_cb("o:dl:", oid)},
-            {"text": "✏️ Sửa Đích", "callback_data": _safe_cb("o:ed:", oid)},
-        ])
-        rows.append([
-            {"text": "🎟 Hoàn Voucher", "callback_data": _safe_cb("o:rf:", oid)},
-            {"text": "✔️ Hoàn Tất", "callback_data": _safe_cb("o:dn:", oid)},
-            {"text": "🗑 Xóa Đơn", "callback_data": _safe_cb("o:rm:", oid)},
-        ])
-    else:
-        rows.append([
-            {"text": "✏️ Sửa Đích/UID/Link", "callback_data": _safe_cb("o:ed:", oid)},
-            {"text": "🎟 Hoàn Voucher", "callback_data": _safe_cb("o:rf:", oid)},
-        ])
-        rows.append([
-            {"text": "✔️ Hoàn Tất", "callback_data": _safe_cb("o:dn:", oid)},
-            {"text": "🗑 Xóa Đơn", "callback_data": _safe_cb("o:rm:", oid)},
-        ])
-
-    rows.append([
-        {"text": "📋 Chi Tiết", "callback_data": _safe_cb("o:v:", oid)},
-        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
-    ])
-    return {"inline_keyboard": rows}
+    return order_keyboard(str(order_id or "").strip().upper()[:32], str(service_type or "").strip().lower(), status)
 
 
 def build_unmatched_alert_keyboard(trans_id: str) -> dict:
@@ -1473,10 +1529,10 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
 
     alert_total = failed_cnt + unmatched_cnt + usdt_pending
     pulse_badge = "🟢 <b>Ổn định</b>" if alert_total == 0 else f"🟠 <b>Cần xử lý ({alert_total})</b>"
-    now_str = models.format_datetime_vn(models.now_gmt7()) or ""
+    now_str = when(models.now_gmt7())
     lines = [
         "🎛 <b>DTH EXECUTIVE ADMIN CONSOLE</b>",
-        f"🕒 <i>{_esc(now_str)} (GMT+7)</i> • {pulse_badge}",
+        f"🕒 <i>{_esc(now_str)}</i> • {pulse_badge}",
         "<blockquote>"
         f"💰 Doanh thu hôm nay: <b>{_esc(_fmt_vnd(today_rev))}</b>\n"
         f"📈 Lãi ròng hôm nay: <b>{_esc(_fmt_vnd(today_profit))}</b>{_fmt_margin_pct(today_profit, today_rev)}\n"
@@ -1511,6 +1567,10 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         [
             {"text": "📣 Phát Tin Khách", "callback_data": "bc:menu"},
             {"text": "⚙️ Hệ Thống", "callback_data": "m:sys"},
+        ],
+        [
+            {"text": "👤 Khách & LUMI", "callback_data": "lm:home"},
+            {"text": "🩺 Kiểm tra nhanh", "callback_data": "y:hlth"},
         ],
         [
             {"text": "🔄 Làm Mới", "callback_data": "m:home"},
@@ -1748,8 +1808,8 @@ def _render_unmatched_screen() -> tuple[str, dict]:
     kb_rows.append([
         {"text": "🔄 Làm Mới", "callback_data": "d:unm"},
         {"text": "📊 Tổng Quan", "callback_data": "m:dash"},
-        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
     ])
+    kb_rows.append([{"text": "🏠 Menu Admin", "callback_data": "m:home"}])
     return "\n".join(lines), {"inline_keyboard": kb_rows}
 
 
@@ -1920,10 +1980,12 @@ def _render_orders_list(svc: str = "all", st: str = "A", page: int = 1) -> tuple
         [
             {"text": ("• Tất cả •" if st_code == "A" else "Tất cả"), "callback_data": f"ol:{svc_code}:A:1"},
             {"text": ("• Chờ TT •" if st_code == "P" else "Chờ TT"), "callback_data": f"ol:{svc_code}:P:1"},
-            {"text": ("• Đang chạy •" if st_code == "R" else "Đang chạy"), "callback_data": f"ol:{svc_code}:R:1"},
         ],
         [
+            {"text": ("• Đang chạy •" if st_code == "R" else "Đang chạy"), "callback_data": f"ol:{svc_code}:R:1"},
             {"text": ("• Hoàn tất •" if st_code == "C" else "Hoàn tất"), "callback_data": f"ol:{svc_code}:C:1"},
+        ],
+        [
             {"text": ("• Thất bại •" if st_code == "F" else "Thất bại"), "callback_data": f"ol:{svc_code}:F:1"},
             {"text": ("• Quà tặng •" if st_code == "G" else "Quà tặng"), "callback_data": f"ol:{svc_code}:G:1"},
         ],
@@ -1950,16 +2012,16 @@ def _render_orders_list(svc: str = "all", st: str = "A", page: int = 1) -> tuple
     nav_row = []
     if pg > 1:
         nav_row.append({"text": "⬅️ Trước", "callback_data": f"ol:{svc_code}:{st_code}:{pg - 1}"})
-    nav_row.append({"text": f"📄 {pg}/{total_pages}", "callback_data": f"ol:{svc_code}:{st_code}:{pg}"})
     if pg < total_pages:
         nav_row.append({"text": "Sau ➡️", "callback_data": f"ol:{svc_code}:{st_code}:{pg + 1}"})
-    kb_rows.append(nav_row)
+    if nav_row:
+        kb_rows.append(nav_row)
 
     kb_rows.append([
         {"text": "🔙 Chọn Mảng", "callback_data": "m:ord"},
         {"text": "🔍 Tìm Đơn", "callback_data": "o:find"},
-        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
     ])
+    kb_rows.append([{"text": "🏠 Menu Admin", "callback_data": "m:home"}])
     return "\n".join(lines), {"inline_keyboard": kb_rows}
 
 
@@ -1978,42 +2040,19 @@ def _render_order_detail(order_id: str, banner: str = "") -> tuple[str, dict]:
         d = o.to_dict()
         deliv_info = o.get_extra("delivery_info") if hasattr(o, "get_extra") else None
         stype = str(o.service_type or "").lower()
-        tgt = _order_target_display(o)
     finally:
         db.close()
 
-    lines = []
-    if banner:
-        lines.append(banner)
-        lines.append("━━━━━━━━━━━━━━━━━━")
-    lines.extend([
-        f"📋 <b>CHI TIẾT ĐƠN #{_esc(oid)}</b>" + (" 🎁" if is_gift else ""),
-        "━━━━━━━━━━━━━━━━━━",
-        f"• Dịch vụ: <b>{_esc(_SERVICE_LABELS.get(stype, stype))}</b> — {_esc(d.get('package_name') or 'N/A')}",
-        f"• Số tiền: <b>{_esc(d.get('amount_formatted') or _fmt_vnd(d.get('amount')))}</b>",
-        f"• Trạng thái: {_status_icon(d.get('status'))} <b>{_esc(d.get('status'))}</b> (Web mẹ: {_esc(d.get('partner_status') or 'N/A')})",
-        f"• Đích/UID/Link: <code>{_esc(tgt or 'N/A')}</code>",
-        f"• Zalo: <code>{_esc(d.get('zalo') or 'N/A')}</code>",
-    ])
-    if d.get("quantity"):
-        q_tot = int(d.get("quantity") or 0)
-        q_del = int(d.get("delivered") or 0)
-        lines.append(f"• Tiến độ: <code>{_admin_progress_bar(q_del, q_tot)}</code> ({q_del:,}/{q_tot:,})")
-    if d.get("voucher_code"):
-        lines.append(f"• Voucher: <code>{_esc(d.get('voucher_code'))}</code> (-{_esc(_fmt_vnd(d.get('voucher_discount')))})")
-    if deliv_info:
-        lines.append(f"• Bàn giao TK:\n<blockquote>{_esc(deliv_info)}</blockquote>")
-    lines.append(f"• Tạo lúc: <code>{_esc(d.get('created_at') or 'N/A')}</code>")
-    if d.get("paid_at"):
-        lines.append(f"• Thanh toán: <code>{_esc(d.get('paid_at'))}</code>")
+    from services.telegram_admin_cards import order_detail
 
+    total, sent = int(d.get("quantity") or 0), int(d.get("delivered") or 0)
+    progress = f"<code>{_admin_progress_bar(sent, total)}</code> {sent}/{total}" if total else ""
+    text = order_detail(d, is_gift, str(deliv_info or ""), progress)
     kb = build_order_alert_keyboard(oid, service_type=stype, status=str(d.get("status") or ""), is_gift=is_gift)
-    # Insert row for status switcher and back button cleanly
-    kb["inline_keyboard"].insert(
-        -1,
-        [{"text": "🔄 Đổi Trạng Thái", "callback_data": _safe_cb("o:st:", oid)}, {"text": "📦 Danh Sách Đơn", "callback_data": "m:ord"}],
-    )
-    return "\n".join(lines), kb
+    kb["inline_keyboard"][-1] = [button("🔄 Đổi trạng thái", _safe_cb("o:st:", oid)),
+                                 button("📦 Danh sách đơn", "m:ord")]
+    kb["inline_keyboard"].append([button("🏠 Menu", "m:home")])
+    return f"{banner}\n\n{text}" if banner else text, kb
 
 
 def _action_order_approve(oid: str) -> tuple[bool, str]:
@@ -2044,10 +2083,12 @@ def _render_delivery_menu(oid: str) -> tuple[str, dict]:
             [
                 {"text": "🎬 YouTube", "callback_data": safe_callback_data("o:dt:", oid, ":yt")},
                 {"text": "🎵 Spotify", "callback_data": safe_callback_data("o:dt:", oid, ":sp")},
-                {"text": "🍿 Netflix", "callback_data": safe_callback_data("o:dt:", oid, ":nf")},
             ],
             [
+                {"text": "🍿 Netflix", "callback_data": safe_callback_data("o:dt:", oid, ":nf")},
                 {"text": "🤖 ChatGPT", "callback_data": safe_callback_data("o:dt:", oid, ":gpt")},
+            ],
+            [
                 {"text": "🎨 Canva Pro", "callback_data": safe_callback_data("o:dt:", oid, ":cv")},
             ],
             [
@@ -2517,8 +2558,8 @@ def render_cart_batch_detail(batch_code: str, banner: str = "") -> tuple[str, di
         zalo_str = str(getattr(batch, "zalo", None) or next((c.zalo for c in children if c.zalo), "") or "").strip()
         voucher_code = str(getattr(batch, "voucher_code", None) or "").strip()
         voucher_disc = int(getattr(batch, "voucher_discount", None) or 0)
-        created_str = format_datetime_vn(getattr(batch, "created_at", None)) if getattr(batch, "created_at", None) else "N/A"
-        paid_str = format_datetime_vn(getattr(batch, "paid_at", None)) if getattr(batch, "paid_at", None) else ""
+        created_str = when(getattr(batch, "created_at", None))
+        paid_str = when(batch.paid_at) if getattr(batch, "paid_at", None) else ""
 
         child_views = []
         failed_cnt = 0
@@ -3229,6 +3270,8 @@ def _render_chungsuc_hotlike_screen() -> tuple[str, dict]:
         [
             {"text": "-10% CS", "callback_data": "s:csp:-10"},
             {"text": "-5% CS", "callback_data": "s:csp:-5"},
+        ],
+        [
             {"text": "+5% CS", "callback_data": "s:csp:5"},
             {"text": "+10% CS", "callback_data": "s:csp:10"},
         ],
@@ -3245,6 +3288,8 @@ def _render_chungsuc_hotlike_screen() -> tuple[str, dict]:
     ])
     kb_rows.append([
         {"text": "⚡ Chạy Margin Guard", "callback_data": "s:mgrun"},
+    ])
+    kb_rows.append([
         {"text": "🔙 Dịch Vụ", "callback_data": "m:svc"},
         {"text": "🏠 Menu", "callback_data": "m:home"},
     ])
@@ -3610,10 +3655,10 @@ def _render_vouchers_screen(page: int = 1) -> tuple[str, dict]:
     nav = []
     if pg > 1:
         nav.append({"text": "⬅️ Trước", "callback_data": f"v:ls:{pg - 1}"})
-    nav.append({"text": f"📄 {pg}/{total_pages}", "callback_data": f"v:ls:{pg}"})
     if pg < total_pages:
         nav.append({"text": "Sau ➡️", "callback_data": f"v:ls:{pg + 1}"})
-    kb_rows.append(nav)
+    if nav:
+        kb_rows.append(nav)
     kb_rows.append([{"text": "🔄 Làm Mới", "callback_data": "m:vch"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
     return "\n".join(lines), {"inline_keyboard": kb_rows}
 
@@ -3872,7 +3917,7 @@ def _render_popup_screen() -> tuple[str, dict]:
     title = str(ann.get("title") or "(Chưa có tiêu đề)")
     content = str(ann.get("content") or "(Chưa có nội dung)")
     updated_raw = str(ann.get("updated_at") or "").strip()
-    updated_disp = format_datetime_vn(updated_raw, "%d/%m/%Y %H:%M:%S") if updated_raw else ""
+    updated_disp = when(updated_raw) if updated_raw else ""
     updated_line = f"\n• Cập nhật: <code>{_esc(updated_disp)}</code>" if updated_disp else ""
     text = (
         "📢 <b>POPUP THÔNG BÁO & KHÁCH HÀNG</b>\n"
@@ -4049,25 +4094,24 @@ def _action_github_sync() -> tuple[bool, str]:
 
 
 def _action_health_check() -> tuple[str, dict]:
+    """Both bots, the database, points and AI measured now, then the order services over the last hour."""
+    from services.telegram_admin_lumi import system_check
+
+    lines = [system_check(), "", "<b>Dịch vụ đặt đơn, 1 giờ gần nhất</b>"]
     try:
         from routes.orders import build_system_status_payload
-        payload = build_system_status_payload() or {}
-        svcs = payload.get("services") or []
-        lines = ["🩺 <b>KIỂM TRA SỨC KHỎE HỆ THỐNG (1H GẦN NHẤT)</b>", "━━━━━━━━━━━━━━━━━━"]
-        for s in svcs:
-            if not isinstance(s, dict):
-                continue
-            state = str(s.get("state") or "OPERATIONAL").upper()
-            icon = "🟢" if state == "OPERATIONAL" else ("🟡" if state == "DEGRADED" else "🔴")
-            lines.append(
-                f"{icon} <b>{_esc(s.get('name') or s.get('code'))}</b>: {_esc(s.get('label') or state)}"
-                + (f" • {'Trung vị' if s.get('metric_method') == 'median' else 'TB'} {s.get('avg_seconds')}s ({_esc(s.get('avg_window_label') or '1h')})" if s.get("avg_seconds") is not None else "")
-            )
-        if not svcs:
-            lines.append("• Hệ thống đang hoạt động bình thường.")
-        return "\n".join(lines), {"inline_keyboard": [[{"text": "🔙 Hệ Thống", "callback_data": "m:sys"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
-    except Exception as exc:
-        return f"❌ Lỗi kiểm tra sức khỏe: {_esc(exc)}", {"inline_keyboard": [[{"text": "🔙 Hệ Thống", "callback_data": "m:sys"}]]}
+
+        for service in (build_system_status_payload() or {}).get("services") or []:
+            state = str(service.get("state") or "OPERATIONAL").upper()
+            icon = {"OPERATIONAL": "🟢", "DEGRADED": "🟡"}.get(state, "🔴")
+            seconds = service.get("avg_seconds")
+            lines.append(f"{icon} {_esc(service.get('name') or service.get('code'))}: {_esc(service.get('label') or state)}"
+                         + (f", {seconds}s" if seconds is not None else ""))
+    except Exception:
+        logger.exception("Order service status failed")
+        lines.append("⚪ Chưa kiểm tra được dịch vụ đặt đơn.")
+    return "\n".join(lines), keyboard([button("🔄 Đo lại", "y:hlth"), button("🌟 LUMI", "lm:home")],
+                                      [button("« Hệ thống", "m:sys"), button("🏠 Menu", "m:home")])
 
 
 # ==============================================================================
@@ -4185,10 +4229,12 @@ def _render_tg_orders_screen(st_code: str = "A", page: int = 1, banner: str = ""
         [
             {"text": ("• Tất cả •" if st_f == "A" else "Tất cả"), "callback_data": "sh:ord:A:1"},
             {"text": ("• Chờ giao •" if st_f == "R" else "Chờ giao"), "callback_data": "sh:ord:R:1"},
-            {"text": ("• Hoàn tất •" if st_f == "C" else "Hoàn tất"), "callback_data": "sh:ord:C:1"},
         ],
         [
+            {"text": ("• Hoàn tất •" if st_f == "C" else "Hoàn tất"), "callback_data": "sh:ord:C:1"},
             {"text": ("• Chờ TT •" if st_f == "P" else "Chờ TT"), "callback_data": "sh:ord:P:1"},
+        ],
+        [
             {"text": ("• Hủy/Lỗi •" if st_f == "F" else "Hủy/Lỗi"), "callback_data": "sh:ord:F:1"},
         ],
     ]
@@ -4213,7 +4259,6 @@ def _render_tg_orders_screen(st_code: str = "A", page: int = 1, banner: str = ""
         nav = []
         if pg > 1:
             nav.append({"text": "◀️ Trước", "callback_data": f"sh:ord:{st_f}:{pg - 1}"})
-        nav.append({"text": f"{pg}/{total_pages}", "callback_data": f"sh:ord:{st_f}:{pg}"})
         if pg < total_pages:
             nav.append({"text": "Sau ▶️", "callback_data": f"sh:ord:{st_f}:{pg + 1}"})
         kb_rows.append(nav)
@@ -4273,6 +4318,8 @@ def _render_shopadmin_catalog(pick_for_stock: bool = False) -> tuple[str, dict]:
                 kb_rows.append([
                     {"text": f"📦 Nhập #{pid}", "callback_data": f"sh:stkp:{pid}"},
                     {"text": f"📣 Báo khách #{pid}", "callback_data": f"sh:bcrest:{pid}"},
+                ])
+                kb_rows.append([
                     {"text": f"{'🔴 Tắt' if p['is_active'] else '🟢 Bật'} #{pid}", "callback_data": f"sh:ptg:{pid}"},
                 ])
     else:
@@ -4609,6 +4656,11 @@ def _handle_shopadmin_callback(cb_id, cb_data: str, chat_id, message_id, from_id
         tg_edit_message(chat_id, message_id, text, reply_markup=kb)
         return {"ok": True}
 
+    if cb_data.startswith("sh:usr:"):
+        text, kb = _render_shopadmin_user_card(cb_data.split(":", 2)[2].strip())
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
     if cb_data.startswith("sh:pdc:"):
         cid = cb_data.split(":", 2)[2].strip()
         tg_answer_callback(cb_id)
@@ -4677,72 +4729,199 @@ def _is_admin(sender_id, cfg: dict = None) -> bool:
         return False
 
 
-def _confirmation_prompt(chat_id, action, payload, preview):
-    from services.telegram_admin_intents import create_intent
-    token = create_intent(str(chat_id), action, payload, summary=preview)
-    sent = tg_send_message(chat_id,
-        "<b>🔐 XÁC NHẬN THAO TÁC ADMIN</b>\n"
-        f"{_esc(preview[:220])}\n\nChỉ áp dụng khi bạn bấm Xác nhận trong 5 phút.",
-        reply_markup={"inline_keyboard": [
-            [{"text": "✅ Xác nhận", "callback_data": f"cf:y:{token}"}, {"text": "Hủy", "callback_data": f"cf:n:{token}"}],
-            [{"text": "🏠 Trang chủ", "callback_data": "m:home"}],
-        ]})
-    if not isinstance(sent, dict) or not sent.get("ok"):
-        return {"ok": False, "handled": True, "confirmation_required": True, "is_admin": True}
-    return {"ok": True, "handled": True, "confirmation_required": True, "is_admin": True}
+def _confirmation_prompt(chat_id, action, payload, subject, message_id=None):
+    """Ask on the card itself. A typed command has no card yet, so it gets one."""
+    from services.telegram_admin_confirm import prompt, read
+    from services.telegram_admin_intents import INTENT_SECONDS, create_intent
+
+    seen = read(subject.resource)
+    bound = {**payload, "resource": subject.resource, "version": subject.version, "title": subject.title,
+             "back": subject.back, "revision": seen.revision if seen else 0}
+    token = create_intent(str(chat_id), action, bound, summary=subject.title)
+    sent = tg_edit_message(
+        chat_id, message_id, prompt(subject, time.time() + INTENT_SECONDS),
+        reply_markup=keyboard([button("✅ Xác nhận", f"cf:y:{token}")],
+                              [button("« Hủy", f"cf:n:{token}"), button("🏠 Menu", "m:home")]))
+    ok = isinstance(sent, dict) and bool(sent.get("ok"))
+    return {"ok": ok, "handled": True, "confirmation_required": True, "is_admin": True}
+
+
+def _render_view(data: str, cfg: dict = None, site_base_url: str = "") -> tuple[str, dict]:
+    """The current state of the thing a confirmation was about."""
+    head, _, rest = data.partition(":")
+    kind, _, value = rest.partition(":")
+    detail = {("o", "v"): _render_order_detail, ("adm", "cart"): render_cart_batch_detail,
+              ("adm", "tkv"): _render_ticket_card, ("sh", "usr"): _render_shopadmin_user_card,
+              ("v", "dt"): _render_voucher_detail_screen}.get((head, kind))
+    if detail and value:
+        return detail(value)
+    if head == "lm":
+        from services.telegram_admin_lumi import render
+        return render(data)
+    return {
+        "m:svc": _render_services_hub, "m:ord": _render_orders_hub, "m:dash": _render_dash_screen,
+        "m:vch": lambda: _render_vouchers_screen(1), "m:pop": _render_popup_screen,
+        "m:sys": lambda: _render_system_screen(site_base_url), "o:bulk": _render_bulk_menu,
+        "s:cs": _render_chungsuc_hotlike_screen, "s:mxh": _render_mxh_screen, "s:pr": _render_premium_screen,
+        "sh:home": _render_shopadmin_home, "sh:ord:A:1": lambda: _render_tg_orders_screen(st_code="A", page=1),
+    }.get(data, lambda: _render_home_screen(cfg, site_base_url))()
+
+
+def _actor_name(cb: dict) -> str:
+    sender = cb.get("from") or {}
+    return f"{str(sender.get('first_name') or 'Admin').strip()[:40]} ({sender.get('id')})"
+
+
+def _claimed_by(resource: str) -> str:
+    from services.telegram_admin_confirm import read
+
+    row = read(resource)
+    if row is None or not row.last_at:
+        return "Dữ liệu đã đổi so với lúc bạn mở thẻ."
+    verb = "đang xử lý" if row.busy_until >= time.time() else "vừa xử lý"
+    return f"{_esc(row.last_actor)} {verb}: {_esc(row.last_action)} ({when(row.last_at)})."
 
 
 def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
     if not isinstance(cb, dict):
         return {"ok": False, "text": "Invalid callback"}
-    cb_id = cb.get("id")
-    cb_data = str(cb.get("data") or "").strip()
-    _TG_ADMIN_CB_TLS.answered = False
+    state, cb_id = _TG_ADMIN_CB_TLS, str(cb.get("id") or "")
+    if not cb_id or state.early_id != cb_id:
+        state.answered_id = ""
+    state.early_id = state.notice = state.stamp = ""
     try:
-        from services.telegram_admin_intents import callback_requires_confirmation, claim_intent, finish_intent, describe_callback
-        actor = str((cb.get("from") or {}).get("id") or "")
-        msg = cb.get("message") or {}
-        chat = msg.get("chat") or {}
         active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
-        valid = bool(actor and str(chat.get("id") or "") == actor and str(chat.get("type") or "").lower() == "private" and _is_admin(actor, active_cfg))
-        if not valid:
+        ack_callback(cb, active_cfg)
+        if not _callback_allowed(cb, active_cfg):
             logger.warning("Telegram admin callback denied")
-            tg_answer_callback(cb_id, "Không có quyền quản trị.", show_alert=True)
             return {"ok": False, "forbidden": True}
-        if cb_data.startswith(("cf:y:", "cf:n:")):
-            token = cb_data.split(":", 2)[2]
-            cancel = cb_data.startswith("cf:n:")
-            pending = claim_intent(actor, token, cancel=cancel)
-            if pending is None:
-                tg_answer_callback(cb_id, "Xác nhận đã hết hạn hoặc đã dùng.", show_alert=True)
-                return {"ok": False, "expired": True}
-            if cancel:
-                tg_answer_callback(cb_id, "Đã hủy.")
-                return {"ok": True, "cancelled": True}
-            succeeded = False
-            try:
-                if pending.get("type") == "callback":
-                    original = dict(cb, data=pending["data"])
-                    result = _process_telegram_callback_impl(original, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url)
-                elif pending.get("type") == "message":
-                    tg_answer_callback(cb_id, "Đang xử lý...")
-                    original_message = dict(pending["message"], chat={"id": chat["id"], "type": "private"}, **{"from": {"id": cb["from"]["id"]}})
-                    result = _process_telegram_message_impl(original_message, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url, confirmed=True)
-                else:
-                    raise RuntimeError("Unsupported stored admin confirmation")
-                succeeded = bool((result or {}).get("ok"))
-                return result
-            finally:
-                finish_intent(actor, token, succeeded)
-        if callback_requires_confirmation(cb_data):
-            tg_answer_callback(cb_id, "Vui lòng xác nhận.")
-            return _confirmation_prompt(chat["id"], cb_data[:64], {"type": "callback", "data": cb_data}, describe_callback(cb_data))
-        return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
+        result = _run_callback(cb, active_cfg, site_base_url or base_url)
+        if state.notice:
+            _append_notice(cb, state.notice)
+        return result
     except Exception:
         logger.exception("Telegram admin callback failed")
-        if cb_id and not getattr(_TG_ADMIN_CB_TLS, "answered", False):
-            tg_answer_callback(cb_id, "❌ Lỗi hệ thống khi xử lý thao tác.", show_alert=True)
+        _append_notice(cb, "Lỗi hệ thống khi xử lý thao tác. Mở lại thẻ để xem trạng thái trước khi thử lại.")
         return {"ok": False, "text": "Lỗi hệ thống. Kiểm tra lịch sử thao tác trước khi thử lại."}
+    finally:
+        state.answered_id = state.early_id = state.notice = state.stamp = ""
+
+
+def _append_notice(cb: dict, notice: str) -> None:
+    """Write below the card as it stands, keeping its formatting and buttons."""
+    _TG_ADMIN_CB_TLS.notice = ""
+    message = cb.get("message") or {}
+    chat_id = (message.get("chat") or {}).get("id")
+    if message.get("text") and message.get("message_id"):
+        payload = {"chat_id": chat_id, "message_id": message["message_id"],
+                   "text": f"{message['text']}\n\n⚠️ {notice}"[:4096], "disable_web_page_preview": True}
+        for name in ("entities", "reply_markup"):
+            if message.get(name):
+                payload[name] = message[name]
+        if tg_api_call("editMessageText", payload=payload, timeout=8).get("ok"):
+            return
+    tg_send_message(chat_id, f"⚠️ {_esc(notice)}", reply_markup=keyboard([button("🏠 Menu", "m:home")]))
+
+
+def report_callback_failure(cb: dict, cfg: dict = None) -> None:
+    """For an error outside ``process_telegram_callback``: the press was answered, so the card says it."""
+    if _callback_allowed(cb, cfg):
+        _append_notice(cb, "Lỗi hệ thống khi xử lý thao tác. Mở lại thẻ để xem trạng thái trước khi thử lại.")
+
+
+def _run_callback(cb: dict, cfg: dict, site_base_url: str) -> dict:
+    from services.telegram_admin_confirm import subject_of
+    from services.telegram_admin_intents import callback_requires_confirmation
+
+    data = str(cb.get("data") or "").strip()
+    message = cb.get("message") or {}
+    if data.startswith(("cf:y:", "cf:n:")):
+        return _answer_confirmation(cb, cfg, site_base_url)
+    if callback_requires_confirmation(data):
+        return _confirmation_prompt(message["chat"]["id"], data[:64], {"type": "callback", "data": data},
+                                    subject_of(data), message_id=message.get("message_id"))
+    return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url)
+
+
+def _answer_confirmation(cb: dict, cfg: dict, site_base_url: str) -> dict:
+    from services import telegram_admin_confirm as confirm
+    from services.telegram_admin_intents import action_of, claim_intent, finish_intent
+
+    _, answer, token = str(cb.get("data") or "").strip().split(":", 2)
+    actor = str(cb["from"]["id"])
+    message = cb["message"]
+    chat_id, message_id = message["chat"]["id"], message.get("message_id")
+
+    def show(back: str, banner: str) -> None:
+        text, markup = _render_view(back, cfg, site_base_url)
+        tg_edit_message(chat_id, message_id, f"{banner}\n\n{text}", reply_markup=markup)
+
+    pending = claim_intent(actor, token, cancel=answer == "n")
+    if pending is None:
+        old = action_of(actor, token)
+        back = confirm.subject_of(old).back if ":" in old else "m:home"
+        show(back, "⌛ <b>Xác nhận này đã dùng hoặc hết hạn.</b> Đây là trạng thái mới nhất.")
+        return {"ok": False, "expired": True}
+    if answer == "n":
+        show(pending.get("back", "m:home"), "↩️ <b>Đã hủy.</b> Chưa có gì thay đổi.")
+        return {"ok": True, "cancelled": True}
+
+    done, lock, resource = False, "", pending["resource"]
+    try:
+        lock = confirm.begin(resource, pending["revision"], _actor_name(cb), pending["title"])
+        fresh = lock and (
+            confirm.subject_of(pending["data"]) if pending["type"] == "callback" else
+            confirm.subject_of_message(pending["message"], parse_force_reply_action(pending["message"]),
+                                       pending["title"]))
+        if not lock or fresh.version != pending["version"]:
+            why = _claimed_by(resource) if not lock else "Dữ liệu đã đổi so với lúc bạn mở thẻ."
+            if lock:
+                confirm.release(resource, lock)
+                lock = ""
+            show(pending["back"], f"⚠️ <b>Chưa thực hiện.</b> {why} Đây là trạng thái mới nhất.")
+            return {"ok": False, "stale": True}
+        _TG_ADMIN_CB_TLS.stamp = f"👤 {_esc(_actor_name(cb))}, {when(time.time())}"
+        if pending["type"] == "callback":
+            result = _process_telegram_callback_impl(dict(cb, data=pending["data"]), cfg=cfg,
+                                                     site_base_url=site_base_url)
+        else:
+            original = dict(pending["message"], chat={"id": chat_id, "type": "private"},
+                            **{"from": {"id": cb["from"]["id"]}}, intent_token=token)
+            result = _process_telegram_message_impl(original, cfg=cfg, site_base_url=site_base_url, confirmed=True)
+        done = bool((result or {}).get("ok"))
+        if pending["type"] != "callback" and message_id:
+            # The answer arrived as a new card; the question must not keep live buttons.
+            _TG_ADMIN_CB_TLS.stamp = ""
+            tg_edit_message(chat_id, message_id,
+                            f"{'✅ <b>Đã thực hiện</b>' if done else '❌ <b>Chưa thực hiện được</b>'}: {_esc(pending['title'])}\n"
+                            f"👤 {_esc(_actor_name(cb))}, {when(time.time())}",
+                            reply_markup=keyboard([button("🔎 Xem hiện tại", pending["back"])], [button("🏠 Menu", "m:home")]))
+        return result
+    finally:
+        if lock:
+            confirm.finish(resource, lock, done)
+        finish_intent(actor, token, done)
+
+
+def _handle_lumi_callback(data: str, chat_id, message_id) -> dict:
+    from services import telegram_admin_lumi as lumi
+
+    action, _, value = data[3:].partition(":")
+    if action == "find":
+        return tg_send_force_reply(chat_id, "LMFIND", lumi.FIND_FORM, placeholder="CS12AB34 hoặc 0987654321")
+    if action == "adj":
+        return tg_send_force_reply(chat_id, f"LMADJ:{value}", lumi.adjust_form(value), placeholder="+50 Lý do")
+    ok, note, view = True, "", data
+    if action == "syn":
+        ok, note = lumi.sync(value)
+        view = f"lm:c:{value}"
+    elif action == "retry":
+        ok, note = lumi.retry_messages()
+        view = "lm:home"
+    text, markup = lumi.render(view)
+    tg_edit_message(chat_id, message_id, f"{'✅' if ok else '❌'} <b>{_esc(note)}</b>\n\n{text}" if note else text,
+                    reply_markup=markup)
+    return {"ok": ok}
 
 
 def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
@@ -4781,6 +4960,12 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
     if cb_data.startswith("adm:tkd:"):
         return handle_admin_ticket_done_callback(cb, cfg=active_cfg)
 
+    if cb_data.startswith(("adm:tkv:", "adm:tkt:")):
+        return _handle_ticket_card_callback(cb)
+
+    if cb_data.startswith("lm:"):
+        return _handle_lumi_callback(cb_data, chat_id, message_id)
+
     if cb_data.startswith("adm:"):
         from services.telegram_bot import handle_admin_callback
         try:
@@ -4788,10 +4973,17 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
         except TypeError:
             res = handle_admin_callback(None, cb) or {}
         alert_txt = str(res.get("alert_text") or res.get("text") or "")[:200]
-        tg_answer_callback(cb_id, alert_txt, show_alert=not bool(res.get("ok")))
-        if res.get("ok") and res.get("html_text") and chat_id and message_id:
-            tg_edit_message(chat_id, message_id, str(res.get("html_text")), reply_markup=res.get("reply_markup"))
-        return res
+        if cb_data.startswith("adm:cart:") and not res.get("ok"):
+            tg_answer_callback(cb_id, alert_txt, show_alert=True)
+            return res
+        card, markup = res.get("html_text"), res.get("reply_markup")
+        if not (res.get("ok") and card):
+            # No card of its own: show the order or basket as it is now, with what happened on top.
+            code_part = cb_data.split(":", 2)[2].strip().upper()
+            render = render_cart_batch_detail if is_cart_batch_code(code_part) else _render_order_detail
+            card, markup = render(code_part, banner=f"{'✅' if res.get('ok') else '⚠️'} {_esc(_strip_html_plain(alert_txt))}")
+        tg_edit_message(chat_id, message_id, str(card), reply_markup=markup)
+        return {**res, "html_text": card}
 
     if cb_data.startswith("sh:"):
         return _handle_shopadmin_callback(cb_id, cb_data, chat_id, message_id, from_id)
@@ -5564,7 +5756,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
         tg_edit_message(chat_id, message_id, text, reply_markup=kb)
         return {"ok": True}
 
-    tg_answer_callback(cb_id, "Lệnh không được hỗ trợ.", show_alert=False)
+    tg_answer_callback(cb_id, "Nút này đã cũ. Mở menu để dùng nút mới.", show_alert=True)
     return {"ok": False, "text": f"Unsupported callback: {cb_data}"}
 
 
@@ -5585,6 +5777,21 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
         ok, msg = _manual_match_transaction(tid, text)
         kb = {"inline_keyboard": [[{"text": "⚠️ DS Dòng Tiền Lệch", "callback_data": "d:unm"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
         tg_send_message(chat_id, f"{'✅' if ok else '❌'} {_esc(msg)}", reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "LMFIND":
+        from services.telegram_admin_lumi import find
+        resp_text, kb = find(text)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True}
+
+    if act == "LMADJ":
+        from services import telegram_admin_lumi as lumi
+        user_id = action_parts[1] if len(action_parts) > 1 else ""
+        sender = str((message.get("from") or {}).get("id") or "")
+        ok, note = lumi.adjust(user_id, text, str(message.get("intent_token") or ""), f"telegram:{sender}")
+        resp_text, kb = lumi.render(f"lm:c:{user_id}")
+        tg_send_message(chat_id, f"{'✅' if ok else '❌'} <b>{_esc(note)}</b>\n\n{resp_text}", reply_markup=kb)
         return {"ok": ok}
 
     if act == "FIND":
@@ -5956,6 +6163,15 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
     action_parts = parse_force_reply_action(message)
     from services.telegram_admin_intents import message_requires_confirmation
     if not confirmed and message_requires_confirmation(message, action_parts):
+        if action_parts and str(action_parts[0]).upper() == "LMADJ":
+            from services import telegram_admin_lumi as lumi
+            try:
+                lumi.parse_adjust(message.get("text"))
+            except lumi.staff.StaffError as exc:
+                user_id = str(action_parts[1] if len(action_parts) > 1 else "")
+                tg_send_force_reply(chat_id, f"LMADJ:{user_id}", lumi.adjust_form(user_id, str(exc)),
+                                    placeholder="+50 Lý do")
+                return {"ok": False, "handled": True, "is_admin": True}
         safe_message = {k: message[k] for k in ("text", "caption", "document", "reply_to_message") if k in message}
         cmd = str(message.get("text") or "").strip().split()
         action = str(action_parts[0] if action_parts else (cmd[0] if cmd else "document"))[:64]
@@ -5979,7 +6195,9 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
             if re.fullmatch(r"[0-9]{1,19}", cmd[2]) and re.fullmatch(r"[+\-0-9.,]+", cmd[3]):
                 preview += f" • Điều chỉnh ví {cmd[2]}: {cmd[3]}"
         try:
-            return _confirmation_prompt(chat_id, action, {"type": "message", "message": safe_message}, preview)
+            from services.telegram_admin_confirm import subject_of_message
+            return _confirmation_prompt(chat_id, action, {"type": "message", "message": safe_message},
+                                        subject_of_message(message, action_parts, preview))
         except Exception:
             logger.exception("Telegram admin confirmation creation failed")
             tg_send_message(chat_id, "Không thể tạo xác nhận an toàn. Chưa có dữ liệu nào thay đổi.")
@@ -6094,6 +6312,29 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
         else:
             resp_text, kb = _action_find_orders(arg)
             tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/khach", "/customer", "/lumi", "/diem"):
+        from services import telegram_admin_lumi as lumi
+        if arg:
+            resp_text, kb = lumi.find(arg)
+        elif cmd in ("/khach", "/customer"):
+            tg_send_force_reply(chat_id, "LMFIND", lumi.FIND_FORM, placeholder="CS12AB34 hoặc 0987654321")
+            return {"ok": True, "handled": True, "is_admin": True}
+        else:
+            resp_text, kb = lumi.render("lm:home")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/health", "/suckhoe"):
+        resp_text, kb = _action_health_check()
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd == "/start" and re.fullmatch(r"[ot]_[A-Za-z0-9_-]{1,50}", arg):
+        # The button under an alert in a group leads here.
+        resp_text, kb = _render_view(("o:v:" if arg[0] == "o" else "adm:tkv:") + arg[2:].upper(), active_cfg)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/stats", "/thongke"):

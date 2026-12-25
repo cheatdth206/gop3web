@@ -939,15 +939,11 @@ def reconcile_vietqr_wallet_deposit(
             db.rollback()
             raise
         try:
-            from services.telegram_bot import send_telegram_msg
-            send_telegram_msg(
-                f"⚠️ <b>[NẠP VÍ TELEGRAM THIẾU TIỀN #{html.escape(matched_code)}]</b>\n"
-                f"• Chat ID: <code>{html.escape(matched_chat_id)}</code>\n"
-                f"• Số tiền cần nạp: <b>{expected_nap_vnd:,}đ</b>\n"
-                f"• Thực nhận: <b>{amt:,}đ</b> (Thiếu {shortfall:,}đ)\n"
-                f"• Mã GD Bank: <code>{html.escape(gw_id)}</code>\n"
-                f"🛑 Không tự cộng ví."
-            )
+            from services.telegram_admin_cards import button, code as code_tag, send_notice, vnd
+            send_notice("⚠️", "Khách nạp ví thiếu tiền", [
+                f"Lệnh nạp {code_tag(matched_code)}", f"👤 Telegram: {code_tag(matched_chat_id)}",
+                f"🏦 Nhận {vnd(amt)}/{vnd(expected_nap_vnd)}, thiếu <b>{vnd(shortfall)}</b>", f"🧾 Giao dịch: {code_tag(gw_id)}"],
+                "Ví chưa được cộng. Kiểm tra rồi xử lý giao dịch này.", [button("⚠️ Giao dịch chưa khớp", "d:unm")])
         except Exception as tg_err:
             logger.warning("[nap underpaid telegram warning] %s", tg_err)
         return {

@@ -462,6 +462,16 @@ def get_telegram_bot_username(allow_remote: bool = True):
         })
         return username
 
+def _for_target(chat_id, text, reply_markup):
+    """Staff alerts may be configured to go to a group. Customers' data and the working buttons stay out of it."""
+    from services.telegram_cards import is_group
+
+    if not is_group(chat_id):
+        return text, reply_markup
+    from services.telegram_admin_cards import for_group
+    return for_group(text, reply_markup, get_telegram_bot_username(allow_remote=False))
+
+
 def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3), *, sensitive=False):
     """Gửi tin nhắn Telegram an toàn với timeout (2, 3) qua Connection Pool để tạo đơn < 1s."""
     bot_token, default_chat_id = get_telegram_config()
@@ -469,6 +479,7 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3), *, 
     if not bot_token or not target_chat:
         return False, "Thiếu TELEGRAM_BOT_TOKEN hoặc chat_id"
 
+    text, reply_markup = _for_target(target_chat, text, reply_markup)
     safe_text = truncate_telegram_html(str(text or ""), max_len=4096)
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {
@@ -567,45 +578,15 @@ def _send_msg_with_optional_markup(sender_fn, text, reply_markup=None, chat_id=N
             return sender_fn(text)
     return sender_fn(text)
 
-def notify_new_order(order):
-    oid = _esc(order.get("order_id") or "")
-    stype = order.get("service_type")
-    pkg_safe = _esc(order.get("package_name") or "")
-    amt_str = _esc(order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0)))
+def notify_new_order(order, send=None):
+    """Tell staff about an order that waits for payment. ``send`` lets app.py keep its own sender."""
+    from services.telegram_admin_cards import order_alert
 
-    if stype == "chungsuc":
-        svc_name = f"Chung Sức Liên Quân ({pkg_safe})"
-        target_info = f"Mã mời: <code>{_esc(order.get('code') or order.get('raw_code') or 'N/A')}</code>"
-    elif stype == "hotlike":
-        svc_name = f"Tăng Hot Liên Quân ({pkg_safe})"
-        qty_val = int(order.get("quantity") or 0)
-        target_info = f"UID: <code>{_esc(order.get('uid') or order.get('code') or 'N/A')}</code> | SL: <b>{qty_val:,}</b>"
-    elif stype == "locket":
-        svc_name = f"Locket Gold ({pkg_safe})"
-        target_info = f"Username: <b>@{_esc(order.get('username') or 'N/A')}</b>"
-    elif stype == "premium":
-        svc_name = f"Chợ Premium ({pkg_safe})"
-        target_info = f"Mục tiêu: <code>{_esc(order.get('target') or order.get('zalo') or 'N/A')}</code>"
-    else:
-        svc_name = f"Dịch Vụ MXH ({pkg_safe})"
-        qty_val = int(order.get("quantity") or 0)
-        target_info = f"Link/User: <code>{_esc(order.get('link') or 'N/A')}</code> | SL: <b>{qty_val:,}</b>"
+    # No points line here: nothing is earned before payment, and the customer is waiting for this request.
+    text, markup = order_alert("🛒", "Đơn mới", {**order, "status": order.get("status") or "PENDING"},
+                               "Chờ khách chuyển khoản. Chưa cần làm gì.", with_points=False)
+    _send_msg_with_optional_markup(send or send_telegram_msg, text, reply_markup=markup)
 
-    msg = (
-        f"🛒 <b>[ĐƠN HÀNG MỚI: #{oid}]</b>\n"
-        f"• Dịch vụ: <b>{svc_name}</b>\n"
-        f"• {target_info}\n"
-        f"• Giá tiền: <b>{amt_str}</b>\n"
-        f"• Zalo: <code>{_esc(order.get('zalo') or 'N/A')}</code>\n"
-        f"⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
-    )
-    kb = None
-    try:
-        from services.telegram_admin_bot import build_order_alert_keyboard
-        kb = build_order_alert_keyboard(order.get("order_id"), stype, status=order.get("status") or "PENDING")
-    except Exception:
-        kb = None
-    _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
 
 def notify_payment_success(order, trans_id=None):
     if not order:
@@ -617,36 +598,16 @@ def notify_payment_success(order, trans_id=None):
 
     order["telegram_paid_notified"] = True
     order["is_notified"] = True
-    raw_oid = order.get("order_id")
-    oid = _esc(raw_oid or "")
-    stype = order.get("service_type")
-    pkg_safe = _esc(order.get("package_name") or "")
-    amt_str = _esc(order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0)))
+    _send_msg_with_optional_markup(send_telegram_msg, *payment_card(order, trans_id))
 
-    if stype == "chungsuc":
-        svc_name = f"Chung Sức - {pkg_safe}"
-    elif stype == "hotlike":
-        svc_name = f"Tăng Hot Liên Quân - {pkg_safe}"
-    elif stype == "locket":
-        svc_name = f"Locket Gold - {pkg_safe} (@{_esc(order.get('username') or 'N/A')})"
-    elif stype == "premium":
-        svc_name = f"Chợ Premium - {pkg_safe}"
-    else:
-        svc_name = f"MXH - {pkg_safe}"
 
-    msg = (
-        f"💰 <b>[THANH TOÁN THÀNH CÔNG: #{oid}]</b> (+{amt_str})\n"
-        f"• Dịch vụ: <b>{svc_name}</b>\n"
-        f"• Zalo: <code>{_esc(order.get('zalo') or 'N/A')}</code> | GD: <code>{_esc(trans_id or 'Auto VietQR')}</code>\n"
-        f"⚡ <i>Hệ thống đang tự động xử lý bàn giao...</i>"
-    )
-    kb = None
-    try:
-        from services.telegram_admin_bot import build_order_alert_keyboard
-        kb = build_order_alert_keyboard(raw_oid, stype, status=order.get("status") or "PAID")
-    except Exception:
-        kb = None
-    _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
+def payment_card(order, trans_id=None):
+    from services.telegram_admin_cards import order_alert
+
+    return order_alert("💰", "Khách đã thanh toán", {**order, "status": order.get("status") or "PAID"},
+                       "Hệ thống đang tự gửi đơn đi. Chỉ cần xử lý nếu có thẻ báo lỗi.",
+                       extra=[f"🏦 Giao dịch: <code>{_esc(trans_id or 'VietQR tự động')}</code>"])
+
 
 def notify_locket_gold_activated(order_id, username, uid):
     msg = (
@@ -803,40 +764,31 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
 
 
 def send_admin_order_alert(order_code: str, title: str, detail: str, target: str = "", ip: str = ""):
-    """Send high-priority admin Telegram alert with 4 inline action buttons."""
+    """Send the shared order card as an incident, with the actions staff take on incidents."""
     _, cfg_chat_id = get_telegram_config()
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     admin_id = _resolve_target_chat_id(None, cfg_chat_id)
     if not bot_token or not admin_id:
         return False
 
-    oid = str(order_code or "").strip().upper()
-    lines = [
-        f"🚨 <b>[{_esc(title)}]</b>",
-        f"• Mã đơn: <b>#{_esc(oid)}</b>",
-    ]
-    if target:
-        lines.append(f"• Mục tiêu: <code>{_esc(target)}</code>")
-    if ip:
-        lines.append(f"• IP: <code>{_esc(ip)}</code>")
-    if detail:
-        lines.append(f"• Chi tiết: {_esc(detail)}")
+    from services.telegram_admin_cards import alerts_go_to_group, order_alert
 
-    reply_markup = sanitize_inline_keyboard_markup({
-        "inline_keyboard": [
-            [
-                {"text": "Duyệt chạy ngay", "callback_data": safe_callback_data("adm:approve:", oid)},
-                {"text": "Đặt lại web mẹ", "callback_data": safe_callback_data("adm:retry:", oid)},
-            ],
-            [
-                {"text": "Cấp mã hoàn tiền", "callback_data": safe_callback_data("adm:refund:", oid)},
-                {"text": "Chặn UID/IP", "callback_data": safe_callback_data("adm:ban:", oid)},
-            ],
-        ]
-    })
+    oid = str(order_code or "").strip().upper()
+    extra = [f"❗ {_esc(detail)}"] if detail else []
+    if ip and not alerts_go_to_group():
+        extra.append(f"🌐 IP: <code>{_esc(ip)}</code>")
+    text, order_markup = order_alert("🚨", title, oid, "Cần người kiểm tra. Mở chi tiết rồi chọn cách xử lý.", extra)
+    rows = [
+        [{"text": "✅ Duyệt chạy ngay", "callback_data": safe_callback_data("adm:approve:", oid)},
+         {"text": "🚀 Gửi lại đối tác", "callback_data": safe_callback_data("adm:retry:", oid)}],
+        [{"text": "🎟 Cấp mã hoàn tiền", "callback_data": safe_callback_data("adm:refund:", oid)},
+         {"text": "🚫 Chặn UID/IP", "callback_data": safe_callback_data("adm:ban:", oid)}],
+    ]
+    text, reply_markup = _for_target(admin_id, text, sanitize_inline_keyboard_markup(
+        {"inline_keyboard": rows + order_markup["inline_keyboard"][-1:]}))
     payload = {
         "chat_id": admin_id,
-        "text": truncate_telegram_html("\n".join(lines), max_len=4096),
+        "text": truncate_telegram_html(text, max_len=4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
         "reply_markup": reply_markup,

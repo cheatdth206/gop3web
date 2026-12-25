@@ -539,30 +539,16 @@ def _send_fulfillment_failure_alert(order_obj, error_msg: str):
             order_obj.set_extra("fail_alert_sent", True)
             return
 
-        kb = None
-        try:
-            from services.telegram_admin_bot import build_order_alert_keyboard
-            kb = build_order_alert_keyboard(oid, order_obj.service_type, status="FAILED")
-        except Exception:
-            kb = None
-        target = order_obj.uid or order_obj.username or order_obj.code or order_obj.link or order_obj.target or "N/A"
-        batch_line = f"• Lô giỏ hàng: <code>{html.escape(bcode)}</code>\n" if bcode else ""
-        if is_timeout:
-            header = f"⏱ <b>[TIMEOUT ĐỐI TÁC {html.escape(partner_title.upper())}: #{html.escape(oid)}]</b>"
-            sync_line = "🛡 <i>Đã bật chống đẩy trùng (needs_sync_verify=True): bấm Đẩy Lại sẽ kiểm tra /batches trước.</i>\n"
-        else:
-            header = f"🚨 <b>[LỖI ĐẨY ĐƠN TỰ ĐỘNG ({html.escape(partner_title)}): #{html.escape(oid)}]</b>"
-            sync_line = ""
-        msg = (
-            f"{header}\n"
-            f"{batch_line}"
-            f"• Dịch vụ: <b>{html.escape(str(order_obj.package_name or order_obj.service_type or ''))}</b>\n"
-            f"• Mục tiêu: <code>{html.escape(str(target))}</code>\n"
-            f"• Lý do kỹ thuật: <code>{html.escape(str(error_msg)[:320])}</code>\n"
-            f"{sync_line}"
-            f"👉 Bấm <b>🚀 Đẩy Lại Đơn Ngay</b> hoặc xử lý trong Admin."
-        )
-        _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
+        from services.telegram_admin_cards import order_alert
+        extra = [f"🧺 Giỏ hàng: <code>{html.escape(bcode)}</code>"] if bcode else []
+        extra.append(f"❗ Lý do: <code>{html.escape(str(error_msg)[:320])}</code>")
+        text, markup = order_alert(
+            "⏱" if is_timeout else "🚨",
+            f"Timeout đối tác {partner_title}" if is_timeout else f"Lỗi gửi đơn sang {partner_title}",
+            {**order_obj.to_dict(), "status": "FAILED"},
+            "Bấm Đẩy lại: hệ thống kiểm tra đơn đã có bên đối tác chưa trước khi gửi, nên không chạy trùng."
+            if is_timeout else "Bấm Đẩy lại khi đã xử lý nguyên nhân, hoặc hoàn voucher cho khách.", extra)
+        _send_msg_with_optional_markup(send_telegram_msg, text, reply_markup=markup)
         order_obj.set_extra("fail_alert_sent", True)
     except Exception as exc:
         logger.warning("[Fulfillment failure alert error] #%s: %s", getattr(order_obj, "order_id", "?"), exc)
@@ -1027,21 +1013,11 @@ def fulfill_single_order(
                 order.set_extra("fulfilled_at", now_dt.isoformat())
                 db.commit()
                 try:
+                    from services.telegram_admin_cards import order_alert
                     from services.telegram_bot import send_telegram_msg
-                    v_code = order.get_extra("voucher_code")
-                    v_note = (
-                        f"• Voucher: <code>{html.escape(str(v_code))}</code> (-{format_currency_vnd(int(order.get_extra('voucher_discount') or 0))})\n"
-                        if v_code
-                        else ""
-                    )
-                    send_telegram_msg(
-                        f"👑 <b>[ĐƠN PREMIUM CHỜ BÀN GIAO: #{html.escape(oid)}]</b>\n"
-                        f"• Gói: <b>{html.escape(str(order.package_name or ''))}</b>\n"
-                        f"• Tài khoản: <code>{html.escape(str(order.target or 'N/A'))}</code>\n"
-                        f"• Zalo: <code>{html.escape(str(order.zalo or 'N/A'))}</code>\n"
-                        f"{v_note}"
-                        f"👉 Admin bàn giao tài khoản trong trang Quản Trị."
-                    )
+                    text, markup = order_alert("👑", "Đơn Premium chờ bàn giao", order,
+                                               "Bấm Bàn giao để gửi tài khoản cho khách.")
+                    send_telegram_msg(text, reply_markup=markup)
                 except Exception:
                     pass
                 return {

@@ -2424,7 +2424,9 @@ def dispatch_bundle_children(
                     from services.telegram_bot import send_telegram_msg
 
                     lines = [
-                        f"📦 <b>[XỬ LÝ COMBO #{html.escape(parent_code)}]</b>",
+                        f"📦 <b>{'Combo có đơn lỗi' if failed_count else 'Combo đã được gửi đi'}</b>",
+                        "",
+                        f"Combo <code>{html.escape(parent_code)}</code>",
                     ]
                     if bundle_slug_label:
                         lines.append(f"• Gói Combo: <code>{html.escape(bundle_slug_label)}</code>")
@@ -2439,7 +2441,9 @@ def dispatch_bundle_children(
                             f"  {icon} <code>{html.escape(str(r.get('child_order_code') or ''))}</code> "
                             f"({html.escape(str(r.get('service_type') or '').upper())}) → {html.escape(str(r.get('map_status') or ''))}"
                         )
-                    send_telegram_msg("\n".join(lines))
+                    lines += ["", "➡️ " + ("Mở giỏ và bấm Thử lại lỗi." if failed_count else "Không cần làm gì thêm.")]
+                    send_telegram_msg("\n".join(lines), reply_markup={"inline_keyboard": [[
+                        {"text": "🧺 Mở giỏ", "callback_data": f"adm:cart:{parent_code}"[:64]}]]})
                 except Exception as tg_err:
                     logger.warning("[dispatch_bundle_children telegram warning] %s: %s", parent_code, tg_err)
 

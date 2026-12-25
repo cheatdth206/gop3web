@@ -19415,7 +19415,7 @@ body.dark-mode .dth-drawer-vip-rank-value,
 html.dark #dthDrawerVipRankText,
 .dark #dthDrawerVipRankText,
 body.dark-mode #dthDrawerVipRankText {
-  color: var(--color-warn-border);
+  color: var(--color-warn-ink);
 }
 
 .dth-drawer-body {

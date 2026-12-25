@@ -5901,6 +5901,20 @@ function parsePositiveWholeNumber(raw) {
   return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null;
 }
 
+function setMxhQuantityValidationState(inputEl, valid, minQ, maxQ) {
+  const message = valid === false
+    ? `Số lượng phải là số nguyên từ ${Number(minQ).toLocaleString("vi-VN")} đến ${Number(maxQ).toLocaleString("vi-VN")} lượt.`
+    : "";
+  // Keep the existing style and aria-invalid handling; render outside the stepper.
+  setInputValidationState(inputEl, valid);
+  const error = document.getElementById("mxhQtyError");
+  if (error) {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+  return message;
+}
+
 function getMxhQuoteBeforeQr(qty,service,vipPct){
   const baseRate=roundMxhUnitPrice(service.price_per_unit||service.unit_price||0.05)||0.05;
   const baseTotal=Math.round(qty*baseRate),saleRate=service.has_sale&&service.sale_price?roundMxhUnitPrice(service.sale_price):baseRate;
@@ -5932,12 +5946,8 @@ function updateMxhSummary() {
   const qtyValid = parsedQty !== null && parsedQty >= minQ && parsedQty <= maxQ;
   const qty = qtyValid ? parsedQty : 0;
 
-  if (qtyInputEl && !isFixedQty && !isCmt) {
-    setInputValidationState(
-      qtyInputEl,
-      qtyValid,
-      qtyValid ? "" : `Số lượng phải là số nguyên từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")} lượt.`
-    );
+  if (qtyInputEl) {
+    setMxhQuantityValidationState(qtyInputEl, isFixedQty || isCmt ? null : qtyValid, minQ, maxQ);
   }
   const qtySliderEl = document.getElementById("mxhQtySlider");
   if (qtySliderEl && !isFixedQty && !isCmt) {
@@ -6052,7 +6062,8 @@ async function handleMxhSubmit() {
     return;
   }
   if (qty === null || qty < minQ || qty > maxQ) {
-    showToast(`Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")}`, "error");
+    const qtyError = setMxhQuantityValidationState(qtyInput, false, minQ, maxQ);
+    showToast(qtyError, "error");
     qtyInput.focus();
     return;
   }
@@ -16470,7 +16481,10 @@ function addToCart(type) {
       return;
     }
     if (qty === null || qty < minQ || qty > maxQ) {
-      showToast(`Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")}.`, "error");
+      const qtyInput = document.getElementById("mxhQtyInput");
+      const qtyError = setMxhQuantityValidationState(qtyInput, false, minQ, maxQ);
+      showToast(qtyError, "error");
+      qtyInput?.focus();
       return;
     }
     let commentsStr = "";

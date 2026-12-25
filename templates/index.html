@@ -1499,7 +1499,8 @@
                     <label for="mxhQtyInput"><span class="step-num">3</span> Số lượng: <span class="req">*</span></label>
                     <span class="mxh-qty-hint-pill" id="mxhQtyHint">100 – 50.000</span>
                   </div>
-                  <div class="mxh-qty-stepper"><button type="button" id="mxhQtyMinus" aria-label="Giảm số lượng">−</button><input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="1" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required><button type="button" id="mxhQtyPlus" aria-label="Tăng số lượng">+</button></div>
+                  <div class="mxh-qty-stepper"><button type="button" id="mxhQtyMinus" aria-label="Giảm số lượng">−</button><input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="1" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" aria-describedby="mxhQtyHint mxhQtyError" required><button type="button" id="mxhQtyPlus" aria-label="Tăng số lượng">+</button></div>
+                  <p id="mxhQtyError" class="zalo-field-error" role="alert" aria-live="polite" hidden></p>
                   <small id="mxhFixedQtyNote" class="mxh-fixed-qty-note" hidden></small>
                 </div>
               </div>

@@ -82,9 +82,17 @@
     return preparedIndex;
   }
 
+  function isAdjacentTransposition(a, b) {
+    if (a.length !== b.length || a.length < 4 || a === b) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i += 1;
+    return i + 1 < a.length && a[i] === b[i + 1] && a[i + 1] === b[i]
+      && a.slice(i + 2) === b.slice(i + 2);
+  }
+
   function scoreTokenAgainstList(tok, tokens) {
     let best = 0;
-    const maxDist = tok.length >= 6 ? 2 : tok.length >= 3 ? 1 : 0;
+    const maxDist = tok.length >= 4 ? 1 : 0;
     for (let i = 0; i < tokens.length; i += 1) {
       const cand = tokens[i];
       if (!cand) continue;
@@ -97,12 +105,12 @@
         if (60 > best) best = 60;
         continue;
       }
-      if (maxDist > 0 && Math.abs(cand.length - tok.length) <= maxDist) {
-        const d = levenshteinBounded(tok, cand, maxDist);
-        if (d <= maxDist) {
-          const s = 50 - d * 14;
-          if (s > best) best = s;
-        }
+      // A bounded typo is weaker than an exact or prefix match, but must
+      // clear the entry threshold. Never fuzzy-match short abbreviations.
+      if (isAdjacentTransposition(tok, cand)) {
+        if (64 > best) best = 64;
+      } else if (maxDist > 0 && cand.length >= 4 && Math.abs(cand.length - tok.length) <= maxDist) {
+        if (levenshteinBounded(tok, cand, maxDist) === 1 && 62 > best) best = 62;
       }
     }
     return best;

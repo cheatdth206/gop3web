@@ -345,7 +345,7 @@
           return;
         }
         const kwMap = [
-          [/\b(locket|gold|dns|shadowrocket)\b/, "locket"],
+          [/\b(locket|lcoket|gold|dns|shadowrocket)\b/, "locket"],
           [/\b(chung\s*suc|cs)\b/, "chungsuc"],
           [/\b(hot|lien\s*quan|lq|like\s*lq)\b/, "hotlike"],
           [/\b(premium|canva|spotify|netflix|chatgpt|capcut)\b/, "premium"],

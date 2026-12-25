@@ -230,6 +230,15 @@ html[data-theme] body.lh-landing-body header.ct-public-header.site-header .brand
 html[data-theme] body.lh-landing-body header.ct-public-header.site-header .dth-pc-nav{display:flex!important;align-items:center!important;gap:7px!important;margin:0!important;min-width:0}
 html[data-theme] body.lh-landing-body header.ct-public-header.site-header .dth-pc-nav .ct-header-nav-link{display:flex!important;border:1.5px solid var(--bb-ink)!important;border-radius:999px!important;min-height:36px!important;padding:6px 14px!important;background:var(--bb-surface)!important;color:var(--bb-ink)!important;font:800 12px/1.15 var(--bb-font)!important;white-space:nowrap!important;text-decoration:none!important}
 html[data-theme] body.lh-landing-body header.ct-public-header.site-header .dth-pc-nav .ct-header-nav-link:hover{background:var(--bb-yellow-accent)!important}
+@media(min-width:1024px){
+/* With the font-size and currency controls on, the right-hand cluster leaves ~600px for the pills: tighten them instead of clipping the last label. */
+html[data-theme] body.lh-landing-body header.ct-public-header.site-header .dth-pc-nav{gap:4px!important}
+html[data-theme] body.lh-landing-body header.ct-public-header.site-header .dth-pc-nav .ct-header-nav-link{padding:6px 9px!important}
+}
+@media(min-width:1024px) and (max-width:1279.98px){
+/* Below ~1280px even the tight pills do not all fit beside the controls: keep the row scrollable and fade its right edge so a cut label reads as "more". */
+html[data-theme] body.lh-landing-body header.ct-public-header.site-header .dth-pc-nav{padding-inline-end:28px!important;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+}
 html[data-theme] body.lh-landing-body header.ct-public-header.site-header #headerCartBtn{width:44px!important;min-width:44px!important;flex:0 0 44px!important;gap:0!important;padding:0!important}
 html[data-theme] body.lh-landing-body header.ct-public-header.site-header #headerCartBtn .dth-cart-label{display:none!important;color:var(--bb-ink)!important;font-size:12px!important}
 html[data-theme] body.lh-landing-body .bento-intro{grid-template-columns:var(--bb-intro-cols)!important;gap:var(--bb-grid-gap)!important;margin-bottom:var(--bb-section-gap)!important}

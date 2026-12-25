@@ -237,6 +237,24 @@ def test_notification_receipt_deduplicates_alias_and_retry_backoff(db, monkeypat
     assert row.attempts == 2
 
 
+def test_notification_receipt_does_not_detach_the_callers_session(db, monkeypatch):
+    """Production uses one thread-scoped session; the receipt must not commit/close it."""
+    from sqlalchemy.orm import scoped_session
+    from services.telegram_order_notifications import claim_notification, finish_notification
+    monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)
+    monkeypatch.setattr(models, "SessionLocal", scoped_session(sessionmaker(bind=db.get_bind())))
+    caller = models.SessionLocal()
+    caller.add(_order("TTQASCOPE", telegram_chat_id="111", status="PAID"))
+    caller.commit()
+    order = caller.get(models.Order, "TTQASCOPE")
+    finish_notification(claim_notification("TTQASCOPE", "PAID", "111"), True)
+    order.status = "CANCELLED"
+    caller.commit()
+    models.SessionLocal.remove()
+    assert models.SessionLocal().get(models.Order, "TTQASCOPE").status == "CANCELLED"
+    models.SessionLocal.remove()
+
+
 def test_second_admin_confirmation_request_supersedes_previous(db, monkeypatch):
     from services.telegram_admin_intents import create_intent, claim_intent
     monkeypatch.setenv("SESSION_SECRET", "qa-not-production-secret-" + "x" * 40)

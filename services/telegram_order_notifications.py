@@ -19,6 +19,13 @@ _ALIASES = {
 }
 
 
+def _independent_session():
+    """Receipts must not share the caller's thread-scoped session: commit()/close() here
+    would detach the caller's order rows and silently drop their later updates."""
+    factory = getattr(models.SessionLocal, "session_factory", None)
+    return factory() if callable(factory) else models.SessionLocal()
+
+
 def normalized_event(event):
     event = str(event).strip().upper()
     return _ALIASES.get(event, event)
@@ -37,7 +44,7 @@ def claim_notification(order_code, event, chat_id, extra_info=None):
         payload["amount"] = int(info.get("amount") or info.get("refund_amount") or 0)
     cipher = telegram_cipher(b"dth-telegram-order-notification-v1").encrypt(json.dumps(payload).encode()).decode() if payload else ""
     now = datetime.now(timezone.utc)
-    db = models.SessionLocal()
+    db = _independent_session()
     try:
         try:
             db.add(models.TelegramOrderNotification(event_id=key, order_code=order_code, event_type=event, chat_id=chat_id,
@@ -62,7 +69,7 @@ def claim_notification(order_code, event, chat_id, extra_info=None):
 
 
 def finish_notification(key, succeeded, *, blocked=False):
-    db = models.SessionLocal()
+    db = _independent_session()
     try:
         row = db.get(models.TelegramOrderNotification, key)
         if row is None:
@@ -86,7 +93,7 @@ def retry_customer_notifications(limit=1, deadline_ts=None):
         return {"attempted": 0, "sent": 0, "skipped": "deadline"}
     from services.telegram_customer_service import notify_customer_order_status
     now = datetime.now(timezone.utc)
-    db = models.SessionLocal()
+    db = _independent_session()
     retry = []
     try:
         rows = db.query(models.TelegramOrderNotification).filter(
@@ -132,7 +139,7 @@ def retry_customer_notifications(limit=1, deadline_ts=None):
             break
         attempted += 1
         # Re-resolve authoritative recipient in the sender before transmitting.
-        db = models.SessionLocal()
+        db = _independent_session()
         try:
             order = db.get(models.Order, order_code) or db.get(models.CartBatch, order_code)
             if order is not None:

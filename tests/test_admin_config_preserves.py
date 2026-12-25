@@ -1,16 +1,16 @@
-import time
 from copy import deepcopy
 
 import app as app_module
 from app import app
 
 
-def admin_client():
+def admin_client(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-config-owner")
     client = app.test_client()
-    with client.session_transaction() as admin_session:
-        admin_session["is_admin"] = True
-        admin_session["admin_expires_at"] = time.time() + 3600
-    return client
+    assert client.post("/api/admin/login", json={"password": "qa-config-owner"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    return client, {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
 
 def test_saving_premium_services_preserves_unsubmitted_services_and_packages(monkeypatch):
@@ -46,8 +46,10 @@ def test_saving_premium_services_preserves_unsubmitted_services_and_packages(mon
     monkeypatch.setattr(app_module, "load_config", load_test_config)
     monkeypatch.setattr(app_module, "save_config", save_test_config)
 
-    response = admin_client().post(
+    client, headers = admin_client(monkeypatch)
+    response = client.post(
         "/api/admin/premium/save-all",
+        headers=headers,
         json={
             "services": {
                 "existing": {"name": "Updated name"},
@@ -116,10 +118,11 @@ def test_saving_partial_package_configs_preserves_existing_entries(monkeypatch):
 
     monkeypatch.setattr(app_module, "load_config", load_test_config)
     monkeypatch.setattr(app_module, "save_config", save_test_config)
-    client = admin_client()
+    client, headers = admin_client(monkeypatch)
 
     premium_response = client.post(
         "/api/admin/premium/save-config",
+        headers=headers,
         json={
             "platform": "chatgpt",
             "packages": {"added": {"name": "Added package", "price": 2000}},
@@ -127,6 +130,7 @@ def test_saving_partial_package_configs_preserves_existing_entries(monkeypatch):
     )
     chung_suc_response = client.post(
         "/api/admin/chungsuc/config",
+        headers=headers,
         json={"packages": {"added": {"name": "Added CS package", "price": 5000}}},
     )
 
@@ -167,15 +171,17 @@ def test_saving_margin_guard_preserves_other_config_and_enforces_auth(monkeypatc
     assert unauth.status_code == 401
     assert unauth.is_json
 
-    client = admin_client()
+    client, headers = admin_client(monkeypatch)
     bad = client.post(
         "/api/admin/margin-guard",
+        headers=headers,
         json={"enabled": True, "min_margin_pct": 999, "action_mode": "auto_raise", "round_step": 500},
     )
     assert bad.status_code == 400
 
     res = client.post(
         "/api/admin/margin-guard",
+        headers=headers,
         json={"enabled": True, "min_margin_pct": 35, "action_mode": "auto_pause", "round_step": 1000},
     )
     assert res.status_code == 200

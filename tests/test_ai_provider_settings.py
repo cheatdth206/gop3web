@@ -1,6 +1,5 @@
 """Synthetic Admin provider settings tests. No live API calls."""
 import json
-import time
 
 import pytest
 
@@ -27,11 +26,10 @@ def isolated_provider(monkeypatch):
 
 def authenticated():
     client = app_mod.app.test_client()
-    with client.session_transaction() as session:
-        session["is_admin"] = True
-        session["admin_expires_at"] = time.time() + 300
-        session["admin_2fa_passed"] = True
-    return client
+    assert client.post("/api/admin/login", json={"password": "qa-test-owner"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    return client, {**AUTH_HEADER, "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
 
 def test_requires_admin_and_reauthentication_and_csrf():
@@ -39,22 +37,22 @@ def test_requires_admin_and_reauthentication_and_csrf():
     assert client.get("/api/admin/ai-provider").status_code == 401
     payload = {"provider": "openai", "model": "gpt-4o-mini", "api_key": QA_KEY}
     assert client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER).status_code == 401
-    client = authenticated()
-    assert client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER).status_code == 400
+    client, headers = authenticated()
+    assert client.post("/api/admin/ai-provider", json=payload, headers=headers).status_code == 400
     payload["password"] = "wrong"
-    assert client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER).status_code == 403
+    assert client.post("/api/admin/ai-provider", json=payload, headers=headers).status_code == 403
     payload["password"] = "qa-test-owner"
-    assert client.post("/api/admin/ai-provider", json=payload, headers={"Origin": "https://invalid.example"}).status_code == 403
+    assert client.post("/api/admin/ai-provider", json=payload, headers={**headers, "Origin": "https://invalid.example"}).status_code == 403
     assert read_override() is None
 
 
 def test_encrypted_storage_and_override_reset(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "QA_SYNTHETIC_ENV_KEY")
-    client = authenticated()
+    client, headers = authenticated()
     assert get_combo_ai_provider_config()["provider"] == "gemini"
     payload = {"provider": "openai", "model": "gpt-4o-mini", "api_key": QA_KEY,
                "password": "qa-test-owner"}
-    response = client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER)
+    response = client.post("/api/admin/ai-provider", json=payload, headers=headers)
     assert response.status_code == 200, response.get_json()
     assert response.get_json()["connection_status"] == "not_verified"
     assert QA_KEY not in response.get_data(as_text=True)
@@ -71,12 +69,12 @@ def test_encrypted_storage_and_override_reset(monkeypatch):
         db.close()
     assert get_combo_ai_provider_config()["api_key"] == QA_KEY
     payload["model"], payload["api_key"] = "gpt-4o", ""
-    assert client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER).status_code == 200
+    assert client.post("/api/admin/ai-provider", json=payload, headers=headers).status_code == 200
     assert get_combo_ai_provider_config()["api_key"] == QA_KEY
     payload["provider"] = "env"
-    assert client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER).status_code == 400
+    assert client.post("/api/admin/ai-provider", json=payload, headers=headers).status_code == 400
     payload["confirm_reset"] = True
-    assert client.post("/api/admin/ai-provider", json=payload, headers=AUTH_HEADER).status_code == 200
+    assert client.post("/api/admin/ai-provider", json=payload, headers=headers).status_code == 200
     assert get_combo_ai_provider_config()["provider"] == "gemini"
 
 
@@ -163,13 +161,13 @@ def test_connection_probe_requires_auth_and_password_and_never_saves(monkeypatch
     # Teardown fixture uses update_override imported directly, not patched module function.
     anonymous=app_mod.app.test_client()
     assert anonymous.post("/api/admin/ai-provider",json=payload,headers=AUTH_HEADER).status_code==401
-    client=authenticated()
-    assert client.post("/api/admin/ai-provider",json={**payload,"password":""},headers=AUTH_HEADER).status_code==400
-    assert client.post("/api/admin/ai-provider",json={**payload,"password":"wrong"},headers=AUTH_HEADER).status_code==403
-    assert client.post("/api/admin/ai-provider",json=payload,headers={"Origin":"https://invalid.example"}).status_code==403
-    assert client.post("/api/admin/ai-provider",json={**payload,"source":"bad"},headers=AUTH_HEADER).status_code==400
+    client, headers=authenticated()
+    assert client.post("/api/admin/ai-provider",json={**payload,"password":""},headers=headers).status_code==400
+    assert client.post("/api/admin/ai-provider",json={**payload,"password":"wrong"},headers=headers).status_code==403
+    assert client.post("/api/admin/ai-provider",json=payload,headers={**headers,"Origin":"https://invalid.example"}).status_code==403
+    assert client.post("/api/admin/ai-provider",json={**payload,"source":"bad"},headers=headers).status_code==400
     assert not seen
-    res=client.post("/api/admin/ai-provider",json=payload,headers=AUTH_HEADER)
+    res=client.post("/api/admin/ai-provider",json=payload,headers=headers)
     assert res.status_code==200 and res.json["http_status"]==404 and seen==["env"]
     assert "no-store" in res.headers["Cache-Control"]
     assert "discard-this-draft" not in res.get_data(as_text=True) and "qa-test-owner" not in res.get_data(as_text=True)

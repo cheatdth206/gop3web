@@ -70,6 +70,9 @@ def test_unpaid_admin_actions_are_blocked(qa_admin, monkeypatch):
     seed_order(factory, 'TTQACANCEL', 'CANCELLED')
     seed_order(factory, 'TTQAPROVIDER', 'PAID', paid=True, provider='sent')
     assert client.post('/api/admin/login', json={'password':'qa-password'}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    headers = {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
     oid = 'TTQAUNPAID'
     for path, payload in [('/api/admin/order/update-status', {'order_id':oid,'status':'COMPLETED','force':True,'reason':'test'}),
                           ('/api/admin/order/push', {'order_id':oid}),
@@ -77,7 +80,7 @@ def test_unpaid_admin_actions_are_blocked(qa_admin, monkeypatch):
                           ('/api/admin/order/update-status', {'order_id':'TTQACANCEL','status':'REFUNDED'}),
                           ('/api/admin/order/update-target', {'order_id':'TTQAPROVIDER','target':'https://example.com'}),
                           ('/api/admin/order/push', {'order_id':'TTQAPROVIDER','override_service_id':123})]:
-        r = client.post(path, json=payload)
+        r = client.post(path, json=payload, headers=headers)
         assert r.status_code == 409, (path, r.status_code, r.json)
     db = factory()
     assert db.get(models.Order, oid).paid_at is None

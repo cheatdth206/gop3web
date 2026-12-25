@@ -9,12 +9,13 @@ from app import app
 import services.telegram_admin_bot as tg_admin
 
 
-def _admin_client():
+def _admin_client(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-telegram-admin")
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
-    return client
+    assert client.post("/api/admin/login", json={"password": "qa-telegram-admin"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    return client, {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
 
 
 def _assert_kb_callbacks_valid(kb):
@@ -404,10 +405,10 @@ def test_admin_setup_webhook_and_status_endpoints(monkeypatch):
     orig_cfg = app_mod.load_config()
     orig_tg = dict(orig_cfg.get("telegram") or {})
     try:
-        client = _admin_client()
+        client, headers = _admin_client(monkeypatch)
         r_setup = client.post(
             "/api/admin/telegram/setup-webhook",
-            headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "evil.attacker.example"},
+            headers={**headers, "X-Forwarded-Proto": "https", "X-Forwarded-Host": "evil.attacker.example"},
         )
         assert r_setup.status_code == 200
         d_setup = r_setup.get_json()

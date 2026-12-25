@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import io
-import time
 
 from PIL import Image
 
@@ -50,12 +49,14 @@ def test_admin_qr_cards_auth_and_feature_flag_gating(monkeypatch):
     assert client.post("/api/admin/qr-cards/generate", json={}).status_code == 401
 
     # Authenticated admin session, flag False -> 404 on both route & API
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-qr-admin")
+    assert client.post("/api/admin/login", json={"password": "qa-qr-admin"}).status_code == 200
+    check = client.get("/api/admin/check-auth")
+    assert check.status_code == 200
+    headers = {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": check.get_json()["csrf_token"]}
     monkeypatch.delenv("FEATURE_ADMIN_QR_CARDS", raising=False)
     assert client.get("/admin/qr-cards").status_code == 404
-    assert client.post("/api/admin/qr-cards/generate", json={}).status_code == 404
+    assert client.post("/api/admin/qr-cards/generate", json={}, headers=headers).status_code == 404
 
     # Authenticated admin, flag True -> 200 with full A6 print sheet + checkboxes + buttons
     monkeypatch.setenv("FEATURE_ADMIN_QR_CARDS", "true")
@@ -83,6 +84,7 @@ def test_admin_qr_cards_auth_and_feature_flag_gating(monkeypatch):
     r_api = client.post(
         "/api/admin/qr-cards/generate",
         json={"slugs": ["tang-hot-lien-quan", "locket-gold"]},
+        headers=headers,
     )
     assert r_api.status_code == 200
     payload = r_api.get_json()

@@ -483,7 +483,7 @@ def validate_required_vn_zalo(raw_val) -> tuple[str | None, str | None]:
     elif compact.startswith("84") and len(compact) == 11:
         compact = "0" + compact[2:]
 
-    if not re.fullmatch(r"0[35789]\d{8}", compact):
+    if not re.fullmatch(r"0[35789][0-9]{8}", compact):
         return None, ZALO_REQUIRED_ERROR_MSG
 
     if compact in _ZALO_JUNK_NUMBERS:

@@ -97,7 +97,7 @@ def validate_lead_contact(contact_type: str, contact: str) -> tuple[bool, str, s
     raw = str(contact or "").strip()
     if ctype == "zalo":
         norm = normalize_phone_canonical(raw)
-        if not re.fullmatch(r"0\d{8,10}", norm):
+        if not re.fullmatch(r"0[0-9]{8,10}", norm):
             return False, "", "Số Zalo không hợp lệ (cần 9–11 chữ số Việt Nam)."
         return True, norm, ""
     if ctype == "telegram":

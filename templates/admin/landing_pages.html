@@ -3,7 +3,7 @@
 {% block title %}Landing page chiến dịch{% endblock %}
 {% block page_title %}Landing page chiến dịch{% endblock %}
 {% block standalone_content %}
-    <h1 id="adminStandaloneHeading">Quản Lý Landing Page Chiến Dịch (/lp/[slug])</h1>
+    <h2 id="adminStandaloneHeading">Quản Lý Landing Page Chiến Dịch (/lp/[slug])</h2>
     <form class="card" id="lpForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px">
       <input name="slug" placeholder="Slug (vd: sale-tiktok)" required>
       <select name="service_slug">{% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}</select>

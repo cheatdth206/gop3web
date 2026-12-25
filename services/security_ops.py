@@ -14,6 +14,7 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -21,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from flask import has_request_context, request
+from flask import g, has_request_context, request
 
 import models
 from models_growth_security import (
@@ -131,12 +132,115 @@ def log_admin_action(
         db.add(row)
         db.commit()
         db.refresh(row)
+        if has_request_context():
+            g._admin_action_audited = True
         return row.id
     except Exception:
         db.rollback()
         return None
     finally:
         db.close()
+
+
+_AUDIT_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_AUDIT_ADMIN_PREFIX = "/api/admin/"
+# Non-secret state flags whose VALUE helps an investigator. Every other body field is
+# recorded by NAME only: free-text values may hold secrets or customer data, and a
+# field called just "key" or "value" cannot be told apart from an API key.
+_AUDIT_VALUE_KEYS = frozenset({
+    "status", "enabled", "is_active", "active", "force", "action", "decision", "service", "service_key",
+})
+_AUDIT_ID_BODY_KEYS = ("order_id", "order_code", "code", "id", "service", "service_key")
+_AUDIT_VERB_RE = re.compile(r"^[a-z][a-z_-]{1,30}$")
+
+
+def _audit_scalar(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        return value[:80]
+    return None
+
+
+def _describe_admin_write(status_code: int) -> dict[str, Any]:
+    path = request.path or ""
+    segs = [s for s in path[len(_AUDIT_ADMIN_PREFIX):].split("/") if s]
+    view_args = {str(k): str(v) for k, v in (request.view_args or {}).items() if v not in (None, "")}
+    body = request.get_json(silent=True)
+
+    entity_id = ""
+    for k, v in view_args.items():
+        if k.lower().endswith(("id", "code")):
+            entity_id = v
+            break
+    if not entity_id and view_args:
+        entity_id = next(iter(view_args.values()))
+    if not entity_id and isinstance(body, dict):
+        for k in _AUDIT_ID_BODY_KEYS:
+            v = body.get(k)
+            if isinstance(v, (str, int)) and str(v).strip():
+                entity_id = str(v).strip()
+                break
+
+    last = segs[-1].lower() if segs else ""
+    id_values = {v.lower() for v in view_args.values()}
+    if len(segs) >= 2 and _AUDIT_VERB_RE.match(last) and last not in id_values:
+        action = last
+    elif request.method == "DELETE":
+        action = "delete"
+    elif status_code == 201:
+        action = "create"
+    else:
+        action = "update"
+
+    after: dict[str, Any] = {"method": request.method, "path": path, "status": status_code}
+    if isinstance(body, dict):
+        after["fields"] = sorted(str(k)[:40] for k in body.keys())[:40]
+        values = {
+            str(k): _audit_scalar(v)
+            for k, v in body.items()
+            if str(k).lower() in _AUDIT_VALUE_KEYS and _audit_scalar(v) is not None
+        }
+        if values:
+            after["values"] = values
+        counts = {str(k)[:40]: len(v) for k, v in body.items() if isinstance(v, (list, tuple))}
+        if counts:
+            after["counts"] = dict(list(counts.items())[:20])
+    elif isinstance(body, list):
+        after["items"] = len(body)
+
+    return {
+        "action": action[:32],
+        "entity": (segs[0] if segs else "admin")[:64],
+        "entity_id": entity_id[:120],
+        "after": after,
+    }
+
+
+def audit_admin_write_response(response):
+    """after_request hook: one audit row for every successful write by a signed-in admin.
+
+    Per-endpoint `log_admin_action(...)` calls were forgotten on most of the ~110 admin
+    write routes, so coverage is enforced here instead of being left to each handler.
+    Handlers that log richer before/after data themselves are not logged twice.
+    Failed (>=400) and unauthenticated requests are skipped so scans cannot flood the log.
+    """
+    try:
+        if (
+            request.method not in _AUDIT_WRITE_METHODS
+            or not (request.path or "").startswith(_AUDIT_ADMIN_PREFIX)
+            or response.status_code >= 400
+            or getattr(g, "_admin_action_audited", False)
+        ):
+            return response
+        from routes.admin import is_admin_authenticated
+
+        if not is_admin_authenticated():
+            return response
+        log_admin_action(**_describe_admin_write(response.status_code))
+    except Exception:
+        pass
+    return response
 
 
 def compute_audit_diff(before_obj: Any, after_obj: Any) -> list[dict[str, Any]]:

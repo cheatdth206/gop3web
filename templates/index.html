@@ -3289,12 +3289,7 @@
 
         <aside class="loupe-aside" aria-label="Thông tin nhanh DTHub">
           <div class="loupe-aside-card">
-            <div class="loupe-logo-box" aria-hidden="true">
-              <svg viewBox="0 0 32 32" width="42" height="42" focusable="false">
-                <path fill="currentColor" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
-                <circle fill="currentColor" cx="24.9" cy="22.1" r="2.4" />
-              </svg>
-            </div>
+            <div class="loupe-logo-box dthub-mark-holder" aria-hidden="true"><img class="dthub-mark-img" src="{{ url_for('static', filename='brand/dthub-mark.svg') }}" alt="" width="56" height="56" decoding="async" draggable="false"></div>
             <div class="loupe-aside-name">DTHub</div>
             <button type="button" class="loupe-primary-cta" data-go-tab="{{ first_tab or 'hotlike' }}">
               <i class="fa-solid fa-bolt" aria-hidden="true"></i>
@@ -3573,16 +3568,10 @@
     <div class="dth-drawer-header">
       <div class="dth-drawer-header-top">
         <a href="/" class="brand-link dth-drawer-brand" aria-label="{{ _brand_name }} Trang chủ">
-          <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
-              <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
-              <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
-              <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
-            </svg>
-          </div>
+          <div class="brand-icon brand-icon--logo dthub-brand-icon" aria-hidden="true"><img class="dthub-mark-img" src="{{ url_for('static', filename='brand/dthub-mark.svg') }}" alt="" width="34" height="34" decoding="async" draggable="false"></div>
           <div class="brand-text">
             <div class="brand-title dthub-brand-wordmark">
-              <span>{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+              <span>{% if (_brand_name or '')|lower == 'dthub' %}<span class="dthub-wm">DT<span class="dthub-wm-hub">Hub</span></span>{% else %}{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span>{% endif %}</span>
             </div>
           </div>
         </a>

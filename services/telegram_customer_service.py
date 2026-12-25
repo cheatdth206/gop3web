@@ -2696,14 +2696,29 @@ def _handle_start_or_cancel(
         zalo_phone=str(sess_row.zalo_phone or ""),
     )
 
-    if not cancelled and raw_arg.startswith("acct_"):
-        from services.telegram_account_link import consume_account_link
-        linked = consume_account_link(db, raw_arg[5:], chat_id)
-        if linked:
-            send_customer_message(chat_id, "✅ Đã liên kết tài khoản DTHub. Bạn có thể xem các đơn thuộc tài khoản này.", reply_markup=_main_menu_keyboard(user_lang))
-            return {"action": "account_linked", "state": STATE_IDLE}
-        send_customer_message(chat_id, "🔐 Liên kết đã hết hạn, đã dùng hoặc tài khoản Telegram này đang thuộc tài khoản DTHub khác. Hãy tạo liên kết mới tại /tai-khoan.", reply_markup=_main_menu_keyboard(user_lang))
-        return {"action": "account_link_rejected", "state": STATE_IDLE}
+    # Login or account link started on the web: the code must be typed into that same browser.
+    if not cancelled and raw_arg.startswith(("login_", "acct_")):
+        from services.login_challenge import issue_telegram_code
+        issued = None
+        if raw_arg.startswith("login_"):
+            issued = issue_telegram_code(db, raw_arg[6:], chat_id, first_name or (f"@{username}" if username else ""))
+        if issued is None:
+            send_customer_message(
+                chat_id,
+                "🔐 Yêu cầu đã hết hạn, đã dùng hoặc đã gửi quá nhiều mã. "
+                "Hãy mở lại trang Đăng nhập hoặc Tài khoản trên DTHub để lấy yêu cầu mới.",
+                reply_markup=_main_menu_keyboard(user_lang),
+            )
+            return {"action": "login_code_rejected", "state": STATE_IDLE}
+        code, purpose = issued
+        title = "Mã liên kết tài khoản DTHub" if purpose == "link" else "Mã đăng nhập DTHub"
+        send_customer_message(
+            chat_id,
+            f"🔐 <b>{title}</b>\n\n<code>{code}</code>\n\n"
+            "Nhập mã này vào đúng trang DTHub bạn vừa mở. Mã chỉ dùng một lần, hiệu lực trong 10 phút.\n\n"
+            "⚠️ Không gửi mã cho bất kỳ ai. Nếu có người gửi cho bạn liên kết này, hãy bỏ qua.",
+        )
+        return {"action": "login_code_sent", "state": STATE_IDLE}
 
     # Explicit user-triggered CTV VietQR quote; no money moved until bank reconciliation.
     if not cancelled and raw_arg.lower() == "ctv300":

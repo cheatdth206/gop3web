@@ -1,0 +1,17 @@
+{# Shared code-entry step for customer login and account linking. Driven by static/js/auth_code.js. #}
+{% macro auth_code_step(submit_label) %}
+<form class="dth-code-step" data-code-step novalidate hidden>
+  <p class="dth-code-hint" data-code-hint tabindex="-1"></p>
+  <a class="dth-btn-outline dth-btn-full dth-code-bot" data-code-bot href="#" target="_blank" rel="noopener noreferrer" hidden>Mở bot Telegram để nhận mã</a>
+  <div class="dth-wizard-field">
+    <label for="authCodeInput">Mã 6 số</label>
+    <input type="text" id="authCodeInput" class="dth-wizard-input dth-code-input" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="8" placeholder="••••••" aria-describedby="authCodeFeedback" required>
+  </div>
+  <button type="submit" class="dth-btn-primary dth-btn-full" data-code-submit>{{ submit_label }}</button>
+  <div class="dth-code-actions">
+    <button type="button" class="dth-btn-outline" data-code-resend>Gửi lại mã</button>
+    <button type="button" class="dth-btn-outline" data-code-back>Chọn cách khác</button>
+  </div>
+</form>
+<div id="authCodeFeedback" class="dth-auth-feedback" data-code-feedback role="status" aria-live="polite" hidden></div>
+{% endmacro %}

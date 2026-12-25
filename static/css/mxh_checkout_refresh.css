@@ -125,3 +125,8 @@ html[data-theme] body #panel-mxh #mxhForm .mxh-refresh-right #mxhCalloutPanel .m
 #panel-mxh .mxh-mobile-checkout-summary #mxhCheckoutSelection{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:750}
 #panel-mxh .mxh-checkout-details{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap;font-size:.69rem}
 @media(max-width:1023px){#panel-mxh .mxh-mobile-checkout-summary #mxhCheckoutSelection{font-size:.76rem}#panel-mxh .mxh-checkout-actions #btnSubmitMXH span{white-space:nowrap!important}}
+@media(max-width:767px){
+html[data-theme][data-bento-surface="1"] body.lh-landing-body #panel-mxh .mxh-refresh-card :is(#mxhPlatformFilter,#mxhActionFilter)>button,#panel-mxh .mxh-refresh-card :is(#mxhPlatformFilter,#mxhActionFilter)>button{min-height:44px!important}
+#panel-mxh .mxh-sort-cycle,html[data-theme] body.lh-landing-body #panel-mxh .mxh-picker-controls #mxhSecondaryFilters .mxh-secondary-filters-summary{min-height:44px!important;min-width:44px!important}
+#panel-mxh .mxh-picker-controls #mxhSecondaryFilters:not([open]){min-width:44px}
+}

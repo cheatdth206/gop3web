@@ -816,7 +816,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   overflow: hidden;
 }
 
-.topbar-title h2 {
+.topbar-title :is(h1, h2) {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
@@ -828,7 +828,7 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   text-overflow: ellipsis;
 }
 
-.topbar-title h2 .topbar-status-dot {
+.topbar-title :is(h1, h2) .topbar-status-dot {
   vertical-align: middle;
   margin-right: 8px;
   margin-top: -2px;
@@ -4716,7 +4716,7 @@ textarea.admin-input {
     gap: 7px;
   }
 
-  .topbar-title h2 {
+  .topbar-title :is(h1, h2) {
     font-size: 0.94rem;
   }
 
@@ -4804,7 +4804,7 @@ textarea.admin-input {
     gap: 6px;
   }
 
-  .topbar-title h2 {
+  .topbar-title :is(h1, h2) {
     font-size: 0.94rem;
   }
 
@@ -5234,7 +5234,7 @@ textarea.admin-input {
     display: none;
   }
 
-  .topbar-title h2 {
+  .topbar-title :is(h1, h2) {
     flex: 1 1 auto;
     font-size: 0.92rem;
   }

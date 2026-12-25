@@ -1369,6 +1369,12 @@ def _maybe_gzip_response(response):
 
 
 @app.after_request
+def _audit_admin_writes(response):
+    from services.security_ops import audit_admin_write_response
+    return audit_admin_write_response(response)
+
+
+@app.after_request
 def add_cache_headers(response):
     if (
         request.path.startswith("/api/admin/")
@@ -6342,7 +6348,7 @@ def create_hotlike_order():
 
     if not is_gift:
         uid = re.sub(r"\s+", "", uid)
-        if not re.fullmatch(r"\d{5,25}", uid):
+        if not re.fullmatch(r"[0-9]{5,25}", uid):
             return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID Liên Quân (5–25 chữ số)."}), 400
         fw_err = _check_firewall_after_target_extract(client_ip, zalo, uid)
         if fw_err is not None:
@@ -9553,7 +9559,7 @@ def customer_update_target():
             db_order.target = cleaned_val
         elif stype == "hotlike":
             cleaned_val = re.sub(r"\s+", "", new_target)
-            if not re.fullmatch(r"\d{5,25}", cleaned_val):
+            if not re.fullmatch(r"[0-9]{5,25}", cleaned_val):
                 return jsonify({"success": False, "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
             db_order.uid = cleaned_val
             db_order.code = cleaned_val

@@ -20,12 +20,12 @@ with sync_playwright() as p:
   pg.locator('#dthDrawerCloseBtn').click();pg.wait_for_timeout(200)
   assert pg.locator('html').get_attribute('data-theme')=='dark';pg.screenshot(path=f'/tmp/dth-auth-switch-{w}.png')
   pg.locator('#dthMobileStickyBar [aria-label="Tài khoản"]').click();pg.wait_for_function("document.documentElement.dataset.theme==='dark'")
-  assert pg.locator('#magicEmailInput').is_visible()
-  data=pg.evaluate("""() => {let el=document.querySelector('.dth-login-card'),f=document.querySelector('#magicEmailInput');return [getComputedStyle(el).backgroundColor,getComputedStyle(f).backgroundColor,getComputedStyle(f).color]}""")
+  assert pg.locator('#loginEmailInput').is_visible()
+  data=pg.evaluate("""() => {let el=document.querySelector('.dth-login-card'),f=document.querySelector('#loginEmailInput');return [getComputedStyle(el).backgroundColor,getComputedStyle(f).backgroundColor,getComputedStyle(f).color]}""")
   assert data[0]!='rgb(255, 255, 255)',data
   pg.screenshot(path=f'/tmp/dth-auth-login-final-{w}.png')
   # empty input validation only, no POST.
-  pg.locator('#btnMagicLinkSubmit').click();pg.wait_for_timeout(150)
+  pg.locator('#btnEmailCodeSubmit').click();pg.wait_for_timeout(150)
   pg.locator('#dthMobileStickyBar [aria-label="Dịch vụ"]').click();pg.wait_for_function("document.body.dataset.homeSection==='services'")
   assert pg.locator('#dthServicePicker').is_visible() and not pg.locator('.bento-intro').is_visible()
   pg.locator('#dthMobileStickyBar [aria-label="Hỗ trợ"]').click();pg.wait_for_function("document.body.dataset.homeSection==='support'")

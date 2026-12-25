@@ -303,36 +303,37 @@ class ZaloAuthProvider(AuthProvider):
         )
 
 
-def _build_magic_link_email_text(verify_url: str, recipient_email: str) -> str:
+CODE_EMAIL_SUBJECT = "Mã đăng nhập DTHub (hiệu lực 10 phút)"
+
+
+def _build_code_email_text(code: str, recipient_email: str) -> str:
     return (
-        "DTHub - Đăng nhập tài khoản\n"
-        "=============================\n\n"
+        "DTHub - Mã đăng nhập\n"
+        "====================\n\n"
         f"Xin chào {recipient_email},\n\n"
-        "Bạn vừa yêu cầu liên kết đăng nhập 1 lần vào hệ thống DTHub.\n"
-        "Bấm vào liên kết bên dưới để đăng nhập ngay (hiệu lực trong 15 phút):\n\n"
-        f"{verify_url}\n\n"
+        f"Mã của bạn là: {code}\n\n"
+        "Nhập mã này vào đúng trang DTHub bạn đang mở. Mã có hiệu lực trong 10 phút và chỉ dùng 1 lần.\n\n"
         "Lưu ý bảo mật:\n"
-        "- Liên kết chỉ sử dụng được 1 lần duy nhất.\n"
-        "- Không chia sẻ liên kết này cho bất kỳ ai.\n"
-        "- Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.\n\n"
+        "- Không chia sẻ mã này cho bất kỳ ai, kể cả người tự xưng là nhân viên DTHub.\n"
+        "- Nếu bạn không yêu cầu mã, hãy bỏ qua email này.\n\n"
         "Trân trọng,\n"
         "Đội ngũ DTHub • https://dth206.vercel.app\n"
     )
 
 
-def _build_magic_link_email_html(verify_url: str, recipient_email: str) -> str:
-    safe_url = html.escape(verify_url, quote=True)
+def _build_code_email_html(code: str, recipient_email: str) -> str:
+    safe_code = html.escape(code, quote=True)
     safe_email = html.escape(recipient_email, quote=True)
     return f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Liên kết đăng nhập DTHub</title>
+  <title>Mã đăng nhập DTHub</title>
 </head>
 <body style="margin:0;padding:0;background-color:#F5F3FF;font-family:'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#14121F;-webkit-font-smoothing:antialiased;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-    Liên kết đăng nhập 1 lần tại DTHub (hiệu lực 15 phút) cho {safe_email}.
+    Mã dùng 1 lần tại DTHub (hiệu lực 10 phút) cho {safe_email}.
   </div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F5F3FF;padding:28px 14px;">
     <tr>
@@ -347,7 +348,7 @@ def _build_magic_link_email_html(verify_url: str, recipient_email: str) -> str:
                     <span style="display:inline-block;padding:6px 14px;background-color:#5246C4;color:#FFFFFF;font-size:15px;font-weight:800;letter-spacing:-0.02em;border-radius:999px;border:2px solid #27253A;">DTHub</span>
                   </td>
                   <td align="right" style="vertical-align:middle;">
-                    <span style="display:inline-block;padding:4px 11px;background-color:#FFE3F0;color:#9D174D;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;border-radius:999px;border:1.5px solid #F9A8D4;">Đăng nhập 1 chạm</span>
+                    <span style="display:inline-block;padding:4px 11px;background-color:#FFE3F0;color:#9D174D;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;border-radius:999px;border:1.5px solid #F9A8D4;">Mã 6 số</span>
                   </td>
                 </tr>
               </table>
@@ -366,50 +367,34 @@ def _build_magic_link_email_html(verify_url: str, recipient_email: str) -> str:
                 <tr>
                   <td style="padding:28px 26px 24px 26px;">
                     <h1 style="margin:0 0 10px 0;font-size:24px;line-height:1.25;font-weight:800;letter-spacing:-0.02em;color:#14121F;">
-                      Xác nhận đăng nhập <span style="color:#5246C4;">DTHub</span>
+                      Mã đăng nhập <span style="color:#5246C4;">DTHub</span>
                     </h1>
                     <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;color:#3C3856;">
-                      Xin chào, bạn vừa yêu cầu liên kết đăng nhập nhanh vào tài khoản DTHub để đồng bộ lịch sử đơn hàng và tra cứu tiện lợi hơn.
+                      Xin chào, hãy nhập mã dưới đây vào đúng trang DTHub bạn đang mở.
                     </p>
 
                     <!-- Recipient Pill Box -->
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;background-color:#F5F3FF;border:1.5px solid #D9D4EC;border-radius:14px;">
                       <tr>
                         <td style="padding:12px 16px;">
-                          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#5B5676;margin-bottom:3px;">Tài khoản đăng nhập</div>
+                          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#5B5676;margin-bottom:3px;">Email nhận mã</div>
                           <div style="font-size:14px;font-weight:700;color:#14121F;word-break:break-all;">{safe_email}</div>
                         </td>
                       </tr>
                     </table>
 
-                    <!-- Primary CTA Button -->
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;">
-                      <tr>
-                        <td align="center">
-                          <a href="{safe_url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;width:100%;max-width:340px;box-sizing:border-box;padding:15px 24px;background-color:#5246C4;color:#FFFFFF;font-size:16px;font-weight:700;line-height:1.2;text-align:center;text-decoration:none;border-radius:999px;border:2px solid #27253A;box-shadow:0 3px 0 #27253A;">
-                            Đăng nhập DTHub ngay &rarr;
-                          </a>
-                        </td>
-                      </tr>
-                    </table>
+                    <!-- One-time code -->
+                    <div style="margin:0 0 22px 0;padding:18px 12px;background-color:#FBFAFF;border:2px solid #27253A;border-radius:16px;text-align:center;font-family:'Courier New',Courier,monospace;font-size:34px;line-height:1.2;font-weight:700;letter-spacing:8px;color:#14121F;">{safe_code}</div>
 
                     <!-- Security & TTL Info -->
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px 0;background-color:#E9F8EF;border:1.5px solid #86D4A3;border-radius:14px;">
                       <tr>
                         <td style="padding:12px 15px;font-size:13px;line-height:1.55;color:#116932;">
-                          <strong>Hiệu lực 15 phút • Chỉ dùng 1 lần</strong><br>
-                          Liên kết sẽ tự động vô hiệu ngay sau khi bạn bấm vào hoặc hết hạn sau 15 phút. Không cần mật khẩu, không gửi SMS.
+                          <strong>Hiệu lực 10 phút • Chỉ dùng 1 lần</strong><br>
+                          Không chia sẻ mã này cho bất kỳ ai, kể cả người tự xưng là nhân viên DTHub.
                         </td>
                       </tr>
                     </table>
-
-                    <!-- Fallback Copy Link -->
-                    <div style="padding:12px 14px;background-color:#FBFAFF;border:1.5px dashed #CFC8F8;border-radius:12px;">
-                      <div style="font-size:12px;font-weight:600;color:#5B5676;margin-bottom:4px;">
-                        Nếu nút bên trên không hoạt động, hãy sao chép và dán đường dẫn sau vào trình duyệt:
-                      </div>
-                      <a href="{safe_url}" target="_blank" rel="noopener noreferrer" style="font-size:12px;line-height:1.45;color:#5246C4;word-break:break-all;text-decoration:underline;">{safe_url}</a>
-                    </div>
                   </td>
                 </tr>
               </table>
@@ -419,7 +404,7 @@ def _build_magic_link_email_html(verify_url: str, recipient_email: str) -> str:
           <!-- Footer -->
           <tr>
             <td align="center" style="padding:18px 10px 6px 10px;font-size:12px;line-height:1.55;color:#5B5676;">
-              Nếu bạn không thực hiện yêu cầu đăng nhập này, bạn có thể yên tâm bỏ qua email.<br>
+              Nếu bạn không yêu cầu mã này, bạn có thể yên tâm bỏ qua email.<br>
               <strong style="color:#3C3856;">DTHub</strong> &bull; <a href="https://dth206.vercel.app" style="color:#5246C4;text-decoration:none;font-weight:600;">dth206.vercel.app</a>
             </td>
           </tr>
@@ -431,8 +416,8 @@ def _build_magic_link_email_html(verify_url: str, recipient_email: str) -> str:
 </html>"""
 
 
-class EmailMagicLinkProvider(AuthProvider):
-    """Email Magic Link authentication via Resend, Brevo HTTP API, or SMTP (no SMS/OTP)."""
+class EmailCodeProvider(AuthProvider):
+    """One-time login codes by email via Resend, Brevo HTTP API, or SMTP."""
 
     def __init__(
         self,
@@ -463,7 +448,7 @@ class EmailMagicLinkProvider(AuthProvider):
         return bool(self._api_key or self._smtp_host)
 
     def get_authorize_url(self, state: str, code_challenge: str) -> str:
-        return f"/api/auth/magic-link/verify?token={state}"
+        return "/dang-nhap"
 
     def exchange_code(self, code: str, code_verifier: str) -> AuthIdentity:
         email = code_verifier.strip().lower()
@@ -475,9 +460,9 @@ class EmailMagicLinkProvider(AuthProvider):
             email=email,
         )
 
-    def _send_via_smtp(self, email: str, verify_url: str, html_body: str, text_body: str) -> dict:
+    def _send_via_smtp(self, email: str, html_body: str, text_body: str) -> dict:
         msg = EmailMessage()
-        msg["Subject"] = "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)"
+        msg["Subject"] = CODE_EMAIL_SUBJECT
         msg["From"] = f"DTHub <{self._sender}>"
         msg["To"] = email
         msg.set_content(text_body)
@@ -503,14 +488,14 @@ class EmailMagicLinkProvider(AuthProvider):
             _emit_auth_warn(f"email_smtp_send_failed exc={type(exc).__name__}")
             raise AuthProviderError("email_send_failed", status_code=503)
 
-    def send_magic_link(self, email: str, verify_url: str) -> dict:
+    def send_code(self, email: str, code: str) -> dict:
         if not self.is_configured:
             raise AuthProviderError("email_provider_not_configured", status_code=503)
-        html_body = _build_magic_link_email_html(verify_url, email)
-        text_body = _build_magic_link_email_text(verify_url, email)
+        html_body = _build_code_email_html(code, email)
+        text_body = _build_code_email_text(code, email)
         # Prefer HTTP API providers (Resend / Brevo) when EMAIL_PROVIDER_API_KEY is set; otherwise SMTP
         if not self._api_key and self._smtp_host:
-            return self._send_via_smtp(email, verify_url, html_body, text_body)
+            return self._send_via_smtp(email, html_body, text_body)
         try:
             if self._api_key.startswith("xkeysib-"):
                 resp = requests.post(
@@ -519,7 +504,7 @@ class EmailMagicLinkProvider(AuthProvider):
                     json={
                         "sender": {"email": self._sender, "name": "DTHub"},
                         "to": [{"email": email}],
-                        "subject": "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)",
+                        "subject": CODE_EMAIL_SUBJECT,
                         "textContent": text_body,
                         "htmlContent": html_body,
                     },
@@ -532,7 +517,7 @@ class EmailMagicLinkProvider(AuthProvider):
                     json={
                         "from": f"DTHub <{self._sender}>",
                         "to": [email],
-                        "subject": "Liên kết đăng nhập DTHub (hết hạn sau 15 phút)",
+                        "subject": CODE_EMAIL_SUBJECT,
                         "text": text_body,
                         "html": html_body,
                     },
@@ -547,14 +532,14 @@ class EmailMagicLinkProvider(AuthProvider):
 
 
 class DevConsoleProvider(AuthProvider):
-    """Development fallback when EMAIL_PROVIDER_API_KEY and SMTP_HOST are unset; logs link locally only."""
+    """Development fallback when EMAIL_PROVIDER_API_KEY and SMTP_HOST are unset; logs the code locally only."""
 
     @property
     def is_configured(self) -> bool:
         return False
 
     def get_authorize_url(self, state: str, code_challenge: str) -> str:
-        return f"/api/auth/magic-link/verify?token={state}"
+        return "/dang-nhap"
 
     def exchange_code(self, code: str, code_verifier: str) -> AuthIdentity:
         email = code_verifier.strip().lower()
@@ -566,16 +551,16 @@ class DevConsoleProvider(AuthProvider):
             email=email,
         )
 
-    def send_magic_link(self, email: str, verify_url: str) -> dict:
+    def send_code(self, email: str, code: str) -> dict:
         if is_production_runtime():
             raise AuthProviderError("email_provider_not_configured", status_code=503)
-        # Only log link path in local dev mode; never log production OAuth tokens/secrets
-        logger.info("[DEV_MAGIC_LINK] email=%s url=%s", email, verify_url)
+        # Reached in local development only; production raises above and never logs a code
+        logger.info("[DEV_LOGIN_CODE] email=%s code=%s", email, code)
         return {"sent": True, "dev_mode": True}
 
 
-def get_email_magic_provider() -> EmailMagicLinkProvider | DevConsoleProvider:
-    provider = EmailMagicLinkProvider()
+def get_email_code_provider() -> EmailCodeProvider | DevConsoleProvider:
+    provider = EmailCodeProvider()
     if provider.is_configured:
         return provider
     return DevConsoleProvider()

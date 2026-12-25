@@ -15,6 +15,7 @@ from services.auth_providers import AuthIdentity, AuthProviderError, ZaloAuthPro
 from services.auth_session import get_session_cookie_name
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ORIGIN = {"Origin": "http://localhost"}
 
 
 def test_auth_css_has_zero_hex():
@@ -46,7 +47,7 @@ def test_zalo_routes_disabled_and_redirect_gracefully(monkeypatch):
     assert r_cb_api.get_json()["ok"] is False
 
 
-def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeypatch):
+def test_email_code_dev_fallback_one_time_and_no_secret_in_client_assets(monkeypatch):
     _reset_auth_rate_limits()
     monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
     monkeypatch.delenv("SMTP_HOST", raising=False)
@@ -60,12 +61,12 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
     assert "Đăng nhập bằng Zalo" not in login_html
     assert "btnZaloLogin" not in login_html
     assert "Chế độ dev" not in login_html
-    assert 'id="magicLinkForm"' not in login_html
+    assert 'id="emailCodeForm"' not in login_html
     assert "SENTINEL_ZALO_SECRET_NEVER_EXPOSE" not in login_html
 
-    # On production without mail provider, magic-link API returns 503 without leaking dev_mode/console
+    # On production without mail provider, the code API returns 503 without leaking dev_mode/console
     monkeypatch.setenv("VERCEL", "1")
-    req_prod = client.post("/api/auth/magic-link/request", json={"email": "prod@example.com"})
+    req_prod = client.post("/api/auth/email-code/request", json={"email": "prod@example.com"}, headers=ORIGIN)
     assert req_prod.status_code == 503
     prod_json = req_prod.get_json()
     assert prod_json["ok"] is False
@@ -73,8 +74,12 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
     assert "console" not in str(prod_json).lower()
     monkeypatch.delenv("VERCEL", raising=False)
 
-    # Request magic link in local dev -> friendly message without leaking dev_mode/console
-    req = client.post("/api/auth/magic-link/request", json={"email": "tester@example.com"})
+    # Request a code in local dev -> friendly message without leaking dev_mode/console
+    from services import auth_providers
+    sent = []
+    monkeypatch.setattr(auth_providers.logger, "info", lambda msg, *args: sent.append(args))
+    email = f"tester_{secrets.token_hex(6)}@example.com"
+    req = client.post("/api/auth/email-code/request", json={"email": email}, headers=ORIGIN)
     assert req.status_code == 200
     req_json = req.get_json()
     assert req_json["ok"] is True
@@ -84,7 +89,7 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
     # When a real email provider (e.g. Resend/SMTP) is configured, login page shows email form cleanly without dev pill
     monkeypatch.setenv("EMAIL_PROVIDER_API_KEY", "re_test_key_123456")
     login_html_enabled = client.get("/dang-nhap").get_data(as_text=True)
-    assert 'id="magicLinkForm"' in login_html_enabled
+    assert 'id="emailCodeForm"' in login_html_enabled
     assert "Chế độ dev" not in login_html_enabled
     assert 'inputmode="email"' in login_html_enabled
     assert 'autocapitalize="none"' in login_html_enabled
@@ -93,26 +98,22 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
     assert 'id="dthMobileStickyBar"' in login_html_enabled
     monkeypatch.delenv("EMAIL_PROVIDER_API_KEY", raising=False)
 
-    # Ensure raw token is NOT stored unhashed in DB (only SHA256 64-hex hash)
+    # Ensure the code is NOT stored in clear in DB (only a 64-hex keyed hash)
+    code = sent[-1][1]
+    assert re.fullmatch(r"[0-9]{6}", code) and code not in str(req_json)
     db = models.SessionLocal()
     try:
-        row = db.query(models.AuthMagicLink).filter(models.AuthMagicLink.email == "tester@example.com").order_by(models.AuthMagicLink.created_at.desc()).first()
-        assert row is not None
-        assert len(row.token_hash) == 64
-        # Mint known token to test verify + 1-time replay guard
-        known = f"test_known_magic_token_{secrets.token_hex(8)}"
-        row.token_hash = hashlib.sha256(known.encode("utf-8")).hexdigest()
-        db.commit()
+        row = db.query(models.AuthLoginChallenge).filter_by(email=email).one()
+        assert len(row.code_hash) == 64 and code not in row.code_hash
     finally:
         db.close()
 
-    v1 = client.get(f"/api/auth/magic-link/verify?token={known}")
-    assert v1.status_code == 302
+    v1 = client.post("/api/auth/code/verify", json={"code": code}, headers=ORIGIN)
+    assert v1.status_code == 200
     assert client.get("/api/auth/me").get_json()["authenticated"] is True
 
-    # Replay same magic link token fails
-    v2 = client.get(f"/api/auth/magic-link/verify?token={known}", headers={"Accept": "application/json"})
-    assert v2.status_code == 400
+    # Replay of the same code fails
+    assert client.post("/api/auth/code/verify", json={"code": code}, headers=ORIGIN).status_code == 410
 
     # Logout clears session
     assert client.post("/api/auth/logout").status_code == 200
@@ -125,16 +126,14 @@ def test_magic_link_dev_fallback_one_time_and_no_secret_in_client_assets(monkeyp
                 assert "ZALO_APP_SECRET" not in f.read_text(encoding="utf-8", errors="ignore")
 
 
-def test_magic_link_html_email_template_and_login_bundle(monkeypatch):
-    from services.auth_providers import _build_magic_link_email_html, _build_magic_link_email_text
+def test_code_email_template_and_login_bundle(monkeypatch):
+    from services.auth_providers import _build_code_email_html, _build_code_email_text
 
-    url = "https://dth206.vercel.app/api/auth/magic-link/verify?token=abc_123&x=<tag>"
-    html_body = _build_magic_link_email_html(url, 'user+test@example.com')
-    text_body = _build_magic_link_email_text(url, 'user+test@example.com')
-    assert "Xác nhận đăng nhập" in html_body
-    assert "Đăng nhập DTHub ngay" in html_body
-    assert "Hiệu lực 15 phút" in html_body
-    assert "user+test@example.com" in html_body
+    html_body = _build_code_email_html("042137", "user+<tag>@example.com")
+    text_body = _build_code_email_text("042137", "user+test@example.com")
+    assert "Mã đăng nhập" in html_body
+    assert "042137" in html_body and "042137" in text_body
+    assert "Hiệu lực 10 phút" in html_body
     assert "<tag>" not in html_body
     assert "&lt;tag&gt;" in html_body
     assert "DTHub" in text_body

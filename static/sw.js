@@ -52,7 +52,6 @@ const NEVER_CACHE_PREFIXES = [
   '/api/auth',
   '/api/auth/zalo',
   '/api/auth/telegram',
-  '/api/auth/magic-link',
   '/api/account',
   '/api/tra-cuu',
   '/api/push',

@@ -27,6 +27,19 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _FONT_BOLD_PATH = _PROJECT_ROOT / "private_assets" / "fonts" / "BeVietnamPro-Bold.ttf"
 _FONT_MEDIUM_PATH = _PROJECT_ROOT / "private_assets" / "fonts" / "BeVietnamPro-Medium.ttf"
 
+_BRAND_MARK_PATH = _PROJECT_ROOT / "private_assets" / "brand" / "dthub-mark-256.png"
+
+
+@lru_cache(maxsize=4)
+def _load_brand_mark(size: int) -> "Image.Image | None":
+    """The DTHub logo mark (RGBA) resized to `size` px, or None if the file is not bundled."""
+    try:
+        with Image.open(_BRAND_MARK_PATH) as src:
+            return src.convert("RGBA").resize((size, size), Image.LANCZOS)
+    except (OSError, ValueError):
+        return None
+
+
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _HTML_TAG_RE = re.compile(r"<[^>]*>")
 _WS_RE = re.compile(r"\s+")
@@ -235,10 +248,14 @@ def render_og_png(
     draw.rounded_rectangle((36, 36, OG_WIDTH - 36, OG_HEIGHT - 36), radius=28, outline=(255, 255, 255, 48), width=2)
 
     # Top-left: DTHub emblem + wordmark + category badge
-    draw.rounded_rectangle((72, 68, 128, 124), radius=14, fill=(255, 255, 255, 255))
-    logo_d_font = _load_font("bold", 34)
-    draw.text((86, 73), "D", font=logo_d_font, fill=(100, 89, 219, 255))
-    draw.ellipse((110, 104, 120, 114), fill=(255, 61, 154, 255))
+    mark = _load_brand_mark(56)
+    if mark is not None:
+        img.alpha_composite(mark, (72, 68))
+    else:  # brand file missing from the bundle: keep the old plain emblem rather than failing the image
+        draw.rounded_rectangle((72, 68, 128, 124), radius=14, fill=(255, 255, 255, 255))
+        logo_d_font = _load_font("bold", 34)
+        draw.text((86, 73), "D", font=logo_d_font, fill=(100, 89, 219, 255))
+        draw.ellipse((110, 104, 120, 114), fill=(255, 61, 154, 255))
 
     wordmark_font = _load_font("bold", 36)
     draw.text((144, 74), "DTHub", font=wordmark_font, fill=(255, 255, 255, 255))

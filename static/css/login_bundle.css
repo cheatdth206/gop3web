@@ -254,7 +254,8 @@ input {
 .dth-auth-page [tabindex]:focus-visible,
 #btnThemeToggle:focus-visible,
 .ct-skip-link:focus-visible {
-  outline: none !important;
+  outline: 2px solid var(--color-brand) !important;
+  outline-offset: 2px !important;
   box-shadow: var(--ring-focus) !important;
 }
 

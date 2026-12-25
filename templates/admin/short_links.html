@@ -3,7 +3,7 @@
 {% block title %}Link rút gọn & in QR{% endblock %}
 {% block page_title %}Link rút gọn & in QR{% endblock %}
 {% block standalone_content %}
-    <h1 id="adminStandaloneHeading">Link Rút Gọn & Mã QR In Dán (/r/[code])</h1>
+    <h2 id="adminStandaloneHeading">Link Rút Gọn & Mã QR In Dán (/r/[code])</h2>
     <form class="card" id="slForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select name="service_slug">{% for s in services %}<option value="{{ s.slug }}">{{ s.name or s.slug }}</option>{% endfor %}</select>
       <input name="target_path" placeholder="Đường dẫn đích (mặc định /dich-vu/<slug>)">

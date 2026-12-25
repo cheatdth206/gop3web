@@ -9,7 +9,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 import models
 from services.telegram_order_access import customer_owns_order, customer_owns_batch, owned_orders_query, order_recipient_chat
-from services.telegram_account_link import issue_account_link, consume_account_link
+from services.login_challenge import create_telegram_challenge, deeplink_token, issue_telegram_code, verify_code
+from services.account_linking import link_identity
 from services.telegram_update_receipts import claim_update, finish_update, get_update_state
 
 
@@ -18,7 +19,7 @@ def db(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
     from models_growth_security import AdminAuditLog
     import models_growth_security
-    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.TelegramAccountLink.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, models.TelegramOrderNotification.__table__, AdminAuditLog.__table__])
+    models.Base.metadata.create_all(engine, tables=[models.AuthUser.__table__, models.Order.__table__, models.CartBatch.__table__, models.AuthLoginChallenge.__table__, models.TelegramUpdateReceipt.__table__, models.TelegramAdminIntent.__table__, models.TelegramCustomerSession.__table__, models.TelegramOrderNotification.__table__, AdminAuditLog.__table__])
     monkeypatch.setattr(models_growth_security, "ensure_growth_security_tables", lambda: None)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(models, "SessionLocal", factory)
@@ -63,29 +64,37 @@ def test_batch_all_children_must_belong_to_same_customer(db):
 
 
 def test_link_is_hashed_one_use_and_does_not_reassign(db):
-    db.add_all([_user("qa1"), _user("qa2", "222")])
+    db.add_all([_user("qa1"), models.AuthUser(id="qa2", provider="email", external_id="qa2", telegram_id="222",
+                                              email="qa2@example.com", display_name="Synthetic QA")])
     db.commit()
-    token = issue_account_link(db, "qa1")
+    raw = create_telegram_challenge(db, purpose="link", user_id="qa1")
     db.commit()
-    assert token not in db.query(models.TelegramAccountLink).first().token_hash
-    assert not consume_account_link(db, token, "222")
-    assert consume_account_link(db, token, "111")
-    assert not consume_account_link(db, token, "333")
-    assert db.get(models.AuthUser, "qa1").telegram_id == "111"
+    token = deeplink_token(raw)
+    row = db.query(models.AuthLoginChallenge).first()
+    assert token not in (row.deeplink_hash, row.challenge_hash) and raw not in row.challenge_hash
+    code, purpose = issue_telegram_code(db, token, "222")
+    assert purpose == "link"
+    assert issue_telegram_code(db, token, "111") is None  # first Telegram account keeps the link
+    status, row, _ = verify_code(db, raw, code, purpose="link", user_id="qa1")
+    assert status == "ok"
+    assert link_identity(db, db.get(models.AuthUser, "qa1"), telegram_id=row.telegram_id) == "conflict"
+    db.commit()
+    assert verify_code(db, raw, code, purpose="link", user_id="qa1")[0] == "expired"
+    assert issue_telegram_code(db, token, "222") is None
+    assert db.get(models.AuthUser, "qa1").telegram_id is None
     assert db.get(models.AuthUser, "qa2").telegram_id == "222"
 
 
 def test_expired_and_replaced_link_cannot_be_consumed(db):
     db.add(_user("qa1"))
     db.commit()
-    first = issue_account_link(db, "qa1")
+    first = create_telegram_challenge(db, purpose="link", user_id="qa1")
+    second = create_telegram_challenge(db, purpose="link", user_id="qa1", previous_raw=first)
     db.commit()
-    second = issue_account_link(db, "qa1")
+    assert issue_telegram_code(db, deeplink_token(first), "111") is None
+    db.query(models.AuthLoginChallenge).update({"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)})
     db.commit()
-    assert not consume_account_link(db, first, "111")
-    db.query(models.TelegramAccountLink).update({"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)})
-    db.commit()
-    assert not consume_account_link(db, second, "111")
+    assert issue_telegram_code(db, deeplink_token(second), "111") is None
 
 
 def test_webhook_receipt_is_persistent_and_distinguishes_bots(db):

@@ -392,6 +392,7 @@
     });
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
+      if (!input.value.trim()) return input.focus();
       sendPrompt(input.value);
     });
     document.addEventListener("keydown", (ev) => {

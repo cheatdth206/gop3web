@@ -12,7 +12,7 @@ from __future__ import annotations
 from flask import Blueprint, g, jsonify, make_response, redirect, render_template, request
 
 from routes.admin import is_admin_authenticated
-from validation import resolve_trusted_public_base_url
+from validation import canonical_origin, resolve_trusted_public_base_url
 
 mod_hub_bp = Blueprint("mod_hub", __name__)
 
@@ -25,7 +25,7 @@ def mod_aov_page():
     return render_template(
         "mod_hub.html",
         site_base_url=base_url,
-        canonical_url=f"{base_url}/mod-aov",
+        canonical_url=f"{canonical_origin()}/mod-aov",
     )
 
 

@@ -147,8 +147,8 @@ def test_actual_admin_bot_entry_point(demo_db, monkeypatch):
     msg = {"text": f"/ai zalo {PHONE}", "from": {"id": 10}, "chat": {"id": 10, "type": "private"}}
     assert bot.process_telegram_message(msg, cfg={})["ok"]
     assert sent[0][0] == 10 and "Spotify Premium" in sent[0][1]
-    msg["chat"]["type"] = "group"
-    assert bot.process_telegram_message(msg, cfg={})["handled"]
+    msg["chat"]["type"] = "group"  # Admin data is served in the admin's private chat only.
+    assert bot.process_telegram_message(msg, cfg={})["handled"] is False
     assert len(sent) == 1
     msg["chat"]["type"] = "private"
     msg["text"] = "/stats"

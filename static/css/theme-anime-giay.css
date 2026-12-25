@@ -75,7 +75,7 @@ body {
   overflow-x: clip;
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) {
   --bg-page: #F8FAFC;
   --bg-card: #FFFFFF;
   --bg-elevated: #FFFFFF;
@@ -133,8 +133,8 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
   background-size: 24px 24px;
 }
 
-html[data-theme="dark"] body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)),
-html.dark body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) {
+html[data-theme="dark"] body:not(.admin-page):not(.admin-login-page):not(.admin-shell),
+html.dark body:not(.admin-page):not(.admin-login-page):not(.admin-shell) {
   color-scheme: dark;
   --bg-page: #0B0F19;
   --bg-card: #111827;
@@ -207,7 +207,7 @@ html:not(:has(body.admin-page)):not(:has(body.admin-login-page)):not(:has(.admin
 /* Disable paper grid on Admin dense pages and print/PDF (1.4, H11, A5) */
 body.admin-page::before,
 body.admin-login-page::before,
-body:has(.admin-layout)::before {
+body.admin-shell::before {
   display: none !important;
 }
 
@@ -315,32 +315,32 @@ textarea {
 
 /* ---------- 2. PAPER CARDS (2px ink border, 24px radius, hard offset shadow) ---------- */
 .paper-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-service-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-stat-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-service-group,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-auth-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-trust-item,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .order-form-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .service-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .track-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .reviews-community-summary,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .review-submit-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .review-verified-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .seo-section,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .form-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .blog-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .tool-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .vip-lookup-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .vip-tier-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .sl-price-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .dth-calc-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .gift-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .pay-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .pool-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .legal-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .ct-error-card,
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) .card {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .ct-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .ct-service-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .ct-stat-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .dth-service-group,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .dth-auth-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .dth-trust-item,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .order-form-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .service-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .track-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .reviews-community-summary,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .review-submit-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .review-verified-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .seo-section,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .form-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .blog-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .tool-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .vip-lookup-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .vip-tier-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .sl-price-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .dth-calc-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .gift-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .pay-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .pool-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .legal-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .ct-error-card,
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) .card {
   background-color: var(--bento-face, var(--surface));
   border: var(--bw-card) solid var(--bento-edge, var(--ink));
   border-radius: var(--bb-radius-card);
@@ -562,14 +562,14 @@ body.reviews-page .reviews-summary-hero > * {
 
 /* ---------- 2 & 4.1 TACTILE INK-BORDERED BUTTONS ---------- */
 .btn,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-btn,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-primary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-outline,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-ghost:not(.dth-btn-ghost--subtle),
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-zalo-btn,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-primary-gradient,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-announcement-close,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submit-btn {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-btn,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-btn-primary,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-btn-outline,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-btn-ghost:not(.dth-btn-ghost--subtle),
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-zalo-btn,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .btn-primary-gradient,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .btn-announcement-close,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .vip-submit-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -589,11 +589,11 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submi
 
 /* Primary CTA = 48px violet gradient + 2px ink + hard 3px shadow */
 .btn-primary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-btn--primary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-primary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-primary-gradient,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .btn-announcement-close,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-submit-btn {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-btn--primary,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-btn-primary,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .btn-primary-gradient,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .btn-announcement-close,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .vip-submit-btn {
   min-height: 48px;
   background: var(--bb-indigo);
   color: #FFFFFF;
@@ -644,9 +644,9 @@ body:not(.admin-page) .vip-submit-btn:hover:not(:disabled) {
 
 /* Secondary / Outline = crisp white + 2px ink + hard 3px shadow */
 .btn-secondary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-btn--secondary,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-outline,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-btn-ghost:not(.dth-btn-ghost--subtle) {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-btn--secondary,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-btn-outline,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-btn-ghost:not(.dth-btn-ghost--subtle) {
   background: var(--surface);
   color: var(--text);
   border: var(--bw-card) solid var(--ink);
@@ -1005,12 +1005,12 @@ body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
 
 /* ---------- 2 & 4.2 INPUTS (16px iOS-safe, 48px height, violet focus ring) ---------- */
 .field-input,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-input,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-textarea,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-select,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizard-input,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-input,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-input {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-input,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-textarea,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-select,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-wizard-input,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .seo-tool-input,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .form-input {
   width: 100%;
   min-height: 48px;
   padding: 12px 14px;
@@ -1024,7 +1024,7 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-inpu
 }
 
 /* SEO workbench inputs use the shared hard edge, not the legacy soft line. */
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-input {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .seo-tool-input {
   border: 2px solid var(--bento-edge, var(--bb-ink));
   border-radius: var(--bb-radius-control);
 }
@@ -1036,20 +1036,20 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-
 }
 
 .field-input:focus,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-input:focus,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-textarea:focus,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-select:focus,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizard-input:focus,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .seo-tool-input:focus,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .form-input:focus {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-textarea:focus,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-select:focus,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-wizard-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .seo-tool-input:focus,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .form-input:focus {
   outline: none;
   border-color: var(--violet);
   box-shadow: 0 0 0 3px rgba(100, 89, 219, 0.18);
 }
 
 .field-input[aria-invalid="true"],
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .ct-input[aria-invalid="true"],
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizard-input[aria-invalid="true"] {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .ct-input[aria-invalid="true"],
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-wizard-input[aria-invalid="true"] {
   border-color: var(--danger);
   box-shadow: 0 0 0 3px rgba(192, 36, 36, 0.12);
 }
@@ -1073,7 +1073,7 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .dth-wizar
   }
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) div.mxh-picker-search > input.form-input {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) div.mxh-picker-search > input.form-input {
   padding-left: 42px;
 }
 
@@ -1095,9 +1095,9 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) div.mxh-pi
 
 /* ---------- 4.9 STICKY HEADER (56px/64px + 4-segment brand stripe + refined border) ---------- */
 .topbar,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-topbar,
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-header {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .site-header,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .legal-topbar,
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .vip-header {
   position: sticky;
   top: 0;
   z-index: var(--z-header);
@@ -1109,13 +1109,13 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-heade
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-:is(html[data-theme="dark"], html.dark, body.dark-mode) body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) :is(.site-header, .legal-topbar, .vip-header) {
+:is(html[data-theme="dark"], html.dark, body.dark-mode) body:not(.admin-page):not(.admin-login-page):not(.admin-shell) :is(.site-header, .legal-topbar, .vip-header) {
   background: rgba(11, 15, 25, 0.92);
   border-bottom-color: #26334D;
   box-shadow: 0 4px 18px -6px rgba(0, 0, 0, 0.55);
 }
 
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header::before {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .site-header::before {
   content: "";
   position: absolute;
   top: 0;
@@ -1160,9 +1160,9 @@ body.lh-landing-body .site-header .header-actions .lookup-header-btn {
 @media (max-width: 639px) {
   /* A12: no full-bar blur on mobile for crisp text + 60fps scroll */
   .topbar,
-  body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .site-header,
-  body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .legal-topbar,
-  body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .vip-header {
+  body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .site-header,
+  body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .legal-topbar,
+  body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .vip-header {
     background: var(--surface) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -1642,7 +1642,7 @@ body:not(.admin-page) .vip-tier-table thead th {
 }
 
 /* 5.1 Dark-ink Anime/Comic Giấy Footer (high contrast >= 4.5:1, compact across all public pages, zero white-pill hover) */
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer {
   content-visibility: visible !important;
   contain-intrinsic-size: none !important;
   background: var(--bb-footer-face) !important;
@@ -1651,22 +1651,22 @@ body:not(.admin-page) .vip-tier-table thead th {
   padding: 0 !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(.footer-title, .ct-footer-col-title) {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(.footer-title, .ct-footer-col-title) {
   color: var(--bb-footer-ink) !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dthub-brand-wordmark-dot {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .dthub-brand-wordmark-dot {
   color: var(--bb-footer-accent) !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .footer-desc {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .footer-desc {
   color: var(--bb-footer-muted) !important;
   font-size: 12px;
   line-height: 1.35;
   margin: 2px 0 0;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .site-legal-footer {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .site-legal-footer {
   content-visibility: visible !important;
   contain-intrinsic-size: none !important;
   min-height: 0 !important;
@@ -1677,12 +1677,12 @@ body:not(.admin-page) .vip-tier-table thead th {
   padding: 4px 16px !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .site-legal-footer-inner {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .site-legal-footer-inner {
   padding: 0 !important;
   gap: 0 !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .site-legal-meta {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .site-legal-meta {
   color: var(--bb-footer-muted) !important;
   font-size: 10.5px;
   line-height: 1.3;
@@ -1693,7 +1693,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   overflow-wrap: anywhere;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .footer-bottom {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .footer-bottom {
   background: transparent !important;
   color: var(--bb-footer-muted) !important;
   border-top: 1px solid var(--bb-footer-line);
@@ -1703,7 +1703,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   line-height: 1.25;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited, .ct-footer-link-list a, .ct-footer-link-list a:visited) {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited, .ct-footer-link-list a, .ct-footer-link-list a:visited) {
   background: transparent !important;
   background-color: transparent !important;
   border: 0 !important;
@@ -1715,18 +1715,18 @@ body:not(.admin-page) .vip-tier-table thead th {
   transition: color 140ms ease, background-color 140ms ease, text-decoration-color 140ms ease;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer a :is(i, svg) {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer a :is(i, svg) {
   color: currentColor !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a:hover, a.site-legal-link:hover, .ct-footer-link-list a:hover) {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(a:hover, a.site-legal-link:hover, .ct-footer-link-list a:hover) {
   background: transparent !important;
   background-color: transparent !important;
   box-shadow: none !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a:hover, a.site-legal-link:hover, .ct-footer-link-list a:hover) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(a:hover, a.site-legal-link:hover, .ct-footer-link-list a:hover) {
     background: var(--bb-footer-hover) !important;
     background-color: var(--bb-footer-hover) !important;
     color: var(--bb-footer-ink) !important;
@@ -1738,7 +1738,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   }
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a.is-active, a[aria-current="page"], a.site-legal-link.is-active, a.site-legal-link[aria-current="page"], .ct-footer-link-list a.is-active, .ct-footer-link-list a[aria-current="page"]) {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(a.is-active, a[aria-current="page"], a.site-legal-link.is-active, a.site-legal-link[aria-current="page"], .ct-footer-link-list a.is-active, .ct-footer-link-list a[aria-current="page"]) {
   background: var(--bb-footer-active) !important;
   background-color: var(--bb-footer-active) !important;
   color: var(--bb-footer-ink) !important;
@@ -1749,7 +1749,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   box-shadow: none !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(a:focus-visible, a.site-legal-link:focus-visible, .ct-footer-link-list a:focus-visible) {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(a:focus-visible, a.site-legal-link:focus-visible, .ct-footer-link-list a:focus-visible) {
   outline: 2px solid var(--bb-footer-accent) !important;
   outline-offset: 2px !important;
   background: var(--bb-footer-hover) !important;
@@ -1758,7 +1758,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   box-shadow: none !important;
 }
 
-:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
+:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
   border: 1.5px solid var(--bb-footer-line) !important;
   color: var(--bb-footer-ink) !important;
   background: var(--bb-footer-face) !important;
@@ -1769,7 +1769,7 @@ body:not(.admin-page) .vip-tier-table thead th {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline:hover:not(:disabled) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline:hover:not(:disabled) {
     background: var(--bb-footer-hover) !important;
     border-color: var(--bb-footer-accent) !important;
     color: var(--bb-footer-ink) !important;
@@ -1778,36 +1778,36 @@ body:not(.admin-page) .vip-tier-table thead th {
 }
 
 @media (max-width: 767px) {
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-inner {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-inner {
     padding: 10px 16px 6px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-top {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-top {
     gap: 6px !important;
     padding-bottom: 4px !important;
     border-bottom: 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-row {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-brand-row {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px 12px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-col {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-brand-col {
     flex: 1 1 0;
     min-width: 0;
     max-width: none;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-col .footer-title {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-brand-col .footer-title {
     font-size: 1rem !important;
     line-height: 1.15 !important;
     margin-bottom: 1px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .dth-pwa-footer-bar {
     flex-shrink: 0;
     margin: 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .footer-desc {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .footer-desc {
     font-size: 11px !important;
     line-height: 1.25 !important;
     margin: 0 !important;
@@ -1816,19 +1816,19 @@ body:not(.admin-page) .vip-tier-table thead th {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-grid {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 2px 8px !important;
     margin-top: 2px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-col {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-col {
     border: 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(details.ct-footer-col, details.lh-footer-acc)[open] {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(details.ct-footer-col, details.lh-footer-acc)[open] {
     grid-column: 1 / -1;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer :is(details.ct-footer-col, details.lh-footer-acc) .ct-footer-col-title {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer :is(details.ct-footer-col, details.lh-footer-acc) .ct-footer-col-title {
     min-height: 34px !important;
     height: 34px !important;
     padding: 0 !important;
@@ -1836,14 +1836,14 @@ body:not(.admin-page) .vip-tier-table thead th {
     font-size: 12px !important;
     border-bottom: 1px solid var(--bb-footer-line);
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-link-list {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-link-list {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 0 8px !important;
     padding: 4px 0 !important;
     margin: 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-link-list :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-link-list :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited) {
     min-height: 44px !important;
     height: 44px !important;
     min-width: 44px !important;
@@ -1855,19 +1855,19 @@ body:not(.admin-page) .vip-tier-table thead th {
 }
 
 @media (min-width: 768px) {
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-inner {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-inner {
     width: min(100% - 36px, 1160px);
     max-width: 1160px;
     padding: 18px 0 12px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-top {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-top {
     display: flex !important;
     flex-direction: column !important;
     gap: 16px !important;
     padding-bottom: 6px !important;
     border-bottom: 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-row {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-brand-row {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: wrap !important;
@@ -1875,17 +1875,17 @@ body:not(.admin-page) .vip-tier-table thead th {
     justify-content: space-between !important;
     gap: 12px 20px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
     min-height: 36px;
     padding: 0 14px;
     border-radius: 10px;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-grid {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-grid {
     margin-top: 0 !important;
     gap: 16px !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-col-title {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-col-title {
     min-height: 20px !important;
     height: 20px !important;
     margin: 0 0 6px !important;
@@ -1896,10 +1896,10 @@ body:not(.admin-page) .vip-tier-table thead th {
     opacity: 0.92;
     pointer-events: none;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-col-chevron {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-col-chevron {
     display: none;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-link-list {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-link-list {
     display: flex !important;
     flex-direction: column !important;
     align-items: flex-start !important;
@@ -1907,7 +1907,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     padding: 0 !important;
     margin-top: 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-link-list :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited) {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-link-list :is(a, a:visited, a.site-legal-link, a.site-legal-link:visited) {
     min-height: 26px !important;
     height: auto !important;
     min-width: 0 !important;
@@ -1916,7 +1916,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     font-size: 12.5px;
     line-height: 1.35;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-bottom-bar {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-bottom-bar {
     width: min(100% - 36px, 1160px);
     max-width: 1160px;
     margin: 0 auto;
@@ -1927,7 +1927,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     gap: 16px !important;
     padding: 8px 0 !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-copy {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-copy {
     font-size: 11.5px;
     color: var(--bb-footer-muted);
     white-space: nowrap;
@@ -1935,22 +1935,22 @@ body:not(.admin-page) .vip-tier-table thead th {
 }
 
 @media (min-width: 1024px) {
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-inner,
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-bottom-bar {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-inner,
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-bottom-bar {
     width: min(100% - 48px, 1160px);
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-top {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-top {
     display: grid !important;
     grid-template-columns: 220px minmax(0, 1fr) !important;
     gap: 28px !important;
     align-items: start;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-brand-row {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-brand-row {
     flex-direction: column !important;
     align-items: flex-start !important;
     gap: 10px !important;
   }
-  :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) footer.site-footer .ct-footer-grid {
+  :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-grid {
     gap: 20px !important;
   }
 }
@@ -1985,12 +1985,12 @@ body:not(.admin-page) .vip-tier-table thead th {
 }
 
 /* Public modal isolation. Include both active classes and legacy inline visibility. */
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .modal-backdrop {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .modal-backdrop {
   background: rgba(15, 23, 42, 0.56);
   isolation: isolate;
   z-index: 110000;
 }
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .modal-backdrop .modal-card {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .modal-backdrop .modal-card {
   background: var(--bg-surface-solid, var(--color-surface, #fff)) !important;
   isolation: isolate;
   opacity: 1;
@@ -1998,10 +1998,10 @@ body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .modal-bac
 html:not(:has(body .admin-layout)):has(body:not(.admin-page):not(.admin-login-page) .modal-backdrop:not([hidden]):is(.active, .open, .lh-modal-open, [style*="display: flex"], [style*="display:flex"], [style*="display: block"], [style*="display:block"])) {
   overflow: hidden !important;
 }
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .toast-container {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .toast-container {
   z-index: 110030 !important;
 }
-body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout)) .toast {
+body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .toast {
   background: var(--bg-surface-solid, var(--color-surface, #fff));
   color: var(--color-ink, var(--text, #0f172a));
   backdrop-filter: none;

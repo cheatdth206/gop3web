@@ -43,7 +43,7 @@ from services.tiktok_audit_service import (
 from utils import format_currency_vnd
 from validation import (
     parse_strict_int_bounded,
-    resolve_trusted_public_base_url,
+    canonical_origin,
     safe_int,
     safe_json_dict,
     safe_str,
@@ -121,16 +121,7 @@ def reset_seo_tools_rate_limits() -> None:
 
 
 def _resolve_base_url() -> str:
-    trusted = resolve_trusted_public_base_url()
-    if trusted:
-        return trusted.rstrip("/")
-    try:
-        root = str(request.url_root or "").strip().rstrip("/")
-        if root.startswith(("http://", "https://")):
-            return root
-    except RuntimeError:
-        pass
-    return DEFAULT_PUBLIC_BASE_URL
+    return canonical_origin()
 
 
 def _resolve_client_ip() -> str:

@@ -157,7 +157,8 @@
     background:var(--bb-indigo) !important; color:white !important; border:2px solid var(--bento-edge) !important; border-radius:12px !important;
     box-shadow:var(--bento-small-shadow) !important; padding:0 !important;
   }
-  html[data-theme] body.has-dth-sticky-bar:has(#dthSideDrawer.is-open,#mobileBottomSheet:not([hidden]),#headerNotifDropdown:not([hidden]),#aiConsultPanel:not([hidden]),dialog[open],.modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) #dthSpeedDialRoot {
+  html[data-theme] body.has-dth-sticky-bar.dth-overlay-open #dthSpeedDialRoot#dthSpeedDialRoot,
+  html[data-theme].dth-ai-open body.has-dth-sticky-bar #dthSpeedDialRoot#dthSpeedDialRoot {
     visibility:hidden !important; opacity:0 !important; pointer-events:none !important;
   }
   html[data-theme] body.has-dth-sticky-bar .dth-ai-panel { inset:0 !important; width:100% !important; max-width:none !important; height:100dvh !important; border:0 !important; border-radius:0 !important; padding-bottom:env(safe-area-inset-bottom,0px); }
@@ -213,7 +214,8 @@ html.is-embedded[data-theme] body.has-dth-sticky-bar {
   html[data-theme] body.has-dth-sticky-bar #dthSpeedDialRoot.dth-speed-dial:not(.dth-speed-dial--header) {
     position:fixed !important; right:14px !important; bottom:calc(92px + env(safe-area-inset-bottom, 0px)) !important; z-index:910 !important;
   }
-  html[data-theme] body.has-dth-sticky-bar:has(#dthSideDrawer.is-open,#mobileBottomSheet:not([hidden]),#headerNotifDropdown:not([hidden]),#aiConsultPanel:not([hidden]),dialog[open],.modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) #dthSpeedDialRoot {
+  html[data-theme] body.has-dth-sticky-bar.dth-overlay-open #dthSpeedDialRoot#dthSpeedDialRoot,
+  html[data-theme].dth-ai-open body.has-dth-sticky-bar #dthSpeedDialRoot#dthSpeedDialRoot {
     visibility:hidden !important; opacity:0 !important; pointer-events:none !important;
   }
   #headerNotifDropdown #headerNotifChips { overflow-x:auto !important; flex-wrap:nowrap !important; max-width:100% !important; -webkit-overflow-scrolling:touch; touch-action:pan-x; }

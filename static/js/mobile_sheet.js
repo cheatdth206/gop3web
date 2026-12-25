@@ -133,7 +133,16 @@
 
   // Observe modal state changes for scroll lock
   if (typeof MutationObserver !== "undefined") {
-    var obs = new MutationObserver(syncBodyScrollLock);
+    // Reads computed styles, so run at most once per frame however many mutations arrive.
+    var lockQueued = false;
+    var obs = new MutationObserver(function () {
+      if (lockQueued) return;
+      lockQueued = true;
+      requestAnimationFrame(function () {
+        lockQueued = false;
+        syncBodyScrollLock();
+      });
+    });
     obs.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["class", "hidden", "style"] });
   }
 

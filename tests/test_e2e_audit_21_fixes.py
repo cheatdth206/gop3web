@@ -29,6 +29,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -262,6 +263,7 @@ def _login_admin(client) -> dict:
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
     assert res.status_code == 200
+    arm_admin_csrf(client)
     return res.get_json()
 
 

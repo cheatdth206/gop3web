@@ -11,7 +11,9 @@
   const TAB_RE = /^(hotlike|chungsuc|locket|mxh|premium|nap|top|vip|giftcode|lookup|tools|guide)$/;
   const doc = document, $ = (id) => doc.getElementById(id);
   const mqR = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const isD = () => innerWidth > 768, isFD = () => innerWidth > 768;
+  // A MediaQueryList answers without the forced layout that reading innerWidth causes.
+  const mqM = window.matchMedia?.("(max-width: 768px)");
+  const isD = () => mqM ? !mqM.matches : innerWidth > 768, isFD = isD;
   const isLand = () => !!(doc.body?.classList.contains("lh-landing-body") || doc.body?.dataset.lhRefresh === "1");
   const obs = (el, fn, attrs, sub) => el && typeof MutationObserver === "function" && new MutationObserver(fn).observe(el, { attributes: true, subtree: !!sub, attributeFilter: attrs });
   const tKey = (el) => (el.getAttribute("data-service-card-tab") || el.getAttribute("data-tab-target") || el.getAttribute("data-tab") || (el.getAttribute("onclick") || "").match(/'(\w+)'/)?.[1] || "").trim().toLowerCase();
@@ -39,6 +41,7 @@
     if (!b) return;
     let ts = 0;
     try { ts = Number(localStorage.getItem(BAN) || 0) || 0; } catch (_) {}
+    // Shown by the server and hidden inline when dismissed; keep both in agreement.
     b.hidden = !($("announcementModalContent")?.textContent?.trim() && window.dthPopupAnnouncement?.enabled !== false && !(ts > 0 && Date.now() - ts < 86400000));
   }
 
@@ -280,7 +283,9 @@
       }
       if (it) {
         // Only open Step 2 when customer explicitly requested ?tab=<service>
-        openStep2(it, { scroll: false });
+        // bootstrapApp() may already have switched to this tab; do not load and lay it out twice.
+        const booted = doc.documentElement.getAttribute("data-active-tab") === it && $("panel-" + it)?.getAttribute("aria-hidden") === "false";
+        openStep2(it, { scroll: false, skipSwitch: booted });
       } else {
         // Home is distinct from the service catalogue.
         const section = requestedHomeSection();
@@ -312,7 +317,7 @@
       });
     }
 
-    // Hero Quick Search: order code -> /tra-cuu?order=..., service keyword -> open service tab
+    // Hero Quick Search: service keyword -> tab, info keyword -> page, real order code/phone -> /tra-cuu
     const heroSearchForm = $("heroQuickSearchForm");
     const heroSearchInput = $("heroQuickSearchInput");
     if (heroSearchForm && heroSearchInput && !heroSearchForm.dataset.bound) {
@@ -346,10 +351,6 @@
             return;
           }
         }
-        if (/^#?(?:(HL|LK|TT|CS|PR|GC)[A-Z0-9]{4,}|CART[A-Z0-9]{6}(?:-\d+)?)$/i.test(q) || (/^0[35789]\d{8}$/.test(q) && Boolean(window.DTHPublicValidation?.isVietnamMobile(q, { rejectJunk: true })))) {
-          window.location.href = "/tra-cuu?order=" + encodeURIComponent(q.replace(/^#/, ""));
-          return;
-        }
         const kwMap = [
           [/\b(locket|lcoket|gold|dns|shadowrocket)\b/, "locket"],
           [/\b(chung\s*suc|cs)\b/, "chungsuc"],
@@ -367,6 +368,14 @@
             return;
           }
         }
+        const PV = window.DTHPublicValidation;
+        const info = PV?.findInfoShortcut(q);
+        if (info) { location.href = info.url; return; }
+        const order = PV?.parseOrderCode(q);
+        if (order?.certain || PV?.isVietnamMobile(q, { rejectJunk: true })) {
+          location.href = "/tra-cuu?order=" + encodeURIComponent(order?.code || q);
+          return;
+        }
         const overlay = $("dthCmdkOverlay") || doc.querySelector(".dth-cmdk-overlay");
         if (window.DTHCmdK?.open && overlay) {
           window.DTHCmdK.open(q);
@@ -381,6 +390,12 @@
             heroSearchForm.insertAdjacentElement("afterend", feedback);
           }
           feedback.textContent = "Không tìm thấy dịch vụ phù hợp. Thử Locket, TikTok, Liên Quân hoặc Premium.";
+          if (order) {
+            const link = doc.createElement("a");
+            link.href = "/tra-cuu?order=" + encodeURIComponent(order.code);
+            link.textContent = " Tra cứu đơn #" + order.code;
+            feedback.appendChild(link);
+          }
         }
       });
     }

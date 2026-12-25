@@ -419,6 +419,8 @@ class UnmatchedTransaction(Base):
             "status_group": status_group,
             "matched_order_id": self.matched_order_id,
             "reason_code": getattr(self, "reason_code", None),
+            # Money received for an order that can no longer be served.
+            "needs_refund": st_up == "PENDING" and self.reason_code in ("CANCELLED_ORDER", "EXPIRED_ORDER"),
             "mismatch_reason": getattr(self, "mismatch_reason", None),
         }
 
@@ -6957,6 +6959,53 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
     }
 
 
+PROFIT_PAID_STATUSES = ("PAID", "PROCESSING", "COMPLETED", "DONE")
+
+
+def _is_order_cost_unknown(stype: str, fin: dict) -> bool:
+    """Paid order whose partner cost nobody entered, so its profit cannot be computed."""
+    return (
+        stype in ("chungsuc", "hotlike", "locket", "mxh", "premium", "digital_stock")
+        and fin["partner_cost_amount"] <= 0
+        and not fin.get("cost_verified")
+    )
+
+
+def _order_profit_periods(order, now_vn) -> tuple:
+    """Profit periods an order is counted in, by payment time (creation time as a fallback)."""
+    dt = getattr(order, "paid_at", None) or getattr(order, "created_at", None)
+    if not dt:
+        return ("all_time",)
+    dt_vn = dt.astimezone(VN_TZ) if dt.tzinfo is not None else dt.replace(tzinfo=VN_TZ)
+    if (dt_vn.year, dt_vn.month) != (now_vn.year, now_vn.month):
+        return ("all_time",)
+    return ("all_time", "month", "today") if dt_vn.date() == now_vn.date() else ("all_time", "month")
+
+
+def list_unknown_cost_order_ids(db, period: str = "all_time", service: str = "", cfg: dict = None, limit: int = 500) -> list:
+    """Newest orders behind ``unknown_cost_orders`` of get_profit_summary for the same period."""
+    if cfg is None:
+        try:
+            from config_manager import config_manager
+            cfg = config_manager.load_config() or {}
+        except Exception:
+            cfg = {}
+    query = db.query(Order).filter(Order.status.in_(PROFIT_PAID_STATUSES))
+    if service:
+        query = query.filter(Order.service_type == service)
+    now_vn = now_gmt7()
+    found = []
+    for order in query.order_by(Order.created_at.desc()):
+        if period not in _order_profit_periods(order, now_vn):
+            continue
+        stype = str(order.service_type or "").strip().lower()
+        if _is_order_cost_unknown(stype, extract_order_financials(order, cfg=cfg)):
+            found.append(order.order_id)
+            if len(found) >= limit:
+                break
+    return found
+
+
 def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
     """Tính đầy đủ 3 dòng tiền (Thực thu VietQR, Voucher, Lãi ròng thực sau giá vốn) cho Hôm nay / Tháng này / Toàn thời gian & 5 mảng dịch vụ."""
     own_session = conn is None and orders is None
@@ -6970,9 +7019,7 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
                 cfg = {}
 
         now_vn = now_gmt7()
-        today_date = now_vn.date()
-        month_ym = (now_vn.year, now_vn.month)
-        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        paid_statuses = set(PROFIT_PAID_STATUSES)
 
         if orders is not None:
             paid_orders = [
@@ -6994,7 +7041,7 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
             bucket["voucher_revenue"] += fin["voucher_used_amount"]
             bucket["gross_revenue"] += fin["gross_amount"]
             bucket["cost"] += fin["partner_cost_amount"]
-            unknown = stype in (*bucket["by_service"], "digital_stock") and fin["partner_cost_amount"] <= 0 and not fin.get("cost_verified")
+            unknown = _is_order_cost_unknown(stype, fin)
             if unknown:
                 bucket["unknown_cost_orders"] += 1
             if not is_gc:
@@ -7015,16 +7062,8 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
         for o in paid_orders:
             stype = str(getattr(o, "service_type", "") or "").strip().lower()
             fin = extract_order_financials(o, cfg=cfg)
-            _add_to_bucket(b_all, stype, fin)
-
-            dt = getattr(o, "paid_at", None) or getattr(o, "created_at", None)
-            if not dt:
-                continue
-            dt_vn = dt.astimezone(VN_TZ) if dt.tzinfo is not None else dt.replace(tzinfo=VN_TZ)
-            if (dt_vn.year, dt_vn.month) == month_ym:
-                _add_to_bucket(b_month, stype, fin)
-                if dt_vn.date() == today_date:
-                    _add_to_bucket(b_today, stype, fin)
+            for period in _order_profit_periods(o, now_vn):
+                _add_to_bucket({"all_time": b_all, "month": b_month, "today": b_today}[period], stype, fin)
 
         return {
             "today": _finalize_profit_bucket(b_today),

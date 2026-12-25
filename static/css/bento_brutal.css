@@ -24,7 +24,7 @@
  .dth-drawer-setting-row{flex-wrap:wrap}
  :is(.dth-currency-pill,.dth-a11y-seg){min-height:44px;height:auto;max-width:100%;flex-wrap:wrap;border:2px solid var(--bento-edge)}
  :is(.dth-currency-opt,.dth-a11y-seg-btn){min-width:44px;min-height:44px}
- :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.modal-card,.ct-modal,.ct-toast,.toast,.dth-toast,.dth-notif-dropdown,.dth-cmdk-panel,.cmd-palette-card){background:var(--bento-face);color:var(--bento-type);border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);backdrop-filter:none;-webkit-backdrop-filter:none}
+ :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) :is(.modal-card,.ct-modal,.ct-toast,.toast,.dth-toast,.dth-notif-dropdown,.dth-cmdk-panel,.cmd-palette-card){background:var(--bento-face);color:var(--bento-type);border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);backdrop-filter:none;-webkit-backdrop-filter:none}
  /* Keep the in-app WebView exit link legible against its own face. */
  #inAppBrowserWarning.in-app-banner{border-bottom:2px solid var(--bento-edge)}
  #inAppBrowserWarning .btn-copy-url{
@@ -35,23 +35,24 @@
  :is(.modal-card,.ct-modal,.cmd-palette-card){max-width:calc(100vw - 24px)}
  :is(.modal-body,.dth-cmdk-results){min-width:0;overflow-wrap:anywhere}
  :is(.modal-close,.dth-modal-close,.ct-modal-close){min-width:44px;min-height:44px}
- body:has(.ct-public-header.site-header) #main-content{padding-top:var(--bb-content-top);min-width:0}
+ body:where(:not(.lh-landing-body)):has(.ct-public-header.site-header) #main-content{padding-top:var(--bb-content-top);min-width:0}
+ body.lh-landing-body #main-content{min-width:0}
  /* Real template component classes across all seven route families. */
- :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.ct-card,.ct-stat-card,.dth-service-group,.dth-trust-item,.order-form-card,.service-card,.reviews-community-summary,.review-submit-card,.review-verified-card,.form-card,.tool-card,.sl-price-card,.sl-step-card,.dth-calc-card,.pay-card,.pool-card,.legal-card,.seo-article-card,.seo-live-tool-box,.ctv-hero,.ctv-section,.dth-cap-notebook,.dth-auth-card,.dth-self-claim-panel,.vip-lookup-card,.vip-tier-card,.vip-commit-card,.vip-pass-card,.vip-sim-shell,.dth-cb-form,.dth-cap-form,.tta-card,.vt-card,.ht-card,.pp-card,.af-panel,.seo-tool-form,.seo-section,.dth-hb-card,.seo-hero,.blog-hero,.blog-card,.vip-hero-section,.dth-cb-hero,.dth-hb-hero,.hero-card,.legal-article,.ct-error-card,.gift-card,.pfm-card,.mh-card,.track-card,.reviews-card,.review-card,.ct-prose){background:var(--bento-face);color:var(--bento-type);border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);min-width:0;max-width:100%;backdrop-filter:none;-webkit-backdrop-filter:none}
+ :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) :is(.ct-card,.ct-stat-card,.dth-service-group,.dth-trust-item,.order-form-card,.service-card,.reviews-community-summary,.review-submit-card,.review-verified-card,.form-card,.tool-card,.sl-price-card,.sl-step-card,.dth-calc-card,.pay-card,.pool-card,.legal-card,.seo-article-card,.seo-live-tool-box,.ctv-hero,.ctv-section,.dth-cap-notebook,.dth-auth-card,.dth-self-claim-panel,.vip-lookup-card,.vip-tier-card,.vip-commit-card,.vip-pass-card,.vip-sim-shell,.dth-cb-form,.dth-cap-form,.tta-card,.vt-card,.ht-card,.pp-card,.af-panel,.seo-tool-form,.seo-section,.dth-hb-card,.seo-hero,.blog-hero,.blog-card,.vip-hero-section,.dth-cb-hero,.dth-hb-hero,.hero-card,.legal-article,.ct-error-card,.gift-card,.pfm-card,.mh-card,.track-card,.reviews-card,.review-card,.ct-prose){background:var(--bento-face);color:var(--bento-type);border:2px solid var(--bento-edge);border-radius:var(--bb-radius-card);box-shadow:var(--bento-shadow);min-width:0;max-width:100%;backdrop-filter:none;-webkit-backdrop-filter:none}
  :is(.ct-card,.dth-auth-card,.seo-section,.legal-article) :is(.ct-card,.dth-auth-card,.seo-section,.legal-article){border-width:1.5px;box-shadow:none}
  :is(.vip-hero-section,.vip-tier-grid .vip-tier-card:nth-child(4n+3),.reviews-overview){background:var(--bb-yellow);color:var(--bb-ink)}
  .vip-tier-grid .vip-tier-card:nth-child(4n+1){background:var(--bb-blue);color:var(--bb-ink)}
  .vip-tier-grid .vip-tier-card:nth-child(4n){background:var(--bb-lav);color:var(--bb-ink)}
  :is(.blog-hero,.dth-hb-hero,.dth-cap-form,.seo-page[data-page="seo-tool"] .seo-hero){background:var(--bb-lav);color:var(--bb-ink)}
  :is(.legal-article,.dth-auth-card,.pfm-card,.gift-card) :is(input:not([type=checkbox]):not([type=radio]),textarea,select){min-height:44px;border:2px solid var(--bento-edge);border-radius:var(--bb-radius-control);max-width:100%}
- :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta,.BrutalButton,.PackageOptionCard){min-height:44px;border:2px solid var(--bb-ink);border-radius:var(--bb-radius-control);box-shadow:var(--bb-shadow-button);transition:transform var(--bb-motion),box-shadow var(--bb-motion),background-color var(--bb-motion),border-color var(--bb-motion)}
- :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta){background:var(--bb-indigo);color:white}
- @media(hover:hover){:where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta,.BrutalButton,.PackageOptionCard):not(:disabled):hover{transform:translate(-2px,-2px);box-shadow:var(--bb-shadow-hover)}}
- :where(body:not(.admin-page):not(.admin-login-page):not(:has(.admin-layout))) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta,.BrutalButton,.PackageOptionCard):not(:disabled):active{transform:translate(3px,3px);box-shadow:none}
+ :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta,.BrutalButton,.PackageOptionCard){min-height:44px;border:2px solid var(--bb-ink);border-radius:var(--bb-radius-control);box-shadow:var(--bb-shadow-button);transition:transform var(--bb-motion),box-shadow var(--bb-motion),background-color var(--bb-motion),border-color var(--bb-motion)}
+ :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta){background:var(--bb-indigo);color:white}
+ @media(hover:hover){:where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta,.BrutalButton,.PackageOptionCard):not(:disabled):hover{transform:translate(-2px,-2px);box-shadow:var(--bb-shadow-hover)}}
+ :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) :is(.btn-primary,.ct-btn-primary,.dth-auth-btn,.dth-btn-primary,.vip-submit-btn,.seo-tool-btn.btn-primary-gradient,.seo-cta,.vip-cta,.BrutalButton,.PackageOptionCard):not(:disabled):active{transform:translate(3px,3px);box-shadow:none}
  :is(.blog-cards-grid,.reviews-grid,.seo-related-grid,.vip-tier-grid,.dth-tools-4){align-items:stretch;gap:var(--bb-grid-gap)}
  :is(.blog-cards-grid,.reviews-grid,.seo-related-grid,.vip-tier-grid,.dth-tools-4)>*{min-width:0;margin:0;height:100%;box-sizing:border-box}
  .admin-layout :is(td,.metric-value){font-variant-numeric:tabular-nums}
- body:has(#dthSideDrawer.is-open,#mobileBottomSheet:not([hidden]),#headerNotifDropdown:not([hidden]),dialog[open],.modal-backdrop:is(.active,.open,.lh-modal-open,[style*="display: flex"],[style*="display:flex"],[style*="display: block"],[style*="display:block"])) :is(#dthSpeedDialRoot,#dthAssistantLauncher){visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+ body.dth-overlay-open #dthSpeedDialRoot#dthSpeedDialRoot{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
  @media(max-width:767.98px){
   html[data-theme]:not(.is-embedded) body.has-dth-sticky-bar:not(.is-order-checkout-context) {padding-bottom:var(--bb-dock-reserve)}
   #dthSpeedDialRoot.dth-speed-dial,#dthAssistantLauncher{right:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:910}
@@ -109,6 +110,10 @@
   background-color:var(--bb-indigo);color:var(--bb-action-ink)
  }
  body :is(#headerNotifBadge,#headerCartBadge) {background-color:var(--bb-danger)!important;color:var(--bb-action-ink)!important}
+ /* Cart count "n/10", the same on every page with the shared header. #headerCartBadge stays as the script hook. */
+ .site-header.ct-public-header #headerCartBtn .bento-cart-count {position:absolute;bottom:-7px;right:-5px;color:var(--bb-ink);background:var(--bb-yellow);border:1px solid var(--bb-ink);border-radius:var(--bb-radius-pill);padding:1px 4px;font-size:9px;font-weight:900;line-height:1.2}
+ .site-header.ct-public-header #headerCartBtn #headerCartBadge {visibility:hidden;position:absolute}
+ .site-header.ct-public-header #headerCartBtn {position:relative}
  body .ct-skip-link {background:var(--bb-indigo);color:var(--bb-action-ink)}
  :is(.reviews-community-sub,.dth-photo-hint,.vt-sym-hint,.mh-kpi-label,.meta-label,.pfm-summary-label,.sc-theme-tone,.bio-slug-prefix,.bio-views-chip,.kbd-hint,.adm-serp-url) {color:var(--color-ink-3)}
  :is(.dth-cb-input,.dth-cap-textarea)::placeholder {color:var(--color-ink-3);opacity:1}

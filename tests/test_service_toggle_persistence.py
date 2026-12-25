@@ -1,4 +1,5 @@
 import time
+from admin_helpers import seed_admin_session
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -67,7 +68,9 @@ class FakeServiceQuery:
 
 def test_manually_disabling_service_clears_reopen_schedule_and_hides_it(monkeypatch):
     database = FakeServiceDatabase()
-    # Fixture database models only service rows; explicitly mock 2FA configuration.
+    # Fixture database models only service rows; explicitly mock 2FA configuration and
+    # the revocation store (production fails closed when that store cannot be read).
+    monkeypatch.setattr(admin_module, "_admin_session_revoked", lambda *_: False)
     monkeypatch.setattr("services.security_auth.is_admin_2fa_enabled", lambda *_: False)
     monkeypatch.setattr(admin_module.models, "SessionLocal", lambda: database)
     monkeypatch.setattr(admin_module.config_manager, "get_data", lambda: {"services_enabled": {}})
@@ -81,9 +84,7 @@ def test_manually_disabling_service_clears_reopen_schedule_and_hides_it(monkeypa
         }
     )
     client = app.test_client()
-    with client.session_transaction() as admin_session:
-        admin_session["is_admin"] = True
-        admin_session["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
     response = client.post("/api/admin/services-toggle", json={"chungsuc": False})
 

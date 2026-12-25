@@ -13,9 +13,9 @@
     border: 0 !important;
   }
 
-  body:has(dialog[open], .modal-backdrop:is(.active, .lh-modal-open),
-    .modal-backdrop:is([style*="display: flex"], [style*="display:flex"], [style*="display: block"], [style*="display:block"]),
-    .unmatched-modal-backdrop:not([hidden]), [aria-modal="true"][aria-hidden="false"]) .dth-speed-dial {
+  /* The class comes from the script below. body:has(...) here made the browser restyle the
+     whole page after every DOM insertion. */
+  body.dth-overlay-open.dth-overlay-open .dth-speed-dial {
     visibility: hidden;
     pointer-events: none;
   }
@@ -191,5 +191,28 @@
     document.head.appendChild(node);
   }
   button.addEventListener("click", activate);
+})();
+</script>
+<script>
+(function () {
+  // Hide the floating button while a drawer, sheet, dropdown or modal is open.
+  var OVERLAYS = '#dthSideDrawer.is-open, #mobileBottomSheet:not([hidden]), #headerNotifDropdown:not([hidden]), dialog[open], ' +
+    '.modal-backdrop:is(.active, .open, .lh-modal-open, [style*="display: flex"], [style*="display:flex"], [style*="display: block"], [style*="display:block"]), ' +
+    '.unmatched-modal-backdrop:not([hidden]), [aria-modal="true"][aria-hidden="false"]';
+  var queued = false;
+  function sync() {
+    queued = false;
+    document.body.classList.toggle("dth-overlay-open", !!document.querySelector(OVERLAYS));
+  }
+  function queue() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(sync);
+  }
+  new MutationObserver(queue).observe(document.body, {
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ["class", "style", "hidden", "open", "aria-hidden", "aria-modal"]
+  });
+  queue();
 })();
 </script>

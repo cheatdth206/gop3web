@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bật xác thực 2 bước - DTHub Admin</title>
+  {% include 'partials/theme_head.html' %}
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_tokens.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_ledger.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+</head>
+<body class="admin-login-page">
+  <a href="#admin2faSetup" class="ct-skip-link">Bỏ qua tới nội dung</a>
+  <header class="login-topbar">
+    <a href="/" class="btn-topbar-action">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span>Trang khách hàng</span>
+    </a>
+    <span class="login-topbar-brand" aria-hidden="true">DTHub. <small>Admin</small></span>
+    <button type="button" class="btn-topbar-action js-admin-logout">Đăng xuất</button>
+  </header>
+  <main class="login-card" id="admin2faSetup" tabindex="-1" style="text-align: left;">
+    <h1>Bật xác thực 2 bước</h1>
+    <p class="login-subtitle">Hệ thống yêu cầu 2FA cho tài khoản quản trị. Hoàn tất trong 15 phút để vào trang quản trị.</p>
+    {% include "admin/partials/two_factor_card.html" %}
+    <a id="admin2faContinue" href="/admin" class="btn-admin-primary" style="margin-top: 16px;" hidden>Tôi đã lưu mã dự phòng, vào trang quản trị</a>
+  </main>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
+  <script src="{{ url_for('static', filename='js/admin_core.js', v=asset_ver) }}"></script>
+  <script src="{{ url_for('static', filename='js/admin/2fa_settings.js', v=asset_ver) }}"></script>
+</body>
+</html>

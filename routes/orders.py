@@ -5492,6 +5492,87 @@ def _assert_cart_premium_stock(calculated_items):
             _assert_premium_stock(*pkg, stock=stock, needed=counts[key])
 
 
+_CART_TARGET_FIELDS = {
+    "chungsuc": ("code", "invite_code", "target"),
+    "hotlike": ("uid", "target", "code", "username"),
+    "locket": ("username", "target_user", "target", "link"),
+    "mxh": ("link", "target"),
+    "premium": ("target", "email", "account"),
+}
+_MXH_UNSAFE_TARGET_RE = re.compile(r"[\s<>\"'`]")
+
+
+def validate_cart_item(item, service_type, service=None) -> tuple[bool, dict, str]:
+    """Shared target check for the cart quote and checkout: (ok, normalized, error).
+
+    ``service`` is the resolved catalog entry (MXH service or Premium platform). Format only:
+    provider lookups such as Locket UID resolution stay in the checkout path.
+    """
+    is_gift = bool(item.get("is_gift"))
+    raw = next((item.get(key) for key in _CART_TARGET_FIELDS[service_type] if item.get(key)), "")
+
+    if service_type == "chungsuc":
+        raw_code = str(raw).strip()
+        clean_code = extract_invite_code(raw_code)
+        if not clean_code or len(clean_code) < 4:
+            return False, {}, "Vui lòng nhập đúng mã mời hoặc link chia sẻ Sự Kiện Chung Sức."
+        return True, {"code": clean_code, "raw_code": raw_code}, ""
+
+    if service_type == "hotlike":
+        raw_uid = safe_str(raw, max_len=64)
+        # Gift rows carry the display text "Người nhận nhập sau" instead of a UID.
+        if is_gift and not re.search(r"\d", raw_uid):
+            return True, {"uid": "GIFT_PENDING"}, ""
+        uid = re.sub(r"\s+", "", raw_uid)
+        if not re.fullmatch(r"[0-9]{5,25}", uid):
+            return False, {}, "UID Liên Quân phải gồm 5–25 chữ số."
+        return True, {"uid": uid}, ""
+
+    if service_type == "locket":
+        if is_gift:
+            return True, {"username": "GIFT_PENDING"}, ""
+        val = safe_str(raw, max_len=256)
+        if val and (
+            val.lower().startswith(("http://", "https://"))
+            or any(d in val.lower() for d in ("locket.cam/", "locket.com/", "locket.camera/"))
+        ):
+            username = _extract_locket_username_from_raw(val)
+        else:
+            username = clean_locket_username(val)
+        if not username or _LOCKET_BARE_HOST_RE.match(username):
+            return False, {}, "Vui lòng nhập Username Locket hợp lệ."
+        return True, {"username": username}, ""
+
+    if service_type == "mxh":
+        if is_gift:
+            return True, {"link": "GIFT_PENDING"}, ""
+        raw_link = str(raw).strip()
+        if _has_dangerous_url_scheme(raw_link):
+            return False, {}, "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
+        link = clean_mxh_link(raw_link)
+        if not link or _has_dangerous_url_scheme(link) or _MXH_UNSAFE_TARGET_RE.search(link):
+            return False, {}, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ."
+        plat_ok, plat_err = validate_mxh_link_platform(link, service, explicit_platform=str(item.get("platform") or ""))
+        return (True, {"link": link}, "") if plat_ok else (False, {}, plat_err)
+
+    target = str(raw).strip()
+    platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
+    if not target:
+        return False, {}, "Vui lòng nhập tài khoản / Email nhận gói Premium."
+    error = validate_premium_target(target, platform, service, is_gift=is_gift)
+    return (False, {}, error) if error else (True, {"target": target}, "")
+
+
+def _require_cart_target(item, service_type, service=None, *, quote_only=False) -> dict:
+    """Raise on a bad target. A quote may omit the target entirely to preview the price."""
+    if quote_only and not any(key in item for key in _CART_TARGET_FIELDS[service_type]):
+        return {}
+    ok, normalized, error = validate_cart_item(item, service_type, service)
+    if not ok:
+        raise CartTargetError(error)
+    return normalized
+
+
 def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, group_discounts=None, *, quote_only=False) -> dict:
     """Tính giá bán & giá vốn trên server cho từng item trong giỏ hàng (không bao giờ tin giá client)."""
     if not isinstance(item, dict):
@@ -5550,10 +5631,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         if not cs_active:
             raise ValueError(cs_maint_msg or "Dịch vụ Chung Sức đang tạm bảo trì.")
         package_id = str(item.get("package_id") or "full_3_ruong").strip()
-        raw_code = str(item.get("code") or item.get("invite_code") or item.get("target") or "").strip()
-        clean_code = extract_invite_code(raw_code)
-        if not quote_only and (not clean_code or len(clean_code) < 4):
-            raise ValueError("Vui lòng nhập đúng mã mời hoặc link chia sẻ Sự Kiện Chung Sức.")
+        checked = _require_cart_target(item, "chungsuc", quote_only=quote_only)
+        clean_code, raw_code = checked.get("code", ""), checked.get("raw_code", "")
 
         pkgs = cfg.get("chungsuc_packages", {})
         if package_id not in pkgs:
@@ -5670,16 +5749,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             raise ValueError(f"Dịch vụ Tăng Hot ({service_key}) hiện đang tạm đóng.")
 
         is_gift = bool(item.get("is_gift"))
-        raw_hl_uid = safe_str(
-            item.get("uid") or item.get("target") or item.get("code") or item.get("username"),
-            max_len=64,
-        )
-        if is_gift and not raw_hl_uid:
-            uid = "GIFT_PENDING"
-        else:
-            uid = re.sub(r"\s+", "", raw_hl_uid)
-            if not quote_only and not re.fullmatch(r"\d{5,25}", uid):
-                raise ValueError("UID Liên Quân phải gồm 5–25 chữ số.")
+        uid = _require_cart_target(item, "hotlike", quote_only=quote_only).get("uid", "")
 
         try:
             quantity = _parse_cart_int(item.get("quantity"), 0)
@@ -5779,24 +5849,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         if not lk_active:
             raise ValueError(lk_maint_msg or "Dịch vụ Locket Gold đang tạm bảo trì.")
         is_gift = bool(item.get("is_gift"))
-        val = safe_str(item.get("username") or item.get("target_user") or item.get("target") or item.get("link"), max_len=256)
         lk_uid = safe_str(item.get("uid"), max_len=120)
-        if is_gift:
-            username = "GIFT_PENDING"
-        else:
-            val_for_clean = val
-            if val_for_clean and (
-                val_for_clean.lower().startswith(("http://", "https://"))
-                or any(d in val_for_clean.lower() for d in ("locket.cam/", "locket.com/", "locket.camera/"))
-            ):
-                extracted_u = _extract_locket_username_from_raw(val_for_clean)
-                username = extracted_u
-            else:
-                username = clean_locket_username(val_for_clean)
-            if username and _LOCKET_BARE_HOST_RE.match(username):
-                username = ""
-        if not username and not quote_only:
-            raise ValueError("Vui lòng nhập Username Locket hợp lệ.")
+        username = _require_cart_target(item, "locket", quote_only=quote_only).get("username", "")
         if not is_gift and not quote_only:
             from services.locket_identity import resolve_verified_uid
             lk_uid = resolve_verified_uid(username, lk_uid)
@@ -5846,12 +5900,6 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             raise ValueError(mxh_maint_msg or "Dịch vụ Mạng Xã Hội đang tạm bảo trì.")
         is_gift = bool(item.get("is_gift"))
         service_id = item.get("service_id") or item.get("package_id")
-        raw_link = "" if is_gift else str(item.get("link") or item.get("target") or "").strip()
-        if not is_gift and _has_dangerous_url_scheme(raw_link):
-            raise ValueError("Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://).")
-        link = "GIFT_PENDING" if is_gift else clean_mxh_link(raw_link)
-        if not quote_only and (not link or (not is_gift and _has_dangerous_url_scheme(link))):
-            raise ValueError("Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.")
         try:
             quantity = _parse_cart_int(item.get("quantity"), 1000)
         except (TypeError, ValueError):
@@ -5877,14 +5925,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
             raise ValueError("Gói dịch vụ MXH này chưa được gắn mã máy chủ đối tác hợp lệ, vui lòng chọn gói khác.")
         resolved_tt_sid = resolve_tangtim_service_id(s_target, cfg=cfg)
 
-        if not is_gift and not quote_only:
-            plat_ok, plat_err = validate_mxh_link_platform(
-                link,
-                s_target,
-                explicit_platform=str(item.get("platform") or ""),
-            )
-            if not plat_ok:
-                raise ValueError(plat_err)
+        link = _require_cart_target(item, "mxh", s_target, quote_only=quote_only).get("link", "")
 
         min_q = int(s_target.get("min") or s_target.get("min_qty") or 10)
         max_q = int(s_target.get("max") or s_target.get("max_qty") or 1000000)
@@ -5951,16 +5992,11 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         raise ValueError(pr_maint_msg or "Chợ Dịch Vụ Premium đang tạm bảo trì.")
     platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
     pkg_id = str(item.get("package_id") or "").strip()
-    target = str(item.get("target") or item.get("email") or item.get("account") or "").strip()
-    if not target and not quote_only:
-        raise ValueError("Vui lòng nhập tài khoản / Email nhận gói Premium.")
     prem_cfg = cfg.get("premium_services", {})
     plat_data = prem_cfg.get(platform)
     if not isinstance(plat_data, dict) or plat_data.get("active", True) is False:
         raise ValueError("Dịch vụ Premium không tồn tại hoặc đang tạm ngưng.")
-    target_error = None if quote_only else validate_premium_target(target, platform, plat_data, is_gift=bool(item.get("is_gift")))
-    if target_error:
-        raise ValueError(target_error)
+    target = _require_cart_target(item, "premium", plat_data, quote_only=quote_only).get("target", "")
     packages = plat_data.get("packages", {})
     if isinstance(packages, dict):
         pkg_obj = packages.get(pkg_id) or next(
@@ -6109,6 +6145,10 @@ class CartFirewallBlockedError(Exception):
 
 class CartUpstreamMaintenanceError(Exception):
     """Raised when upstream partner balance guard pauses new order intake."""
+
+
+class CartTargetError(ValueError):
+    """The UID, link, username or email of a cart item is missing or malformed."""
 
 
 class CartItemValidationError(ValueError):
@@ -6754,6 +6794,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
 _CART_QUOTE_ITEM_FIELDS = frozenset((
     "service_type", "type", "package_id", "package_type", "service_id",
     "service_key", "platform", "hotlike_type", "quantity", "custom_packs", "is_gift",
+    *(key for keys in _CART_TARGET_FIELDS.values() for key in keys),
 ))
 
 
@@ -6810,7 +6851,9 @@ def quote_cart():
                                 "quantity": int(calc.get("quantity") or 1),
                                 "package_name": _sanitize_public_catalog_obj(calc.get("package_name") or "")})
             except (ValueError, CartUpstreamMaintenanceError) as exc:
-                results.append({"index": idx, "eligible": False, "amount": None, "reason": str(exc)})
+                reason = str(exc)
+                results.append({"index": idx, "eligible": False, "amount": None, "reason": reason, "error": reason,
+                                "code": "INVALID_TARGET" if isinstance(exc, CartTargetError) else "UNAVAILABLE"})
         return reply({"ok": True, "items": results,
                       "total_amount": sum(r["amount"] for r in results) if all(r["eligible"] for r in results) else None})
     except Exception:

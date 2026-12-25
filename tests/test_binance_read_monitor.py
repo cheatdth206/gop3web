@@ -3,6 +3,7 @@ import json
 import time
 from urllib.parse import urlsplit, parse_qs
 import pytest
+from admin_helpers import seed_admin_session
 import models
 from services import binance_read_monitor as mon
 
@@ -105,10 +106,7 @@ def test_admin_routes_protected(monkeypatch):
     assert client.get("/api/admin/binance-read").status_code==401
     assert client.post("/api/admin/binance-read/check").status_code in (401,403)
     assert client.get("/api/cron/binance-read").status_code==401
-    with client.session_transaction() as session:
-        session["is_admin"]=True
-        session["admin_expires_at"]=time.time()+300
-        session["admin_2fa_passed"]=True
+    seed_admin_session(client, admin_2fa_passed=True)
     assert client.get("/api/admin/binance-read").status_code==200
     r=client.post("/api/admin/binance-read",json={"api_key":KEY,"secret_key":SEC},headers={"X-Requested-With":"XMLHttpRequest","Origin":"http://localhost"})
     assert r.status_code==400

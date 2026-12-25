@@ -25,6 +25,7 @@
   }
   function showState(data) {
     enabled = Boolean(data.enabled);
+    if (el("admin2faContinue")) el("admin2faContinue").hidden = !enabled;
     el("admin2faStatus").textContent = enabled ? "Đang bật" : "Chưa bật";
     el("admin2faStatus").className = enabled ? "badge badge-success" : "badge badge-warning";
     el("admin2faMeta").textContent = enabled ? "Mã dự phòng còn lại: " + Number(data.backup_codes_remaining || 0) : "Chưa cần mã Telegram khi đăng nhập.";

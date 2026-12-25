@@ -18,5 +18,30 @@
     }
     return true;
   }
-  global.DTHPublicValidation = Object.freeze({ normalizeVietnamMobile, isVietnamMobile, PHONE_MESSAGE });
+
+  // Formats issued by utils.generate_order_id(), the giftcode redeem route and the cart checkout.
+  const ORDER_CODE_RE = /^(?:(?:CS|HL|LK|TT|PR)[A-Z0-9]{6}|GC[0-9A-F]{8}|CART[A-Z0-9]{6}(?:-\d+)?)$/;
+  // Returns null when `raw` cannot be an order code. `certain` is false for text that only
+  // happens to fit the format ("csgo2024", "ttlive99"): offer the lookup, do not jump to it.
+  function parseOrderCode(raw) {
+    const text = String(raw || "").trim().replace(/^#/, "");
+    const code = text.toUpperCase();
+    if (!ORDER_CODE_RE.test(code)) return null;
+    const typedAsCode = text === code || String(raw).trim().startsWith("#");
+    return { code, certain: code.startsWith("CART") || (typedAsCode && /\d/.test(code)) };
+  }
+
+  const INFO_SHORTCUTS = [
+    [/\bvip\b/, "Đặc quyền VIP", "/dac-quyen-vip"],
+    [/\b(tra\s*cuu|don\s*hang|ma\s*don)\b/, "Tra cứu đơn hàng", "/tra-cuu"],
+    [/\b(bao\s*hanh|hoan\s*tien)\b/, "Chính sách bảo hành & hoàn tiền", "/chinh-sach-hoan-tien"],
+    [/\b(hotline|ho\s*tro|lien\s*he)\b/, "Hỗ trợ & liên hệ", "/?view=support#khac"],
+  ];
+  function findInfoShortcut(raw) {
+    const text = String(raw || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const hit = INFO_SHORTCUTS.find(([re]) => re.test(text));
+    return hit ? { title: hit[1], url: hit[2] } : null;
+  }
+
+  global.DTHPublicValidation = Object.freeze({ normalizeVietnamMobile, isVietnamMobile, PHONE_MESSAGE, parseOrderCode, findInfoShortcut });
 })(window);

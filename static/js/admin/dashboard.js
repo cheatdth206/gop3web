@@ -143,17 +143,20 @@
 
     const profitSign = netProfit > 0 ? "+" : "";
     const unknownCost = Number(bucket.unknown_cost_orders || 0);
-    const profitText = unknownCost ? "Chưa đủ giá vốn" : `${profitSign}${C.formatVND(netProfit)}`;
+    const profitText = unknownCost ? "—" : `${profitSign}${C.formatVND(netProfit)}`;
     const profitEl = document.getElementById("statTodayProfit");
     if (profitEl) {
       profitEl.textContent = profitText;
-      profitEl.classList.toggle("text-danger", netProfit < 0);
-      profitEl.classList.toggle("text-green", netProfit >= 0);
+      profitEl.classList.toggle("text-danger", !unknownCost && netProfit < 0);
+      profitEl.classList.toggle("text-green", !unknownCost && netProfit >= 0);
     }
     setText("dashTodayProfit", profitText);
-    setText(["statTodayCost", "dashTodayCost"], unknownCost ? `${C.formatVND(costVal)} + ${unknownCost} đơn chưa rõ vốn` : (bucket.cost_formatted || C.formatVND(costVal)));
+    setText("statUnknownCostOrders", String(unknownCost));
+    setText(["statTodayCost", "dashTodayCost"], bucket.cost_formatted || C.formatVND(costVal));
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
-    setText(["statMonthRev", "dashMonthRevenue"], monthP.cash_revenue_formatted || C.formatVND(monthP.cash_revenue ?? monthP.revenue ?? 0));
+    // Shown right after "Gộp (kỳ)", so it has to be the same measure: cash + voucher.
+    const monthGross = Number(monthP.gross_revenue ?? (Number(monthP.cash_revenue ?? monthP.revenue ?? 0) + Number(monthP.voucher_revenue || 0)));
+    setText(["statMonthRev", "dashMonthRevenue"], monthP.gross_revenue_formatted || C.formatVND(monthGross));
 
     const monthProfitVal = Number(monthP.real_net_profit ?? monthP.profit ?? 0);
     const monthEl = document.getElementById("statMonthProfit");
@@ -1111,7 +1114,7 @@
           }
           ${
             item.mismatch_reason
-              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-amber, #d97706);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${C.escapeHtml(item.mismatch_reason)}</div>`
+              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-amber, #d97706);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${item.needs_refund ? "<strong>Cần hoàn tiền</strong> • " : ""}${C.escapeHtml(item.mismatch_reason)}</div>`
               : ""
           }
         </td>
@@ -1194,6 +1197,7 @@
         item.description,
         item.mismatch_reason,
         item.reason_code,
+        item.needs_refund ? "cần hoàn tiền" : "",
         item.matched_order_id,
         candText,
       ]

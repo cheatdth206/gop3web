@@ -17,7 +17,7 @@ from models_growth_security import (
     ShortLinkDailyStat,
     ensure_growth_security_tables,
 )
-from routes.admin import admin_required
+from routes.admin import admin_required, is_admin_authenticated
 from services.catalog_registry import DEFAULT_PUBLIC_BASE_URL, get_service_landing_list
 from services.marketing_blog import resolve_service_snapshot
 from services.share_card import (
@@ -246,6 +246,7 @@ def api_admin_short_link_delete(link_id: int):
         db.close()
 
 
+@marketing_share_bp.route("/r/<string:code>/qr.png", methods=["GET"])  # what public pages link to
 @marketing_share_bp.route("/api/admin/short-links/<string:code>/qr.png", methods=["GET"])
 def api_short_link_qr_png(code: str):
     clean = str(code or "").strip().upper()
@@ -281,7 +282,7 @@ def _collect_print_cards(base: str) -> list[dict]:
             "title": (snap or {}).get("name") or r.service_slug or f"Dịch vụ DTHub ({r.code})",
             "price": (snap or {}).get("price_range") or "Xem giá trực tiếp",
             "short_url": f"{base}/r/{r.code}",
-            "qr_url": f"/api/admin/short-links/{r.code}/qr.png",
+            "qr_url": f"/r/{r.code}/qr.png",
         })
     return cards
 
@@ -291,7 +292,9 @@ def printable_qr_cards_page():
     """#138 Printable A4 page dividing 4 QR service cards per sheet with cut lines."""
     base = _base_url()
     cards = _collect_print_cards(base)
-    return render_template("print_qr_cards.html", cards=cards, site_base_url=base)
+    return render_template(
+        "print_qr_cards.html", cards=cards, site_base_url=base, is_admin_viewer=is_admin_authenticated(),
+    )
 
 
 @marketing_share_bp.route("/api/admin/short-links/print.pdf", methods=["GET"])

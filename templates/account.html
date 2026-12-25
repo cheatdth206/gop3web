@@ -159,6 +159,13 @@
     </section>
     {% endif %}
 
+    <section class="dth-auth-card" aria-labelledby="deviceDataHeading">
+      <h2 id="deviceDataHeading" class="dth-group-title dth-section-title">Dữ liệu trên thiết bị này</h2>
+      <p class="dth-auth-sub dth-section-sub">Trình duyệt nhớ đơn gần đây (tự xóa sau 30 ngày), giỏ hàng, số Zalo và email để điền nhanh. Nên xóa nếu bạn dùng chung máy. Đơn hàng đã đặt không bị ảnh hưởng.</p>
+      <button type="button" id="btnClearDeviceData" class="dth-btn-outline btn-danger-outline">Xóa dữ liệu trên thiết bị này</button>
+      <p id="deviceDataFeedback" class="dth-phone-feedback" role="status" aria-live="polite" hidden></p>
+    </section>
+
     <section class="dth-auth-card" aria-label="Phiên đăng nhập">
       <div class="dth-profile-row">
         <div>
@@ -186,6 +193,20 @@
           btnLogout.disabled = true;
           try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {}
           window.location.href = "/dang-nhap";
+        });
+      }
+      var clearBtn = document.getElementById("btnClearDeviceData");
+      var clearFeedback = document.getElementById("deviceDataFeedback");
+      if (clearBtn) {
+        clearBtn.addEventListener("click", async function () {
+          if (!window.confirm("Xóa đơn gần đây, giỏ hàng, số Zalo và email đã lưu trên thiết bị này?")) return;
+          clearBtn.disabled = true;
+          try {
+            await window.dthClearDeviceData();
+            clearFeedback.textContent = "Đã xóa dữ liệu trên thiết bị này.";
+          } catch (_) {
+            clearFeedback.textContent = "Chưa xóa được hết. Vui lòng kiểm tra mạng rồi thử lại.";
+          } finally { clearFeedback.hidden = false; clearBtn.disabled = false; }
         });
       }
       var tgBtn = document.getElementById("btnLinkTelegram");

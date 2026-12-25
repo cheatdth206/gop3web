@@ -1,4 +1,5 @@
 import json
+from admin_helpers import seed_admin_session
 import subprocess
 import sys
 import uuid
@@ -20,9 +21,7 @@ from services import telegram_bot as tg_bot
 
 def _admin_client():
     client = app_module.app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(client)
     return client
 
 
@@ -164,10 +163,10 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
     try:
         client = app_module.app.test_client()
         endpoints = [
-            f"/api/orders/lookup?q={bcode}",
+            f"/api/orders/lookup?q={bcode}&phone=0988777666",
             f"/api/cart/status/{bcode}",
-            f"/api/orders/lookup?q={oid_mxh}",
-            f"/api/orders/lookup?q={oid_hl}",
+            f"/api/orders/lookup?q={oid_mxh}&phone=0988777666",
+            f"/api/orders/lookup?q={oid_hl}&phone=0988777666",
             f"/api/payment/check/{oid_mxh}",
             f"/api/payment/check/{oid_hl}",
         ]
@@ -191,7 +190,7 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
                 assert tok not in body_text, f"Leaked '{tok}' in {url}: {body_text[:400]}"
 
         # Verify FAILED state cleanly maps to terminal negative (no leaks) & preserved Locket Gold VIP config in batch lookup
-        batch_json = client.get(f"/api/orders/lookup?q={bcode}").get_json()
+        batch_json = client.get(f"/api/orders/lookup?q={bcode}&phone=0988777666").get_json()
         batch_obj = batch_json["orders"][0]
         assert batch_obj["is_system_dispatching"] is False
         assert batch_obj["is_terminal_negative"] is True

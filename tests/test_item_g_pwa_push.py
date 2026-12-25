@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from pathlib import Path
 
@@ -43,8 +44,8 @@ def test_offline_page_and_service_worker_never_cache_guards():
     assert off.status_code == 200
     off_html = off.get_data(as_text=True)
     assert "ngoại tuyến" in off_html.lower()
-    assert '<body style="box-sizing:border-box;' in off_html
-    assert '<main style="box-sizing:border-box;' in off_html
+    assert re.search(r'<body[^>]*style="box-sizing:border-box;', off_html)
+    assert re.search(r'<main[^>]*style="box-sizing:border-box;', off_html)
 
     sw = (PROJECT_ROOT / "static" / "sw.js").read_text(encoding="utf-8")
     for must_bypass in ("'/admin'", "'/api/auth'", "'/api/auth/zalo'", "set-cookie", "API_TIMEOUT_MS = 3000", "IMAGE_MAX_ENTRIES", "IMAGE_MAX_AGE_MS", "'/offline'"):

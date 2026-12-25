@@ -90,7 +90,7 @@ def test_bank_history_sync_keeps_latest_15_and_throttles(monkeypatch):
     monkeypatch.setattr(
         bank_service,
         "match_and_process_transactions",
-        lambda items: sync_batches.append(items) or []
+        lambda items, **_kwargs: sync_batches.append(items) or []
     )
     monkeypatch.setattr(bank_service, "_last_bank_fetch", 0)
     monkeypatch.setattr(bank_service, "_rate_limit_until", 0)

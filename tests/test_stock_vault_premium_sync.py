@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from admin_helpers import seed_admin_session
 import time
 
 import app as app_mod
@@ -175,9 +176,7 @@ def test_admin_sync_premium_endpoint(monkeypatch, tmp_path):
     # Unauthenticated rejected
     assert client.post("/api/admin/stock-vault/sync-premium").status_code in (401, 403)
 
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
     resp = client.post("/api/admin/stock-vault/sync-premium", headers={"X-Requested-With": "XMLHttpRequest"})
     assert resp.status_code == 200
@@ -206,6 +205,11 @@ def test_bot_loaders_and_service_hub_match_web_100pct(monkeypatch, tmp_path):
             "premium_services": _sample_web_premium(),
             "locket_price_no_dns": 10000,
             "locket_price_with_dns": 30000,
+            # The bot lists only packages the web config really sells (no implicit fallback).
+            "locket_packages": {
+                "no_dns": {"name": "Locket Gold Cơ Bản", "price": 10000},
+                "with_dns": {"name": "Locket Gold Giữ Vĩnh Viễn", "price": 30000},
+            },
             "services_enabled": {"chungsuc": False, "hotlike": False, "locket": True, "mxh": True, "premium": True},
         },
     )
@@ -495,9 +499,7 @@ def test_telegram_orders_management_service_api_and_admin_bot(monkeypatch, tmp_p
     assert client.post(f"/api/admin/stock-vault/telegram-orders/{oid1}/complete").status_code in (401, 403)
     assert client.post(f"/api/admin/stock-vault/telegram-orders/{oid2}/refund").status_code in (401, 403)
 
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
     api_list = client.get("/api/admin/stock-vault/telegram-orders?status=ALL")
     assert api_list.status_code == 200
@@ -551,7 +553,7 @@ def test_telegram_orders_management_service_api_and_admin_bot(monkeypatch, tmp_p
     # Verify /tgorders command handler (mock admin check)
     monkeypatch.setattr(admin_bot, "_is_admin", lambda *a, **kw: True)
     res_cmd = admin_bot.process_telegram_message(
-        {"chat": {"id": 999}, "from": {"id": 999}, "text": "/tgorders"},
+        {"chat": {"id": 999, "type": "private"}, "from": {"id": 999}, "text": "/tgorders"},
         cfg={},
     )
     assert res_cmd["ok"] is True and res_cmd["handled"] is True

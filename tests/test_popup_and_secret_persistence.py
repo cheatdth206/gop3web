@@ -23,6 +23,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from telegram_helpers import confirmed_admin_callback, confirmed_admin_message
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -121,6 +123,7 @@ def isolated_db_env(monkeypatch):
             headers=ADMIN_HDR,
         )
         assert r.status_code == 200, f"Admin login failed: {r.get_data(as_text=True)}"
+        arm_admin_csrf(client)
         return client, r.get_json()
 
     try:
@@ -371,8 +374,8 @@ def test_two_way_sync_between_web_admin_and_telegram_bot(isolated_db_env, monkey
 
     # Step 1: Telegram `/popup <content>` -> DB -> Public API & Web Admin
     tg_content = "Cập nhật nhanh từ Telegram Bot: Hệ thống DTHub hoạt động mượt mà!"
-    res_tg = tg_admin.process_telegram_message(
-        {"from": {"id": 999888777}, "chat": {"id": 999888777}, "text": f"/popup {tg_content}"},
+    res_tg = confirmed_admin_message(
+        {"from": {"id": 999888777}, "chat": {"id": 999888777, "type": "private"}, "text": f"/popup {tg_content}"},
         base_url="https://dth206.vercel.app",
     )
     assert res_tg.get("handled") is True
@@ -416,7 +419,7 @@ def test_two_way_sync_between_web_admin_and_telegram_bot(isolated_db_env, monkey
 
     tg_calls.clear()
     res_view = tg_admin.process_telegram_message(
-        {"from": {"id": 999888777}, "chat": {"id": 999888777}, "text": "/popup"},
+        {"from": {"id": 999888777}, "chat": {"id": 999888777, "type": "private"}, "text": "/popup"},
         base_url="https://dth206.vercel.app",
     )
     assert res_view.get("ok") is True
@@ -428,11 +431,11 @@ def test_two_way_sync_between_web_admin_and_telegram_bot(isolated_db_env, monkey
 
     # Step 3: Telegram callback `p:tg` toggles enabled False -> True and syncs back to Web
     tg_calls.clear()
-    res_cb_toggle = tg_admin.process_telegram_callback(
+    res_cb_toggle = confirmed_admin_callback(
         {
             "id": "cb_toggle_popup",
             "from": {"id": 999888777},
-            "message": {"chat": {"id": 999888777}, "message_id": 101},
+            "message": {"chat": {"id": 999888777, "type": "private"}, "message_id": 101},
             "data": "p:tg",
         },
         base_url="https://dth206.vercel.app",
@@ -446,10 +449,10 @@ def test_two_way_sync_between_web_admin_and_telegram_bot(isolated_db_env, monkey
 
     # Step 4: Telegram ForceReply `[#ACTION:POPUP]` with `Title | Content`
     tg_calls.clear()
-    res_fr = tg_admin.process_telegram_message(
+    res_fr = confirmed_admin_message(
         {
             "from": {"id": 999888777},
-            "chat": {"id": 999888777},
+            "chat": {"id": 999888777, "type": "private"},
             "text": "🎁 QUÀ TẶNG DTHub | Nhập mã DTHUB2026 nhận ngay lượt buff miễn phí!",
             "reply_to_message": {"text": "Vui lòng nhập nội dung [#ACTION:POPUP]"},
         },
@@ -462,15 +465,15 @@ def test_two_way_sync_between_web_admin_and_telegram_bot(isolated_db_env, monkey
     assert pub_after_fr["content"] == "Nhập mã DTHUB2026 nhận ngay lượt buff miễn phí!"
 
     # Step 5: Telegram `/popup_off` and `/popup_clear`
-    res_off = tg_admin.process_telegram_message(
-        {"from": {"id": 999888777}, "chat": {"id": 999888777}, "text": "/popup_off"},
+    res_off = confirmed_admin_message(
+        {"from": {"id": 999888777}, "chat": {"id": 999888777, "type": "private"}, "text": "/popup_off"},
         base_url="https://dth206.vercel.app",
     )
     assert res_off.get("ok") is True
     assert public_client.get("/api/announcement").get_json()["enabled"] is False
 
-    res_clear = tg_admin.process_telegram_message(
-        {"from": {"id": 999888777}, "chat": {"id": 999888777}, "text": "/popup_clear"},
+    res_clear = confirmed_admin_message(
+        {"from": {"id": 999888777}, "chat": {"id": 999888777, "type": "private"}, "text": "/popup_clear"},
         base_url="https://dth206.vercel.app",
     )
     assert res_clear.get("ok") is True

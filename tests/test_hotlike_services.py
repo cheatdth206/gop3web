@@ -1,4 +1,6 @@
 import time
+from telegram_helpers import next_update_id
+from admin_helpers import order_owner_headers, seed_admin_session
 from copy import deepcopy
 from urllib.parse import parse_qs, urlparse
 
@@ -8,9 +10,7 @@ from app import app
 
 def admin_client():
     client = app.test_client()
-    with client.session_transaction() as admin_session:
-        admin_session["is_admin"] = True
-        admin_session["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
     return client
 
 
@@ -884,7 +884,7 @@ def test_mother_order_progress_sync_paused_and_no_financial_leak(monkeypatch):
             assert forbidden not in body_text
 
         # 2. Public track page uses 20s cache (still 1 HTTP call) and shows warnings/stats
-        track_resp = app.test_client().get(f"/track/{oid}")
+        track_resp = app.test_client().get(f"/track/{oid}", headers=order_owner_headers(oid))
         assert track_resp.status_code == 200
         track_html = track_resp.get_data(as_text=True)
         assert "DTH_ProPlayer" in track_html
@@ -990,7 +990,7 @@ def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
         assert "77777" not in r_fail.get_data(as_text=True)
         assert "REFUNDED" not in r_fail.get_data(as_text=True)
 
-        track_fail = app.test_client().get(f"/track/{oid_fail}")
+        track_fail = app.test_client().get(f"/track/{oid_fail}", headers=order_owner_headers(oid_fail))
         assert track_fail.status_code == 200
         track_fail_html = track_fail.get_data(as_text=True)
         assert "THẤT BẠI" in track_fail_html
@@ -1159,7 +1159,7 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
         # Critical #5 & #7: Missing webhook secret OR unsigned /start order_<OID> must NOT bind chat_id
         wh_no_sec = app.test_client().post(
             "/api/telegram/webhook",
-            json={"message": {"chat": {"id": 55443322}, "text": f"/start order_{oid}"}},
+            json={"update_id": next_update_id(), "message": {"chat": {"id": 55443322}, "text": f"/start order_{oid}"}},
         )
         assert wh_no_sec.status_code == 200
         assert wh_no_sec.get_json().get("ignored") is True
@@ -1169,30 +1169,43 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
         wh_unsigned = app.test_client().post(
             "/api/telegram/webhook",
             headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
-            json={"message": {"chat": {"id": 55443322}, "text": f"/start order_{oid}"}},
+            json={"update_id": next_update_id(), "message": {"chat": {"id": 55443322}, "text": f"/start order_{oid}"}},
         )
         assert wh_unsigned.status_code == 200
         db.expire_all()
         assert db.get(models.Order, oid).telegram_chat_id is None
         sent_msgs.clear()
 
-        # Signed deep link with valid webhook secret binds cleanly
+        # Telegram P0: even a signed start link must not bind an order through the Admin webhook.
         start_param = tg_bot.build_telegram_start_param(oid)
         wh = app.test_client().post(
             "/api/telegram/webhook",
             headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
+                "update_id": next_update_id(),
                 "message": {
-                    "chat": {"id": 55443322},
+                    "from": {"id": 55443322},
+                    "chat": {"id": 55443322, "type": "private"},
                     "text": f"/start {start_param}",
                 }
             },
         )
-        assert wh.status_code == 200
+        assert wh.get_json() == {"ok": True, "ignored": True}
         db.expire_all()
-        linked = db.get(models.Order, oid)
-        assert linked.telegram_chat_id == "55443322"
-        assert any(cid == "55443322" and oid in body for cid, body in sent_msgs)
+        assert db.get(models.Order, oid).telegram_chat_id is None
+        assert sent_msgs == []
+
+        # The order's authoritative chat (set at checkout / account link) receives progress events.
+        db.get(models.Order, oid).telegram_chat_id = "55443322"
+        db.commit()
+
+        # Order events leave through the customer bot, never through the Admin bot.
+        customer_out = []
+        monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_TOKEN", "424242:QA_CUSTOMER_BOT")
+        monkeypatch.setattr(
+            "services.telegram_customer_service.send_customer_message",
+            lambda chat_id, text, **kw: customer_out.append((str(chat_id), text)) or (True, "ok"),
+        )
 
         # Trigger HOT_TARGET_PAUSED, FAILED, DONE (deduped per event)
         assert tg_bot.notify_customer_order_event(db, oid, "HOT_TARGET_PAUSED") is True
@@ -1200,11 +1213,12 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
         assert tg_bot.notify_customer_order_event(db, oid, "FAILED") is True
         assert tg_bot.notify_customer_order_event(db, oid, "DONE") is True
 
-        customer_msgs = [body for cid, body in sent_msgs if cid == "55443322"]
-        assert any("TẠM DỪNG" in m for m in customer_msgs)
-        assert any("SỰ CỐ" in m for m in customer_msgs)
-        assert any("HOÀN THÀNH" in m for m in customer_msgs)
-        assert len(customer_msgs) == 4
+        assert not any(cid == "55443322" for cid, _ in sent_msgs)
+        customer_msgs = [body for cid, body in customer_out if cid == "55443322"]
+        assert "tạm dừng" in customer_msgs[0]
+        assert "sự cố" in customer_msgs[1]
+        assert "hoàn tất" in customer_msgs[2]
+        assert len(customer_msgs) == 3
     finally:
         partners._autonanh_order_progress_cache.clear()
         ex = db.get(models.Order, oid)

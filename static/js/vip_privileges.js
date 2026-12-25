@@ -294,6 +294,8 @@
     studioSkin: "obsidian",
     showPhone: true,
     studioCanvas: null,
+    studioHidden: false,
+    studioObserver: null,
     studioStatusEl: null,
     studioBound: false,
     currencyBound: false,
@@ -2647,8 +2649,31 @@
   }
 
   function renderStudioPreviewSafe() {
-    if (!state.studioCanvas) return false;
+    if (!state.studioCanvas || state.studioHidden) return false;
     return drawVipPassStoryCanvas(state.studioCanvas);
+  }
+
+  // Painting the 1080×1920 card blocks a phone for about a second. The studio usually sits in
+  // a closed tab or below the fold, so draw only once it comes near the viewport.
+  // Download and share draw the canvas themselves and do not depend on this.
+  function drawStudioWhenVisible() {
+    if (typeof global.IntersectionObserver !== "function") {
+      renderStudioPreviewSafe();
+      waitForStudioFontsReady().then(renderStudioPreviewSafe);
+      return;
+    }
+    state.studioHidden = true;
+    let fontsRequested = false;
+    state.studioObserver?.disconnect();
+    state.studioObserver = new global.IntersectionObserver((entries) => {
+      state.studioHidden = !entries[entries.length - 1].isIntersecting;
+      renderStudioPreviewSafe();
+      if (!state.studioHidden && !fontsRequested) {
+        fontsRequested = true;
+        waitForStudioFontsReady().then(renderStudioPreviewSafe);
+      }
+    }, { rootMargin: "300px" });
+    state.studioObserver.observe(state.studioCanvas);
   }
 
   function copyFallbackText(text) {
@@ -3163,10 +3188,7 @@
       }
     }
 
-    renderStudioPreviewSafe();
-    waitForStudioFontsReady().then(() => {
-      renderStudioPreviewSafe();
-    });
+    if (state.studioCanvas) drawStudioWhenVisible();
     const initialSnap = resolveVipPassSnapshot();
     if (isValidVnPhone(initialSnap.activePhone)) {
       triggerStudioAffiliateSync(initialSnap.activePhone);

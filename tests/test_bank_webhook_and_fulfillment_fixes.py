@@ -27,6 +27,7 @@ import time
 import uuid
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -554,6 +555,7 @@ def test_underpayment_empty_desc_logged_and_admin_can_view_all_bank_logs(isolate
     monkeypatch.setenv("ADMIN_PASSWORD", "admin-bank-log-pw")
     hdr = {"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}
     assert client.post("/api/admin/login", json={"password": "admin-bank-log-pw"}, headers=hdr).status_code == 200
+    arm_admin_csrf(client)
     r_all = client.get("/api/admin/bank-transactions")
     assert r_all.status_code == 200
     all_txs = {row["trans_id"]: row for row in r_all.get_json()["transactions"]}
@@ -615,6 +617,7 @@ def test_partner_error_preserves_paid_admin_retry_15s_budget_and_rollback(isolat
     monkeypatch.setenv("ADMIN_PASSWORD", "admin-retry-pw")
     hdr = {"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}
     assert client.post("/api/admin/login", json={"password": "admin-retry-pw"}, headers=hdr).status_code == 200
+    arm_admin_csrf(client)
     r_push = client.post("/api/admin/order/push", json={"order_id": oid_fail}, headers=hdr)
     assert r_push.status_code == 200, r_push.get_data(as_text=True)
     db = sess_factory()

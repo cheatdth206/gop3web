@@ -2287,7 +2287,26 @@
     }
   }
 
+  async function performAdminLogoutAll(btn) {
+    if (!window.confirm("Đăng xuất mọi phiên quản trị trên tất cả thiết bị, gồm cả phiên này?")) return;
+    btn.disabled = true;
+    try {
+      await adminFetch("/api/admin/logout-all", { method: "POST" });
+      gRedirecting = true;
+      clearAdminToken();
+      window.location.replace("/admin/login?logged_out=1");
+    } catch (err) {
+      btn.disabled = false;
+      if (!err.isAuthRedirect) showToast(err.message || "Chưa thể đăng xuất mọi phiên. Vui lòng thử lại.", "error");
+    }
+  }
+
   function initGlobalButtons() {
+    const logoutAllBtn = document.getElementById("btnAdminLogoutAll");
+    if (logoutAllBtn && logoutAllBtn.dataset.bound !== "1") {
+      logoutAllBtn.dataset.bound = "1";
+      logoutAllBtn.addEventListener("click", () => performAdminLogoutAll(logoutAllBtn));
+    }
     const logoutBtns = [
       document.getElementById("btnAdminLogout"),
       ...Array.from(document.querySelectorAll(".js-admin-logout")),

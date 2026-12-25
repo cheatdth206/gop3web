@@ -14,6 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -62,6 +63,7 @@ def _login_admin(client, monkeypatch):
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
     assert res.status_code == 200
+    arm_admin_csrf(client)
     return res.get_json()
 
 
@@ -207,7 +209,7 @@ def test_firewall_routes_auth_401_csrf_403_and_admin_crud(isolated_db, monkeypat
     r_csrf_missing = client.post(
         "/api/admin/firewall",
         json={"rule_type": "ip", "value": "10.0.0.5", "duration": "24h"},
-        headers={"User-Agent": "Mozilla/5.0 Chrome/126.0"},
+        headers={"User-Agent": "Mozilla/5.0 Chrome/126.0", "X-Requested-With": "", "X-Admin-CSRF": ""},
     )
     assert r_csrf_missing.status_code == 403
 

@@ -13,7 +13,9 @@ def test_public_html_document_has_scoped_csp(path):
     assert directives == {"object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'"}
     assert response.headers.getlist("Content-Security-Policy") == [response.headers["Content-Security-Policy"]]
     assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
-    assert "Content-Security-Policy-Report-Only" not in response.headers
+    # The script policy is only reported (test_csp_report_only.py); it must never repeat or widen the enforced one.
+    assert response.headers["Content-Security-Policy-Report-Only"].startswith("script-src ")
+    assert ";" not in response.headers["Content-Security-Policy-Report-Only"]
 
 
 def test_admin_login_preserves_telegram_web_frame_exception():

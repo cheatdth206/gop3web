@@ -6,6 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from telegram_helpers import confirmed_admin_message
+from admin_helpers import seed_admin_session
 
 import app as app_mod
 import models
@@ -24,10 +26,7 @@ def client():
 
 
 def _login_admin(client):
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_logged_in"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
 
 def _cleanup_giftcodes(codes=None, order_ids=None, blacklist_vals=None):
@@ -699,31 +698,31 @@ def test_telegram_admin_bot_giftcode_command(client):
         with patch.object(tg_bot, "tg_send_message", side_effect=_fake_send):
             # Inspect
             res0 = tg_bot.process_telegram_message(
-                {"from": {"id": 999000111}, "chat": {"id": 999000111}, "text": f"/giftcode {code}"},
+                {"from": {"id": 999000111}, "chat": {"id": 999000111, "type": "private"}, "text": f"/giftcode {code}"},
                 cfg=fake_cfg,
             )
             assert res0["ok"] is True
             assert code in sent[-1]
 
             # +5 -> 15
-            res1 = tg_bot.process_telegram_message(
-                {"from": {"id": 999000111}, "chat": {"id": 999000111}, "text": f"/giftcode {code} +5"},
+            res1 = confirmed_admin_message(
+                {"from": {"id": 999000111}, "chat": {"id": 999000111, "type": "private"}, "text": f"/giftcode {code} +5"},
                 cfg=fake_cfg,
             )
             assert res1["ok"] is True
             assert "10 → 15" in sent[-1]
 
             # -3 -> 12
-            res2 = tg_bot.process_telegram_message(
-                {"from": {"id": 999000111}, "chat": {"id": 999000111}, "text": f"/gc {code} -3"},
+            res2 = confirmed_admin_message(
+                {"from": {"id": 999000111}, "chat": {"id": 999000111, "type": "private"}, "text": f"/gc {code} -3"},
                 cfg=fake_cfg,
             )
             assert res2["ok"] is True
             assert "15 → 12" in sent[-1]
 
             # 0 -> close remaining (0)
-            res3 = tg_bot.process_telegram_message(
-                {"from": {"id": 999000111}, "chat": {"id": 999000111}, "text": f"/giftcode {code} 0"},
+            res3 = confirmed_admin_message(
+                {"from": {"id": 999000111}, "chat": {"id": 999000111, "type": "private"}, "text": f"/giftcode {code} 0"},
                 cfg=fake_cfg,
             )
             assert res3["ok"] is True

@@ -49,6 +49,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from PIL import Image
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
@@ -213,6 +214,7 @@ def wal_env(tmp_path, monkeypatch):
             headers=ADMIN_HDR,
         )
         assert r.status_code == 200, r.get_data(as_text=True)
+        arm_admin_csrf(c)
         return c, r.get_json().get("admin_token", "")
 
     try:

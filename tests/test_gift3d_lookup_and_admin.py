@@ -1,4 +1,5 @@
 import secrets
+from admin_helpers import arm_admin_csrf, order_owner_headers
 from datetime import timedelta
 from pathlib import Path
 
@@ -84,7 +85,7 @@ def test_unpaid_gift3d_lookup_and_track_hides_gift_link_and_buyer_zalo(monkeypat
     try:
         client = app.test_client()
 
-        r_lookup = client.get(f"/api/orders/lookup?q={oid}")
+        r_lookup = client.get(f"/api/orders/lookup?q={oid}", headers=order_owner_headers(oid))
         assert r_lookup.status_code == 200
         raw_json = r_lookup.get_data(as_text=True)
         payload = r_lookup.get_json()
@@ -106,7 +107,7 @@ def test_unpaid_gift3d_lookup_and_track_hides_gift_link_and_buyer_zalo(monkeypat
         assert f"/gift/{tok}" not in raw_json
         assert buyer_phone not in raw_json
 
-        r_track = client.get(f"/track/{oid}")
+        r_track = client.get(f"/track/{oid}", headers=order_owner_headers(oid))
         assert r_track.status_code == 200
         html = r_track.get_data(as_text=True)
         assert f"/gift/{tok}" not in html
@@ -115,7 +116,7 @@ def test_unpaid_gift3d_lookup_and_track_hides_gift_link_and_buyer_zalo(monkeypat
         assert "Link quà tặng sẽ tự động hiển thị tại đây ngay sau khi đơn được xác nhận thanh toán." in html
 
         # POST /api/orders/lookup uses the exact same unpaid guard
-        r_post = client.post("/api/orders/lookup", json={"query": oid})
+        r_post = client.post("/api/orders/lookup", json={"query": oid}, headers=order_owner_headers(oid))
         assert r_post.status_code == 200
         post_raw = r_post.get_data(as_text=True)
         post_item = r_post.get_json()["orders"][0]
@@ -177,7 +178,7 @@ def test_paid_gift3d_waiting_claim_lookup_and_track_exposes_full_url(monkeypatch
     try:
         client = app.test_client()
 
-        r_lookup = client.get(f"/api/orders/lookup?q={oid}")
+        r_lookup = client.get(f"/api/orders/lookup?q={oid}", headers=order_owner_headers(oid))
         assert r_lookup.status_code == 200
         raw_json = r_lookup.get_data(as_text=True)
         orders = r_lookup.get_json()["orders"]
@@ -196,7 +197,7 @@ def test_paid_gift3d_waiting_claim_lookup_and_track_exposes_full_url(monkeypatch
         assert item.get("zalo_masked") is None
         assert buyer_phone not in raw_json
 
-        r_track = client.get(f"/track/{oid}")
+        r_track = client.get(f"/track/{oid}", headers=order_owner_headers(oid))
         assert r_track.status_code == 200
         html = r_track.get_data(as_text=True)
         assert expected_url in html
@@ -261,7 +262,7 @@ def test_claimed_gift3d_lookup_and_track_keeps_gift_url_and_claimed_at(monkeypat
     try:
         client = app.test_client()
 
-        r_lookup = client.get(f"/api/orders/lookup?q={oid}")
+        r_lookup = client.get(f"/api/orders/lookup?q={oid}", headers=order_owner_headers(oid))
         assert r_lookup.status_code == 200
         raw_json = r_lookup.get_data(as_text=True)
         orders = r_lookup.get_json()["orders"]
@@ -279,7 +280,7 @@ def test_claimed_gift3d_lookup_and_track_keeps_gift_url_and_claimed_at(monkeypat
         assert item.get("zalo_masked") is None
         assert buyer_phone not in raw_json
 
-        r_track = client.get(f"/track/{oid}")
+        r_track = client.get(f"/track/{oid}", headers=order_owner_headers(oid))
         assert r_track.status_code == 200
         html = r_track.get_data(as_text=True)
         assert expected_url in html
@@ -421,7 +422,7 @@ def test_cart_batch_and_phone_lookup_gift3d_visibility_rules(monkeypatch):
     try:
         client = app.test_client()
 
-        r_batch = client.get(f"/api/orders/lookup?q={batch_code}")
+        r_batch = client.get(f"/api/orders/lookup?q={batch_code}&phone={buyer_phone}")
         assert r_batch.status_code == 200
         raw_batch = r_batch.get_data(as_text=True)
         batch_data = r_batch.get_json()
@@ -588,6 +589,7 @@ def test_admin_orders_gift3d_fields_for_unpaid_paid_and_claimed(monkeypatch):
         admin_client = app.test_client()
         r_login = admin_client.post("/api/admin/login", json={"password": "test-admin-pw-gift3d-verify"})
         assert r_login.status_code == 200
+        arm_admin_csrf(admin_client)
 
         r_gift = admin_client.get("/api/admin/orders?service=locket&order_type=gift")
         assert r_gift.status_code == 200

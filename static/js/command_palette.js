@@ -3,7 +3,8 @@
 
   const RECENT_KEY = "dth_cmdk_recent_searches";
   const MAX_RECENT = 5;
-  const GROUPS = ["Dịch vụ", "Công cụ", "Trang"];
+  // "Gợi ý" holds the shortcuts search() adds on top of the static index.
+  const GROUPS = ["Gợi ý", "Dịch vụ", "Công cụ", "Trang"];
 
   let preparedIndex = null;
   let activeIdx = 0;
@@ -151,6 +152,19 @@
       return picked;
     }
     const qTokens = qNorm.split(" ").filter(Boolean);
+    const PV = window.DTHPublicValidation;
+    const order = PV?.parseOrderCode?.(query);
+    const phone = PV?.isVietnamMobile?.(query, { rejectJunk: true }) ? PV.normalizeVietnamMobile(query) : "";
+    const orderItem = (order || phone) && {
+      group: "Gợi ý",
+      title: `Tra cứu đơn #${order ? order.code : phone}`,
+      desc: "Mở trang Tra cứu đơn hàng",
+      url: `/tra-cuu?order=${encodeURIComponent(order ? order.code : phone)}`,
+    };
+    const info = PV?.findInfoShortcut?.(query);
+    const pinned = [];
+    if (info) pinned.push({ group: "Gợi ý", desc: "", ...info });
+    if (orderItem) pinned.push(orderItem);
     const scored = [];
     for (let i = 0; i < index.length; i += 1) {
       const s = scoreEntry(qNorm, qTokens, index[i]);
@@ -159,7 +173,7 @@
       }
     }
     scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, 24).map((x) => x.item);
+    return [...pinned, ...scored.slice(0, 24).map((x) => x.item)];
   }
 
   function getRecent() {

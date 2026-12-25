@@ -16,7 +16,6 @@ const LEADERBOARD_LIVE_POLL_MS = 20000;
 const LEADERBOARD_REFRESH_COOLDOWN_MS = 5000;
 const CATALOG_VERSION_STORAGE_KEY = "dth_catalog_version";
 const CATALOG_POLL_INTERVAL_MS = 45000;
-const RECENT_ORDERS_V1_STORAGE_KEY = "dth_recent_orders_v1";
 const UTILITY_COLLAPSED_STORAGE_KEY = "dth_utility_strip_collapsed";
 const UTILITY_COLLAPSED_ALT_KEY = "dth_utility_collapsed_v1";
 const NOTIF_READ_STORAGE_KEY = "dth_notif_read_ids_v1";
@@ -196,12 +195,12 @@ const MXH_PLATFORM_ALIASES = {
 const MXH_PLATFORM_DOMAINS = {
   youtube: ["youtube.com", "m.youtube.com", "music.youtube.com", "gaming.youtube.com", "youtu.be", "youtube-nocookie.com"],
   tiktok: ["tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "t.tiktok.com", "tiktokv.com"],
-  facebook: ["facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch", "fb.com"],
+  facebook: ["facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch", "fb.com", "fb.me"],
   threads: ["threads.net", "threads.com"],
   instagram: ["instagram.com", "instagr.am"],
   twitter: ["x.com", "twitter.com", "mobile.twitter.com", "t.co"],
   telegram: ["t.me", "telegram.me", "telegram.dog"],
-  shopee: ["shopee.vn", "s.shopee.vn", "live.shopee.vn", "sv.shopee.vn", "vn.shp.ee", "shp.ee"],
+  shopee: ["shopee.vn", "s.shopee.vn", "live.shopee.vn", "sv.shopee.vn", "vn.shp.ee", "shp.ee", "shopee.com"],
   locket: ["locket.cam", "locket.camera"],
 };
 const MXH_PLATFORM_ICONS = {
@@ -766,16 +765,7 @@ function clearAllClientCookies() {
 // ORDER BACKUP & RECENT ORDERS (Chống mất đơn & Tra cứu nhanh)
 // ==========================================
 function getStoredMyOrders() {
-  try {
-    const v1 = JSON.parse(localStorage.getItem(RECENT_ORDERS_V1_STORAGE_KEY) || "[]");
-    if (Array.isArray(v1) && v1.length > 0) return v1;
-    const myOrders = JSON.parse(localStorage.getItem("dth_my_orders") || "[]");
-    if (Array.isArray(myOrders) && myOrders.length > 0) return myOrders;
-    const legacy = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]");
-    return Array.isArray(legacy) ? legacy : [];
-  } catch (e) {
-    return [];
-  }
+  return window.dthRecentOrders ? window.dthRecentOrders.read() : [];
 }
 
 function saveRecentOrder(order) {
@@ -815,13 +805,7 @@ function saveRecentOrder(order) {
       created_at: createdVal,
       created_time: createdVal
     };
-    let recent = prevList.filter((o) => String(o.order_code || o.order_id || "").toUpperCase() !== String(oid).toUpperCase());
-    recent.unshift(entry);
-    if (recent.length > 10) recent = recent.slice(0, 10);
-    const serialized = JSON.stringify(recent);
-    localStorage.setItem(RECENT_ORDERS_V1_STORAGE_KEY, serialized);
-    localStorage.setItem("dth_my_orders", serialized);
-    localStorage.setItem("dth_recent_orders", serialized);
+    window.dthRecentOrders?.save(entry);
     try { renderRecentOrdersSuggestion(); } catch (_) {}
     if (st === "COMPLETED" || st === "DONE") {
       try { triggerLightConfetti(oid); } catch (_) {}
@@ -1881,11 +1865,7 @@ document.addEventListener("click", (e) => {
     const clearRecentBtn = e.target.closest("[data-clear-recent-orders], [data-action='clear-recent-orders']");
     if (clearRecentBtn) {
       e.preventDefault();
-      try {
-        localStorage.removeItem(RECENT_ORDERS_V1_STORAGE_KEY);
-        localStorage.removeItem("dth_my_orders");
-        localStorage.removeItem("dth_recent_orders");
-      } catch (_) {}
+      window.dthRecentOrders?.clear();
       renderRecentOrdersSuggestion();
       showToast("Đã xóa lịch sử đơn hàng trên thiết bị.", "info");
       return;
@@ -5191,6 +5171,8 @@ function renderMxhCatalogError() {
   if (submit) submit.disabled = true;
 }
 
+let gMxhCatalogFetchedAt = 0;
+
 function fetchMxhCatalogPayload(force, options = {}) {
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   let timer;
@@ -5275,6 +5257,7 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
   renderMxhCatalogLoading();
   gMxhServicesPromise = fetchMxhCatalogPayload(force)
     .then(data => {
+      gMxhCatalogFetchedAt = Date.now();
       // Render the real catalog, not the loading skeleton, during apply.
       gTabDataLoading.mxh = false;
       applyMxhServicesData(data, { preserveUserState: Boolean(options.preserveUserState) });
@@ -6488,7 +6471,8 @@ async function pollLiveCatalogVersion(options = {}) {
   gCatalogLastPollAt = now;
   try {
     if (isPanelActive("panel-mxh")) {
-      if (gMxhServicesPromise) return false;
+      // The tab itself just downloaded this catalog: the boot check has nothing newer to learn.
+      if (gMxhServicesPromise || (!gMxhCatalogLoadError && now - gMxhCatalogFetchedAt < 15000)) return false;
       const beforeLoad = gMxhCatalogLoadSequence;
       const data = await fetchMxhCatalogPayload(false, { credentials: "omit" });
       if (gMxhServicesPromise || beforeLoad !== gMxhCatalogLoadSequence) return false;
@@ -8390,12 +8374,7 @@ async function checkPaymentStatus(orderId) {
       try {
         localStorage.removeItem("dthPaidOrder");
         localStorage.removeItem("dthTrackedOrder");
-        const recent = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]")
-          .filter(order => order.order_id !== orderId);
-        localStorage.setItem("dth_recent_orders", JSON.stringify(recent));
-        const userOrders = JSON.parse(localStorage.getItem("dth_user_orders") || "[]")
-          .filter(order => order.order_id !== orderId);
-        localStorage.setItem("dth_user_orders", JSON.stringify(userOrders));
+        window.dthRecentOrders?.remove(orderId);
       } catch (e) {}
       return true;
     }
@@ -8531,7 +8510,7 @@ function handlePaymentSuccess(order) {
   showToast(`🎉 Thanh toán thành công đơn #${order.order_id}!`, "success");
   playSuccessChime();
   triggerConfetti();
-  saveUserOrderLocal(order);
+  saveRecentOrder(order);
   clearPendingOrder();
   gVipPaidOrder = order;
   try {
@@ -9405,7 +9384,7 @@ function validatePremiumTarget(value, svc) {
   const target = String(value ?? "").trim();
   const label = String(svc?.input_label || "").toLowerCase();
   const email = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(target);
-  if (!target || target.length < 3 || target.length > 256) return false;
+  if (!target || target.length < 3 || target.length > 256 || /[<>]/.test(target)) return false;
   if (target.includes("@")) return email;
   if (label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)/i.test(label)) return false;
   if (label.includes("zalo") && label.includes("email")) return validateVnZaloValue(target).ok;
@@ -10206,25 +10185,6 @@ function shareReceipt() {
   });
 }
 window.openReceiptModal = openReceiptModal;
-
-// 6. User Orders Local Storage & Personal Stats
-function saveUserOrderLocal(order) {
-  if (!order || !order.order_id) return;
-  try {
-    let list = JSON.parse(localStorage.getItem("dth_user_orders") || "[]");
-    list = list.filter(o => o.order_id !== order.order_id);
-    list.unshift({
-      order_id: order.order_id,
-      service_type: order.service_type,
-      package_name: order.package_name,
-      amount: order.amount,
-      amount_formatted: order.amount_formatted,
-      status: order.status,
-      created_at: new Date().toLocaleString("vi-VN")
-    });
-    localStorage.setItem("dth_user_orders", JSON.stringify(list.slice(0, 20)));
-  } catch (e) {}
-}
 
 // 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #vip, #giftcode, #lookup, #tools, #guide)
 function initUrlRouting() {
@@ -15822,7 +15782,8 @@ function toggleGiftFields(scope) {
   }
 }
 
-// Read-only pricing quote state is never persisted or sent customer targets.
+// Read-only pricing quote state is never persisted. Targets are sent so that the quote
+// applies the same validation as checkout; the server neither stores nor logs them.
 let gCartQuote = null, gCartQuoteInFlight = null, gCartQuoteError = null;
 let gCartQuoteSeq = 0, isCartQuoteCheckingOut = false;
 let gCartBundleOffersCache = null, gCartBundleOffersFlight = null;
@@ -15845,7 +15806,8 @@ function cartQuoteKey(items, phone = cartPricingPhone()) {
   return JSON.stringify([items, phone]);
 }
 function cartQuoteRows(items) {
-  const keys=["service_type","package_id","package_type","service_id","service_key","platform","hotlike_type","quantity","custom_packs","is_gift"];
+  const keys=["service_type","package_id","package_type","service_id","service_key","platform","hotlike_type","quantity","custom_packs","is_gift",
+    "target","uid","username","target_user","link","code","invite_code","email","account"];
   return items.map(item => Object.fromEntries(keys.filter(key => ["string","number","boolean"].includes(typeof item[key])).map(key => [key,item[key]])));
 }
 function getCurrentCartQuote(items) {
@@ -15878,7 +15840,7 @@ async function ensureFreshCartQuote({force=false}={}) {
       const rows=items.map((item,index)=>{
         const row=data.items.find(r=>r.index===index);
         if (!row || typeof row.eligible!=="boolean" || (row.eligible && (!Number.isSafeInteger(row.amount)||row.amount<=0))) throw new Error("invalid_quote");
-        return {eligible:row.eligible, amount:row.eligible?row.amount:null, reason:String(row.reason||"Gói hiện không khả dụng.")};
+        return {eligible:row.eligible, amount:row.eligible?row.amount:null, reason:String(row.reason||"Gói hiện không khả dụng."), badTarget:row.code==="INVALID_TARGET"};
       });
       const ok=rows.every(row=>row.eligible), total=ok?rows.reduce((sum,row)=>sum+row.amount,0):null;
       if (total!==data.total_amount) throw new Error("invalid_quote_total");
@@ -16193,23 +16155,94 @@ function getEditableCartQuantity(item) {
 function updateCartQuantity(itemId, rawQuantity) {
   const items = getCartItems();
   const idx = items.findIndex(item => item.id === itemId);
-  if (idx < 0) return;
+  if (idx < 0) return false;
   const item = items[idx], editable = getEditableCartQuantity(item);
   const quantity = parsePositiveWholeNumber(rawQuantity);
   if (!editable || quantity === null || quantity < editable.min || quantity > editable.max) {
     showToast(editable ? `Số lượng phải là số nguyên từ ${editable.min.toLocaleString("vi-VN")} đến ${editable.max.toLocaleString("vi-VN")}.` : "Không thể sửa số lượng gói này.", "error");
-    return;
+    return false;
   }
   const price = editable.price(quantity);
   if (!(Number.isFinite(price) && price > 0)) {
     showToast("Chưa tính được giá mới. Hãy thử lại.", "error");
-    return;
+    return false;
   }
   item.quantity = quantity; item.raw_amount = price; item.amount = price;
   item.title = `${editable.title} (${quantity.toLocaleString("vi-VN")}${item.service_type === "hotlike" ? " like" : ""})`;
   saveCartItems(items);
   window._dthCartItemErrors = {};
   renderCartModalBody();
+  return true;
+}
+
+// Quantity being edited in the cart. It is saved 400 ms after the last change; until then the
+// checkout button stays off, so nobody pays for a quantity that differs from the one on screen.
+const CART_QTY_SAVE_DELAY_MS = 400;
+let gCartQtyDraft = null, gCartQtyTimer = 0, gCartQtyRendering = false;
+
+function queueCartQuantity(itemId, value, { final = false } = {}) {
+  gCartQtyDraft = { id: itemId, value: String(value), final };
+  clearTimeout(gCartQtyTimer);
+  gCartQtyTimer = setTimeout(commitCartQuantity, CART_QTY_SAVE_DELAY_MS);
+  const checkoutBtn = document.getElementById("btnCheckoutCartBatch");
+  if (checkoutBtn) { checkoutBtn.disabled = true; checkoutBtn.setAttribute("aria-disabled", "true"); }
+}
+
+function commitCartQuantity() {
+  const draft = gCartQtyDraft;
+  if (!draft) return true;
+  clearTimeout(gCartQtyTimer);
+  const item = getCartItems().find(row => row.id === draft.id);
+  const editable = item && getEditableCartQuantity(item);
+  const quantity = parsePositiveWholeNumber(draft.value);
+  const valid = Boolean(editable) && quantity !== null && quantity >= editable.min && quantity <= editable.max;
+  // Still typing ("2" on the way to "2500"): wait until the field is left before complaining.
+  if (editable && !valid && !draft.final) return false;
+  gCartQtyDraft = null;
+  if (!(valid && quantity === Number(item.quantity)) && updateCartQuantity(draft.id, draft.value)) return true;
+  renderCartModalBody(); // unchanged, or refused: show the saved quantity again
+  return valid;
+}
+
+function buildCartQuantityStepper(item, editable) {
+  const draft = gCartQtyDraft?.id === item.id ? gCartQtyDraft.value : null;
+  const edit = document.createElement("div");
+  edit.className = "dth-cart-qty"; edit.dataset.qtyItem = item.id;
+  const input = document.createElement("input");
+  input.type = "number"; input.inputMode = "numeric"; input.step = "1"; input.min = String(editable.min); input.max = String(editable.max);
+  input.value = draft ?? String(item.quantity || editable.min);
+  input.className = "form-input dth-cart-qty__input"; input.dataset.qtyControl = "input";
+  input.setAttribute("aria-label", "Số lượng " + item.title);
+  const step = (text, name, label, delta) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "dth-cart-qty__step"; button.dataset.qtyControl = name;
+    button.textContent = text; button.setAttribute("aria-label", label);
+    button.addEventListener("click", () => {
+      const from = parsePositiveWholeNumber(input.value) ?? Number(item.quantity);
+      input.value = String(Math.min(editable.max, Math.max(editable.min, from + delta)));
+      syncSteps();
+      queueCartQuantity(item.id, input.value, { final: true });
+    });
+    return button;
+  };
+  const minus = step("−", "minus", "Giảm số lượng", -1), plus = step("+", "plus", "Tăng số lượng", 1);
+  const syncSteps = () => {
+    minus.disabled = Number(input.value) <= editable.min;
+    plus.disabled = Number(input.value) >= editable.max;
+  };
+  syncSteps();
+  input.addEventListener("input", () => { syncSteps(); queueCartQuantity(item.id, input.value); });
+  input.addEventListener("change", () => {
+    if (!gCartQtyRendering && gCartQtyDraft) queueCartQuantity(item.id, input.value, { final: true });
+  });
+  edit.append(minus, input, plus);
+  return edit;
+}
+
+function rejectCartTarget(input, message) {
+  setInputValidationState(input, false, message);
+  showToast(message, "error");
+  input?.focus();
 }
 
 function addToCart(type) {
@@ -16230,7 +16263,8 @@ function addToCart(type) {
 
   let newItem = null;
   if (type === "hotlike") {
-    const uid = (document.getElementById("hotLikeUid")?.value || "").trim();
+    const uidInput = document.getElementById("hotLikeUid");
+    const uid = (uidInput?.value || "").replace(/\s+/g, "");
     const quantity = Number(document.getElementById("hotLikeQuantity")?.value || 0);
     const selected = document.querySelector('input[name="hotLikeService"]:checked');
     const minimum = selected ? Number(selected.dataset.minimum || 2000) : 2000;
@@ -16242,9 +16276,8 @@ function addToCart(type) {
       showToast("Dịch vụ Tăng Hot hiện không khả dụng để thêm vào giỏ.", "error");
       return;
     }
-    if (!isGift && (!uid || uid.length < 4)) {
-      showToast("Vui lòng nhập đúng UID cần tăng hot trước khi thêm vào giỏ.", "error");
-      document.getElementById("hotLikeUid")?.focus();
+    if ((uid || !isGift) && !/^\d{5,25}$/.test(uid)) {
+      rejectCartTarget(uidInput, "UID Liên Quân phải gồm 5–25 chữ số.");
       return;
     }
     if (!Number.isSafeInteger(quantity) || quantity < minimum) {
@@ -16282,8 +16315,7 @@ function addToCart(type) {
     const rawCode = (document.getElementById("csCodeInput")?.value || "").trim();
     const cleanCode = typeof extractInviteCode === "function" ? extractInviteCode(rawCode) : rawCode;
     if (!cleanCode || cleanCode.length < 4) {
-      showToast("Vui lòng nhập đúng mã mời hoặc link Chung Sức trước khi thêm vào giỏ.", "error");
-      document.getElementById("csCodeInput")?.focus();
+      rejectCartTarget(document.getElementById("csCodeInput"), "Vui lòng nhập đúng mã mời hoặc link Chung Sức trước khi thêm vào giỏ.");
       return;
     }
     const pkgKey = (typeof gSelectedCsPkg === "string" && gSelectedCsPkg) ? gSelectedCsPkg : "full_3_ruong";
@@ -16350,8 +16382,7 @@ function addToCart(type) {
     const senderName = (document.getElementById("locketSenderName")?.value || "").trim();
     const wishMessage = (document.getElementById("locketWishMessage")?.value || "").trim();
     if (!isGift && !normTarget) {
-      showToast("Vui lòng nhập Username hoặc Link Locket trước khi thêm vào giỏ.", "error");
-      document.getElementById("locketUserInput")?.focus();
+      rejectCartTarget(document.getElementById("locketUserInput"), "Vui lòng nhập Username hoặc Link Locket hợp lệ trước khi thêm vào giỏ.");
       return;
     }
     if (!isGift && !hasVerifiedLocketProfile(gLocketUser, rawUser)) {
@@ -16472,10 +16503,18 @@ function addToCart(type) {
     const qty = parsePositiveWholeNumber(document.getElementById("mxhQtyInput")?.value);
     const minQ = gMxhSelectedService.min || gMxhSelectedService.min_qty || 10;
     const maxQ = gMxhSelectedService.max || gMxhSelectedService.max_qty || 10000000;
-    if (!isGift && !link) {
-      showToast("Vui lòng nhập Link hoặc Tên người dùng MXH.", "error");
-      document.getElementById("mxhLinkInput")?.focus();
-      return;
+    if (!isGift) {
+      const linkInput = document.getElementById("mxhLinkInput");
+      const cleanLink = extractCleanUrlClient(link, gMxhPlatform, isCurrentMxhFollowService()) || link;
+      const servicePlatform = normalizeMxhPlatformKey(gMxhSelectedService.platform);
+      if (!cleanLink || /[\s<>"'`]/.test(cleanLink)) {
+        rejectCartTarget(linkInput, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.");
+        return;
+      }
+      if (servicePlatform && /^https?:\/\//i.test(cleanLink) && detectMxhPlatformFromUrl(cleanLink) !== servicePlatform) {
+        rejectCartTarget(linkInput, `Link không thuộc ${MXH_PLATFORM_LABELS[servicePlatform] || servicePlatform}. Vui lòng dán đúng link của gói đã chọn.`);
+        return;
+      }
     }
     if (!checkMxhLinkSafetyGate(link, isGift)) {
       return;
@@ -16626,7 +16665,12 @@ function renderCartModalBody() {
   if (checkoutBtn) checkoutBtn.style.display = "";
 
   let total = 0;
+  // Saving or a finished quote rebuilds the list: keep the focus on the quantity being edited.
+  const focusedQty = listEl.contains(document.activeElement) ? document.activeElement.closest(".dth-cart-qty") : null;
+  const focusedQtyControl = focusedQty ? document.activeElement.dataset.qtyControl : "";
+  gCartQtyRendering = true;
   listEl.innerHTML = "";
+  gCartQtyRendering = false;
 
   // Phát hiện & khóa thanh toán nếu localStorage cũ tồn sẵn >= 2 mục Locket cho cùng 1 tài khoản (không phải quà tặng)
   const { dupLocketUsers, duplicateIndices } = findDuplicateLocketCartGroups(items);
@@ -16668,7 +16712,7 @@ function renderCartModalBody() {
       quoteStatus.append(" ",retryButton);
     }
   } else {
-    quoteStatus.textContent=quote.ok ? "Đã kiểm tra giá hiện hành trước khi thanh toán." : "Có gói không còn khả dụng. Vui lòng xóa hoặc sửa gói đó.";
+    quoteStatus.textContent=quote.ok ? "Đã kiểm tra giá hiện hành trước khi thanh toán." : "Có mục chưa hợp lệ hoặc không còn khả dụng. Vui lòng xóa hoặc thêm lại mục đó để thanh toán.";
   }
   listEl.appendChild(quoteStatus);
   const itemErrors = (window._dthCartItemErrors && typeof window._dthCartItemErrors === "object")
@@ -16735,33 +16779,11 @@ function renderCartModalBody() {
         info.appendChild(change);
       }
     } else {
-      price.textContent = quotedRow && !quotedRow.eligible ? "Hiện không khả dụng" : "Chờ báo giá";
+      price.textContent = quotedRow && !quotedRow.eligible ? (quotedRow.badTarget ? "Thông tin chưa hợp lệ" : "Hiện không khả dụng") : "Chờ báo giá";
     }
 
     info.append(title, meta, price);
     const editable = getEditableCartQuantity(item);
-    if (editable) {
-      const edit = document.createElement("div");
-      edit.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;";
-      const label = document.createElement("label");
-      label.textContent = "Số lượng:";
-      const input = document.createElement("input");
-      input.type = "number"; input.step = "1"; input.min = String(editable.min); input.max = String(editable.max);
-      input.value = String(item.quantity || editable.min);
-      input.className = "form-input"; input.style.cssText = "width:110px;min-width:90px;padding:6px 8px;";
-      input.setAttribute("aria-label", "Số lượng " + item.title);
-      const apply = document.createElement("button");
-      apply.type = "button"; apply.className = "dth-cart-remove-btn"; apply.textContent = "Cập nhật";
-      apply.addEventListener("click", () => updateCartQuantity(item.id, input.value));
-      const minus=document.createElement("button"), plus=document.createElement("button");
-      minus.type=plus.type="button"; minus.className=plus.className="dth-cart-remove-btn";
-      minus.textContent="−"; plus.textContent="+"; minus.setAttribute("aria-label","Giảm số lượng");plus.setAttribute("aria-label","Tăng số lượng");
-      minus.disabled=Number(item.quantity)<=editable.min;plus.disabled=Number(item.quantity)>=editable.max;
-      minus.addEventListener("click",()=>updateCartQuantity(item.id,Math.max(editable.min,Number(item.quantity)-1)));
-      plus.addEventListener("click",()=>updateCartQuantity(item.id,Math.min(editable.max,Number(item.quantity)+1)));
-      edit.append(label, minus, input, plus, apply);
-      info.appendChild(edit);
-    }
 
     if (itemErrText) {
       const errBanner = document.createElement("div");
@@ -16791,8 +16813,16 @@ function renderCartModalBody() {
     });
 
     row.append(info, rmBtn);
+    if (editable) row.appendChild(buildCartQuantityStepper(item, editable));
     listEl.appendChild(row);
   });
+  if (focusedQty) {
+    const edit = Array.from(listEl.querySelectorAll(".dth-cart-qty")).find(el => el.dataset.qtyItem === focusedQty.dataset.qtyItem);
+    const input = edit?.querySelector("input"), control = edit?.querySelector(`[data-qty-control="${focusedQtyControl}"]`);
+    const target = control && !control.disabled ? control : input;
+    target?.focus({ preventScroll: true });
+    if (target && target === input) { const value = input.value; input.value = ""; input.value = value; } // caret at the end
+  }
 
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("cart", total)
@@ -16814,7 +16844,7 @@ function renderCartModalBody() {
     renderMobileSheetCart();
   }
   if (checkoutBtn) {
-    checkoutBtn.disabled = isCartCheckoutSubmitting || isCartQuoteCheckingOut || !quoteCurrent || !quote.ok || hasDupLocket || otherDupRows.size > 0;
+    checkoutBtn.disabled = isCartCheckoutSubmitting || isCartQuoteCheckingOut || Boolean(gCartQtyDraft) || !quoteCurrent || !quote.ok || hasDupLocket || otherDupRows.size > 0;
     checkoutBtn.setAttribute("aria-disabled", checkoutBtn.disabled ? "true" : "false");
     checkoutBtn.title = hasDupLocket
       ? "Vui lòng bấm Tự Động Gộp Bỏ Mục Locket Trùng trước khi tạo mã QR."
@@ -16879,6 +16909,7 @@ function closeCartModal() {
 let isCartCheckoutSubmitting = false;
 async function checkoutCartBatch() {
   if (isCartCheckoutSubmitting || isCartQuoteCheckingOut || isSubmittingOrder) return;
+  if (gCartQtyDraft) { gCartQtyDraft.final = true; if (!commitCartQuantity()) return; }
   const items = getCartItems();
   if (!items.length) {
     showToast("Giỏ hàng đang trống!", "warning");
@@ -17027,7 +17058,6 @@ async function checkoutCartBatch() {
     };
     finishOrderRetry(retry);
     saveRecentOrder(batchRecord);
-    if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(batchRecord);
 
     saveCartItems([]);
     closeCartModal();
@@ -17505,7 +17535,6 @@ function handleVoucherPaidOrderSuccess(orderObj, data = {}, isCartBatch = false)
 
   if (orderId) {
     saveRecentOrder(normalizedOrder);
-    if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(normalizedOrder);
   }
 
   const modal = document.getElementById("paymentModal");
@@ -20858,7 +20887,19 @@ function isSelectedPremiumOutOfStock() {
   return Boolean(entry && entry.unlimited === false && Number(entry.available_stock) <= 0);
 }
 
+let gMobileCheckoutSyncQueued = false;
+// Boot calls this about ten times and each run forces a full style recalculation:
+// collapse them into one run just before the next paint.
 function syncMobileStickyCheckout() {
+  if (gMobileCheckoutSyncQueued) return;
+  gMobileCheckoutSyncQueued = true;
+  requestAnimationFrame(() => {
+    gMobileCheckoutSyncQueued = false;
+    applyMobileStickyCheckout();
+  });
+}
+
+function applyMobileStickyCheckout() {
   const bar = document.getElementById("mobileStickyCheckoutBar");
   const labelEl = document.getElementById("mobileStickyLabel");
   const totalEl = document.getElementById("mobileStickyTotal");

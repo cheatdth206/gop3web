@@ -26,6 +26,7 @@ import models
 from config_manager import config_manager, payment_default
 from utils import format_currency_vnd, generate_order_id, now_gmt7
 from validation import (
+    canonical_origin,
     resolve_trusted_public_base_url,
     safe_int,
     parse_strict_int_bounded,
@@ -208,7 +209,7 @@ def tool_hashtags_page():
     return render_template(
         "tool_hashtags.html",
         site_base_url=base_url,
-        canonical_url=f"{base_url}/hashtag-xu-huong",
+        canonical_url=f"{canonical_origin()}/hashtag-xu-huong",
         hashtag_data=data,
     )
 
@@ -230,7 +231,7 @@ def tool_avatar_frame_page():
     return render_template(
         "tool_avatar_frame.html",
         site_base_url=base_url,
-        canonical_url=f"{base_url}/tao-khung-avatar",
+        canonical_url=f"{canonical_origin()}/tao-khung-avatar",
     )
 
 
@@ -424,7 +425,7 @@ def pool_pot_create_page():
         pot=None,
         contributions=[],
         site_base_url=base_url,
-        canonical_url=f"{base_url}/tao-gop-quy",
+        canonical_url=f"{canonical_origin()}/tao-gop-quy",
     )
 
 
@@ -442,7 +443,7 @@ def pool_pot_detail_page(token: str):
                 pot=None,
                 contributions=[],
                 site_base_url=base_url,
-                canonical_url=f"{base_url}/tao-gop-quy",
+                canonical_url=f"{canonical_origin()}/tao-gop-quy",
             ), 404
         contribs = (
             db.query(models.PoolContribution)

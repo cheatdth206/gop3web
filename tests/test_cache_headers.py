@@ -21,7 +21,7 @@ NO_STORE = "no-cache, no-store, must-revalidate"
 def test_homepage_versions_static_ui_assets():
     client = app.test_client()
     html = client.get("/").get_data(as_text=True)
-    css_version = re.search(r'href="/static/css/style\.css\?v=([^"]+)"', html)
+    css_version = re.search(r'href="/static/css/home_base\.bundle\.css\?v=([^"]+)"', html)
     js_version = re.search(r'src="/static/js/app\.js\?v=([^"]+)"', html)
 
     assert css_version is not None

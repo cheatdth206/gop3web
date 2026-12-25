@@ -38,6 +38,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import pytest
+from admin_helpers import seed_admin_session
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -173,9 +174,7 @@ def _extract_json_ld_blocks(html_text: str) -> list[dict]:
 
 
 def _login_admin(client) -> None:
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
 
 @pytest.fixture()

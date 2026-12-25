@@ -6,6 +6,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import pytest
+from admin_helpers import arm_admin_csrf
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -72,6 +73,7 @@ def _login_admin(client, monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "qa-phase13-admin-secret")
     resp = client.post("/api/admin/login", json={"password": "qa-phase13-admin-secret"})
     assert resp.status_code == 200
+    arm_admin_csrf(client)
     return resp
 
 
@@ -173,6 +175,7 @@ def test_verified_reviews_zero_state_no_fake_aggregate_rating_and_submission_flo
 
     test_order_id = "QA13REV9981"
     saved_reviews = []
+    saved_other = []
     db = models.SessionLocal()
     try:
         # Back up any pre-existing Review rows so we can strictly verify 0-review state
@@ -185,9 +188,13 @@ def test_verified_reviews_zero_state_no_fake_aggregate_rating_and_submission_flo
                 "customer_name": r.customer_name,
                 "created_at": r.created_at,
             })
-        if saved_reviews:
-            db.query(models.Review).delete(synchronize_session=False)
-            db.commit()
+        # The public summary also reads these two tables (rows may come from other tests).
+        for model in (models.VerifiedReview, models.OrderPhotoReview):
+            for row in db.query(model).all():
+                saved_other.append((model, {c.key: getattr(row, c.key) for c in model.__table__.columns}))
+            db.query(model).delete(synchronize_session=False)
+        db.query(models.Review).delete(synchronize_session=False)
+        db.commit()
         app_mod.invalidate_runtime_caches()
 
         # A. With 0 reviews, /danh-gia MUST NOT emit aggregateRating in JSON-LD
@@ -281,6 +288,8 @@ def test_verified_reviews_zero_state_no_fake_aggregate_rating_and_submission_flo
         db.query(models.Order).filter(models.Order.order_id == test_order_id).delete(synchronize_session=False)
         for item in saved_reviews:
             db.add(models.Review(**item))
+        for model, values in saved_other:
+            db.add(model(**values))
         db.commit()
         db.close()
         app_mod.invalidate_runtime_caches()

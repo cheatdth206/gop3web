@@ -745,10 +745,6 @@
   </footer>
 
   <script>
-    const RECENT_ORDERS_KEY_V1 = "dth_recent_orders_v1";
-    const RECENT_ORDERS_LEGACY_MY = "dth_my_orders";
-    const RECENT_ORDERS_LEGACY = "dth_recent_orders";
-
     let _igToastTimer = null;
     function showIgCopyToast(message) {
       let el = document.getElementById("igShadowrocketToast");
@@ -996,44 +992,22 @@
       if (!entry || typeof entry !== "object") return;
       const oid = String(entry.order_code || entry.order_id || "").trim().toUpperCase();
       if (!oid) return;
-      try {
-        const raw = JSON.parse(localStorage.getItem(RECENT_ORDERS_KEY_V1) || "[]");
-        const arr = Array.isArray(raw) ? raw : [];
-        const filtered = arr.filter((x) => String((x && (x.order_id || x.order_code)) || "").trim().toUpperCase() !== oid);
-        filtered.unshift({
-          order_id: oid,
-          order_code: oid,
-          service_type: String(entry.service_type || ""),
-          package_name: String(entry.package_name || entry.service_label || ""),
-          status: String(entry.status || ""),
-          quantity: Number(entry.quantity || 0) || 0,
-          created_at: String(entry.created_at || ""),
-          saved_at: Date.now()
-        });
-        localStorage.setItem(RECENT_ORDERS_KEY_V1, JSON.stringify(filtered.slice(0, 15)));
-      } catch (_) {}
+      if (window.dthRecentOrders) window.dthRecentOrders.save({
+        order_id: oid,
+        order_code: oid,
+        service_type: String(entry.service_type || ""),
+        package_name: String(entry.package_name || entry.service_label || ""),
+        status: String(entry.status || ""),
+        quantity: Number(entry.quantity || 0) || 0,
+        created_at: String(entry.created_at || "")
+      });
     }
 
     function renderTrackRecentOrders() {
       const box = document.getElementById("trackRecentOrdersBox");
       const listEl = document.getElementById("trackRecentOrdersList");
       if (!box || !listEl) return;
-      const merged = [];
-      const seen = new Set();
-      [RECENT_ORDERS_KEY_V1, RECENT_ORDERS_LEGACY_MY, RECENT_ORDERS_LEGACY].forEach((k) => {
-        try {
-          const items = JSON.parse(localStorage.getItem(k) || "[]");
-          if (Array.isArray(items)) {
-            items.forEach((o) => {
-              const oid = String((o && (o.order_code || o.order_id)) || "").trim().toUpperCase();
-              if (oid && !seen.has(oid)) {
-                seen.add(oid);
-                merged.push(o);
-              }
-            });
-          }
-        } catch (_) {}
-      });
+      const merged = window.dthRecentOrders ? window.dthRecentOrders.read() : [];
       if (merged.length === 0) return;
 
       box.style.display = "block";

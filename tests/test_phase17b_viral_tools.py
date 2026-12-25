@@ -328,7 +328,10 @@ def test_viral_tools_css_and_js_invariants():
         assert token in css_clean, f"Missing {token} in viral_tools.css"
 
     # Zero undefined CSS custom properties
-    defined = set(re.findall(r"(--[a-zA-Z0-9_-]+)\s*:", css_clean))
+    # (shared design tokens are defined once in tokens.css, loaded by the public shell)
+    with open(os.path.join(os.path.dirname(css_path), "tokens.css"), encoding="utf-8") as fh:
+        tokens_css = re.sub(r"/\*[\s\S]*?\*/", "", fh.read())
+    defined = set(re.findall(r"(--[a-zA-Z0-9_-]+)\s*:", css_clean + tokens_css))
     used = set(re.findall(r"var\(\s*(--[a-zA-Z0-9_-]+)", css_clean))
     undefined = sorted(used - defined)
     assert undefined == [], f"Undefined CSS vars in viral_tools.css: {undefined}"

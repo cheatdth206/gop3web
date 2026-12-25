@@ -68,11 +68,13 @@ def test_vercel_json_hobby_memory_duration_and_static_headers():
     for static_src in (
         "/static/(.*)",
         "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
-        "/robots.txt",
     ):
         assert static_src in headers_map, f"Missing {static_src} static header rule"
         cc = headers_map[static_src]["cache-control"]
         assert "max-age=31536000" in cc and "immutable" in cc, static_src
+    # robots.txt has no version in its URL, so crawlers must pick up edits within the hour.
+    robots_cc = headers_map["/robots.txt"]["cache-control"]
+    assert "public" in robots_cc and "max-age=3600" in robots_cc and "immutable" not in robots_cc
 
     home_feed_rule = "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|tools/trending-hashtags|services)"
     assert home_feed_rule in headers_map

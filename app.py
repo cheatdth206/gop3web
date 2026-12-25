@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from validation import (
+    canonical_origin,
     safe_json_dict,
     safe_str,
     safe_int,
@@ -542,11 +543,20 @@ from routes.admin import (
     get_admin_cookie_csrf_token,
     verify_admin_cookie_csrf_token,
     is_admin_authenticated,
+    admin_2fa_enrollment_pending,
     issue_admin_auth_token,
     verify_admin_auth_token,
     verify_telegram_webapp_init_data,
 )
 from services.bank import create_zalopay_qr
+from services import csp
+from services.admin_password_policy import admin_password_problems
+
+if admin_password_problems(os.environ.get("ADMIN_PASSWORD")):
+    logger.warning(
+        "[SECURITY] ADMIN_PASSWORD is weak (%s). Change it before the next deploy; see SECURITY_ACTIONS.md.",
+        "; ".join(admin_password_problems(os.environ.get("ADMIN_PASSWORD"))),
+    )
 
 app.register_blueprint(orders_bp)
 app.register_blueprint(payments_bp)
@@ -1504,6 +1514,7 @@ def add_cache_headers(response):
             "object-src 'none'", "base-uri 'self'", "form-action 'self'", frame_policy,
         ))
         response.headers.setdefault("Content-Security-Policy", document_policy)
+        csp.add_report_only_header(response)
     elif is_admin_document:
         # Preserve the prior framing policy for non-HTML admin responses.
         response.headers.setdefault("Content-Security-Policy", frame_policy)
@@ -4513,16 +4524,7 @@ _ZALO_VERIFICATION_CONTENT = (
 
 
 def _get_seo_public_base_url() -> str:
-    env_url = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
-    if env_url and env_url.startswith(("https://", "http://")):
-        return env_url
-    try:
-        from services.seo_pages import PUBLIC_BASE_URL as _SEO_PUB_BASE
-        if _SEO_PUB_BASE:
-            return str(_SEO_PUB_BASE).strip().rstrip("/")
-    except Exception:
-        pass
-    return "https://dth206.vercel.app"
+    return canonical_origin()
 
 
 def _sanitize_seo_verification_token(raw_val) -> str:
@@ -4736,6 +4738,7 @@ from services.share_utils import (
     sanitize_share_url as _sanitize_share_url_global,
 )
 
+csp.init_app(app)
 app.jinja_env.globals["is_feature_enabled"] = _is_feature_enabled_global
 app.jinja_env.globals["get_app_features"] = _get_app_features_global
 app.jinja_env.globals["build_og_image_url"] = _build_og_image_url_global
@@ -4784,6 +4787,7 @@ def inject_asset_version():
         "google_site_verification": seo_settings.get("google_site_verification") or _DEFAULT_GOOGLE_SITE_VERIFICATION,
         "bing_site_verification": seo_settings.get("bing_site_verification", ""),
         "site_base_url": _get_seo_public_base_url(),
+        "canonical_origin": _get_seo_public_base_url(),
         "free_tools_count": free_tools_count,
         "studio_tools_count": studio_tools_count,
         "trust_min_orders": trust_min_orders,
@@ -4928,6 +4932,41 @@ def _build_home_card_prices(cfg, hotlike_services=None, premium_services=None) -
     }
 
 
+# Mirrors normalizeTabKey() in static/js/app.js for the tabs index.html can render.
+_INITIAL_TAB_ALIASES = {
+    alias: tab
+    for tab, aliases in {
+        "hotlike": ("lq", "hl", "tanghot", "tang-hot", "followhot", "hot"),
+        "chungsuc": ("cs", "lienquan", "chung-suc"),
+        "locket": ("locketgold", "gold"),
+        "mxh": ("social", "mangxahoi"),
+        "premium": ("market", "chopremium"),
+        "nap": ("topup", "nap-tien", "naptien"),
+        "top": ("bxh", "leaderboard", "topdaigia", "top-dai-gia"),
+        "vip": ("dacquyenvip", "dac-quyen-vip", "mocvip", "moc-vip", "hangvip", "hang-vip"),
+        "giftcode": ("gc", "gift", "qua", "quatang"),
+        "tools": ("affiliate", "ref", "hoahong", "freetools", "tool"),
+        "guide": ("huongdan", "huong-dan", "hd", "help", "faq"),
+    }.items()
+    for alias in (tab, *aliases)
+}
+
+
+def _resolve_initial_tab(args, services_enabled, vip_enabled=True):
+    """Tab whose Step 2 markup the server must render, or "" for the bare home page.
+
+    bootstrapApp() falls back to the first enabled service when the requested one is
+    off; doing the same here keeps the first paint identical to the booted page.
+    """
+    if (args.get("giftcode") or args.get("gc") or "").strip():
+        return "giftcode"
+    tab = _INITIAL_TAB_ALIASES.get((args.get("tab") or "").strip().lower().lstrip("#"), "")
+    core = ("hotlike", "chungsuc", "locket", "mxh", "premium")
+    if (tab in core and not services_enabled.get(tab, True)) or (tab == "vip" and not vip_enabled):
+        return next((key for key in core if services_enabled.get(key, True)), "")
+    return tab
+
+
 @app.route("/")
 @app.route("/home")
 def index():
@@ -4997,6 +5036,9 @@ def index():
     return render_template(
         "index.html",
         cfg=cfg,
+        initial_tab=_resolve_initial_tab(
+            request.args, services_enabled, vip_enabled=cfg.get("vip_enabled", True) is not False
+        ),
         home_card_prices=home_card_prices,
         home_premium_services_public=home_premium_services_public,
         is_sale=is_sale,
@@ -5036,6 +5078,18 @@ def admin_login_page():
             next_path = "/admin"
         return redirect(next_path)
     return render_template("admin_login.html")
+
+
+@app.route("/admin/2fa-setup")
+def admin_2fa_setup_page():
+    """Only page a password-only session can open while ADMIN_REQUIRE_2FA waits for enrollment."""
+    if not is_admin_authenticated():
+        return redirect("/admin/login")
+    if not admin_2fa_enrollment_pending():
+        return redirect("/admin/settings#admin2faSettings")
+    response = make_response(render_template("admin_2fa_setup.html"))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 _LEGAL_DOC_META = {
@@ -9978,6 +10032,8 @@ def admin_check_auth():
     csrf_token = get_admin_cookie_csrf_token()
     if csrf_token:
         payload["csrf_token"] = csrf_token
+    if admin_2fa_enrollment_pending():
+        payload["requires_2fa_enrollment"] = True
     response = jsonify(payload)
     response.headers["Cache-Control"] = "private, no-store"
     return response
@@ -10948,8 +11004,9 @@ def admin_update_password():
     new_pwd = safe_str(data.get("password"), max_len=256)
     if not new_pwd or is_masked_secret(new_pwd):
         return jsonify({"success": False, "msg": "Mật khẩu không được để trống"}), 400
-    if len(new_pwd) < 8:
-        return jsonify({"success": False, "msg": "Mật khẩu quản trị phải có tối thiểu 8 ký tự."}), 400
+    problems = admin_password_problems(new_pwd)
+    if problems:
+        return jsonify({"success": False, "msg": "Mật khẩu quản trị quá yếu: " + ", ".join(problems) + "."}), 400
     if os.environ.get("ADMIN_PASSWORD"):
         return jsonify({"success": False, "msg": "Mật khẩu được quản lý bởi biến môi trường ADMIN_PASSWORD."}), 400
     cfg = load_config()

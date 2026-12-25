@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine, event, func as sa_func, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import pg8000 as pg8000_dialect
@@ -174,6 +175,7 @@ def _login_admin(client, monkeypatch):
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
     assert res.status_code == 200
+    arm_admin_csrf(client)
     return res.get_json()
 
 

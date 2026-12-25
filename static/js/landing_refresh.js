@@ -367,6 +367,8 @@
           }
         }
         const PV = window.DTHPublicValidation;
+        const info = PV?.findInfoShortcut(q);
+        if (info) { location.href = info.url; return; }
         const order = PV?.parseOrderCode(q);
         if (order?.certain || PV?.isVietnamMobile(q, { rejectJunk: true })) {
           location.href = "/tra-cuu?order=" + encodeURIComponent(order?.code || q);

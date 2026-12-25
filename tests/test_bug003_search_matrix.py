@@ -1,4 +1,4 @@
-"""BUG-003: the real hero form and command palette, run in Node."""
+"""BUG-003 / BUG-007: the real hero form and command palette, run in Node."""
 import json
 from pathlib import Path
 import shutil
@@ -92,3 +92,23 @@ def test_noise_is_not_found_without_error(query):
 def test_blank_query_does_nothing():
     r = one("   ")
     assert (r["href"], r["tab"], r["palette"]) == ("START", "", False)
+
+
+@pytest.mark.parametrize("query,url", [
+    ("vip", "/dac-quyen-vip"), ("VIP", "/dac-quyen-vip"),
+    ("tra cứu", "/tra-cuu"), ("đơn hàng", "/tra-cuu"),
+    ("bảo hành", "/chinh-sach-hoan-tien"), ("hoàn tiền", "/chinh-sach-hoan-tien"),
+    ("hotline", "/?view=support#khac"), ("hỗ trợ", "/?view=support#khac"), ("liên hệ", "/?view=support#khac"),
+])
+def test_info_keyword_opens_the_same_page_from_hero_and_palette(query, url):
+    r = one(query)
+    assert r["href"] == url
+    assert r["top"] == url
+
+
+def test_info_pages_exist():
+    from app import app
+
+    client = app.test_client()
+    for path in ("/dac-quyen-vip", "/tra-cuu", "/chinh-sach-hoan-tien", "/?view=support"):
+        assert client.get(path).status_code == 200, path

@@ -31,6 +31,17 @@
     return { code, certain: code.startsWith("CART") || (typedAsCode && /\d/.test(code)) };
   }
 
+  const INFO_SHORTCUTS = [
+    [/\bvip\b/, "Đặc quyền VIP", "/dac-quyen-vip"],
+    [/\b(tra\s*cuu|don\s*hang|ma\s*don)\b/, "Tra cứu đơn hàng", "/tra-cuu"],
+    [/\b(bao\s*hanh|hoan\s*tien)\b/, "Chính sách bảo hành & hoàn tiền", "/chinh-sach-hoan-tien"],
+    [/\b(hotline|ho\s*tro|lien\s*he)\b/, "Hỗ trợ & liên hệ", "/?view=support#khac"],
+  ];
+  function findInfoShortcut(raw) {
+    const text = String(raw || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const hit = INFO_SHORTCUTS.find(([re]) => re.test(text));
+    return hit ? { title: hit[1], url: hit[2] } : null;
+  }
 
-  global.DTHPublicValidation = Object.freeze({ normalizeVietnamMobile, isVietnamMobile, PHONE_MESSAGE, parseOrderCode });
+  global.DTHPublicValidation = Object.freeze({ normalizeVietnamMobile, isVietnamMobile, PHONE_MESSAGE, parseOrderCode, findInfoShortcut });
 })(window);

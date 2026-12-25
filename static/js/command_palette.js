@@ -161,7 +161,9 @@
       desc: "Mở trang Tra cứu đơn hàng",
       url: `/tra-cuu?order=${encodeURIComponent(order ? order.code : phone)}`,
     };
+    const info = PV?.findInfoShortcut?.(query);
     const pinned = [];
+    if (info) pinned.push({ group: "Gợi ý", desc: "", ...info });
     if (orderItem) pinned.push(orderItem);
     const scored = [];
     for (let i = 0; i < index.length; i += 1) {

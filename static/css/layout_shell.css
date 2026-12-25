@@ -6149,3 +6149,10 @@ html[data-theme="dark"] .dthub-wm-hub {
     padding-block: 10px;
   }
 }
+
+/* BUG-13: one visible keyboard focus ring. Page resets clear the outline, and the hard Bento
+   shadow then replaced the ring that was drawn with box-shadow. */
+html body :is(a[href], button, summary):focus-visible {
+  outline: 2px solid var(--color-brand) !important;
+  outline-offset: 2px !important;
+}

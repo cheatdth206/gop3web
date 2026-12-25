@@ -711,6 +711,7 @@
     const rawUrl = input.value.trim();
     if (!rawUrl) {
       setYtError("Vui lòng dán đường dẫn video YouTube hoặc Shorts.");
+      input.focus();
       return;
     }
 
@@ -759,6 +760,7 @@
         const val = lqInput ? lqInput.value : "";
         if (!analyzeLqName(val).valid) {
           showToast(val ? "Tên chưa hợp lệ. Hãy sửa ký tự hoặc dùng mẫu tối đa 12 ký tự." : "Hãy nhập tên nhân vật trước khi sao chép!");
+          if (lqInput) lqInput.focus();
           return;
         }
         copyText(val, "Đã sao chép tên Liên Quân!");

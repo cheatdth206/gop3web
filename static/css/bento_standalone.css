@@ -312,3 +312,10 @@
   body.dth-invoice-screen,body.dth-invoice-screen .sheet {color-scheme:light;background:#fff;color:#0F172A;}
   body.dth-invoice-screen .verify-box {background:#fff;color:#0F172A;break-inside:avoid;}
 }
+
+/* BUG-13: one visible keyboard focus ring. Page resets clear the outline, and the hard Bento
+   shadow then replaced the ring that was drawn with box-shadow. */
+html body :is(a[href], button, summary):focus-visible {
+  outline: 2px solid var(--color-brand) !important;
+  outline-offset: 2px !important;
+}

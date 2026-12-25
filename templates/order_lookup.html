@@ -248,6 +248,7 @@
       var verifiedClaimOrder = null;
       function clearVerifiedClaim() { verifiedClaimOrder = null; }
       codeInput?.addEventListener("input",clearVerifiedClaim);
+      codeInput?.addEventListener("input", function () { codeInput.removeAttribute("aria-invalid"); });
       phoneInput?.addEventListener("input",clearVerifiedClaim);
       mount?.addEventListener("click", async function(event) {
         const btn = event.target.closest("[data-verified-support]");
@@ -393,7 +394,9 @@
           clearVerifiedClaim();
           var code = (codeInput ? codeInput.value : "").trim();
           var phone = (phoneInput ? phoneInput.value : "").trim();
-          if (!code || (!isLoggedIn && !phone)) {
+          var missing = !code ? codeInput : (!isLoggedIn && !phone ? phoneInput : null);
+          codeInput?.removeAttribute("aria-invalid");
+          if (missing) {
             if (mount && window.DTHStateUI) {
               mount.innerHTML = window.DTHStateUI.render({
                 kind: "empty",
@@ -406,6 +409,8 @@
                 ctaAction: "focus"
               });
             }
+            missing.setAttribute("aria-invalid", "true");
+            missing.focus();
             return;
           }
 

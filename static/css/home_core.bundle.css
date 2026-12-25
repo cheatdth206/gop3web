@@ -7462,3 +7462,7 @@ html body .bento-faq-row > summary {
 padding-block: 10px;
 }
 }
+html body :is(a[href], button, summary):focus-visible {
+outline: 2px solid var(--color-brand) !important;
+outline-offset: 2px !important;
+}

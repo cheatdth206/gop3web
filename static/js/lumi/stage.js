@@ -251,7 +251,9 @@
         });
       }
       cosmos.touchables.forEach((mesh, index) => {
-        if (cosmos.satellites[index].holder.visible) test(mesh, (hit) => ({ satellite: index, point: hit.point.clone() }));
+        const { holder, pull } = cosmos.satellites[index];
+        // One that has come to the finger hangs in front of LUMI: the next tap there is still for LUMI.
+        if (holder.visible && pull < 0.05) test(mesh, (hit) => ({ satellite: index, point: hit.point.clone() }));
       });
       return best;
     }

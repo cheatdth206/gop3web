@@ -24,6 +24,7 @@ Lỗi thật tìm ra khi nghiệm thu, đã sửa và có ca kiểm thử giữ 
 | Mất đồ họa giữa lúc ăn | Các nút chăm sóc bị khóa tới khi mở lại | `51d5537` |
 | Đơn đã hoàn vẫn được chúc mừng | Khách thấy khoe điểm đã bị thu lại | `b392e6f` |
 | Trang `/admin/lumi` có hai `<h1>` | Trình đọc màn hình đọc sai tiêu đề | `f6017e7` |
+| Vệ tinh bay đến ngón tay ở lần chạm đầu che LUMI | Cú chạm tiếp theo ở đúng chỗ đó rơi vào vệ tinh, LUMI không phản ứng | commit "chạm tiếp vẫn tới LUMI" |
 
 ## 2. Thành phần
 
@@ -140,6 +141,7 @@ Chạy lại: `python -m pytest tests/test_lumi_*.py`. Muốn chạy thêm trên
 | Việc | Lệnh hoặc cách làm | Kết quả | Trạng thái |
 |---|---|---|---|
 | Toàn bộ kiểm thử, LUMI tắt, thứ tự tệp ngẫu nhiên | `pytest`, hai lượt | Lượt 1: 2.117 đạt, 2 trượt. Lượt cuối trên code đã push: 2.118 đạt, 1 trượt (giải thích dưới) | Đạt |
+| Kiểm thử trên GitHub Actions trước khi gộp | Python 3.12 và 3.13 | Lượt đầu đỏ 2 ca trên 3.12: một ca lộ ra lỗi vệ tinh ở trên, một ca chờ ngăn kéo đóng bằng mốc 350 ms cố định. Đã sửa cả hai | Xem kết quả trên pull request |
 | Toàn bộ kiểm thử, LUMI bật | `FEATURE_LUMI_*=1 pytest` | 2.118 đạt, 1 trượt (giải thích dưới) | Đạt |
 | Nâng cấp cơ sở dữ liệu của `main` | Tạo bằng code `main`, mở bằng code mới, so từng dòng | Bảng cũ giữ nguyên từng dòng, chỉ `dth_schema_meta` thêm một dòng; SQLite và PostgreSQL 16 | Đạt |
 | Hai vòng rà soát bằng mắt | 320×568, 375×812, 390×844, 412×915: mặt trước, mặt sau, bốn skin gốc, ăn, ngủ, chat, bị khóa | Không chữ bị cắt, không gì che mặt LUMI ở trạng thái nghỉ, không cuộn trang | Đạt, giả lập |

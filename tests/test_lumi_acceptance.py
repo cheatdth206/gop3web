@@ -368,6 +368,29 @@ def test_going_away_and_coming_back(lumi_db, telegram, staff_messages):
     assert result == {"away": False, "back": True, "asked": True, "pokes": 1}
 
 
+def test_the_satellite_that_visits_the_finger_does_not_take_the_next_tap(lumi_db, telegram, staff_messages):
+    add_user(lumi_db())
+    result = run_in_browser("const S = %s;\n%s\n%s" % (json.dumps({"me": init_data("555000111")}), PRELUDE, r"""
+      const page = await phone(S.me);
+      await sleep(2600);
+      const [x, y] = await spot(page, 0, 0.25, 0.7);
+      return page.evaluate(([x, y]) => {
+        const { stage } = LUMI.app.show, { cosmos } = stage;
+        const under = (x, y) => { const hit = stage.pick(x, y); return hit && (hit.zone ? 'lumi' : 'satellite ' + hit.satellite); };
+        const run = (seconds) => { for (let t = 0; t < seconds; t += 0.05) stage.step(0.05); stage.render(); };
+        const own = () => { const p = stage.toScreen(cosmos.satellites[0].holder.position); return under(p.x, p.y); };
+        stage.stop();
+        cosmos.attract(0, stage.pointAt(x, y, 2.1), 1);  // Right between the customer and LUMI.
+        run(1.5);
+        const visiting = under(x, y);
+        LUMI.app.show.game.start();  // The game needs all three back in their places.
+        run(1.5);
+        return { visiting, playing: own() };
+      }, [x, y]);
+    """))
+    assert result == {"visiting": "lumi", "playing": "satellite 0"}
+
+
 def test_telegram_desktop_with_a_mouse(lumi_db, telegram, staff_messages):
     add_user(lumi_db())
     result = run_in_browser("const S = %s;\n%s\n%s" % (json.dumps({"me": init_data("555000111")}), PRELUDE, r"""

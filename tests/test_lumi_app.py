@@ -502,7 +502,8 @@ def test_telegram_bridge(customer):
       const top = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-top'));
       await page.click('[data-action=shop]'); await page.click('[data-key=star_mochi]'); await sleep(300);
       const depth = [];
-      for (let i = 0; i < 2; i++) { await page.evaluate(() => tg.back()); await sleep(350); depth.push([await page.locator('.sheet').count(), (await names()).filter((n) => n.startsWith('back')).pop()]); }
+      for (let i = 0; i < 2; i++) { await page.evaluate(() => tg.back()); await sleep(350); depth.push([await page.locator('.sheet[data-open=true]').count(), (await names()).filter((n) => n.startsWith('back')).pop()]); }
+      await page.waitForSelector('.sheet', { state: 'detached' });  // However long the slide takes on a slow machine.
       // Vibration while stroking: never one per frame.
       const f = await fingers(page), from = await spot(page, -0.3, 0.4, 0.6), to = await spot(page, 0.3, 0, 0.7);
       const before = (await names()).filter((n) => n === 'impact').length;

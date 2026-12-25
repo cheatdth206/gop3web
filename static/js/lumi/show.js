@@ -395,6 +395,7 @@
         start() {
           playing = true;
           stage.faceFront();
+          cosmos.release();
           cosmos.formation(true);
           moods.act("playing");
         },

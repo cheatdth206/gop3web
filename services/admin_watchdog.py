@@ -188,6 +188,28 @@ def check_bank_scan_stale_watchdog(
     return {"alerted": sent, "reason": "stale", "age_seconds": age_sec}
 
 
+def scan_bank_then_check(*, max_seconds: float = 8, cfg: dict | None = None,
+                         sender: Callable[[str], bool] | None = None) -> dict[str, Any]:
+    """Scan the bank, then alert Admin only if the last successful scan is still old.
+
+    Between scheduled runs an old scan is normal, so alerting before scanning would send a false alarm every time.
+    """
+    from services import bank
+
+    try:
+        # Not forced: the scan keeps its own cooldown, rate limit and concurrency guard.
+        scan = bank.fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + max_seconds) or {}
+    except Exception:
+        logger.exception("scheduled bank scan failed")
+        scan = {}
+    if scan.get("status") == "disabled":
+        return {"scan_ok": False, "bank_scan": {"alerted": False, "reason": "disabled"}}
+    return {
+        "scan_ok": bool(scan.get("ok", scan.get("success", False))),
+        "bank_scan": check_bank_scan_stale_watchdog(cfg=cfg, sender=sender),
+    }
+
+
 def alert_invalid_service_id(
     order_id: str,
     service_id: str | int | None = "",

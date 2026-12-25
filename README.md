@@ -68,7 +68,7 @@ CHROMIUM_PATH=/usr/bin/chromium python scripts/check_admin_phase3_browser.py
 
 1. Dùng `DATABASE_URL` riêng cho production/staging; không để dữ liệu production rơi vào SQLite tạm trên Vercel. Backup DB trước migration, không tự sửa/xóa lịch sử giao dịch xử lý hoặc đơn thật.
 2. Khai báo secret theo phần 5: `SECRET_KEY`, `HMAC_SECRET_KEY`, `ADMIN_PASSWORD`, `CRON_SECRET`, `BANK_WEBHOOK_SECRET`, hai webhook secret Telegram độc lập và token API đối tác. Không đưa giá trị thật vào file mẫu, Git hoặc log.
-3. GitHub Actions chạy `/api/cron/expire-orders` mỗi 5 phút theo lịch trong repo; có watchdog riêng `/api/cron/bank-watchdog`, dùng xác thực cron. Kiểm tra nhịp quét thực tế, cảnh báo Admin khi scan trễ, webhook và đối soát idempotent. Lịch Actions có thể trễ; không coi nó như SLA realtime.
+3. Vercel Schedules (`vercel.json`) gọi `/api/cron/expire-orders` mỗi 15 phút; GitHub Actions gọi cùng đường dẫn làm dự phòng; có watchdog riêng `/api/cron/bank-watchdog`, dùng xác thực cron. Kiểm tra nhịp quét thực tế, cảnh báo Admin khi scan trễ, webhook và đối soát idempotent. Lịch Actions có thể trễ; không coi nó như SLA realtime.
 4. Kiểm tra stock FIFO, chi phí từng lô, hạng CTV, voucher và đăng nhập Admin trên staging trước deploy. Chỉ thực hiện giao dịch thật khi chủ shop chủ động xác nhận.
 5. Sử dụng repository backup **riêng tư đã chủ động cấu hình** qua `GITHUB_REPO` hoặc Admin; xem lại đích đã lưu trước khi bật sync. Không dùng repo public hoặc mặc định tên repo dự án khác cho sao lưu.
 6. Sau merge, xác nhận Vercel deploy đúng commit, cả desktop/mobile truy cập được và asset cache đã đổi phiên bản. Mod Hub `/mod-aov` lưu tệp trong trình duyệt IndexedDB, không phải kho chia sẻ giữa máy nếu chưa có backend đồng bộ.
@@ -100,7 +100,7 @@ CHROMIUM_PATH=/usr/bin/chromium python scripts/check_admin_phase3_browser.py
 | **Frontend Storefront** | **23** template Jinja2 gốc + **24** file JS top-level + **9** file CSS (`style.css` theo hệ thiết kế **Quiet Luxury 2026**, Light `#FAF9F6`/`#FFFFFF` & Dark `#0F1117`/`#161B22`, kèm `admin.css` và 7 stylesheet chuyên biệt theo trang; PWA `manifest.json` + `sw.js`, zero bundler) |
 | **Admin Console** | **19** template `templates/admin/*.html` + **13** module JS `static/js/admin/*.js` + `static/js/admin_core.js` + `static/css/admin.css` (**Lowsite Warm Stone Editorial Studio**, Light `#FFFFFF`/`#F5F4F1` & Dark `#141310`/`#1D1C18`) |
 | **Thanh toán & Đối tác** | VietQR / ThueAPIBank (BVBank - ZaloPay), Binance Pay USDT, AutoNhanh (Tăng Hot & Chung Sức), TangTim (SMM/MXH), Locket RPC/Firebase, **Dual Telegram Bots** (Admin Bot + `@huonglyai_bot`), Partner REST API `/api/v1/*` |
-| **Triển khai & Kiểm thử** | Vercel Hobby (`vercel.json`: `sin1`, `512MB`, `maxDuration: 15s`), Vercel Crons, GitHub Actions (`.github/workflows/expire_qr_orders.yml`), Gunicorn (`Procfile`), Pytest `8.3.3` (**66** file `test_*.py` + `conftest.py`) |
+| **Triển khai & Kiểm thử** | Vercel Hobby (`vercel.json`: `sin1`, `512MB`, `maxDuration: 15s`), Vercel Schedules, GitHub Actions (`.github/workflows/expire_qr_orders.yml`), Gunicorn (`Procfile`), Pytest `8.3.3` (**66** file `test_*.py` + `conftest.py`) |
 
 ### 1.2. Mô hình Dual-Runtime: Vercel Serverless vs Local / VPS
 
@@ -113,7 +113,7 @@ Codebase được thiết kế chạy đồng thời trên **hai môi trường 
 | **Đóng gói Bundle** | `vercel.json` ép `includeFiles: "private_assets/**"` (để WSGI đọc được file VIP & font TTF) và `excludeFiles` (`<= 256` ký tự) loại `static/css`, `static/js`, `tests`, `docs` khỏi Lambda (CDN tự phục vụ `static/`). | Đọc trực tiếp toàn bộ thư mục trên ổ đĩa dự án. |
 | **Hệ thống tập tin (FS)** | Thư mục code là **Read-Only**; chỉ `/tmp` cho phép ghi tạm (`deleted_orders.json`, `profile_cache.json`, `bank_cache.json`) và mất sạch khi cold-start. Mọi trạng thái bền vững bắt buộc nằm trong **PostgreSQL**. | Có thể ghi trực tiếp vào thư mục gốc (`dth_services.db`, `config.json`, `orders.json`, `deleted_orders.json`). |
 | **DB Connection Pool** | `models.py` kiểm tra `VERCEL=1` hoặc `-pooler` trong `DATABASE_URL` để dùng **`NullPool`** (đóng socket ngay sau mỗi request, tránh socket chết khi container đóng băng). | Dùng **`QueuePool`** (`pool_size=5`, `max_overflow=5`, `pool_recycle=240`, `pool_pre_ping=True`) nếu nối Postgres trực tiếp, hoặc SQLite cục bộ. |
-| **Thread nền (Daemon)** | **CẤM** `threading.Thread(..., daemon=True)` chạy sau khi trả HTTP vì container Vercel bị đóng băng ngay lập tức. Thay bằng Vercel Crons + GitHub Actions 5 phút/lần + gọi đồng bộ `ThreadPoolExecutor` có `.result(timeout=...)`. | Chạy được `cron_worker.py` / daemon thread nếu cần, nhưng vẫn ưu tiên cơ chế đồng bộ chuẩn của `fulfillment.py`. |
+| **Thread nền (Daemon)** | **CẤM** `threading.Thread(..., daemon=True)` chạy sau khi trả HTTP vì container Vercel bị đóng băng ngay lập tức. Thay bằng Vercel Schedules 15 phút/lần + GitHub Actions dự phòng + gọi đồng bộ `ThreadPoolExecutor` có `.result(timeout=...)`. | Chạy được `cron_worker.py` / daemon thread nếu cần, nhưng vẫn ưu tiên cơ chế đồng bộ chuẩn của `fulfillment.py`. |
 | **Edge Cache vs `no-store`** | `vercel.json` + `services/cache_headers.py` gỡ `Vary`/`Set-Cookie` trên route công khai (`s-maxage=120, swr=600` hoặc `s-maxage=25/86400`), tự bypass khi có `?fresh`, `?nocache`, `?t`, `?phone`, `?zalo`. Mọi `/admin*`, `/api/order*`, `/api/v1/*`, `/pay*`, `/gift*`, `/gop-quy*` ép **`private, no-store`**. | Trình duyệt hoặc Nginx phía trước xử lý cache; header `Cache-Control` vẫn được Flask gắn y hệt. |
 
 ### 1.3. Sơ đồ luồng dữ liệu tổng thể
@@ -168,7 +168,7 @@ gop3web/
 ├── tests/                          # 66 module kiểm thử `test_*.py` + `conftest.py`
 ├── data/                           # File dữ liệu JSON fallback local (activation_logs.json, blacklist.json)
 ├── DESIGN.md / PRODUCT.md / SECURITY-REVIEW.md  # Tài liệu chuẩn thiết kế, sản phẩm & kiểm toán nội bộ
-├── .github/workflows/              # expire_qr_orders.yml (cron mỗi 5 phút gọi /api/cron/expire-orders)
+├── .github/workflows/              # expire_qr_orders.yml (lịch dự phòng gọi /api/cron/expire-orders)
 ├── vercel.json / Procfile          # Cấu hình deploy Vercel Serverless & Gunicorn VPS
 └── requirements.txt / -dev.txt     # Dependencies runtime tối giản & pytest cho dev
 ```
@@ -187,7 +187,7 @@ gop3web/
 | `check_bank.py` | Script CLI quét tay đối soát ZaloPay/BVBank ghi thẳng vào DB (`python check_bank.py`, `--loop N`, `--raw` xem JSON thô từ ThueAPIBank). |
 | `cron_worker.py` | Tiến trình chạy liên tục trên VPS: mỗi 60s gọi `expire_stale_qr_orders()`, mỗi 30s gọi `fetch_and_sync_zalopay_bank()`. |
 | `cleanup_duplicate_locket.py` | Công cụ dọn đơn Locket trùng lặp theo UID/username trong DB & `orders.json` (hỗ trợ `--dry-run`, tự động bỏ qua đơn Quà tặng `GIFT_PENDING` và đơn dịch vụ khác). |
-| `vercel.json` / `Procfile` / `.github/workflows/expire_qr_orders.yml` | Cấu hình runtime Vercel (`sin1`, `512MB`, `15s`, headers Edge Cache/no-store, rewrites bảo vệ `private_assets/vip/`, 2 Vercel Crons), Gunicorn VPS (`web: gunicorn app:app`), và GitHub Actions cron 5 phút/lần. |
+| `vercel.json` / `Procfile` / `.github/workflows/expire_qr_orders.yml` | Cấu hình runtime Vercel (`sin1`, `512MB`, `15s`, headers Edge Cache/no-store, rewrites bảo vệ `private_assets/vip/`, 3 Vercel Schedules), Gunicorn VPS (`web: gunicorn app:app`), và GitHub Actions làm lịch dự phòng. |
 | `requirements.txt` / `requirements-dev.txt` / `pytest.ini` | Dependencies runtime tối giản (cấm cài `pytest`/`playwright`/`python-dotenv` vào runtime Vercel), gói dev kiểm thử và `pythonpath = .` cho `pytest`. |
 | `.env.example` / `config.example.json` / `.gitignore` / `.vercelignore` | Mẫu cấu hình sạch không secret và quy tắc loại trừ file nhạy cảm/dev khỏi Git & Vercel Serverless bundle (`!private_assets/**` luôn giữ tài sản VIP). |
 | `DESIGN.md` / `PRODUCT.md` / `SECURITY-REVIEW.md` | Quy chuẩn hệ thiết kế Quiet Luxury 2026, đặc tả sản phẩm/đối tượng khách và nhật ký rà soát bảo mật tham chiếu (bị `.vercelignore` loại khỏi bundle deploy). |
@@ -601,8 +601,8 @@ python -m pytest -q --tb=short --basetemp="D:\tmp\pytest_gop3web"
 - **Giữ giới hạn `excludeFiles <= 256` ký tự trong `vercel.json`:** Vercel schema từ chối deploy nếu chuỗi `excludeFiles` dài quá 256 ký tự; luôn kiểm tra bằng `tests/test_vercel_bundle_and_cpu_optimization.py`.
 - **Kiểm tra Edge Cache (`x-vercel-cache: HIT`):** Mở DevTools Network hoặc `curl -I https://<domain>/` và `/api/public/home-feed`; response hợp lệ phải có `Cache-Control: public, max-age=30, s-maxage=120, stale-while-revalidate=600`, không có `Vary: Cookie` hay `Set-Cookie`. Khi cần lấy dữ liệu tươi ngay lập tức, thêm `?fresh=1`.
 - **Theo dõi Cron Jobs:**
-  - **Vercel Crons (`vercel.json`):** chạy tự động 1 lần/ngày cho `/api/cron/expire-orders` (`0 0 * * *` UTC) và `/api/cron/daily-digest` (`59 16 * * *` UTC = `23:59` GMT+7). *(Gói Vercel Hobby giới hạn cron tối đa 1 lần/ngày).*
-  - **GitHub Actions (`.github/workflows/expire_qr_orders.yml`):** chạy **mỗi 5 phút** (`*/5 * * * *`) gọi `POST https://dth206.vercel.app/api/cron/expire-orders` kèm `Authorization: Bearer ${{ secrets.CRON_SECRET }}`. Hãy kiểm tra tab **Actions** trên GitHub định kỳ (GitHub có thể tự tạm tắt workflow nếu repo không có commit mới sau 60 ngày — chỉ cần vào bấm *Enable workflow*).
+  - **Vercel Schedules (`schedules` trong `vercel.json`):** lịch chính. `/api/cron/expire-orders` chạy mỗi 15 phút (quét bank trước, rồi mới hủy đơn quá hạn), `/api/cron/daily-digest` lúc `16:40` UTC = `23:40` GMT+7, `/api/cron/binance-read` lúc `04:00` UTC. Gói Hobby chỉ cho tối đa 1 lần mỗi 15 phút và có thể trễ đến 15 phút, nên báo cáo ngày đặt trước nửa đêm 20 phút. Cần `CRON_SECRET` trên Vercel. Xem lịch sử chạy ở **Observability → Schedules**. Không thêm lại khóa `crons`, vì mỗi việc sẽ chạy hai lần.
+  - **GitHub Actions (`.github/workflows/expire_qr_orders.yml`):** lịch dự phòng. Đặt `*/5 * * * *` nhưng tháng 12/2026 GitHub thực tế chỉ chạy khoảng 4-5 lần mỗi ngày; gọi `POST https://dth206.vercel.app/api/cron/expire-orders` kèm `Authorization: Bearer ${{ secrets.CRON_SECRET }}`. Hãy kiểm tra tab **Actions** trên GitHub định kỳ (GitHub có thể tự tạm tắt workflow nếu repo không có commit mới sau 60 ngày — chỉ cần vào bấm *Enable workflow*).
 
 ---
 

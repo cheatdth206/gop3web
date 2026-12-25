@@ -59,6 +59,13 @@
     }
   }
 
+  // Number(null) === 0, which turned an unknown margin (null from the API) into a real "0.0%".
+  function finiteOrNull(v) {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
   function formatMarginBadge(elId, profitVal, revVal, prefixLabel) {
     const el = document.getElementById(elId);
     if (!el) return;
@@ -130,8 +137,9 @@
     const grossRev = Number(bucket.gross_revenue ?? (cashRev + vouchRev));
     const costVal = Number(bucket.cost ?? 0);
     const netProfit = Number(bucket.real_net_profit ?? bucket.profit ?? (cashRev - costVal));
-    const marginPct = Number.isFinite(Number(bucket.profit_margin_pct))
-      ? Number(bucket.profit_margin_pct)
+    const apiMargin = finiteOrNull(bucket.profit_margin_pct);
+    const marginPct = apiMargin !== null
+      ? apiMargin
       : (grossRev > 0 ? Number(((netProfit * 100) / grossRev).toFixed(1)) : 0);
     const paidOrders = Number(bucket.paid_orders || 0);
     const vouchOrders = Number(bucket.voucher_orders_count || 0);
@@ -159,8 +167,13 @@
     setText(["statMonthRev", "dashMonthRevenue"], monthP.gross_revenue_formatted || C.formatVND(monthGross));
 
     const monthProfitVal = Number(monthP.real_net_profit ?? monthP.profit ?? 0);
+    const monthUnknownCost = Number(monthP.unknown_cost_orders || 0);
     const monthEl = document.getElementById("statMonthProfit");
-    if (monthEl) monthEl.textContent = `Tháng này: ${monthProfitVal > 0 ? "+" : ""}${C.formatVND(monthProfitVal)}`;
+    if (monthEl) {
+      monthEl.textContent = monthUnknownCost
+        ? "Tháng này: — (thiếu giá vốn)"
+        : `Tháng này: ${monthProfitVal > 0 ? "+" : ""}${C.formatVND(monthProfitVal)}`;
+    }
 
     const avgOrderVal = paidOrders > 0 ? Math.round(grossRev / paidOrders) : 0;
     setText("statAvgOrderBadge", `TB: ${C.formatVND(avgOrderVal)}/đơn`);
@@ -168,9 +181,16 @@
     const marginBadge = document.getElementById("statTodayMarginPct");
     if (marginBadge) {
       marginBadge.textContent = unknownCost ? "Biên lãi: chưa đủ giá vốn" : `Biên lãi: ${marginPct > 0 ? "+" : ""}${marginPct.toFixed(1)}%`;
-      marginBadge.classList.toggle("is-negative", marginPct < 0);
+      marginBadge.classList.toggle("is-negative", !unknownCost && marginPct < 0);
     }
     formatMarginBadge("statMonthMarginPct", monthProfitVal, monthP.gross_revenue ?? monthP.revenue ?? 0, "Lãi tháng");
+    if (monthUnknownCost) {
+      const monthMarginEl = document.getElementById("statMonthMarginPct");
+      if (monthMarginEl) {
+        monthMarginEl.textContent = "Lãi tháng: chưa đủ giá vốn";
+        monthMarginEl.classList.remove("is-negative");
+      }
+    }
 
     // 5-Service Profitability Matrix
     const svcMap = bucket.by_service || {};
@@ -188,8 +208,10 @@
       const sCost = Number(s.cost || 0);
       const sGross = Number(s.gross_revenue || sCash);
       const sProfit = Number(s.real_net_profit ?? (sCash - sCost));
-      const sMargin = Number.isFinite(Number(s.profit_margin_pct))
-        ? Number(s.profit_margin_pct)
+      const sUnknownCost = Number(s.unknown_cost_orders || 0);
+      const sApiMargin = finiteOrNull(s.profit_margin_pct);
+      const sMargin = sApiMargin !== null
+        ? sApiMargin
         : (sGross > 0 ? Number(((sProfit * 100) / sGross).toFixed(1)) : 0);
       const sAvg = sOrders > 0 ? Math.round(sGross / sOrders) : 0;
 
@@ -199,16 +221,19 @@
 
       const pEl = document.getElementById(`bd${prefix}Profit`);
       if (pEl) {
-        pEl.textContent = `${sProfit > 0 ? "+" : ""}${C.formatVND(sProfit)}`;
-        pEl.classList.toggle("text-danger", sProfit < 0);
-        pEl.classList.toggle("text-emerald", sProfit >= 0);
+        pEl.textContent = sUnknownCost ? "— (thiếu vốn)" : `${sProfit > 0 ? "+" : ""}${C.formatVND(sProfit)}`;
+        pEl.classList.toggle("text-danger", !sUnknownCost && sProfit < 0);
+        pEl.classList.toggle("text-emerald", !sUnknownCost && sProfit >= 0);
       }
 
       const barEl = document.getElementById(`bd${prefix}Bar`);
       if (barEl) {
-        barEl.style.width = `${Math.min(100, Math.max(0, sMargin)).toFixed(1)}%`;
+        barEl.style.width = `${sUnknownCost ? "0.0" : Math.min(100, Math.max(0, sMargin)).toFixed(1)}%`;
       }
-      setText(`bd${prefix}Share`, `Biên lãi: ${sMargin > 0 ? "+" : ""}${sMargin.toFixed(1)}%`);
+      setText(
+        `bd${prefix}Share`,
+        sUnknownCost ? "Biên lãi: chưa đủ giá vốn" : `Biên lãi: ${sMargin > 0 ? "+" : ""}${sMargin.toFixed(1)}%`
+      );
       setText(`bd${prefix}Avg`, `TB: ${C.formatVND(sAvg)}`);
 
       const topBadge = document.getElementById(`bd${prefix}TopBadge`);

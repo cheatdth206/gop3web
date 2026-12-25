@@ -4669,6 +4669,7 @@
     }
     .dth-cart-item {
       display: flex;
+      flex-wrap: wrap;
       align-items: flex-start;
       justify-content: space-between;
       gap: 10px;
@@ -4681,8 +4682,43 @@
       display: flex;
       flex-direction: column;
       gap: 3px;
+      flex: 1 1 0;
       min-width: 0;
     }
+    .dth-cart-qty {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 100%;
+      max-width: 240px;
+    }
+    .dth-cart-qty__step {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 1.5px solid var(--color-ink);
+      border-radius: var(--radius-xs);
+      background: var(--color-surface);
+      color: var(--color-ink);
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .dth-cart-qty__step:disabled { opacity: 0.45; cursor: not-allowed; }
+    #cartModal .dth-cart-qty__input {
+      width: 100%;
+      min-width: 0;
+      height: 44px;
+      padding: 0 4px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+    .dth-cart-qty__input::-webkit-inner-spin-button,
+    .dth-cart-qty__input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .dth-cart-item-title {
       font-size: 0.875rem;
       font-weight: 700;

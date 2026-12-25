@@ -16199,23 +16199,88 @@ function getEditableCartQuantity(item) {
 function updateCartQuantity(itemId, rawQuantity) {
   const items = getCartItems();
   const idx = items.findIndex(item => item.id === itemId);
-  if (idx < 0) return;
+  if (idx < 0) return false;
   const item = items[idx], editable = getEditableCartQuantity(item);
   const quantity = parsePositiveWholeNumber(rawQuantity);
   if (!editable || quantity === null || quantity < editable.min || quantity > editable.max) {
     showToast(editable ? `Số lượng phải là số nguyên từ ${editable.min.toLocaleString("vi-VN")} đến ${editable.max.toLocaleString("vi-VN")}.` : "Không thể sửa số lượng gói này.", "error");
-    return;
+    return false;
   }
   const price = editable.price(quantity);
   if (!(Number.isFinite(price) && price > 0)) {
     showToast("Chưa tính được giá mới. Hãy thử lại.", "error");
-    return;
+    return false;
   }
   item.quantity = quantity; item.raw_amount = price; item.amount = price;
   item.title = `${editable.title} (${quantity.toLocaleString("vi-VN")}${item.service_type === "hotlike" ? " like" : ""})`;
   saveCartItems(items);
   window._dthCartItemErrors = {};
   renderCartModalBody();
+  return true;
+}
+
+// Quantity being edited in the cart. It is saved 400 ms after the last change; until then the
+// checkout button stays off, so nobody pays for a quantity that differs from the one on screen.
+const CART_QTY_SAVE_DELAY_MS = 400;
+let gCartQtyDraft = null, gCartQtyTimer = 0, gCartQtyRendering = false;
+
+function queueCartQuantity(itemId, value, { final = false } = {}) {
+  gCartQtyDraft = { id: itemId, value: String(value), final };
+  clearTimeout(gCartQtyTimer);
+  gCartQtyTimer = setTimeout(commitCartQuantity, CART_QTY_SAVE_DELAY_MS);
+  const checkoutBtn = document.getElementById("btnCheckoutCartBatch");
+  if (checkoutBtn) { checkoutBtn.disabled = true; checkoutBtn.setAttribute("aria-disabled", "true"); }
+}
+
+function commitCartQuantity() {
+  const draft = gCartQtyDraft;
+  if (!draft) return true;
+  clearTimeout(gCartQtyTimer);
+  const item = getCartItems().find(row => row.id === draft.id);
+  const editable = item && getEditableCartQuantity(item);
+  const quantity = parsePositiveWholeNumber(draft.value);
+  const valid = Boolean(editable) && quantity !== null && quantity >= editable.min && quantity <= editable.max;
+  // Still typing ("2" on the way to "2500"): wait until the field is left before complaining.
+  if (editable && !valid && !draft.final) return false;
+  gCartQtyDraft = null;
+  if (!(valid && quantity === Number(item.quantity)) && updateCartQuantity(draft.id, draft.value)) return true;
+  renderCartModalBody(); // unchanged, or refused: show the saved quantity again
+  return valid;
+}
+
+function buildCartQuantityStepper(item, editable) {
+  const draft = gCartQtyDraft?.id === item.id ? gCartQtyDraft.value : null;
+  const edit = document.createElement("div");
+  edit.className = "dth-cart-qty"; edit.dataset.qtyItem = item.id;
+  const input = document.createElement("input");
+  input.type = "number"; input.inputMode = "numeric"; input.step = "1"; input.min = String(editable.min); input.max = String(editable.max);
+  input.value = draft ?? String(item.quantity || editable.min);
+  input.className = "form-input dth-cart-qty__input"; input.dataset.qtyControl = "input";
+  input.setAttribute("aria-label", "Số lượng " + item.title);
+  const step = (text, name, label, delta) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "dth-cart-qty__step"; button.dataset.qtyControl = name;
+    button.textContent = text; button.setAttribute("aria-label", label);
+    button.addEventListener("click", () => {
+      const from = parsePositiveWholeNumber(input.value) ?? Number(item.quantity);
+      input.value = String(Math.min(editable.max, Math.max(editable.min, from + delta)));
+      syncSteps();
+      queueCartQuantity(item.id, input.value, { final: true });
+    });
+    return button;
+  };
+  const minus = step("−", "minus", "Giảm số lượng", -1), plus = step("+", "plus", "Tăng số lượng", 1);
+  const syncSteps = () => {
+    minus.disabled = Number(input.value) <= editable.min;
+    plus.disabled = Number(input.value) >= editable.max;
+  };
+  syncSteps();
+  input.addEventListener("input", () => { syncSteps(); queueCartQuantity(item.id, input.value); });
+  input.addEventListener("change", () => {
+    if (!gCartQtyRendering && gCartQtyDraft) queueCartQuantity(item.id, input.value, { final: true });
+  });
+  edit.append(minus, input, plus);
+  return edit;
 }
 
 function rejectCartTarget(input, message) {
@@ -16644,7 +16709,12 @@ function renderCartModalBody() {
   if (checkoutBtn) checkoutBtn.style.display = "";
 
   let total = 0;
+  // Saving or a finished quote rebuilds the list: keep the focus on the quantity being edited.
+  const focusedQty = listEl.contains(document.activeElement) ? document.activeElement.closest(".dth-cart-qty") : null;
+  const focusedQtyControl = focusedQty ? document.activeElement.dataset.qtyControl : "";
+  gCartQtyRendering = true;
   listEl.innerHTML = "";
+  gCartQtyRendering = false;
 
   // Phát hiện & khóa thanh toán nếu localStorage cũ tồn sẵn >= 2 mục Locket cho cùng 1 tài khoản (không phải quà tặng)
   const { dupLocketUsers, duplicateIndices } = findDuplicateLocketCartGroups(items);
@@ -16758,28 +16828,6 @@ function renderCartModalBody() {
 
     info.append(title, meta, price);
     const editable = getEditableCartQuantity(item);
-    if (editable) {
-      const edit = document.createElement("div");
-      edit.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;";
-      const label = document.createElement("label");
-      label.textContent = "Số lượng:";
-      const input = document.createElement("input");
-      input.type = "number"; input.step = "1"; input.min = String(editable.min); input.max = String(editable.max);
-      input.value = String(item.quantity || editable.min);
-      input.className = "form-input"; input.style.cssText = "width:110px;min-width:90px;padding:6px 8px;";
-      input.setAttribute("aria-label", "Số lượng " + item.title);
-      const apply = document.createElement("button");
-      apply.type = "button"; apply.className = "dth-cart-remove-btn"; apply.textContent = "Cập nhật";
-      apply.addEventListener("click", () => updateCartQuantity(item.id, input.value));
-      const minus=document.createElement("button"), plus=document.createElement("button");
-      minus.type=plus.type="button"; minus.className=plus.className="dth-cart-remove-btn";
-      minus.textContent="−"; plus.textContent="+"; minus.setAttribute("aria-label","Giảm số lượng");plus.setAttribute("aria-label","Tăng số lượng");
-      minus.disabled=Number(item.quantity)<=editable.min;plus.disabled=Number(item.quantity)>=editable.max;
-      minus.addEventListener("click",()=>updateCartQuantity(item.id,Math.max(editable.min,Number(item.quantity)-1)));
-      plus.addEventListener("click",()=>updateCartQuantity(item.id,Math.min(editable.max,Number(item.quantity)+1)));
-      edit.append(label, minus, input, plus, apply);
-      info.appendChild(edit);
-    }
 
     if (itemErrText) {
       const errBanner = document.createElement("div");
@@ -16809,8 +16857,16 @@ function renderCartModalBody() {
     });
 
     row.append(info, rmBtn);
+    if (editable) row.appendChild(buildCartQuantityStepper(item, editable));
     listEl.appendChild(row);
   });
+  if (focusedQty) {
+    const edit = Array.from(listEl.querySelectorAll(".dth-cart-qty")).find(el => el.dataset.qtyItem === focusedQty.dataset.qtyItem);
+    const input = edit?.querySelector("input"), control = edit?.querySelector(`[data-qty-control="${focusedQtyControl}"]`);
+    const target = control && !control.disabled ? control : input;
+    target?.focus({ preventScroll: true });
+    if (target && target === input) { const value = input.value; input.value = ""; input.value = value; } // caret at the end
+  }
 
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("cart", total)
@@ -16832,7 +16888,7 @@ function renderCartModalBody() {
     renderMobileSheetCart();
   }
   if (checkoutBtn) {
-    checkoutBtn.disabled = isCartCheckoutSubmitting || isCartQuoteCheckingOut || !quoteCurrent || !quote.ok || hasDupLocket || otherDupRows.size > 0;
+    checkoutBtn.disabled = isCartCheckoutSubmitting || isCartQuoteCheckingOut || Boolean(gCartQtyDraft) || !quoteCurrent || !quote.ok || hasDupLocket || otherDupRows.size > 0;
     checkoutBtn.setAttribute("aria-disabled", checkoutBtn.disabled ? "true" : "false");
     checkoutBtn.title = hasDupLocket
       ? "Vui lòng bấm Tự Động Gộp Bỏ Mục Locket Trùng trước khi tạo mã QR."
@@ -16897,6 +16953,7 @@ function closeCartModal() {
 let isCartCheckoutSubmitting = false;
 async function checkoutCartBatch() {
   if (isCartCheckoutSubmitting || isCartQuoteCheckingOut || isSubmittingOrder) return;
+  if (gCartQtyDraft) { gCartQtyDraft.final = true; if (!commitCartQuantity()) return; }
   const items = getCartItems();
   if (!items.length) {
     showToast("Giỏ hàng đang trống!", "warning");

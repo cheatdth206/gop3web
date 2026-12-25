@@ -7,6 +7,8 @@ Protocols, checked against the providers' own references on 2026-12-25:
   https://openrouter.ai/docs/api-reference/errors
 - Gemini ``POST {base}/v1beta/models/{model}:generateContent`` with the key in ``x-goog-api-key``
   https://ai.google.dev/api/generate-content
+- Gemini 3 and later always think, and thoughts count towards ``maxOutputTokens``: ask for a low level
+  https://ai.google.dev/gemini-api/docs/thinking
 
 Destination policy, the same for chat and for the test button: HTTPS on port 443, a public host name, every
 resolved address public, the connection pinned to the address that was checked, and no redirects.
@@ -189,6 +191,8 @@ def _gemini_request(ai: dict, token: str, system: str, messages: list[dict], pla
         config["temperature"] = ai["temperature"]
         config["responseSchema"] = {**_SCHEMA, "type": "OBJECT", "properties": {
             "reply": {"type": "STRING"}, "emotion": {"type": "STRING", "enum": list(EMOTIONS)}}}
+        if not re.match(r"(models/)?gemini-[12]\b", ai["model"]):  # Those know no levels and answer 400.
+            config["thinkingConfig"] = {"thinkingLevel": "LOW"}
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}

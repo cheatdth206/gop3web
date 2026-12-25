@@ -290,6 +290,19 @@ def test_gemini_request_and_answer(customer, api, provider):
     assert headers["x-goog-api-key"] == TOKEN and TOKEN not in url and body["contents"][-1]["role"] == "user"
 
 
+@pytest.mark.parametrize("model, level", [
+    ("gemini-3.6-flash", "LOW"), ("models/gemini-3.5-flash", "LOW"), ("gemini-flash-latest", "LOW"),
+    ("gemini-2.5-flash", None), ("models/gemini-1.5-pro", None),
+])
+def test_gemini_thinks_little_so_the_answer_is_not_cut(customer, api, provider, model, level):
+    configure(provider="gemini", model=model)
+    provider.answers += [(400, {"error": {"message": "thinking_level is not supported"}}), (200, {"candidates": [
+        {"content": {"parts": [{"text": '{"reply":"Chào!","emotion":"love"}'}]}}]})]
+    assert api.do("/chat", message="Chào")["turn"]["reply"] == "Chào!"
+    first, second = (request[2]["generationConfig"] for request in provider.requests)
+    assert first.get("thinkingConfig", {}).get("thinkingLevel") == level and "thinkingConfig" not in second
+
+
 # --- Destination -----------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("url", [

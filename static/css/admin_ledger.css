@@ -34,7 +34,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6,
-.topbar-title h2,
+.topbar-title :is(h1, h2),
 .sidebar-brand-meta,
 .dthub-wordmark,
 .kpi-value,
@@ -457,7 +457,7 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
   gap: 12px;
 }
 
-.topbar-title h2 {
+.topbar-title :is(h1, h2) {
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.25;

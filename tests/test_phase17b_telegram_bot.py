@@ -344,6 +344,7 @@ def test_webhook_secret_token_enforcement(bot_env, monkeypatch):
 
 
 def test_start_cancel_and_lq_uid_lookup_scrubs_partner_names(bot_env, monkeypatch):
+    monkeypatch.setenv("FEATURE_LUMI_BOTS", "0")  # The menu below is the one without LUMI.
     client = bot_env["client"]
     tg_calls = bot_env["tg_calls"]
     chat_id = 777001

@@ -1369,6 +1369,12 @@ def _maybe_gzip_response(response):
 
 
 @app.after_request
+def _audit_admin_writes(response):
+    from services.security_ops import audit_admin_write_response
+    return audit_admin_write_response(response)
+
+
+@app.after_request
 def add_cache_headers(response):
     if (
         request.path.startswith("/api/admin/")

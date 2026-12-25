@@ -1351,7 +1351,7 @@ display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 }
 .dth-service-view-only { display:none; }
-.dth-service-header-star,.dth-service-header-title,.lh-drawer-quick-actions.dth-service-extra-actions{display:none!important}
+.lh-drawer-quick-actions.dth-service-extra-actions{display:none!important}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader.ct-public-header {
 background:var(--bb-paper)!important; border:0!important; box-shadow:none!important;
 }
@@ -1382,12 +1382,8 @@ html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-
 display:grid!important; width:clamp(37px,10vw,51px)!important; height:clamp(37px,10vw,51px)!important;
 min-width:0!important; flex:0 0 auto!important; background:transparent!important; border:0!important; box-shadow:none!important;
 }
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-icon .bento-star-mark {display:none!important}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .dth-service-header-star {display:block!important;width:100%;height:100%}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-text {display:flex!important; flex-direction:row!important; align-items:center!important; gap:clamp(7px,2vw,15px)!important; min-width:0!important}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-title {font:900 clamp(25px,6.5vw,38px)/1 var(--bb-font)!important; letter-spacing:-.045em!important; color:var(--bb-ink)!important}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .brand-title>span:not(.dth-service-header-title) {display:none!important}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .dth-service-header-title {display:inline!important}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .bento-auto-pill {
 padding:5px 9px!important; background:var(--bb-mint)!important; color:var(--bb-ink)!important; border:1.5px solid var(--bb-ink)!important;
 border-radius:999px!important; font:800 clamp(10px,2.9vw,14px)/1.05 var(--bb-font)!important; white-space:nowrap;

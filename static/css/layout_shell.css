@@ -6078,3 +6078,56 @@ html.is-embedded body {
 html.is-embedded[data-theme] body :is(#dthMobileStickyBar, #mobileStickyCheckoutBar, .dth-tool-mobile-bar, #dthInstallAppBanner, #dthSpeedDialRoot, #dthAiConsultRoot, #dthAssistantLauncher, #dthAssistantPanel, .dth-assistant-launcher, .dth-assistant-panel) {
   display: none !important;
 }
+
+/* DTHub logo (Dec 2026): the mark is static/brand/dthub-mark.svg; the wordmark is "DT" plus a yellow "Hub" pill.
+   Colours are the logo's own (not theme tokens) so the mark and pill look the same in light and dark. */
+.dthub-mark-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+html body .dthub-mark-holder.dthub-mark-holder,
+html[data-theme] body header.ct-public-header.site-header .brand-link .brand-icon.brand-icon--logo,
+html body .dth-drawer-brand .brand-icon.brand-icon--logo {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+html[data-theme] body header.ct-public-header.site-header .brand-link .brand-icon.brand-icon--logo,
+html body .dth-drawer-brand .brand-icon.brand-icon--logo {
+  display: grid !important;
+  place-items: center;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  flex: 0 0 36px !important;
+}
+.dthub-wm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.dthub-wm-hub {
+  display: inline-block;
+  margin-left: 0.06em;
+  padding: 0.04em 0.34em 0.08em;
+  background: #FCEB89;
+  color: #151A26;
+  border: 0.1em solid #151A26;
+  border-radius: 999px;
+  box-shadow: 0.09em 0.09em 0 #151A26;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+html[data-theme="dark"] .dthub-wm-hub {
+  box-shadow: 0.09em 0.09em 0 #151A26, 0 0 0 0.04em rgba(255, 255, 255, 0.28);
+}

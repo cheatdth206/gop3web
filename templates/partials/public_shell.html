@@ -12,6 +12,12 @@
 <a href="{{ target }}" class="ct-skip-link">{{ label }}</a>
 {%- endmacro %}
 
+{% macro brand_wordmark(name='DTHub') -%}
+{%- if (name or '')|lower == 'dthub' -%}<span class="dthub-wm">DT<span class="dthub-wm-hub">Hub</span></span>{%- else -%}{{ name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span>{%- endif -%}
+{%- endmacro %}
+{% macro brand_mark(size=36) -%}
+<img class="dthub-mark-img" src="{{ url_for('static', filename='brand/dthub-mark.svg') }}" alt="" width="{{ size }}" height="{{ size }}" decoding="async" draggable="false">
+{%- endmacro %}
 {% macro public_drawer(brand_name='DTHub', cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17) -%}
 {% set _shop = (cfg.shop_info if (cfg is defined and cfg and cfg.shop_info is defined and cfg.shop_info) else (cfg.get('shop_info', {}) if (cfg is mapping) else {})) %}
 {% set _zalo_url = _shop.get('support_zalo') or 'https://zalo.me/0899195660' %}
@@ -23,16 +29,10 @@
   <div class="dth-drawer-header">
     <div class="dth-drawer-header-top">
       <a href="/" class="brand-link dth-drawer-brand" aria-label="{{ brand_name }} Trang chủ">
-        <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
-            <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
-            <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
-            <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
-          </svg>
-        </div>
+        <div class="brand-icon brand-icon--logo dthub-brand-icon" aria-hidden="true">{{ brand_mark(34) }}</div>
         <div class="brand-text">
           <div class="brand-title dthub-brand-wordmark">
-            <span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+            <span>{{ brand_wordmark(brand_name) }}</span>
           </div>
         </div>
       </a>
@@ -142,25 +142,10 @@
       </button>
       <div class="brand-wrapper">
         <a href="/" class="brand-link" aria-label="{{ brand_name }} Trang chủ">
-          <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-            <span class="bento-star-mark" aria-hidden="true">✦</span>{% if is_home %}<svg class="dth-service-header-star" viewBox="0 0 64 64" width="48" height="48" aria-hidden="true" focusable="false">
-              <defs><linearGradient id="dthServiceHeaderStarGold" x1="0" y1="0" x2=".65" y2="1"><stop offset="0" stop-color="#FFF4A5"/><stop offset=".54" stop-color="#FFD458"/><stop offset="1" stop-color="#EEA437"/></linearGradient></defs>
-              <path d="M29 6Q32 1 35 6L44 21L58 23Q63 24 59 29L49 40L52 54Q53 60 47 58L32 51L17 58Q11 60 12 54L15 40L5 29Q1 24 6 23L20 21Z" fill="url(#dthServiceHeaderStarGold)" stroke="#51351B" stroke-width="2.6" stroke-linejoin="round"/>
-              <path d="M31 8L23 24L9 26M41 24L53 26" fill="none" stroke="#FFF7C9" stroke-width="3" stroke-linecap="round" opacity=".95"/>
-              <path d="M16 45L16 53Q16 55 19 54L32 47L45 54" fill="none" stroke="#D38E2D" stroke-width="2" stroke-linecap="round" opacity=".7"/>
-              <ellipse cx="24" cy="31" rx="2.6" ry="3.6" fill="#452A25"/><ellipse cx="40" cy="31" rx="2.6" ry="3.6" fill="#452A25"/>
-              <circle cx="23.4" cy="29.8" r=".85" fill="#FFF"/><circle cx="39.4" cy="29.8" r=".85" fill="#FFF"/>
-              <ellipse cx="19" cy="37" rx="4.4" ry="2.4" fill="#ED8E77"/><ellipse cx="45" cy="37" rx="4.4" ry="2.4" fill="#ED8E77"/>
-              <path d="M28 36Q32 42 36 36" fill="none" stroke="#452A25" stroke-width="2" stroke-linecap="round"/>
-            </svg>{% endif %}<svg style="display:none" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
-              <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
-              <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
-              <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
-            </svg>
-          </div>
+          <div class="brand-icon brand-icon--logo dthub-brand-icon" aria-hidden="true">{{ brand_mark(36) }}</div>
           <div class="brand-text">
             <div class="brand-title dthub-brand-wordmark">
-              <span>{{ 'DTHub' if is_home else brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true"{% if is_home %} style="display:none"{% endif %}>.</span></span>{% if is_home %}<span class="dth-service-header-title">DTH</span>{% endif %}
+              <span>{{ brand_wordmark('DTHub' if is_home else brand_name) }}</span>
             </div>
             <span class="StatusBadge bento-auto-pill">24/7 AUTO</span>
           </div>
@@ -324,7 +309,7 @@
     <div class="ct-footer-top">
       <div class="ct-footer-brand-row">
         <div class="ct-footer-brand-col">
-          <div class="footer-title dthub-brand-wordmark"><span>{{ brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span></div>
+          <div class="footer-title dthub-brand-wordmark"><span>{{ brand_wordmark(brand_name) }}</span></div>
           <p class="footer-desc">Hệ thống nạp tự động 24/7 — uy tín, tốc độ và bảo mật.</p>
         </div>
         {% if show_pwa_controls %}

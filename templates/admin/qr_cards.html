@@ -548,11 +548,7 @@
       <article class="qr-a6-card" data-qr-card="{{ svc.slug }}">
         <header class="qr-a6-header">
           <div class="qr-a6-brand">
-            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-              <rect width="32" height="32" rx="8" fill="#6459DB"></rect>
-              <path fill="#FFFFFF" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z"></path>
-              <circle cx="24.9" cy="22.1" r="2.4" fill="#FF3D9A"></circle>
-            </svg>
+            <img src="{{ url_for('static', filename='brand/dthub-mark.svg') }}" alt="" width="22" height="22" decoding="async" draggable="false">
             <span>DTHub</span>
           </div>
           <span class="qr-a6-category">{{ svc.category_label }}</span>

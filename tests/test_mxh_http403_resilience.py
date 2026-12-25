@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from admin_helpers import seed_admin_session
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
@@ -73,9 +74,7 @@ def test_normalize_mxh_api_url_and_admin_config_normalization(monkeypatch):
     monkeypatch.setattr(app_mod, "save_config", lambda c, **kw: saved_cfg.update(c) or True)
 
     client = app_mod.app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(client)
 
     resp = client.post(
         "/api/admin/mxh/config",
@@ -373,9 +372,7 @@ def test_admin_test_mxh_connection_endpoint_and_ui_wiring(monkeypatch):
     monkeypatch.setattr(app_mod, "save_config", lambda *a, **kw: True)
 
     adm = app_mod.app.test_client()
-    with adm.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(adm)
 
     hdr = {"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}
 

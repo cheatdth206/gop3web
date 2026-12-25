@@ -26,6 +26,7 @@ import sys
 import types
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -98,6 +99,7 @@ def isolated_env(tmp_path, monkeypatch):
             headers=ADMIN_HDR,
         )
         assert resp.status_code == 200, f"Admin login failed: {resp.get_data(as_text=True)}"
+        arm_admin_csrf(c)
         return c
 
     admin_client = _make_admin_client()
@@ -238,7 +240,7 @@ def test_admin_auth_csrf_and_page_render(isolated_env):
     r_csrf_missing = adm.post(
         "/api/admin/bundles",
         json={"title": "Test"},
-        headers={"Origin": "http://localhost"},
+        headers={"Origin": "http://localhost", "X-Requested-With": "", "X-Admin-CSRF": ""},
     )
     assert r_csrf_missing.status_code == 403
 

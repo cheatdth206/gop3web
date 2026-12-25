@@ -91,8 +91,8 @@ def test_offline_page_is_completely_static_with_zero_external_fetches():
     html = resp.get_data(as_text=True)
 
     assert "Bạn đang ngoại tuyến" in html
-    assert '<body style="box-sizing:border-box;' in html
-    assert '<main style="box-sizing:border-box;' in html
+    assert re.search(r'<body[^>]*style="box-sizing:border-box;', html)
+    assert re.search(r'<main[^>]*style="box-sizing:border-box;', html)
     # Must NOT fetch any external stylesheet, script, font, or API
     assert not re.search(r'<link\b[^>]*rel=["\'](?:stylesheet|preload)["\']', html, re.I)
     assert not re.search(r"<script\b[^>]*\bsrc=", html, re.I)

@@ -6,6 +6,8 @@ os.environ.setdefault("DTH_PAYMENT_DEFAULTS_JSON", json.dumps({
     "account_number": "QA000000000001", "account_name": "QA TEST RECIPIENT",
     "display_name": "QA TEST", "phone": "0900000000"
 }))
+# Synthetic key: wallet binding and Telegram workflow encryption fail closed without one.
+os.environ.setdefault("SESSION_SECRET", "qa-not-production-session-secret-" + "x" * 32)
 
 import pytest
 
@@ -104,3 +106,14 @@ def mock_verified_locket_profiles(monkeypatch):
         return {"username": name, "uid": "QA_" + hashlib.sha256(name.encode()).hexdigest()[:24]}
 
     monkeypatch.setattr(LocketAPI, "get_full_profile", get_full_profile)
+
+
+@pytest.fixture
+def admin_client(monkeypatch):
+    """Flask test client logged in with a test password and a valid X-Admin-CSRF token."""
+    import app as app_mod
+    from admin_helpers import login_admin
+
+    password = "Test-Only-Admin-Pass-2026"
+    monkeypatch.setenv("ADMIN_PASSWORD", password)
+    return login_admin(app_mod.app.test_client(), password)

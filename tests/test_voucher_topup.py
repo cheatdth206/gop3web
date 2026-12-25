@@ -1,4 +1,6 @@
 import sys
+from telegram_helpers import confirmed_admin_callback
+from admin_helpers import arm_admin_csrf
 import uuid
 from pathlib import Path
 
@@ -16,6 +18,7 @@ def _login_admin(monkeypatch, password="test-voucher-topup-pw"):
     client = app_mod.app.test_client()
     r = client.post("/api/admin/login", json={"password": password})
     assert r.status_code == 200
+    arm_admin_csrf(client)
     return client
 
 
@@ -200,7 +203,7 @@ def test_telegram_admin_bot_voucher_topup_inline_and_force_reply(monkeypatch):
 
     # 2) Open top-up quick menu via callback v:tp:<code>
     tg_admin.process_telegram_callback(
-        {"id": "cb1", "data": f"v:tp:{code}", "from": {"id": 999}, "message": {"message_id": 10, "chat": {"id": 999}}},
+        {"id": "cb1", "data": f"v:tp:{code}", "from": {"id": 999}, "message": {"message_id": 10, "chat": {"id": 999, "type": "private"}}},
     )
     tp_kb = edited_messages[-1][3]
     tp_cbs = [btn.get("callback_data", "") for row in tp_kb["inline_keyboard"] for btn in row]
@@ -209,8 +212,8 @@ def test_telegram_admin_bot_voucher_topup_inline_and_force_reply(monkeypatch):
     assert f"v:tpc:{code}" in tp_cbs
 
     # 3) Quick +50,000đ callback v:tpa:<code>:50000
-    res_quick = tg_admin.process_telegram_callback(
-        {"id": "cb2", "data": f"v:tpa:{code}:50000", "from": {"id": 999}, "message": {"message_id": 10, "chat": {"id": 999}}},
+    res_quick = confirmed_admin_callback(
+        {"id": "cb2", "data": f"v:tpa:{code}:50000", "from": {"id": 999}, "message": {"message_id": 10, "chat": {"id": 999, "type": "private"}}},
     )
     assert res_quick["ok"] is True
     v_mid = models.get_refund_voucher_by_code(None, code)
@@ -219,7 +222,7 @@ def test_telegram_admin_bot_voucher_topup_inline_and_force_reply(monkeypatch):
 
     # 4) Custom amount callback v:tpc:<code> emits [#ACTION:VOUCHER_TOPUP:<CODE>]
     tg_admin.process_telegram_callback(
-        {"id": "cb3", "data": f"v:tpc:{code}", "from": {"id": 999}, "message": {"message_id": 10, "chat": {"id": 999}}},
+        {"id": "cb3", "data": f"v:tpc:{code}", "from": {"id": 999}, "message": {"message_id": 10, "chat": {"id": 999, "type": "private"}}},
     )
     assert force_replies[-1][1] == f"VOUCHER_TOPUP:{code}"
     assert f"[#ACTION:VOUCHER_TOPUP:{code}]" in sent_messages[-1][1]

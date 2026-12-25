@@ -8,6 +8,7 @@ from pathlib import Path
 from datetime import datetime, timedelta
 
 import pytest
+from admin_helpers import arm_admin_csrf
 import requests
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
@@ -119,6 +120,7 @@ def isolated_bank_env(tmp_path, monkeypatch):
     hdr = {"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}
     r_login = client.post("/api/admin/login", json={"password": "audit-admin-pw"}, headers=hdr)
     assert r_login.status_code == 200
+    arm_admin_csrf(client)
 
     added_tids = set()
     try:

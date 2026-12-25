@@ -30,6 +30,7 @@ import subprocess
 import sys
 
 import pytest
+from admin_helpers import arm_admin_csrf
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -97,6 +98,7 @@ def isolated_env(tmp_path, monkeypatch):
             headers=ADMIN_HDR,
         )
         assert resp.status_code == 200, f"Admin login failed: {resp.get_data(as_text=True)}"
+        arm_admin_csrf(c)
         return c
 
     client = _make_admin_client()
@@ -916,7 +918,7 @@ def test_unmatched_endpoints_require_auth_and_block_cross_origin_csrf(isolated_e
     assert client.post("/api/admin/unmatched-transactions/T1/to-voucher", json={}, headers=evil_hdr).status_code == 403
     assert client.post("/api/admin/unmatched-transactions/cleanup-noise", json={}, headers=evil_hdr).status_code == 403
     # Missing X-Requested-With header also blocked by CSRF guard
-    assert client.post("/api/admin/unmatched-transactions/T1/ignore", headers={"Origin": "http://localhost"}).status_code == 403
+    assert client.post("/api/admin/unmatched-transactions/T1/ignore", headers={"Origin": "http://localhost", "X-Requested-With": "", "X-Admin-CSRF": ""}).status_code == 403
 
 
 def test_unmatched_transaction_to_dict_status_group_and_iso_contract(isolated_env):

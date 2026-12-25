@@ -8,6 +8,8 @@ import uuid
 from pathlib import Path
 
 import pytest
+from telegram_helpers import confirmed_admin_callback, confirmed_admin_message
+from admin_helpers import seed_admin_session
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -401,7 +403,7 @@ def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, mo
         {
             "id": "cb_unauth",
             "from": {"id": 555666777},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 10},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 10},
             "data": f"adm:approve:{bcode}",
         },
         cfg=cfg,
@@ -416,11 +418,11 @@ def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, mo
     _reconcile_test_cart(bcode)
     # 1st authorized click -> approves & fulfills ONCE
     isolated_env["tg_api_calls"].clear()
-    res1 = tg_admin.process_telegram_callback(
+    res1 = confirmed_admin_callback(
         {
             "id": "cb_ap_1",
             "from": {"id": int(ADMIN_TG_ID)},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 11},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 11},
             "data": f"adm:approve:{bcode}",
         },
         cfg=cfg,
@@ -448,11 +450,11 @@ def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, mo
 
     # 2nd click -> reports already approved and does NOT re-run fulfillment or re-notify customer
     isolated_env["tg_api_calls"].clear()
-    res2 = tg_admin.process_telegram_callback(
+    res2 = confirmed_admin_callback(
         {
             "id": "cb_ap_2",
             "from": {"id": int(ADMIN_TG_ID)},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 11},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 11},
             "data": f"adm:approve:{bcode}",
         },
         cfg=cfg,
@@ -519,11 +521,11 @@ def test_adm_cancel_and_reject_cancels_batch_children_and_idempotently_refunds_v
 
     # 1st click adm:cancel / adm:reject -> cancels batch + children + restores voucher to ACTIVE
     isolated_env["tg_api_calls"].clear()
-    res1 = tg_admin.process_telegram_callback(
+    res1 = confirmed_admin_callback(
         {
             "id": f"cb_{cancel_action}_1",
             "from": {"id": int(ADMIN_TG_ID)},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 22},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 22},
             "data": f"adm:{cancel_action}:{bcode}",
         },
         cfg=cfg,
@@ -549,11 +551,11 @@ def test_adm_cancel_and_reject_cancels_batch_children_and_idempotently_refunds_v
         db.close()
 
     # 2nd click -> already_processed=True, voucher balance strictly unchanged (idempotent)
-    res2 = tg_admin.process_telegram_callback(
+    res2 = confirmed_admin_callback(
         {
             "id": f"cb_{cancel_action}_2",
             "from": {"id": int(ADMIN_TG_ID)},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 22},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 22},
             "data": f"adm:{cancel_action}:{bcode}",
         },
         cfg=cfg,
@@ -598,7 +600,7 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
         {
             "id": "cb_cart_detail",
             "from": {"id": int(ADMIN_TG_ID)},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 31},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 31},
             "data": f"adm:cart:{bcode1}",
         },
         cfg=cfg,
@@ -613,7 +615,7 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
     res_tim = tg_admin.process_telegram_message(
         {
             "from": {"id": int(ADMIN_TG_ID)},
-            "chat": {"id": int(ADMIN_TG_ID)},
+            "chat": {"id": int(ADMIN_TG_ID), "type": "private"},
             "text": f"/tim #{bcode1}",
         },
         cfg=cfg,
@@ -632,10 +634,10 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
         lambda bc, **kw: fulfill_calls.append(bc) or {"ok": True, "batch_code": bc},
     )
     isolated_env["tg_api_calls"].clear()
-    res_duyet_1 = tg_admin.process_telegram_message(
+    res_duyet_1 = confirmed_admin_message(
         {
             "from": {"id": int(ADMIN_TG_ID)},
-            "chat": {"id": int(ADMIN_TG_ID)},
+            "chat": {"id": int(ADMIN_TG_ID), "type": "private"},
             "text": f"/duyet {bcode1}",
         },
         cfg=cfg,
@@ -646,10 +648,10 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
     assert any(f"ĐÃ DUYỆT GIỎ HÀNG #{bcode1}" in m["text"] for m in sent_duyet)
 
     # 2nd /duyet <batch_code> -> does NOT re-run fulfillment
-    res_duyet_2 = tg_admin.process_telegram_message(
+    res_duyet_2 = confirmed_admin_message(
         {
             "from": {"id": int(ADMIN_TG_ID)},
-            "chat": {"id": int(ADMIN_TG_ID)},
+            "chat": {"id": int(ADMIN_TG_ID), "type": "private"},
             "text": f"/duyet {bcode1}",
         },
         cfg=cfg,
@@ -658,11 +660,11 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
     assert fulfill_calls == [bcode1]
 
     # 6D. adm:ban:<batch_code> -> bans customer Zalo phone & IP in FirewallRule + Blacklist -> blocks next checkout
-    res_ban = tg_admin.process_telegram_callback(
+    res_ban = confirmed_admin_callback(
         {
             "id": "cb_ban_1",
             "from": {"id": int(ADMIN_TG_ID)},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 32},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 32},
             "data": f"adm:ban:{bcode1}",
         },
         cfg=cfg,
@@ -693,9 +695,7 @@ def test_adm_cart_detail_ban_slash_duyet_tim_and_web_admin_batch_support(isolate
     assert r2.status_code == 200
     bcode2 = r2.get_json()["batch_code"]
 
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
     r_search = client.get(f"/api/admin/orders?q={bcode2}")
     assert r_search.status_code == 200

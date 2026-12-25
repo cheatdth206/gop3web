@@ -8,6 +8,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from telegram_helpers import confirmed_admin_message, last_callback_data
+from admin_helpers import seed_admin_session
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -36,6 +38,10 @@ def _wave5_cfg() -> dict:
             {"tier": "VIP2", "name": "VIP Vàng", "min_spent": 500_000, "discount_pct": 15, "badge_color": "#f59e0b"},
             {"tier": "VIP3", "name": "VIP Kim Cương", "min_spent": 2_000_000, "discount_pct": 25, "badge_color": "#38bdf8"},
         ],
+        # VIP discounts apply only to a live server price whose cost is known.
+        "locket_packages": {
+            "with_dns": {"name": "Giữ Gold (Vĩnh Viễn)", "price": 100_000, "cost_price": 5_000},
+        },
         "payment": {
             "bank_id": "970454",
             "bank_name": "BVBank",
@@ -92,6 +98,9 @@ def isolated_inbox_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://dth206.vercel.app")
     monkeypatch.setenv("ADMIN_PASSWORD", "wave5-admin-pw")
     monkeypatch.delenv("VERCEL", raising=False)
+    # Inbox contract only: with the AI small-talk layer off, free text goes straight to a ticket.
+    monkeypatch.setenv("DTH_CUSTOMER_AI_CHAT_ENABLED", "false")
+    monkeypatch.setenv("FEATURE_AI_TELEGRAM_COMPLAINT_ROUTER", "false")
 
     config_manager._data = copy.deepcopy(cfg)
     config_manager._last_load_time = time.time()
@@ -147,9 +156,7 @@ def isolated_inbox_env(tmp_path, monkeypatch):
 
     app_mod.app.config["TESTING"] = True
     admin_client = app_mod.app.test_client()
-    with admin_client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(admin_client)
 
     pub_client = app_mod.app.test_client()
 
@@ -366,7 +373,7 @@ def test_admin_bot_alert_adm_tkr_force_reply_and_two_way_phone_reply(isolated_in
         {
             "id": "cb_bad",
             "from": {"id": 111222333},
-            "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 10},
+            "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 10},
             "data": f"adm:tkr:{tcode}",
         },
         cfg=cfg,
@@ -378,7 +385,7 @@ def test_admin_bot_alert_adm_tkr_force_reply_and_two_way_phone_reply(isolated_in
     cb_payload = {
         "id": "cb_tkr_1",
         "from": {"id": int(ADMIN_TG_ID)},
-        "message": {"chat": {"id": int(ADMIN_TG_ID)}, "message_id": 11},
+        "message": {"chat": {"id": int(ADMIN_TG_ID), "type": "private"}, "message_id": 11},
         "data": f"adm:tkr:{tcode}",
     }
     res_tkr = tg_bot.handle_admin_callback(None, cb_payload, cfg=cfg)
@@ -398,10 +405,10 @@ def test_admin_bot_alert_adm_tkr_force_reply_and_two_way_phone_reply(isolated_in
     #     needs_reply=False, and pushes reply straight to customer on @huonglyai_bot
     customer_msgs.clear()
     admin_reply_body = "Admin đã xử lý xong đơn cho bạn rồi nhé!"
-    res_reply = tg_admin.process_telegram_message(
+    res_reply = confirmed_admin_message(
         {
             "from": {"id": int(ADMIN_TG_ID)},
-            "chat": {"id": int(ADMIN_TG_ID)},
+            "chat": {"id": int(ADMIN_TG_ID), "type": "private"},
             "text": admin_reply_body,
             "reply_to_message": {"text": prompt_msg["text"]},
         },
@@ -534,7 +541,7 @@ def test_admin_stats_inbox_open_count_and_frontend_inbox_ui_contracts(isolated_i
 # ==============================================================================
 
 
-def test_bonus_telegram_customer_bot_order_applies_dynamic_vip_discount(isolated_inbox_env):
+def test_bonus_telegram_customer_bot_order_applies_dynamic_vip_discount(isolated_inbox_env, mock_verified_locket_profiles):
     phone_vip = "0912345678"
     cust_chat_id = "5550099"
     now_dt = models.now_gmt7()
@@ -583,7 +590,10 @@ def test_bonus_telegram_customer_bot_order_applies_dynamic_vip_discount(isolated
         db.add(sess_row)
         db.commit()
 
-        res = tg_cust._handle_zalo_and_create_order(db, sess_row, cust_chat_id, phone_vip)
+        res = tg_cust.process_customer_telegram_update(_tg_text_update(int(cust_chat_id), phone_vip))
+        assert res["action"] == "awaiting_order_confirmation", res
+        button = last_callback_data(isolated_inbox_env["customer_msgs"], "ord:confirm:")
+        res = tg_cust.process_customer_telegram_update(_tg_callback_update(int(cust_chat_id), button))
         oid = res.get("order_id")
         assert oid, res
         created = db.get(models.Order, oid)

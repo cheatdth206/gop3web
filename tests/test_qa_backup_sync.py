@@ -6,6 +6,7 @@ import time
 import os
 
 import pytest
+from admin_helpers import seed_admin_session
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -34,10 +35,7 @@ def qa_db(tmp_path, monkeypatch):
 
 def _admin_client():
     client = app_mod.app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 120
-        sess["admin_2fa_passed"] = True
+    seed_admin_session(client, admin_2fa_passed=True)
     return client
 
 
@@ -163,7 +161,7 @@ def test_sync_all_is_post_only_and_browser_csrf_enforced(qa_db, monkeypatch):
     assert client.get(url).status_code == 405
     assert client.head(url).status_code == 405
     assert client.post(url, headers=_headers("cross-site", "https://outside.invalid")).status_code == 403
-    assert client.post(url, headers={"User-Agent": "Mozilla/5.0 QA"}).status_code == 403
+    assert client.post(url, headers={"User-Agent": "Mozilla/5.0 QA", "X-Requested-With": "", "X-Admin-CSRF": ""}).status_code == 403
     assert calls == []
     assert client.post(url, headers=_headers()).status_code == 200
     assert calls == ["migrate", "sync"]

@@ -1,4 +1,5 @@
 import json
+from admin_helpers import seed_admin_session
 import re
 import subprocess
 import sys
@@ -32,9 +33,7 @@ def test_p0_root_route_never_redirects_to_admin():
     assert 'id="lookupInput"' in r2.get_data(as_text=True)
 
     # 3. Authenticated admin visiting / MUST still get storefront 200 OK
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(client)
     r3 = client.get("/", follow_redirects=False)
     assert r3.status_code == 200
     assert r3.headers.get("Location") is None
@@ -150,7 +149,11 @@ def test_p0_public_lookup_cart8b9bb0_masks_phone_voucher_and_hides_supplier_erro
 
     try:
         client = app_module.app.test_client()
-        resp = client.get(f"/api/orders/lookup?q={bcode}")
+        # The bare code reveals nothing at all without ownership proof.
+        bare = client.get(f"/api/orders/lookup?q={bcode}").get_json()
+        assert bare["orders"] == [] and bare["requires_verification"] is True
+
+        resp = client.get(f"/api/orders/lookup?q={bcode}&phone={raw_phone}")
         assert resp.status_code == 200
         data = resp.get_json()
         raw_dump = json.dumps(data, ensure_ascii=False)
@@ -176,7 +179,7 @@ def test_p0_public_lookup_cart8b9bb0_masks_phone_voucher_and_hides_supplier_erro
             assert child["voucher_code"] == "RF****PF"
 
         # Single order lookup also masks phone & voucher
-        r_single = client.get(f"/api/orders/lookup?q={oid_2}")
+        r_single = client.get(f"/api/orders/lookup?q={oid_2}&phone={raw_phone}")
         assert r_single.status_code == 200
         single_dump = json.dumps(r_single.get_json(), ensure_ascii=False)
         assert raw_phone not in single_dump

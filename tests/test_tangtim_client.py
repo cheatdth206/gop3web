@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from admin_helpers import seed_admin_session
 
 from services import tangtim_client as tt
 
@@ -303,9 +304,7 @@ def test_admin_push_order_override_service_id_rescues_invalid_service_order(monk
     monkeypatch.setattr("services.partner_http.mxh_partner_request", fake_mxh_request)
 
     client = app_mod.app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(client)
 
     try:
         # 1. Invalid override_service_id must be rejected with 400

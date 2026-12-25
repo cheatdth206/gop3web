@@ -30,6 +30,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from telegram_helpers import last_callback_data, next_update_id
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -670,6 +671,9 @@ def audit_env(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("EXCHANGE_RATE_USDT", "25500")
     monkeypatch.setenv("BINANCE_PAY_ID", "88997766")
     monkeypatch.setenv("REFERRAL_PERCENT", "5")
+    monkeypatch.setenv("SECRET_KEY", "qa-deeplink-signing-key-" + "x" * 40)
+    monkeypatch.setenv("DTH_CUSTOMER_AI_CHAT_ENABLED", "false")
+    monkeypatch.setenv("FEATURE_AI_TELEGRAM_COMPLAINT_ROUTER", "false")
     monkeypatch.delenv("CF_TURNSTILE_SECRET_KEY", raising=False)
 
     ledger = StrictTelegramAuditLedger(caplog)
@@ -911,7 +915,7 @@ def _msg_update(chat_id: int | str, text: str = "", *, first_name: str = "Khach"
     }
     if text:
         msg["text"] = text
-    return {"update_id": 9001, "message": msg}
+    return {"update_id": next_update_id(), "message": msg}
 
 
 def _cb_update(
@@ -926,7 +930,7 @@ def _cb_update(
 ) -> dict:
     actor = from_id if from_id is not None else chat_id
     return {
-        "update_id": 9002,
+        "update_id": next_update_id(),
         "callback_query": {
             "id": cb_id or f"cb_{uuid.uuid4().hex[:8]}",
             "from": {
@@ -993,6 +997,32 @@ def _seed_digital_product(
         db.close()
 
 
+def _confirmed(post, update):
+    """Send an update that asks for a final confirmation, then press that one-time button."""
+    source = update.get("message") or update["callback_query"]["message"]
+    _, asked = post(update)
+    button = last_callback_data(
+        [c["payload"] for c in asked],
+        ("ord:confirm:", "shop:buycf:", "shop:precf:", "cf:y:"),
+    )
+    done, calls = post(_cb_update(source["chat"]["id"], button))
+    return done, asked + calls
+
+
+def _seed_owned_order(session_factory, order_id, chat_id, **fields):
+    """Order alerts go only to the chat stored as the verified owner of the order row."""
+    db = session_factory()
+    try:
+        db.add(models.Order(**{
+            "order_id": order_id, "service_type": "mxh", "package_id": "tt_like_1", "package_name": "QA",
+            "amount": 15000, "status": "PENDING", "zalo": "0901234567", "token": secrets.token_hex(8),
+            "telegram_chat_id": str(chat_id), "created_at": models.now_gmt7(), **fields,
+        }))
+        db.commit()
+    finally:
+        db.close()
+
+
 # ==============================================================================
 # 1. CUSTOMER BOT: WEBHOOK SECURITY, ISOLATION, I18N, COMMANDS & DEAD BUTTONS
 # ==============================================================================
@@ -1038,7 +1068,7 @@ def test_01_customer_webhook_security_isolation_and_config(audit_env, monkeypatc
     # Group chat update ignored safely
     r_grp, calls_grp = post_cust(
         {
-            "update_id": 9003,
+            "update_id": next_update_id(),
             "message": {
                 "message_id": 1,
                 "chat": {"id": -10012345, "type": "supergroup"},
@@ -1078,6 +1108,7 @@ def test_02_customer_i18n_commands_reply_kb_and_menu_dead_button_sweep(audit_env
         db.add(
             models.Order(
                 order_id="TTDEEP123",
+                telegram_chat_id=CUST_CHAT_1,
                 service_type="mxh",
                 package_id="tt_like_1",
                 package_name=f"Gói {ADV_XSS}",
@@ -1095,6 +1126,10 @@ def test_02_customer_i18n_commands_reply_kb_and_menu_dead_button_sweep(audit_env
     valid_param = cust_svc.build_telegram_order_start_param("TTDEEP123")
     r_ord_ok, _ = post_cust(_msg_update(CUST_CHAT_1, f"/start {valid_param}"))
     assert r_ord_ok.get_json()["result"]["action"] == "order_linked"
+
+    # Someone else holding the same signed link learns nothing.
+    r_ord_other, _ = post_cust(_msg_update(CUST_CHAT_2, f"/start {valid_param}"))
+    assert r_ord_other.get_json()["result"]["action"] == "order_link_not_authorized"
 
     r_ord_bad, _ = post_cust(_msg_update(CUST_CHAT_1, "/start ord_TTDEEP123_deadbeef"))
     assert r_ord_bad.get_json()["result"]["action"] == "deeplink_invalid_sig"
@@ -1250,7 +1285,7 @@ def test_03_customer_stock_shop_preorder_coupon_bulk_txt_and_partner_api(audit_e
     assert post_cust(_cb_update(CUST_CHAT_2, f"shop:prod:{pid_in}"))[0].get_json()["result"]["action"] == "stock_prod_detail_shown"
 
     # Attempt buy 1x with 0 balance -> insufficient balance screen
-    r_ins, _ = post_cust(_cb_update(CUST_CHAT_2, f"shop:buy:{pid_in}:1"))
+    r_ins, _ = _confirmed(post_cust, _cb_update(CUST_CHAT_2, f"shop:buy:{pid_in}:1"))
     assert r_ins.get_json()["result"]["action"] == "stock_buy_insufficient"
 
     # Credit CUST_CHAT_2 wallet (500,000 VND)
@@ -1264,7 +1299,7 @@ def test_03_customer_stock_shop_preorder_coupon_bulk_txt_and_partner_api(audit_e
     post_cust(_cb_update(CUST_CHAT_2, f"shop:cpn:{pid_in}"))
     post_cust(_msg_update(CUST_CHAT_2, "RFAUDIT1"))
 
-    r_buy1, calls_buy1 = post_cust(_cb_update(CUST_CHAT_2, f"shop:buy:{pid_in}:1"))
+    r_buy1, calls_buy1 = _confirmed(post_cust, _cb_update(CUST_CHAT_2, f"shop:buy:{pid_in}:1"))
     res_buy1 = r_buy1.get_json()["result"]
     assert res_buy1["action"] == "stock_purchased"
     assert res_buy1["total_paid_vnd"] == 5000
@@ -1281,7 +1316,7 @@ def test_03_customer_stock_shop_preorder_coupon_bulk_txt_and_partner_api(audit_e
     assert post_cust(_cb_update(CUST_CHAT_2, f"shop:cqty:{pid_in}"))[0].get_json()["result"]["action"] == "prompt_stock_qty"
     assert post_cust(_msg_update(CUST_CHAT_2, "abc"))[0].get_json()["result"]["action"] == "stock_qty_invalid"
     assert post_cust(_msg_update(CUST_CHAT_2, "999"))[0].get_json()["result"]["action"] == "stock_qty_exceeds"
-    r_buy10, calls_buy10 = post_cust(_msg_update(CUST_CHAT_2, "10"))
+    r_buy10, calls_buy10 = _confirmed(post_cust, _msg_update(CUST_CHAT_2, "10"))
     res_buy10 = r_buy10.get_json()["result"]
     assert res_buy10["action"] == "stock_purchased"
     assert res_buy10["document_sent"] is True
@@ -1293,7 +1328,7 @@ def test_03_customer_stock_shop_preorder_coupon_bulk_txt_and_partner_api(audit_e
     post_cust(_cb_update(CUST_CHAT_2, f"shop:prod:{pid_oos}"))
     assert post_cust(_cb_update(CUST_CHAT_2, f"shop:preask:{pid_oos}"))[0].get_json()["result"]["action"] == "prompt_preorder_qty"
     assert post_cust(_msg_update(CUST_CHAT_2, "0"))[0].get_json()["result"]["action"] == "preorder_qty_invalid"
-    r_pre, _ = post_cust(_msg_update(CUST_CHAT_2, "2"))
+    r_pre, _ = _confirmed(post_cust, _msg_update(CUST_CHAT_2, "2"))
     pcode = r_pre.get_json()["result"]["preorder_code"]
     assert post_cust(_msg_update(CUST_CHAT_2, "/dattruoc"))[0].get_json()["result"]["action"] == "preorders_shown"
     r_precan, _ = post_cust(_cb_update(CUST_CHAT_2, f"shop:precan:{pcode}"))
@@ -1361,7 +1396,7 @@ def test_04_customer_services_lq_locket_mxh_vietqr_and_wallet_pay(audit_env):
     # Pick package -> invalid zalo preserves draft -> valid zalo creates Order + VietQR sendPhoto + Admin alert
     assert post_cust(_cb_update(CUST_CHAT_1, "pkg:sel:0"))[0].get_json()["result"]["action"] == "awaiting_zalo"
     assert post_cust(_msg_update(CUST_CHAT_1, "not_a_phone"))[0].get_json()["result"]["action"] == "zalo_invalid"
-    r_lq_ord, calls_lq = post_cust(_msg_update(CUST_CHAT_1, "0912345678"))
+    r_lq_ord, calls_lq = _confirmed(post_cust, _msg_update(CUST_CHAT_1, "0912345678"))
     lq_oid = r_lq_ord.get_json()["result"]["order_id"]
     assert any(c["bot_role"] == "customer" and c["method"] == "sendPhoto" for c in calls_lq)
     assert any(
@@ -1371,13 +1406,13 @@ def test_04_customer_services_lq_locket_mxh_vietqr_and_wallet_pay(audit_env):
 
     # Order lookup shortcut #OID & cross-user svc:wpay ownership check
     assert post_cust(_msg_update(CUST_CHAT_1, f"#{lq_oid}"))[0].get_json()["result"]["found"] is True
-    assert post_cust(_cb_update(CUST_CHAT_2, f"svc:wpay:{lq_oid}"))[0].get_json()["result"]["action"] == "svc_wpay_forbidden"
+    assert post_cust(_cb_update(CUST_CHAT_2, f"svc:wpay:{lq_oid}"))[0].get_json()["result"]["action"] == "svc_wpay_not_found"
 
     # Bundles & Premium catalog browsing from Service Hub
     assert post_cust(_cb_update(CUST_CHAT_1, "menu:bundles"))[0].get_json()["result"]["handled"] is True
     assert post_cust(_cb_update(CUST_CHAT_1, "menu:premium"))[0].get_json()["result"]["handled"] is True
     if post_cust(_cb_update(CUST_CHAT_1, "menu:premium"))[0].get_json()["result"]["action"] == "premium_catalog_shown":
-        assert post_cust(_cb_update(CUST_CHAT_1, "pkg:sel:0"))[0].get_json()["result"]["action"] == "awaiting_zalo"
+        assert post_cust(_cb_update(CUST_CHAT_1, "pkg:sel:0"))[0].get_json()["result"]["action"] == "service_target_required"
         assert post_cust(_msg_update(CUST_CHAT_1, "/cancel"))[0].get_json()["result"]["action"] == "cancel"
 
     # 2. Locket flow + junk root URL block + simulated sendPhoto 500 fallback to sendMessage
@@ -1387,7 +1422,7 @@ def test_04_customer_services_lq_locket_mxh_vietqr_and_wallet_pay(audit_env):
     assert post_cust(_msg_update(CUST_CHAT_1, "https://locket.cam/dth_vip_user"))[0].get_json()["result"]["action"] == "locket_packages_shown"
     post_cust(_cb_update(CUST_CHAT_1, "pkg:sel:0"))
     ledger.fail_methods.add("sendPhoto")
-    r_lk, calls_lk = post_cust(_cb_update(CUST_CHAT_1, "zalo:reuse"))
+    r_lk, calls_lk = _confirmed(post_cust, _cb_update(CUST_CHAT_1, "zalo:reuse"))
     ledger.fail_methods.discard("sendPhoto")
     assert r_lk.get_json()["result"]["action"] == "order_created"
     assert r_lk.get_json()["result"]["photo_sent"] is False
@@ -1408,7 +1443,9 @@ def test_04_customer_services_lq_locket_mxh_vietqr_and_wallet_pay(audit_env):
     assert post_cust(_cb_update(CUST_CHAT_1, "grp:sel:like:1"))[0].get_json()["result"]["action"] == "group_packages_shown"
     assert post_cust(_cb_update(CUST_CHAT_1, "mpkg:sel:0"))[0].get_json()["result"]["action"] == "awaiting_quantity"
     assert post_cust(_cb_update(CUST_CHAT_1, "qty:set:500"))[0].get_json()["result"]["action"] == "awaiting_zalo"
-    r_wpay, calls_wpay = post_cust(_cb_update(CUST_CHAT_1, "zalo:wpay"))
+    r_card, _ = _confirmed(post_cust, _cb_update(CUST_CHAT_1, "zalo:wpay"))
+    mxh_oid = r_card.get_json()["result"]["order_id"]
+    r_wpay, calls_wpay = post_cust(_cb_update(CUST_CHAT_1, f"svc:wpay:{mxh_oid}"))
     assert r_wpay.get_json()["result"]["action"] == "service_wallet_paid"
     assert any(c["bot_role"] == "customer" and c["method"] == "sendMessage" for c in calls_wpay)
 
@@ -1529,7 +1566,7 @@ def test_06_admin_webhook_security_console_menus_slash_and_dead_buttons(audit_en
 
     # Stranger group chat / ForceReply / document -> ignored with 0 actions
     r_grp_adm, c_grp_adm = post_admin({
-        "update_id": 9100,
+        "update_id": next_update_id(),
         "message": {
             "message_id": 2,
             "chat": {"id": -100999888, "type": "supergroup"},
@@ -1735,7 +1772,7 @@ def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, moc
     bcode_cancel = r_chk.get_json()["batch_code"]
 
     post_admin(_cb_update(ADMIN_CHAT_ID, f"adm:cart:{bcode_cancel}"))
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"adm:cancel:{bcode_cancel}"))
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"adm:cancel:{bcode_cancel}"))
     db = sf()
     try:
         assert db.query(models.CartBatch).filter_by(batch_code=bcode_cancel).first().status == "CANCELLED"
@@ -1756,9 +1793,9 @@ def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, moc
         environ_base={"REMOTE_ADDR": "10.30.40.51"},
     )
     bcode_ap = r_chk2.get_json()["batch_code"]
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"adm:approve:{bcode_ap}"))
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"adm:approve:{bcode_ap}"))  # Idempotent repeat
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"adm:ban:{bcode_ap}"))
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"adm:approve:{bcode_ap}"))
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"adm:approve:{bcode_ap}"))  # Idempotent repeat
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"adm:ban:{bcode_ap}"))
 
     # 2. /shopadmin + FIFO Pre-order auto-fulfill + USDT approve/reject
     _, pid_fifo = _seed_digital_product(
@@ -1770,7 +1807,7 @@ def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, moc
     )
     wallet_svc.admin_adjust_wallet(CUST_CHAT_1, 100000, reason="FIFO funds")
     post_cust(_msg_update(CUST_CHAT_1, "/start"))
-    post_cust(_cb_update(CUST_CHAT_1, f"shop:premk:{pid_fifo}:2"))
+    _confirmed(post_cust, _cb_update(CUST_CHAT_1, f"shop:premk:{pid_fifo}:2"))
 
     # Also submit 2 USDT deposits (1 approve, 1 reject)
     u1 = wallet_svc.create_usdt_deposit_request(CUST_CHAT_1, "BIN_AP_001", 5.0, notify_admin=False)["tx_code"]
@@ -1782,7 +1819,8 @@ def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, moc
 
     # Import stock in /shopadmin -> MUST auto-fulfill FIFO preorder & push via Customer Bot token
     _, c_stkp = post_admin(_cb_update(ADMIN_CHAT_ID, f"sh:stkp:{pid_fifo}"))
-    _, c_fifo = post_admin(
+    _, c_fifo = _confirmed(
+        post_admin,
         _msg_update(ADMIN_CHAT_ID, "fifo_acc_1|p1\nfifo_acc_2|p2", reply_to_message={"text": c_stkp[-1]["payload"]["text"]})
     )
     assert any(
@@ -1791,19 +1829,19 @@ def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, moc
     )
 
     # Approve u1 & reject u2 -> customer notified via Customer Bot token
-    _, c_uap = post_admin(_cb_update(ADMIN_CHAT_ID, f"sh:uap:{u1}"))
+    _, c_uap = _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"sh:uap:{u1}"))
     assert any(c["bot_role"] == "customer" and str(c["payload"].get("chat_id")) == CUST_CHAT_1 for c in c_uap)
-    _, c_urj = post_admin(_cb_update(ADMIN_CHAT_ID, f"sh:urj:{u2}"))
+    _, c_urj = _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"sh:urj:{u2}"))
     assert any(c["bot_role"] == "customer" and str(c["payload"].get("chat_id")) == CUST_CHAT_1 for c in c_urj)
 
     # ShopAdmin user management & add category/product
     _, c_usr = post_admin(_cb_update(ADMIN_CHAT_ID, "sh:usr"))
     post_admin(_msg_update(ADMIN_CHAT_ID, CUST_CHAT_1, reply_to_message={"text": c_usr[-1]["payload"]["text"]}))
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"sh:ptn:{CUST_CHAT_1}"))
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"sh:ban:{CUST_CHAT_1}"))
-    post_admin(_cb_update(ADMIN_CHAT_ID, f"sh:ban:{CUST_CHAT_1}"))  # Unban back
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"sh:ptn:{CUST_CHAT_1}"))
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"sh:ban:{CUST_CHAT_1}"))
+    _confirmed(post_admin, _cb_update(ADMIN_CHAT_ID, f"sh:ban:{CUST_CHAT_1}"))  # Unban back
     _, c_addcat = post_admin(_cb_update(ADMIN_CHAT_ID, "sh:addcat"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, f"DanhMuc {ADV_XSS} | Cat EN", reply_to_message={"text": c_addcat[-1]["payload"]["text"]}))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, f"DanhMuc {ADV_XSS} | Cat EN", reply_to_message={"text": c_addcat[-1]["payload"]["text"]}))
 
     # 3. Support Ticket Reply (`[#TICKET_REPLY:<code>]`) -> pushes to Customer Bot chat via Customer token
     r_tk, _ = post_cust(_msg_update(CUST_CHAT_1, f"Cần hỗ trợ gấp {ADV_XSS}"))
@@ -1816,7 +1854,8 @@ def test_07_admin_cart_batch_usdt_shopadmin_fifo_and_ticket_reply(audit_env, moc
     )
     assert f"[#TICKET_REPLY:{tcode}]" in tkr_prompt
 
-    _, c_reply = post_admin(
+    _, c_reply = _confirmed(
+        post_admin,
         _msg_update(ADMIN_CHAT_ID, f"Admin đã xử lý xong {ADV_XSS}", reply_to_message={"text": tkr_prompt})
     )
     cust_pushes = [
@@ -1979,6 +2018,7 @@ def test_09_adversarial_html_escape_and_64b_callback_boundaries(audit_env):
     tg_bot.notify_popup_updated(ADV_XSS, ADV_XSS, True)
 
     # 3. Customer status & maintenance reopen alerts with adversarial payloads
+    _seed_owned_order(sf, "TT_ADV_03", CUST_CHAT_1, package_name=ADV_XSS, amount=19000)
     bc_svc.register_or_update_subscriber(CUST_CHAT_1, username="adv_user", first_name=ADV_XSS, zalo_phone="0909111222")
     for ev in ("PAID", "COMPLETED", "VOUCHER_REFUND"):
         cust_svc.notify_customer_order_status(
@@ -2015,13 +2055,13 @@ def test_09_adversarial_html_escape_and_64b_callback_boundaries(audit_env):
     finally:
         db.close()
 
-    post_admin(_msg_update(ADMIN_CHAT_ID, "/hoanthanh <bad>&id"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, "/huy <bad>&id"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, "/xoa <bad>&id"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, "/duyet <bad>&id"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, "/day <bad>&id"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, f"/sua CS_XOA_1 {ADV_XSS}"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, "/delvoucher <bad>&id"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, "/hoanthanh <bad>&id"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, "/huy <bad>&id"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, "/xoa <bad>&id"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, "/duyet <bad>&id"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, "/day <bad>&id"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, f"/sua CS_XOA_1 {ADV_XSS}"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, "/delvoucher <bad>&id"))
     post_admin(_msg_update(ADMIN_CHAT_ID, "/giftcode <bad>&id"))
     post_admin(_cb_update(ADMIN_CHAT_ID, "btn:xoa:<bad>&1"))
     post_admin(_cb_update(ADMIN_CHAT_ID, "btn:xoa:CS_XOA_1"))
@@ -2057,6 +2097,7 @@ def test_09_adversarial_html_escape_and_64b_callback_boundaries(audit_env):
 
     # 6. Verify user-supplied allowed HTML tags (`<b>injected</b>`) are escaped rather than rendered raw
     inj_tag = "<b>injected_edge</b>"
+    _seed_owned_order(sf, "ADV_TAG_02", CUST_CHAT_1, package_name=inj_tag)
     idx_before = len(ledger.calls)
     app_mod.notify_new_order({
         "order_id": "ADV_TAG_01",
@@ -2089,8 +2130,8 @@ def test_09_adversarial_html_escape_and_64b_callback_boundaries(audit_env):
         assert "<b>injected_edge</b>" not in msg_txt, f"Unescaped <b> injection leaked in: {msg_txt}"
 
     idx_admin_before = len(ledger.calls)
-    post_admin(_msg_update(ADMIN_CHAT_ID, f"/hoanthanh {inj_tag}"))
-    post_admin(_msg_update(ADMIN_CHAT_ID, f"/xoa {inj_tag}"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, f"/hoanthanh {inj_tag}"))
+    _confirmed(post_admin, _msg_update(ADMIN_CHAT_ID, f"/xoa {inj_tag}"))
     admin_tag_texts = [
         str(c["payload"].get("text") or c["payload"].get("caption") or "")
         for c in ledger.calls[idx_admin_before:]

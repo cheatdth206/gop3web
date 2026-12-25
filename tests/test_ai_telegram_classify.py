@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import secrets
-import threading
-import time
 
 import app as app_mod
+from telegram_helpers import next_update_id
 import models
 from config.features import DEFAULT_FEATURES, is_feature_enabled
 from services import telegram_admin_bot as admin_bot
@@ -60,6 +59,19 @@ def test_classify_intents_and_reply_guardrails(monkeypatch):
 def test_complaint_creates_db_ticket_admin_done_button_and_price_order_flows(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    from config_manager import config_manager
+    real_load = config_manager.load_config
+    monkeypatch.setattr(config_manager, "load_config", lambda: {
+        **(real_load() or {}),
+        "featured_packages": [],
+        "services": [{
+            "service_id": "tt_follow_qa", "platform": "tiktok", "category": "TikTok Follow",
+            "name": "Follow TikTok Bảo Hành", "active": True, "min": 100, "max": 20000, "price_per_unit": 45.0,
+            "tangtim_service_id": 7701,
+        }],
+        "services_enabled": {"mxh": True},
+    })
 
     # 1. Complaint ("đơn 1234 chưa lên view") -> creates real SupportTicket + replies w/ ticket code + admin alert keyboard has "Đã xử lý"
     sent_messages: list[tuple[str, str]] = []
@@ -134,6 +146,7 @@ def test_complaint_creates_db_ticket_admin_done_button_and_price_order_flows(mon
             status="PROCESSING",
             zalo="0912345678",
             token=secrets.token_hex(12),
+            telegram_chat_id="88001122",
         )
         db.add(ord_row)
         db.commit()
@@ -148,6 +161,12 @@ def test_complaint_creates_db_ticket_admin_done_button_and_price_order_flows(mon
         assert res_ord["intent"] == "hoi_don"
         assert test_order_id in res_ord["reply"]
         assert "Đang xử lý" in res_ord["reply"]
+
+        # The same order code from a chat that does not own it reveals no status.
+        res_other = handle_classified_telegram_message(
+            db, dummy_sess, chat_id="88009999", text=f"kiểm tra đơn {test_order_id} tới đâu rồi", send_fn=fake_send_customer,
+        )
+        assert "Đang xử lý" not in res_other["reply"]
     finally:
         db.rollback()
         if created_ticket_code:
@@ -162,7 +181,7 @@ def test_complaint_creates_db_ticket_admin_done_button_and_price_order_flows(mon
         db.close()
 
 
-def test_webhook_returns_200_immediately_async_and_classify_http_route(monkeypatch):
+def test_webhook_processes_before_replying_and_classify_http_route(monkeypatch):
     monkeypatch.setenv("FEATURE_AI_TELEGRAM_COMPLAINT_ROUTER", "true")
     monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN")
     monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", "TEST_WEBHOOK_SECRET_76")
@@ -176,27 +195,23 @@ def test_webhook_returns_200_immediately_async_and_classify_http_route(monkeypat
     assert d_cls["intent"] == "khieu_nai"
     assert d_cls["order_id"] == "1234"
 
-    # Webhook returns HTTP 200 immediately (non-blocking) while worker runs asynchronously
-    done_ev = threading.Event()
+    # The worker finishes before HTTP 200: serverless freezes detached threads, so none are spawned.
+    processed = []
 
-    def slow_processor(update):
-        time.sleep(0.25)
-        done_ev.set()
+    def processor(update):
+        processed.append(update["message"]["text"])
         return {"handled": True}
 
-    monkeypatch.setattr("services.telegram_customer_service.process_customer_telegram_update", slow_processor)
+    monkeypatch.setattr("services.telegram_customer_service.process_customer_telegram_update", processor)
 
-    t0 = time.monotonic()
     r_hook = client.post(
         "/api/telegram/customer-webhook",
-        json={"update_id": 7601, "message": {"chat": {"id": 555123}, "text": "đơn 1234 chưa lên view"}},
+        json={"update_id": next_update_id(), "message": {"chat": {"id": 555123}, "text": "đơn 1234 chưa lên view"}},
         headers={"X-Telegram-Bot-Api-Secret-Token": "TEST_WEBHOOK_SECRET_76"},
     )
-    elapsed = time.monotonic() - t0
     assert r_hook.status_code == 200
-    assert r_hook.get_json().get("queued") is True
-    assert elapsed < 0.2, f"Webhook blocked instead of returning 200 async! elapsed={elapsed:.3f}s"
-    assert done_ev.wait(timeout=2.0), "Async background webhook worker did not complete"
+    assert r_hook.get_json().get("queued") is None
+    assert processed == ["đơn 1234 chưa lên view"]
 
 
 def test_webhook_runs_synchronously_on_vercel_and_for_commands_and_callbacks(monkeypatch):
@@ -207,6 +222,7 @@ def test_webhook_runs_synchronously_on_vercel_and_for_commands_and_callbacks(mon
 
     client = app_mod.app.test_client()
     calls = []
+    update_ids = [next_update_id() for _ in range(3)]
 
     def sync_processor(update):
         calls.append(update.get("update_id"))
@@ -220,32 +236,32 @@ def test_webhook_runs_synchronously_on_vercel_and_for_commands_and_callbacks(mon
     monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
     r_cmd = client.post(
         "/api/telegram/customer-webhook",
-        json={"update_id": 8001, "message": {"chat": {"id": 555123}, "text": "/start"}},
+        json={"update_id": update_ids[0], "message": {"chat": {"id": 555123}, "text": "/start"}},
         headers=hdrs,
     )
     assert r_cmd.status_code == 200
     assert r_cmd.get_json().get("queued") is None
     assert r_cmd.get_json()["result"]["handled"] is True
-    assert 8001 in calls
+    assert update_ids[0] in calls
 
     # 2. Non-serverless callback_query runs synchronously
     r_cb = client.post(
         "/api/telegram/customer-webhook",
-        json={"update_id": 8002, "callback_query": {"id": "cb1", "data": "shop:home", "from": {"id": 555123}}},
+        json={"update_id": update_ids[1], "callback_query": {"id": "cb1", "data": "shop:home", "from": {"id": 555123}}},
         headers=hdrs,
     )
     assert r_cb.status_code == 200
     assert r_cb.get_json().get("queued") is None
-    assert 8002 in calls
+    assert update_ids[1] in calls
 
     # 3. On Vercel serverless (VERCEL=1), even free-text AI messages MUST run synchronously
     monkeypatch.setenv("VERCEL", "1")
     r_vercel = client.post(
         "/api/telegram/customer-webhook",
-        json={"update_id": 8003, "message": {"chat": {"id": 555123}, "text": "đơn 1234 chưa lên view"}},
+        json={"update_id": update_ids[2], "message": {"chat": {"id": 555123}, "text": "đơn 1234 chưa lên view"}},
         headers=hdrs,
     )
     assert r_vercel.status_code == 200
     assert r_vercel.get_json().get("queued") is None
     assert r_vercel.get_json()["result"]["handled"] is True
-    assert 8003 in calls
+    assert update_ids[2] in calls

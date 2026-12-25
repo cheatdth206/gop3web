@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from admin_helpers import seed_admin_session
 from PIL import Image
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
@@ -68,9 +69,7 @@ def vip_env(tmp_path, monkeypatch):
 
 
 def _login_admin(client):
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
 
 # ==============================================================================

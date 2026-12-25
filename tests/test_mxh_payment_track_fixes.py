@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from admin_helpers import order_owner_headers, seed_admin_session
 import requests
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -209,9 +210,7 @@ def test_mxh_html_502_and_valid_json_via_admin_push(monkeypatch):
     monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
 
     client = app_mod.app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(client)
 
     hdr = {"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}
 
@@ -681,12 +680,12 @@ def test_track_page_progress_steps_and_single_icon(
     try:
         with caplog.at_level(logging.WARNING):
             client = app_mod.app.test_client()
-            resp = client.get(f"/track/{oid}")
+            resp = client.get(f"/track/{oid}", headers=order_owner_headers(oid))
             assert resp.status_code == 200
             html_body = resp.get_data(as_text=True)
 
             # Verify /api/orders/lookup (?tab=lookup) stays 100% synced
-            lookup_resp = client.get(f"/api/orders/lookup?q={oid}")
+            lookup_resp = client.get(f"/api/orders/lookup?q={oid}", headers=order_owner_headers(oid))
             assert lookup_resp.status_code == 200
             lk_item = lookup_resp.get_json()["orders"][0]
 

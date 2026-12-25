@@ -6,6 +6,7 @@ from copy import deepcopy
 from datetime import timedelta
 
 import pytest
+from admin_helpers import seed_admin_session
 import requests
 
 import app as app_mod
@@ -21,9 +22,7 @@ import services.telegram_bot as tg_bot
 
 def _admin_client():
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
     return client
 
 

@@ -33,14 +33,14 @@ def test_bottom_nav_renders_five_items_everywhere(monkeypatch):
     assert nav_off.count('class="dth-sticky-btn') == 5
     assert 'href="/tra-cuu"' in nav_off
     assert 'data-mobile-sheet="services"' not in nav_off
-    assert '/#dthServicePicker' in nav_off
+    assert 'href="/?view=services#dthServicePicker"' in nav_off
 
     # Flag True -> same five public tabs with Lucide SVG + prefetch + correct active item
     monkeypatch.setenv("FEATURE_MOBILE_BOTTOM_NAV_APP_STYLE", "true")
 
     route_expected_active = [
         ("/", "Trang chủ"),
-        ("/blog", "Trang chủ"),
+        ("/blog", "Dịch vụ"),
         ("/?tab=nap", "Dịch vụ"),
         ("/tra-cuu", "Lịch sử"),
         ("/dang-nhap", "Tài khoản"),
@@ -60,7 +60,7 @@ def test_bottom_nav_renders_five_items_everywhere(monkeypatch):
         assert nav_html.count('data-prefetch="1"') == len(labels)
         assert nav_html.count('class="dth-sticky-btn') == 5
         assert 'href="/track"' not in nav_html
-        assert 'href="/#dthServicePicker"' in nav_html
+        assert 'href="/?view=services#dthServicePicker"' in nav_html
         assert '>Dịch vụ</span>' in nav_html
         assert ">Tra cứu</span>" not in nav_html
         if path == "/":

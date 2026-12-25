@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
+from admin_helpers import seed_admin_session
 from sqlalchemy import text
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -62,10 +63,7 @@ def isolated_db(tmp_path, monkeypatch):
 
 
 def _login_admin(client):
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_logged_in"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
 
 
 def _extract_raw_json_ld_blocks(html_text: str) -> list[str]:
@@ -464,7 +462,9 @@ def test_css_zero_undefined_custom_properties_balanced_braces_and_zero_bg_fixed(
         f"GPU-killing background-attachment: fixed in {rel_css}"
     )
 
-    defined_vars = set(re.findall(r"(--[A-Za-z0-9_-]+)\s*:", css))
+    # Shared design tokens live in tokens.css, which every page loads next to these sheets.
+    tokens = re.sub(r"/\*[\s\S]*?\*/", "", (PROJECT_ROOT / "static/css/tokens.css").read_text(encoding="utf-8"))
+    defined_vars = set(re.findall(r"(--[A-Za-z0-9_-]+)\s*:", css + tokens))
     # Find all var(--name) calls WITHOUT fallback (and check all var(--name) calls)
     used_without_fallback = set(re.findall(r"var\(\s*(--[A-Za-z0-9_-]+)\s*\)", css))
     missing = sorted(used_without_fallback - defined_vars)

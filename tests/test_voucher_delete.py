@@ -1,4 +1,6 @@
 import json
+from telegram_helpers import confirmed_admin_callback, confirmed_admin_message
+from admin_helpers import seed_admin_session
 import pathlib
 import time
 import uuid
@@ -13,9 +15,7 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 
 def _admin_client():
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
     return client
 
 
@@ -229,8 +229,8 @@ def test_telegram_delvoucher_command_and_inline_callbacks(monkeypatch):
 
     try:
         # 1. /delvoucher without args -> usage hint
-        res_empty = tg_admin_bot.process_telegram_message({
-            "chat": {"id": 999},
+        res_empty = confirmed_admin_message({
+            "chat": {"id": 999, "type": "private"},
             "from": {"id": 999},
             "text": "/delvoucher",
         })
@@ -238,8 +238,8 @@ def test_telegram_delvoucher_command_and_inline_callbacks(monkeypatch):
         assert "/delvoucher" in sent_msgs[-1][1]
 
         # 2. /delvoucher <CODE> -> permanently deletes and responds with balance & status
-        res_ok = tg_admin_bot.process_telegram_message({
-            "chat": {"id": 999},
+        res_ok = confirmed_admin_message({
+            "chat": {"id": 999, "type": "private"},
             "from": {"id": 999},
             "text": f"/delvoucher {code_cmd}",
         })
@@ -254,17 +254,17 @@ def test_telegram_delvoucher_command_and_inline_callbacks(monkeypatch):
             "id": "cb1",
             "data": f"v:dl:{code_cb}",
             "from": {"id": 999},
-            "message": {"chat": {"id": 999}, "message_id": 99},
+            "message": {"chat": {"id": 999, "type": "private"}, "message_id": 99},
         })
         assert code_cb in edited_msgs[-1][2]
         assert "30.000" in edited_msgs[-1][2]
         assert models.get_refund_voucher_by_code(None, code_cb) is not None
 
-        tg_admin_bot.process_telegram_callback({
+        confirmed_admin_callback({
             "id": "cb2",
             "data": f"v:dlc:{code_cb}",
             "from": {"id": 999},
-            "message": {"chat": {"id": 999}, "message_id": 99},
+            "message": {"chat": {"id": 999, "type": "private"}, "message_id": 99},
         })
         assert code_cb in edited_msgs[-1][2]
         assert models.get_refund_voucher_by_code(None, code_cb) is None

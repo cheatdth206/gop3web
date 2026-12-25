@@ -5,6 +5,7 @@ import time
 from datetime import timedelta
 
 import pytest
+from admin_helpers import seed_admin_session
 
 import app as app_mod
 from app import app
@@ -24,9 +25,7 @@ import cleanup_duplicate_locket as cdl
 
 def _admin_client():
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
     return client
 
 
@@ -286,6 +285,7 @@ def test_critical_05_and_07_telegram_webhook_secret_set_webhook_and_bind_ownersh
     assert pub.post("/api/telegram/set-webhook").status_code == 401
 
     captured_base = []
+    monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://trusted.dth.example")
     monkeypatch.setattr(
         tg_admin,
@@ -297,7 +297,8 @@ def test_critical_05_and_07_telegram_webhook_secret_set_webhook_and_bind_ownersh
     assert r_sw.status_code == 200
     assert captured_base == ["https://trusted.dth.example"]
 
-    # 3. Critical #7: /start order_<OID> requires valid HMAC sig or Zalo & NEVER overwrites bound telegram_chat_id
+    # 3. Critical #7: the legacy tracking chat is read-only. No /start text (unsigned, Zalo or
+    #    signed) ever binds an order; only the chat already stored on the order may view it.
     oid = f"PRTG{secrets.token_hex(3).upper()}"
     db = models.SessionLocal()
     try:
@@ -316,29 +317,22 @@ def test_critical_05_and_07_telegram_webhook_secret_set_webhook_and_bind_ownersh
         )
         db.commit()
 
-        # Unsigned /start order_<OID> -> rejected (no bind)
-        reply_unsigned = tg_bot.handle_telegram_start(db, chat_id="100001", text=f"/start order_{oid}")
-        assert "xác minh" in reply_unsigned.lower()
-        db.expire_all()
-        assert db.get(models.Order, oid).telegram_chat_id is None
-
-        # Wrong Zalo -> rejected
-        tg_bot.handle_telegram_start(db, chat_id="100001", text=f"{oid} 0900000000")
-        db.expire_all()
-        assert db.get(models.Order, oid).telegram_chat_id is None
-
-        # Valid signed HMAC start param -> binds to owner chat 100001
         signed_param = tg_bot.build_telegram_start_param(oid)
-        reply_ok = tg_bot.handle_telegram_start(db, chat_id="100001", text=f"/start {signed_param}")
-        assert oid in reply_ok
-        db.expire_all()
-        assert db.get(models.Order, oid).telegram_chat_id == "100001"
+        attempts = (f"/start order_{oid}", f"{oid} 0900000000", f"{oid} 0988111222", f"/start {signed_param}")
+        for text in attempts:
+            reply = tg_bot.handle_telegram_start(db, chat_id="100001", text=text)
+            assert "Không tìm thấy đơn" in reply
+            db.expire_all()
+            assert db.get(models.Order, oid).telegram_chat_id is None
 
-        # Attacker chat 999999 with valid sig OR valid Zalo MUST NOT overwrite bound telegram_chat_id
-        reply_hijack1 = tg_bot.handle_telegram_start(db, chat_id="999999", text=f"/start {signed_param}")
-        assert "Không thể ghi đè" in reply_hijack1
-        reply_hijack2 = tg_bot.handle_telegram_start(db, chat_id="999999", text=f"{oid} 0988111222")
-        assert "Không thể ghi đè" in reply_hijack2
+        db.get(models.Order, oid).telegram_chat_id = "100001"
+        db.commit()
+        assert oid in tg_bot.handle_telegram_start(db, chat_id="100001", text=f"/start {signed_param}")
+
+        # Another chat with the forwarded link or the right Zalo neither sees nor takes the order
+        for text in attempts:
+            reply = tg_bot.handle_telegram_start(db, chat_id="999999", text=text)
+            assert "Không tìm thấy đơn" in reply
         db.expire_all()
         assert db.get(models.Order, oid).telegram_chat_id == "100001"
     finally:

@@ -167,7 +167,7 @@ def test_lookup_orders_by_phone_with_multiple_orders_no_detached_error(monkeypat
         db.close()
 
 
-def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch):
+def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch, mock_verified_locket_profiles):
     """
     1. Cart checkout paid 100% by voucher (2 identical Locket items for same username) finishes synchronously -> COMPLETED,
        resolves UID once sequentially, keeps real item_amount=30000, and exposes VIP download links.
@@ -337,9 +337,11 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
         batch_code = co["batch_code"]
         child_ids = [o["order_id"] for o in co["orders"]]
         assert len(child_ids) == 2
+        # Each username keeps the UID the provider verified at checkout (two accounts, two UIDs).
+        assert len({item["uid"] for item in co["orders"]}) == 2
         for item in co["orders"]:
             assert item["status"] == "COMPLETED"
-            assert item["uid"] == "UID_DTH208_RESOLVED"
+            assert str(item["uid"]).startswith("QA_")
             assert item["item_amount"] == 30000
             assert item["show_locket_vip_config"] is True
             assert item.get("dns_link") and item.get("module_link")
@@ -361,8 +363,10 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
         finally:
             db_chk.close()
 
-        # 2. Auto-Rescue of stuck #CART... batch via GET /api/orders/lookup
-        r_lu = client.get(f"/api/orders/lookup?q={rescue_bcode}")
+        # 2. GET lookup is read-only; the customer's explicit POST lookup runs Auto-Rescue once.
+        r_ro = client.get(f"/api/orders/lookup?q={rescue_bcode}&phone=0911002200")
+        assert r_ro.get_json()["orders"][0]["status"] == "PAID"
+        r_lu = client.post("/api/orders/lookup", json={"q": rescue_bcode, "phone": "0911002200"})
         assert r_lu.status_code == 200
         lu = r_lu.get_json()
         assert lu["success"] is True

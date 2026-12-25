@@ -28,6 +28,8 @@ import sys
 from unittest.mock import MagicMock
 
 import pytest
+from telegram_helpers import last_callback_data, next_update_id, stub_locket_profiles
+from admin_helpers import seed_admin_session
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -149,6 +151,22 @@ def bot_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(_ld_mod, "analyze_link", _offline_analyze_link)
 
+    # Only real catalog rows are sellable; the bot no longer falls back to built-in packages.
+    from config_manager import config_manager
+    real_load = config_manager.load_config
+    monkeypatch.setattr(config_manager, "load_config", lambda: {
+        **(real_load() or {}),
+        "featured_packages": [],
+        "services_enabled": {"hotlike": True, "chungsuc": True, "locket": True, "mxh": True, "premium": True},
+        "services": [
+            {"service_id": "tt_like_qa", "platform": "tiktok", "category": "TikTok Tim / Like",
+             "name": "Tim TikTok Siêu Tốc", "active": True, "min": 100, "max": 50000, "price_per_unit": 15.0},
+            {"service_id": "tt_follow_qa", "platform": "tiktok", "category": "TikTok Follow",
+             "name": "Follow TikTok Bảo Hành", "active": True, "min": 100, "max": 20000, "price_per_unit": 45.0},
+        ],
+    })
+    monkeypatch.setenv("SECRET_KEY", "qa-deeplink-signing-key-" + "x" * 40)
+
     app_module.app.config["TESTING"] = True
     client = app_module.app.test_client()
     try:
@@ -170,9 +188,29 @@ def _wh_headers(secret: str | None = CUST_SECRET) -> dict:
     return {"X-Telegram-Bot-Api-Secret-Token": secret}
 
 
+def _confirm_order(client, tg_calls, chat_id, response) -> dict:
+    """The bot creates an order only after the customer presses the final confirm button."""
+    assert response.status_code == 200
+    assert response.get_json()["result"]["action"] == "awaiting_order_confirmation"
+    button = last_callback_data([c["json"] for c in tg_calls], "ord:confirm:")
+    done = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, button), headers=_wh_headers())
+    assert done.status_code == 200
+    return done.get_json()["result"]
+
+
+def _link_order_to_chat(session_factory, order_id, chat_id):
+    """Verified ownership: the order was created from, or linked to, this private chat."""
+    db = session_factory()
+    try:
+        db.get(models.Order, order_id).telegram_chat_id = str(chat_id)
+        db.commit()
+    finally:
+        db.close()
+
+
 def _msg_update(chat_id: int, text: str) -> dict:
     return {
-        "update_id": 1001,
+        "update_id": next_update_id(),
         "message": {
             "message_id": 10,
             "chat": {"id": chat_id, "type": "private"},
@@ -184,7 +222,7 @@ def _msg_update(chat_id: int, text: str) -> dict:
 
 def _cb_update(chat_id: int, cb_data: str, cb_id: str = "cb_001") -> dict:
     return {
-        "update_id": 1002,
+        "update_id": next_update_id(),
         "callback_query": {
             "id": cb_id,
             "from": {"id": chat_id, "first_name": "Tester"},
@@ -441,8 +479,7 @@ def test_full_tiktok_order_flow_creates_real_order_and_sends_vietqr_photo(bot_en
 
     # Step 4: Valid VN Zalo phone -> creates real DB Order + calls sendPhoto with VietQR PNG + resets to IDLE
     r3 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0916778899"), headers=_wh_headers())
-    assert r3.status_code == 200
-    res3 = r3.get_json()["result"]
+    res3 = _confirm_order(client, tg_calls, chat_id, r3)
     assert res3["action"] == "order_created"
     assert res3["photo_sent"] is True
     assert res3["state"] == cust_bot_svc.STATE_IDLE
@@ -507,7 +544,7 @@ def test_sendphoto_failure_gracefully_falls_back_to_sendmessage(bot_env, monkeyp
     client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
     r_done = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0917889900"), headers=_wh_headers())
     assert r_done.status_code == 200
-    res = r_done.get_json()["result"]
+    res = _confirm_order(client, tg_calls, chat_id, r_done)
     assert res["action"] == "order_created"
     assert res["photo_sent"] is False
     # Verify sendPhoto was attempted AND fallback sendMessage sent the payment caption!
@@ -592,7 +629,7 @@ def test_lq_uid_to_hotlike_order_creation_and_zalo_reuse(bot_env, monkeypatch):
     assert r2.status_code == 200 and r2.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ZALO
     r3 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0919001122"), headers=_wh_headers())
     assert r3.status_code == 200
-    res3 = r3.get_json()["result"]
+    res3 = _confirm_order(client, tg_calls, chat_id, r3)
     assert res3["action"] == "order_created"
     assert res3["service_type"] == "hotlike"
     assert res3["order_id"].startswith("HL")
@@ -623,7 +660,7 @@ def test_customer_bot_auto_registers_subscriber_syncs_zalo_and_mute_unmute(bot_e
 
     # 1. /start automatically creates TelegramSubscriber with username & first_name and is_subscribed=True
     start_upd = {
-        "update_id": 2001,
+        "update_id": next_update_id(),
         "message": {
             "message_id": 20,
             "chat": {"id": chat_id, "type": "private", "username": "khach_vip_99", "first_name": "Minh"},
@@ -664,7 +701,7 @@ def test_customer_bot_auto_registers_subscriber_syncs_zalo_and_mute_unmute(bot_e
         headers=_wh_headers(),
     )
     assert r_ord.status_code == 200
-    assert r_ord.get_json()["result"]["action"] == "order_created"
+    assert _confirm_order(client, tg_calls, chat_id, r_ord)["action"] == "order_created"
 
     db = bot_env["session_factory"]()
     try:
@@ -814,8 +851,18 @@ def test_signed_order_deeplink_start_web_order_link_and_forged_rejection(bot_env
     finally:
         db.close()
 
-    # 3b. Valid HMAC links zalo_phone automatically into TelegramSubscriber and confirms order status
+    # 3b. A valid signature alone never grants ownership (links can be forwarded).
+    r_forwarded = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_attacker, f"/start {start_val}"),
+        headers=_wh_headers(),
+    )
+    assert r_forwarded.get_json()["result"]["action"] == "order_link_not_authorized"
+    assert "0915223344" not in tg_calls[-1]["json"]["text"]
+
+    # 3c. The verified owner links zalo_phone into TelegramSubscriber and sees the order status
     chat_buyer = 700103
+    _link_order_to_chat(bot_env["session_factory"], "TT2026ABC1", chat_buyer)
     r_link = client.post(
         "/api/telegram/customer-webhook",
         json=_msg_update(chat_buyer, f"/start {start_val}"),
@@ -888,9 +935,7 @@ def test_huonglyai_bot_1click_sync_overview_backfill_and_broadcast_e2e(bot_env, 
     import services.telegram_broadcast_service as bc_svc
 
     client = bot_env["client"]
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = _time.time() + 3600
+    seed_admin_session(client)
 
     csrf_hdrs = {"X-Requested-With": "XMLHttpRequest"}
 
@@ -1039,6 +1084,7 @@ def test_huonglyai_bot_1click_sync_overview_backfill_and_broadcast_e2e(bot_env, 
     )
     assert r_s2.status_code == 200
     ord_param = cust_bot_svc.build_telegram_order_start_param("HL2026E2E")
+    _link_order_to_chat(bot_env["session_factory"], "HL2026E2E", 666103)
     r_s3 = client.post(
         "/api/telegram/customer-webhook",
         json=_msg_update(666103, f"/start {ord_param}"),
@@ -1316,7 +1362,7 @@ def test_customer_bot_multi_platform_full_catalog_pagination_quantity_and_saved_
     # 5. Tap saved Zalo -> real order created + VietQR photo sent!
     r_fin = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "zalo:reuse"), headers=_wh_headers())
     assert r_fin.status_code == 200
-    res_fin = r_fin.get_json()["result"]
+    res_fin = _confirm_order(client, tg_calls, chat_id, r_fin)
     assert res_fin["action"] == "order_created"
     assert res_fin["photo_sent"] is True
 
@@ -1340,8 +1386,12 @@ def test_customer_bot_lq_full_packages_locket_gold_bundles_and_premium(bot_env, 
                 "no_dns": {"name": "Locket Gold Không DNS", "price": 15000, "active": True},
                 "test_draft": {"name": "Locket Gold Test Nháp", "price": 5000, "active": True},
             },
+            "services_enabled": {"locket": True, "premium": True, "mxh": True},
             "premium_services": {
-                "netflix_1m": {"name": "Netflix 4K 1 Tháng", "price": 59000, "active": True, "in_stock": True},
+                "netflix_4k": {
+                    "name": "Netflix 4K", "active": True, "in_stock": True,
+                    "packages": {"1m": {"id": "1m", "name": "1 Tháng", "price": 59000, "active": True}},
+                },
                 "demo_acc": {"name": "Tài Khoản Demo Test", "price": 10000, "active": True, "in_stock": True},
             },
         },
@@ -1351,6 +1401,8 @@ def test_customer_bot_lq_full_packages_locket_gold_bundles_and_premium(bot_env, 
         "create_zalopay_qr",
         lambda amount, code: {"qr_url": f"data:image/png;base64,{TINY_PNG_B64}", "bank_name": "BVBank"},
     )
+
+    stub_locket_profiles(monkeypatch)
 
     # Seed an active ServiceBundle + a draft test bundle
     db = bot_env["session_factory"]()
@@ -1371,25 +1423,26 @@ def test_customer_bot_lq_full_packages_locket_gold_bundles_and_premium(bot_env, 
 
     client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
     r_lk_ord = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0915667788"), headers=_wh_headers())
-    assert r_lk_ord.get_json()["result"]["action"] == "order_created"
-    assert r_lk_ord.get_json()["result"]["order_id"].startswith("LK")
+    lk_done = _confirm_order(client, tg_calls, chat_id, r_lk_ord)
+    assert lk_done["action"] == "order_created"
+    assert lk_done["order_id"].startswith("LK")
 
-    # 2. Combo Ưu Đãi -> only active non-test bundle shown -> creates real order using saved Zalo
+    # 2. Combo Ưu Đãi -> only active non-test bundle shown -> checkout continues on web (one target per service)
     r_cb = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "menu:bundles"), headers=_wh_headers())
     assert r_cb.get_json()["result"]["package_count"] == 1
-    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
-    r_cb_ord = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "zalo:reuse"), headers=_wh_headers())
-    assert r_cb_ord.get_json()["result"]["action"] == "order_created"
-    assert r_cb_ord.get_json()["result"]["service_type"] == "bundle"
-    assert r_cb_ord.get_json()["result"]["order_id"].startswith("TT")
+    r_cb_ord = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    assert r_cb_ord.get_json()["result"]["action"] == "bundle_web_checkout"
 
     # 3. Premium -> only non-test active item shown -> creates PR order
     r_pr = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "menu:premium"), headers=_wh_headers())
     assert r_pr.get_json()["result"]["package_count"] == 1
-    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    r_tgt = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    assert r_tgt.get_json()["result"]["action"] == "service_target_required"
+    client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "khach@example.com"), headers=_wh_headers())
     r_pr_ord = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "zalo:reuse"), headers=_wh_headers())
-    assert r_pr_ord.get_json()["result"]["action"] == "order_created"
-    assert r_pr_ord.get_json()["result"]["order_id"].startswith("PR")
+    pr_done = _confirm_order(client, tg_calls, chat_id, r_pr_ord)
+    assert pr_done["action"] == "order_created"
+    assert pr_done["order_id"].startswith("PR")
 
 
 

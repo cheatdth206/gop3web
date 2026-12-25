@@ -4,6 +4,7 @@ import time
 import uuid
 
 import pytest
+from admin_helpers import seed_admin_session
 import requests
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
@@ -21,9 +22,7 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 
 def _admin_client():
     client = app.test_client()
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_expires_at"] = time.time() + 3600
+    seed_admin_session(client)
     return client
 
 

@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from admin_helpers import arm_admin_csrf
 import requests
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import scoped_session, sessionmaker
@@ -520,6 +521,7 @@ def test_admin_price_visibility_flash_sale_invalidate_ram_cache_and_zero_set_coo
     assert (
         admin_client.post("/api/admin/login", json={"password": "wave2-test-admin-pw"}, headers=hdr).status_code == 200
     )
+    arm_admin_csrf(admin_client)
 
     public_endpoints = [
         "/api/public/config",

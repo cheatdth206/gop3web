@@ -14,6 +14,7 @@ import time
 import uuid
 
 import pytest
+from admin_helpers import seed_admin_session
 
 import app as app_mod
 import models
@@ -32,13 +33,7 @@ def client():
 
 
 def _login_admin(client):
-    with client.session_transaction() as sess:
-        sess["is_admin"] = True
-        sess["admin_logged_in"] = True
-        sess["admin_role"] = "owner"
-        sess["admin_username"] = "test_owner"
-        sess["admin_expires_at"] = time.time() + 3600
-        sess["admin_2fa_passed"] = True
+    seed_admin_session(client, admin_role="owner", admin_username="test_owner", admin_2fa_passed=True)
 
 
 def _cleanup_test_records(*, order_ids=(), trans_ids=(), prod_ids=(), cat_ids=(), phones=()):

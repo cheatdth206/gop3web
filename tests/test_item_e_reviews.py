@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from admin_helpers import seed_admin_session
 import io
 import re
 import secrets
@@ -206,9 +207,7 @@ def test_review_lifecycle_gates_duplicate_block_and_moderation(monkeypatch):
     assert r_dup.status_code == 409
 
     # 8. Admin moderation: hide -> disappears from public list; approve -> reappears
-    with client.session_transaction() as sess:
-        sess["admin_logged_in"] = True
-        sess["admin_expires_at"] = 9999999999
+    seed_admin_session(client)
     r_hide = client.post(f"/api/admin/reviews/v2/{rev_id}/moderate", json={"action": "hide"})
     assert r_hide.status_code == 200
     pub_after_hide = [x["id"] for x in client.get("/api/reviews/v2").get_json()["reviews"]]
@@ -282,9 +281,7 @@ def test_reviews_v2_hardened_validation_and_admin_moderation_ui(monkeypatch):
         assert r_nomagic.status_code == 400
 
         # E5 Admin moderation UI page renders approve/hide moderation controls
-        with client.session_transaction() as sess:
-            sess["admin_logged_in"] = True
-            sess["admin_expires_at"] = 9999999999
+        seed_admin_session(client)
         r_admin = client.get("/admin/reviews")
         assert r_admin.status_code == 200
         admin_html = r_admin.get_data(as_text=True)

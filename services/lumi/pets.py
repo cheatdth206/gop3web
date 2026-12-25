@@ -14,7 +14,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 import models
-from models_lumi import LumiGame, LumiInventory, LumiLedger, LumiOperation, LumiPet
+from models_lumi import LumiGame, LumiInventory, LumiLedger, LumiOperation, LumiPet, LumiPointCase
 from services.lumi import catalog, clock, points, rules, settings as lumi_settings
 
 OP_KEY = re.compile(r"[A-Za-z0-9_-]{16,64}")
@@ -454,13 +454,25 @@ def finish_game(user_id: str, op_key: str, game_id, taps) -> dict:
 
 def moments(db, pet) -> dict:
     """What to celebrate now: order credits and levels the customer has not been shown yet."""
-    fresh = db.query(LumiLedger.id, LumiLedger.points).filter(
+    rows = db.query(LumiLedger.id, LumiLedger.kind, LumiLedger.order_id, LumiLedger.points).filter(
         LumiLedger.user_id == pet.user_id, LumiLedger.id > pet.seen_ledger_id,
-        LumiLedger.kind == "order_base", LumiLedger.points > 0).order_by(LumiLedger.id).all()
+        LumiLedger.kind.in_(("order_base", "order_adjust"))).order_by(LumiLedger.id).all()
+    # An order that was refunded before the customer came back is nothing to celebrate, also when the points
+    # were already spent and are now missing.
+    changed = {}
+    for row in rows:
+        if row.kind == "order_adjust":
+            changed[row.order_id] = changed.get(row.order_id, 0) + row.points
+    if rows:
+        for order_id, missing in db.query(LumiPointCase.order_id, LumiPointCase.missing).filter(
+                LumiPointCase.user_id == pet.user_id):
+            changed[order_id] = changed.get(order_id, 0) - missing
+    credits = [(row.id, row.points + changed.get(row.order_id, 0)) for row in rows if row.kind == "order_base"]
+    fresh = [(ledger_id, amount) for ledger_id, amount in credits if amount > 0]
     level = rules.level_of(pet.exp)
     return {
         "first_touch": pet.first_touch_at is None,
-        "orders": {"count": len(fresh), "points": sum(row.points for row in fresh), "until": fresh[-1].id}
+        "orders": {"count": len(fresh), "points": sum(amount for _, amount in fresh), "until": fresh[-1][0]}
         if fresh else None,
         "level_up": level if level > pet.seen_level else None,
     }

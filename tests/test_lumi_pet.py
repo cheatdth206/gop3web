@@ -473,6 +473,21 @@ def test_level_up_and_order_star_are_shown_once(lumi_db, customer, api):
     assert api.get("/state").get_json()["moments"]["level_up"] == 3
 
 
+def test_refunded_order_is_not_celebrated(lumi_db, customer, api):
+    """Also when its points were already spent, so the ledger alone cannot take them all back."""
+    api.do("/open")
+    db = lumi_db()
+    kept = add_order(db, "MXH8001", 10_000, user=customer)
+    add_order(db, "MXH8002", 30_000, user=customer)
+    assert api.get("/state").get_json()["moments"]["orders"]["count"] == 2
+    balance = api.get("/state").get_json()["state"]["points"]
+    points.run(lambda s: points.post(s, customer.id, -balance, kind="purchase", source="shop", biz_key="t", spend=True))
+    db.get(models.Order, "MXH8002").status = "REFUNDED"
+    db.commit()
+    orders = api.get("/state").get_json()["moments"]["orders"]
+    assert (orders["count"], orders["points"]) == (1, 20), kept.order_id
+
+
 def test_nickname_rules(customer, api):
     assert api.do("/open")["state"]["nickname"] == "An"
     assert api.do("/rename", nickname="  Mèo   Mun ")["state"]["nickname"] == "Mèo Mun"

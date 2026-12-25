@@ -4936,6 +4936,41 @@ def _build_home_card_prices(cfg, hotlike_services=None, premium_services=None) -
     }
 
 
+# Mirrors normalizeTabKey() in static/js/app.js for the tabs index.html can render.
+_INITIAL_TAB_ALIASES = {
+    alias: tab
+    for tab, aliases in {
+        "hotlike": ("lq", "hl", "tanghot", "tang-hot", "followhot", "hot"),
+        "chungsuc": ("cs", "lienquan", "chung-suc"),
+        "locket": ("locketgold", "gold"),
+        "mxh": ("social", "mangxahoi"),
+        "premium": ("market", "chopremium"),
+        "nap": ("topup", "nap-tien", "naptien"),
+        "top": ("bxh", "leaderboard", "topdaigia", "top-dai-gia"),
+        "vip": ("dacquyenvip", "dac-quyen-vip", "mocvip", "moc-vip", "hangvip", "hang-vip"),
+        "giftcode": ("gc", "gift", "qua", "quatang"),
+        "tools": ("affiliate", "ref", "hoahong", "freetools", "tool"),
+        "guide": ("huongdan", "huong-dan", "hd", "help", "faq"),
+    }.items()
+    for alias in (tab, *aliases)
+}
+
+
+def _resolve_initial_tab(args, services_enabled, vip_enabled=True):
+    """Tab whose Step 2 markup the server must render, or "" for the bare home page.
+
+    bootstrapApp() falls back to the first enabled service when the requested one is
+    off; doing the same here keeps the first paint identical to the booted page.
+    """
+    if (args.get("giftcode") or args.get("gc") or "").strip():
+        return "giftcode"
+    tab = _INITIAL_TAB_ALIASES.get((args.get("tab") or "").strip().lower().lstrip("#"), "")
+    core = ("hotlike", "chungsuc", "locket", "mxh", "premium")
+    if (tab in core and not services_enabled.get(tab, True)) or (tab == "vip" and not vip_enabled):
+        return next((key for key in core if services_enabled.get(key, True)), "")
+    return tab
+
+
 @app.route("/")
 @app.route("/home")
 def index():
@@ -5005,6 +5040,9 @@ def index():
     return render_template(
         "index.html",
         cfg=cfg,
+        initial_tab=_resolve_initial_tab(
+            request.args, services_enabled, vip_enabled=cfg.get("vip_enabled", True) is not False
+        ),
         home_card_prices=home_card_prices,
         home_premium_services_public=home_premium_services_public,
         is_sale=is_sale,

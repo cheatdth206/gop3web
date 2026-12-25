@@ -39,6 +39,7 @@
     if (!b) return;
     let ts = 0;
     try { ts = Number(localStorage.getItem(BAN) || 0) || 0; } catch (_) {}
+    // Shown by the server and hidden inline when dismissed; keep both in agreement.
     b.hidden = !($("announcementModalContent")?.textContent?.trim() && window.dthPopupAnnouncement?.enabled !== false && !(ts > 0 && Date.now() - ts < 86400000));
   }
 
@@ -280,7 +281,9 @@
       }
       if (it) {
         // Only open Step 2 when customer explicitly requested ?tab=<service>
-        openStep2(it, { scroll: false });
+        // bootstrapApp() may already have switched to this tab; do not load and lay it out twice.
+        const booted = doc.documentElement.getAttribute("data-active-tab") === it && $("panel-" + it)?.getAttribute("aria-hidden") === "false";
+        openStep2(it, { scroll: false, skipSwitch: booted });
       } else {
         // Home is distinct from the service catalogue.
         const section = requestedHomeSection();

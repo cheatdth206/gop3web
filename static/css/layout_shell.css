@@ -6131,3 +6131,21 @@ html body .dth-drawer-brand .brand-icon.brand-icon--logo {
 html[data-theme="dark"] .dthub-wm-hub {
   box-shadow: 0.09em 0.09em 0 #151A26, 0 0 0 0.04em rgba(255, 255, 255, 0.28);
 }
+
+/* Touch targets (QA BUG-11): controls that measured 32-42px high on phones are lifted to 44px. Inline text links stay as they are. */
+@media (max-width: 767px) {
+  html body :is(
+    .btn-paste, .dth-inline-action-btn, #btnPasteCS, #lhStep2BackBtn, #btnPwaEnablePush,
+    .dth-tool-filter-chip, .platform-pill, .action-pill, .mxh-segment-track > button, #mxhSortCycle,
+    #mxhQtyMinus, #mxhQtyPlus, #btnLbPeriodMonth, #btnLbPeriodAll, .dth-subnav__back
+  ) {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  html body :is(.mxh-specs-details > summary, .mxh-secondary-filters-summary, .ct-footer-col-title) {
+    min-height: 44px !important;
+  }
+  html body .bento-faq-row > summary {
+    padding-block: 10px;
+  }
+}

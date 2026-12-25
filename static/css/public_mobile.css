@@ -178,7 +178,7 @@
     color:var(--pm-muted) !important; background:transparent !important; box-shadow:none !important;
   }
   html[data-theme] body.has-dth-sticky-bar footer.site-footer .ct-footer-grid { gap:0 12px !important; margin:0 !important; }
-  html[data-theme] body.has-dth-sticky-bar footer.site-footer .ct-footer-col-title { min-height:40px !important; border-color:var(--pm-line) !important; letter-spacing:0 !important; }
+  html[data-theme] body.has-dth-sticky-bar footer.site-footer .ct-footer-col-title { min-height:44px !important; border-color:var(--pm-line) !important; letter-spacing:0 !important; }
   html[data-theme] body.has-dth-sticky-bar footer.site-footer .dth-pwa-footer-bar .dth-btn-outline {
     background:var(--pm-card) !important; color:var(--pm-primary) !important; border:0 !important; box-shadow:none !important; min-height:40px !important;
   }

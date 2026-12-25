@@ -7446,3 +7446,19 @@ letter-spacing: -0.015em;
 html[data-theme="dark"] .dthub-wm-hub {
 box-shadow: 0.09em 0.09em 0 #151A26, 0 0 0 0.04em rgba(255, 255, 255, 0.28);
 }
+@media (max-width: 767px) {
+html body :is(
+.btn-paste, .dth-inline-action-btn, #btnPasteCS, #lhStep2BackBtn, #btnPwaEnablePush,
+.dth-tool-filter-chip, .platform-pill, .action-pill, .mxh-segment-track > button, #mxhSortCycle,
+#mxhQtyMinus, #mxhQtyPlus, #btnLbPeriodMonth, #btnLbPeriodAll, .dth-subnav__back
+) {
+min-width: 44px !important;
+min-height: 44px !important;
+}
+html body :is(.mxh-specs-details > summary, .mxh-secondary-filters-summary, .ct-footer-col-title) {
+min-height: 44px !important;
+}
+html body .bento-faq-row > summary {
+padding-block: 10px;
+}
+}

@@ -1,5 +1,6 @@
 {# Shared service card for homepage picker & related service grids #}
 {% from 'partials/status_chip.html' import render_status_chip %}
+{% from 'partials/service_stickers.html' import service_sticker %}
 {% macro native_service_icon(tab) -%}
 {% if tab in ['locket', 'mxh', 'premium', 'nap', 'hotlike', 'chungsuc', 'giftcode', 'top', 'tools'] %}
 <svg class="dth-native-svc-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -22,7 +23,7 @@
 {%- if _is_maint -%}
 <div class="dth-svc-card is-maintenance{% if bento %} BentoCard{% endif %}"{% if bento %} data-bento-kind="{{ data_tab or 'tools' }}"{% endif %} data-service-state="maintenance"{% if data_tab %} data-tab-target="{{ data_tab }}"{% endif %}>
   <div class="dth-svc-card__top">
-    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}{% if bento %}{{ service_sticker(data_tab) }}{% endif %}</span>
     {{ render_status_chip('maintenance', status_label or 'Đang bảo trì') }}
   </div>
   <div>
@@ -34,7 +35,7 @@
 {%- elif href -%}
 <a href="{{ href }}" class="dth-svc-card{% if is_selected %} is-selected{% endif %}{% if bento %} BentoCard{% endif %}"{% if bento %} data-bento-kind="{{ data_tab or 'tools' }}"{% endif %} data-service-state="{{ status }}">
   <div class="dth-svc-card__top">
-    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}{% if bento %}{{ service_sticker(data_tab) }}{% endif %}</span>
     {{ render_status_chip(status, status_label) }}
   </div>
   <div>
@@ -45,7 +46,7 @@
 {%- else -%}
 <button type="button" class="dth-svc-card{% if is_selected %} is-selected{% endif %}{% if bento %} BentoCard{% endif %}"{% if bento %} data-bento-kind="{{ data_tab or 'tools' }}"{% endif %} data-service-state="{{ status }}"{% if data_tab %} data-service-card-tab="{{ data_tab }}"{% endif %}{% if onclick_js %} onclick="{{ onclick_js }}"{% endif %}>
   <div class="dth-svc-card__top">
-    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}</span>
+    <span class="dth-svc-card__ico" aria-hidden="true"><i class="{{ icon_class }}"></i>{{ native_service_icon(data_tab) }}{% if bento %}{{ service_sticker(data_tab) }}{% endif %}</span>
     {{ render_status_chip(status, status_label) }}
   </div>
   <div>

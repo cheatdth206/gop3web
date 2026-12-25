@@ -120,6 +120,24 @@ def verify_geometry(page, width, all_cards):
     assert page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-svc-card__price').get_attribute("data-vnd") is not None
     assert re.search(r"\d+\s+Công cụ Free", page.locator(f'{PICKER}[data-bento-kind="tools"] .dth-svc-card__title').inner_text())
     assert page.locator(f'{PICKER}[data-bento-kind="tools"]').get_attribute("href")=="/blog"
+    stickers = page.locator(PICKER).evaluate_all("""els => els.filter(e => getComputedStyle(e).display !== 'none').map(e => {
+      const art=e.querySelector('.dth-service-sticker'), chip=e.querySelector('.dth-chip'), title=e.querySelector('.dth-svc-card__title');
+      if (!art) return {kind:e.dataset.bentoKind,missing:true};
+      const b=art.getBoundingClientRect(), c=chip.getBoundingClientRect(), t=title.getBoundingClientRect(), card=e.getBoundingClientRect();
+      const visible=[...e.querySelectorAll('.dth-svc-card__ico i,.dth-svc-card__ico svg')].filter(n=>getComputedStyle(n).display!=='none'&&n.getBoundingClientRect().width>0);
+      const colors=[...new Set([...art.querySelectorAll('[fill]')].map(n=>n.getAttribute('fill')).filter(v=>v.startsWith('#')))];
+      return {kind:e.dataset.bentoKind, art:art.dataset.stickerKind, width:b.width, height:b.height,
+        visible:visible.length, chosen:visible[0]===art, aria:art.getAttribute('aria-hidden'), colors,
+        inCard:b.left>=card.left && b.right<=card.right && b.top>=card.top && b.bottom<=card.bottom,
+        noOverlap:b.right<=c.left+1 && b.bottom<=t.top+1};
+    })""")
+    assert len(stickers)==len(expected)
+    for sticker in stickers:
+        assert sticker.get("art")==sticker["kind"] and sticker["visible"]==1 and sticker["chosen"],(width,sticker)
+        assert sticker["aria"]=="true" and len(sticker["colors"])>=4,(width,sticker)
+        assert sticker["width"]>= (36 if width<360 else 44) and abs(sticker["height"]-sticker["width"])<1,(width,sticker)
+        assert sticker["inCard"] and sticker["noOverlap"],(width,sticker)
+    print(json.dumps({"sticker_width":width,"art":stickers},ensure_ascii=False),flush=True)
     metrics = page.evaluate("""() => {
       const head = document.querySelector('#bentoSiteHeader');
       const nodes=['#dthMenuToggleBtn','.brand-icon','.brand-title','.bento-auto-pill','#btnHeaderCmdPalette','#headerCartBtn','#btnOpenAiConsult'];
@@ -159,6 +177,7 @@ def run():
             verify_geometry(page,width,renders)
             if width in (390,1440):
                 page.screenshot(path=str(ARTIFACTS/f"service-{width}.png"),full_page=False)
+                page.locator("#dthServicePicker .dth-svc-grid").screenshot(path=str(ARTIFACTS/f"service-stickers-{width}.png"))
             if width==390:
                 filters=page.locator("#dthServicePicker .bento-service-filters")
                 for group, expected in (("locket",["locket"]),("game",["hotlike"]),("mxh",["mxh"]),("all",["locket","hotlike","mxh","premium","nap","giftcode","top","tools"])):
@@ -180,9 +199,11 @@ def run():
                 page.wait_for_function("document.body.classList.contains('lh-step2-open') && document.querySelector('#panel-locket').classList.contains('active')")
                 assert page.locator("#dthServicePicker .dth-svc-grid").evaluate("e=>getComputedStyle(e).display")=="flex"
                 assert not page.locator("#dthTrustBar").is_visible()
+                assert not page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
                 page.locator("#lhStep2BackBtn").click()
                 page.wait_for_function("!document.body.classList.contains('lh-step2-open')")
                 assert page.locator("#dthMobileStickyBar [data-nav-services]").is_visible()
+                assert page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
             assert not failed,failed
             # Independently hard-blocked by route; no payment/order API request may be attempted.
             assert not any(re.search(r"checkout|create-order|/order/create|/locket/order|/mxh/order|/payment",p) for p in posted),posted
@@ -197,6 +218,7 @@ def run():
         assert page.locator(f'{PICKER}[data-bento-kind="hotlike"]').get_attribute("data-service-state")=="active"
         page.locator('#dthServicePicker [data-bento-filter="game"]').click()
         assert visible_kinds(page)==["hotlike","chungsuc"],visible_kinds(page)
+        assert page.locator(f'{PICKER}[data-bento-kind="chungsuc"] .dth-service-sticker').is_visible()
         page.locator('#dthServicePicker [data-bento-filter="all"]').click()
         page.evaluate("localStorage.setItem('dth:font-scale','1.3')")
         page.reload(wait_until="domcontentloaded")
@@ -207,17 +229,19 @@ def run():
         page.reload(wait_until="domcontentloaded")
         assert page.locator("html").get_attribute("data-theme")=="dark"
         assert not page.locator("#dthTrustBar .dth-service-commit-value").first.is_visible()
+        assert not page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
         assert page.locator("#trustOrdersCount").is_visible()
         page.evaluate("localStorage.setItem('dth:theme','anime-paper')")
         page.reload(wait_until="domcontentloaded")
         assert page.locator("html").get_attribute("data-theme")=="anime-paper"
         assert not page.locator("#dthTrustBar .dth-service-commit-value").first.is_visible()
+        assert not page.locator(f'{PICKER}[data-bento-kind="locket"] .dth-service-sticker').is_visible()
         page.goto("http://dth.test/",wait_until="domcontentloaded")
         assert page.locator("body").get_attribute("data-home-section")=="home"
         assert not page.locator("#dthServicePicker").is_visible()
         ctx.close()
         browser.close()
-    print("PASS: six viewports; actual filters, maintenance modal, actual local cart count/modal, real step2/back, data-driven optional service, dark/anime/home scoping.",flush=True)
+    print("PASS: six viewports; colorful individually scoped stickers, one visible icon per card, no label/status overlap; actual filters, maintenance modal, actual local cart count/modal, real step2/back, data-driven optional service, dark/anime/home scoping.",flush=True)
 
 
 if __name__=="__main__":

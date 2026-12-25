@@ -358,6 +358,7 @@
 
     <!-- TẦNG 3: Trạm Mua Hàng Bento 2 Cột (5:7 Desktop — Xóa đánh số nhảy cóc 01 -> 03) -->
     {% from 'partials/service_card.html' import render_service_card, native_service_icon %}
+    {% from 'partials/service_stickers.html' import service_sticker %}
     {% from 'partials/status_chip.html' import render_status_chip %}
     <div id="dthBentoStation" class="dth-bento-station">
     <section id="dthServicePicker" class="dth-sec-block dth-bento-station__picker" aria-labelledby="headingServicePicker">
@@ -388,7 +389,7 @@
         {{ render_service_card('Bảng Xếp Hạng Top Đại Gia', 'Đua Top VIP tháng', 'fa-solid fa-trophy', 'vip', 'Đua Top', None, 'top', "switchTab('top'); " ~ _svc_go, False, min_price_vnd=None, bento=True) }}
         {% endif %}
         <a class="dth-svc-card dth-mobile-tools-card BentoCard" data-bento-kind="tools" href="/blog" aria-label="Mở {{ _tools_count }} công cụ miễn phí">
-          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}</span><span class="dth-service-view-only">{{ render_status_chip('vip', 'Miễn phí') }}</span></div>
+          <div class="dth-svc-card__top"><span class="dth-svc-card__ico" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i>{{ native_service_icon('tools') }}{{ service_sticker('tools') }}</span><span class="dth-service-view-only">{{ render_status_chip('vip', 'Miễn phí') }}</span></div>
           <div><h3 class="dth-svc-card__title">{{ _tools_count }} Công cụ Free</h3><div class="dth-svc-card__price">Miễn phí</div></div>
         </a>
 

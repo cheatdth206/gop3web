@@ -342,7 +342,7 @@ def test_part_c_admin_login_and_quota_efficiency():
     assert "/api/admin/settings-bundle" in settings_js
 
 
-def test_part_d_cart_checkout_per_item_400_and_autonhanh_retry(monkeypatch):
+def test_part_d_cart_checkout_per_item_400_and_autonhanh_retry(monkeypatch, mock_verified_locket_profiles):
     # 1. Public sanitization alias & safe note
     assert callable(models.sanitize_public_error)
     assert models.sanitize_public_error("AutoNhanh not enough balance", fallback="Đang xử lý") == "Đang xử lý"

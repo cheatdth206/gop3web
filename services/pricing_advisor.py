@@ -14,7 +14,7 @@ from datetime import timedelta
 import models
 from utils import format_currency_vnd, format_datetime_vn
 
-PAID_ORDER_STATUSES = frozenset({"PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"})
+PAID_ORDER_STATUSES = frozenset(models.PAID_STATUSES)
 
 _SERVICE_LABELS = {
     "chungsuc": "Chung Sức Liên Quân",

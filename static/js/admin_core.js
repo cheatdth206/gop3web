@@ -2042,6 +2042,7 @@
   function getCommandItems() {
     return [
       { label: "Bảng Điều Khiển Tổng Quan", tag: "Trang", icon: "fa-solid fa-chart-pie", href: "/admin" },
+      { label: "Tất Cả Đơn Hàng", tag: "Vận hành", icon: "fa-solid fa-list-check text-cyan", href: "/admin/orders" },
       { label: "Dòng Tiền & Đối Soát Ngân Hàng", tag: "Tài chính", icon: "fa-solid fa-money-bill-transfer text-emerald", href: "/admin/cashflow" },
       { label: "Đơn & Cấu Hình Chung Sức Liên Quân", tag: "Dịch vụ", icon: "fa-solid fa-gamepad text-gold", href: "/admin/chungsuc" },
       { label: "Đơn & Cấu Hình Tăng Hot (FollowHot)", tag: "Dịch vụ", icon: "fa-solid fa-fire text-warning", href: "/admin/hotlike" },

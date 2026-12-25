@@ -1,0 +1,83 @@
+{% extends "admin/base.html" %}
+{% set active_page = "orders" %}
+
+{% block title %}Tất Cả Đơn Hàng{% endblock %}
+{% block page_title %}Tất Cả Đơn Hàng{% endblock %}
+
+{% block head_extra %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_orders.css', v=asset_ver) }}">
+{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-orders" data-screen-label="admin-orders">
+  <div class="admin-card">
+    <div class="card-header flex-between adm-wrap-gap-md">
+      <div>
+        <h2 class="admin-orders-heading"><i class="fa-solid fa-list-check text-cyan" aria-hidden="true"></i> Đơn của mọi dịch vụ</h2>
+        <p class="card-subtitle">Bấm Chi tiết để duyệt, đẩy, hủy hoặc hoàn tiền ngay tại đây.</p>
+      </div>
+      <button type="button" class="btn-admin-action" id="ordersReload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Tải lại</button>
+    </div>
+
+    <form class="admin-orders-filters" id="ordersFilters" role="search" aria-label="Lọc đơn hàng">
+      <label class="admin-orders-search">Mã đơn, SĐT, mục tiêu
+        <input type="search" name="q" class="admin-input" maxlength="100" placeholder="Ví dụ: 0901234567" autocomplete="off">
+      </label>
+      <label>Dịch vụ
+        <select name="service" class="admin-select">
+          <option value="all">Tất cả dịch vụ</option>
+          <option value="chungsuc">Chung Sức LQ</option>
+          <option value="hotlike">Tăng Hot</option>
+          <option value="locket">Locket Gold</option>
+          <option value="mxh">Mạng Xã Hội</option>
+          <option value="premium">Chợ Premium</option>
+          <option value="digital_stock">Kho tài khoản</option>
+        </select>
+      </label>
+      <label>Trạng thái
+        <select name="status" class="admin-select">
+          <option value="all">Tất cả trạng thái</option>
+          <option value="PENDING">Chờ thanh toán</option>
+          <option value="PARTIAL_PAID">Thanh toán thiếu</option>
+          <option value="PAID">Đã thanh toán, chờ xử lý</option>
+          <option value="DISPATCHING,PROCESSING">Đang xử lý</option>
+          <option value="MANUAL_REVIEW">Cần kiểm tra tay</option>
+          <option value="COMPLETED,DONE,SUCCESS">Hoàn thành</option>
+          <option value="FAILED">Lỗi</option>
+          <option value="REFUNDED">Đã hoàn tiền</option>
+          <option value="CANCELLED,CANCELED">Đã hủy</option>
+          <option value="EXPIRED">Hết hạn</option>
+        </select>
+      </label>
+      <label>Từ ngày <input type="date" name="date_from" class="admin-input"></label>
+      <label>Đến ngày <input type="date" name="date_to" class="admin-input"></label>
+      <button type="button" class="btn-admin-secondary" id="ordersClear" hidden>Xóa lọc</button>
+    </form>
+
+    <p class="admin-orders-summary" id="ordersSummary" role="status" aria-live="polite">Đang tải đơn hàng...</p>
+
+    <div class="admin-table-responsive table-responsive" role="region" aria-label="Bảng đơn hàng" tabindex="0">
+      <table class="admin-table admin-orders-table" id="ordersTable">
+        <thead>
+          <tr>
+            <th>Mã đơn</th><th>Dịch vụ / gói</th><th>Khách</th><th>Mục tiêu</th>
+            <th>Số tiền</th><th>Trạng thái</th><th>Tạo lúc</th><th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="ordersBody"><tr><td colspan="8" class="text-center text-muted">Đang tải đơn hàng...</td></tr></tbody>
+      </table>
+    </div>
+
+    <nav class="admin-orders-pager" id="ordersPager" aria-label="Phân trang đơn hàng" hidden>
+      <button type="button" class="btn-admin-action" data-page="prev">Trang trước</button>
+      <span id="ordersPageLabel" class="tabular-nums"></span>
+      <button type="button" class="btn-admin-action" data-page="next">Trang sau</button>
+    </nav>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/orders.js', v=asset_ver) }}"></script>
+{% endblock %}

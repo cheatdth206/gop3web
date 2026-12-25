@@ -680,6 +680,7 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
   border: 1px solid var(--admin-border);
 }
 
+.adm-pending-more { grid-column: 1 / -1; justify-self: center; min-height: 44px; }
 .adm-pending-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

@@ -62,6 +62,9 @@ _SENSITIVE_AUDIT_KEYS = frozenset({
 })
 
 
+_VN_TZ = timezone(timedelta(hours=7))
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -144,6 +147,12 @@ def log_admin_action(
 
 _AUDIT_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _AUDIT_ADMIN_PREFIX = "/api/admin/"
+# Admin writes that live outside /api/admin/. The hook still requires an admin session,
+# so a customer editing their own order is not recorded as an admin action.
+_AUDIT_EXTRA_PATHS = {
+    "/api/telegram/set-webhook": ("set_webhook", "telegram_bot", "webhook"),
+    "/api/order/update-target": ("update_target", "order", ""),
+}
 # Non-secret state flags whose VALUE helps an investigator. Every other body field is
 # recorded by NAME only: free-text values may hold secrets or customer data, and a
 # field called just "key" or "value" cannot be told apart from an API key.
@@ -164,7 +173,8 @@ def _audit_scalar(value: Any) -> Any:
 
 def _describe_admin_write(status_code: int) -> dict[str, Any]:
     path = request.path or ""
-    segs = [s for s in path[len(_AUDIT_ADMIN_PREFIX):].split("/") if s]
+    extra = _AUDIT_EXTRA_PATHS.get(path)
+    segs = [] if extra else [s for s in path[len(_AUDIT_ADMIN_PREFIX):].split("/") if s]
     view_args = {str(k): str(v) for k, v in (request.view_args or {}).items() if v not in (None, "")}
     body = request.get_json(silent=True)
 
@@ -209,9 +219,17 @@ def _describe_admin_write(status_code: int) -> dict[str, Any]:
     elif isinstance(body, list):
         after["items"] = len(body)
 
+    entity = segs[0] if segs else "admin"
+    if extra:
+        action, entity = extra[0], extra[1]
+        entity_id = entity_id or extra[2]
+    elif len(segs) >= 2 and segs[0] == "config":
+        # /api/admin/config/<section>: the section is what changed, "update config" says nothing.
+        entity_id = entity_id or segs[1]
+
     return {
         "action": action[:32],
-        "entity": (segs[0] if segs else "admin")[:64],
+        "entity": entity[:64],
         "entity_id": entity_id[:120],
         "after": after,
     }
@@ -228,7 +246,10 @@ def audit_admin_write_response(response):
     try:
         if (
             request.method not in _AUDIT_WRITE_METHODS
-            or not (request.path or "").startswith(_AUDIT_ADMIN_PREFIX)
+            or not (
+                (request.path or "").startswith(_AUDIT_ADMIN_PREFIX)
+                or request.path in _AUDIT_EXTRA_PATHS
+            )
             or response.status_code >= 400
             or getattr(g, "_admin_action_audited", False)
         ):
@@ -241,6 +262,65 @@ def audit_admin_write_response(response):
     except Exception:
         pass
     return response
+
+
+def format_audit_time_vn(dt: datetime | None) -> str:
+    """Audit rows are stored in UTC; admins read them in Vietnam time."""
+    aware = _aware(dt)
+    return aware.astimezone(_VN_TZ).strftime("%d/%m/%Y %H:%M:%S") if aware else ""
+
+
+def query_audit_logs(db, *, admin_id="", action="", entity="", q="", date_from="", date_to="", page=1, per_page=25):
+    """Filtered page of audit rows, newest first. Dates are Vietnam calendar days (YYYY-MM-DD)."""
+    from sqlalchemy import or_
+
+    query = db.query(AdminAuditLog)
+    if admin_id:
+        query = query.filter(AdminAuditLog.admin_id == admin_id)
+    if action:
+        query = query.filter(AdminAuditLog.action == action)
+    if entity:
+        query = query.filter(AdminAuditLog.entity == entity)
+    if q:
+        needle = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.filter(or_(*[
+            col.ilike(f"%{needle}%", escape="\\")
+            for col in (AdminAuditLog.entity_id, AdminAuditLog.ip, AdminAuditLog.admin_name)
+        ]))
+    for raw, days in ((date_from, 0), (date_to, 1)):
+        try:
+            day = datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=_VN_TZ) + timedelta(days=days)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        bound = _naive(day.astimezone(timezone.utc))
+        query = query.filter(AdminAuditLog.created_at < bound if days else AdminAuditLog.created_at >= bound)
+    total = query.count()
+    pages = max(1, (total + per_page - 1) // per_page)
+    page = min(max(1, page), pages)
+    rows = (
+        query.order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())
+        .offset((page - 1) * per_page).limit(per_page).all()
+    )
+    return rows, total, page, pages
+
+
+def audit_row_to_dict(r) -> dict[str, Any]:
+    before = json.loads(r.before_json) if r.before_json else None
+    after = json.loads(r.after_json) if r.after_json else None
+    return {
+        "id": r.id,
+        "admin_id": r.admin_id,
+        "admin_name": r.admin_name,
+        "action": r.action,
+        "entity": r.entity,
+        "entity_id": r.entity_id,
+        "before": before,
+        "after": after,
+        "diff": compute_audit_diff(before, after),
+        "ip": r.ip,
+        "created_at": r.created_at.isoformat() if r.created_at else "",
+        "created_at_vn": format_audit_time_vn(r.created_at),
+    }
 
 
 def compute_audit_diff(before_obj: Any, after_obj: Any) -> list[dict[str, Any]]:

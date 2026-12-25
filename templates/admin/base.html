@@ -45,6 +45,7 @@
   {% set current_page = active_page | default('dashboard') %}
   {% set _admin_crumbs = {
     'dashboard': 'Tổng Quan',
+    'orders': 'Tất Cả Đơn Hàng',
     'cashflow': 'Dòng Tiền',
     'chungsuc': 'Chung Sức LQ',
     'hotlike': 'Tăng Hot',
@@ -94,7 +95,7 @@
         </button>
       </div>
 
-      {% set _grp_ops = ['dashboard', 'cashflow', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
+      {% set _grp_ops = ['dashboard', 'orders', 'cashflow', 'chungsuc', 'hotlike', 'locket', 'mxh', 'premium', 'stock_vault', 'gifts'] %}
       {% set _grp_mkt = ['homepage', 'bundles', 'giftcodes', 'vouchers', 'seo', 'telegram_broadcast', 'qr_cards', 'blog', 'landing_pages', 'short_links', 'ctv'] %}
       {% set _grp_crm = ['customers', 'inbox', 'reviews', 'affiliate', 'leads'] %}
       {% set _grp_sys = ['firewall', 'db_health', 'settings', 'backup', 'audit'] %}
@@ -110,6 +111,10 @@
             <a href="/admin" class="sidebar-tab {{ 'active' if current_page == 'dashboard' else '' }}" title="Tổng Quan"{% if current_page == 'dashboard' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-chart-pie"></i>
               <span>Tổng Quan</span>
+            </a>
+            <a href="/admin/orders" class="sidebar-tab {{ 'active' if current_page == 'orders' else '' }}" title="Tất Cả Đơn Hàng"{% if current_page == 'orders' %} aria-current="page"{% endif %}>
+              <i class="fa-solid fa-list-check text-cyan"></i>
+              <span>Tất Cả Đơn Hàng</span>
             </a>
             <a href="/admin/cashflow" class="sidebar-tab {{ 'active' if current_page == 'cashflow' else '' }}" title="Dòng Tiền &amp; Đối Soát"{% if current_page == 'cashflow' %} aria-current="page"{% endif %}>
               <i class="fa-solid fa-money-bill-transfer text-emerald"></i>

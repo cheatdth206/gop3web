@@ -74,6 +74,9 @@ from utils import (
     mask_phone,
     format_datetime_vn,
     clean_mxh_link,
+    extract_invite_code,
+    MXH_UNSAFE_TARGET_RE,
+    round_price_vnd,
     classify_order_service_type,
     is_locket_order_classification,
     is_sale_campaign_active,
@@ -2273,29 +2276,6 @@ def notify_payment_success(order, trans_id=None, force=False):
 # ==========================================
 # SERVICE 1: CHUNG SỨC LIÊN QUÂN (AUTONHANH)
 # ==========================================
-def extract_invite_code(text):
-    if not text:
-        return ""
-    text = str(text).strip()
-    match_dash = re.search(r"--\s*([A-Za-z0-9_-]+)\s*--", text)
-    if match_dash:
-        return match_dash.group(1).strip()
-    if "http" in text:
-        match_url = re.search(r"[?&](?:code|id|invite|c|token)=([A-Za-z0-9_-]+)", text)
-        if match_url:
-            return match_url.group(1).strip()
-    cleaned = re.sub(r"\[\[.*?\]\]", "", text).strip()
-    match_kw = re.search(r"(?:mã\s*mời|mã|code)[:\s\-]*([A-Za-z0-9_-]{4,30})", cleaned, re.IGNORECASE)
-    if match_kw:
-        return match_kw.group(1).strip()
-    match_pure = re.match(r"^([A-Za-z0-9_-]{4,35})$", cleaned.strip())
-    if match_pure:
-        return match_pure.group(1).strip()
-    tokens = re.findall(r"[A-Za-z0-9_-]{6,30}", cleaned)
-    if tokens:
-        return tokens[0].strip()
-    return text.strip()
-
 def autonhanh_login(username=None, password=None):
     cfg = load_config()
     an_cfg = cfg.get("autonhanh", {})
@@ -6437,7 +6417,8 @@ def create_hotlike_order():
     base_amount = max(1000, math.ceil(quantity * sale_price_per_thousand / 1000))
     if base_amount > 500_000_000:
         return jsonify({"success": False, "msg": "Tổng giá trị đơn hàng vượt quá giới hạn cho phép."}), 400
-    vip_info = models.get_vip_discount(None, phone=zalo, uid=uid)
+    from services.partner_tiers import group_vip
+    vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=uid), cfg, "hotlike", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
     amount = apply_vip_discount_vnd(base_amount, vip_pct, min_amount=1000, round_step=0)
 
@@ -6763,7 +6744,7 @@ def create_chungsuc_order():
         turns_per_pack = int(pkg.get("turns_per_pack", 38))
         min_packs = int(pkg.get("min_packs", 4))
         packs = max(min_packs, custom_packs)
-        amount = packs * price_per_pack
+        amount = round_price_vnd(packs * price_per_pack, 1000)
         turns = packs * turns_per_pack
         pkg_name = f"Gói Tùy Chọn ({packs} gói • {turns} lượt)"
         cost_per_pack = int(pkg.get("cost_per_pack") or pkg.get("cost_price") or pkg.get("provider_cost") or 0)
@@ -6777,7 +6758,8 @@ def create_chungsuc_order():
     if amount <= 0 or amount > 500_000_000:
         return jsonify({"success": False, "msg": "Giá gói không hợp lệ."}), 400
 
-    vip_info = models.get_vip_discount(None, phone=zalo, uid=clean_code)
+    from services.partner_tiers import group_vip
+    vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=clean_code), cfg, "chungsuc", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
     amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
 
@@ -7648,7 +7630,7 @@ def create_mxh_order():
         if _has_dangerous_url_scheme(raw_link):
             return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
         link = clean_mxh_link(raw_link)
-        if not link or _has_dangerous_url_scheme(link):
+        if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
             return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
         fw_err = _check_firewall_after_target_extract(client_ip, zalo, link, raw_link)
         if fw_err is not None:
@@ -9509,6 +9491,8 @@ def customer_update_target():
     if not new_target:
         return jsonify({"success": False, "msg": "Vui lòng nhập mã hoặc link mới."}), 400
 
+    # Checked before the order is loaded: the check uses (and closes) the same thread-local session.
+    caller_is_admin = is_admin_authenticated()
     db = models.SessionLocal()
     try:
         db_order = db.query(models.Order).filter_by(order_id=order_id).first()
@@ -9516,7 +9500,7 @@ def customer_update_target():
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         # 1. Ownership verification (required unless authenticated Admin)
-        if not is_admin_authenticated():
+        if not caller_is_admin:
             owner_ok = False
             ord_tok = str(db_order.token or "").strip()
             if provided_token and ord_tok and hmac.compare_digest(provided_token, ord_tok):
@@ -10098,6 +10082,7 @@ def _admin_update_order_status_impl(data):
         from routes.admin import admin_order_has_payment
         complete_states = ("COMPLETED", "DONE", "SUCCESS")
         if new_st == prev_st or (new_st in complete_states and prev_st in complete_states):
+            g._admin_action_audited = True  # nothing changed, so nothing to audit
             return jsonify({"ok": True, "success": True, "status": prev_st, "msg": "Đơn đã ở trạng thái yêu cầu."})
         allowed_next = _ORDER_ALLOWED_TRANSITIONS.get(prev_st, set())
         if new_st not in allowed_next or (
@@ -11031,10 +11016,21 @@ def admin_update_shop_config():
     data = safe_json_dict(request)
     cfg = load_config()
     shop = cfg.setdefault("shop_info", {})
+    before, after = {}, {}
     for k in ["support_zalo", "support_phone", "support_telegram", "announcement", "guarantee_policy"]:
         if k in data:
-            shop[k] = safe_str(data[k], max_len=1000)
+            new_value = safe_str(data[k], max_len=1000)
+            if shop.get(k) != new_value:
+                before[k], after[k] = shop.get(k), new_value
+            shop[k] = new_value
     save_config(cfg)
+    try:
+        from services.security_ops import log_admin_action
+        if after:
+            log_admin_action(action="update", entity="config", entity_id="shop_info", before=before, after=after)
+        g._admin_action_audited = True
+    except Exception:
+        pass
     return jsonify({"success": True, "msg": "Cập nhật thông tin shop thành công!"})
 
 # /api/admin/config/github, /api/admin/github-sync, /api/order/create, /api/payment/check are registered via blueprints.

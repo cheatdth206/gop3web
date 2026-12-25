@@ -3,34 +3,65 @@
 {% block title %}Nhật ký quản trị{% endblock %}
 {% block page_title %}Nhật ký quản trị{% endblock %}
 {% block standalone_content %}
-    <h2 id="adminStandaloneHeading">Nhật Ký Hành Động Admin (Append-Only Audit Log)</h2>
+    <h2 id="adminStandaloneHeading">Nhật Ký Hành Động Admin</h2>
+    <form class="card admin-audit-filters" method="get" action="/admin/audit" aria-label="Lọc nhật ký">
+      <label>Hành động
+        <select name="action">
+          <option value="">Tất cả</option>
+          {% for a in actions %}<option value="{{ a }}"{% if a == filters.action %} selected{% endif %}>{{ a }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Đối tượng
+        <select name="entity">
+          <option value="">Tất cả</option>
+          {% for e in entities %}<option value="{{ e }}"{% if e == filters.entity %} selected{% endif %}>{{ e }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Từ ngày <input type="date" name="from" value="{{ filters.date_from }}"></label>
+      <label>Đến ngày <input type="date" name="to" value="{{ filters.date_to }}"></label>
+      <label>Mã đơn / IP <input type="search" name="q" value="{{ filters.q }}" maxlength="64" placeholder="LK12345..."></label>
+      <button type="submit" class="btn-primary">Lọc</button>
+      {% if has_filters %}<a class="btn" href="/admin/audit">Xóa lọc</a>{% endif %}
+    </form>
     <div class="card">
-      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng dữ liệu" tabindex="0">
-      <table>
-        <thead><tr><th>Thời gian</th><th>Admin</th><th>Hành động</th><th>Đối tượng</th><th>Thay đổi (Before → After)</th><th>IP</th></tr></thead>
+      <p class="admin-standalone-muted">{{ total }} hành động. Giờ hiển thị theo giờ Việt Nam (GMT+7).</p>
+      <div class="table-responsive admin-standalone-table" role="region" aria-label="Bảng nhật ký" tabindex="0">
+      <table class="admin-audit-table">
+        <thead><tr><th>Thời gian</th><th>Admin</th><th>Hành động</th><th>Đối tượng</th><th>Thay đổi (trước → sau)</th><th>IP</th></tr></thead>
         <tbody>
           {% for log in logs %}
           <tr>
-            <td>{{ log.created_at }}</td>
+            <td class="col-nowrap">{{ log.created_at_vn }}</td>
             <td>{{ log.admin_name }} ({{ log.admin_id }})</td>
-            <td><strong>{{ log.action }}</strong></td>
-            <td>{{ log.entity }} #{{ log.entity_id }}</td>
+            <td class="col-nowrap"><strong>{{ log.action }}</strong></td>
+            <td>{{ log.entity }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
             <td>
-              {% if log.diff %}
+              {% if log.before is not none and log.diff %}
                 {% for d in log.diff %}
-                <div class="diff-line">{{ d.field }}: {{ d.before }} → {{ d.after }}</div>
+                <div class="diff-line">{{ d.field }}: {{ d.before if d.before is not none else '(trống)' }} → {{ d.after if d.after is not none else '(trống)' }}</div>
+                {% endfor %}
+              {% elif log.after is mapping %}
+                {% for k, v in log.after.items() %}
+                <div class="diff-line">{{ k }}: {{ v }}</div>
                 {% endfor %}
               {% else %}
                 <small>{{ log.after or log.before or '—' }}</small>
               {% endif %}
             </td>
-            <td>{{ log.ip }}</td>
+            <td class="col-nowrap">{{ log.ip }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="6">Chưa có nhật ký hành động nào.</td></tr>
+          <tr><td colspan="6">{{ 'Không có hành động nào khớp bộ lọc.' if has_filters else 'Chưa có nhật ký hành động nào.' }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
       </div>
+      {% if pages > 1 %}
+      <nav class="admin-audit-pager" aria-label="Phân trang nhật ký">
+        {% if page > 1 %}<a class="btn" rel="prev" href="{{ page_url(page - 1) }}">Trang trước</a>{% endif %}
+        <span>Trang {{ page }} / {{ pages }}</span>
+        {% if page < pages %}<a class="btn" rel="next" href="{{ page_url(page + 1) }}">Trang sau</a>{% endif %}
+      </nav>
+      {% endif %}
     </div>
 {% endblock %}

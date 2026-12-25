@@ -27,9 +27,9 @@ HISTORY_CONFIG_KEY = "ai_daily_digest_history"
 MAX_SAVED_DIGESTS = 30
 DEFAULT_LATE_ORDER_MINUTES = 30
 
-PAID_STATUSES = frozenset({"PAID", "PROCESSING", "COMPLETED", "DONE"})
+PAID_STATUSES = frozenset(models.PAID_STATUSES)
 COMPLETED_STATUSES = frozenset({"COMPLETED", "DONE"})
-LATE_CANDIDATE_STATUSES = frozenset({"PAID", "PROCESSING"})
+LATE_CANDIDATE_STATUSES = frozenset({"PAID", "DISPATCHING", "PROCESSING"})
 
 _SERVICE_LABELS: dict[str, str] = {
     "hotlike": "Tăng Hot Liên Quân",
@@ -118,8 +118,10 @@ def query_daily_digest_metrics(
         if is_completed_today:
             completed_orders += 1
 
-        # Exact parity with routes/admin.py: paid_statuses, non-giftcode, created_at on today (VN_TZ)
-        if st in PAID_STATUSES and not is_gc_order and is_created_today:
+        # Exact parity with routes/admin.py: paid_statuses, non-giftcode, paid today (VN_TZ)
+        revenue_dt = paid_vn or created_vn
+        is_paid_today = revenue_dt is not None and revenue_dt.date() == target_date
+        if st in PAID_STATUSES and not is_gc_order and is_paid_today:
             today_revenue += amt
             label = pkg_name or _SERVICE_LABELS.get(stype, stype.upper())
             service_revenue[label] += amt

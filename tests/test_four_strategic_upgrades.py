@@ -201,16 +201,20 @@ def test_part2_extract_financials_profit_summary_and_public_leak_guard():
     assert today_p["voucher_revenue"] == 20000 + 45000 + 0
     assert today_p["gross_revenue"] == 50000 + 45000 + 15000
     assert today_p["cost"] == 20000 + 25000 + 0
-    assert today_p["real_net_profit"] == today_p["cash_revenue"] - today_p["cost"]
-    assert today_p["top_service_key"] == "locket"
-    assert today_p["by_service"]["locket"]["is_top_profit"] is True
-    assert set(today_p["by_service"].keys()) == {"chungsuc", "hotlike", "locket", "mxh", "premium"}
+    # o3 is paid but has no cost price: the period has no final net profit, only the known part.
+    assert today_p["unknown_cost_orders"] == 1
+    assert today_p["real_net_profit"] is None
+    assert today_p["known_cost_net_profit"] == (30000 + 0) - (20000 + 25000)
+    assert today_p["top_service_key"] == "hotlike"
+    assert today_p["by_service"]["hotlike"]["is_top_profit"] is True
+    assert set(today_p["by_service"].keys()) == {"chungsuc", "hotlike", "locket", "mxh", "premium", "digital_stock"}
 
     # All-time totals include o4 (premium +60k net profit -> becomes top service)
     assert all_p["paid_orders"] == 4
     assert all_p["cash_revenue"] == 45000 + 90000
     assert all_p["cost"] == 45000 + 30000
-    assert all_p["real_net_profit"] == 135000 - 75000
+    assert all_p["real_net_profit"] is None
+    assert all_p["known_cost_net_profit"] == (135000 - 15000) - 75000
     assert all_p["top_service_key"] == "premium"
     assert all_p["by_service"]["premium"]["is_top_profit"] is True
 

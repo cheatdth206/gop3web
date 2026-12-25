@@ -21,9 +21,7 @@ with TemporaryDirectory(prefix="dth-public-shell-qa-") as tmp, patch(
     os.environ["DATABASE_URL"] = f"sqlite:///{tmp}/qa.sqlite"
     for flag in ("OFFLINE_CUSTOMER_HANDBOOK", "A11Y_THEME_AND_FONT_SCALE",
                  "AI_PACKAGE_CONSULTANT", "COMMAND_PALETTE_SEARCH", "MOBILE_BOTTOM_NAV_APP_STYLE",
-                 "AI_SEO_BLOG_GENERATOR", "CAMPAIGN_LANDING_PAGES", "AFFILIATE_TWO_TIER",
-                 "CTV_REFERRAL_CODES", "MONTHLY_BESTSELLERS", "SHORT_LINKS_QR_PRINT",
-                 "SIGNED_INVOICES", "ORDER_CONFIRMATION_GATE"):
+                 "AI_SEO_BLOG_GENERATOR"):
         os.environ["FEATURE_" + flag] = "1"
     from app import app
     import models

@@ -631,6 +631,7 @@ def client_confirm_paid():
         _mask_order_status_for_non_owner,
         enrich_order_with_signed_links,
         get_client_ip,
+        order_status_caller_identity,
         order_status_caller_is_owner,
     )
 
@@ -653,6 +654,7 @@ def client_confirm_paid():
     except Exception:
         pass
 
+    order_status_caller_identity()
     db = models.SessionLocal()
     try:
         def _is_gift_pending(ord_obj):

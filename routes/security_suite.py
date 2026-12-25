@@ -6,6 +6,7 @@ import io
 import hmac
 import json
 import time
+from urllib.parse import urlencode
 from datetime import datetime, timezone
 
 from flask import Blueprint, Response, abort, jsonify, render_template, request, send_file, session
@@ -23,6 +24,7 @@ from routes.orders import (
     _consume_lookup_rate_limit,
     get_client_ip,
     is_authorized_cron_request,
+    order_status_caller_identity,
     order_status_caller_is_owner,
 )
 from services.auth_session import get_current_user
@@ -49,6 +51,8 @@ from services.security_ops import (
     export_admin_entity_data,
     issue_invoice_signature,
     log_admin_action,
+    audit_row_to_dict,
+    query_audit_logs,
     read_backup_file,
     process_order_confirmations_cron,
     verify_invoice_by_code,
@@ -350,6 +354,7 @@ def api_verify_invoice():
 @security_suite_bp.route("/don/<string:order_id>/in", methods=["GET"])
 def printable_signed_invoice(order_id: str):
     ensure_growth_security_tables()
+    order_status_caller_identity()
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
@@ -552,33 +557,45 @@ def api_admin_export_entity(entity: str):
 # ---------------------------------------------------------------------------
 # #153 — Append-Only Admin Audit Logs Viewer (strict admin only, zero delete/update)
 # ---------------------------------------------------------------------------
+def _audit_filters_from_request() -> dict:
+    return {
+        "admin_id": safe_str(request.args.get("admin_id"), max_len=64).strip(),
+        "action": safe_str(request.args.get("action"), max_len=32).strip().lower(),
+        "entity": safe_str(request.args.get("entity"), max_len=64).strip().lower(),
+        "q": safe_str(request.args.get("q"), max_len=64).strip(),
+        "date_from": safe_str(request.args.get("from"), max_len=10).strip(),
+        "date_to": safe_str(request.args.get("to"), max_len=10).strip(),
+    }
+
+
 @security_suite_bp.route("/admin/audit", methods=["GET"])
 @admin_required
 def admin_audit_page():
     ensure_growth_security_tables()
+    filters = _audit_filters_from_request()
     db = models.SessionLocal()
     try:
-        rows = db.query(AdminAuditLog).order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc()).limit(100).all()
-        items = []
-        for r in rows:
-            b = json.loads(r.before_json) if r.before_json else None
-            a = json.loads(r.after_json) if r.after_json else None
-            items.append({
-                "id": r.id,
-                "admin_id": r.admin_id,
-                "admin_name": r.admin_name,
-                "action": r.action,
-                "entity": r.entity,
-                "entity_id": r.entity_id,
-                "diff": compute_audit_diff(b, a),
-                "before": b,
-                "after": a,
-                "ip": r.ip,
-                "created_at": r.created_at.isoformat() if r.created_at else "",
-            })
+        rows, total, page, pages = query_audit_logs(
+            db, **filters, page=safe_int(request.args.get("page"), default=1), per_page=50,
+        )
+        items = [audit_row_to_dict(r) for r in rows]
+        actions = [v for (v,) in db.query(AdminAuditLog.action).distinct().order_by(AdminAuditLog.action) if v]
+        entities = [v for (v,) in db.query(AdminAuditLog.entity).distinct().order_by(AdminAuditLog.entity) if v]
     finally:
         db.close()
-    return render_template("admin/audit_logs.html", logs=items)
+    query_args = {
+        "action": filters["action"], "entity": filters["entity"], "q": filters["q"],
+        "from": filters["date_from"], "to": filters["date_to"],
+    }
+    query_args = {k: v for k, v in query_args.items() if v}
+
+    def page_url(number: int) -> str:
+        return "/admin/audit?" + urlencode({**query_args, "page": number})
+
+    return render_template(
+        "admin/audit_logs.html", logs=items, total=total, page=page, pages=pages,
+        filters=filters, has_filters=bool(query_args), actions=actions, entities=entities, page_url=page_url,
+    )
 
 
 @security_suite_bp.route("/api/admin/audit", methods=["GET"])
@@ -586,53 +603,14 @@ def api_admin_audit_list():
     if not is_admin_authenticated():
         return jsonify({"ok": False, "error": "Không có quyền truy cập."}), 403
     ensure_growth_security_tables()
-    admin_f = safe_str(request.args.get("admin_id"), max_len=64).strip()
-    action_f = safe_str(request.args.get("action"), max_len=32).strip().lower()
-    entity_f = safe_str(request.args.get("entity"), max_len=64).strip().lower()
-    date_from = safe_str(request.args.get("from"), max_len=10).strip()
-    date_to = safe_str(request.args.get("to"), max_len=10).strip()
-    page = max(1, safe_int(request.args.get("page"), default=1))
     per_page = max(1, min(100, safe_int(request.args.get("per_page"), default=25)))
-
     db = models.SessionLocal()
     try:
-        q = db.query(AdminAuditLog)
-        if admin_f:
-            q = q.filter(AdminAuditLog.admin_id == admin_f)
-        if action_f:
-            q = q.filter(AdminAuditLog.action == action_f)
-        if entity_f:
-            q = q.filter(AdminAuditLog.entity == entity_f)
-        all_rows = q.order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc()).all()
-        filtered = []
-        for r in all_rows:
-            dstr = r.created_at.strftime("%Y-%m-%d") if r.created_at else ""
-            if date_from and dstr < date_from:
-                continue
-            if date_to and dstr > date_to:
-                continue
-            filtered.append(r)
-
-        total = len(filtered)
-        start = (page - 1) * per_page
-        page_rows = filtered[start : start + per_page]
-        items = []
-        for r in page_rows:
-            b = json.loads(r.before_json) if r.before_json else None
-            a = json.loads(r.after_json) if r.after_json else None
-            items.append({
-                "id": r.id,
-                "admin_id": r.admin_id,
-                "admin_name": r.admin_name,
-                "action": r.action,
-                "entity": r.entity,
-                "entity_id": r.entity_id,
-                "before": b,
-                "after": a,
-                "diff": compute_audit_diff(b, a),
-                "ip": r.ip,
-                "created_at": r.created_at.isoformat() if r.created_at else "",
-            })
+        rows, total, page, _pages = query_audit_logs(
+            db, **_audit_filters_from_request(),
+            page=safe_int(request.args.get("page"), default=1), per_page=per_page,
+        )
+        items = [audit_row_to_dict(r) for r in rows]
         return jsonify({"ok": True, "total": total, "page": page, "per_page": per_page, "logs": items})
     finally:
         db.close()

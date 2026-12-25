@@ -546,6 +546,64 @@
   </div>
 
   <div id="settingsTabSecurity" data-adm-tab-panel="security" role="tabpanel">
+  <div id="admin2faSettings" class="admin-card">
+    <div class="card-header flex-between adm-wrap-gap-md">
+      <div>
+        <h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Xác thực hai bước Telegram</h3>
+        <p class="card-subtitle">Đăng nhập bằng mật khẩu và mã OTP Telegram hoặc mã dự phòng. Không phải mã TOTP ứng dụng.</p>
+      </div>
+      <span id="admin2faStatus" class="badge badge-warning" role="status">Đang tải…</span>
+    </div>
+    <p id="admin2faMeta" class="text-muted"></p>
+    <form id="admin2faStartForm" class="admin-form" hidden>
+      <div class="form-row">
+        <div class="form-col">
+          <label for="admin2faAction">Thao tác bảo mật</label>
+          <select id="admin2faAction" class="admin-input"></select>
+        </div>
+        <div id="admin2faTargetGroup" class="form-col">
+          <label for="admin2faChatId">ID Telegram cá nhân nhận mã</label>
+          <input id="admin2faChatId" class="admin-input font-mono" type="text" inputmode="numeric" maxlength="19" autocomplete="off">
+          <small class="text-muted">Chỉ ID cá nhân trong whitelist Admin. Bạn phải trực tiếp nhận mã trong Telegram.</small>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-col">
+          <label for="admin2faPassword">Xác nhận mật khẩu quản trị hiện tại</label>
+          <input id="admin2faPassword" class="admin-input" type="password" autocomplete="current-password" required>
+        </div>
+      </div>
+      <p class="card-subtitle">Sau khi xác nhận thành công, các phiên đăng nhập cũ sẽ hết hiệu lực. Phiên này sẽ được cấp lại.</p>
+      <div class="form-actions">
+        <button id="admin2faSend" type="submit" class="btn-admin-primary">Gửi mã xác nhận</button>
+      </div>
+    </form>
+    <form id="admin2faConfirmForm" class="admin-form" hidden>
+      <div class="form-row">
+        <div class="form-col" id="admin2faCurrentGroup" hidden>
+          <label for="admin2faCurrentCode">Mã OTP tại Telegram hiện tại</label>
+          <input id="admin2faCurrentCode" class="admin-input font-mono" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </div>
+        <div class="form-col" id="admin2faNewGroup" hidden>
+          <label for="admin2faNewCode">Mã OTP tại Telegram mới</label>
+          <input id="admin2faNewCode" class="admin-input font-mono" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button id="admin2faConfirm" class="btn-admin-primary" type="submit">Xác nhận thay đổi</button>
+        <button id="admin2faCancel" class="btn-admin-secondary" type="button">Hủy</button>
+      </div>
+    </form>
+    <p id="admin2faMessage" aria-live="polite" role="status"></p>
+    <div id="admin2faBackups" class="adm-meta-box" hidden>
+      <h4>Mã dự phòng dùng một lần</h4>
+      <p>Chỉ hiển thị lần này. Lưu riêng an toàn, không gửi qua chat. Mã cũ sẽ hết hiệu lực.</p>
+      <pre id="admin2faBackupCodes" class="font-mono"></pre>
+      <button id="admin2faHideCodes" type="button" class="btn-admin-secondary">Tôi đã lưu an toàn</button>
+    </div>
+    <a id="admin2faRelogin" href="/admin/login?logged_out=1" class="btn-admin-secondary" hidden>Đăng nhập lại sau khi lưu mã</a>
+  </div>
+
   <div class="settings-two-col-grid">
     <div class="admin-card">
       <div class="card-header">
@@ -620,4 +678,5 @@
 <script src="{{ url_for('static', filename='js/admin/settings.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin/ai_settings.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin/binance_read.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/2fa_settings.js', v=asset_ver) }}"></script>
 {% endblock %}

@@ -27,6 +27,8 @@
   }
 
   function setAdminToken(token) {
+    adminCookieCsrf = "";
+    adminCsrfLoad = null;
     try {
       const val = String(token || "").trim();
       if (val) sessionStorage.setItem(ADMIN_TOKEN_KEY, val);

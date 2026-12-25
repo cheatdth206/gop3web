@@ -166,20 +166,32 @@ def test_145_login_logs_anomaly_and_revoke_all(sec_env):
 # ---------------------------------------------------------------------------
 # #146 — Admin 2FA via Telegram OTP + Single-Use Backup Codes + Recovery Secret
 # ---------------------------------------------------------------------------
-def test_146_admin_2fa_setup_login_lockout_and_recovery(sec_env):
-    client, _, Session, _ = sec_env
+def test_146_admin_2fa_setup_login_lockout_and_recovery(sec_env, monkeypatch):
+    client, headers, Session, _ = sec_env
     sent = []
+    import re
+    from services import telegram_bot
+    monkeypatch.setenv("ADMIN_TELEGRAM_IDS", "123456789")
+    monkeypatch.setenv("DTH_TELEGRAM_ENV_ONLY", "1")
+    def fake_sender(text, *, chat_id=None, sensitive=False, **kw):
+        assert sensitive
+        sent.append((chat_id, re.search(r"(?<![0-9])[0-9]{6}(?![0-9])", text).group()))
+        return True, "synthetic"
+    monkeypatch.setattr(telegram_bot, "send_telegram_message", fake_sender)
 
-    # Step 1: Send setup OTP to Telegram chat_id
-    r1, st1 = issue_admin_otp(admin_id="admin", purpose="setup", chat_id_override="123456789", telegram_sender=lambda c, m: sent.append((c, m)) or True)
-    assert st1 == 200 and r1["delivered"] is True
-    setup_otp = r1["_test_otp"]
+    # Step 1: Fresh password + allowlisted private account stages a delivered OTP.
+    r1 = client.post("/api/admin/2fa/setup/start", headers=headers,
+                     json={"password": "sec-admin-pass-456", "chat_id": "123456789"})
+    assert r1.status_code == 200 and r1.json["delivered"] is True
+    assert is_admin_2fa_enabled("admin") is False
+    setup_otp = sent[-1][1]
 
-    # Step 2: Confirm setup OTP -> enables 2FA & returns 8 single-use backup codes
-    r2, st2 = verify_admin_otp_or_backup(code=setup_otp, admin_id="admin", purpose="setup")
-    assert st2 == 200 and len(r2["backup_codes"]) == 8
+    # Step 2: Confirm the delivered OTP -> enables 2FA and returns 8 backup codes once.
+    r2 = client.post("/api/admin/2fa/setup/confirm", headers=headers,
+                     json={"challenge_id": r1.json["challenge_id"], "target_code": setup_otp})
+    assert r2.status_code == 200 and len(r2.json["backup_codes"]) == 8
     assert is_admin_2fa_enabled("admin") is True
-    backup_code = r2["backup_codes"][0]
+    backup_code = r2.json["backup_codes"][0]
 
     # Step 3: Password login now requires 2FA (HTTP 202, requires_2fa=True)
     rl = client.post("/api/admin/login", json={"password": "sec-admin-pass-456"})

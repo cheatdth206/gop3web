@@ -10,14 +10,18 @@ import hashlib
 import hmac
 import json
 import math
+import logging
 import os
 import secrets
+import re
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 import models
 from models_growth_security import (
     AdminOtpCode,
+    AdminTwoFactorChange,
     AdminTwoFactor,
     AttemptLimit,
     LoginLog,
@@ -447,6 +451,231 @@ def get_admin_2fa_status(admin_id: str = "admin") -> dict[str, Any]:
         db.close()
 
 
+def _admin_otp_delivery_ok(result: Any) -> bool:
+    """Telegram's existing sender returns (ok, description), not a bare bool."""
+    if isinstance(result, tuple):
+        return bool(result and result[0] is True)
+    return result is True
+
+
+def _deliver_admin_otp(chat_id: str, text: str, sender=None) -> bool:
+    try:
+        if sender is not None:
+            return _admin_otp_delivery_ok(sender(chat_id, text))
+        from services.telegram_bot import send_telegram_message
+        return _admin_otp_delivery_ok(send_telegram_message(text, chat_id=chat_id, sensitive=True))
+    except Exception:
+        return False
+
+
+def _challenge_hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _allowed_private_admin_chat(chat_id: str) -> bool:
+    from services.telegram_bot import get_allowed_telegram_admin_ids
+    return bool(re.fullmatch(r"[1-9][0-9]{0,18}", chat_id or "") and
+                chat_id in get_allowed_telegram_admin_ids())
+
+
+def _2fa_config_revision(cfg: AdminTwoFactor | None) -> str:
+    if cfg is None:
+        return _challenge_hash("absent")
+    return _challenge_hash(json.dumps([
+        bool(cfg.enabled), str(cfg.chat_id or ""), str(cfg.backup_codes_hash or ""),
+        cfg.updated_at.isoformat() if cfg.updated_at else "",
+    ], separators=(",", ":")))
+
+
+def start_admin_2fa_change(*, session_id: str, action: str, target_chat_id: str = "",
+                           admin_id: str = "admin", telegram_sender=None) -> tuple[dict[str, Any], int]:
+    """Stage an OTP challenge after the route verified a fresh password.
+    Existing 2FA state is never changed by challenge generation or delivery.
+    """
+    if not re.fullmatch(r"[0-9a-f]{32}", session_id or "") or action not in ("setup", "reconfigure", "disable"):
+        return {"ok": False, "error": "Phiên hoặc thao tác bảo mật không hợp lệ."}, 400
+    if not (os.environ.get("HMAC_SECRET_KEY") or os.environ.get("SECRET_KEY")):
+        return {"ok": False, "error": "Chưa cấu hình khóa bảo mật máy chủ."}, 503
+    ensure_growth_security_tables()
+    lock_key = f"otp-change:{admin_id}"
+    allowed, retry_after, msg = check_attempt_lockout(lock_key)
+    if not allowed:
+        return {"ok": False, "locked": True, "retry_after": retry_after, "error": msg}, 429
+    challenge = secrets.token_urlsafe(32)
+    challenge_hash = _challenge_hash(challenge)
+    session_hash = _challenge_hash(session_id)
+    now = _utc_now()
+    current_chat = ""
+    current_code = ""
+    target_code = ""
+    target_chat = str(target_chat_id or "").strip()
+    db = models.SessionLocal()
+    try:
+        pending = db.query(AdminTwoFactorChange).filter_by(admin_id=admin_id).with_for_update().first()
+        if pending and pending.created_at and _to_aware_utc(pending.created_at) > now - timedelta(seconds=30):
+            return {"ok": False, "error": "Vui lòng chờ 30 giây trước khi yêu cầu mã mới."}, 429
+        cfg = db.query(AdminTwoFactor).filter_by(admin_id=admin_id).first()
+        enabled = bool(cfg and cfg.enabled)
+        if action == "setup" and enabled:
+            return {"ok": False, "error": "2FA đã bật. Hãy chọn đổi nơi nhận mã."}, 409
+        if action != "setup" and not enabled:
+            return {"ok": False, "error": "2FA chưa bật."}, 409
+        if action != "setup":
+            current_chat = str(decrypt(cfg.chat_id) or "").strip()
+            if not _allowed_private_admin_chat(current_chat):
+                return {"ok": False, "error": "Nơi nhận mã hiện tại không còn trong danh sách quản trị. Hãy kiểm tra cấu hình trước."}, 409
+            current_code = f"{secrets.randbelow(1_000_000):06d}"
+        if action != "disable":
+            if not _allowed_private_admin_chat(target_chat):
+                return {"ok": False, "error": "Chỉ nhận mã tại Telegram cá nhân có trong danh sách quản trị."}, 400
+            if action == "reconfigure" and target_chat == current_chat:
+                return {"ok": False, "error": "Nơi nhận mã mới phải khác nơi hiện tại."}, 400
+            target_code = f"{secrets.randbelow(1_000_000):06d}"
+            while current_code and target_code == current_code:
+                target_code = f"{secrets.randbelow(1_000_000):06d}"
+        else:
+            target_chat = ""
+        if pending is None:
+            pending = AdminTwoFactorChange(admin_id=admin_id)
+            db.add(pending)
+        pending.challenge_hash = challenge_hash
+        pending.session_hash = session_hash
+        pending.action = action
+        pending.target_chat_id = (encrypt(target_chat, with_prefix=True) if is_encryption_enabled() else target_chat) if target_chat else ""
+        pending.config_revision = _2fa_config_revision(cfg)
+        pending.current_code_hash = _hash_otp_code(f"{admin_id}:change:{challenge}:current", current_code) if current_code else ""
+        pending.target_code_hash = _hash_otp_code(f"{admin_id}:change:{challenge}:target", target_code) if target_code else ""
+        pending.delivered = False
+        pending.consumed = False
+        pending.created_at = _to_naive_utc(now)
+        pending.expires_at = _to_naive_utc(now + timedelta(seconds=OTP_TTL_SECONDS))
+        db.commit()
+    except Exception:
+        db.rollback()
+        return {"ok": False, "error": "Chưa thể tạo yêu cầu bảo mật. Cấu hình cũ vẫn giữ nguyên."}, 503
+    finally:
+        db.close()
+
+    delivered = True
+    if current_code:
+        delivered = _deliver_admin_otp(current_chat, f"🔐 Mã DTHub xác nhận thay đổi 2FA hiện tại: {current_code} (5 phút). Không chia sẻ.", telegram_sender)
+    if delivered and target_code:
+        delivered = _deliver_admin_otp(target_chat, f"🔐 Mã DTHub xác minh nơi nhận 2FA mới: {target_code} (5 phút). Không chia sẻ.", telegram_sender)
+    db = models.SessionLocal()
+    try:
+        updated = db.query(AdminTwoFactorChange).filter_by(
+            admin_id=admin_id, challenge_hash=challenge_hash, session_hash=session_hash, consumed=False,
+        ).update({"delivered": delivered, "consumed": not delivered}, synchronize_session=False)
+        db.commit()
+        if updated != 1 or not delivered:
+            return {"ok": False, "error": "Không gửi được đầy đủ mã xác nhận. Cấu hình 2FA cũ vẫn giữ nguyên."}, 503
+    except Exception:
+        db.rollback()
+        return {"ok": False, "error": "Chưa thể xác nhận gửi mã. Cấu hình cũ vẫn giữ nguyên."}, 503
+    finally:
+        db.close()
+    return {
+        "ok": True, "delivered": True, "challenge_id": challenge, "expires_in": OTP_TTL_SECONDS,
+        "requires_current": bool(current_code), "requires_target": bool(target_code),
+        "msg": "Đã gửi mã xác nhận qua Telegram cá nhân. Mã có hiệu lực 5 phút.",
+    }, 200
+
+
+def confirm_admin_2fa_change(*, session_id: str, challenge_id: str, current_code: str = "",
+                             target_code: str = "", admin_id: str = "admin") -> tuple[dict[str, Any], int]:
+    """Consume the delivered challenge and change factor/config/revocation in one transaction."""
+    if not re.fullmatch(r"[0-9a-f]{32}", session_id or "") or not re.fullmatch(r"[A-Za-z0-9_-]{43}", challenge_id or ""):
+        return {"ok": False, "error": "Yêu cầu xác nhận không hợp lệ."}, 400
+    ensure_growth_security_tables()
+    lock_key = f"otp-change:{admin_id}"
+    allowed, retry_after, msg = check_attempt_lockout(lock_key)
+    if not allowed:
+        return {"ok": False, "locked": True, "retry_after": retry_after, "error": msg}, 429
+    now = _utc_now()
+    db = models.SessionLocal()
+    backups = []
+    try:
+        pending = db.query(AdminTwoFactorChange).filter_by(
+            admin_id=admin_id, challenge_hash=_challenge_hash(challenge_id), session_hash=_challenge_hash(session_id),
+            delivered=True, consumed=False,
+        ).with_for_update().first()
+        if pending is None or _to_aware_utc(pending.expires_at) < now:
+            return {"ok": False, "error": "Yêu cầu đã hết hạn hoặc đã sử dụng. Hãy yêu cầu mã mới."}, 400
+        cfg = db.query(AdminTwoFactor).filter_by(admin_id=admin_id).with_for_update().first()
+        if pending.config_revision != _2fa_config_revision(cfg):
+            return {"ok": False, "error": "Cấu hình đã thay đổi. Hãy tải lại và yêu cầu mã mới."}, 409
+        current_chat = str(decrypt(cfg.chat_id) or "").strip() if cfg and cfg.enabled else ""
+        target_chat = str(decrypt(pending.target_chat_id) or "").strip() if pending.target_chat_id else ""
+        if (pending.current_code_hash and not _allowed_private_admin_chat(current_chat)) or (pending.target_code_hash and not _allowed_private_admin_chat(target_chat)):
+            return {"ok": False, "error": "Danh sách quản trị đã thay đổi. Cấu hình 2FA không thay đổi."}, 409
+        def matches(expected, supplied, label):
+            return not expected or bool(re.fullmatch(r"[0-9]{6}", supplied or "") and
+                hmac.compare_digest(expected, _hash_otp_code(f"{admin_id}:change:{challenge_id}:{label}", supplied)))
+        if not matches(pending.current_code_hash, current_code, "current") or not matches(pending.target_code_hash, target_code, "target"):
+            db.rollback()
+            failed = record_failed_attempt(lock_key)
+            return {"ok": False, "locked": bool(failed.get("locked")), "error": failed.get("message") or "Mã xác nhận không đúng."}, 429 if failed.get("locked") else 400
+        claimed = db.query(AdminTwoFactorChange).filter_by(
+            admin_id=admin_id, challenge_hash=pending.challenge_hash, consumed=False, delivered=True,
+        ).update({"consumed": True}, synchronize_session=False)
+        if claimed != 1:
+            db.rollback()
+            return {"ok": False, "error": "Yêu cầu đã được sử dụng."}, 409
+        if pending.action == "disable":
+            cfg.enabled = False
+            # Retain existing destination and hashed backup state; old backup
+            # codes cannot be used while the factor is disabled.
+            cfg.updated_at = _to_naive_utc(now)
+        else:
+            if cfg is None:
+                cfg = AdminTwoFactor(admin_id=admin_id)
+                db.add(cfg)
+            cfg.enabled = True
+            cfg.chat_id = pending.target_chat_id
+            backups = [f"{secrets.token_hex(2).upper()}-{secrets.token_hex(2).upper()}" for _ in range(8)]
+            cfg.backup_codes_hash = json.dumps([_hash_otp_code(admin_id, c) for c in backups])
+            cfg.updated_at = _to_naive_utc(now)
+        # Old pending login OTPs and previously issued authentication sessions
+        # must not become usable after a security-policy change.
+        db.query(AdminOtpCode).filter_by(admin_id=admin_id, consumed=False).update({"consumed": True}, synchronize_session=False)
+        from routes.admin import _bump_admin_revocation_state_in_tx
+        _bump_admin_revocation_state_in_tx(db, models.AppConfig, time.time())
+        enabled = bool(cfg.enabled)
+        db.commit()
+    except Exception:
+        db.rollback()
+        return {"ok": False, "error": "Thay đổi bảo mật không thành công. Cấu hình cũ vẫn giữ nguyên."}, 503
+    finally:
+        db.close()
+    try:
+        clear_attempt_limit(lock_key)
+    except Exception:
+        # Committed factor state and one-time backup codes must still reach the owner.
+        logging.getLogger(__name__).warning("Could not clear 2FA change attempt limit")
+    out = {"ok": True, "enabled": enabled, "msg": "Đã cập nhật bảo mật 2FA."}
+    if backups:
+        out["backup_codes"] = backups
+    return out, 200
+
+
+def cancel_admin_2fa_change(*, session_id: str, challenge_id: str, admin_id: str = "admin") -> tuple[dict[str, Any], int]:
+    if not re.fullmatch(r"[0-9a-f]{32}", session_id or "") or not re.fullmatch(r"[A-Za-z0-9_-]{43}", challenge_id or ""):
+        return {"ok": False, "error": "Yêu cầu hủy không hợp lệ."}, 400
+    ensure_growth_security_tables()
+    db = models.SessionLocal()
+    try:
+        db.query(AdminTwoFactorChange).filter_by(
+            admin_id=admin_id, challenge_hash=_challenge_hash(challenge_id), session_hash=_challenge_hash(session_id), consumed=False,
+        ).update({"consumed": True}, synchronize_session=False)
+        db.commit()
+        return {"ok": True, "msg": "Đã hủy yêu cầu bảo mật."}, 200
+    except Exception:
+        db.rollback()
+        return {"ok": False, "error": "Chưa thể hủy yêu cầu. Hãy thử lại."}, 503
+    finally:
+        db.close()
+
+
 def issue_admin_otp(
     *,
     admin_id: str = "admin",
@@ -454,7 +683,9 @@ def issue_admin_otp(
     chat_id_override: str | None = None,
     telegram_sender: Callable[[str, str], bool] | None = None,
 ) -> tuple[dict[str, Any], int]:
-    """Generate a single active 6-digit OTP (5m TTL, hashed in DB, invalidates previous OTPs)."""
+    """Generate a single active login OTP (5m TTL, hashed in DB)."""
+    if purpose != "login" or chat_id_override:
+        return {"ok": False, "error": "Hãy dùng quy trình thay đổi 2FA được xác thực."}, 400
     ensure_growth_security_tables()
     allowed, retry_after, msg = check_attempt_lockout(f"otp:{admin_id}")
     if not allowed:
@@ -462,10 +693,8 @@ def issue_admin_otp(
 
     db = models.SessionLocal()
     try:
-        cfg = db.query(AdminTwoFactor).filter(AdminTwoFactor.admin_id == admin_id).first()
-        target_chat_id = str(chat_id_override or "").strip()
-        if not target_chat_id and cfg and cfg.chat_id:
-            target_chat_id = decrypt(cfg.chat_id)
+        cfg = db.query(AdminTwoFactor).filter(AdminTwoFactor.admin_id == admin_id).with_for_update().first()
+        target_chat_id = str(decrypt(cfg.chat_id) or "").strip() if cfg and cfg.enabled and cfg.chat_id else ""
         if not target_chat_id:
             return {"ok": False, "error": "Chưa cấu hình Telegram chat_id nhận mã OTP."}, 400
 
@@ -488,46 +717,20 @@ def issue_admin_otp(
         )
         db.add(otp_row)
 
-        if purpose == "setup":
-            enc_chat = encrypt(target_chat_id, with_prefix=True) if is_encryption_enabled() else target_chat_id
-            if cfg is None:
-                db.add(AdminTwoFactor(admin_id=admin_id, enabled=False, chat_id=enc_chat, backup_codes_hash="[]", updated_at=_to_naive_utc(now)))
-            else:
-                cfg.chat_id = enc_chat
-                cfg.updated_at = _to_naive_utc(now)
-
         db.commit()
 
-        delivered = False
-        if telegram_sender is not None:
-            try:
-                delivered = bool(
-                    telegram_sender(
-                        target_chat_id,
-                        f"🔐 Mã OTP quản trị DTHub ({purpose}): {plain_code}\nHiệu lực 5 phút. Không chia sẻ mã này.",
-                    )
-                )
-            except Exception:
-                delivered = False
-        else:
-            # Attempt default Telegram admin bot if configured
-            try:
-                from services.telegram_bot import send_telegram_message
+        delivered = _deliver_admin_otp(
+            target_chat_id, f"🔐 Mã OTP quản trị DTHub: {plain_code} (hiệu lực 5 phút). Không chia sẻ.", telegram_sender,
+        )
 
-                delivered = bool(
-                    send_telegram_message(
-                        f"🔐 Mã OTP quản trị DTHub: {plain_code} (hiệu lực 5 phút)",
-                        chat_id=target_chat_id,
-                    )
-                )
-            except Exception:
-                delivered = False
-
+        if not delivered:
+            db.query(AdminOtpCode).filter_by(id=otp_row.id, consumed=False).update({"consumed": True}, synchronize_session=False)
+            db.commit()
         res: dict[str, Any] = {
             "ok": True,
             "delivered": delivered,
             "expires_in": OTP_TTL_SECONDS,
-            "msg": "Đã gửi mã OTP 6 số qua Telegram (hiệu lực 5 phút).",
+            "msg": "Đã gửi mã OTP 6 số qua Telegram (hiệu lực 5 phút)." if delivered else "Không gửi được OTP. Có thể dùng mã dự phòng.",
         }
         # Expose plain code ONLY in test/dev hook return when caller explicitly passes telegram_sender
         if telegram_sender is not None:
@@ -547,7 +750,9 @@ def verify_admin_otp_or_backup(
     purpose: str = "login",
     recovery_secret: str = "",
 ) -> tuple[dict[str, Any], int]:
-    """Verify 6-digit OTP, single-use backup code, or ADMIN_RECOVERY_SECRET."""
+    """Verify login OTP, single-use backup code, or ADMIN_RECOVERY_SECRET."""
+    if purpose != "login":
+        return {"ok": False, "error": "Hãy dùng quy trình thay đổi 2FA được xác thực."}, 400
     ensure_growth_security_tables()
     lock_key = f"otp:{admin_id}"
     allowed, retry_after, msg = check_attempt_lockout(lock_key)
@@ -576,36 +781,27 @@ def verify_admin_otp_or_backup(
                 AdminOtpCode.consumed.is_(False),
             )
             .order_by(AdminOtpCode.id.desc())
+            .with_for_update()
             .first()
         )
         provided_hash = _hash_otp_code(admin_id, raw_code)
         if otp is not None:
             exp = _to_aware_utc(otp.expires_at)
             if exp and exp >= now and hmac.compare_digest(otp.code_hash.encode("utf-8"), provided_hash.encode("utf-8")):
-                otp.consumed = True
-                backup_plain: list[str] = []
-                if purpose == "setup":
-                    cfg = db.query(AdminTwoFactor).filter(AdminTwoFactor.admin_id == admin_id).first()
-                    if cfg is None:
-                        cfg = AdminTwoFactor(admin_id=admin_id, enabled=True, chat_id="", backup_codes_hash="[]", updated_at=_to_naive_utc(now))
-                        db.add(cfg)
-                    backup_plain = [f"{secrets.token_hex(2).upper()}-{secrets.token_hex(2).upper()}" for _ in range(8)]
-                    cfg.enabled = True
-                    cfg.backup_codes_hash = json.dumps([_hash_otp_code(admin_id, c) for c in backup_plain])
-                    cfg.updated_at = _to_naive_utc(now)
+                consumed = db.query(AdminOtpCode).filter_by(id=otp.id, consumed=False).update({"consumed": True}, synchronize_session=False)
+                if consumed != 1:
+                    db.rollback()
+                    return {"ok": False, "error": "Mã đã được sử dụng."}, 401
                 db.commit()
                 clear_attempt_limit(lock_key)
-                out: dict[str, Any] = {"ok": True, "method": "otp", "msg": "Xác thực 2FA thành công."}
-                if backup_plain:
-                    out["backup_codes"] = backup_plain
-                return out, 200
+                return {"ok": True, "method": "otp", "msg": "Xác thực 2FA thành công!"}, 200
             else:
                 otp.attempts = int(otp.attempts or 0) + 1
                 db.commit()
 
         # 2. Check single-use backup codes (login purpose only)
         if purpose == "login":
-            cfg = db.query(AdminTwoFactor).filter(AdminTwoFactor.admin_id == admin_id, AdminTwoFactor.enabled.is_(True)).first()
+            cfg = db.query(AdminTwoFactor).filter(AdminTwoFactor.admin_id == admin_id, AdminTwoFactor.enabled.is_(True)).with_for_update().first()
             if cfg is not None:
                 try:
                     hashes = json.loads(cfg.backup_codes_hash or "[]")
@@ -613,9 +809,13 @@ def verify_admin_otp_or_backup(
                     hashes = []
                 b_hash = _hash_otp_code(admin_id, raw_code.upper())
                 if b_hash in hashes:
+                    previous = cfg.backup_codes_hash
                     hashes.remove(b_hash)
-                    cfg.backup_codes_hash = json.dumps(hashes)
-                    cfg.updated_at = _to_naive_utc(now)
+                    claimed = db.query(AdminTwoFactor).filter_by(admin_id=admin_id, enabled=True, backup_codes_hash=previous).update(
+                        {"backup_codes_hash": json.dumps(hashes), "updated_at": _to_naive_utc(now)}, synchronize_session=False)
+                    if claimed != 1:
+                        db.rollback()
+                        return {"ok": False, "error": "Mã dự phòng đã được sử dụng."}, 401
                     db.commit()
                     clear_attempt_limit(lock_key)
                     return {

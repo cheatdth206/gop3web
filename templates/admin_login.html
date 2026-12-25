@@ -70,6 +70,7 @@
       <div id="adminOtpGroup" class="form-group" hidden>
         <label for="adminOtp">Mã xác thực Telegram hoặc mã dự phòng</label>
         <input class="admin-input" type="text" id="adminOtp" name="otp" autocomplete="one-time-code" maxlength="32">
+        <label class="text-muted"><input type="checkbox" id="adminRecoveryMode"> Dùng mã khôi phục khẩn cấp đã cấu hình</label>
         <button type="button" id="adminOtpRestart" class="btn-admin-secondary">Đăng nhập lại</button>
       </div>
       <p id="loginError" class="text-danger login-error-msg" role="alert" aria-live="polite"></p>
@@ -99,12 +100,20 @@
       const loginButton = document.getElementById("loginButton");
       const loginError = document.getElementById("loginError");
       const otpInput = document.getElementById("adminOtp");
+      const recoveryMode = document.getElementById("adminRecoveryMode");
+      function updateRecoveryMode() {
+        otpInput.value = "";
+        otpInput.type = recoveryMode.checked ? "password" : "text";
+        otpInput.maxLength = recoveryMode.checked ? 128 : 32;
+        otpInput.autocomplete = recoveryMode.checked ? "off" : "one-time-code";
+      }
+      recoveryMode.addEventListener("change", updateRecoveryMode);
       const otpGroup = document.getElementById("adminOtpGroup");
       const pwGroup = pwInput.closest(".form-group");
       let needsOtp = false;
       document.getElementById("adminOtpRestart").addEventListener("click", () => {
         needsOtp = false; otpGroup.hidden = true; pwGroup.hidden = false;
-        otpInput.value = ""; pwInput.value = ""; loginError.textContent = "";
+        recoveryMode.checked = false; updateRecoveryMode(); pwInput.value = ""; loginError.textContent = "";
         loginButton.querySelector("span").textContent = "Đăng Nhập Hệ Thống";
         pwInput.focus();
       });
@@ -301,7 +310,7 @@
               "Content-Type": "application/json",
               "X-Requested-With": "XMLHttpRequest",
             },
-            body: JSON.stringify(needsOtp ? { code: otpInput.value.trim() } : { password: pwInput.value, initData: window.DTHAdminTelegram?.getInitData() || "" }),
+            body: JSON.stringify(needsOtp ? (recoveryMode.checked ? { recovery_secret: otpInput.value.trim() } : { code: otpInput.value.trim() }) : { password: pwInput.value, initData: window.DTHAdminTelegram?.getInitData() || "" }),
           });
           const data = await response.json().catch(() => ({}));
           if (response.status === 202 && data.requires_2fa) {

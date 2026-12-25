@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import hmac
 import json
 import time
 from datetime import datetime, timezone
@@ -17,13 +18,18 @@ from models_growth_security import (
     OrderSecurityMeta,
     ensure_growth_security_tables,
 )
-from routes.admin import admin_required, is_admin_authenticated
+from routes.admin import admin_required, is_admin_authenticated, get_admin_password, extract_admin_token_from_request, verify_admin_auth_token
 from services.auth_session import get_current_user
 from services.catalog_registry import DEFAULT_PUBLIC_BASE_URL
 from services.security_auth import (
     cleanup_expired_attempt_limits,
     cleanup_old_login_logs,
-    disable_admin_2fa,
+    check_attempt_lockout,
+    clear_attempt_limit,
+    record_failed_attempt,
+    start_admin_2fa_change,
+    confirm_admin_2fa_change,
+    cancel_admin_2fa_change,
     get_admin_2fa_status,
     get_user_recent_logins,
     issue_admin_otp,
@@ -86,41 +92,129 @@ def api_account_logout_all():
 # ---------------------------------------------------------------------------
 # #146 — Admin 2FA Setup, Challenge & Recovery
 # ---------------------------------------------------------------------------
+
+def _private_2fa_response(payload, status=200):
+    response = jsonify(payload)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response, status
+
+
+def _current_2fa_admin_context():
+    """Use only the already authenticated modern session, cookie or bearer."""
+    token = extract_admin_token_from_request()
+    payload = verify_admin_auth_token(token, return_payload=True) if token else None
+    cookie_sid = session.get("admin_sid") if (session.get("is_admin") or session.get("admin_logged_in")) else None
+    if cookie_sid and payload and payload.get("sid") and payload["sid"] != cookie_sid:
+        return None, None
+    if cookie_sid:
+        return cookie_sid, session.get("admin_tg_id")
+    if payload and payload.get("sid"):
+        return payload["sid"], payload.get("tg_id")
+    return None, None
+
+
+def _reauth_2fa_password(password):
+    lock_key = "admin-2fa-password"
+    allowed, retry_after, msg = check_attempt_lockout(lock_key)
+    if not allowed:
+        return False, {"ok": False, "error": msg, "retry_after": retry_after}, 429
+    if not isinstance(password, str) or not password.strip() or len(password) > 4096:
+        return False, {"ok": False, "error": "Nhập mật khẩu quản trị để xác nhận."}, 400
+    correct = get_admin_password()
+    if not correct:
+        return False, {"ok": False, "error": "Chưa cấu hình mật khẩu quản trị."}, 503
+    try:
+        if correct.startswith(("pbkdf2:", "scrypt:")):
+            from werkzeug.security import check_password_hash
+            ok = check_password_hash(correct, password.strip())
+        else:
+            ok = hmac.compare_digest(correct.encode("utf-8"), password.strip().encode("utf-8"))
+    except (ValueError, UnicodeError, TypeError):
+        ok = False
+    if not ok:
+        failed = record_failed_attempt(lock_key)
+        return False, {"ok": False, "error": "Mật khẩu quản trị không đúng."}, 429 if failed.get("locked") else 403
+    clear_attempt_limit(lock_key)
+    return True, {}, 200
+
+
 @security_suite_bp.route("/api/admin/2fa/status", methods=["GET"])
 @admin_required
 def api_admin_2fa_status():
-    return jsonify({"ok": True, **get_admin_2fa_status("admin")})
+    return _private_2fa_response({"ok": True, **get_admin_2fa_status("admin")})
+
+
+def _begin_2fa_change(data, action):
+    sid, _ = _current_2fa_admin_context()
+    if not sid:
+        return _private_2fa_response({"ok": False, "error": "Vui lòng đăng nhập lại để thay đổi bảo mật."}, 409)
+    ok, error, status = _reauth_2fa_password(data.get("password"))
+    if not ok:
+        return _private_2fa_response(error, status)
+    payload, status = start_admin_2fa_change(
+        session_id=sid, action=action,
+        target_chat_id=safe_str(data.get("chat_id"), max_len=64).strip(),
+    )
+    return _private_2fa_response(payload, status)
 
 
 @security_suite_bp.route("/api/admin/2fa/setup/start", methods=["POST"])
 @admin_required
 def api_admin_2fa_setup_start():
     data = safe_json_dict(request)
-    chat_id = safe_str(data.get("chat_id"), max_len=64).strip()
-    if not chat_id:
-        return jsonify({"ok": False, "error": "Vui lòng nhập Telegram chat_id."}), 400
-    payload, status = issue_admin_otp(admin_id="admin", purpose="setup", chat_id_override=chat_id)
-    return jsonify(payload), status
+    return _begin_2fa_change(data, safe_str(data.get("action") or "setup", max_len=24).strip())
 
 
 @security_suite_bp.route("/api/admin/2fa/setup/confirm", methods=["POST"])
 @admin_required
 def api_admin_2fa_setup_confirm():
     data = safe_json_dict(request)
-    code = safe_str(data.get("code"), max_len=24).strip()
-    payload, status = verify_admin_otp_or_backup(code=code, admin_id="admin", purpose="setup")
+    sid, tg_id = _current_2fa_admin_context()
+    if not sid:
+        return _private_2fa_response({"ok": False, "error": "Vui lòng đăng nhập lại để thay đổi bảo mật."}, 409)
+    payload, status = confirm_admin_2fa_change(
+        session_id=sid, challenge_id=safe_str(data.get("challenge_id"), max_len=60).strip(),
+        current_code=safe_str(data.get("current_code"), max_len=12).strip(),
+        target_code=safe_str(data.get("target_code"), max_len=12).strip(),
+    )
     if payload.get("ok"):
-        session["admin_2fa_passed"] = True
-        log_admin_action(action="update", entity="admin_2fa", entity_id="admin", before={"enabled": False}, after={"enabled": True})
-    return jsonify(payload), status
+        # Security policy changes revoke all old credentials atomically. Issue
+        # a fresh session to the owner who just confirmed the change.
+        from routes.admin import _establish_admin_session, issue_admin_auth_token
+        enabled = bool(payload["enabled"])
+        try:
+            _establish_admin_session(tg_id=tg_id, two_factor_passed=enabled)
+            payload["admin_token"] = issue_admin_auth_token(tg_id=tg_id, two_factor_passed=enabled, session_id=session.get("admin_sid"))
+        except Exception:
+            # The factor change already committed. Preserve response containing
+            # private backup codes even if session renewal is temporarily unavailable.
+            session.clear()
+            payload["reauth_required"] = True
+        try:
+            log_admin_action(action="update", entity="admin_2fa", entity_id="admin", after={"enabled": enabled})
+        except Exception:
+            from flask import current_app
+            current_app.logger.warning("Admin 2FA change audit could not be recorded")
+    return _private_2fa_response(payload, status)
+
+
+@security_suite_bp.route("/api/admin/2fa/setup/cancel", methods=["POST"])
+@admin_required
+def api_admin_2fa_setup_cancel():
+    sid, _ = _current_2fa_admin_context()
+    if not sid:
+        return _private_2fa_response({"ok": False, "error": "Vui lòng đăng nhập lại."}, 409)
+    payload, status = cancel_admin_2fa_change(
+        session_id=sid, challenge_id=safe_str(safe_json_dict(request).get("challenge_id"), max_len=60).strip(),
+    )
+    return _private_2fa_response(payload, status)
 
 
 @security_suite_bp.route("/api/admin/2fa/disable", methods=["POST"])
 @admin_required
 def api_admin_2fa_disable():
-    disable_admin_2fa("admin")
-    log_admin_action(action="update", entity="admin_2fa", entity_id="admin", before={"enabled": True}, after={"enabled": False})
-    return jsonify({"ok": True, "enabled": False})
+    # Old endpoint can only start the safe password+current OTP flow.
+    return _begin_2fa_change(safe_json_dict(request), "disable")
 
 
 @security_suite_bp.route("/api/admin/2fa/verify", methods=["POST"])
@@ -143,15 +237,15 @@ def api_admin_2fa_verify_login():
         expires_at = _establish_admin_session(tg_id=tg_id, two_factor_passed=True)
         token = issue_admin_auth_token(tg_id=tg_id, two_factor_passed=True, session_id=session.get("admin_sid"))
         log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"2fa": payload.get("method")})
-        return jsonify({
+        return _private_2fa_response({
             "ok": True,
             "success": True,
             "admin_token": token,
             "expires_at": expires_at,
             "method": payload.get("method"),
             "msg": "Xác thực 2FA thành công!",
-        }), 200
-    return jsonify(payload), status
+        }, 200)
+    return _private_2fa_response(payload, status)
 
 
 # ---------------------------------------------------------------------------

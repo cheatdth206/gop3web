@@ -462,7 +462,7 @@ def get_telegram_bot_username(allow_remote: bool = True):
         })
         return username
 
-def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
+def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3), *, sensitive=False):
     """Gửi tin nhắn Telegram an toàn với timeout (2, 3) qua Connection Pool để tạo đơn < 1s."""
     bot_token, default_chat_id = get_telegram_config()
     target_chat = _resolve_target_chat_id(chat_id, default_chat_id)
@@ -482,19 +482,34 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
 
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
-        from services.partner_http import safe_parse_json_response
-        ok_j, parsed_sm, _ = safe_parse_json_response(r, partner_name="Telegram", url=url, secret_values=(bot_token,))
-        data = parsed_sm if (ok_j and isinstance(parsed_sm, dict)) else {}
+        if sensitive:
+            try:
+                parsed_sm = r.json()
+            except Exception:
+                parsed_sm = None
+            data = parsed_sm if isinstance(parsed_sm, dict) else {}
+        else:
+            from services.partner_http import safe_parse_json_response
+            ok_j, parsed_sm, _ = safe_parse_json_response(r, partner_name="Telegram", url=url, secret_values=(bot_token,))
+            data = parsed_sm if (ok_j and isinstance(parsed_sm, dict)) else {}
         ok = r.status_code == 200 and bool(data.get("ok", False))
         if not ok:
-            _logger.error(
-                "[Telegram sendMessage failed] status=%s chat_id=%s body=%s",
-                r.status_code,
-                target_chat,
-                (r.text or "")[:500],
-            )
+            if sensitive:
+                _logger.error("[Telegram sensitive send failed] status=%s", r.status_code)
+            else:
+                _logger.error(
+                    "[Telegram sendMessage failed] status=%s chat_id=%s body=%s",
+                    r.status_code,
+                    target_chat,
+                    (r.text or "")[:500],
+                )
+        if sensitive:
+            return ok, "Đã gửi." if ok else "Không gửi được tin nhắn bảo mật."
         return ok, _scrub_tg_secret(str(data.get("description") or r.text), bot_token)
     except Exception as e:
+        if sensitive:
+            _logger.warning("[Telegram sensitive send exception]")
+            return False, "Không gửi được tin nhắn bảo mật."
         safe_err = _scrub_tg_secret(str(e), bot_token)
         _logger.warning("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, safe_err)
         return False, safe_err
@@ -503,8 +518,10 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
 _ORIG_SEND_TELEGRAM_MSG = send_telegram_msg
 
 
-def send_telegram_message(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
+def send_telegram_message(text, reply_markup=None, chat_id=None, timeout=(2, 3), *, sensitive=False):
     """Alias for `send_telegram_msg` accepting optional `reply_markup` Inline Keyboard dict."""
+    if sensitive:
+        return send_telegram_msg(text, reply_markup=reply_markup, chat_id=chat_id, timeout=timeout, sensitive=True)
     return send_telegram_msg(text, reply_markup=reply_markup, chat_id=chat_id, timeout=timeout)
 
 _TG_BOT_TOKEN_PATH_RE = re.compile(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/")

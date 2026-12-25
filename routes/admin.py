@@ -132,47 +132,54 @@ def _get_admin_revocation_state() -> tuple[float | None, int]:
     return _run_app_config_tx(_op, (None, 0))
 
 
+def _bump_admin_revocation_state_in_tx(db, setting_cls, revoked_at_ts: float) -> tuple[float, int]:
+    """Stage global revocation in the caller's transaction; never commit here."""
+    rows = {
+        str(r.key): r
+        for r in db.query(setting_cls)
+        .filter(setting_cls.key.in_((_ADMIN_LOGOUT_REVOKED_AT_KEY, _ADMIN_TOKEN_VERSION_KEY)))
+        .with_for_update()
+        .all()
+    }
+    prev_revoked = None
+    rev_row = rows.get(_ADMIN_LOGOUT_REVOKED_AT_KEY)
+    if rev_row is not None and str(rev_row.value or "").strip():
+        try:
+            prev_revoked = float(str(rev_row.value).strip())
+        except (TypeError, ValueError):
+            prev_revoked = None
+
+    prev_tv = 0
+    tv_row = rows.get(_ADMIN_TOKEN_VERSION_KEY)
+    if tv_row is not None and str(tv_row.value or "").strip():
+        try:
+            prev_tv = max(0, int(str(tv_row.value).strip()))
+        except (TypeError, ValueError):
+            prev_tv = 0
+
+    new_revoked = max(float(revoked_at_ts), prev_revoked) if prev_revoked is not None else float(revoked_at_ts)
+    new_tv = prev_tv + 1
+    now_dt = now_gmt7()
+
+    for k, v in (
+        (_ADMIN_LOGOUT_REVOKED_AT_KEY, f"{new_revoked:.6f}"),
+        (_ADMIN_TOKEN_VERSION_KEY, str(new_tv)),
+    ):
+        row = rows.get(k)
+        if row is None:
+            db.add(setting_cls(key=k, value=v, updated_at=now_dt))
+        else:
+            row.value = v
+            row.updated_at = now_dt
+    return new_revoked, new_tv
+
+
 def _bump_admin_revocation_state(revoked_at_ts: float) -> tuple[float, int]:
     """Persist admin_logout_revoked_at and increment admin_token_version atomically in AppConfig."""
     def _op(db, setting_cls):
-        rows = {
-            str(r.key): r
-            for r in db.query(setting_cls)
-            .filter(setting_cls.key.in_((_ADMIN_LOGOUT_REVOKED_AT_KEY, _ADMIN_TOKEN_VERSION_KEY)))
-            .all()
-        }
-        prev_revoked = None
-        rev_row = rows.get(_ADMIN_LOGOUT_REVOKED_AT_KEY)
-        if rev_row is not None and str(rev_row.value or "").strip():
-            try:
-                prev_revoked = float(str(rev_row.value).strip())
-            except (TypeError, ValueError):
-                prev_revoked = None
-
-        prev_tv = 0
-        tv_row = rows.get(_ADMIN_TOKEN_VERSION_KEY)
-        if tv_row is not None and str(tv_row.value or "").strip():
-            try:
-                prev_tv = max(0, int(str(tv_row.value).strip()))
-            except (TypeError, ValueError):
-                prev_tv = 0
-
-        new_revoked = max(float(revoked_at_ts), prev_revoked) if prev_revoked is not None else float(revoked_at_ts)
-        new_tv = prev_tv + 1
-        now_dt = now_gmt7()
-
-        for k, v in (
-            (_ADMIN_LOGOUT_REVOKED_AT_KEY, f"{new_revoked:.6f}"),
-            (_ADMIN_TOKEN_VERSION_KEY, str(new_tv)),
-        ):
-            row = rows.get(k)
-            if row is None:
-                db.add(setting_cls(key=k, value=v, updated_at=now_dt))
-            else:
-                row.value = v
-                row.updated_at = now_dt
+        result = _bump_admin_revocation_state_in_tx(db, setting_cls, revoked_at_ts)
         db.commit()
-        return new_revoked, new_tv
+        return result
 
     return _run_app_config_tx(_op, (float(revoked_at_ts), 1))
 
@@ -902,14 +909,17 @@ def admin_login():
             from services.security_auth import is_admin_2fa_enabled, issue_admin_otp
             if is_admin_2fa_enabled("admin"):
                 otp_result, otp_status = issue_admin_otp(admin_id="admin", purpose="login")
-                if otp_status != 200 or not otp_result.get("ok") or not otp_result.get("delivered"):
-                    return jsonify({"ok": False, "success": False, "msg": "Không gửi được mã OTP. Vui lòng thử lại hoặc liên hệ quản trị."}), 503
+                if otp_status == 429:
+                    return jsonify({"ok": False, "success": False, "msg": otp_result.get("error") or "Tạm khóa xác thực. Vui lòng thử lại sau."}), 429
+                delivered = bool(otp_status == 200 and otp_result.get("ok") and otp_result.get("delivered"))
+                # Password alone never authorizes the session. If Telegram is
+                # unavailable, allow the pending step to accept a saved backup code.
                 session["admin_2fa_pending"] = time.time() + 300
                 if tg_id:
                     session["admin_2fa_tg_id"] = tg_id
                 return jsonify({
                     "ok": False, "success": False, "requires_2fa": True,
-                    "msg": "Đã gửi mã xác thực 2FA 6 số qua Telegram. Vui lòng nhập mã để hoàn tất đăng nhập.",
+                    "msg": "Đã gửi mã OTP qua Telegram. Nhập mã để hoàn tất đăng nhập." if delivered else "Không gửi được OTP. Hãy nhập mã dự phòng đã lưu để hoàn tất đăng nhập.",
                 }), 202
         except Exception:
             current_app.logger.exception("Admin 2FA check failed")

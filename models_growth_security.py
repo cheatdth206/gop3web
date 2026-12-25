@@ -364,6 +364,25 @@ class AdminOtpCode(Base):
     created_at = Column(DateTime, nullable=False, default=_utc_now)
 
 
+
+class AdminTwoFactorChange(Base):
+    """One durable, session-bound pending credential change; no active config writes."""
+    __tablename__ = "admin_2fa_change"
+
+    admin_id = Column(String(64), primary_key=True)
+    challenge_hash = Column(String(64), nullable=False)
+    session_hash = Column(String(64), nullable=False)
+    action = Column(String(24), nullable=False)
+    target_chat_id = Column(String(160), nullable=False, default="")
+    config_revision = Column(String(64), nullable=False)
+    current_code_hash = Column(String(128), nullable=False, default="")
+    target_code_hash = Column(String(128), nullable=False, default="")
+    delivered = Column(Boolean, nullable=False, default=False)
+    consumed = Column(Boolean, nullable=False, default=False)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=_utc_now)
+
+
 # ---------------------------------------------------------------------------
 # #147 & #150 — Order Security Metadata & Rate Tracking
 # ---------------------------------------------------------------------------
@@ -521,6 +540,7 @@ _ALL_NEW_TABLES = (
     UserSecurityState.__table__,
     AdminTwoFactor.__table__,
     AdminOtpCode.__table__,
+    AdminTwoFactorChange.__table__,
     OrderSecurityMeta.__table__,
     InvoiceSignature.__table__,
     OrderConfirmation.__table__,

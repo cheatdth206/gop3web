@@ -949,12 +949,12 @@ def get_services_catalog(
 def get_services_catalog_map(
     cfg: dict[str, Any] | None = None,
     include_maintenance: bool = True,
+    *,
+    catalog: list[dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Return `{service_key: service_dict}` map from `get_services_catalog`."""
-    return {
-        item["key"]: item
-        for item in get_services_catalog(cfg=cfg, include_maintenance=include_maintenance)
-    }
+    """Return a key map from the same catalog snapshot if the caller has one."""
+    rows = catalog if catalog is not None else get_services_catalog(cfg=cfg, include_maintenance=include_maintenance)
+    return {item["key"]: item for item in rows}
 
 
 # ---------------------------------------------------------------------------

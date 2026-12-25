@@ -1488,12 +1488,25 @@ def add_cache_headers(response):
     else:
         set_no_store_fn(response)
 
-    if req_path == "/admin" or req_path.startswith("/admin/"):
+    is_admin_document = req_path == "/admin" or req_path.startswith("/admin/")
+    frame_policy = "frame-ancestors 'self' https://web.telegram.org" if is_admin_document else "frame-ancestors 'self'"
+    if is_admin_document:
         # Native Telegram opens a top-level WebView; only its web client needs framing.
         response.headers.pop("X-Frame-Options", None)
-        response.headers.add("Content-Security-Policy", "frame-ancestors 'self' https://web.telegram.org")
     else:
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+
+    if response.mimetype == "text/html":
+        # Lowest-risk enforced document policy. Existing inline scripts/styles
+        # and dynamically loaded SDK/assets need a separate migration before
+        # script-src/default-src restrictions; don't break checkout or WebViews.
+        document_policy = "; ".join((
+            "object-src 'none'", "base-uri 'self'", "form-action 'self'", frame_policy,
+        ))
+        response.headers.setdefault("Content-Security-Policy", document_policy)
+    elif is_admin_document:
+        # Preserve the prior framing policy for non-HTML admin responses.
+        response.headers.setdefault("Content-Security-Policy", frame_policy)
 
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -4957,7 +4970,7 @@ def index():
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
 
     services_catalog = get_services_catalog(cfg=cfg, include_maintenance=True)
-    services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True)
+    services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True, catalog=services_catalog)
     free_tools = get_free_tools_catalog(active_only=True)
     free_tools_count = get_free_tools_count(active_only=True)
     studio_tools_count = free_tools_count

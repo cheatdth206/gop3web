@@ -34,6 +34,15 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  <style>
+    /* Keep the lookup form's first-paint position stable while Vietnamese fonts load. */
+    @media (max-width: 639px) {
+      #lookupHeading .hl { display: block; }
+      #lookupHeading + .dth-auth-sub { min-block-size: 3.1em; }
+      #lookupHeading + .lookup-auth-guest { min-block-size: 6.2em; }
+      .lookup-auth-guest [data-zalo-only] { display: block; }
+    }
+  </style>
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
@@ -53,7 +62,7 @@
       {% if current_user %}
       <p class="dth-auth-sub">Bạn đã đăng nhập (<strong>{{ current_user.display_name }}</strong>). Nhập mã đơn của bạn để xem tiến độ ngay; với đơn đặt trước khi đăng nhập, nhập thêm SĐT đầy đủ.</p>
       {% else %}
-      <p class="dth-auth-sub">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng<span data-zalo-only>, hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập qua Email</a> để tra nhanh đơn của bạn</span>.</p>
+      <p class="dth-auth-sub lookup-auth-guest">Nhập <strong>Mã đơn</strong> kết hợp <strong>Số điện thoại đầy đủ</strong> đã đặt hàng.<span data-zalo-only> Hoặc <a href="/dang-nhap?next=/tra-cuu">đăng nhập qua Email</a> để tra nhanh đơn của bạn.</span></p>
       {% endif %}
 
       <form id="strictLookupForm" novalidate>

@@ -15,8 +15,8 @@
     const header = q(".ct-public-header");
     // Above-fold DOM is rendered by Jinja. Bind only, never reparent or replace.
     const cart=q("#headerCartBtn",header||doc),badge=q("#headerCartBadge",header||doc);
-    const count=cart&&q(".bento-cart-count",cart);
-    if(count&&badge){const sync=()=>{const text=(badge.textContent.trim()||"0")+"/10";if(count.textContent!==text)count.textContent=text;};new MutationObserver(sync).observe(badge,{childList:true,characterData:true,subtree:true});sync();}
+    const counts=[...qa(".bento-cart-count",cart||doc),...qa("[data-dth-drawer-cart-count]")];
+    if(counts.length&&badge){const sync=()=>{const text=(badge.textContent.trim()||"0")+"/10";for(const count of counts)if(count.textContent!==text)count.textContent=text;};new MutationObserver(sync).observe(badge,{childList:true,characterData:true,subtree:true});sync();}
     const hero=q(".dth-ux-hero"),picker=q("#dthServicePicker");
     const grid=q(".dth-svc-grid",picker||doc),filters=qa("[data-bento-filter]");
     if(grid&&filters.length){

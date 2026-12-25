@@ -791,7 +791,7 @@ html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-
   display:flex!important; align-items:center!important; gap:8px!important; min-width:0!important; flex:1 1 auto!important;
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions {display:contents!important}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader :is(#bentoDesktopNav,#bentoDesktopCurrency,#btnHeaderFontScale,#btnHeaderLogin,#btnHeaderLookup,#btnThemeToggle,#btnHeaderCmdPalette,#headerCartBtn,#headerNotifBtn),
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader :is(#bentoDesktopNav,#bentoDesktopCurrency,#btnHeaderFontScale,#btnHeaderLogin,#btnHeaderLookup,#btnThemeToggle,#btnHeaderCmdPalette,#headerCartBtn,#headerNotifBtn,#btnOpenAiConsult),
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader .header-actions #dthSpeedDialRoot.dth-speed-dial--header {display:none!important}
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) header#bentoSiteHeader #dthMenuToggleBtn {
   order:2!important; margin:0 0 0 auto!important; width:44px!important; min-width:44px!important; height:44px!important;

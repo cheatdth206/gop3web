@@ -165,6 +165,26 @@ def test_last_points_are_not_spent_twice(customer, api, provider):
     assert pet_points(customer) == (2, 2)
 
 
+def test_last_free_turn_is_given_to_one_of_many(customer, api):
+    from services.lumi import pets
+
+    barrier, results = threading.Barrier(4), []
+
+    def reserve(index):
+        barrier.wait()
+        try:
+            chat._reserve(customer.id, op(), f"Tin {index}", None, True)
+            results.append("ok")
+        except pets.ActionError as exc:
+            results.append(exc.code)
+
+    threads = [threading.Thread(target=reserve, args=(index,)) for index in range(4)]
+    [thread.start() for thread in threads]
+    [thread.join() for thread in threads]
+    assert sorted(results) == ["fee_confirm"] * 3 + ["ok"]
+    assert pet_points(customer) == (10, 0)  # The others are asked first, nothing was taken.
+
+
 def test_message_limits(customer, api, provider):
     with lumi_settings.new_session() as db:
         lumi_settings.save(db, "economy", {"per_minute": 2, "per_day": 3}, lumi_settings.load(db)["version"])

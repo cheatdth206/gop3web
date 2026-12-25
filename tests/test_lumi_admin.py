@@ -97,6 +97,22 @@ def test_token_lifecycle(staff_client, ask):
     assert status == 200 and body["config"]["token"]["state"] == "missing"
 
 
+def test_shop_consultant_keeps_its_own_ai(staff_client, ask):
+    """T09: saving, changing and deleting the token of LUMI leaves the sales chat as it was."""
+    from services import ai_common
+
+    def own():
+        return [ai_common.get_env_ai_provider_config(), ai_common.get_combo_ai_provider_config(), ai_common.get_telegram_ai_provider_config()]
+
+    before = own()
+    values = {"enabled": True, "provider": "openai", "model": "qa-model"}
+    for body in ({"values": values, "version": 0, "token": TOKEN, "password": PASSWORD},
+                 {"values": {"provider": "gemini", "model": "qa-g", "enabled": False}, "version": 1, "token": TOKEN + "2", "password": PASSWORD},
+                 {"values": {"enabled": False}, "version": 2, "delete_token": True, "password": PASSWORD}):
+        assert post(staff_client, "/config/ai", **body)[0] == 200
+        assert own() == before
+
+
 def test_draft_test_calls_the_provider_and_saves_nothing(staff_client, ask):
     values = {"provider": "openai", "model": "draft-model"}
     result = post(staff_client, "/ai/test", values=values, token=TOKEN)[1]["result"]

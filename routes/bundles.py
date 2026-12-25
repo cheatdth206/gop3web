@@ -230,14 +230,13 @@ def api_public_create_bundle_order():
 
     if status_code == 200 and payload.get("ok"):
         try:
-            from services.telegram_bot import send_telegram_msg
+            from services.telegram_admin_cards import button, code, esc, send_notice
 
             b_title = str((payload.get("bundle") or {}).get("title") or "Combo Ưu Đãi")
             p_code = str(payload.get("order_id") or "")
             amt_fmt = str(payload.get("amount_formatted") or "")
             n_children = len(payload.get("children") or [])
             zalo_safe = safe_str(raw_zalo, max_len=24)
-            from services.telegram_admin_cards import button, code, esc, send_notice
             send_notice("🎁", "Đơn combo mới", [
                 f"Combo {code(p_code)}: {esc(b_title)}, {n_children} dịch vụ", f"💵 Số tiền: <b>{esc(amt_fmt)}</b>",
                 f"👤 Khách: {code(zalo_safe)}"], "Chờ khách chuyển khoản. Chưa cần làm gì.",

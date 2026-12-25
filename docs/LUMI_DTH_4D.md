@@ -142,6 +142,8 @@ Chạy lại: `python -m pytest tests/test_lumi_*.py`. Muốn chạy thêm trên
 | Toàn bộ kiểm thử, LUMI tắt | `pytest` | 2.117 đạt, 2 trượt (giải thích dưới) | Đạt |
 | Toàn bộ kiểm thử, LUMI bật | `FEATURE_LUMI_*=1 pytest` | 2.118 đạt, 1 trượt (giải thích dưới) | Đạt |
 | Nâng cấp cơ sở dữ liệu của `main` | Tạo bằng code `main`, mở bằng code mới, so từng dòng | Bảng cũ giữ nguyên từng dòng, chỉ `dth_schema_meta` thêm một dòng; SQLite và PostgreSQL 16 | Đạt |
+| Hai vòng rà soát bằng mắt | 320×568, 375×812, 390×844, 412×915: mặt trước, mặt sau, bốn skin gốc, ăn, ngủ, chat, bị khóa | Không chữ bị cắt, không gì che mặt LUMI ở trạng thái nghỉ, không cuộn trang | Đạt, giả lập |
+| Cú pháp | `py_compile`, `node --check`, `ruff --isolated --select E9,F` trên tệp mới | Không lỗi. Repo không có bước build hay typecheck cho phần này | Đạt |
 | So với linh vật gốc | Cùng góc máy, so từng điểm ảnh | Khác 0,98% / 0,68% / 0,30% điểm ảnh (trước / nghiêng / sau) | Đạt |
 | Bot Telegram thật, webhook thật | Cần token và cho phép đổi webhook | | Bị chặn |
 | Gọi AI thật | Cần token AI nhập ở `/admin/lumi` | | Bị chặn |
@@ -212,3 +214,14 @@ Tắt `FEATURE_LUMI_PET`. Nếu cần gỡ code thì triển khai lại bản tr
 - Mỗi đơn đổi trạng thái chạy thêm một lượt tính điểm sau commit. Lượt này không làm hỏng đơn, nhưng cộng thêm vài truy vấn tới Neon. Xem lại nếu xử lý nhiều đơn cùng lúc.
 - Đơn sửa thẳng bằng SQL không qua sự kiện sau commit; việc chạy mỗi tối quét lại đơn trong 7 ngày, tối đa 300 đơn hoặc 6 giây.
 - Tạo bảng lần đầu khóa bảng tài khoản trong chốc lát trên PostgreSQL, nên làm lúc vắng.
+
+## 10. Nguồn tài liệu đã dựa vào
+
+| Quyết định | Nguồn |
+|---|---|
+| Kiểm chữ ký `initData`, nút `web_app`, `setChatMenuButton`, vùng an toàn, `disableVerticalSwipes`, rung | [Telegram Mini Apps](https://core.telegram.org/bots/webapps), [Bot API](https://core.telegram.org/bots/api) |
+| Dạng gọi OpenAI và máy chủ tương thích | [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) |
+| Dạng gọi Gemini | [generateContent](https://ai.google.dev/api/generate-content) |
+| Mã lỗi OpenRouter | [Errors](https://openrouter.ai/docs/api-reference/errors) |
+
+Three.js r128 giữ đúng bản mà file linh vật gốc dùng, giấy phép MIT, kèm `static/vendor/three/LICENSE`. Linh vật lấy từ file chủ shop gửi. Âm thanh được tổng hợp trong trình duyệt, không dùng tệp ngoài.

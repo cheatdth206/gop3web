@@ -16,7 +16,7 @@ import re
 from sqlalchemy import func, update
 
 from models_lumi import LumiChat, LumiDailyQuota, LumiPet
-from services.lumi import ai_client, clock, health, lines, pets, points, rules, settings as lumi_settings
+from services.lumi import ai_client, clock, health, lines, pets, points, settings as lumi_settings
 
 logger = logging.getLogger("dth.lumi.chat")
 

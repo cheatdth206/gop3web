@@ -20,8 +20,7 @@ from services.telegram_bot import (
     sanitize_inline_keyboard_markup,
     truncate_telegram_html,
 )
-from services.telegram_cards import button, keyboard, status as status_text, when
-from utils import format_datetime_vn
+from services.telegram_cards import button, keyboard, when
 
 logger = logging.getLogger(__name__)
 

@@ -6,12 +6,10 @@ fingers are real touch events sent through the browser's debugging protocol.
 import json
 import re
 import subprocess
-from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-import models
 from browser_helpers import run_in_browser
 from lumi_helpers import *  # noqa: F401,F403
 from lumi_helpers import add_order, add_user, init_data

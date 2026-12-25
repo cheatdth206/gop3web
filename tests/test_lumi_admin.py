@@ -9,7 +9,7 @@ from lumi_helpers import *  # noqa: F401,F403
 from lumi_helpers import add_order, add_user, op
 from models_growth_security import AdminAuditLog
 from models_lumi import LumiOutbox, LumiPet
-from services.lumi import ai_client, points, settings as lumi_settings
+from services.lumi import ai_client, settings as lumi_settings
 
 PASSWORD = "Test-Only-Admin-Pass-2026"
 TOKEN = "sk-qa-0123456789abcdef"

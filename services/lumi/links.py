@@ -8,7 +8,7 @@ from sqlalchemy import or_
 
 from models_lumi import LumiOutbox, LumiPet
 import models
-from services.lumi import auth, clock, outbox, pets, points, settings as lumi_settings
+from services.lumi import auth, outbox, pets, points, settings as lumi_settings
 
 logger = logging.getLogger("dth.lumi.links")
 

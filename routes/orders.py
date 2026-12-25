@@ -3410,16 +3410,19 @@ def smm_extract_id():
     try:
         if request.method == "POST":
             data = safe_json_dict(request)
-            raw_url = safe_str(data.get("url") or data.get("link"), max_len=1000)
+            # Read at most one character beyond the supported boundary to distinguish
+            # oversized input from a valid 1000-character value without truncating it.
+            raw_url = safe_str(data.get("url") or data.get("link"), max_len=1001)
             platform = safe_str(data.get("platform") or data.get("default_platform"), max_len=64) or None
             is_follow_service = bool(data.get("is_follow_service"))
         else:
-            raw_url = safe_str(request.args.get("url") or request.args.get("link"), max_len=1000)
+            raw_url = safe_str(request.args.get("url") or request.args.get("link"), max_len=1001)
             platform = safe_str(request.args.get("platform") or request.args.get("default_platform"), max_len=64) or None
             is_follow_service = str(request.args.get("is_follow_service") or "").strip().lower() in ("1", "true", "yes")
 
-        if not raw_url:
-            err_msg = "Vui lòng cung cấp link hoặc @username cần bóc tách."
+        if not raw_url or len(raw_url) > 1000:
+            err_msg = ("Đường dẫn quá dài (tối đa 1000 ký tự)." if raw_url
+                       else "Vui lòng cung cấp link hoặc @username cần bóc tách.")
             res = jsonify({
                 "ok": False,
                 "success": False,

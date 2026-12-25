@@ -7,7 +7,7 @@ Nguồn: DTHub_QA_Audit_Report.md, commit báo cáo `96b30a1`. Báo cáo ghi 1.6
 | BUG-001 | P0 | Mật khẩu đã chia sẻ, 2FA chưa xác minh | Chính sách bắt buộc 2FA opt-in, cảnh báo mật khẩu yếu, hướng dẫn chủ tự đổi; không hạ bảo mật | 2 test unit mới PASS (0,02s), cú pháp Python/JS PASS; integration chưa chạy | Đang kiểm thử |
 | BUG-002 | P1 | CLS mobile 0,551 / desktop 0,213 | CLS <0,1 với 5 deep link | Chưa đo | Chờ |
 | BUG-003 | P1 | 9/42 tìm kiếm lỗi, điều hướng sai | Từ khóa đúng đích, không tự nhận mã mơ hồ | Chưa đo | Chờ |
-| BUG-005 | P1 | 164 test đỏ trên 1.388 | Phân loại từng test, CI pytest cả push/PR | Chưa rà log đầy đủ | Chờ |
+| BUG-005 | P1 | 164 test đỏ trên 1.388 | Phân loại từng test, CI pytest cả push/PR không kết nối mạng lúc test | Workflow mới chạy pytest cô lập theo push/PR; chưa có log toàn bộ | Chờ |
 | BUG-004 | P1 | Quote/giỏ chấp nhận UID sai | Chặn ở cả UI và server quote; checkout không thay đổi hành vi hợp lệ | Chưa đo | Chờ |
 | BUG-006 | P2 | TBT MXH 1.614 ms | Đo trung vị lặp lại trong cùng cấu hình | Chưa đo | Chờ |
 | BUG-008 | P2 | KPI khác cơ sở | Nhãn và số tiền cùng cơ sở | Chưa đo | Chờ |

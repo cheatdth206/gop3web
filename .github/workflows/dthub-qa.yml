@@ -1,0 +1,50 @@
+name: DTHub QA (isolated)
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: dthub-qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build isolated test runtime
+        shell: bash
+        run: |
+          docker build --tag dthub-qa:ci --file - . <<'DOCKERFILE'
+          FROM python:3.11-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
+          COPY requirements.txt requirements-dev.txt /opt/qa/
+          RUN python -m pip install --no-cache-dir -r /opt/qa/requirements-dev.txt
+          DOCKERFILE
+      - name: P0 security policy regression
+        shell: bash
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e DATABASE_URL=sqlite:////tmp/qa-guard.db \
+            -e ADMIN_PASSWORD=synthetic-test-password \
+            -e SECRET_KEY=qa-synthetic-only-secret-not-for-production \
+            -e HMAC_SECRET_KEY=qa-synthetic-only-hmac-not-for-production \
+            -v "$GITHUB_WORKSPACE:/source:ro" dthub-qa:ci \
+            sh -ec 'mkdir /tmp/qa; cp -R /source/. /tmp/qa/; cd /tmp/qa; python -m pytest -q tests/test_admin_password_policy.py tests/test_admin_2fa_required_policy.py'
+      - name: Full suite — record actual failures
+        if: always()
+        shell: bash
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e DATABASE_URL=sqlite:////tmp/qa-full.db \
+            -e ADMIN_PASSWORD=synthetic-test-password \
+            -e SECRET_KEY=qa-synthetic-only-secret-not-for-production \
+            -e HMAC_SECRET_KEY=qa-synthetic-only-hmac-not-for-production \
+            -v "$GITHUB_WORKSPACE:/source:ro" dthub-qa:ci \
+            sh -ec 'mkdir /tmp/qa; cp -R /source/. /tmp/qa/; cd /tmp/qa; python -m pytest tests/ --tb=line -rF'

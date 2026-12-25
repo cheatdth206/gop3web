@@ -61,7 +61,9 @@ await page.goto(base + '/', { waitUntil: 'load' });
 await page.waitForTimeout(400);
 return await page.evaluate(() => {
   const nav = document.querySelector('.dth-pc-nav');
-  return { top: Math.round(nav.getBoundingClientRect().top), scrollable: nav.scrollWidth > nav.clientWidth, mask: getComputedStyle(nav).webkitMaskImage };
+  // Relative to the logo: the announcement bar above the header comes and goes.
+  const brand = document.querySelector('.brand-link');
+  return { below: nav.getBoundingClientRect().top >= brand.getBoundingClientRect().bottom, scrollable: nav.scrollWidth > nav.clientWidth, mask: getComputedStyle(nav).webkitMaskImage };
 });
 """)
-    assert seen["top"] > 90 and seen["mask"] == "none"
+    assert seen["below"] and seen["mask"] == "none"

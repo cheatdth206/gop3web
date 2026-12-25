@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from datetime import datetime, timezone
 
 from flask import Blueprint, Response, jsonify, render_template, request
@@ -14,6 +15,7 @@ from models_growth_security import (
     ensure_growth_security_tables,
 )
 from routes.admin import admin_required
+from routes.orders import is_authorized_cron_request
 from services.auth_session import get_current_user
 from services.marketing_growth import (
     apply_reward_coupon,
@@ -25,6 +27,7 @@ from services.marketing_growth import (
     get_monthly_bestsellers,
     get_onboarding_stats,
     get_service_stock_status,
+    onboarding_opt_out_token,
     opt_out_onboarding,
     process_onboarding_queue,
     serialize_lead,
@@ -148,6 +151,8 @@ def api_admin_lead_update(lead_id: int):
 # ---------------------------------------------------------------------------
 @marketing_growth_bp.route("/api/cron/onboarding", methods=["GET", "POST"])
 def api_cron_onboarding():
+    if not is_authorized_cron_request():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
     result = process_onboarding_queue()
     return jsonify({"ok": True, **result})
 
@@ -155,9 +160,19 @@ def api_cron_onboarding():
 @marketing_growth_bp.route("/api/onboarding/opt-out", methods=["POST"])
 def api_onboarding_opt_out():
     data = safe_json_dict(request)
-    recipient = safe_str(data.get("recipient_key") or _resolve_user_id(data), max_len=120).strip()
+    recipient = safe_str(data.get("recipient_key"), max_len=120).strip()
+    signed_in = _resolve_user_id()
+    if not recipient:
+        recipient = signed_in
     if not recipient:
         return jsonify({"ok": False, "error": "Thiếu thông tin người nhận."}), 400
+    # Only the account itself, or the holder of the signed link sent to it, may stop its messages.
+    token = safe_str(data.get("token"), max_len=128).strip()
+    signed_link_ok = bool(token) and hmac.compare_digest(
+        token.encode("utf-8"), onboarding_opt_out_token(recipient).encode("utf-8")
+    )
+    if recipient != signed_in and not signed_link_ok:
+        return jsonify({"ok": False, "error": "Liên kết dừng nhận tin không hợp lệ. Vui lòng đăng nhập rồi thử lại."}), 403
     skipped = opt_out_onboarding(recipient)
     return jsonify({"ok": True, "skipped": skipped, "msg": "Bạn đã dừng nhận tin chào mừng tự động."})
 

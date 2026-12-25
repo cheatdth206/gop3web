@@ -2080,7 +2080,9 @@ def check_order_status(order_id=None):
     db = models.SessionLocal()
     try:
         order = db.get(models.Order, oid)
-        if not order:
+        # A stranger who only knows the order code gets the same answer as for an unknown code,
+        # before any lazy expiry, bank scan or partner dispatch runs.
+        if not order or not order_status_caller_is_owner(order, oid):
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         now_dt = now_gmt7()
@@ -7148,7 +7150,7 @@ def get_cart_batch_status(batch_code):
     db = models.SessionLocal()
     try:
         batch_orders = _query_batch_orders(db, bcode)
-        if not batch_orders:
+        if not batch_orders or not any(order_status_caller_is_owner(o) for o in batch_orders):
             return jsonify({"ok": False, "success": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
 
         now_dt = now_gmt7()

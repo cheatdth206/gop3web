@@ -627,7 +627,12 @@ def client_confirm_paid():
     Nút 'Tôi đã chuyển khoản - Kiểm tra ngay' (có cooldown từ client).
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
-    from routes.orders import enrich_order_with_signed_links, get_client_ip
+    from routes.orders import (
+        _mask_order_status_for_non_owner,
+        enrich_order_with_signed_links,
+        get_client_ip,
+        order_status_caller_is_owner,
+    )
 
     req_deadline = time.monotonic() + 12.5
     data = safe_json_dict(request)
@@ -729,7 +734,9 @@ def client_confirm_paid():
                 return q.populate_existing().order_by(models.Order.order_id.asc()).all()
 
             batch_orders = _fetch_batch()
-            if not batch_orders:
+            # Knowing only the cart code proves nothing: a stranger gets the same answer as for an
+            # unknown code, before any bank scan, expiry or dispatch runs.
+            if not batch_orders or not any(order_status_caller_is_owner(o) for o in batch_orders):
                 return jsonify({"ok": False, "success": False, "is_paid": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
 
             had_unpaid_batch = any(
@@ -804,11 +811,17 @@ def client_confirm_paid():
                         gift_by_oid[g_item.order_code] = g_item
             for o in batch_orders:
                 item_d = enrich_order_with_signed_links(o, client_ip, db=db)
+                if not order_status_caller_is_owner(o):
+                    item_d = _mask_order_status_for_non_owner(item_d, o)
                 item_d["batch_code"] = order_id
                 item_d["expires_at_ms"] = exp_ms
                 item_d["server_time_ms"] = server_ms
                 g_row = gift_by_oid.get(o.order_id)
-                if g_row and g_row.gift_token:
+                if item_d.get("is_masked_non_owner") or not _order_is_paid(o):
+                    # The gift link is the gift itself: only the buyer sees it, and only once paid.
+                    item_d.pop("gift_token", None)
+                    item_d.pop("gift_url", None)
+                elif g_row and g_row.gift_token:
                     g_url = f"/gift/{g_row.gift_token}"
                     item_d["is_gift"] = True
                     item_d["gift_token"] = g_row.gift_token
@@ -888,7 +901,7 @@ def client_confirm_paid():
             return resp_batch
 
         order = db.query(models.Order).filter_by(order_id=order_id).first()
-        if not order:
+        if not order or not order_status_caller_is_owner(order):
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         if order.status in ("PAID", "PROCESSING", "COMPLETED", "DONE"):

@@ -38,6 +38,7 @@ Covers ALL 8 Phase 2 bug groups on an isolated SQLite WAL database in `tmp_path`
 from __future__ import annotations
 
 import ast
+from order_owner import owner_headers
 import copy
 import csv
 import io
@@ -939,7 +940,7 @@ def test_group6_cart_confirm_paid_handles_cart_and_batch_codes(phase2_env, monke
 
     monkeypatch.setattr(payments_routes, "fetch_and_sync_zalopay_bank", _fake_bank_sync)
 
-    res = client.post("/api/order/confirm-paid", json={"order_id": bcode})
+    res = client.post("/api/order/confirm-paid", json={"order_id": bcode}, headers=owner_headers(bcode))
     assert res.status_code == 200, res.get_data(as_text=True)
     body = res.get_json()
     assert sync_calls == [True]

@@ -389,10 +389,14 @@ def issue_invoice_signature(order_id: str) -> dict[str, Any] | None:
         db.close()
 
 
-def verify_invoice_by_code(code_or_order_id: str) -> dict[str, Any]:
-    """Recompute HMAC from live Order DB row and compare against issued InvoiceSignature."""
+def verify_invoice_by_code(public_code: str) -> dict[str, Any]:
+    """Recompute HMAC from live Order DB row and compare against issued InvoiceSignature.
+
+    Accepts only the checksummed code printed on the invoice. An order code is deliberately not
+    accepted: it would let anyone who knows one read the order's service, amount and date.
+    """
     ensure_growth_security_tables()
-    raw = str(code_or_order_id or "").strip().upper()
+    raw = str(public_code or "").strip().upper()
     if not raw:
         return {"ok": False, "valid": False, "status": "missing", "message": "Vui lòng nhập mã hoá đơn."}
 
@@ -400,7 +404,7 @@ def verify_invoice_by_code(code_or_order_id: str) -> dict[str, Any]:
     try:
         rec = (
             db.query(InvoiceSignature)
-            .filter((InvoiceSignature.public_code == raw) | (InvoiceSignature.order_id == code_or_order_id.strip()))
+            .filter(InvoiceSignature.public_code == raw)
             .first()
         )
         if rec is None:

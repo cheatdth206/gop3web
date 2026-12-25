@@ -11065,33 +11065,6 @@ def payment_info_compat():
 def locket_status_compat():
     return jsonify({"ok": True, "status": "online"})
 
-@app.route("/api/payment/check-user-paid")
-def check_user_paid():
-    from routes.orders import get_client_ip
-    if not _check_locket_oracle_rate_limit(get_client_ip(), has_phone=True):
-        return jsonify({"success": False, "paid": False, "msg": "Quá nhiều yêu cầu, vui lòng thử lại sau 1 phút."}), 429
-    u = safe_str(request.args.get("username"), max_len=128).lower()
-    if not u:
-        return jsonify({"success": False, "paid": False})
-    db = models.SessionLocal()
-    try:
-        from sqlalchemy import func
-        o = (
-            db.query(models.Order)
-            .filter(
-                func.lower(models.Order.username) == u,
-                models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"]),
-            )
-            .order_by(models.Order.created_at.desc())
-            .first()
-        )
-        if o:
-            safe_order = models.mask_public_lookup_payload(o.sanitize_for_client(exact_match=False))
-            return jsonify({"success": True, "paid": True, "order": safe_order})
-        return jsonify({"success": True, "paid": False})
-    finally:
-        db.close()
-
 @app.route("/api/admin/balance")
 @app.route("/api/admin/tangtim/balance")
 @admin_required

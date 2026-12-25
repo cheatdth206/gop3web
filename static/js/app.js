@@ -1402,6 +1402,16 @@ function parseExpiresAtMs(rawVal) {
   return 0;
 }
 
+/* Status endpoints answer only the buyer. The session cookie proves it in the same browser session;
+   the order token still proves it after the browser was closed and the pending QR is restored. */
+function orderTokenHeader(orderId) {
+  const id = String(orderId || "").trim().toUpperCase();
+  const cur = typeof gCurrentOrder === "object" ? gCurrentOrder : null;
+  if (!cur || ![cur.order_id, cur.order_code, cur.batch_code].some(v => String(v || "").toUpperCase() === id)) return {};
+  const token = String(cur.token || cur.order_token || "").trim();
+  return /^[\x21-\x7e]{1,160}$/.test(token) ? { "X-Order-Token": token } : {};
+}
+
 function savePendingOrder(order) {
   try {
     const orderCode = order.order_code || order.order_id;
@@ -1430,6 +1440,7 @@ function savePendingOrder(order) {
       gift_url: order.gift_url || "",
       gift_token: order.gift_token || "",
       gift_urls: Array.isArray(order.gift_urls) ? order.gift_urls : [],
+      token: order.token || order.order_token || "",
       savedAt: Date.now()
     };
     localStorage.setItem(ACTIVE_QR_STORAGE_KEY, JSON.stringify(payload));
@@ -7878,7 +7889,7 @@ function initPaymentModal() {
     fetch("/api/order/confirm-paid", {
       method: "POST",
       cache: "no-store",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...orderTokenHeader(targetOrderId) },
       body: JSON.stringify(requestPayload)
     })
       .then(async (r) => {
@@ -8358,7 +8369,7 @@ async function checkPaymentStatus(orderId) {
     const statusEndpoint = isCartBatch
       ? `/api/cart/status/${encodeURIComponent(orderId)}`
       : `/api/payment/check/${orderId}`;
-    const fetchOpts = { cache: "no-store" };
+    const fetchOpts = { cache: "no-store", headers: orderTokenHeader(orderId) };
     if (typeof AbortController !== "undefined") {
       localCtrl = new AbortController();
       gPaymentCheckAbortCtrl = localCtrl;

@@ -15,7 +15,7 @@
       <h1 style="margin:0 0 8px;font-size:1.4rem">Xác Thực Chữ Ký Hoá Đơn DTHub</h1>
       <p class="aux-copy" style="margin:0 0 16px">Nhập mã hoá đơn hoặc quét mã QR trên hoá đơn để kiểm tra tính toàn vẹn dữ liệu.</p>
       <form method="get" action="/verify">
-        <input type="text" name="code" aria-label="Mã hoá đơn" value="{{ code }}" placeholder="Ví dụ: 1A2B3C-9F0E hoặc mã đơn" required>
+        <input type="text" name="code" aria-label="Mã hoá đơn" value="{{ code }}" placeholder="Ví dụ: 1A2B3C-9F0E" required>
         <button type="submit">Kiểm tra xác thực</button>
       </form>
       {% if result %}

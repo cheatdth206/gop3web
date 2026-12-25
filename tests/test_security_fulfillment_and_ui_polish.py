@@ -1,5 +1,6 @@
 import json
 from admin_helpers import seed_admin_session
+from order_owner import owner_headers
 import subprocess
 import sys
 import uuid
@@ -183,7 +184,8 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
             "không đủ số dư",
         )
         for url in endpoints:
-            resp = client.get(url)
+            code = url.rsplit("/", 1)[-1]
+            resp = client.get(url, headers=owner_headers(code))
             assert resp.status_code == 200, f"{url} returned {resp.status_code}"
             body_text = json.dumps(resp.get_json(), ensure_ascii=False).lower()
             for tok in forbidden_tokens:

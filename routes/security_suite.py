@@ -19,6 +19,12 @@ from models_growth_security import (
     ensure_growth_security_tables,
 )
 from routes.admin import admin_required, is_admin_authenticated, get_admin_password, extract_admin_token_from_request, verify_admin_auth_token
+from routes.orders import (
+    _consume_lookup_rate_limit,
+    get_client_ip,
+    is_authorized_cron_request,
+    order_status_caller_is_owner,
+)
 from services.auth_session import get_current_user
 from services.catalog_registry import DEFAULT_PUBLIC_BASE_URL
 from services.security_auth import (
@@ -304,7 +310,7 @@ def api_admin_flagged_order_decision(order_id: str):
         if meta is not None:
             meta.review_status = "approved" if decision == "approve" else "cancelled"
         if order is not None:
-            order.status = "pending" if decision == "approve" else "cancelled"
+            order.status = "PENDING" if decision == "approve" else "CANCELLED"
         db.commit()
         after = {"order_status": order.status if order else None, "review_status": meta.review_status if meta else None}
         log_admin_action(action="approve" if decision == "approve" else "update", entity="order", entity_id=order_id, before=before, after=after)
@@ -316,9 +322,18 @@ def api_admin_flagged_order_decision(order_id: str):
 # ---------------------------------------------------------------------------
 # #148 — Signed Invoices, Printable A4 /don/<id>/in & /verify
 # ---------------------------------------------------------------------------
+_VERIFY_RATE_LIMITED = {
+    "ok": False, "valid": False, "status": "rate_limited",
+    "message": "Bạn kiểm tra quá nhanh, vui lòng thử lại sau 1 phút.",
+}
+
+
 @security_suite_bp.route("/verify", methods=["GET"])
 def public_verify_invoice_page():
     code = safe_str(request.args.get("code"), max_len=64).strip()
+    if code and not _consume_lookup_rate_limit(get_client_ip()):
+        result = dict(_VERIFY_RATE_LIMITED)
+        return render_template("verify_invoice.html", code=code, result=result), 429
     result = verify_invoice_by_code(code) if code else None
     return render_template("verify_invoice.html", code=code, result=result)
 
@@ -326,6 +341,8 @@ def public_verify_invoice_page():
 @security_suite_bp.route("/api/verify", methods=["GET"])
 def api_verify_invoice():
     code = safe_str(request.args.get("code"), max_len=64).strip()
+    if code and not _consume_lookup_rate_limit(get_client_ip()):
+        return jsonify(_VERIFY_RATE_LIMITED), 429
     res = verify_invoice_by_code(code)
     return jsonify(res), (200 if res.get("ok") else 404 if res.get("status") == "not_found" else 400)
 
@@ -333,13 +350,16 @@ def api_verify_invoice():
 @security_suite_bp.route("/don/<string:order_id>/in", methods=["GET"])
 def printable_signed_invoice(order_id: str):
     ensure_growth_security_tables()
-    sig_info = issue_invoice_signature(order_id)
-    if sig_info is None:
-        abort(404)
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
-        if order is None:
+        # Same 404 for a stranger as for an unknown code, so the page cannot confirm that an order exists.
+        if order is None or not order_status_caller_is_owner(order):
+            abort(404)
+        if not models._is_order_paid_status(order.status, order.paid_at):
+            return Response("Hoá đơn chỉ có sau khi đơn đã thanh toán.", status=409, mimetype="text/plain")
+        sig_info = issue_invoice_signature(order.order_id)
+        if sig_info is None:
             abort(404)
         order_data = {
             "order_id": order.order_id,
@@ -386,6 +406,8 @@ def public_confirm_order_page(token: str):
 
 @security_suite_bp.route("/api/cron/order-confirmations", methods=["GET", "POST"])
 def api_cron_order_confirmations():
+    if not is_authorized_cron_request():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
     res = process_order_confirmations_cron()
     return jsonify({"ok": True, **res})
 
@@ -424,6 +446,8 @@ def api_admin_unconfirmed_orders():
 # ---------------------------------------------------------------------------
 @security_suite_bp.route("/api/cron/security-cleanup", methods=["GET", "POST"])
 def api_cron_security_cleanup():
+    if not is_authorized_cron_request():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
     cleaned_logins = cleanup_old_login_logs(90)
     cleaned_limits = cleanup_expired_attempt_limits()
     return jsonify({"ok": True, "cleaned_login_logs": cleaned_logins, "cleaned_attempt_limits": cleaned_limits})

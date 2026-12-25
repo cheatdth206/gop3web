@@ -272,7 +272,7 @@ def test_147_150_spam_soft_hold_and_bot_risk_scoring(sec_env):
 # ---------------------------------------------------------------------------
 # #148 — Signed Tamper-Evident Invoice & /verify
 # ---------------------------------------------------------------------------
-def test_148_signed_invoice_and_tamper_detection(sec_env):
+def test_148_signed_invoice_and_tamper_detection(sec_env, monkeypatch):
     client, _, Session, _ = sec_env
     _seed_order(Session, "ORD-INV-1001", amount=250000, status="completed")
 
@@ -280,6 +280,8 @@ def test_148_signed_invoice_and_tamper_detection(sec_env):
     assert sig_info is not None and len(sig_info["sig"]) == 16
 
     # Printable invoice page renders QR & signature
+    assert client.get("/don/ORD-INV-1001/in").status_code == 404  # a stranger with only the code
+    monkeypatch.setattr("routes.security_suite.order_status_caller_is_owner", lambda *a, **k: True)
     r_print = client.get("/don/ORD-INV-1001/in")
     assert r_print.status_code == 200 and sig_info["public_code"] in r_print.get_data(as_text=True)
 

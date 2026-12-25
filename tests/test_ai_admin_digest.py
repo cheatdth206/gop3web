@@ -29,7 +29,10 @@ def test_digest_feature_flag_and_cron_secret_protection(monkeypatch):
 
     client = app_mod.app.test_client()
     assert client.get("/api/admin/digest").status_code == 405
-    assert client.post("/api/admin/digest").status_code == 404
+    # Anonymous callers get the same 401 whether the feature is on or off, so they cannot probe the config.
+    assert client.post("/api/admin/digest").status_code == 401
+    monkeypatch.setenv("CRON_SECRET", "SUPER_CRON_SECRET_77")
+    assert client.post("/api/admin/digest", headers={"X-Cron-Secret": "SUPER_CRON_SECRET_77"}).status_code == 404
 
     monkeypatch.setenv("FEATURE_AI_ADMIN_DAILY_DIGEST", "true")
     monkeypatch.setenv("CRON_SECRET", "SUPER_CRON_SECRET_77")

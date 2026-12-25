@@ -24,7 +24,8 @@ import routes.orders as orders_routes
 from app import app
 from utils import now_gmt7
 
-PHONE = "0911222333"
+# Not the number other suites share: finished orders here must never feed that number's VIP tier.
+PHONE = "0965002244"
 EMAIL = "qa-test-recipient@example.invalid"
 USERNAME = "qa_test_username"
 UID = "QA-UID-7770001"
@@ -43,10 +44,29 @@ STATUS_URLS = (
 )
 
 
+_CREATED_IDS = []
+
+
 @pytest.fixture(autouse=True)
 def _no_bank_calls(monkeypatch):
     monkeypatch.setattr(orders_routes, "fetch_and_sync_zalopay_bank", lambda *a, **k: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _remove_orders_this_module_created():
+    """The local dev database is shared by the whole suite: leave no orders (or VIP spend) behind."""
+    yield
+    models.init_db()
+    db = models.SessionLocal()
+    try:
+        db.query(models.Order).filter(
+            (models.Order.order_id.in_(_CREATED_IDS)) | (models.Order.zalo == PHONE)
+        ).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+        _CREATED_IDS.clear()
 
 
 def _scope_hash(scope: str) -> str:
@@ -86,6 +106,7 @@ def _make_order(*, status="PENDING", vip=False, batch_code=None, scope=None, use
     db.add(order)
     db.commit()
     db.close()
+    _CREATED_IDS.append(oid)
     return oid, token
 
 

@@ -7,7 +7,7 @@ delivery target or private install links through the public status endpoints:
 
 The caller proves ownership by one of: the browser that created the order, a
 /tra-cuu session verified for that exact order, the per-order token header, or the
-logged-in account that owns it. Everyone else gets a minimal allowlisted payload.
+logged-in account that owns it. Everyone else gets the same 404 as for an unknown code.
 
 Every value below is a fake QA sentinel; nothing here touches real data.
 """
@@ -124,14 +124,17 @@ def _assert_no_pii(text: str, token: str = ""):
 def test_stranger_with_only_order_code_gets_no_pii(url, status):
     oid, token = _make_order(status=status)
     r = app.test_client().get(url.format(oid=oid))
-    assert r.status_code == 200
-    body = r.get_json()
-    assert body["success"] is True
-    # The polling UI keeps working: status, paid flag and expiry are still present.
-    assert body["status"] == status
-    assert "is_paid" in body and "expires_at_ms" in body
+    # Same answer as for a code that does not exist, so the code cannot be confirmed by guessing.
+    unknown = app.test_client().get(url.format(oid="QBDOESNOTEXIST"))
+    assert r.status_code == unknown.status_code == 404
+    assert r.get_json() == unknown.get_json()
     _assert_no_pii(_dump(r), token)
-    assert "no-store" in r.headers["Cache-Control"]  # private data must never be cached
+    owner = app.test_client().get(url.format(oid=oid), headers={"X-Order-Token": token})
+    body = owner.get_json()
+    # The buyer's polling UI keeps working: status, paid flag and expiry are still present.
+    assert body["success"] is True and body["status"] == status
+    assert "is_paid" in body and "expires_at_ms" in body
+    assert "no-store" in owner.headers["Cache-Control"]  # private data must never be cached
 
 
 def test_stranger_gets_no_private_vip_install_links():
@@ -207,8 +210,7 @@ def test_cart_batch_status_hides_children_from_strangers_but_not_from_the_owner(
     a, ta = _make_order(batch_code=bcode, scope=scope, suffix="-1")
     b, tb = _make_order(batch_code=bcode, scope=scope, suffix="-2")
     stranger = app.test_client().get(f"/api/cart/status/{bcode}")
-    assert stranger.status_code == 200
-    assert stranger.get_json()["success"] is True
+    assert stranger.status_code == 404
     _assert_no_pii(_dump(stranger), ta)
     assert tb not in _dump(stranger)
     # The /api/payment/check alias used by older pages is covered as well.
@@ -264,7 +266,7 @@ def test_real_creation_flow_stamps_ownership_so_the_creator_is_not_masked(monkey
         mine = creator.get(f"/api/orders/{oid}/status").get_json()
         assert mine["order"]["zalo"] == PHONE
         stranger = app.test_client().get(f"/api/orders/{oid}/status")
-        assert stranger.get_json()["status"] == "PENDING"
+        assert stranger.status_code == 404
         _assert_no_pii(_dump(stranger))
         assert uid not in _dump(stranger)
     finally:

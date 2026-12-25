@@ -33,6 +33,12 @@
       --font-body: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
+    html[data-theme="anime-paper"] {
+      --paper: #FFF9EC;
+      --surface: #FFFEFA;
+      --surface-2: #FBF1DC;
+    }
+
     html[data-theme="dark"] {
       color-scheme: dark;
       --paper: #0B0F19;
@@ -256,13 +262,16 @@
     @media (min-width: 520px) {.offline-actions {grid-template-columns:repeat(2,minmax(0,1fr));}}
     @media (max-width: 519px) {.offline-actions {grid-template-columns:minmax(0,1fr);}}
   </style>
+  <!-- Cached for use without a network, so the theme code is inline instead of partials/theme_head.html. -->
   <script>
     (function () {
       try {
         var saved = localStorage.getItem("dth:theme");
-        if (saved === "dark") {
-          document.documentElement.dataset.theme = "dark";
-        }
+        var systemDark = saved === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = saved === "dark" || systemDark ? "dark" : (saved === "anime-paper" ? "anime-paper" : "light");
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#0B0F19" : (theme === "anime-paper" ? "#FFF9EC" : "#F8FAFC"));
       } catch (_) {}
     })();
   </script>

@@ -29,7 +29,7 @@ def test_markup_is_rejected_outright(raw):
     ("  ab-cd_12  ", "ab-cd_12"),
     ("-- XYZ789 --", "XYZ789"),
     ("https://example.com/invite?code=QWER1234&utm=1", "QWER1234"),
-    ("mã mời: ABCD1234", "mmiABCD1234"),  # old, unchanged behaviour: only the markup case is new
+    ("mã mời: ABCD1234", "ABCD1234"),  # the label is not part of the code
     ("", ""),
     (None, ""),
 ])

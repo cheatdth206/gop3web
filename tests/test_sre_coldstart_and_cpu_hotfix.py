@@ -1,5 +1,6 @@
 import datetime
 import pathlib
+from order_owner import owner_headers
 import time
 import uuid
 
@@ -218,7 +219,7 @@ def test_cart_status_global_12s_bank_cooldown_and_zero_partner_calls_when_pendin
     client = app.test_client()
     try:
         # 1st poll triggers bank sync ONCE across the 4-item cart
-        r1 = client.get(f"/api/cart/status/{bcode}")
+        r1 = client.get(f"/api/cart/status/{bcode}", headers=owner_headers(bcode))
         assert r1.status_code == 200
         d1 = r1.get_json()
         assert d1["ok"] is True
@@ -229,8 +230,8 @@ def test_cart_status_global_12s_bank_cooldown_and_zero_partner_calls_when_pendin
         # are blocked by DB global 12s cooldown -> 0 bank calls!
         monkeypatch.setattr(orders_routes, "_last_payment_check_sync_ts", 0)
         models.reset_global_bank_scan_cooldown(clear_db=False)
-        r2 = client.get(f"/api/cart/status/{bcode}")
-        r3 = client.get(f"/api/cart/status/{bcode}")
+        r2 = client.get(f"/api/cart/status/{bcode}", headers=owner_headers(bcode))
+        r3 = client.get(f"/api/cart/status/{bcode}", headers=owner_headers(bcode))
         assert r2.status_code == 200
         assert r3.status_code == 200
         assert len(bank_calls) == 1

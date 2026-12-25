@@ -18,16 +18,16 @@ from services.ai_common import InMemoryRateLimiter
 _MODEL_LIMITER = InMemoryRateLimiter(max_requests=6, window_seconds=60.0)
 PAGE_SIZE = 8
 LATE_MINUTES = 30
-PAID_STATUSES = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+PAID_STATUSES = ("PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")  # = models.PAID_STATUSES
 STATUS_LABELS = {
-    "PAID": "Đã thanh toán", "PROCESSING": "Đang xử lý",
+    "PAID": "Đã thanh toán", "DISPATCHING": "Đang gửi đơn", "PROCESSING": "Đang xử lý",
     "COMPLETED": "Hoàn tất", "DONE": "Hoàn tất", "SUCCESS": "Hoàn tất",
     "FAILED": "Lỗi — cần kiểm tra", "REFUNDED": "Đã hoàn tiền",
     "CANCELLED": "Đã hủy", "EXPIRED": "Hết hạn",
     "PARTIAL_PAID": "Thanh toán thiếu", "PENDING": "Chờ thanh toán",
 }
 STATUS_ICONS = {
-    "PAID": "💳", "PROCESSING": "🟡",
+    "PAID": "💳", "DISPATCHING": "🟡", "PROCESSING": "🟡",
     "COMPLETED": "✅", "DONE": "✅", "SUCCESS": "✅",
     "FAILED": "🔴", "REFUNDED": "↩️", "CANCELLED": "🚫",
     "EXPIRED": "⌛", "PARTIAL_PAID": "⚠️", "PENDING": "⏳",
@@ -232,7 +232,7 @@ def _finance(db, models, period: str, cfg: dict) -> str:
     ]
     unknown = int(b.get("unknown_cost_orders") or 0)
     if unknown:
-        lines.append(f"\n⚠️ Còn {unknown} đơn chưa xác minh giá vốn; lợi nhuận chưa phải số cuối cùng.")
+        lines.append(f"\n⚠️ Còn {unknown} đơn chưa xác minh giá vốn; lợi nhuận trên chưa tính các đơn này nên chưa phải số cuối cùng.")
     else:
         lines.append("\n<i>Lợi nhuận theo công thức Admin, không phải báo cáo kế toán đã kiểm toán.</i>")
     return "\n".join(lines)

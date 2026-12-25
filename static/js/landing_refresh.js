@@ -334,6 +334,8 @@
       heroSearchForm.addEventListener("submit", (ev) => {
         ev.preventDefault();
         const q = String(heroSearchInput.value || "").trim();
+        const oldFeedback = $("heroQuickSearchFeedback");
+        if (oldFeedback) oldFeedback.textContent = "";
         if (!q) return;
         const ql = q.toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
         if (/^https?:\/\//i.test(q)) {

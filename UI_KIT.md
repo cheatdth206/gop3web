@@ -4,6 +4,23 @@ Single-source-of-truth design system for DTHub (`static/css/tokens.css`, `static
 
 All pages inherit Clean Trust tokens and primitives automatically via `templates/partials/theme_head.html`. Downstream stylesheets MUST consume `var(--*)` exclusively with zero hardcoded hex or `rgba()`.
 
+> **Giao diện đang chạy (cập nhật 25/12/2026): Soft Neubrutalism × Bento.** Nguồn duy nhất của màu, bo góc và bóng là
+> khối `--bb-*` trong `static/css/tokens.css`. Các bảng màu "Clean Trust" bên dưới là lớp token cũ mà một số trang còn dùng; chỗ nào khác bảng này thì theo bảng này.
+>
+> | Vai trò | Biến | Sáng | Tối | Anime Paper |
+> |---|---|---|---|---|
+> | Nền trang | `--bb-paper` | `#F8FAFC` | `#0D121D` | `#FFF9EC` |
+> | Nền thẻ | `--bb-surface` | `#FFFFFF` | `#172131` | `#FFFEFA` |
+> | Chữ, viền | `--bb-ink` | `#0F172A` | `#E2E8F0` | `#0F172A` |
+> | Nút chính (chữ trắng) | `--bb-indigo` | `#4F46E5` | `#4F46E5` | `#4F46E5` |
+> | Nhấn | `--bb-yellow` | `#FEF08A` | `#453B18` | `#FEF08A` |
+>
+> - Thẻ ngoài: viền `2px`, bo `--bb-radius-card` (20px), bóng cứng `4px 4px 0`, không dùng bóng mờ.
+> - Ô nhập và nút: bo `--bb-radius-control` (14px), vùng bấm trên điện thoại tối thiểu 44×44px.
+> - Cỡ chữ dùng `rem` để nút A+ (115%, 130%) có tác dụng. Chữ thường đạt tương phản từ 4,5:1.
+> - Không đặt chữ `#6366F1` trên nền tối hoặc chữ trắng trên `#6366F1`; dùng `#A5B4FC` và `#4F46E5`.
+> - Khi viết CSS mới, dùng biến `--bb-*`. Mã màu viết cứng còn lại trong các file cũ là nợ kỹ thuật, dọn dần theo từng màn hình.
+
 ---
 
 ## 1. Typography & Self-Hosted Font

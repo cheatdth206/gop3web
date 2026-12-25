@@ -38,7 +38,7 @@ logger = logging.getLogger("admin_executive_kpi")
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _BUNDLED_FONTS_DIR = os.path.join(_BASE_DIR, "private_assets", "fonts")
 
-_PAID_STATUSES = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+_PAID_STATUSES = models.PAID_STATUSES
 _SVC_LABELS = {
     "chungsuc": "Chung Sức LQ",
     "hotlike": "Tăng Hot LQ",
@@ -46,7 +46,16 @@ _SVC_LABELS = {
     "mxh": "Mạng Xã Hội",
     "premium": "Chợ Premium",
     "bundle": "Combo Ưu Đãi",
+    "digital_stock": "Kho Số",
 }
+
+
+def _profit_text(bucket: dict) -> str:
+    """Profit label that never presents an incomplete figure as the final one."""
+    unknown = int(bucket.get("unknown_cost_orders") or 0)
+    if unknown:
+        return f"Chưa đủ giá vốn (thiếu {unknown} đơn)"
+    return format_currency_vnd(int(bucket.get("real_net_profit") or 0))
 
 
 def _to_vn_date(dt_val):
@@ -95,38 +104,28 @@ def build_daily_executive_brief(db=None) -> dict:
 
         created_today = 0
         paid_today = 0
-        today_revenue = 0
-        today_cost = 0
-        svc_rev_today: dict[str, int] = {}
-        svc_cnt_today: dict[str, int] = {}
 
         from config_manager import config_manager
         cost_cfg = config_manager.load_config() or {}
         for o in recent_orders:
             odate = _to_vn_date(o.created_at)
             st = str(o.status or "").upper()
-            amt = int(o.amount or 0)
-            cost = models.estimate_order_partner_cost(o, cfg=cost_cfg)
             is_paid = st in _PAID_STATUSES
 
             if odate == today:
                 created_today += 1
                 if is_paid:
-                    paid_today += 1
-                    today_revenue += amt
-                    today_cost += cost
-                    sk = str(o.service_type or "mxh").strip().lower()
-                    svc_rev_today[sk] = svc_rev_today.get(sk, 0) + amt
-                    svc_cnt_today[sk] = svc_cnt_today.get(sk, 0) + 1
+                    paid_today += 1  # of the orders created today, for the conversion rate
 
             paid_date = _to_vn_date(o.paid_at or o.created_at)
-            if st in {"PAID", "PROCESSING", "COMPLETED", "DONE"} and paid_date in day_buckets:
+            if is_paid and paid_date in day_buckets:
                 day_buckets[paid_date] += models.extract_order_financials(o, cfg=cost_cfg)["cash_paid_amount"]
 
         canonical = models.get_profit_summary(sess, cfg=cost_cfg)["today"]
         today_revenue = int(canonical["cash_revenue"])
         today_cost = int(canonical["cost"])
-        today_profit = int(canonical["real_net_profit"])
+        today_profit = canonical["real_net_profit"]
+        today_profit_text = _profit_text(canonical)
         svc_rev_today = {name: int(item["cash_revenue"]) for name, item in canonical["by_service"].items() if item["orders"]}
         svc_cnt_today = {name: int(item["orders"]) for name, item in canonical["by_service"].items() if item["orders"]}
         conv_rate = round((paid_today * 100.0 / created_today), 1) if created_today > 0 else 0.0
@@ -173,7 +172,7 @@ def build_daily_executive_brief(db=None) -> dict:
             f"🕒 <i>{html.escape(now_dt.strftime('%d/%m/%Y %H:%M'))} (GMT+7)</i>",
             "━━━━━━━━━━━━━━━━━━",
             f"💰 <b>Doanh thu hôm nay:</b> {html.escape(format_currency_vnd(today_revenue))}",
-            f"📈 <b>Lãi ròng thực tế:</b> {html.escape(format_currency_vnd(today_profit))}",
+            f"📈 <b>Lãi ròng thực tế:</b> {html.escape(today_profit_text)}",
             f"⚡ <b>Tỷ lệ chuyển đổi VietQR:</b> {conv_rate}% ({paid_today}/{created_today} đơn đã TT)",
             "━━━━━━━━━━━━━━━━━━",
             "🏆 <b>Top 3 dịch vụ hôm nay:</b>",
@@ -201,7 +200,9 @@ def build_daily_executive_brief(db=None) -> dict:
             "today_revenue_formatted": format_currency_vnd(today_revenue),
             "today_cost": today_cost,
             "today_profit": today_profit,
-            "today_profit_formatted": format_currency_vnd(today_profit),
+            "today_profit_formatted": today_profit_text,
+            "known_cost_net_profit": canonical["known_cost_net_profit"],
+            "unknown_cost_orders": canonical["unknown_cost_orders"],
             "created_today": created_today,
             "paid_today": paid_today,
             "conversion_rate_pct": conv_rate,
@@ -257,6 +258,8 @@ def _empty_brief() -> dict:
         "today_cost": 0,
         "today_profit": 0,
         "today_profit_formatted": "0đ",
+        "known_cost_net_profit": 0,
+        "unknown_cost_orders": 0,
         "created_today": 0,
         "paid_today": 0,
         "conversion_rate_pct": 0.0,

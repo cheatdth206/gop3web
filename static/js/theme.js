@@ -102,8 +102,8 @@
     } catch {
       // Fallback below
     }
-    if (mode === "dark") return "#191640";
-    return "#FBFAFF";
+    if (mode === "dark") return "#111827";
+    return mode === "anime-paper" ? "#FFF9EC" : "#FFFFFF";
   }
 
   function cssColorToHex(cssColor) {

@@ -123,9 +123,11 @@ html[data-theme="anime-paper"] {
 }
 
 html[data-theme="anime-paper"] {
-  --paper: #FFF9FB;
-  --paper-2: #FFF0F6;
-  --surface: #FFFDFB;
+  --bg-page: #FFF9EC;
+  --bg-card: #FFFEFA;
+  --paper: #FFF9EC;
+  --paper-2: #FBF1DC;
+  --surface: #FFFEFA;
   --grid: rgba(214, 25, 126, 0.065);
   --sh-card: 0 7px 0 -1px rgba(39, 37, 58, 0.16);
 }

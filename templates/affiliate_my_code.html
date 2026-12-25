@@ -12,6 +12,9 @@
   {% include 'partials/aux_public_start.html' %}
   <main id="main-content" class="wrap dth-aux-main dth-aux-main--affiliate">
     <h1>Mã Giới Thiệu CTV Của Tôi</h1>
+    {% if not logged_in %}
+    <div class="card">Vui lòng <a href="/dang-nhap?next=/affiliate/ma-cua-toi">đăng nhập</a> để xem mã giới thiệu, link chia sẻ và hoa hồng của bạn.</div>
+    {% else %}
     <form class="card" method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <label>Từ ngày <input type="date" name="from" value="{{ date_from }}"></label>
       <label>Đến ngày <input type="date" name="to" value="{{ date_to }}"></label>
@@ -29,6 +32,7 @@
     {% else %}
     <div class="card">Bạn chưa có mã CTV nào được gán. Vui lòng liên hệ quản trị viên.</div>
     {% endfor %}
+    {% endif %}
   </main>
   {% include 'partials/aux_public_end.html' %}
 </body>

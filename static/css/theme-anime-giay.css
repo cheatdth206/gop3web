@@ -70,7 +70,7 @@ body {
   background-color: var(--paper);
   color: var(--text-body);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.6;
   overflow-x: clip;
 }
@@ -131,6 +131,20 @@ body:not(.admin-page):not(.admin-login-page):not(.admin-shell) {
   background-color: var(--bg-page);
   background-image: linear-gradient(var(--bb-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--bb-grid-line) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+/* Anime Paper keeps its warm cream canvas on every public page, including login. */
+html[data-theme="anime-paper"] body:not(.admin-page):not(.admin-login-page):not(.admin-shell) {
+  --bg-page: #FFF9EC;
+  --bg-card: #FFFEFA;
+  --bg-elevated: #FFFEFA;
+  --paper: #FFF9EC;
+  --paper-2: #FBF1DC;
+  --surface: #FFFEFA;
+  --surface-2: #FFF9EC;
+  --color-bg: #FFF9EC;
+  --color-bg-subtle: #FBF1DC;
+  --color-surface: #FFFEFA;
 }
 
 html[data-theme="dark"] body:not(.admin-page):not(.admin-login-page):not(.admin-shell),
@@ -462,13 +476,13 @@ body.reviews-page .reviews-summary-hero > * {
   background: var(--violet-soft);
   border: var(--bw-soft) solid #CFC8F8;
   color: var(--violet-press);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   border-radius: var(--r-pill);
 }
 
 .dth-ux-hero-sub {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.6;
   color: var(--text-body);
 }
@@ -578,7 +592,7 @@ body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .vip-submit-btn {
   padding: 0 20px;
   border-radius: var(--r-pill);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.2;
   cursor: pointer;
@@ -721,7 +735,7 @@ body:not(.admin-page) .ct-btn--ghost:hover:not(:disabled) {
 body:not(.admin-page) .ct-btn--sm {
   min-height: 36px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   border-width: var(--bw-soft);
 }
 
@@ -785,7 +799,7 @@ body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
   border: var(--bw-soft) solid var(--line-soft);
   background: var(--surface);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-soft);
   white-space: nowrap;
@@ -795,7 +809,7 @@ body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
 .dth-amount-chip {
   min-height: 48px;
   padding: 0 18px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
 }
 
@@ -875,7 +889,7 @@ body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
   padding: 2px 10px;
   border-radius: var(--r-pill);
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.25;
   border: 1px solid var(--line-soft);
@@ -960,7 +974,7 @@ body:not(.admin-page) .dth-zalo-btn[aria-disabled="true"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -1015,7 +1029,7 @@ body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .form-input {
   min-height: 48px;
   padding: 12px 14px;
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 1rem;
   border: var(--bw-soft) solid var(--line-soft);
   border-radius: var(--r-input);
   background: var(--surface);
@@ -1057,7 +1071,7 @@ body:not(.admin-page):not(.admin-login-page):not(.admin-shell) .dth-wizard-input
 .field-error,
 .ct-field__error {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
   color: var(--danger);
   min-height: 16px;
@@ -1088,7 +1102,7 @@ body:not(.admin-page):not(.admin-login-page):not(.admin-shell) div.mxh-picker-se
 .dth-wizard-field label,
 .ct-field__label,
 .seo-tool-label {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-soft);
 }
@@ -1210,7 +1224,7 @@ body.lh-landing-body .site-header .header-actions .lookup-header-btn {
   .dth-sticky-btn {
     border-radius: var(--r-input);
     color: var(--text-muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 
@@ -1457,7 +1471,7 @@ label:has(.privacy-consent-checkbox) {
 }
 
 .admin-login-page .admin-input {
-  font-size: max(16px, 1rem) !important;
+  font-size: max(1rem, 1rem) !important;
   min-height: 48px !important;
 }
 
@@ -1517,7 +1531,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   }
 
   .ct-table--responsive tbody td::before {
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 700;
     color: var(--ink-soft);
   }
@@ -1661,7 +1675,7 @@ body:not(.admin-page) .vip-tier-table thead th {
 
 :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .footer-desc {
   color: var(--bb-footer-muted) !important;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.35;
   margin: 2px 0 0;
 }
@@ -1684,7 +1698,7 @@ body:not(.admin-page) .vip-tier-table thead th {
 
 :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .site-legal-meta {
   color: var(--bb-footer-muted) !important;
-  font-size: 10.5px;
+  font-size: 0.6562rem;
   line-height: 1.3;
   text-align: center;
   white-space: normal !important;
@@ -1699,7 +1713,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   border-top: 1px solid var(--bb-footer-line);
   margin: 0 !important;
   padding: 5px 16px !important;
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.25;
 }
 
@@ -1765,7 +1779,7 @@ body:not(.admin-page) .vip-tier-table thead th {
   box-shadow: none !important;
   min-height: 44px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1808,13 +1822,9 @@ body:not(.admin-page) .vip-tier-table thead th {
     margin: 0 !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .footer-desc {
-    font-size: 11px !important;
+    font-size: 0.6875rem !important;
     line-height: 1.25 !important;
     margin: 0 !important;
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-grid {
     display: grid !important;
@@ -1833,7 +1843,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     height: 34px !important;
     padding: 0 !important;
     margin: 0 !important;
-    font-size: 12px !important;
+    font-size: 0.75rem !important;
     border-bottom: 1px solid var(--bb-footer-line);
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-link-list {
@@ -1849,7 +1859,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     min-width: 44px !important;
     padding: 0 6px !important;
     margin: -6px 0 !important;
-    font-size: 11.5px !important;
+    font-size: 0.7188rem !important;
     line-height: 1.15 !important;
   }
 }
@@ -1890,7 +1900,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     height: 20px !important;
     margin: 0 0 6px !important;
     padding: 0 0 0 6px !important;
-    font-size: 11.5px;
+    font-size: 0.7188rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     opacity: 0.92;
@@ -1913,7 +1923,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     min-width: 0 !important;
     padding: 2px 6px !important;
     margin: 0 !important;
-    font-size: 12.5px;
+    font-size: 0.7812rem;
     line-height: 1.35;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-bottom-bar {
@@ -1928,7 +1938,7 @@ body:not(.admin-page) .vip-tier-table thead th {
     padding: 8px 0 !important;
   }
   :where(body:not(.admin-page):not(.admin-login-page):not(.admin-shell)) footer.site-footer .ct-footer-copy {
-    font-size: 11.5px;
+    font-size: 0.7188rem;
     color: var(--bb-footer-muted);
     white-space: nowrap;
   }

@@ -444,7 +444,9 @@ def test_unmatched_transactions_groupby_counts_full_db_beyond_limit_100(isolated
     assert resp.status_code == 200
     data = resp.get_json()
     assert data["ok"] is True
-    assert len(data["transactions"]) == 100
+    # The display cap is per status, so a long unmatched list cannot push out the other tabs.
+    shown = [str(t.get("status") or "PENDING").upper() for t in data["transactions"]]
+    assert (shown.count("PENDING"), shown.count("MATCHED"), shown.count("IGNORED")) == (100, 2, 1)
     assert data["unmatched_count"] == 102
     assert data["matched_count"] == 2
     assert data["ignored_count"] == 1

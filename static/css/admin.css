@@ -7315,6 +7315,10 @@ table.seo-url-table,
   color: var(--status-purple);
 }
 
+html[data-theme="dark"] .btn-unmatched-voucher:not(:hover):not(:disabled) {
+  color: #C7D2FE;
+}
+
 .btn-unmatched-voucher:hover:not(:disabled) {
   background: var(--admin-purple);
   border-color: var(--admin-purple);

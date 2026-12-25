@@ -32,6 +32,11 @@
   let gUnmatchedLastScanState = null;
   let gUnmatchedPromise = null;
   let gUnmatchedCounts = null;
+  // Server totals ({UNMATCHED: {count, amount}, …}) and the filters they were computed for.
+  let gUnmatchedFiltered = null;
+  let gUnmatchedFilterKey = "";
+  let gBankLogTotalAmount = 0;
+  let gBankLogFilterKey = "";
   let gUnmatchedKnownPendingIds = new Set();
   let gUnmatchedNewlyArrivedIds = new Set();
   let gUnmatchedDrafts = new Map();
@@ -140,7 +145,7 @@
     const apiMargin = finiteOrNull(bucket.profit_margin_pct);
     const marginPct = apiMargin !== null
       ? apiMargin
-      : (grossRev > 0 ? Number(((netProfit * 100) / grossRev).toFixed(1)) : 0);
+      : (cashRev > 0 ? Number(((netProfit * 100) / cashRev).toFixed(1)) : 0);
     const paidOrders = Number(bucket.paid_orders || 0);
     const vouchOrders = Number(bucket.voucher_orders_count || 0);
 
@@ -161,7 +166,11 @@
     setText("dashTodayProfit", profitText);
     // Number first: the Maple data bridge reads it with parseInt().
     setText("statUnknownCostOrders", `${unknownCost} đơn chưa có giá vốn`);
-    setText(["statTodayCost", "dashTodayCost"], bucket.cost_formatted || C.formatVND(costVal));
+    const costNote = unknownCost ? ` (thiếu ${unknownCost.toLocaleString("vi-VN")} đơn)` : "";
+    // Cost of refunded orders the partner did not cancel: shown beside the profit, not subtracted from it.
+    const lostOrders = Number(bucket.refunded_partner_orders || 0);
+    setText("statRefundedPartnerCost", lostOrders > 0 ? `Chưa trừ ${bucket.refunded_partner_cost_formatted} vốn của ${lostOrders} đơn đã hoàn` : "");
+    setText(["statTodayCost", "dashTodayCost"], `${bucket.cost_formatted || C.formatVND(costVal)}${costNote}`);
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
     // Shown right after "Gộp (kỳ)", so it has to be the same measure: cash + voucher.
     const monthGross = Number(monthP.gross_revenue ?? (Number(monthP.cash_revenue ?? monthP.revenue ?? 0) + Number(monthP.voucher_revenue || 0)));
@@ -189,7 +198,7 @@
       marginBadge.textContent = unknownCost ? "Biên lãi: chưa đủ giá vốn" : `Biên lãi: ${marginPct > 0 ? "+" : ""}${marginPct.toFixed(1)}%`;
       marginBadge.classList.toggle("is-negative", !unknownCost && marginPct < 0);
     }
-    formatMarginBadge("statMonthMarginPct", monthProfitVal, monthP.gross_revenue ?? monthP.revenue ?? 0, "Lãi tháng");
+    formatMarginBadge("statMonthMarginPct", monthProfitVal, monthP.cash_revenue ?? monthP.revenue ?? 0, "Lãi tháng");
     if (monthUnknownCost) {
       const monthMarginEl = document.getElementById("statMonthMarginPct");
       if (monthMarginEl) {
@@ -218,12 +227,12 @@
       const sApiMargin = finiteOrNull(s.profit_margin_pct);
       const sMargin = sApiMargin !== null
         ? sApiMargin
-        : (sGross > 0 ? Number(((sProfit * 100) / sGross).toFixed(1)) : 0);
+        : (sCash > 0 ? Number(((sProfit * 100) / sCash).toFixed(1)) : 0);
       const sAvg = sOrders > 0 ? Math.round(sGross / sOrders) : 0;
 
       setText(`bd${prefix}Orders`, `${sOrders.toLocaleString("vi-VN")} đơn`);
       setText(`bd${prefix}Rev`, C.formatVND(sCash));
-      setText(`bd${prefix}Cost`, C.formatVND(sCost));
+      setText(`bd${prefix}Cost`, `${C.formatVND(sCost)}${sUnknownCost ? ` (thiếu ${sUnknownCost} đơn)` : ""}`);
 
       const pEl = document.getElementById(`bd${prefix}Profit`);
       if (pEl) {
@@ -881,20 +890,35 @@
     updateUnmatchedLastScanLabel();
   }
 
+  // Filters of the cashflow page, sent to the server so its totals cover every matching row.
+  function readCashflowFilters() {
+    const val = (id) => String(document.getElementById(id)?.value || "").trim();
+    const params = new URLSearchParams();
+    const pairs = { date_from: val("cashflowDateFrom"), date_to: val("cashflowDateTo"), q: val("unmatchedSearchInput") };
+    Object.entries(pairs).forEach(([k, v]) => { if (v) params.set(k, v); });
+    return params;
+  }
+
   async function fetchBankLogPage(page = gBankLogPage, options = {}) {
     const C = window.AdminCore;
     if (!C) return null;
     const reqPage = Math.max(1, Number(page) || 1);
     gBankLogPage = reqPage;
+    const params = readCashflowFilters();
+    const filterKey = params.toString();
+    params.set("page", String(reqPage));
+    params.set("per_page", String(gBankLogPerPage));
     try {
       const logData = await C.adminFetch(
-        `/api/admin/bank-transactions?page=${encodeURIComponent(reqPage)}&per_page=${encodeURIComponent(gBankLogPerPage)}`,
+        `/api/admin/bank-transactions?${params.toString()}`,
         { timeoutMs: 12000 }
       );
       if (logData && Array.isArray(logData.transactions)) {
         gBankLogError = "";
         window.__dthBankLogItems = logData.transactions;
         gBankLogTotalCount = Number(logData.total_count ?? logData.transactions.length);
+        gBankLogTotalAmount = Number(logData.total_amount ?? 0);
+        gBankLogFilterKey = filterKey;
         gBankLogTotalPages = Math.max(1, Number(logData.total_pages ?? 1));
         gBankLogPage = Math.max(1, Number(logData.page ?? reqPage));
         setText("unmatchedCountBankLog", String(gBankLogTotalCount));
@@ -1152,7 +1176,7 @@
           }
           ${
             item.mismatch_reason
-              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-amber, #d97706);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${item.needs_refund ? "<strong>Cần hoàn tiền</strong> • " : ""}${C.escapeHtml(item.mismatch_reason)}</div>`
+              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--warning, #92400E);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${item.needs_refund ? "<strong>Cần hoàn tiền</strong> • " : ""}${C.escapeHtml(item.mismatch_reason)}</div>`
               : ""
           }
         </td>
@@ -1244,8 +1268,23 @@
       return hay.includes(q);
     });
 
-    const filteredSum = filtered.reduce((acc, it) => acc + Math.max(0, Number(it.amount || 0)), 0);
-    setText("cashflowFilteredCount", filtered.length.toLocaleString("vi-VN"));
+    // The list holds the newest rows only; count and sum come from the server for the whole filter.
+    let filteredCount = filtered.length;
+    let filteredSum = filtered.reduce((acc, it) => acc + Math.max(0, Number(it.amount || 0)), 0);
+    const filterKeyNow = readCashflowFilters().toString();
+    if (gUnmatchedFilter === "BANK_LOG") {
+      if (Array.isArray(window.__dthBankLogItems) && gBankLogFilterKey === filterKeyNow) {
+        filteredCount = Number(gBankLogTotalCount || 0);
+        filteredSum = gBankLogTotalAmount;
+      }
+    } else if (gUnmatchedFiltered && gUnmatchedFilterKey === filterKeyNow) {
+      const groups = ["UNMATCHED", "MATCHED", "IGNORED"].includes(gUnmatchedFilter) ? [gUnmatchedFilter] : ["UNMATCHED", "MATCHED", "IGNORED"];
+      filteredCount = groups.reduce((acc, g) => acc + Number(gUnmatchedFiltered[g]?.count || 0), 0);
+      filteredSum = groups.reduce((acc, g) => acc + Number(gUnmatchedFiltered[g]?.amount || 0), 0);
+    }
+    setText("cashflowFilteredCount", filteredCount > filtered.length
+      ? `${filtered.length.toLocaleString("vi-VN")} / ${filteredCount.toLocaleString("vi-VN")}`
+      : filteredCount.toLocaleString("vi-VN"));
     setText("cashflowFilteredAmount", C.formatVND(filteredSum));
     setText("cashflowStatFilteredSum", C.formatVND(filteredSum));
 
@@ -1348,6 +1387,17 @@
     });
   }
 
+  let gUnmatchedServerSearchTimer = 0;
+  // A filter changed while a silent refresh is still running must not be dropped by it.
+  async function reloadCashflowForFilter() {
+    try { if (gUnmatchedPromise) await gUnmatchedPromise; } catch (_) {}
+    await loadUnmatchedTransactions({ silent: true });
+    if (gUnmatchedFilter === "BANK_LOG" || gBankLogFilterKey !== readCashflowFilters().toString()) {
+      await fetchBankLogPage(1, { silent: true, skipBanner: true });
+      renderUnmatchedRows();
+    }
+  }
+
   async function loadUnmatchedTransactions(options = {}) {
     const tbody = getUnmatchedTbody();
     if (!tbody) return null;
@@ -1368,10 +1418,9 @@
       const qsParams = new URLSearchParams();
       if (liveScan) qsParams.set("live_scan", "1");
       if (forceScan) qsParams.set("force", "1");
-      const dateFrom = String(document.getElementById("cashflowDateFrom")?.value || "").trim();
-      const dateTo = String(document.getElementById("cashflowDateTo")?.value || "").trim();
-      if (dateFrom) qsParams.set("date_from", dateFrom);
-      if (dateTo) qsParams.set("date_to", dateTo);
+      const filterParams = readCashflowFilters();
+      const filterKey = filterParams.toString();
+      filterParams.forEach((v, k) => qsParams.set(k, v));
       const qsStr = qsParams.toString();
       const data = await C.adminFetch(`/api/admin/unmatched-transactions${qsStr ? `?${qsStr}` : ""}`, {
         timeoutMs: liveScan ? 18000 : 12000,
@@ -1389,15 +1438,19 @@
         typeof data.matched_count === "number" ||
         typeof data.ignored_count === "number"
       ) {
+        const inFilter = (group, fallback) => Number(data.filtered?.[group]?.count ?? fallback ?? 0);
         gUnmatchedCounts = {
-          total: Number(data.total_count ?? nextItems.length),
-          unmatched: Number(data.unmatched_count ?? 0),
-          matched: Number(data.matched_count ?? 0),
-          ignored: Number(data.ignored_count ?? 0),
+          unmatched: inFilter("UNMATCHED", data.unmatched_count),
+          matched: inFilter("MATCHED", data.matched_count),
+          ignored: inFilter("IGNORED", data.ignored_count),
         };
+        gUnmatchedCounts.total = gUnmatchedCounts.unmatched + gUnmatchedCounts.matched + gUnmatchedCounts.ignored;
       } else {
         gUnmatchedCounts = null;
       }
+      const sameFilter = gUnmatchedFilterKey === filterKey;
+      gUnmatchedFiltered = data.filtered || null;
+      gUnmatchedFilterKey = filterKey;
 
       const scanTs = parseTimestampMs(data.last_bank_scan_at);
       if (scanTs) {
@@ -1428,7 +1481,8 @@
         if (!tid) return;
         const grp = getUnmatchedStatusGroup(item);
         if (grp === "UNMATCHED") {
-          if (gUnmatchedLoadedOnce && !gUnmatchedKnownPendingIds.has(tid)) {
+          // Rows that only show up because the filter changed are not new transactions.
+          if (gUnmatchedLoadedOnce && sameFilter && !gUnmatchedKnownPendingIds.has(tid)) {
             newlyArrived.push(item);
             gUnmatchedNewlyArrivedIds.add(tid);
             setTimeout(() => {
@@ -2137,7 +2191,11 @@
     if (searchUnmatched) {
       searchUnmatched.addEventListener("input", () => {
         clearTimeout(gUnmatchedSearchTimer);
-        gUnmatchedSearchTimer = setTimeout(renderUnmatchedRows, 150);
+        gUnmatchedSearchTimer = setTimeout(() => {
+          renderUnmatchedRows();
+          clearTimeout(gUnmatchedServerSearchTimer);
+          gUnmatchedServerSearchTimer = setTimeout(reloadCashflowForFilter, 350);
+        }, 150);
       });
     }
     const dateFromEl = document.getElementById("cashflowDateFrom");
@@ -2172,9 +2230,7 @@
     const onDateFilterChange = () => {
       syncVnDateDisplays();
       renderUnmatchedRows();
-      if (gUnmatchedFilter !== "BANK_LOG") {
-        loadUnmatchedTransactions({ silent: true });
-      }
+      reloadCashflowForFilter();
     };
     dateFromEl?.addEventListener("change", onDateFilterChange);
     dateToEl?.addEventListener("change", onDateFilterChange);
@@ -2190,7 +2246,7 @@
         el.setAttribute("aria-selected", isAct ? "true" : "false");
       });
       renderUnmatchedRows();
-      loadUnmatchedTransactions({ silent: true });
+      reloadCashflowForFilter();
     });
 
     const tbody = getUnmatchedTbody();

@@ -107,6 +107,21 @@
   // --------------------------------------------------------------------------
   // 8. GROUP POOLPOT (/tao-gop-quy & /gop-quy/<token>)
   // --------------------------------------------------------------------------
+  function firstPoolFormProblem(form) {
+    const amount = form.querySelector("#poolGoalAmount");
+    const phone = form.querySelector("#poolCreatorPhone");
+    const goal = Number(amount.value);
+    const checks = [
+      [form.querySelector("#poolTitle"), (el) => el.value.trim(), "Hãy nhập tiêu đề quỹ góp."],
+      [amount, () => Number.isInteger(goal) && goal >= 10000 && goal <= 50000000, "Tổng tiền mục tiêu phải từ 10.000đ đến 50.000.000đ."],
+      [form.querySelector("#poolPackageName"), (el) => el.value.trim(), "Hãy nhập tên gói muốn mua khi đủ quỹ."],
+      [form.querySelector("#poolTargetValue"), (el) => el.value.trim(), "Hãy nhập UID, link hoặc username nhận đơn."],
+      [phone, (el) => /^(?:\+?84|0)\d{9}$/.test(el.value.replace(/[\s.-]/g, "")), "Hãy nhập đúng số Zalo trưởng nhóm, ví dụ 0912345678."],
+    ];
+    const failed = checks.find(([el, ok]) => el && !ok(el));
+    return failed ? { el: failed[0], message: failed[2] } : null;
+  }
+
   function initPoolPotPage() {
     const createForm = document.getElementById("poolCreateForm");
     if (createForm) {
@@ -114,6 +129,18 @@
         ev.preventDefault();
         const fb = document.getElementById("poolCreateFeedback");
         const submitBtn = document.getElementById("btnPoolCreateSubmit");
+        const problem = firstPoolFormProblem(createForm);
+        createForm.querySelectorAll("[aria-invalid]").forEach(function (el) {
+          el.removeAttribute("aria-invalid");
+          el.removeAttribute("aria-describedby");
+        });
+        if (problem) {
+          problem.el.setAttribute("aria-invalid", "true");
+          problem.el.setAttribute("aria-describedby", "poolCreateFeedback");
+          if (fb) { fb.textContent = problem.message; fb.style.color = "var(--pp-danger, #C62F3D)"; }
+          problem.el.focus();
+          return;
+        }
         if (submitBtn) submitBtn.disabled = true;
         if (fb) { fb.textContent = "Đang khởi tạo quỹ góp VietQR..."; fb.style.color = ""; }
         try {

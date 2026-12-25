@@ -29,3 +29,8 @@
   .admin-standalone form.card > :is(input,select,label) { width: 100%; }
   .admin-standalone td { min-width: 70px; }
 }
+.admin-standalone td.col-nowrap { white-space: nowrap; overflow-wrap: normal; max-width: none; }
+.admin-standalone .admin-audit-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.admin-standalone .admin-audit-filters label { flex-direction: column; align-items: flex-start; gap: 4px; font-size: .875rem; font-weight: 600; }
+.admin-standalone .admin-audit-filters label :is(input, select) { width: 170px; }
+.admin-standalone .admin-audit-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }

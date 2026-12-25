@@ -376,6 +376,8 @@
     premium: { label: "Chợ Premium", icon: "fa-crown text-gold", href: "/admin/premium" },
   };
 
+  const PENDING_PAGE_SIZE = 60;
+
   function initPendingQueue() {
     const root = document.getElementById("dashPendingQueue");
     const C = window.AdminCore;
@@ -385,6 +387,7 @@
     const svcSelect = root.querySelector("[data-pending-service]");
     let current = (chips.find((c) => c.classList.contains("is-active")) || chips[0])?.dataset.pendingStatus || "PAID";
     let lastOrders = [];
+    let shown = PENDING_PAGE_SIZE;
     let loadSeq = 0;
 
     const esc = (v) => (typeof C.escapeHtml === "function" ? C.escapeHtml(v) : String(v ?? ""));
@@ -396,7 +399,7 @@
         return;
       }
       listEl.innerHTML = orders
-        .slice(0, 60)
+        .slice(0, shown)
         .map((o, idx) => {
           const meta = SERVICE_META[String(o.service_type || "").toLowerCase()] || { label: o.service_type || "Dịch vụ", icon: "fa-box" };
           const badge = typeof C.statusBadgeHtml === "function" ? C.statusBadgeHtml(o.status) : esc(o.status);
@@ -413,6 +416,13 @@
             </button>`;
         })
         .join("");
+      if (orders.length > shown) {
+        const rest = orders.length - shown;
+        listEl.insertAdjacentHTML(
+          "beforeend",
+          `<button type="button" class="btn-admin-action adm-pending-more" data-pending-more>Xem thêm ${Math.min(rest, PENDING_PAGE_SIZE)} đơn (còn ${rest} đơn)</button>`
+        );
+      }
     }
 
     async function load() {
@@ -434,6 +444,7 @@
         if (seq !== loadSeq) return;
         const orders = Array.isArray(data && data.orders) ? data.orders : [];
         lastOrders = orders;
+        shown = PENDING_PAGE_SIZE;
         const activeChip = chips.find((c) => c.dataset.pendingStatus === status);
         const cnt = activeChip?.querySelector(".adm-tab-count");
         if (cnt) cnt.textContent = orders.length > 499 ? "500+" : String(orders.length);
@@ -462,6 +473,13 @@
     root.querySelector("[data-pending-reload]")?.addEventListener("click", load);
 
     listEl?.addEventListener("click", (e) => {
+      if (e.target.closest("[data-pending-more]")) {
+        const firstNew = shown;
+        shown += PENDING_PAGE_SIZE;
+        render(lastOrders);
+        listEl.querySelector(`[data-pending-idx="${firstNew}"]`)?.focus();
+        return;
+      }
       const card = e.target.closest("[data-pending-idx]");
       if (!card) return;
       const order = lastOrders[Number(card.dataset.pendingIdx)];

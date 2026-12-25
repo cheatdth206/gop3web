@@ -1,0 +1,13 @@
+/* /admin/orders: one list for every service */
+.admin-orders-heading { margin: 0; font-size: 1.1rem; }
+.admin-orders-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-block: 12px; }
+.admin-orders-filters label { display: flex; flex: 1 1 150px; flex-direction: column; gap: 4px; min-width: 0; font-size: .8125rem; font-weight: 600; color: var(--admin-text); }
+.admin-orders-filters .admin-orders-search { flex: 2 1 240px; }
+.admin-orders-filters :is(input, select, button), .admin-orders-pager button { min-height: 44px; }
+.admin-orders-filters :is(input, select) { width: 100%; }
+.admin-orders-summary { margin: 0 0 10px; font-size: .875rem; color: var(--admin-text); }
+.admin-orders-table td { vertical-align: middle; }
+.admin-orders-table .orders-target { display: -webkit-box; max-width: 260px; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.admin-orders-table .orders-nowrap { white-space: nowrap; }
+.admin-orders-table [data-order-open] { min-height: 44px; white-space: nowrap; }
+.admin-orders-pager:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; }

@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   {% include 'partials/theme_head.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  {% include 'partials/anime_paper_css.html' %}
 </head>
 <body class="dth-caption-page has-dth-sticky-bar">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}

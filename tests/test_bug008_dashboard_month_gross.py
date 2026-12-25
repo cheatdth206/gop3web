@@ -1,4 +1,4 @@
-"""BUG-008: "Gộp (kỳ)" and "Tích lũy tháng này" sit side by side, so both must be cash + voucher.
+"""BUG-008: "Gộp (kỳ)" and "Cả tháng này" sit side by side, so both must be cash + voucher.
 
 Before the fix the month figure was cash only, and on the first of a month (or for a shop
 where every sale used a voucher) the month total was lower than the total of today.
@@ -42,7 +42,7 @@ const stats = page.waitForResponse((r) => r.url().includes('/api/admin/') && r.r
   && r.json().then((d) => !!d.profit_summary, () => false));
 await page.goto(base + '/admin');
 const summary = (await (await stats).json()).profit_summary;
-const line = page.locator('#mapleDashboardReactRoot p', { hasText: 'Tích lũy tháng này' });
+const line = page.locator('#mapleDashboardReactRoot p', { hasText: 'Cả tháng này' });
 await page.waitForFunction((t) => document.querySelector('#mapleDashboardReactRoot')?.innerText.includes(t), summary.today.gross_revenue_formatted);
 const out = { summary: {}, lines: {} };
 for (const period of ['today', 'month']) {
@@ -57,9 +57,9 @@ return out;
     assert month["voucher_revenue"] >= 15000
     assert month["gross_revenue"] == month["cash_revenue"] + month["voucher_revenue"]
     assert seen["lines"]["today"] == (
-        f"Gộp (Hôm nay): {today['gross_revenue_formatted']} · Tích lũy tháng này: {month['gross_revenue_formatted']}"
+        f"Tổng giá trị đơn gồm voucher: {today['gross_revenue_formatted']} · Cả tháng này: {month['gross_revenue_formatted']}"
     )
     # With "Tháng này" selected both halves describe the same bucket and must be equal.
     assert seen["lines"]["month"] == (
-        f"Gộp (Tháng này): {month['gross_revenue_formatted']} · Tích lũy tháng này: {month['gross_revenue_formatted']}"
+        f"Tổng giá trị đơn gồm voucher: {month['gross_revenue_formatted']} · Cả tháng này: {month['gross_revenue_formatted']}"
     )

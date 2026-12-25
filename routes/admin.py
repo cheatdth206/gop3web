@@ -49,6 +49,7 @@ _EPHEMERAL_ADMIN_TOKEN_FALLBACK_SECRET = secrets.token_hex(32)
 _ADMIN_LOGOUT_REVOKED_AT_KEY = "admin_logout_revoked_at"
 _ADMIN_TOKEN_VERSION_KEY = "admin_token_version"
 _ADMIN_LOGIN_FAIL_DB_PREFIX = "adm_lf_"
+_ADMIN_SESSION_REVOCATION_PREFIX = "adm_sr_"
 
 
 ADMIN_SESSION_TTL = 8 * 60 * 60
@@ -176,6 +177,80 @@ def _bump_admin_revocation_state(revoked_at_ts: float) -> tuple[float, int]:
     return _run_app_config_tx(_op, (float(revoked_at_ts), 1))
 
 
+def _admin_revocation_key(identity: str) -> str:
+    # AppConfig has a 64-character primary key; retain a 224-bit digest.
+    return _ADMIN_SESSION_REVOCATION_PREFIX + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:56]
+
+
+def _admin_session_revoked(identity: str) -> bool:
+    """Fail closed on a revocation-store outage, rather than accepting a stale session."""
+    if not identity:
+        return True
+    key = _admin_revocation_key(identity)
+    def _op(db, setting_cls):
+        return db.query(setting_cls.key).filter(setting_cls.key == key).first() is not None
+    try:
+        result = _run_app_config_tx(_op, None)
+        return True if result is None else bool(result)
+    except Exception:
+        return True
+
+
+def _record_admin_session_revocations(identities: set[str]) -> bool:
+    """Persist revocation atomically and idempotently across serverless instances."""
+    keys = sorted({_admin_revocation_key(v) for v in identities if v})
+    if not keys:
+        return False
+    def _op(db, setting_cls):
+        rows = {row.key for row in db.query(setting_cls.key).filter(setting_cls.key.in_(keys)).all()}
+        now = now_gmt7()
+        for key in keys:
+            if key not in rows:
+                db.add(setting_cls(key=key, value="revoked", updated_at=now))
+        # Markers cannot be needed after the longest valid credential lifetime.
+        db.query(setting_cls).filter(
+            setting_cls.key.startswith(_ADMIN_SESSION_REVOCATION_PREFIX, autoescape=True),
+            setting_cls.updated_at < now - timedelta(seconds=ADMIN_TOKEN_MAX_TTL + 120),
+        ).delete(synchronize_session=False)
+        db.commit()
+        return True
+    # Concurrent revocations may insert the same primary key. Retry the whole
+    # transaction; a completed prior insert is then read as already revoked.
+    for _ in range(2):
+        try:
+            if _run_app_config_tx(_op, False):
+                return True
+        except Exception:
+            pass
+    current_app.logger.warning("Admin session revocation could not be persisted")
+    return False
+
+
+def _admin_cookie_identity() -> str:
+    sid = session.get("admin_sid")
+    if isinstance(sid, str) and re.fullmatch(r"[0-9a-f]{32}", sid):
+        return "sid:" + sid
+    if sid is not None:
+        return ""
+    # Old signed browser sessions can still be read until their original TTL.
+    # They have no common identifier with old bearer tokens.
+    return "legacy-cookie:" + json.dumps({
+        "iat": session.get("admin_iat"),
+        "exp": session.get("admin_expires_at"),
+        "tv": session.get("admin_tv"),
+        "tg": session.get("admin_tg_id"),
+    }, sort_keys=True, separators=(",", ":"))
+
+
+def _admin_bearer_identity(payload: dict, token: str) -> str:
+    sid = payload.get("sid")
+    if isinstance(sid, str) and re.fullmatch(r"[0-9a-f]{32}", sid):
+        return "sid:" + sid
+    if sid is not None:
+        return ""
+    return "legacy-bearer:" + str(token).strip()
+
+
 def _admin_login_ip_key(client_ip: str) -> str:
     ip_hash = hashlib.sha256(f"admin_login_ip:{client_ip}".encode("utf-8")).hexdigest()[:32]
     return f"{_ADMIN_LOGIN_FAIL_DB_PREFIX}{ip_hash}"
@@ -258,7 +333,7 @@ def _get_admin_token_secret() -> bytes:
     return hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
 
 
-def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None, *, two_factor_passed: bool = False) -> str:
+def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None, *, two_factor_passed: bool = False, session_id: str | None = None) -> str:
     """Issue a signed HMAC-SHA256 admin session token valid for up to 8 hours (28800s)."""
     try:
         effective_ttl = int(ttl)
@@ -277,6 +352,7 @@ def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None, *, two_fact
         "tv": int(current_tv),
         "2fa": bool(two_factor_passed),
         "nonce": secrets.token_hex(8),
+        "sid": session_id if session_id else secrets.token_hex(16),
     }
     if tg_id is not None and str(tg_id).strip():
         payload["tg_id"] = str(tg_id).strip()
@@ -352,7 +428,40 @@ def verify_admin_auth_token(token, return_payload: bool = False):
             return invalid_ret
     except Exception:
         return invalid_ret
+    if _admin_session_revoked(_admin_bearer_identity(payload, raw)):
+        return invalid_ret
     return payload if return_payload else True
+
+
+def get_admin_cookie_csrf_token() -> str:
+    """Authenticated cookie-specific CSRF token; never a login/bearer credential."""
+    if not (session.get("is_admin") or session.get("admin_logged_in")):
+        return ""
+    if not is_admin_authenticated() or not (session.get("is_admin") or session.get("admin_logged_in")):
+        return ""
+    expires_at = session.get("admin_expires_at")
+    if not isinstance(expires_at, (int, float)) or expires_at <= time.time():
+        return ""
+    # Stable for the lifetime of this signed session, including an existing
+    # browser session created before the CSRF hardening. No extra DB writes.
+    context = json.dumps({
+        "expires": expires_at,
+        "iat": session.get("admin_iat"),
+        "tv": session.get("admin_tv"),
+        "sid": session.get("admin_sid"),
+        "tg": session.get("admin_tg_id"),
+    }, sort_keys=True, separators=(",", ":"))
+    return hmac.new(
+        _get_admin_token_secret(),
+        ("dth_admin_cookie_csrf_v1:" + context).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+def verify_admin_cookie_csrf_token(supplied: str) -> bool:
+    if not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{64}", supplied):
+        return False
+    expected = get_admin_cookie_csrf_token()
+    return bool(expected and hmac.compare_digest(supplied, expected))
 
 
 def extract_admin_token_from_request() -> str:
@@ -385,6 +494,7 @@ def _establish_admin_session(tg_id=None, *, two_factor_passed: bool = False) -> 
     session["admin_iat"] = iat_val
     session["admin_tv"] = int(current_tv)
     session["admin_2fa_passed"] = bool(two_factor_passed)
+    session["admin_sid"] = secrets.token_hex(16)
     if tg_id is not None and str(tg_id).strip():
         session["admin_tg_id"] = str(tg_id).strip()
     return expires_at
@@ -406,7 +516,7 @@ def is_admin_authenticated():
             except Exception:
                 return False
             has_rev_meta = ("admin_tv" in session) or ("admin_iat" in session)
-            if not has_rev_meta:
+            if not has_rev_meta and not _admin_session_revoked(_admin_cookie_identity()):
                 return True
             revoked_at, current_tv = _get_admin_revocation_state()
             sess_iat = session.get("admin_iat")
@@ -420,7 +530,7 @@ def is_admin_authenticated():
                 revoked_by_tv = int(sess_tv or 0) < int(current_tv)
             except (TypeError, ValueError):
                 revoked_by_tv = True
-            if not revoked_by_ts and not revoked_by_tv:
+            if not revoked_by_ts and not revoked_by_tv and not _admin_session_revoked(_admin_cookie_identity()):
                 return True
         session.clear()
 
@@ -813,7 +923,7 @@ def admin_login():
         except Exception:
             current_app.logger.exception("Admin login audit log failed")
         expires_at = _establish_admin_session(tg_id=tg_id)
-        admin_token = issue_admin_auth_token(tg_id=tg_id)
+        admin_token = issue_admin_auth_token(tg_id=tg_id, session_id=session.get("admin_sid"))
         return jsonify({
             "ok": True,
             "success": True,
@@ -909,7 +1019,7 @@ def admin_telegram_webapp_login():
     except Exception:
         return jsonify({"ok": False, "success": False, "msg": "Không thể xác minh bảo mật đăng nhập."}), 503
     expires_at = _establish_admin_session(tg_id=user_id)
-    admin_token = issue_admin_auth_token(tg_id=user_id)
+    admin_token = issue_admin_auth_token(tg_id=user_id, session_id=session.get("admin_sid"))
     return jsonify({
         "ok": True,
         "success": True,
@@ -922,9 +1032,25 @@ def admin_telegram_webapp_login():
 
 @admin_bp.route("/api/admin/logout", methods=["POST"])
 def admin_logout():
-    _bump_admin_revocation_state(time.time())
+    identities = set()
+    # Authentication already ran, but verify each presented credential before
+    # selecting its identity. Do not touch the global revoke-all state.
+    if session.get("is_admin") or session.get("admin_logged_in"):
+        if is_admin_authenticated() and (session.get("is_admin") or session.get("admin_logged_in")):
+            identities.add(_admin_cookie_identity())
+    supplied_token = extract_admin_token_from_request()
+    payload = verify_admin_auth_token(supplied_token, return_payload=True) if supplied_token else None
+    if payload:
+        identities.add(_admin_bearer_identity(payload, supplied_token))
+    modern_ids = {v for v in identities if v.startswith("sid:")}
+    if len(modern_ids) > 1:
+        return jsonify({"ok": False, "success": False,
+                        "msg": "Hai phiên đăng nhập khác nhau. Hãy mở lại trang quản trị và đăng xuất phiên hiện tại."}), 409
+    if not identities or not _record_admin_session_revocations(identities):
+        return jsonify({"ok": False, "success": False,
+                        "msg": "Chưa thể hủy phiên đăng nhập. Vui lòng thử lại."}), 503
     session.clear()
-    return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất."})
+    return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất thiết bị này."})
 
 
 _DEFAULT_OPERATIONAL_MSG = "Hoạt động bình thường"

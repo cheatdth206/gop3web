@@ -28,6 +28,9 @@
     if (typeof global.adminFetch === "function") {
       return global.adminFetch(url, opts);
     }
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(String((opts || {}).method || "GET").toUpperCase())) {
+      throw new Error("Hãy tải lại trang quản trị để xác thực yêu cầu.");
+    }
     var headers = Object.assign(
       { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
       (opts && opts.headers) || {}

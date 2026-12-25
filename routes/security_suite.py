@@ -141,7 +141,7 @@ def api_admin_2fa_verify_login():
         session.pop("admin_2fa_pending", None)
         tg_id = session.pop("admin_2fa_tg_id", None)
         expires_at = _establish_admin_session(tg_id=tg_id, two_factor_passed=True)
-        token = issue_admin_auth_token(tg_id=tg_id, two_factor_passed=True)
+        token = issue_admin_auth_token(tg_id=tg_id, two_factor_passed=True, session_id=session.get("admin_sid"))
         log_admin_action(action="login", entity="admin_session", entity_id="admin", after={"2fa": payload.get("method")})
         return jsonify({
             "ok": True,

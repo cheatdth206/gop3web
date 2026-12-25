@@ -1095,15 +1095,10 @@
       const btn = document.getElementById("btnRunPremiumRenewals");
       if (btn) btn.disabled = true;
       try {
-        const res = await fetch("/api/admin/premium-renewals/run", {
+        const data = await C.adminFetch("/api/admin/premium-renewals/run", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
           body: JSON.stringify({ days_before: 3 })
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.error || "Không thể chạy quét nhắc gia hạn Premium.");
-        }
         const vCnt = Array.isArray(data.vouchers_created) ? data.vouchers_created.length : Number(data.vouchers_created || 0);
         const msg = `Đã quét đơn Premium sắp hết hạn: gửi ${data.reminded_count ?? data.sent_count ?? 0} thông báo & sinh ${vCnt} mã GH (-10%)!`;
         if (window.showToast) window.showToast(msg, "success");

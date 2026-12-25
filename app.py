@@ -539,6 +539,8 @@ from routes.admin import (
     admin_bp,
     extract_admin_token_from_request,
     get_services_enabled,
+    get_admin_cookie_csrf_token,
+    verify_admin_cookie_csrf_token,
     is_admin_authenticated,
     issue_admin_auth_token,
     verify_admin_auth_token,
@@ -650,20 +652,8 @@ _TELEGRAM_WEBHOOK_PATHS = frozenset({
 })
 
 
-def _check_admin_csrf() -> tuple[bool, str]:
-    """
-    Defense-in-depth CSRF protection for mutating /api/admin/* requests:
-    1. Reject any cross-site Sec-Fetch-Site header (must be same-origin or none).
-    2. Reject any foreign or 'null' Origin header.
-    3. Reject any foreign Referer header when Origin is absent.
-    4. For cookie-authenticated browser/form requests (no X-Admin-Token / Authorization Bearer),
-       require custom header `X-Requested-With: XMLHttpRequest`.
-    """
-    if request.path in _TELEGRAM_WEBHOOK_PATHS or request.path.startswith("/api/v1/"):
-        return True, ""
-    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
-        return True, ""
-
+def _check_admin_origin() -> tuple[bool, str]:
+    """Enforce the existing browser origin boundary for admin API calls."""
     sfs = str(request.headers.get("Sec-Fetch-Site") or "").strip().lower()
     if sfs and sfs not in ("same-origin", "none"):
         return False, "Yêu cầu cross-site bị từ chối (CSRF Sec-Fetch-Site)."
@@ -680,22 +670,37 @@ def _check_admin_csrf() -> tuple[bool, str]:
         if not _is_same_origin_url(referer):
             return False, "Referer không khớp tên miền máy chủ (CSRF)."
 
-    # Login endpoints establish auth (still guarded by Origin/Referer/Sec-Fetch-Site above)
+    return True, ""
+
+
+def _check_admin_csrf() -> tuple[bool, str]:
+    """Keep the existing origin checks and require proof for authenticated cookie writes."""
+    if request.path in _TELEGRAM_WEBHOOK_PATHS or request.path.startswith("/api/v1/"):
+        return True, ""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return True, ""
+
+    origin_ok, origin_error = _check_admin_origin()
+    if not origin_ok:
+        return False, origin_error
+
+    # Login bootstraps a session. Pending 2FA still requires its existing
+    # password-established pending session and original request guards.
     if request.path in ("/api/admin/login", "/api/admin/telegram/webapp-login"):
         return True, ""
 
-    # Token-authenticated API calls (X-Admin-Token or Authorization: Bearer) are immune to cookie CSRF
     supplied_token = extract_admin_token_from_request()
-    if supplied_token and verify_admin_auth_token(supplied_token):
+    token_payload = verify_admin_auth_token(supplied_token, return_payload=True) if supplied_token else None
+    if token_payload and (token_payload.get("sid") or request.path == "/api/admin/logout"):
         return True, ""
 
     xrw = str(request.headers.get("X-Requested-With") or "").strip().lower()
     ua = str(request.headers.get("User-Agent") or "").lower()
     ctype = str(request.headers.get("Content-Type") or "").lower()
     is_browser_like = bool(
-        origin
-        or referer
-        or sfs
+        request.headers.get("Origin")
+        or request.headers.get("Referer")
+        or request.headers.get("Sec-Fetch-Site")
         or any(tok in ua for tok in ("mozilla/", "chrome/", "safari/", "firefox/", "edg/", "applewebkit", "opera"))
     )
     is_simple_form_or_text = any(
@@ -704,8 +709,15 @@ def _check_admin_csrf() -> tuple[bool, str]:
     if (is_browser_like or is_simple_form_or_text) and xrw != "xmlhttprequest":
         return False, "CSRF check failed: thiếu header X-Requested-With: XMLHttpRequest."
 
-    return True, ""
 
+    if session.get("is_admin") or session.get("admin_logged_in"):
+        if request.path != "/api/admin/logout" and not session.get("admin_sid"):
+            return False, "Phiên quản trị cũ. Vui lòng đăng xuất và đăng nhập lại để tiếp tục."
+        if not verify_admin_cookie_csrf_token(request.headers.get("X-Admin-CSRF", "")):
+            return False, "Xác thực bảo mật hết hạn. Hãy tải lại trang quản trị rồi thử lại."
+    elif token_payload:
+        return False, "Phiên quản trị cũ. Vui lòng đăng xuất và đăng nhập lại để tiếp tục."
+    return True, ""
 
 _PUBLIC_NO_CSRF_PREFIXES = (
     "/api/tools/",
@@ -9941,12 +9953,21 @@ def admin_check_auth():
         tok_payload = verify_admin_auth_token(extract_admin_token_from_request(), return_payload=True)
         if isinstance(tok_payload, dict):
             expires_at = tok_payload.get("exp")
-    return jsonify({
+    origin_ok, origin_error = _check_admin_origin()
+    if not origin_ok:
+        return jsonify({"ok": False, "error": origin_error}), 403
+    payload = {
         "ok": True,
         "is_admin": True,
         "success": True,
         "expires_at": expires_at,
-    })
+    }
+    csrf_token = get_admin_cookie_csrf_token()
+    if csrf_token:
+        payload["csrf_token"] = csrf_token
+    response = jsonify(payload)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 # /api/admin/stats is registered via routes/admin.py (admin_bp.admin_get_stats)
 

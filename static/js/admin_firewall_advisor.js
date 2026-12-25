@@ -38,6 +38,9 @@
     if (typeof global.adminFetch === "function") {
       return global.adminFetch(url, options || {});
     }
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(String((options || {}).method || "GET").toUpperCase())) {
+      throw new Error("Hãy tải lại trang quản trị để xác thực yêu cầu.");
+    }
     const opts = Object.assign({ credentials: "include" }, options || {});
     const headers = new Headers(opts.headers || {});
     if (!headers.has("X-Requested-With")) {

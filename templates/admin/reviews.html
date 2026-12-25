@@ -48,23 +48,13 @@
     async function moderateReview(id, action, btn) {
       if (btn) btn.disabled = true;
       try {
-        var res = await fetch("/api/admin/reviews/v2/" + encodeURIComponent(id) + "/moderate", {
+        await window.adminFetch("/api/admin/reviews/v2/" + encodeURIComponent(id) + "/moderate", {
           method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Requested-With": "XMLHttpRequest"
-          },
           body: JSON.stringify({ action: action })
         });
-        var data = await res.json().catch(function () { return {}; });
-        if (!res.ok || !data.ok) {
-          alert(data.error || "Không thể cập nhật trạng thái đánh giá.");
-          return;
-        }
         await loadAdminReviews();
       } catch (err) {
-        alert("Lỗi kết nối khi cập nhật trạng thái đánh giá.");
+        alert(err.message || "Lỗi kết nối khi cập nhật trạng thái đánh giá.");
       } finally {
         if (btn) btn.disabled = false;
       }

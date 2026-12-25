@@ -7,7 +7,7 @@ Nguồn: DTHub_QA_Audit_Report.md, commit báo cáo `96b30a1`. Báo cáo ghi 1.6
 | BUG-001 | P0 | Mật khẩu đã chia sẻ, 2FA chưa xác minh | Chính sách bắt buộc 2FA opt-in, cảnh báo mật khẩu yếu, hướng dẫn chủ tự đổi; không hạ bảo mật | CI vòng 1: 4/4 test P0 PASS (2,51s). Bản bổ sung startup/dashboard/logout/rotation: Python/JS syntax PASS; 16 assert trực tiếp stdlib PASS. CI tích hợp chưa chạy; chủ xác nhận 2FA phụ đã bật (8 mã dự phòng). Default production chờ xác nhận | Đang kiểm thử |
 | BUG-002 | P1 | CLS mobile 0,551 / desktop 0,213 | CLS <0,1 với 5 deep link | Chưa đo | Chờ |
 | BUG-003 | P1 | 9/42 tìm kiếm lỗi, điều hướng sai | Từ khóa đúng đích, không tự nhận mã mơ hồ | Chưa đo | Chờ |
-| BUG-005 | P1 | 164 test đỏ trên 1.388 | Phân loại từng test, CI pytest cả push/PR không kết nối mạng lúc test | CI chính: 1.230 pass, 162 fail, 11 warning (122,95s). CI phụ không có log job. Phân loại từng lỗi chưa kết thúc. | Chờ |
+| BUG-005 | P1 | 164 test đỏ trên 1.388 | Phân loại từng test, CI pytest cả push/PR không kết nối mạng lúc test | CI chính thử trước: 1.230 pass, 162 fail, 11 warning (122,95s; Python 3.11). Danh sách 162 ca ở QA_TEST_TRIAGE.md là phân loại sơ bộ; chưa kết luận. Workflow tests.yml Python 3.12/3.13, chưa chạy bản cuối. | Chờ |
 | BUG-004 | P1 | Quote/giỏ chấp nhận UID sai | Chặn ở cả UI và server quote; checkout không thay đổi hành vi hợp lệ | Chưa đo | Chờ |
 | BUG-006 | P2 | TBT MXH 1.614 ms | Đo trung vị lặp lại trong cùng cấu hình | Chưa đo | Chờ |
 | BUG-008 | P2 | KPI khác cơ sở | Nhãn và số tiền cùng cơ sở | Chưa đo | Chờ |

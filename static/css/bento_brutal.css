@@ -449,3 +449,5 @@ html[data-theme] body.status-page .hero-actions button{min-height:44px;border-ra
  html[data-theme] body:is(.reviews-page,.vip-body) :is(h1,h2) .hl {background:none;-webkit-text-fill-color:currentColor;color:inherit}
  html[data-theme] body .site-header .header-actions #dthSpeedDialRoot.dth-speed-dial--header {display:flex;position:relative;inset:auto;z-index:auto;flex:0 0 44px;width:44px;height:44px;order:3}
 }
+
+.sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0; }

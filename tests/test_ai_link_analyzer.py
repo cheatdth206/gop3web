@@ -81,7 +81,12 @@ def test_tiktok_oembed_preview_3_recommendations_and_24h_file_cache(tmp_path: Pa
     assert res1["preview"]["thumbnail"].startswith("https://")
     assert len(res1["recommendations"]) == 3
     for rec in res1["recommendations"]:
-        assert rec["title"] and rec["reason"] and rec["order_url"].startswith("/dat-hang/")
+        assert rec["title"] and rec["reason"]
+    assert [r["order_url"] for r in res1["recommendations"]] == [
+        "/dat-hang/tang-view-tiktok?src=ai_analyzer",
+        "/dat-hang/tang-follow-tiktok?src=ai_analyzer",
+        "/?tab=mxh&platform=tiktok&action=like&src=ai_analyzer",
+    ]
     assert res1["risk_warning"]
     assert len(get_calls) == 1
 

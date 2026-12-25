@@ -126,6 +126,15 @@
     if (bd) bd.classList.add("is-open");
   }
 
+  // JSZip reports a bad archive in English with a link to its own docs; users get a plain sentence.
+  function modErrorText(err, fallback) {
+    const msg = String((err && err.message) || "").trim();
+    if (/jszip|zip file|central directory|corrupted|end of data|encrypted zip|compress/i.test(msg)) {
+      return "Tệp không phải định dạng .zip hợp lệ hoặc đã bị hỏng.";
+    }
+    return msg || fallback;
+  }
+
   // ========================================================================
   // HASH ROUTING
   // ========================================================================
@@ -390,7 +399,7 @@
       triggerBlobDownload(outBytes, "DTHub_KhoMod_TongHop_" + selected.length + "Goi.zip", "application/zip");
       showToast("Đã đóng gói " + selected.length + " tệp riêng biệt thành công.", "success");
     } catch (err) {
-      showToast("Lỗi tạo gói tổng: " + (err && err.message ? err.message : err), "error");
+      showToast("Lỗi tạo gói tổng: " + modErrorText(err, "không rõ nguyên nhân"), "error");
     }
   }
 
@@ -554,7 +563,7 @@
       closeUpFileModal();
       await reloadModsCatalog();
     } catch (err) {
-      showToast(err && err.message ? err.message : "Không thể lưu gói mod.", "error");
+      showToast(modErrorText(err, "Không thể lưu gói mod."), "error");
     }
   }
 
@@ -602,7 +611,7 @@
         await addZipBytesToMergeQueue(f.name, bytes);
         okCount += 1;
       } catch (err) {
-        showToast("Bỏ qua " + f.name + ": " + (err && err.message ? err.message : "file hỏng"), "error");
+        showToast("Bỏ qua " + f.name + ": " + modErrorText(err, "file hỏng"), "error");
       }
     }
     if (okCount > 0) {
@@ -680,7 +689,7 @@
       if ($("mhBtnInspectMerged")) $("mhBtnInspectMerged").disabled = false;
       showToast("Đã gộp thành công " + result.stats.mergedPackagesCount + " gói (" + result.stats.outputFilesCount + " tệp trong Resources/).", "success");
     } catch (err) {
-      showToast("Gộp thất bại: " + (err && err.message ? err.message : err), "error");
+      showToast("Gộp thất bại: " + modErrorText(err, "không rõ nguyên nhân"), "error");
     } finally {
       $("mhBtnStartMerge").disabled = state.mergeQueue.length === 0;
     }
@@ -943,7 +952,7 @@
       showToast("Chuyển đổi hoàn tất: " + outFileName, "success");
     } catch (err) {
       if (headerReport) renderPatchAnalyzer(headerReport, null);
-      const msg = err && err.message ? err.message : "Không thể xử lý tệp.";
+      const msg = modErrorText(err, "Không thể xử lý tệp.");
       if (errText) errText.textContent = msg;
       if (errBox) errBox.hidden = false;
       showToast(msg, "error");
@@ -1150,13 +1159,13 @@
   async function openBytesInExplorer(pkgName, rawBytes) {
     revokePreviewObjectUrls();
     let zipBytes = rawBytes;
-    try { window.DTHModNormalizer.assertArchiveBytes(rawBytes); } catch (err) { showToast(err.message, "error"); return; }
+    try { window.DTHModNormalizer.assertArchiveBytes(rawBytes); } catch (err) { showToast(modErrorText(err, "Không đọc được tệp này."), "error"); return; }
     if (/\.3105$/i.test(pkgName)) {
       try {
         const unpacked = await window.DTHModCrypto3105.unpack3105ToZip(rawBytes, "");
         zipBytes = unpacked.outputBytes;
       } catch (err) {
-        showToast((err && err.message ? err.message : "Không giải nén được file .3105.") + " (Nếu tệp có mật khẩu riêng, hãy mở ở mục Chuyển Đổi.)", "error");
+        showToast((modErrorText(err, "Không giải nén được file .3105.")) + " (Nếu tệp có mật khẩu riêng, hãy mở ở mục Chuyển Đổi.)", "error");
         return;
       }
     }
@@ -1169,7 +1178,7 @@
       });
       window.DTHModNormalizer.assertZipBudget(loaded);
     } catch (err) {
-      showToast("Không đọc được cấu trúc gói ZIP: " + (err && err.message ? err.message : err), "error");
+      showToast("Không đọc được cấu trúc gói ZIP: " + modErrorText(err, "không rõ nguyên nhân"), "error");
       return;
     }
 
@@ -1477,7 +1486,7 @@
       try { window.DTHModNormalizer.assertArchiveBytes(files[0]);
         const bytes = new Uint8Array(await files[0].arrayBuffer());
         await openBytesInExplorer(files[0].name, bytes);
-      } catch (err) { showToast(err.message, "error"); }
+      } catch (err) { showToast(modErrorText(err, "Không đọc được tệp này."), "error"); }
     });
     if ($("mhFilesPickerInput")) {
       $("mhFilesPickerInput").addEventListener("change", async function (ev) {
@@ -1486,7 +1495,7 @@
           try { window.DTHModNormalizer.assertArchiveBytes(f);
             const bytes = new Uint8Array(await f.arrayBuffer());
             await openBytesInExplorer(f.name, bytes);
-          } catch (err) { showToast(err.message, "error"); }
+          } catch (err) { showToast(modErrorText(err, "Không đọc được tệp này."), "error"); }
         }
         ev.target.value = "";
       });

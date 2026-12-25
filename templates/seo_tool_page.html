@@ -432,7 +432,7 @@
           </label>
           <div class="seo-qr-presets" aria-label="Bảng màu gợi ý">
             <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#0f172a" data-bg="#ffffff">Cổ điển</button>
-            <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#0284c7" data-bg="#f0f9ff">Xanh Đại Dương</button>
+            <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#0369a1" data-bg="#f0f9ff">Xanh Đại Dương</button>
             <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#7c3aed" data-bg="#f5f3ff">Tím Hologram</button>
             <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#b45309" data-bg="#fffbeb">Vàng Locket Gold</button>
           </div>
@@ -858,7 +858,8 @@
               body: JSON.stringify({ url: raw })
             });
             var data = await resp.json().catch(function () { return {}; });
-            var pubStatus = !resp.ok && resp.status !== 400 ? "UNVERIFIED" : String(data.public_status || data.status || (resp.status === 400 ? "INVALID" : "UNVERIFIED")).toUpperCase();
+            var isInvalid = resp.status === 400 || String(data.status || "").toUpperCase() === "INVALID";
+            var pubStatus = isInvalid ? "INVALID" : (!resp.ok ? "UNVERIFIED" : String(data.public_status || data.status || "UNVERIFIED").toUpperCase());
             if (!["PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED", "INVALID"].includes(pubStatus)) pubStatus = "UNVERIFIED";
             if (data.ok === false && pubStatus === "PUBLIC") pubStatus = "UNVERIFIED";
             var tone = pubStatus === "PUBLIC" ? "is-safe" : (pubStatus === "PRIVATE_OR_LOCKED" || pubStatus === "INVALID" ? "is-warning" : "is-info");
@@ -870,11 +871,14 @@
             };
             var prev = data.preview || {};
             var thumb = safeUrl(prev.thumbnail);
-            var warns = Array.isArray(data.warnings) ? data.warnings : [];
+            var mainMessage = data.message || data.msg || (pubStatus === "UNVERIFIED" ? "Chưa có bằng chứng xác minh công khai. Vui lòng thử lại hoặc kiểm tra thủ công." : "Kiểm tra đường dẫn trước khi sử dụng.");
+            var warns = (Array.isArray(data.warnings) ? data.warnings : []).filter(function (w, i, all) {
+              return String(w).trim() !== String(mainMessage).trim() && all.indexOf(w) === i;
+            });
             resDoc.innerHTML =
               '<div class="legal-callout ' + tone + '"><i class="fa-solid fa-stethoscope"></i><div class="seo-res-full">' +
               '<div class="seo-res-title">' + esc(labelMap[pubStatus] || pubStatus) + '</div>' +
-              '<div class="seo-res-line">' + esc(data.message || data.msg || (pubStatus === "UNVERIFIED" ? "Chưa có bằng chứng xác minh công khai. Vui lòng thử lại hoặc kiểm tra thủ công." : "Kiểm tra đường dẫn trước khi sử dụng.")) + '</div>' +
+              '<div class="seo-res-line">' + esc(mainMessage) + '</div>' +
               '<div class="seo-res-row">' +
               (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" loading="lazy" class="seo-res-thumb">' : '') +
               '<div class="seo-res-col">' +

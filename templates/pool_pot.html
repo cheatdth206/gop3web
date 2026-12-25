@@ -15,12 +15,6 @@
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="{{ canonical_url }}">
   <link rel="canonical" href="{{ canonical_url }}">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="DTHub">
-  <meta property="og:title" content="{% if pot %}{{ pot.title }} — Quỹ Góp Chung {{ pot.pay_code }}{% else %}Tạo Quỹ Góp Chung VietQR (Group PoolPot){% endif %} • DTHub">
-  <meta property="og:description" content="Góp quỹ chung VietQR tự động: nhiều bạn bè cùng chuyển khoản theo mã GOP, tiến độ cập nhật tự động và nhân viên xác minh gói và đối soát khi đạt 100%.">
-  <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
-  <meta property="og:url" content="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <meta name="theme-color" content="#FBFAFF">
   {% set dth_defer_layout_shell = true %}
@@ -116,7 +110,7 @@
       <h1>Tạo Quỹ Góp Chung Cùng Bạn Bè</h1>
       <p class="pp-sub">Tạo 1 mã <strong>GOP</strong> riêng — chia sẻ link cho đồng đội/bạn bè cùng góp từ <strong>5.000đ</strong>. Khi đủ quỹ, DTHub sẽ đối soát khoản góp, xác nhận gói dịch vụ với trưởng nhóm trước khi tạo đơn. Không tự động mua hoặc chạy gói chưa xác nhận.</p>
 
-      <form id="poolCreateForm">
+      <form id="poolCreateForm" novalidate>
         <div class="pp-form-grid">
           <div class="pp-field full">
             <label for="poolTitle">Tiêu đề quỹ góp (VD: Góp quỹ kéo 50.000 Hot cho quân đoàn)</label>

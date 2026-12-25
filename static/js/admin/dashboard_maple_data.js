@@ -35,6 +35,7 @@
     const marginText = readElText("statTodayMarginPct", "Biên lãi: 0%");
     const marginKnown = /%/.test(marginText);
     const marginPct = marginKnown ? parsePercentage(marginText) : 0;
+    const refundedCostNote = readElText("statRefundedPartnerCost", "");
 
     const monthVisitors = readElText("statMonthUniqueVisitors", "…");
     const onlineNow = readElText("statOnlineNow", "…");
@@ -114,7 +115,9 @@
       todayCost,
       unknownCostOrders,
       marginPct,
+      marginBarPct: clampPct(marginPct),
       marginKnown,
+      refundedCostNote,
       monthVisitors,
       onlineNow,
       totalOrders,

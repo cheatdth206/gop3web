@@ -2213,6 +2213,25 @@ function initLandingChapterNumbering() {
 }
 
 // Thẻ dịch vụ đang bảo trì: mở đúng tab (có thông báo bảo trì + nút "Báo khi mở lại") thay vì chuyển cứng sang /status.
+// A shared link such as /?tab=hotlike opens another tab while that service is closed: say why.
+function showClosedServiceNotice(requestedTab) {
+  const orderTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium"];
+  const main = document.querySelector("main");
+  if (!main || !orderTabs.includes(requestedTab) || document.getElementById("dthClosedServiceNotice")) return;
+  if (isServiceTabEnabled(requestedTab) && document.getElementById(`panel-${requestedTab}`)) return;
+  const name = resolveMaintenanceServiceLabel(requestedTab, "");
+  const box = document.createElement("div");
+  box.id = "dthClosedServiceNotice";
+  box.className = "dth-closed-service-notice";
+  box.setAttribute("role", "status");
+  box.innerHTML = `
+    <p><strong>${escapeHtmlSafe(name)}</strong> đang tạm bảo trì nên chưa nhận đơn mới. Bạn có thể đặt dịch vụ khác bên dưới.</p>
+    <button type="button" class="action-btn" data-maint-service="${escapeHtmlSafe(requestedTab)}">Báo khi mở lại</button>
+    <button type="button" class="dth-closed-service-notice__close" aria-label="Đóng thông báo">&times;</button>`;
+  box.querySelector(".dth-closed-service-notice__close").addEventListener("click", () => box.remove());
+  main.prepend(box);
+}
+
 function initMaintenanceServiceCards() {
   const cards = document.querySelectorAll("#dthServicePicker .dth-svc-card.is-maintenance[data-tab-target]");
   cards.forEach((card) => {
@@ -2292,6 +2311,7 @@ function bootstrapApp() {
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
   try { if (typeof initDthUiEnhancements === "function") initDthUiEnhancements(); } catch (e) { console.error("initDthUiEnhancements error:", e); }
   try { initLandingChapterNumbering(); } catch (e) { console.error("initLandingChapterNumbering error:", e); }
+  try { showClosedServiceNotice(reqTab); } catch (e) { console.error("showClosedServiceNotice error:", e); }
   try { initMaintenanceServiceCards(); } catch (e) { console.error("initMaintenanceServiceCards error:", e); }
 
   // 2. Xác định & khởi tạo ĐÚNG 1 tab đang hiển thị đầu tiên (First Paint tối ưu)

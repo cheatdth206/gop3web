@@ -167,6 +167,9 @@
     // Number first: the Maple data bridge reads it with parseInt().
     setText("statUnknownCostOrders", `${unknownCost} đơn chưa có giá vốn`);
     const costNote = unknownCost ? ` (thiếu ${unknownCost.toLocaleString("vi-VN")} đơn)` : "";
+    // Cost of refunded orders the partner did not cancel: shown beside the profit, not subtracted from it.
+    const lostOrders = Number(bucket.refunded_partner_orders || 0);
+    setText("statRefundedPartnerCost", lostOrders > 0 ? `Chưa trừ ${bucket.refunded_partner_cost_formatted} vốn của ${lostOrders} đơn đã hoàn` : "");
     setText(["statTodayCost", "dashTodayCost"], `${bucket.cost_formatted || C.formatVND(costVal)}${costNote}`);
     setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
     // Shown right after "Gộp (kỳ)", so it has to be the same measure: cash + voucher.

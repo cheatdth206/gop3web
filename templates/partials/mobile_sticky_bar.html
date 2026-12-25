@@ -14,9 +14,9 @@
 {% set _p = request.path or '/' %}
 {% set _app_nav = (is_feature_enabled is defined and is_feature_enabled('mobile_bottom_nav_app_style')) %}
 {% set _orders_selected = _p.startswith(('/tra-cuu', '/track', '/don-hang')) %}
-{% set _account_selected = _p.startswith(('/tai-khoan', '/dang-nhap', '/dac-quyen-vip')) %}
+{% set _account_selected = _p.startswith(('/tai-khoan', '/dang-nhap', '/dac-quyen-vip','/affiliate')) %}
 {% set _support_selected = (_p == '/' and (request.args.get('view') == 'support' or request.args.get('tab') == 'guide')) or _p.startswith(('/status','/danh-gia','/uy-tin','/privacy','/terms','/refund-policy','/so-tay')) %}
-{% set _services_selected = (_p == '/' and (request.args.get('view') == 'services' or request.args.get('tab') in ['hotlike','chungsuc','locket','mxh','premium','nap','giftcode','top','tools'])) or _p.startswith(('/ctv','/blog','/dich-vu','/goi-y-combo','/affiliate')) %}
+{% set _services_selected = (_p == '/' and (request.args.get('view') == 'services' or request.args.get('tab') in ['hotlike','chungsuc','locket','mxh','premium','nap','giftcode','top','tools'])) or _p.startswith(('/ctv','/blog','/dich-vu','/goi-y-combo')) %}
 {% set _home_selected = not (_orders_selected or _account_selected or _services_selected or _support_selected) %}
 <nav id="dthMobileStickyBar" class="dth-mobile-sticky-bar dth-native-home-nav{% if _app_nav %} dth-mobile-sticky-bar--app{% endif %}"{% if _app_nav %} data-app-bottom-nav="1"{% endif %} aria-label="Điều hướng chính trên di động">
   <a href="/" data-prefetch="1" class="dth-sticky-btn{% if _home_selected %} is-active{% endif %}"{% if _home_selected %} aria-current="page"{% endif %} aria-label="Trang chủ">

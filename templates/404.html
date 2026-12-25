@@ -22,26 +22,6 @@
       color: var(--color-ink);
       font-family: var(--font-body);
     }
-    .ct-error-topbar {
-      width: 100%;
-      max-width: 960px;
-      margin: 0 auto;
-      padding: var(--space-4);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-3);
-    }
-    .ct-error-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-2);
-      font-family: var(--font-heading);
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--color-ink);
-      text-decoration: none;
-    }
     .ct-error-main {
       flex: 1;
       width: 100%;
@@ -67,15 +47,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_standalone.css', v=asset_ver|default(asset_version|default(asset_v|default('20261224', true), true), true)) }}">
 </head>
 <body class="ct-error-page dth-standalone-bento">
-  <a href="#main-content" class="ct-skip-link">Bỏ qua tới nội dung</a>
   {% include 'partials/theme_decor.html' %}
-
-  <header class="ct-error-topbar dth-standalone-topbar" aria-label="Điều hướng DTHub">
-    <div class="dth-standalone-inner">
-    <a href="/" class="ct-error-brand dth-standalone-brand" aria-label="Trang chủ DTHub"><span class="dth-standalone-mark" aria-hidden="true">✦</span><span class="dth-standalone-brand-copy"><strong>DTHub</strong><small>Trang chủ</small></span></a>
-    <button type="button" id="btnThemeToggle" data-theme-toggle class="ct-btn ct-btn--secondary ct-btn--sm" aria-label="Chuyển giao diện" aria-pressed="false"></button>
-    </div>
-  </header>
+  {% if request.args.get('embed') != '1' %}
+  {% set aux_active_nav = "home" %}
+  {% include 'partials/aux_public_start.html' %}
+  {% endif %}
 
   <main id="main-content" class="ct-error-main">
     <section class="ct-card ct-card--elevated ct-error-card paper-card" aria-labelledby="error404Title">
@@ -93,5 +69,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
 </body>
 </html>

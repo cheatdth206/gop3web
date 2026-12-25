@@ -110,6 +110,10 @@
   background-color:var(--bb-indigo);color:var(--bb-action-ink)
  }
  body :is(#headerNotifBadge,#headerCartBadge) {background-color:var(--bb-danger)!important;color:var(--bb-action-ink)!important}
+ /* Cart count "n/10", the same on every page with the shared header. #headerCartBadge stays as the script hook. */
+ .site-header.ct-public-header #headerCartBtn .bento-cart-count {position:absolute;bottom:-7px;right:-5px;color:var(--bb-ink);background:var(--bb-yellow);border:1px solid var(--bb-ink);border-radius:var(--bb-radius-pill);padding:1px 4px;font-size:9px;font-weight:900;line-height:1.2}
+ .site-header.ct-public-header #headerCartBtn #headerCartBadge {visibility:hidden;position:absolute}
+ .site-header.ct-public-header #headerCartBtn {position:relative}
  body .ct-skip-link {background:var(--bb-indigo);color:var(--bb-action-ink)}
  :is(.reviews-community-sub,.dth-photo-hint,.vt-sym-hint,.mh-kpi-label,.meta-label,.pfm-summary-label,.sc-theme-tone,.bio-slug-prefix,.bio-views-chip,.kbd-hint,.adm-serp-url) {color:var(--color-ink-3)}
  :is(.dth-cb-input,.dth-cap-textarea)::placeholder {color:var(--color-ink-3);opacity:1}

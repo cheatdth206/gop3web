@@ -347,8 +347,6 @@ html[data-bento-surface="1"] body.lh-landing-body .DigitalReceipt#receiptModal>.
 @media(min-width:768px){html[data-bento-surface="1"] body.lh-landing-body #bentoSiteHeader #bentoDesktopNav{flex:1 1 0!important;min-width:0!important;overflow-x:auto;scrollbar-width:thin;white-space:nowrap}html[data-bento-surface="1"] body.lh-landing-body #bentoSiteHeader #bentoDesktopNav .ct-header-nav-link{flex:0 0 auto;min-height:44px;display:inline-flex;align-items:center;padding:6px 9px;border:1px solid var(--bb-ink);border-radius:var(--bb-radius-pill)}html[data-bento-surface="1"] body.lh-landing-body .bento-intro .dth-ux-hero{grid-row:1!important}}
 
 html[data-bento-surface="1"] body.lh-landing-body #bentoDesktopNav .bento-nav-existing{display:none!important}
-html[data-bento-surface="1"] body.lh-landing-body #headerCartBtn .bento-cart-count{position:absolute;bottom:-7px;right:-5px;color:var(--bb-ink);background:var(--bb-yellow);border:1px solid var(--bb-ink);border-radius:var(--bb-radius-pill);padding:1px 4px;font-size:9px;font-weight:900;line-height:1.2}
-html[data-bento-surface="1"] body.lh-landing-body #headerCartBtn #headerCartBadge{visibility:hidden}
 html[data-bento-surface="1"] body.lh-landing-body .bento-featured-link[hidden]{display:none!important}
 html[data-bento-surface="1"] body.lh-landing-body #dthServicePicker .dth-svc-card.is-maintenance{background:var(--bb-warning)!important}
 html[data-bento-surface="1"] body.lh-landing-body #headerCartBtn svg{display:block!important;min-width:20px!important;width:20px!important;height:20px!important;flex:none!important}

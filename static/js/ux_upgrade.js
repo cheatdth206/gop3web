@@ -958,13 +958,17 @@
     const syncCart = () => {
       if (!cartBadge) return;
       const count = Math.min(10, readArray("dth_cart_items").length);
-      cartBadge.textContent = String(count);
+      if (cartBadge.textContent !== String(count)) cartBadge.textContent = String(count);
+      const cartCount = cartBadge.parentElement.querySelector(".bento-cart-count");
+      if (cartCount) cartCount.textContent = `${count}/10`;
       cartBadge.hidden = count === 0;
       cartBadge.style.display = count === 0 ? "none" : "";
     };
     if (isSubpage) {
       syncCart();
       window.addEventListener("pageshow", syncCart);
+      // Tools that add to the cart on this page only write the hidden badge.
+      if (cartBadge) new MutationObserver(syncCart).observe(cartBadge, { childList: true });
       window.addEventListener("storage", (ev) => {
         if (!ev.key || ev.key === "dth_cart_items") syncCart();
       });

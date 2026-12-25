@@ -1,5 +1,6 @@
 """Isolated service picker browser QA; run with synthetic DB and no external network."""
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -169,12 +170,18 @@ def verify_geometry(page, width, all_cards):
 def run():
     app_mod.app.config.update(TESTING=True)
     renders=real_render("maintenance")
+    # Exercise feature gating as well as the positive drawer proxy path.
+    with patch.dict(os.environ, {"FEATURE_AI_PACKAGE_CONSULTANT": "false"}):
+        no_ai=real_render("maintenance")["/?view=services"].decode()
+    assert 'id="btnOpenAiConsult"' not in no_ai
+    assert 'data-lh-proxy-click="#btnOpenAiConsult"' not in no_ai
+    assert 'id="btnOpenAiConsult"' in renders["/?view=services"].decode()
     disabled=real_render("active",hot_enabled=False)["/?view=services"].decode()
     assert 'data-bento-kind="hotlike" data-service-state="maintenance"' in disabled
     executable=shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=executable, args=["--no-sandbox"])
-        for width in (320,375,390,430,820,1440):
+        for width in (390,320,375,430,820,1440):
             ctx=browser.new_context(viewport={"width":width,"height":900},service_workers="block")
             page=ctx.new_page()
             page.add_init_script("""try{localStorage.setItem('dth:theme','light');localStorage.setItem('dth:font-scale','1')}catch(e){}""")
@@ -182,9 +189,10 @@ def run():
             page.goto(URL,wait_until="domcontentloaded",timeout=60000)
             page.wait_for_function("typeof switchTab === 'function' && document.querySelector('[data-bento-kind=hotlike]').dataset.maintBound === '1'",timeout=20000)
             page.evaluate("window.scrollTo(0,0)")
-            verify_geometry(page,width,renders)
             if width in (390,1440):
                 page.screenshot(path=str(ARTIFACTS/f"service-{width}.png"),full_page=False)
+            verify_geometry(page,width,renders)
+            if width in (390,1440):
                 page.locator("#dthServicePicker .dth-svc-grid").screenshot(path=str(ARTIFACTS/f"service-stickers-{width}.png"))
             if width==390:
                 filters=page.locator("#dthServicePicker .bento-service-filters")

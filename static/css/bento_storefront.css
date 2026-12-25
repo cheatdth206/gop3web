@@ -893,8 +893,20 @@ html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__top {
   display:flex!important; align-items:flex-start!important; justify-content:space-between!important; gap:4px!important; min-width:0;
 }
+/* Illustrated sticker replaces, rather than overlays, the existing outline.
+   The SVG presentation attribute keeps it hidden in every unstyled view. */
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__ico {
-  width:34px!important; height:34px!important; min-width:34px!important; border:1.5px solid var(--bb-ink)!important; border-radius:9px!important; background:var(--bb-surface)!important; box-shadow:none!important; flex:0 0 34px;
+  --dth-sticker-size:clamp(46px,13vw,62px);
+  width:var(--dth-sticker-size)!important; height:var(--dth-sticker-size)!important;
+  min-width:var(--dth-sticker-size)!important; flex:0 0 var(--dth-sticker-size);
+  border:0!important; background:transparent!important; box-shadow:none!important;
+  overflow:visible;
+}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__ico :is(.dth-native-svc-icon,i) {
+  display:none!important;
+}
+html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__ico .dth-service-sticker {
+  display:block; width:100%; height:100%; flex:none;
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__top .dth-service-view-only {
   display:flex; min-width:0;
@@ -940,10 +952,7 @@ html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-
   min-height:132px!important; gap:7px!important; padding:8px!important;
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__ico {
-  width:29px!important; height:29px!important; min-width:29px!important; flex-basis:29px;
-}
-html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-native-svc-icon {
-  width:19px!important; height:19px!important;
+  --dth-sticker-size:38px;
 }
 html[data-theme="light"][data-bento-surface="1"] body.lh-landing-body[data-home-section="services"]:not(.lh-step2-open) #dthServicePicker .dth-svc-card__top .dth-chip {
   padding:3px 4px;

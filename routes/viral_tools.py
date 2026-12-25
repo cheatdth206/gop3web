@@ -25,6 +25,7 @@ from flask import Blueprint, g, jsonify, make_response, render_template, request
 
 import config_manager
 import models
+from validation import canonical_origin
 
 viral_tools_bp = Blueprint("viral_tools_bp", __name__)
 
@@ -108,16 +109,6 @@ def _check_pk_rate_limit(client_ip: str) -> bool:
         hits.append(now)
         _PK_RATE_BUCKETS[client_ip] = hits
         return True
-
-
-def _base_origin() -> str:
-    try:
-        root = str(request.url_root or "").rstrip("/")
-        if root.startswith(("http://", "https://")):
-            return root
-    except RuntimeError:
-        pass
-    return "https://dth206.com"
 
 
 # ==============================================================================
@@ -509,7 +500,7 @@ def compute_lq_pk_verdict(player_a: dict, player_b: dict) -> dict:
 @viral_tools_bp.route("/tao-ten-ki-tu-dac-biet-lien-quan", methods=["GET"])
 def page_tool_lq_name():
     g._seo_edge_cacheable = True
-    origin = _base_origin()
+    origin = canonical_origin()
     canonical_url = f"{origin}/tao-ten-ki-tu-dac-biet-lien-quan"
     title = "Tạo Tên Kí Tự Đặc Biệt Liên Quân, Chữ Kiểu Bio & Tải Ảnh Bìa YouTube HD • DTHub"
     description = (
@@ -553,7 +544,7 @@ def page_tool_lq_name():
 
 @viral_tools_bp.route("/pk-do-hot-lien-quan", methods=["GET"])
 def page_tool_lq_pk():
-    origin = _base_origin()
+    origin = canonical_origin()
     canonical_url = f"{origin}/pk-do-hot-lien-quan"
     title = "PK Độ Hot Liên Quân 1v1 — So Kè UID & Tải Thẻ Chiến Thắng HD • DTHub"
     description = (

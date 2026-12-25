@@ -434,6 +434,20 @@ def resolve_trusted_public_base_url() -> str:
     return ""
 
 
+def canonical_origin() -> str:
+    """Origin for <link rel="canonical">, og:url and the sitemap.
+
+    Only an address the owner configured counts: the request host and VERCEL_URL change with
+    every alias and preview deployment, and would make copies of a page compete with it.
+    """
+    for env_name in ("PUBLIC_BASE_URL", "APP_BASE_URL"):
+        raw = str(os.environ.get(env_name) or "").strip()
+        parsed = urllib.parse.urlsplit(raw)
+        if parsed.scheme in ("http", "https") and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    return "https://dth206.vercel.app"
+
+
 ZALO_REQUIRED_ERROR_MSG = (
     "Vui lòng nhập số điện thoại Zalo thật (10 số đầu 03, 05, 07, 08, 09) "
     "để tạo đơn, tích điểm VIP và nhận bảo hành!"

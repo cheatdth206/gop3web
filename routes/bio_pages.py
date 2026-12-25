@@ -22,6 +22,7 @@ from models_growth_security import AttemptLimit, ensure_growth_security_tables
 from sqlalchemy.exc import IntegrityError
 
 import models
+from validation import canonical_origin
 
 bio_pages_bp = Blueprint("bio_pages", __name__)
 
@@ -429,7 +430,7 @@ def bio_builder_page():
         banks=VIETQR_BANKS,
         platforms=LINK_PLATFORMS,
         edit_username=edit_username,
-        canonical_url=f"{_site_base_url()}/tao-bio-mien-phi",
+        canonical_url=f"{canonical_origin()}/tao-bio-mien-phi",
     )
 
 
@@ -443,7 +444,7 @@ def bio_public_page(username: str):
                 "bio_public.html",
                 not_found=True,
                 bio=None,
-                canonical_url=f"{_site_base_url()}/tao-bio-mien-phi",
+                canonical_url=f"{canonical_origin()}/tao-bio-mien-phi",
                 og_image=f"{_site_base_url()}/static/favicon.png",
             ),
             404,
@@ -465,7 +466,7 @@ def bio_public_page(username: str):
                     "bio_public.html",
                     not_found=True,
                     bio=None,
-                    canonical_url=f"{_site_base_url()}/tao-bio-mien-phi",
+                    canonical_url=f"{canonical_origin()}/tao-bio-mien-phi",
                     og_image=f"{_site_base_url()}/static/favicon.png",
                 ),
                 404,

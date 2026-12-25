@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from validation import (
+    canonical_origin,
     safe_json_dict,
     safe_str,
     safe_int,
@@ -4521,16 +4522,7 @@ _ZALO_VERIFICATION_CONTENT = (
 
 
 def _get_seo_public_base_url() -> str:
-    env_url = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
-    if env_url and env_url.startswith(("https://", "http://")):
-        return env_url
-    try:
-        from services.seo_pages import PUBLIC_BASE_URL as _SEO_PUB_BASE
-        if _SEO_PUB_BASE:
-            return str(_SEO_PUB_BASE).strip().rstrip("/")
-    except Exception:
-        pass
-    return "https://dth206.vercel.app"
+    return canonical_origin()
 
 
 def _sanitize_seo_verification_token(raw_val) -> str:
@@ -4792,6 +4784,7 @@ def inject_asset_version():
         "google_site_verification": seo_settings.get("google_site_verification") or _DEFAULT_GOOGLE_SITE_VERIFICATION,
         "bing_site_verification": seo_settings.get("bing_site_verification", ""),
         "site_base_url": _get_seo_public_base_url(),
+        "canonical_origin": _get_seo_public_base_url(),
         "free_tools_count": free_tools_count,
         "studio_tools_count": studio_tools_count,
         "trust_min_orders": trust_min_orders,

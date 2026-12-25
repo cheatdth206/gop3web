@@ -19,7 +19,7 @@ from services.tiktok_audit_service import (
     audit_tiktok_channel,
     clear_tiktok_audit_cache,
 )
-from validation import resolve_trusted_public_base_url, safe_json_dict, safe_str
+from validation import canonical_origin, safe_json_dict, safe_str
 
 tiktok_audit_bp = Blueprint("tiktok_audit", __name__)
 
@@ -95,7 +95,7 @@ def _safe_json_ld_str(obj: dict) -> str:
 @tiktok_audit_bp.route("/cham-diem-kenh-tiktok", methods=["GET"])
 def tool_tiktok_audit_page():
     g._seo_edge_cacheable = True
-    base_url = (resolve_trusted_public_base_url() or request.host_url or "https://dth206.vercel.app").rstrip("/")
+    base_url = canonical_origin()
     canonical_url = f"{base_url}/cham-diem-kenh-tiktok"
     page_title = "Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100 Miễn Phí — DTHub"
     page_description = (

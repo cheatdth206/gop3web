@@ -388,7 +388,7 @@ def test_public_orders_lookup_by_code_uid_and_masked_phone_plus_track_page():
         assert r_track.status_code == 200
         html = r_track.get_data(as_text=True)
         assert "trackRecentOrdersList" in html
-        assert "dth_my_orders" in html
+        assert "dthRecentOrders.read()" in html
     finally:
         db = models.SessionLocal()
         try:

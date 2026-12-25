@@ -1006,11 +1006,7 @@
       const loadNotifs = () => {
         if (request) return request;
         if (Date.now() - loadedAt < 30000) return Promise.resolve();
-        let orders = [];
-        for (const key of ["dth_recent_orders_v1", "dth_my_orders", "dth_recent_orders"]) {
-          orders = readArray(key);
-          if (orders.length) break;
-        }
+        const orders = window.dthRecentOrders ? window.dthRecentOrders.read() : [];
         const codes = orders.slice(0, 12).map((o) => String((o && o.order_id) || "").trim()).filter(Boolean);
         const url = codes.length ? "/api/public/notifications?orders=" + encodeURIComponent(codes.join(",")) : "/api/public/notifications";
         request = fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" })

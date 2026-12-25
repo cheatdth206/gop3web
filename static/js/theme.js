@@ -435,3 +435,72 @@
     initThemeToggle,
   };
 })();
+
+// Orders remembered on this device: one list, dropped 30 days after it was last updated.
+(function () {
+  const KEY = "dth_recent_orders_v1";
+  const LEGACY_KEYS = ["dth_my_orders", "dth_recent_orders", "dth_user_orders"];
+  const TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  const MAX_ORDERS = 15;
+  // Display choices and the admin's own settings are not customer data.
+  const KEEP = /^dth(:theme|_theme|:font-scale|_currency(_v1)?|_utility_.*|_privacy_consent_v1|_admin_.*)$/;
+
+  const codeOf = (order) => String((order && (order.order_code || order.order_id)) || "").trim().toUpperCase();
+  const parse = (raw) => {
+    try {
+      const list = JSON.parse(raw || "[]");
+      return Array.isArray(list) ? list.filter(codeOf) : [];
+    } catch (_) { return []; }
+  };
+
+  function read() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      const legacy = LEGACY_KEYS.map((key) => localStorage.getItem(key)).filter((value) => value !== null);
+      const now = Date.now();
+      const seen = new Set();
+      const orders = [raw, ...legacy].flatMap(parse).filter((order) => {
+        const code = codeOf(order);
+        if (seen.has(code)) return false;
+        seen.add(code);
+        // Rows saved before this version have no time: their 30 days start now.
+        if (!(order.saved_at > 0 && order.saved_at <= now)) order.saved_at = now;
+        return now - order.saved_at < TTL_MS;
+      }).slice(0, MAX_ORDERS);
+      if (raw !== null || legacy.length) write(orders, raw);
+      return orders;
+    } catch (_) { return []; }
+  }
+
+  function write(orders, current) {
+    const next = JSON.stringify(orders.slice(0, MAX_ORDERS));
+    if (!orders.length) localStorage.removeItem(KEY);
+    else if (next !== current) localStorage.setItem(KEY, next);
+    LEGACY_KEYS.forEach((key) => localStorage.removeItem(key));
+  }
+
+  window.dthRecentOrders = {
+    read,
+    save(order) {
+      const code = codeOf(order);
+      if (!code) return;
+      try { write([{ ...order, saved_at: Date.now() }, ...read().filter((row) => codeOf(row) !== code)]); } catch (_) {}
+    },
+    remove(code) {
+      const gone = String(code || "").trim().toUpperCase();
+      try { write(read().filter((row) => codeOf(row) !== gone)); } catch (_) {}
+    },
+    clear() { try { write([]); } catch (_) {} },
+  };
+
+  // "Xóa dữ liệu trên thiết bị này": orders, cart, phone, email and caches kept by this browser.
+  window.dthClearDeviceData = async function () {
+    for (const store of [localStorage, sessionStorage]) {
+      Object.keys(store).filter((key) => key.startsWith("dth") && !KEEP.test(key)).forEach((key) => store.removeItem(key));
+    }
+    const res = await fetch("/api/tra-cuu/clear", { method: "POST" });
+    if (!res.ok) throw new Error("lookup session was not cleared");
+  };
+
+  read(); // expire and merge old lists even on pages that never show them
+})();

@@ -16,7 +16,6 @@ const LEADERBOARD_LIVE_POLL_MS = 20000;
 const LEADERBOARD_REFRESH_COOLDOWN_MS = 5000;
 const CATALOG_VERSION_STORAGE_KEY = "dth_catalog_version";
 const CATALOG_POLL_INTERVAL_MS = 45000;
-const RECENT_ORDERS_V1_STORAGE_KEY = "dth_recent_orders_v1";
 const UTILITY_COLLAPSED_STORAGE_KEY = "dth_utility_strip_collapsed";
 const UTILITY_COLLAPSED_ALT_KEY = "dth_utility_collapsed_v1";
 const NOTIF_READ_STORAGE_KEY = "dth_notif_read_ids_v1";
@@ -766,16 +765,7 @@ function clearAllClientCookies() {
 // ORDER BACKUP & RECENT ORDERS (Chống mất đơn & Tra cứu nhanh)
 // ==========================================
 function getStoredMyOrders() {
-  try {
-    const v1 = JSON.parse(localStorage.getItem(RECENT_ORDERS_V1_STORAGE_KEY) || "[]");
-    if (Array.isArray(v1) && v1.length > 0) return v1;
-    const myOrders = JSON.parse(localStorage.getItem("dth_my_orders") || "[]");
-    if (Array.isArray(myOrders) && myOrders.length > 0) return myOrders;
-    const legacy = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]");
-    return Array.isArray(legacy) ? legacy : [];
-  } catch (e) {
-    return [];
-  }
+  return window.dthRecentOrders ? window.dthRecentOrders.read() : [];
 }
 
 function saveRecentOrder(order) {
@@ -815,13 +805,7 @@ function saveRecentOrder(order) {
       created_at: createdVal,
       created_time: createdVal
     };
-    let recent = prevList.filter((o) => String(o.order_code || o.order_id || "").toUpperCase() !== String(oid).toUpperCase());
-    recent.unshift(entry);
-    if (recent.length > 10) recent = recent.slice(0, 10);
-    const serialized = JSON.stringify(recent);
-    localStorage.setItem(RECENT_ORDERS_V1_STORAGE_KEY, serialized);
-    localStorage.setItem("dth_my_orders", serialized);
-    localStorage.setItem("dth_recent_orders", serialized);
+    window.dthRecentOrders?.save(entry);
     try { renderRecentOrdersSuggestion(); } catch (_) {}
     if (st === "COMPLETED" || st === "DONE") {
       try { triggerLightConfetti(oid); } catch (_) {}
@@ -1881,11 +1865,7 @@ document.addEventListener("click", (e) => {
     const clearRecentBtn = e.target.closest("[data-clear-recent-orders], [data-action='clear-recent-orders']");
     if (clearRecentBtn) {
       e.preventDefault();
-      try {
-        localStorage.removeItem(RECENT_ORDERS_V1_STORAGE_KEY);
-        localStorage.removeItem("dth_my_orders");
-        localStorage.removeItem("dth_recent_orders");
-      } catch (_) {}
+      window.dthRecentOrders?.clear();
       renderRecentOrdersSuggestion();
       showToast("Đã xóa lịch sử đơn hàng trên thiết bị.", "info");
       return;
@@ -8394,12 +8374,7 @@ async function checkPaymentStatus(orderId) {
       try {
         localStorage.removeItem("dthPaidOrder");
         localStorage.removeItem("dthTrackedOrder");
-        const recent = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]")
-          .filter(order => order.order_id !== orderId);
-        localStorage.setItem("dth_recent_orders", JSON.stringify(recent));
-        const userOrders = JSON.parse(localStorage.getItem("dth_user_orders") || "[]")
-          .filter(order => order.order_id !== orderId);
-        localStorage.setItem("dth_user_orders", JSON.stringify(userOrders));
+        window.dthRecentOrders?.remove(orderId);
       } catch (e) {}
       return true;
     }
@@ -8535,7 +8510,7 @@ function handlePaymentSuccess(order) {
   showToast(`🎉 Thanh toán thành công đơn #${order.order_id}!`, "success");
   playSuccessChime();
   triggerConfetti();
-  saveUserOrderLocal(order);
+  saveRecentOrder(order);
   clearPendingOrder();
   gVipPaidOrder = order;
   try {
@@ -10210,25 +10185,6 @@ function shareReceipt() {
   });
 }
 window.openReceiptModal = openReceiptModal;
-
-// 6. User Orders Local Storage & Personal Stats
-function saveUserOrderLocal(order) {
-  if (!order || !order.order_id) return;
-  try {
-    let list = JSON.parse(localStorage.getItem("dth_user_orders") || "[]");
-    list = list.filter(o => o.order_id !== order.order_id);
-    list.unshift({
-      order_id: order.order_id,
-      service_type: order.service_type,
-      package_name: order.package_name,
-      amount: order.amount,
-      amount_formatted: order.amount_formatted,
-      status: order.status,
-      created_at: new Date().toLocaleString("vi-VN")
-    });
-    localStorage.setItem("dth_user_orders", JSON.stringify(list.slice(0, 20)));
-  } catch (e) {}
-}
 
 // 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #vip, #giftcode, #lookup, #tools, #guide)
 function initUrlRouting() {
@@ -17102,7 +17058,6 @@ async function checkoutCartBatch() {
     };
     finishOrderRetry(retry);
     saveRecentOrder(batchRecord);
-    if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(batchRecord);
 
     saveCartItems([]);
     closeCartModal();
@@ -17580,7 +17535,6 @@ function handleVoucherPaidOrderSuccess(orderObj, data = {}, isCartBatch = false)
 
   if (orderId) {
     saveRecentOrder(normalizedOrder);
-    if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(normalizedOrder);
   }
 
   const modal = document.getElementById("paymentModal");

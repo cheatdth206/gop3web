@@ -66,7 +66,21 @@ def test_average_badge_tooltip_names_the_period_it_really_averages(gift_order):
     assert "Hôm nay" in seen["avgTitle"], seen["avgTitle"]
 
 
-def test_gift_orders_are_not_added_on_top_of_the_total(gift_order):
+@pytest.fixture
+def bought_order():
+    db = models.SessionLocal()
+    now = models.now_gmt7()
+    oid = "PR" + uuid4().hex[:8].upper()
+    db.add(models.Order(order_id=oid, token=uuid4().hex, status="COMPLETED", service_type="premium",
+                        package_id="qa-bought", package_name="QA", amount=10000, created_at=now, paid_at=now))
+    db.commit()
+    yield oid
+    db.query(models.Order).filter(models.Order.order_id == oid).delete()
+    db.commit()
+    db.close()
+
+
+def test_gift_orders_are_not_added_on_top_of_the_total(gift_order, bought_order):
     client = seed_admin_session(app.test_client())
     stats = client.get("/api/admin/stats").get_json()
     total, gifts = stats["counts"]["all"], stats["counts"]["gifts"]

@@ -97,7 +97,7 @@ def isolated_db(tmp_path, monkeypatch):
 # ==============================================================================
 def test_pay_for_me_single_order_privacy_and_live_paid_sync(isolated_db):
     now_vn = models.now_gmt7()
-    buyer_phone = "0899195660"
+    buyer_phone = "0912000661"  # not the shop's public support number, which the shared footer shows
     secret_uid = "9988776655"
     db = isolated_db()
     try:
@@ -159,7 +159,7 @@ def test_pay_for_me_single_order_privacy_and_live_paid_sync(isolated_db):
     assert "30.000đ" in html_text
     assert "900123456789" in html_text
     assert "HL17PAY01" in html_text
-    for forbidden in (buyer_phone, "089****660", secret_uid, "autonhanh", "tangtim", "tikwm"):
+    for forbidden in (buyer_phone, "091****661", secret_uid, "autonhanh", "tangtim", "tikwm"):
         assert forbidden.lower() not in html_text.lower(), f"Leaked {forbidden} in /pay HTML"
 
     # 3. GET /api/pay-for-me/<token>/status — initially PENDING, ZERO PII
@@ -167,7 +167,7 @@ def test_pay_for_me_single_order_privacy_and_live_paid_sync(isolated_db):
     assert st_res.status_code == 200
     assert "no-store" in st_res.headers.get("Cache-Control", "")
     st_raw = st_res.get_data(as_text=True)
-    for forbidden in (buyer_phone, "089****660", secret_uid, "autonhanh", "tangtim", "tikwm"):
+    for forbidden in (buyer_phone, "091****661", secret_uid, "autonhanh", "tangtim", "tikwm"):
         assert forbidden.lower() not in st_raw.lower(), f"Leaked {forbidden} in status JSON"
 
     st_data = st_res.get_json()

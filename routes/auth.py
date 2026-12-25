@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode, urlsplit
 
 from flask import Blueprint, has_request_context, jsonify, make_response, redirect, render_template, request
-from sqlalchemy import desc, event
+from sqlalchemy import desc, event, func
 from sqlalchemy.exc import IntegrityError
 
 import models
@@ -247,6 +247,21 @@ def account_page():
             for r in owned_rows
         ]
 
+        # The list above stops at 30 rows, so the totals are counted in the database.
+        order_counts = {"total": 0, "active": 0, "completed": 0}
+        for raw_status, amount in (
+            db.query(models.Order.status, func.count(models.Order.order_id))
+            .filter(models.Order.user_id == user["id"])
+            .group_by(models.Order.status)
+            .all()
+        ):
+            state = str(raw_status or "PENDING").strip().upper()
+            order_counts["total"] += int(amount)
+            if state in ("COMPLETED", "DONE", "SUCCESS"):
+                order_counts["completed"] += int(amount)
+            elif state in ("PAID", "PROCESSING", "DISPATCHING", "IN_PROGRESS", "MANUAL_REVIEW", "WAITING_GIFT_CLAIM"):
+                order_counts["active"] += int(amount)
+
         # C7: Legacy orders mapped read-only by self-declared phone (never mutates owner)
         declared_phone = normalize_vn_phone(user.get("phone"))
         if declared_phone and len(declared_phone) >= 9:
@@ -295,6 +310,7 @@ def account_page():
             pending_step=pending_link,
             email_login_enabled=bool(get_email_code_provider().is_configured),
             owned_orders=owned_orders,
+            order_counts=order_counts,
             phone_matched_orders=phone_matched_orders,
         )
     )

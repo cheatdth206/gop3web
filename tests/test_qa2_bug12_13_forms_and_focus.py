@@ -64,14 +64,19 @@ def test_track_page_tab_order_visits_each_control_once():
     """The reported loop is the browser wrapping: this short page has no positive tabindex and no trap."""
     result = run_in_browser(r"""
       const p = await open('/track/QA000000', {viewport: {width: 1440, height: 900}});
-      const total = await p.$$eval('a[href], button, input, select, textarea, summary, [tabindex]',
-        els => els.filter(e => e.tabIndex >= 0 && !e.disabled && e.offsetParent !== null).length);
+      // The shared menu is closed, so its hidden controls are not part of the Tab order.
+      const total = await p.evaluate(() => {
+        window.__all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')]
+          .filter(e => e.tabIndex >= 0 && !e.disabled && e.checkVisibility({visibilityProperty: true}));
+        return window.__all.length;
+      });
       const positive = await p.$$eval('[tabindex]', els => els.filter(e => e.tabIndex > 0).length);
       await p.evaluate(() => { window.__seen = []; });
       for (let i = 0; i < total; i++) {
         await p.keyboard.press('Tab');
         await p.evaluate(() => window.__seen.push(document.activeElement));
       }
-      return {positive, repeated: await p.evaluate(() => window.__seen.length - new Set(window.__seen).size), many: total > 6};
+      return {positive, repeated: await p.evaluate(() => window.__seen.length - new Set(window.__seen).size),
+        missed: await p.evaluate(() => window.__all.filter(e => !window.__seen.includes(e)).length), many: total > 6};
     """)
-    assert result == {"positive": 0, "repeated": 0, "many": True}
+    assert result == {"positive": 0, "repeated": 0, "missed": 0, "many": True}

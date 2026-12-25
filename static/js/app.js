@@ -20205,13 +20205,21 @@ function initUtilityStripSync() {
   });
 }
 
-function renderDrawerVipRank(norm = gHomeVipLastCheck) {
+let gDrawerAccountVip = null;
+
+// "Your VIP tier" belongs to the signed-in account. A number typed in a form, or left in this
+// browser by an earlier order, is only a lookup and must not be shown as the customer's rank.
+function renderDrawerVipRank(checked = gHomeVipLastCheck) {
   const rankBox = document.getElementById("dthDrawerVipRank");
   const rankText = document.getElementById("dthDrawerVipRankText");
   if (!rankBox || !rankText) return;
 
-  const activePhone = (norm && norm.phone) || gHomeVipActivePhone || "";
-  const hasValidPhone = Boolean(norm && norm.ok && activePhone);
+  const accountPhone = normalizeVnZalo(window.__dthAuthPhone || "");
+  if (!checked) gDrawerAccountVip = null;
+  else if (checked.ok && accountPhone && normalizeVnZalo(checked.phone) === accountPhone) gDrawerAccountVip = checked;
+  const norm = gDrawerAccountVip;
+  const activePhone = accountPhone;
+  const hasValidPhone = Boolean(norm && activePhone);
   if (!gHomeVipEnabled || (norm && norm.vipEnabled === false) || !hasValidPhone) {
     rankBox.hidden = true;
     rankText.textContent = "";

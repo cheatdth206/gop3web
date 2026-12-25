@@ -18,46 +18,101 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-anime-giay.css', v=asset_ver|default(asset_version|default(asset_v|default('20261222_v2', true), true), true)) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_brutal.css', v=asset_ver|default(asset_version|default('20261224', true), true)) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.1') }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.1') }}"></noscript>
 </head>
 <body class="dth-auth-page has-dth-sticky-bar">
   {% from 'partials/public_shell.html' import public_skip_link, public_header, public_subnav, public_footer %}
   {{ public_skip_link('#main-content', 'Bỏ qua tới nội dung') }}
   {% include 'partials/theme_decor.html' %}
-  {% from 'partials/theme_motifs.html' import sakura_corner %}
   {% from 'partials/auth_code_step.html' import auth_code_step %}
   {% from 'partials/order_status_timeline.html' import status_badge %}
   {% from 'partials/empty_error_state.html' import ui_state_box %}
 
   {{ public_header(brand_name='DTHub', active_nav='account', show_login=True, is_home=False, telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true), free_tools_count=free_tools_count|default(17, true)) }}
 
-  <main id="main-content" class="dth-account-main">
+  <main id="main-content" class="dth-account-main dth-acct">
     {{ public_subnav([{'label': 'Tài khoản của tôi'}], back_href='/', back_label='Trang chủ') }}
-    <section class="dth-auth-card" aria-label="Chương trình đối tác">
-      <a href="/ctv" class="dth-btn-outline">Cộng tác viên &amp; Đại lý →</a>
-    </section>
-    <section class="dth-auth-card dth-sakura-card" aria-labelledby="accountHeading">
-      {{ sakura_corner() }}
-      <div class="dth-profile-row">
-        <div class="dth-profile-ident">
-          {% if user.avatar_url %}
-          <img class="dth-profile-avatar" src="{{ user.avatar_url }}" alt="Ảnh đại diện {{ user.display_name }}" width="56" height="56" loading="lazy" decoding="async">
-          {% else %}
-          <div class="dth-profile-avatar" aria-hidden="true">{{ (user.display_name or 'U')[:1]|upper }}</div>
-          {% endif %}
-          <div>
-            <h1 id="accountHeading" class="dth-auth-title dth-profile-title">{{ user.display_name }}</h1>
-            <p class="dth-auth-sub dth-profile-meta">Đăng nhập qua: <strong>{{ user.session_provider|upper }}</strong></p>
-          </div>
+    <section class="dth-auth-card dth-acct-hero" aria-labelledby="accountHeading">
+      <div class="dth-acct-ident">
+        {% if user.avatar_url %}
+        <img class="dth-acct-avatar" src="{{ user.avatar_url }}" alt="Ảnh đại diện {{ user.display_name }}" width="72" height="72" decoding="async">
+        {% else %}
+        <span class="dth-acct-avatar" aria-hidden="true">{{ (user.display_name or 'U')[:1]|upper }}</span>
+        {% endif %}
+        <div class="dth-acct-name">
+          <h1 id="accountHeading" class="dth-auth-title">{{ user.display_name }}</h1>
+          <p>Đăng nhập bằng {{ {'telegram': 'Telegram', 'email': 'email', 'zalo': 'Zalo'}.get(user.session_provider|lower, user.session_provider) }}</p>
         </div>
       </div>
+      <dl class="dth-acct-stats">
+        <div><dt>Tổng đơn</dt><dd class="num">{{ order_counts.total }}</dd></div>
+        <div><dt>Đang chạy</dt><dd class="num">{{ order_counts.active }}</dd></div>
+        <div><dt>Hoàn tất</dt><dd class="num">{{ order_counts.completed }}</dd></div>
+      </dl>
     </section>
 
+    <nav class="dth-acct-quick" aria-label="Lối tắt tài khoản">
+      <a href="/#nap"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Tạo đơn mới</span></a>
+      <a href="/tra-cuu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Tra cứu đơn</span></a>
+      <a href="/dac-quyen-vip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12l3 5-9 11L3 9zM3 9h18M9 9l3 11 3-11"/></svg><span>Đặc quyền VIP</span></a>
+      <a href="/ctv"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3-5.5 6.500-5.500s5.900 1.900 6.500 5.500M16 5a3.500 3.500 0 0 1 0 6.500M18 14.800c2 .7 3.100 2.500 3.500 5.200"/></svg><span>Cộng tác viên &amp; Đại lý</span></a>
+    </nav>
+
+    <div class="dth-acct-grid">
+    <div class="dth-acct-col">
+    <section class="dth-auth-card" aria-labelledby="ownedOrdersHeading">
+      <h2 id="ownedOrdersHeading" class="dth-group-title dth-section-title">Đơn hàng của tôi</h2>
+      {% if owned_orders %}
+      <div class="dth-order-list">
+        {% for o in owned_orders %}
+        <div class="dth-order-item">
+          <div class="dth-acct-order">
+            <strong>{{ o.package_name }}</strong>
+            <small class="dth-order-meta num">#{{ o.order_id }} • {{ o.created_at|fmt_date_vn }}</small>
+          </div>
+          <strong class="dth-acct-price num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ</strong>
+          <div class="dth-order-actions">
+            {{ status_badge(o.status) }}
+            <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Xem đơn</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ ui_state_box('empty', 'Chưa có đơn hàng nào gắn với tài khoản', 'Tạo đơn mới khi đã đăng nhập hoặc tra cứu đơn cũ bằng mã đơn và SĐT.', 'Tạo đơn ngay', '/#nap', 'Tra cứu đơn', '/tra-cuu') }}
+      {% endif %}
+    </section>
+    {% if phone_matched_orders %}
+    <section class="dth-auth-card" aria-labelledby="legacyOrdersHeading">
+      <h2 id="legacyOrdersHeading" class="dth-group-title dth-section-title">Đơn cũ khớp SĐT khai báo (chỉ xem)</h2>
+      <p class="dth-auth-sub dth-section-sub">Hiển thị đối chiếu theo SĐT bạn tự khai báo; quyền sở hữu đơn không tự động thay đổi.</p>
+      <div class="dth-order-list">
+        {% for o in phone_matched_orders %}
+        <div class="dth-order-item">
+          <div class="dth-acct-order">
+            <strong>{{ o.package_name }}</strong>
+            <small class="dth-order-meta num">#{{ o.order_id }} • {{ o.created_at|fmt_date_vn }}</small>
+          </div>
+          <strong class="dth-acct-price num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ</strong>
+          <div class="dth-order-actions">
+            {{ status_badge(o.status) }}
+            <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Chi tiết</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+    </div>
+    <div class="dth-acct-col">
     <section class="dth-auth-card" aria-labelledby="accountLinkHeading">
       <h2 id="accountLinkHeading" class="dth-group-title dth-section-title">Liên kết Telegram và Email</h2>
-      <p class="dth-auth-sub dth-section-sub">Liên kết cả hai để đăng nhập cách nào cũng vào cùng một tài khoản và nhận thông báo đơn hàng trong bot. Nếu Telegram hoặc email đó đang có tài khoản DTHub riêng, đơn hàng của tài khoản ấy sẽ được gộp vào đây.</p>
-      <p class="dth-link-status" id="linkStatusTelegram">Telegram: {{ 'đã liên kết' if telegram_linked else 'chưa liên kết' }}</p>
-      <p class="dth-link-status" id="linkStatusEmail">Email: {{ linked_email or 'chưa liên kết' }}</p>
+      <div class="dth-acct-link{% if telegram_linked %} is-linked{% endif %}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4 3 11l6 2.2L18 7l-7 7.4V20l3.2-3.4L18 19z"/></svg><p class="dth-link-status" id="linkStatusTelegram">Telegram: {{ 'đã liên kết' if telegram_linked else 'chưa liên kết' }}</p></div>
+      <div class="dth-acct-link{% if linked_email %} is-linked{% endif %}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><p class="dth-link-status" id="linkStatusEmail">Email: {{ linked_email or 'chưa liên kết' }}</p></div>
       {% if not telegram_linked or not linked_email %}
+      <p class="dth-section-sub">Liên kết cả hai để đăng nhập cách nào cũng vào cùng một tài khoản và nhận thông báo đơn hàng trong bot. Nếu Telegram hoặc email đó đang có tài khoản DTHub riêng, đơn hàng của tài khoản ấy sẽ được gộp vào đây.</p>
       <div id="accountLinkFlow" data-code-flow data-email-url="/api/account/email-link" data-telegram-url="/api/account/telegram-link" data-verify-url="/api/account/link/verify" data-pending="{{ (pending_step | tojson | forceescape) if pending_step else '' }}">
         <div data-code-choose>
           {% if not telegram_linked %}
@@ -78,63 +133,18 @@
       </div>
       {% endif %}
     </section>
-
     <section class="dth-auth-card" aria-labelledby="phoneHeading">
-      <h2 id="phoneHeading" class="dth-group-title dth-section-title">Số điện thoại liên kết đơn cũ</h2>
-      <p class="dth-auth-sub dth-section-sub">Tự khai báo SĐT đặt hàng cũ để xem nhanh lịch sử (chỉ hiển thị, không tự đổi chủ sở hữu và không dùng OTP SMS).</p>
+      <h2 id="phoneHeading" class="dth-group-title dth-section-title">Số điện thoại</h2>
+      <p class="dth-auth-sub dth-section-sub">Nhập SĐT đã dùng đặt hàng để xem lại các đơn đó tại đây. Quyền sở hữu đơn không thay đổi.</p>
       <form id="accountPhoneForm" class="dth-phone-form">
         <div class="dth-wizard-field dth-phone-field">
-          <label for="accountPhoneInput">Số điện thoại (tùy chọn)</label>
+          <label for="accountPhoneInput">SĐT đặt hàng (tùy chọn)</label>
           <input type="tel" id="accountPhoneInput" class="dth-wizard-input" value="{{ user.phone or '' }}" placeholder="VD: 09xxxxxxxx" inputmode="tel">
         </div>
         <button type="submit" id="btnSavePhone" class="dth-btn-primary">Lưu SĐT</button>
       </form>
       <p id="phoneFeedback" class="dth-phone-feedback" role="status" aria-live="polite" hidden></p>
     </section>
-
-    <section class="dth-auth-card" aria-labelledby="ownedOrdersHeading">
-      <h2 id="ownedOrdersHeading" class="dth-group-title dth-section-title">Đơn hàng thuộc tài khoản</h2>
-      {% if owned_orders %}
-      <div class="dth-order-list">
-        {% for o in owned_orders %}
-        <div class="dth-order-item">
-          <div>
-            <strong class="num">#{{ o.order_id }}</strong> • {{ o.package_name }}
-            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at|fmt_date_vn }}</small>
-          </div>
-          <div class="dth-order-actions">
-            {{ status_badge(o.status) }}
-            <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Xem đơn</a>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-      {% else %}
-      {{ ui_state_box('empty', 'Chưa có đơn hàng nào gắn với tài khoản', 'Tạo đơn mới khi đã đăng nhập hoặc tra cứu đơn cũ bằng mã đơn và SĐT.', 'Tạo đơn ngay', '/#nap', 'Tra cứu đơn', '/tra-cuu') }}
-      {% endif %}
-    </section>
-
-    {% if phone_matched_orders %}
-    <section class="dth-auth-card" aria-labelledby="legacyOrdersHeading">
-      <h2 id="legacyOrdersHeading" class="dth-group-title dth-section-title">Đơn cũ khớp SĐT khai báo (chỉ xem)</h2>
-      <p class="dth-auth-sub dth-section-sub">Hiển thị đối chiếu theo SĐT bạn tự khai báo; quyền sở hữu đơn không tự động thay đổi.</p>
-      <div class="dth-order-list">
-        {% for o in phone_matched_orders %}
-        <div class="dth-order-item">
-          <div>
-            <strong class="num">#{{ o.order_id }}</strong> • {{ o.package_name }}
-            <small class="dth-order-meta num">{{ "{:,}".format(o.amount)|replace(",", ".") }}đ • {{ o.created_at|fmt_date_vn }}</small>
-          </div>
-          <div class="dth-order-actions">
-            {{ status_badge(o.status) }}
-            <a href="/tra-cuu?order={{ o.order_id|urlencode }}" class="dth-btn-outline">Chi tiết</a>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-    </section>
-    {% endif %}
-
     {% if is_feature_enabled is defined and is_feature_enabled('web_push_order_completed') %}
     <section class="dth-auth-card" aria-labelledby="pushNotifHeading">
       <h2 id="pushNotifHeading" class="dth-group-title dth-section-title">Thông báo khi đơn hoàn tất</h2>
@@ -153,7 +163,6 @@
       <p id="accountPushFeedback" class="dth-order-push-feedback" data-order-push-feedback role="status" aria-live="polite" hidden></p>
     </section>
     {% endif %}
-
     {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
     <section class="dth-auth-card" aria-labelledby="a11yDisplayHeading">
       <h2 id="a11yDisplayHeading" class="dth-group-title dth-section-title">Giao diện &amp; Chữ lớn cho người lớn tuổi</h2>
@@ -180,23 +189,17 @@
       <p id="a11yDisplayFeedback" class="dth-order-push-feedback" role="status" aria-live="polite" hidden></p>
     </section>
     {% endif %}
-
     <section class="dth-auth-card" aria-labelledby="deviceDataHeading">
-      <h2 id="deviceDataHeading" class="dth-group-title dth-section-title">Dữ liệu trên thiết bị này</h2>
-      <p class="dth-auth-sub dth-section-sub">Trình duyệt nhớ đơn gần đây (tự xóa sau 30 ngày), giỏ hàng, số Zalo và email để điền nhanh. Nên xóa nếu bạn dùng chung máy. Đơn hàng đã đặt không bị ảnh hưởng.</p>
-      <button type="button" id="btnClearDeviceData" class="dth-btn-outline btn-danger-outline">Xóa dữ liệu trên thiết bị này</button>
+      <h2 id="deviceDataHeading" class="dth-group-title dth-section-title">Thiết bị và phiên đăng nhập</h2>
+      <p class="dth-section-sub">Trình duyệt nhớ đơn gần đây (tự xóa sau 30 ngày), giỏ hàng, số Zalo và email để điền nhanh. Nên xóa nếu bạn dùng chung máy. Đơn hàng đã đặt không bị ảnh hưởng.</p>
+      <div class="dth-acct-device">
+        <button type="button" id="btnClearDeviceData" class="dth-btn-outline">Xóa dữ liệu trên thiết bị này</button>
+        <button type="button" id="btnLogout" class="dth-btn-outline dth-acct-logout">Đăng xuất</button>
+      </div>
       <p id="deviceDataFeedback" class="dth-phone-feedback" role="status" aria-live="polite" hidden></p>
     </section>
-
-    <section class="dth-auth-card" aria-label="Phiên đăng nhập">
-      <div class="dth-profile-row">
-        <div>
-          <strong class="dth-section-title">Phiên đăng nhập</strong>
-          <p class="dth-auth-sub dth-profile-meta">Đăng xuất khỏi thiết bị hiện tại bất cứ lúc nào.</p>
-        </div>
-        <button type="button" id="btnLogout" class="dth-btn-outline btn-danger-outline">Đăng xuất</button>
-      </div>
-    </section>
+    </div>
+    </div>
   </main>
 
   {{ public_footer(brand_name='DTHub', telegram_bot_username=telegram_bot_username|default('huonglyai_bot', true)) }}

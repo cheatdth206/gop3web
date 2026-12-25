@@ -2372,18 +2372,13 @@ def cron_bank_watchdog():
     """Independent watchdog for the external worker; requires the existing cron secret."""
     if not is_authorized_cron_request():
         return jsonify({"ok": False, "msg": "Unauthorized"}), 401
-    from services.admin_watchdog import run_admin_watchdog_checks
-    from services.bank import fetch_and_sync_zalopay_bank
-    result = run_admin_watchdog_checks()
-    # Do not force past distributed bank scan throttling or local concurrency guard.
-    recovery = None
-    if result["bank_scan"].get("reason") in ("stale", "cooldown"):
-        try:
-            scan = fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + 8)
-            recovery = bool(scan and scan.get("ok", scan.get("success", False)))
-        except Exception:
-            recovery = False
-    return jsonify({"ok": True, "watchdog": result, "recovery_ok": recovery})
+    from services.admin_watchdog import scan_bank_then_check
+    result = scan_bank_then_check()
+    return jsonify({
+        "ok": True,
+        "watchdog": {"ok": True, "bank_scan": result["bank_scan"]},
+        "recovery_ok": result["scan_ok"],
+    })
 
 
 @orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
@@ -2392,15 +2387,13 @@ def cron_expire_orders():
     if not is_authorized_cron_request():
         return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
 
-    expired_count = models.expire_stale_qr_orders()
+    # Scan before expiring: a payment that arrived in time is treated as late once its order is EXPIRED.
     try:
-        from services.admin_watchdog import run_admin_watchdog_checks
-        wd = run_admin_watchdog_checks()
-        if wd.get("bank_scan", {}).get("reason") in ("stale", "cooldown"):
-            from services.bank import fetch_and_sync_zalopay_bank
-            fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + 8)
+        from services.admin_watchdog import scan_bank_then_check
+        scan_bank_then_check()
     except Exception:
-        pass
+        current_app.logger.exception("cron bank scan check failed")
+    expired_count = models.expire_stale_qr_orders()
     mother_balance = None
     try:
         from services.partners import fetch_mother_balance_and_alert
@@ -2418,7 +2411,7 @@ def cron_expire_orders():
     try:
         from services.revenue_automation import run_premium_renewal_reminders
         # This existing daily cron is idempotent; only run once per local day even when
-        # invoked every five minutes by the independent GitHub workflow.
+        # invoked repeatedly by Vercel Schedules and the backup GitHub workflow.
         from datetime import datetime
         if now_gmt7().hour == 9 and now_gmt7().minute < 10:
             run_premium_renewal_reminders(days_before=3)

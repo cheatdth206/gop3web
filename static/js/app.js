@@ -370,6 +370,9 @@ let gLeaderboardCache = null;
 let gLeaderboardCacheTs = 0;
 let gLeaderboardLoading = false;
 let gMxhServicesPromise = null;
+let gMxhCatalogLoadError = false;
+let gMxhCatalogLoadSequence = 0;
+const MXH_CATALOG_TIMEOUT_MS = 12000;
 let gCsPackagesPromise = null;
 let gPremServicesPromise = null;
 let gZaloSyncBound = false;
@@ -4819,6 +4822,14 @@ function syncMxhQuickGroups(entries,selectedId){
 function renderMxhSmartPicker() {
   const listEl = document.getElementById("mxhServerList");
   if (!listEl) return;
+  if (gMxhCatalogLoadError) {
+    renderMxhCatalogError();
+    return;
+  }
+  if (gTabDataLoading.mxh) {
+    renderMxhCatalogLoading();
+    return;
+  }
 
   // Guard legacy deleted elements safely
   const legacyQuickEl = document.getElementById("mxhQuickPicksGrid");
@@ -5142,8 +5153,70 @@ function invalidateStoredCatalogCaches() {
   });
 }
 
+function isMxhCatalogPayload(data) {
+  return Boolean(data && data.success === true && Array.isArray(data.services)
+    && data.services.every(row => row && typeof row === "object" && !Array.isArray(row))
+    && (data.featured === undefined || Array.isArray(data.featured)));
+}
+
+function renderMxhCatalogLoading() {
+  const list = document.getElementById("mxhServerList");
+  if (list) {
+    list.setAttribute("aria-busy", "true");
+    list.removeAttribute("role");
+    list.innerHTML = Array.from({ length: 4 })
+      .map(() => '<div class="dth-skeleton dth-skeleton-row" aria-hidden="true"></div>')
+      .join("");
+  }
+  const submit = document.getElementById("btnSubmitMXH");
+  if (submit) submit.disabled = true;
+}
+
+function renderMxhCatalogError() {
+  const list = document.getElementById("mxhServerList");
+  if (list) {
+    list.removeAttribute("aria-busy");
+    list.removeAttribute("role");
+    const message = gTabDataLoaded.mxh
+      ? "Không thể cập nhật bảng giá. Thông tin đang chọn chỉ để tham khảo; hãy thử lại trước khi đặt đơn."
+      : "Không tải được danh sách dịch vụ. Kiểm tra kết nối mạng và thử lại.";
+    list.innerHTML = `<div class="mxh-server-empty" role="status"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${message} <button type="button" class="btn-secondary-glass" data-mxh-catalog-retry>Thử lại</button></div>`;
+    list.querySelector("[data-mxh-catalog-retry]")?.addEventListener("click", () => {
+      void ensureMxhServicesLoaded(true, { preserveUserState: true });
+    });
+  }
+  gMxhFilteredServices = [];
+  gMxhRenderedCount = 0;
+  const submit = document.getElementById("btnSubmitMXH");
+  if (submit) submit.disabled = true;
+}
+
+function fetchMxhCatalogPayload(force, options = {}) {
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  let timer;
+  const request = Promise.resolve().then(() => fetch(
+    force ? "/api/mxh/services?fresh=1" : "/api/mxh/services",
+    controller ? { ...options, signal: controller.signal } : options
+  )).then(response => {
+    if (!response || !response.ok) throw new Error("Không thể tải danh sách dịch vụ.");
+    return response.json();
+  }).then(data => {
+    if (!isMxhCatalogPayload(data)) throw new Error("Danh sách dịch vụ không hợp lệ.");
+    return data;
+  });
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Tải dịch vụ quá thời gian."));
+      controller?.abort();
+    }, MXH_CATALOG_TIMEOUT_MS);
+  });
+  return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
+}
+
 function applyMxhServicesData(data, options = {}) {
-  if (!data || !data.success) return;
+  if (!isMxhCatalogPayload(data)) return false;
+  gMxhCatalogLoadError = false;
+  gTabDataLoaded.mxh = true;
   if (data.catalog_version) {
     gKnownCatalogVersion = String(data.catalog_version).trim();
     if (canPersistPassiveStorage()) {
@@ -5156,6 +5229,7 @@ function applyMxhServicesData(data, options = {}) {
   const pasted=document.getElementById("mxhLinkInput")?.value;if(pasted)syncMxhAutoDetection(pasted);
   updateMxhFilterBadges();
   populateMxhCatalogSelect("", { preserveUserState: Boolean(options.preserveUserState) });
+  return true;
 }
 
 function ensureMxhServicesLoaded(force = false, options = {}) {
@@ -5163,10 +5237,10 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
     document.getElementById("panel-mxh") || document.getElementById("mxhCatalogSelect")
   );
   if (!hasMxhPanel && !force) return Promise.resolve(gMxhServices);
-  if (!force && gTabDataLoaded.mxh && Array.isArray(gMxhServices) && gMxhServices.length > 0) {
-    return Promise.resolve(gMxhServices);
-  }
-  if (!force && gTabDataLoading.mxh && gMxhServicesPromise) return gMxhServicesPromise;
+  if (gMxhServicesPromise) return gMxhServicesPromise;
+  if (!force && gTabDataLoaded.mxh && !gMxhCatalogLoadError) return Promise.resolve(gMxhServices);
+  // After a failure, do not silently return an old cache as a successful retry.
+  if (gMxhCatalogLoadError) force = true;
 
   if (!force) {
     const parsed = readStoredCatalogCache(
@@ -5175,9 +5249,8 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
       MXH_CACHE_VER_STORAGE_KEY,
       600000
     );
-    if (parsed && parsed.success) {
+    if (isMxhCatalogPayload(parsed)) {
       applyMxhServicesData(parsed, { preserveUserState: Boolean(options.preserveUserState) });
-      gTabDataLoaded.mxh = true;
       return Promise.resolve(gMxhServices);
     }
     try {
@@ -5187,9 +5260,8 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
         const legacyParsed = JSON.parse(legacyRaw);
         const itemVer = String((legacyParsed && legacyParsed.catalog_version) || "").trim();
         const expectedVer = String(gKnownCatalogVersion || "").trim();
-        if (legacyParsed && legacyParsed.success && (!expectedVer || !itemVer || itemVer === expectedVer)) {
+        if (isMxhCatalogPayload(legacyParsed) && (!expectedVer || !itemVer || itemVer === expectedVer)) {
           applyMxhServicesData(legacyParsed, { preserveUserState: Boolean(options.preserveUserState) });
-          gTabDataLoaded.mxh = true;
           return Promise.resolve(gMxhServices);
         }
       }
@@ -5197,27 +5269,20 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
   }
 
   gTabDataLoading.mxh = true;
-  if (!Array.isArray(gMxhServices) || gMxhServices.length === 0) {
-    setMxhSummaryLoading(true);
-  }
-  const serverListForSkel = document.getElementById("mxhServerList");
-  if (serverListForSkel && (!Array.isArray(gMxhServices) || gMxhServices.length === 0)) {
-    serverListForSkel.setAttribute("aria-busy", "true");
-    serverListForSkel.innerHTML = Array.from({ length: 4 })
-      .map(() => '<div class="dth-skeleton dth-skeleton-row" aria-hidden="true"></div>')
-      .join("");
-  }
-  gMxhServicesPromise = (force ? fetch("/api/mxh/services?fresh=1") : fetch("/api/mxh/services"))
-    .then(r => r.json())
+  gMxhCatalogLoadSequence += 1;
+  gMxhCatalogLoadError = false;
+  if (!Array.isArray(gMxhServices) || gMxhServices.length === 0) setMxhSummaryLoading(true);
+  renderMxhCatalogLoading();
+  gMxhServicesPromise = fetchMxhCatalogPayload(force)
     .then(data => {
-      if (data && data.success) {
-        writeStoredCatalogCache(MXH_CACHE_STORAGE_KEY, MXH_CACHE_TS_STORAGE_KEY, MXH_CACHE_VER_STORAGE_KEY, data);
-        applyMxhServicesData(data, { preserveUserState: Boolean(options.preserveUserState) });
-        gTabDataLoaded.mxh = true;
-      }
+      // Render the real catalog, not the loading skeleton, during apply.
+      gTabDataLoading.mxh = false;
+      applyMxhServicesData(data, { preserveUserState: Boolean(options.preserveUserState) });
+      writeStoredCatalogCache(MXH_CACHE_STORAGE_KEY, MXH_CACHE_TS_STORAGE_KEY, MXH_CACHE_VER_STORAGE_KEY, data);
       return gMxhServices;
     })
     .catch(err => {
+      gMxhCatalogLoadError = true;
       console.error("Error loading MXH services:", err);
       return gMxhServices;
     })
@@ -5230,6 +5295,7 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
         setMxhSummaryLoading(false);
         updateMxhCalloutCards(null);
       }
+      if (gMxhCatalogLoadError) renderMxhCatalogError();
     });
   return gMxhServicesPromise;
 }
@@ -5537,7 +5603,7 @@ function populateMxhCatalogSelect(searchTerm = "", options = {}) {
     if (badgeWrap) badgeWrap.hidden = true;
     const submitBtn = document.getElementById("btnSubmitMXH");
     if (submitBtn) {
-      submitBtn.disabled = false;
+      submitBtn.disabled = true;
       delete submitBtn.dataset.maintenance;
     }
     renderMxhSmartPicker();
@@ -5945,6 +6011,10 @@ function updateMxhSummary() {
 
 async function handleMxhSubmit() {
   if (isMxhSubmitting) return;
+  if (gMxhCatalogLoadError || gTabDataLoading.mxh || !gTabDataLoaded.mxh) {
+    showToast("Chưa xác minh được bảng giá MXH. Vui lòng thử lại trước khi đặt đơn.", "warning");
+    return;
+  }
   if (!gMxhSelectedService) {
     showToast("Vui lòng chọn dịch vụ mạng xã hội!", "error");
     return;
@@ -6407,38 +6477,34 @@ async function pollLiveCatalogVersion(options = {}) {
   gCatalogLastPollAt = now;
   try {
     if (isPanelActive("panel-mxh")) {
-      const res = await fetch("/api/mxh/services", { credentials: "omit" });
-      if (res && res.ok) {
-        const data = await res.json().catch(() => null);
-        if (data && data.success) {
-          const nextVer = String(data.catalog_version || "").trim();
-          const prevKnown = String(gKnownCatalogVersion || "").trim();
-          const cachedMxhVer = getCachedCatalogVersionForKey(MXH_CACHE_VER_STORAGE_KEY, MXH_CACHE_STORAGE_KEY);
-          const changed = Boolean(nextVer && ((prevKnown && prevKnown !== nextVer) || (cachedMxhVer && cachedMxhVer !== nextVer)));
-          writeStoredCatalogCache(MXH_CACHE_STORAGE_KEY, MXH_CACHE_TS_STORAGE_KEY, MXH_CACHE_VER_STORAGE_KEY, data);
-          if (changed || !gTabDataLoaded.mxh) {
-            applyMxhServicesData(data, { preserveUserState: true });
-            gTabDataLoaded.mxh = true;
-            if (changed) {
-              // Also invalidate other cached tabs when catalog_version bumps
-              try {
-                localStorage.removeItem(PREMIUM_CACHE_STORAGE_KEY);
-                localStorage.removeItem(PREMIUM_CACHE_TS_STORAGE_KEY);
-                localStorage.removeItem(PREMIUM_CACHE_VER_STORAGE_KEY);
-                sessionStorage.removeItem(PREMIUM_CACHE_STORAGE_KEY);
-                sessionStorage.removeItem(PREMIUM_CACHE_TS_STORAGE_KEY);
-              } catch (_) {}
-            }
-          } else if (nextVer) {
-            gKnownCatalogVersion = nextVer;
-            if (canPersistPassiveStorage()) {
-              try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer); } catch (_) {}
-            }
-          }
-          return changed;
+      if (gMxhServicesPromise) return false;
+      const beforeLoad = gMxhCatalogLoadSequence;
+      const data = await fetchMxhCatalogPayload(false, { credentials: "omit" });
+      if (gMxhServicesPromise || beforeLoad !== gMxhCatalogLoadSequence) return false;
+      const nextVer = String(data.catalog_version || "").trim();
+      const prevKnown = String(gKnownCatalogVersion || "").trim();
+      const cachedMxhVer = getCachedCatalogVersionForKey(MXH_CACHE_VER_STORAGE_KEY, MXH_CACHE_STORAGE_KEY);
+      const changed = Boolean(nextVer && ((prevKnown && prevKnown !== nextVer) || (cachedMxhVer && cachedMxhVer !== nextVer)));
+      if (changed || !gTabDataLoaded.mxh || gMxhCatalogLoadError) {
+        applyMxhServicesData(data, { preserveUserState: true });
+        if (changed) {
+          // Also invalidate other cached tabs when catalog_version bumps
+          try {
+            localStorage.removeItem(PREMIUM_CACHE_STORAGE_KEY);
+            localStorage.removeItem(PREMIUM_CACHE_TS_STORAGE_KEY);
+            localStorage.removeItem(PREMIUM_CACHE_VER_STORAGE_KEY);
+            sessionStorage.removeItem(PREMIUM_CACHE_STORAGE_KEY);
+            sessionStorage.removeItem(PREMIUM_CACHE_TS_STORAGE_KEY);
+          } catch (_) {}
+        }
+      } else if (nextVer) {
+        gKnownCatalogVersion = nextVer;
+        if (canPersistPassiveStorage()) {
+          try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer); } catch (_) {}
         }
       }
-      return false;
+      writeStoredCatalogCache(MXH_CACHE_STORAGE_KEY, MXH_CACHE_TS_STORAGE_KEY, MXH_CACHE_VER_STORAGE_KEY, data);
+      return changed;
     }
 
     const res = await fetch("/api/public/config", { credentials: "omit" });
@@ -16380,6 +16446,10 @@ function addToCart(type) {
       ...(isGift ? collectGift3DOptions("locket") : {})
     };
   } else if (type === "mxh") {
+    if (gMxhCatalogLoadError || gTabDataLoading.mxh || !gTabDataLoaded.mxh) {
+      showToast("Chưa xác minh được bảng giá MXH. Vui lòng thử lại trước khi thêm vào giỏ.", "warning");
+      return;
+    }
     if (!gMxhSelectedService) {
       showToast("Vui lòng chọn dịch vụ MXH trước khi thêm vào giỏ.", "error");
       return;

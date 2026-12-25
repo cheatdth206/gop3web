@@ -12,6 +12,10 @@
 
 {% block content %}
 <section class="admin-panel active maple-dashboard" id="panel-dashboard" data-screen-label="admin-dashboard">
+  <div class="admin-card text-danger" id="dashPasswordPolicyWarning" hidden role="alert">
+    <strong>Cảnh báo bảo mật:</strong> Mật khẩu quản trị yếu hoặc chưa cấu hình. Chủ hệ thống nên đổi riêng thành chuỗi ngẫu nhiên ít nhất 16 ký tự.
+    <a href="/admin/settings">Mở cài đặt bảo mật</a>
+  </div>
   <!-- Low-Balance Watchdog Alert Banner (AutoNhanh & TangTim) -->
   <div class="low-balance-watchdog-banner" id="dashLowBalanceBanner" hidden role="alert">
     <div class="watchdog-banner-left">
@@ -552,5 +556,6 @@
 <script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static', filename='js/admin/dashboard.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/security_policy_banner.js', v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static', filename='js/admin/self_claims_queue.js', v=asset_ver) }}" defer></script>
 {% endblock %}

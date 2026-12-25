@@ -27,9 +27,15 @@
     enabled = Boolean(data.enabled);
     el("admin2faStatus").textContent = enabled ? "Đang bật" : "Chưa bật";
     el("admin2faStatus").className = enabled ? "badge badge-success" : "badge badge-warning";
-    el("admin2faMeta").textContent = enabled ? "Mã dự phòng còn lại: " + Number(data.backup_codes_remaining || 0) : "Chưa cần mã Telegram khi đăng nhập.";
+    const required = Boolean(data.policy_required);
+    const notes = [enabled ? "Mã dự phòng còn lại: " + Number(data.backup_codes_remaining || 0) : "Chưa bật 2FA."];
+    if (required) notes.push("Chính sách máy chủ bắt buộc 2FA.");
+    if (data.password_policy === "weak") notes.push("Cảnh báo: mật khẩu quản trị yếu. Chủ hệ thống nên đổi riêng thành chuỗi ngẫu nhiên ít nhất 16 ký tự.");
+    if (data.password_policy === "unverifiable") notes.push("Không thể đánh giá độ mạnh từ mật khẩu đã băm; hãy kiểm tra tại trình quản lý mật khẩu.");
+    if (data.password_policy === "unconfigured") notes.push("Cảnh báo: chưa cấu hình mật khẩu quản trị.");
+    el("admin2faMeta").textContent = notes.join(" • ");
     action.replaceChildren();
-    const options = enabled ? [["reconfigure", "Đổi Telegram nhận OTP"], ["disable", "Tắt 2FA"]] : [["setup", "Bật 2FA"]];
+    const options = enabled ? [["reconfigure", "Đổi Telegram nhận OTP"], ...(required ? [] : [["disable", "Tắt 2FA"]])] : [["setup", "Bật 2FA"]];
     for (const [value, label] of options) {
       const node = document.createElement("option");
       node.value = value; node.textContent = label;
@@ -56,6 +62,19 @@
     needsCurrent = needsTarget = false;
   }
   action.addEventListener("change", updateTarget);
+  el("adminLogoutAllSessions")?.addEventListener("click", async (event) => {
+    const password = el("admin2faPassword").value;
+    if (!password) { inform("Nhập mật khẩu hiện tại để xác nhận.", true); return; }
+    if (!window.confirm("Đăng xuất tất cả phiên quản trị, kể cả thiết bị này?")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await C.adminFetch("/api/admin/security/logout-all", {method: "POST", body: JSON.stringify({password})});
+      clearInputs();
+      window.location.assign("/admin/login");
+    } catch (err) { inform(err.message || "Chưa thể đăng xuất mọi phiên.", true); }
+    finally { el("admin2faPassword").value = ""; button.disabled = false; }
+  });
   start.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (challenge || el("admin2faSend").disabled) return;

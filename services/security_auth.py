@@ -29,6 +29,7 @@ from models_growth_security import (
     ensure_growth_security_tables,
 )
 from services.data_crypto import decrypt, encrypt, hmac_lookup_hash, is_encryption_enabled
+from services.admin_password_policy import admin_2fa_required
 
 
 def _utc_now() -> datetime:
@@ -419,6 +420,9 @@ def _hash_otp_code(admin_id: str, code: str) -> str:
 
 
 def is_admin_2fa_enabled(admin_id: str = "admin") -> bool:
+    # Required policy must never allow password-only login or an old session.
+    if admin_2fa_required():
+        return True
     ensure_growth_security_tables()
     db = models.SessionLocal()
     try:
@@ -494,6 +498,8 @@ def start_admin_2fa_change(*, session_id: str, action: str, target_chat_id: str 
     """
     if not re.fullmatch(r"[0-9a-f]{32}", session_id or "") or action not in ("setup", "reconfigure", "disable"):
         return {"ok": False, "error": "Phiên hoặc thao tác bảo mật không hợp lệ."}, 400
+    if action == "disable" and admin_2fa_required():
+        return {"ok": False, "error": "Chính sách máy chủ bắt buộc 2FA."}, 403
     if not (os.environ.get("HMAC_SECRET_KEY") or os.environ.get("SECRET_KEY")):
         return {"ok": False, "error": "Chưa cấu hình khóa bảo mật máy chủ."}, 503
     ensure_growth_security_tables()
@@ -601,6 +607,8 @@ def confirm_admin_2fa_change(*, session_id: str, challenge_id: str, current_code
         ).with_for_update().first()
         if pending is None or _to_aware_utc(pending.expires_at) < now:
             return {"ok": False, "error": "Yêu cầu đã hết hạn hoặc đã sử dụng. Hãy yêu cầu mã mới."}, 400
+        if pending.action == "disable" and admin_2fa_required():
+            return {"ok": False, "error": "Chính sách máy chủ bắt buộc 2FA."}, 403
         cfg = db.query(AdminTwoFactor).filter_by(admin_id=admin_id).with_for_update().first()
         if pending.config_revision != _2fa_config_revision(cfg):
             return {"ok": False, "error": "Cấu hình đã thay đổi. Hãy tải lại và yêu cầu mã mới."}, 409
@@ -841,6 +849,8 @@ def verify_admin_otp_or_backup(
 
 
 def disable_admin_2fa(admin_id: str = "admin") -> bool:
+    if admin_2fa_required():
+        return False
     ensure_growth_security_tables()
     db = models.SessionLocal()
     try:

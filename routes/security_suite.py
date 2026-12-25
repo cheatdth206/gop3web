@@ -138,10 +138,40 @@ def _reauth_2fa_password(password):
     return True, {}, 200
 
 
+@security_suite_bp.route("/api/admin/security/logout-all", methods=["POST"])
+@admin_required
+def api_admin_security_logout_all():
+    """Privileged owner action; no partial success if durable revocation fails."""
+    sid, _ = _current_2fa_admin_context()
+    if not sid:
+        return _private_2fa_response({"ok": False, "error": "Vui lòng đăng nhập lại."}, 409)
+    ok, error, status = _reauth_2fa_password(safe_json_dict(request).get("password"))
+    if not ok:
+        return _private_2fa_response(error, status)
+    from routes.admin import _bump_admin_revocation_state_in_tx
+    db = models.SessionLocal()
+    try:
+        _bump_admin_revocation_state_in_tx(db, models.AppConfig, time.time())
+        db.commit()
+    except Exception:
+        db.rollback()
+        return _private_2fa_response({"ok": False, "error": "Chưa thể thu hồi phiên. Vui lòng thử lại."}, 503)
+    finally:
+        db.close()
+    session.clear()
+    return _private_2fa_response({"ok": True, "msg": "Đã đăng xuất mọi phiên quản trị."})
+
+
 @security_suite_bp.route("/api/admin/2fa/status", methods=["GET"])
 @admin_required
 def api_admin_2fa_status():
-    return _private_2fa_response({"ok": True, **get_admin_2fa_status("admin")})
+    from services.admin_password_policy import admin_2fa_required, admin_password_policy
+    return _private_2fa_response({
+        "ok": True,
+        **get_admin_2fa_status("admin"),
+        "policy_required": admin_2fa_required(),
+        "password_policy": admin_password_policy(get_admin_password()),
+    })
 
 
 def _begin_2fa_change(data, action):

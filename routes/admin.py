@@ -337,7 +337,15 @@ def _get_admin_token_secret() -> bytes:
             or _EPHEMERAL_ADMIN_TOKEN_FALLBACK_SECRET
         )
         secret_str = hashlib.sha256(f"dth_session_v1:{seed}".encode("utf-8")).hexdigest()
-    return hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
+    key = hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
+    shared_session_secret = os.environ.get("SESSION_SECRET") or ""
+    if shared_session_secret:
+        key = hmac.new(key, b"dth_admin_session_rotation_v1:" + shared_session_secret.encode("utf-8"), hashlib.sha256).digest()
+    return key
+
+
+def _admin_cookie_key_version() -> str:
+    return hmac.new(_get_admin_token_secret(), b"dth_admin_cookie_rotation_v1", hashlib.sha256).hexdigest()
 
 
 def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None, *, two_factor_passed: bool = False, session_id: str | None = None) -> str:
@@ -502,6 +510,7 @@ def _establish_admin_session(tg_id=None, *, two_factor_passed: bool = False) -> 
     session["admin_tv"] = int(current_tv)
     session["admin_2fa_passed"] = bool(two_factor_passed)
     session["admin_sid"] = secrets.token_hex(16)
+    session["admin_key_version"] = _admin_cookie_key_version()
     if tg_id is not None and str(tg_id).strip():
         session["admin_tg_id"] = str(tg_id).strip()
     return expires_at
@@ -512,6 +521,11 @@ def is_admin_authenticated():
     now_ts = time.time()
     has_session_flag = bool(session.get("is_admin") or session.get("admin_logged_in"))
     if has_session_flag:
+        key_version = session.get("admin_key_version")
+        if key_version is not None or os.environ.get("SESSION_SECRET"):
+            if not isinstance(key_version, str) or not hmac.compare_digest(key_version, _admin_cookie_key_version()):
+                session.clear()
+                return False
         expires_at = session.get("admin_expires_at")
         if isinstance(expires_at, (int, float)) and now_ts < expires_at:
             # #146 Enforce 2FA session flag when Admin 2FA is explicitly enabled in DB

@@ -86,3 +86,29 @@ def test_revocation_marker_write_is_idempotent(monkeypatch):
     assert auth._record_admin_session_revocations({identity})
     assert auth._record_admin_session_revocations({identity})
     assert auth._admin_session_revoked(identity)
+
+
+def test_session_secret_rotation_invalidates_cookie_and_bearer(monkeypatch):
+    from services import security_auth
+    monkeypatch.setattr(security_auth, "is_admin_2fa_enabled", lambda *_: False)
+    monkeypatch.setenv("ADMIN_PASSWORD", "qa-password")
+    monkeypatch.setenv("SESSION_SECRET", "synthetic-session-key-alpha-" + "a" * 32)
+    client = app_mod.app.test_client()
+    login = client.post("/api/admin/login", json={"password": "qa-password"})
+    assert login.status_code == 200
+    token = login.json["admin_token"]
+    assert client.get("/api/admin/check-auth").status_code == 200
+    monkeypatch.setenv("SESSION_SECRET", "synthetic-session-key-beta-" + "b" * 32)
+    assert client.get("/api/admin/check-auth").status_code == 401
+    anon = app_mod.app.test_client(use_cookies=False)
+    assert anon.get("/api/admin/check-auth", headers={"X-Admin-Token": token}).status_code == 401
+
+
+def test_logout_all_endpoint_revokes_two_real_test_sessions(signed_in):
+    first, second, _, _ = signed_in
+    csrf = first.get("/api/admin/check-auth").get_json()["csrf_token"]
+    headers = {"X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": csrf}
+    response = first.post("/api/admin/security/logout-all", json={"password": "qa-password"}, headers=headers)
+    assert response.status_code == 200
+    assert first.get("/api/admin/check-auth").status_code == 401
+    assert second.get("/api/admin/check-auth").status_code == 401

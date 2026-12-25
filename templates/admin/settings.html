@@ -576,6 +576,7 @@
       <p class="card-subtitle">Sau khi xác nhận thành công, các phiên đăng nhập cũ sẽ hết hiệu lực. Phiên này sẽ được cấp lại.</p>
       <div class="form-actions">
         <button id="admin2faSend" type="submit" class="btn-admin-primary">Gửi mã xác nhận</button>
+        <button id="adminLogoutAllSessions" type="button" class="btn-admin-secondary">Đăng xuất mọi phiên</button>
       </div>
     </form>
     <form id="admin2faConfirmForm" class="admin-form" hidden>
@@ -617,7 +618,7 @@
             <input type="password" id="newAdminPassword" class="admin-input" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
             <button type="button" class="btn-toggle-pw" data-target="newAdminPassword" aria-label="Hiện/Ẩn Mật khẩu"><i class="fa-regular fa-eye"></i></button>
           </div>
-          <small class="text-muted">Khuyến nghị mật khẩu từ 8 ký tự gồm chữ hoa, chữ thường và số.</small>
+          <small class="text-muted">Khuyến nghị mật khẩu ngẫu nhiên riêng, ít nhất 16 ký tự.</small>
         </div>
         <div class="form-actions">
           <button type="button" class="btn-admin-primary" id="btnSaveAdminPassword">

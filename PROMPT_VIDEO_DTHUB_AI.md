@@ -1,132 +1,116 @@
-# PROMPT: Video Motion Graphics 33 Giây — "HƯƠNGLY AI × DTHUB"
+# PROMPT: Video Motion Graphics 33 Giây — "HƯƠNGLY AI × DTHUB" (đồng bộ beat thật)
 
-> Đây là **prompt để đưa cho một AI dựng video** (Sora, Kling, Runway, Veo, Pika, hoặc một motion-designer dùng After Effects). Nó được viết lại từ brief motion-graphics tổng quát và **gắn thẳng vào thương hiệu web DTHub** (`dthub` / `huonglyai_bot`). Mọi màu, font, slogan, tên nhân vật bên dưới là **dữ kiện khóa** — không được bịa thêm hay thay bằng thương hiệu khác.
-
----
-
-## 0. MENU CẤU HÌNH (điền trước khi chạy)
-
-| Mục | Điền vào | Ghi chú |
-|---|---|---|
-| File beat / nhạc nền | `__________` | Bắt buộc nếu muốn đồng bộ nhịp. Nếu để trống → AI tự chọn beat EDM/future-bass ~120–140 BPM, build-up + 1 drop. |
-| BPM của beat | `____` | Dùng để canh cắt cảnh đúng phách. |
-| Mốc "drop"/climax (giây) | `____` | Mặc định đề xuất: giây 18. |
-| Ảnh/nhân vật "this guy" | `__________` | Mặt người thật của chủ shop, hoặc để trống → dùng avatar trợ lý **HươngLy AI** (nhân vật đồ họa, mô tả ở mục 6). |
-| Logo DTHub (file) | `__________` | Nếu có file logo thật thì dùng; nếu không → chữ wordmark "DTHub" (mục 2). |
-| Tỉ lệ khung hình cần | `____` | Mặc định xuất cả 3: 16:9 (hero web), 9:16 (TikTok/Reels), 1:1 (post). |
-| Ngôn ngữ chữ trên hình | Tiếng Việt | Giữ dấu đầy đủ. |
-
-**[CẦN XÁC NHẬN 1]** — Nếu bạn chưa gửi file beat và ảnh nhân vật, AI dựng video sẽ dùng phương án mặc định ở trên; xác nhận có chấp nhận không.
+> Prompt để đưa cho AI dựng video (Sora / Kling / Runway / Veo / Pika) hoặc motion-designer (After Effects). Viết lại từ concept "so sánh AI" và **gắn thẳng vào thương hiệu DTHub**. Mọi màu, font, tên, slogan bên dưới là **dữ kiện khóa** — không bịa thêm, không thay thương hiệu khác.
 
 ---
 
-## 1. VAI TRÒ & MỤC TIÊU
+## 0. FILE BEAT & CẤU HÌNH
 
-Bạn là **art director + motion designer hạng giải thưởng**. Dựng một **showreel 33 giây** quảng bá **HươngLy AI — trợ lý AI của DTHub**: đặt dịch vụ, thanh toán VietQR, theo dõi đơn, dùng 17 công cụ miễn phí — tất cả tự động 24/7, không mật khẩu.
-
-Mỗi khung hình phải có chủ đích. Mỗi giây phải đáng nhớ. Kinetic typography, chuyển cảnh điện ảnh, easing hoàn hảo, animation bám nhịp beat, và những cú "biến hình" bất ngờ. **Không template, không sáo rỗng.**
-
----
-
-## 2. DỮ KIỆN THƯƠNG HIỆU (KHÓA — không đổi)
-
-- **Tên:** DTHub (wordmark viết "DTHub", chữ "DT" đậm hơn "Hub").
-- **Trợ lý AI:** **HươngLy AI** (Telegram: `@huonglyai_bot`).
-- **Slogan chính:** *"Chọn dịch vụ. Thanh toán VietQR. Theo dõi đơn dễ dàng."*
-- **3 cam kết (hiển thị dạng badge):** ⚡ VietQR 24/7 · 🛡️ Không mật khẩu, không OTP · 💬 Bảo hành 24/7.
-- **Hệ thống tự động 24/7.**
-- **Dịch vụ tiêu biểu:** Tăng Hot Liên Quân (theo UID) · Locket Gold · Dịch vụ Mạng Xã Hội · 17 công cụ sáng tạo miễn phí · Đặc quyền VIP (chiết khấu tự động theo SĐT Zalo).
-
-### Bảng màu (HEX chuẩn — bắt buộc dùng đúng)
-| Vai trò | HEX |
-|---|---|
-| Violet thương hiệu | `#4F46E5` |
-| Hồng neon (accent) | `#FF3D9A` (nhấn đậm `#D6197E`) |
-| Xanh tin cậy (emerald) | `#10B981` |
-| Vàng VIP (gold) | `#FBBF24` |
-| Mực nền tối | `#0F172A` |
-| Nền sáng / giấy | `#F8FAFC` |
-
-### Font chữ (bắt buộc)
-- Tiêu đề & kinetic text: **Be Vietnam Pro** (weight 700/800, hỗ trợ dấu tiếng Việt đầy đủ).
-- Chữ nhấn kiểu "serif sang": **Noto Serif** (chỉ dùng cho 1–2 từ điểm nhấn).
-
-### Phong cách hình (khóa)
-**Soft Neubrutalism × Bento:** các khối "bento card" bo góc, **viền dày + đổ bóng cứng** (hard shadow lệch, không blur), nền phẳng, màu tươi high-contrast. 3 "mood" theo 3 theme của web: **light** (giấy sáng), **dark** (mực #0F172A), **anime-paper** (giấy pastel kiểu anime). Cho phép chuyển mood giữa các cảnh để tạo bất ngờ.
+- **Beat:** `snaptik.vn_7702482817493536020.mp3` — **đã phân tích**.
+- **Độ dài:** 33.0 giây (đúng mục tiêu). **Tempo:** ~88 BPM → **1 phách = 0.68s** (lưới cắt cảnh).
+- **Nhân vật "anh chàng này":** `__________` (gửi ảnh mặt thật) — nếu trống → mascot **HươngLy AI** (mục 6).
+- **Tỉ lệ xuất:** mặc định cả 3 — 16:9 (hero web), 9:16 (TikTok/Reels), 1:1 (post).
+- **Ngôn ngữ chữ/thuyết minh:** Tiếng Việt, đủ dấu.
 
 ---
 
-## 3. STORYBOARD 33 GIÂY (cắt theo phách — chỉnh lại theo BPM thật)
+## 1. BẢN ĐỒ NHỊP THẬT (cắt cảnh theo đây — bắt buộc)
 
-> Cấu trúc âm nhạc: **Intro (0–6s) → Build-up (6–18s) → DROP/Climax (18–26s) → Outro (26–33s)**. Mỗi lần kick/snare mạnh = 1 lần cắt cảnh hoặc 1 từ kinetic text bật ra.
+| Mốc | Năng lượng | Vai trò kể chuyện | Hành động dựng |
+|---|---|---|---|
+| 0:00–0:07 | thấp (0.1–0.23) | Hoài nghi: "các nền tảng khác hứa hẹn..." | Thuyết minh vào, hình tối giản, chậm, lạnh |
+| 0:08–0:09 | **~0 (im lặng)** | **Bước ngoặt** | Màn hình đứng hình / đen, 1 nhịp nín thở |
+| 0:10–0:15 | build tăng dần | "...nhưng khi thử thật thì sao?" | Năng lượng dồn, chữ bắt đầu nảy |
+| **0:16** | **DROP (+0.62, 0.92)** | **REVEAL DTHub** | Nổ hình, logo DTHub dựng lên, hồng neon quét |
+| 0:19 | 0.71 | Giới thiệu HươngLy AI | Mascot + bong bóng dịch vụ bật ra |
+| **0:21** | **ĐỈNH (1.00)** | **Câu chốt định vị** | Cú punch mạnh nhất — dồn toàn bộ năng lượng |
+| 0:24 / 0:27 / 0:30 | 0.96 / 0.93 / 0.88 | 3 hit montage | Mỗi hit = 1 cam kết / 1 khối tính năng đập xuống |
+| 0:31–0:33 | hạ dần | Lockup + CTA | Hút về wordmark + `@huonglyai_bot`, cắt đen |
 
-**0:00–0:03 — COLD OPEN (im lặng → beat vào).**
-Màn đen `#0F172A`. Một con trỏ chat nhấp nháy. Gõ chữ "DT…". Khi beat đầu tiên nổ → chữ **"DTHub"** dựng lên 3D từ các khối bento, hard-shadow văng ra. Hồng neon `#FF3D9A` quét ngang.
-
-**0:03–0:06 — HOOK.**
-Kinetic text nảy theo nhịp: **"Mọi dịch vụ số. Một trợ lý."** Từ "một trợ lý" đổi sang Noto Serif + màu gold `#FBBF24`.
-
-**0:06–0:12 — GIỚI THIỆU HƯƠNGLY AI.**
-Nhân vật **HươngLy AI** trượt vào từ khối bento (mục 6). Bong bóng chat bung ra quanh nó, mỗi bong bóng là một dịch vụ: "Tăng Hot Liên Quân", "Locket Gold", "MXH", "17 công cụ free" — bật ra đúng từng phách.
-
-**0:12–0:18 — BUILD-UP (tăng tốc, tăng cắt).**
-Montage nhanh 3 cam kết, mỗi cái 1 bento card bay vào + hard shadow đập xuống:
-⚡ **VietQR 24/7** → 🛡️ **Không mật khẩu · Không OTP** → 💬 **Bảo hành 24/7**.
-Nhịp cắt nhanh dần, màu chuyển từ light → dark chuẩn bị cho drop.
-
-**0:18–0:26 — DROP / CLIMAX (cú biến hình chính).**
-Vào drop: toàn bộ UI nổ thành hạt, **gom lại thành mã QR VietQR** đang quét (thanh quét chạy). Thanh quét chạm đáy → "BÙM" → hiện dòng **"Thanh toán xong • Đơn đang chạy"** với dấu tick emerald `#10B981`. Số đơn nhảy counter 0→999+ cực nhanh. Đây là giây đáng nhớ nhất — dồn hết năng lượng.
-
-**0:26–0:30 — 17 CÔNG CỤ FREE + VIP.**
-Lưới bento 17 ô lật như domino. Một tấm **thẻ VIP gold** `#FBBF24` lật ra: "Chiết khấu tự động — Đặc quyền DTHub".
-
-**0:30–0:33 — OUTRO / LOCKUP.**
-Mọi thứ hút về giữa thành wordmark **DTHub** + slogan *"Chọn dịch vụ. Thanh toán VietQR. Theo dõi đơn dễ dàng."* Dòng CTA cuối: **"Nhắn HươngLy AI → @huonglyai_bot"**. Beat tắt dần, hard-shadow đọng lại 1 nhịp rồi cắt đen.
+> Cắt cảnh/chữ bật vào **đúng các mốc trên** và rơi vào lưới 0.68s. Cú **im lặng 0:08–0:09** là vũ khí chính — phải để "nín thở" thật, đừng lấp.
 
 ---
 
-## 4. KINETIC TYPOGRAPHY — QUY TẮC
+## 2. LỜI THUYẾT MINH (voiceover tiếng Việt — đã chuyển về DTHub)
 
-- Chữ **bật vào theo phách** (on-beat), không trôi lững lờ. Dùng easing `cubic-bezier(.16,1,.3,1)` cho bật vào, `cubic-bezier(.7,0,.84,0)` cho hút ra.
-- Mỗi màn hình tối đa **1 ý chính**; không nhồi chữ.
-- Từ điểm nhấn được phóng to / đổi màu / đổi font (Noto Serif) để mắt biết nhìn đâu.
-- Tiếng Việt phải đủ dấu, không vỡ font, không cắt chân chữ.
+> Giữ cấu trúc "người khác hứa nhiều → kiểm chứng → chỉ một bên thực sự làm được", nhưng **đổi thông điệp sang DTHub**. **Không nêu đích danh và chê bai đối thủ có thật** (xem mục 8) — nói chung chung.
 
-## 5. CHUYỂN CẢNH & EASING
+- **(0:00–0:07, giọng bình thản, hơi hoài nghi):** "Chỗ nào cũng quảng cáo 'dịch vụ số nhanh, tự động, rẻ'. Nghe thì hay…"
+- **(0:08–0:09, im lặng, chỉ chữ hiện):** "…nhưng thử thật thì sao?"
+- **(0:10–0:15, dồn dập):** "Cùng một đơn. Cùng một yêu cầu. Đặt — thanh toán — theo dõi."
+- **(0:16, DROP):** "Chỉ **DTHub** làm trơn tru từ đầu đến cuối."
+- **(0:19–0:21, cao trào):** "Và **HươngLy AI** — trợ lý lo hết. Tự động. 24/7. Không mật khẩu."
+- **(0:24–0:30, 3 hit):** "VietQR quét là xong. · Bảo hành tận nơi. · 17 công cụ miễn phí."
+- **(0:31–0:33):** "DTHub. Nhắn HươngLy AI là chạy."
 
-- Chuyển cảnh = **biến hình có nghĩa**, không cross-fade lười: UI vỡ-thành-hạt-rồi-gom, card lật, chữ morph thành icon, QR gom từ pixel.
-- Luôn giữ **hard shadow** khi khối tĩnh; shadow "đập" xuống đúng phách kick.
-- Giữ nhịp thị giác đều với nhạc: không cảnh nào lệch phách.
+---
 
-## 6. NHÂN VẬT "HƯƠNGLY AI" (nếu không có ảnh người thật)
+## 3. DỮ KIỆN THƯƠNG HIỆU (KHÓA)
 
-Một **mascot đồ họa thân thiện**, phong cách anime-paper pastel: hình tròn/giọt nước có mặt cười tối giản, viền dày neubrutalism, phát sáng nhẹ violet `#4F46E5`, điểm nhấn hồng `#FF3D9A`. Biểu cảm nhanh nhẹn, "trợ lý 24/7". Không giống nhân vật có bản quyền nào. Nếu người dùng gửi ảnh mặt thật → ghép nhân vật này thành "trợ lý ảo đứng cạnh người đó".
+- **Tên:** DTHub (wordmark "DTHub", "DT" đậm hơn "Hub"). **Trợ lý:** **HươngLy AI** (`@huonglyai_bot`).
+- **Slogan:** *"Chọn dịch vụ. Thanh toán VietQR. Theo dõi đơn dễ dàng."*
+- **3 cam kết:** ⚡ VietQR 24/7 · 🛡️ Không mật khẩu, không OTP · 💬 Bảo hành 24/7. **Hệ thống tự động 24/7.**
+- **Dịch vụ:** Tăng Hot Liên Quân (theo UID) · Locket Gold · Dịch vụ MXH · 17 công cụ miễn phí · Đặc quyền VIP (chiết khấu tự động theo SĐT Zalo).
+
+### Màu HEX (bắt buộc đúng)
+| Vai trò | HEX | | Vai trò | HEX |
+|---|---|---|---|---|
+| Violet thương hiệu | `#4F46E5` | | Vàng VIP | `#FBBF24` |
+| Hồng neon (nhấn `#D6197E`) | `#FF3D9A` | | Mực nền tối | `#0F172A` |
+| Xanh tin cậy | `#10B981` | | Nền giấy sáng | `#F8FAFC` |
+
+### Font: **Be Vietnam Pro** (700/800) cho tiêu đề & kinetic; **Noto Serif** cho 1–2 từ điểm nhấn.
+### Phong cách: **Soft Neubrutalism × Bento** — bento card bo góc, **viền dày + hard shadow lệch (không blur)**, màu tươi high-contrast. 3 mood theo 3 theme web: light / dark (`#0F172A`) / anime-paper (pastel).
+
+---
+
+## 4. STORYBOARD CHI TIẾT (bám mục 1 & 2)
+
+**0:00–0:07 — HOÀI NGHI.** Nền tối, con trỏ chat nhấp nháy, vài "lời quảng cáo" generic trôi mờ rồi tắt. Lạnh, chậm, ít màu.
+
+**0:08–0:09 — IM LẶNG.** Tất cả đứng hình. Chỉ 1 dòng trắng: **"…nhưng thử thật thì sao?"** Nín thở.
+
+**0:10–0:15 — BUILD.** Năng lượng dồn: 3 thẻ bento "Đặt → Thanh toán → Theo dõi" lướt vào tăng tốc theo từng phách 0.68s, màu bắt đầu lên.
+
+**0:16 — DROP / REVEAL.** Beat nổ: UI vỡ thành hạt → gom lại thành **wordmark "DTHub"** dựng 3D, hard-shadow văng ra, hồng neon `#FF3D9A` quét ngang. Chuyển mood sang sáng.
+
+**0:19 — HƯƠNGLY AI.** Mascot trượt vào từ 1 khối bento; bong bóng chat bung quanh: "Liên Quân", "Locket Gold", "MXH", "17 công cụ free" — bật đúng phách.
+
+**0:21 — ĐỈNH.** Cú punch mạnh nhất: UI gom thành **mã QR VietQR** đang quét, thanh quét chạm đáy → tick emerald `#10B981` + **"Đơn đang chạy"**, counter 0→999+. Đây là giây đáng nhớ nhất.
+
+**0:24 / 0:27 / 0:30 — 3 HIT.** Mỗi hit 1 bento đập xuống kèm hard shadow: ⚡ VietQR 24/7 → 🛡️ Không mật khẩu/OTP → 💬 Bảo hành 24/7. Xen 1 lưới 17 công cụ lật domino + thẻ VIP gold lật ra.
+
+**0:31–0:33 — LOCKUP.** Hút về giữa: wordmark **DTHub** + slogan + CTA **"Nhắn HươngLy AI → @huonglyai_bot"**. Hard-shadow đọng 1 nhịp → cắt đen.
+
+---
+
+## 5. KINETIC TYPOGRAPHY & CHUYỂN CẢNH
+
+- Chữ **bật on-beat** (lưới 0.68s), easing vào `cubic-bezier(.16,1,.3,1)`, hút ra `cubic-bezier(.7,0,.84,0)`. Mỗi màn 1 ý. Từ điểm nhấn phóng to/đổi màu/đổi sang Noto Serif.
+- Chuyển cảnh = **biến hình có nghĩa** (UI vỡ-gom, card lật, chữ morph thành icon, QR gom từ pixel) — không cross-fade lười, không glitch/light-leak sáo rỗng.
+- Hard shadow "đập" xuống đúng kick. Không cảnh nào lệch phách.
+
+## 6. MASCOT HƯƠNGLY AI (nếu không có ảnh người thật)
+
+Mascot đồ họa thân thiện, phong cách anime-paper pastel: hình giọt nước/tròn có mặt cười tối giản, viền dày neubrutalism, phát sáng violet `#4F46E5`, nhấn hồng `#FF3D9A`, nhanh nhẹn kiểu "trợ lý 24/7". Không giống nhân vật có bản quyền. Có ảnh mặt thật → đặt mascot đứng cạnh người đó.
 
 ## 7. KỸ THUẬT XUẤT
 
-- Thời lượng **đúng 33s**. 24 hoặc 30 fps (ưu tiên 30).
-- Xuất **3 tỉ lệ**: `16:9` (1920×1080, cho hero web DTHub), `9:16` (1080×1920, TikTok/Reels), `1:1` (1080×1080).
-- Codec H.264/H.265 .mp4; kèm bản **không nền/alpha (ProRes 4444 hoặc WebM alpha)** nếu dùng làm overlay hero.
-- Có phụ đề/caption tiếng Việt bật-tắt được (cho xem không tiếng).
-- Âm thanh: beat ở mục 0 + vài SFX (whoosh, kick-shadow, tick xác nhận đơn). Không nhạc có bản quyền.
+33s chẵn, 30 fps. Xuất 16:9 (1920×1080) + 9:16 (1080×1920) + 1:1 (1080×1080). .mp4 H.264/H.265, kèm bản **alpha (ProRes 4444 / WebM alpha)** để nhúng hero web nếu cần. Phụ đề VN bật-tắt. Trộn beat đã cho + SFX (whoosh, kick-shadow, tick xác nhận). Không nhạc/âm bản quyền khác.
 
-## 8. CẤM (giữ chất riêng)
+## 8. CẤM (giữ chất & an toàn)
 
-- ❌ Không dùng template có sẵn, không stock-transition sáo rỗng (glitch rè, light-leak lạm dụng).
-- ❌ Không sai màu HEX, không đổi font, không đổi slogan/tên.
-- ❌ Không bịa con số (tỉ lệ, lượt, doanh thu) — chỉ dùng số minh họa trung tính như "999+".
-- ❌ Không yếu tố gây hiểu nhầm là của hãng/thương hiệu khác.
-- ❌ Không logo mạng xã hội/đối tác thật nếu chưa được phép.
+- ❌ **Không nêu đích danh + chê bai đối thủ có thật** (ChatGPT, Gemini, hãng khác) và **không bịa "kết quả test"** về họ — dễ sai sự thật và rủi ro pháp lý. Giữ thông điệp ở mức "các nơi khác hứa nhiều, DTHub làm thật".
+- ❌ Không template/stock-transition sáo rỗng. ❌ Không sai màu HEX, đổi font, đổi slogan/tên.
+- ❌ Không bịa số liệu (chỉ số minh họa trung tính "999+"). ❌ Không logo đối tác/MXH thật nếu chưa được phép. ❌ Không gây hiểu nhầm là của hãng khác.
 
 ## 9. BÀN GIAO
 
-1. Video 33s, 3 tỉ lệ (16:9 / 9:16 / 1:1).
-2. Bản overlay nền trong (alpha) cho hero web, nếu khả thi.
-3. Khung hình bìa (thumbnail) ở giây climax (0:18–0:26).
-4. Ghi chú: BPM dùng, danh sách mốc cắt theo phách, font & màu đã dùng.
+1. Video 33s, 3 tỉ lệ. 2. Bản overlay alpha cho hero web (nếu khả thi). 3. Thumbnail ở giây đỉnh (0:21). 4. Ghi chú: BPM, danh sách mốc cắt theo phách (mục 1), font & màu đã dùng.
 
 ---
 
-**[CẦN XÁC NHẬN 2]** — Chốt mốc "drop" (mặc định giây 18) và BPM beat.
-**[CẦN XÁC NHẬN 3]** — Dùng mascot HươngLy AI hay ảnh mặt người thật.
-**[CẦN XÁC NHẬN 4]** — Có cần bản overlay alpha để nhúng làm hero động trên web DTHub không.
+**[CẦN XÁC NHẬN 1]** — Dùng **mascot HươngLy AI** hay bạn gửi **ảnh mặt người thật**?
+**[CẦN XÁC NHẬN 2]** — Giọng thuyết minh: **nam hay nữ**, và có cần tôi viết bản lời đọc chuẩn để thu không?
+**[CẦN XÁC NHẬN 3]** — Có cần bản **alpha overlay** để nhúng làm hero động trên web DTHub không.
+**[CẦN XÁC NHẬN 4]** — Thông điệp so sánh giữ ở mức chung chung (khuyến nghị) hay bạn muốn nhấn mạnh hơn (cần cân nhắc rủi ro ở mục 8)?

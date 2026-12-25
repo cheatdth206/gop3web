@@ -760,7 +760,9 @@ html[data-bento-surface="1"][data-theme="dark"] {
  --bb-shadow-small:2px 2px 0 var(--bb-shadow-ink);--bb-shadow-button:3px 3px 0 var(--bb-shadow-ink);
 }
 
-html[data-bento-surface="1"][data-theme="anime-paper"] {
+/* Not tied to data-bento-surface: the admin pages do not carry it. */
+html[data-theme="anime-paper"] {
+ --paper:#FFF9EC;--paper-2:#FBF1DC;--surface:#FFFEFA;--surface-2:#FFF9EC;
  --bb-paper:#FFF9EC;--bb-surface:#FFFEFA;--bb-grid-line:rgba(15,23,42,.045);
  --bg-page:var(--bb-paper);--bg-card:var(--bb-surface);--color-bg:var(--bb-paper);
  --color-surface:var(--bb-surface);

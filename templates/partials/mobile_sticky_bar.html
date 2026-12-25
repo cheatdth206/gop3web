@@ -1,11 +1,12 @@
 {# Shared five-tab public navigation; flag still controls prefetch/keyboard enhancements. #}
 {% if not request.path.startswith('/admin') %}
+{% if not g.get('dth_mobile_css_loaded') %}
 {% if request.path != '/' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/public_mobile.css', v=asset_ver|default(asset_version|default('20261223', true), true)) }}">
 {% endif %}
 {% if request.path == '/tra-cuu' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento_storefront.css', v=asset_ver|default(asset_version|default('20261223', true), true)) }}">
-
+{% endif %}
 {% endif %}
 
 {# In Studio tool frames the parent owns navigation; avoid duplicate DOM and

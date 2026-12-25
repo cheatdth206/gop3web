@@ -1521,10 +1521,6 @@ body:not(.admin-page):not(.admin-login-page) main select {
     font-size: 0.85rem !important;
     line-height: 1.4 !important;
     margin: 0 !important;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
   body.seo-page[data-page="service-landing"] .sl-hero-actions {
     display: none !important;
@@ -4948,7 +4944,7 @@ html.dark .dth-la-kicker {
   padding: 0 20px;
   border-radius: 14px;
   border: 2px solid var(--ink, #27253A);
-  background: var(--violet, #6459DB);
+  background: #4F46E5;
   color: #FFFFFF;
   font-family: inherit;
   font-size: 0.9375rem;
@@ -5808,13 +5804,13 @@ html.dark .dth-cs-kicker {
 }
 
 .dth-prem-stock-pill.is-in {
-  background: rgba(16, 185, 129, 0.14);
-  color: #047857;
+  background: var(--success-bg);
+  color: var(--success);
 }
 
 .dth-prem-stock-pill.is-out {
-  background: rgba(239, 68, 68, 0.13);
-  color: #B91C1C;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .dth-prem-restock-btn {

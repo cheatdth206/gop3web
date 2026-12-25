@@ -634,7 +634,8 @@ html[data-bento-surface="1"][data-theme="dark"] {
 --bb-shadow:4px 4px 0 var(--bb-shadow-ink);--bb-shadow-hover:5px 5px 0 var(--bb-shadow-ink);
 --bb-shadow-small:2px 2px 0 var(--bb-shadow-ink);--bb-shadow-button:3px 3px 0 var(--bb-shadow-ink);
 }
-html[data-bento-surface="1"][data-theme="anime-paper"] {
+html[data-theme="anime-paper"] {
+--paper:#FFF9EC;--paper-2:#FBF1DC;--surface:#FFFEFA;--surface-2:#FFF9EC;
 --bb-paper:#FFF9EC;--bb-surface:#FFFEFA;--bb-grid-line:rgba(15,23,42,.045);
 --bg-page:var(--bb-paper);--bg-card:var(--bb-surface);--color-bg:var(--bb-paper);
 --color-surface:var(--bb-surface);
@@ -3399,10 +3400,6 @@ body.seo-page[data-page="service-landing"] .seo-hero p {
 font-size: 0.85rem !important;
 line-height: 1.4 !important;
 margin: 0 !important;
-display: -webkit-box;
--webkit-line-clamp: 2;
--webkit-box-orient: vertical;
-overflow: hidden;
 }
 body.seo-page[data-page="service-landing"] .sl-hero-actions {
 display: none !important;
@@ -6402,7 +6399,7 @@ min-height: 48px;
 padding: 0 20px;
 border-radius: 14px;
 border: 2px solid var(--ink, #27253A);
-background: var(--violet, #6459DB);
+background: #4F46E5;
 color: #FFFFFF;
 font-family: inherit;
 font-size: 0.9375rem;
@@ -7146,12 +7143,12 @@ font-size: 0.72rem;
 font-weight: 700;
 }
 .dth-prem-stock-pill.is-in {
-background: rgba(16, 185, 129, 0.14);
-color: #047857;
+background: var(--success-bg);
+color: var(--success);
 }
 .dth-prem-stock-pill.is-out {
-background: rgba(239, 68, 68, 0.13);
-color: #B91C1C;
+background: var(--danger-bg);
+color: var(--danger);
 }
 .dth-prem-restock-btn {
 padding: 4px 9px;

@@ -96,7 +96,7 @@
       if (document.body) document.body.classList.toggle("dark-mode", isDark);
       root.style.colorScheme = isDark ? "dark" : "light";
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", isDark ? "#111827" : "#FFFFFF");
+      if (meta) meta.setAttribute("content", isDark ? "#111827" : (effective === "anime-paper" ? "#FFF9EC" : "#FFFFFF"));
       // Legacy pages without theme.js still support delayed Anime Paper CSS.
       const optional = document.getElementById("dthAnimePaperCss");
       const hasBasePaperCss = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).some(el =>

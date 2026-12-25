@@ -1,0 +1,10 @@
+{# Placed in <head> on pages that do not load theme-anime-giay.css as a base sheet.
+   A parser-written stylesheet blocks the first paint, so a reload in Anime Paper does not flash the light page. #}
+<script>
+  (function () {
+    var root = document.documentElement;
+    var href = root.dataset.animePaperCss;
+    if (root.dataset.theme !== "anime-paper" || !href || document.getElementById("dthAnimePaperCss")) return;
+    document.write('<link id="dthAnimePaperCss" rel="stylesheet" href="' + href.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '">');
+  })();
+</script>

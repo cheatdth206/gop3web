@@ -83,7 +83,7 @@
               '<td class="col-nowrap">' +
                 '<div class="sv-actions-inline" style="display:flex;gap:6px;">' +
                   '<button type="button" class="btn-sm btn-approve" data-sc-approve="' + c.id + '"><i class="fa-solid fa-check"></i> Duyệt 1 chạm</button>' +
-                  '<button type="button" class="btn-sm btn-delete" data-sc-reject="' + c.id + '"><i class="fa-solid fa-xmark"></i></button>' +
+                  '<button type="button" class="btn-sm btn-delete" data-sc-reject="' + c.id + '" aria-label="Từ chối yêu cầu đối soát" title="Từ chối"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
                 '</div>' +
               '</td>' +
             '</tr>'

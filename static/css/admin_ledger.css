@@ -27,7 +27,7 @@ html[data-theme="anime-paper"],
 html,
 body {
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   background-color: var(--color-bg);
   background-image: none;
   color: var(--color-ink);
@@ -450,7 +450,7 @@ html.sidebar-collapsed-init .sidebar-link-btn span {
 }
 
 .admin-topbar-breadcrumb-sep {
-  color: var(--color-line-strong);
+  color: var(--color-ink-3);
 }
 
 .topbar-title {

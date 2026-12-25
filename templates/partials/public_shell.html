@@ -129,6 +129,15 @@
 {%- endmacro %}
 
 {% macro public_header(brand_name='DTHub', active_nav='home', show_login=True, is_home=False, cfg=None, telegram_bot_username='huonglyai_bot', free_tools_count=17, include_drawer=True) -%}
+{# Loaded before the content. They used to come only with the bottom bar at the end of <body>, so the page painted
+   once without them and then jumped: the main cause of CLS on public pages. The bar skips them when this ran. #}
+{% if request and not g.get('dth_mobile_css_loaded') and request.path != '/' and not request.path.startswith('/admin') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/public_mobile.css', v=app_asset_ver|default('20261223', true)) }}">
+{% if request.path == '/tra-cuu' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/bento_storefront.css', v=app_asset_ver|default('20261223', true)) }}">
+{% endif %}
+{% set _mobile_css_loaded = g.setdefault('dth_mobile_css_loaded', True) %}
+{% endif %}
 <script src="{{ url_for('static', filename='js/public_validation.js', v=app_asset_ver|default('20261223_v1', true)) }}" defer></script>
 <header{% if is_home %} id="bentoSiteHeader"{% endif %} class="site-header ct-public-header" data-screen-label="Header Điều Hướng Chính">
   <div class="container header-container">

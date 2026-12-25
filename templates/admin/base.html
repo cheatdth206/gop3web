@@ -332,6 +332,11 @@
           <button type="button" class="btn-topbar-action btn-theme-toggle hide-mobile" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối" title="Chuyển giao diện sáng/tối">
             <i class="fa-solid fa-moon"></i>
           </button>
+          {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+          <button type="button" class="btn-topbar-action" id="btnHeaderFontScale" aria-label="Đổi cỡ chữ (100% / 115% / 130%)" title="Cỡ chữ: 100% / 115% / 130%">
+            <span data-font-scale-badge style="font-size:.75rem;font-weight:800;">A+</span>
+          </button>
+          {% endif %}
           <button type="button" class="btn-topbar-action btn-scan-bank show-mobile-only" id="btnQuickScanBank" title="Quét giao dịch ngân hàng ngay" aria-label="Quét nhanh giao dịch ngân hàng">
             <i class="fa-solid fa-building-columns"></i>
           </button>
@@ -498,6 +503,9 @@
   <div class="admin-toast-container toast-container" id="adminToastContainer" aria-live="polite"></div>
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
+  {% if is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale') %}
+  <script src="{{ url_for('static', filename='js/a11y_display.js', v=asset_ver) }}" defer></script>
+  {% endif %}
   <script>
     (function () {
       function hydrateTableLabels(table) {

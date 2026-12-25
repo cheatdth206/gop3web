@@ -895,3 +895,39 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
   box-shadow: var(--admin-focus-ring, 0 0 0 2px rgba(99, 102, 241, 0.35));
   border-color: var(--admin-primary, #6366F1);
 }
+
+/* ---- Reserved space, wrapping and touch targets (QA UI-08, UI-11, UI-13) ---- */
+/* The React summary mounts after first paint; hold about its height so the queues below do not jump. */
+#mapleDashboardReactRoot:empty { min-height: 800px; }
+@media (max-width: 1279px) { #mapleDashboardReactRoot:empty { min-height: 1850px; } }
+#dashPendingQueue { min-height: 340px; }
+#dashUnmatchedCard { min-height: 260px; }
+.sidebar-header-row { height: auto; flex-wrap: nowrap; }
+.sidebar-header-row .sidebar-brand { min-width: 0; flex: 1 1 auto; }
+
+@media (max-width: 480px) {
+  .adm-page-tabs { flex-wrap: wrap; overflow: visible; }
+  .adm-page-tabs .adm-page-tab { flex: 1 1 100%; justify-content: center; white-space: normal; }
+}
+
+@media (max-width: 767px) {
+  .adm-page-tab,
+  .admin-shell :is(.btn-sm, .btn-admin-action, .btn-topbar-action, .btn-unmatched-match, .btn-unmatched-voucher, .btn-unmatched-ignore, .btn-unmatched-restore, .btn-unmatched-delete),
+  .admin-sidebar :is(.sidebar-tab, .sidebar-link-btn, .sidebar-group-toggle, .sidebar-brand, .sidebar-close-btn),
+  #mapleDashboardReactRoot button.maple-press {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  .admin-shell :is(.copy-mini-btn, .zalo-open-link) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* Title above the live controls at every width: the row used to re-wrap when the scan time arrived. */
+#dashUnmatchedCard > .card-header { flex-direction: column; align-items: stretch; }
+@media (max-width: 480px) {
+  html:is([data-font-scale="115"], [data-font-scale="130"]) .admin-mobile-nav-btn { min-width: 0; font-size: 0.6rem; overflow-wrap: anywhere; }
+}

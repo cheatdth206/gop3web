@@ -7804,13 +7804,85 @@ function openModal(modalId) {
   if (!modal) return;
   modal.style.display = "flex";
   document.body.style.overflow = "hidden";
+  holdModalFocus(modal);
 }
+
+// Keyboard focus for the shared customer dialogs: focus moves in on open, Tab
+// stays inside, Escape uses the dialog's own close button, and focus returns to
+// the control that opened it.
+const gModalFocusStack = [];
+
+function isModalShown(modal) {
+  return Boolean(modal) && modal.isConnected && window.getComputedStyle(modal).display !== "none";
+}
+
+function getModalFocusables(modal) {
+  return Array.from(modal.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+  )).filter((el) => el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== "hidden");
+}
+
+function getTopFocusModal() {
+  while (gModalFocusStack.length && !isModalShown(gModalFocusStack[gModalFocusStack.length - 1].modal)) gModalFocusStack.pop();
+  return gModalFocusStack.length ? gModalFocusStack[gModalFocusStack.length - 1].modal : null;
+}
+
+function holdModalFocus(modal) {
+  if (!modal) return;
+  if (!gModalFocusStack.some((entry) => entry.modal === modal)) {
+    const active = document.activeElement;
+    gModalFocusStack.push({ modal, returnTo: active && active !== document.body ? active : null });
+  }
+  if (modal.contains(document.activeElement)) return;
+  const target = modal.querySelector(".modal-close-btn") || getModalFocusables(modal)[0];
+  target?.focus({ preventScroll: true });
+}
+
+function releaseModalFocus(modal) {
+  const index = gModalFocusStack.findIndex((entry) => entry.modal === modal);
+  if (index < 0) return;
+  const [entry] = gModalFocusStack.splice(index, 1);
+  const below = getTopFocusModal();
+  const target = entry.returnTo;
+  if (target?.isConnected && target.getClientRects().length > 0 && (!below || below.contains(target))) {
+    target.focus({ preventScroll: true });
+  } else if (below) {
+    below.querySelector(".modal-close-btn")?.focus({ preventScroll: true });
+  }
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.isComposing || (event.key !== "Tab" && event.key !== "Escape")) return;
+  const modal = getTopFocusModal();
+  if (!modal) return;
+  // Another dialog opened over this one (bank links, command palette) keeps its own keys.
+  const activeDialog = document.activeElement?.closest?.('[role="dialog"], dialog');
+  if (activeDialog && activeDialog !== modal && !modal.contains(activeDialog)) return;
+  if (event.key === "Escape") {
+    const closeBtn = modal.querySelector(".modal-close-btn");
+    if (closeBtn) {
+      event.preventDefault();
+      closeBtn.click();
+    }
+    return;
+  }
+  const items = getModalFocusables(modal);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const inside = modal.contains(document.activeElement);
+  if (event.shiftKey ? (!inside || document.activeElement === first) : (!inside || document.activeElement === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+});
 
 function closeModal(modalId) {
   const modal = typeof modalId === "string" ? document.getElementById(modalId) : modalId;
   if (modal) {
     modal.style.display = "none";
     modal.classList.remove("active");
+    releaseModalFocus(modal);
   }
   const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(m => {
     return window.getComputedStyle(m).display !== 'none';
@@ -8116,6 +8188,7 @@ function openPaymentModal(order) {
   if (scrollBody) scrollBody.scrollTop = 0;
   paymentModal.style.setProperty("z-index", "99999", "important");
   document.body.style.overflow = "hidden";
+  holdModalFocus(paymentModal);
   const notifyMount = document.getElementById("payModalNotifyActions");
   if (notifyMount) {
     notifyMount.innerHTML = renderOrderNotifyActions(orderId, window.gTelegramBotUsername || "", order.telegram_start_param || "", order.telegram_link_url || "");

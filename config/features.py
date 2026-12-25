@@ -2,6 +2,12 @@
 
 All new features default to False and are controlled via environment variables
 in `.env.local` (local) or Vercel Project Settings (production).
+
+Only flags that code actually checks belong here. The rest of Group D (landing pages,
+affiliate, CTV codes, short links, share buttons...) and all of Group E (login alerts,
+Telegram 2FA, signed invoices, audit log, backups, anti-spam, field encryption...) have
+no on/off flag: their routes always run, and each is protected by its own auth checks
+and settings (ADMIN_REQUIRE_2FA, CRON_SECRET, DATA_ENC_KEY...).
 """
 
 from __future__ import annotations
@@ -32,28 +38,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "ai_trending_comment_suggester": False,
     # Group D: Marketing & Content (#133-#144)
     "ai_seo_blog_generator": False,
-    "campaign_landing_pages": False,
-    "affiliate_two_tier": False,
-    "ctv_referral_codes": False,
-    "product_share_card": False,
-    "short_links_qr_print": False,
     "lead_capture_popup": False,
-    "onboarding_welcome_drip": False,
-    "monthly_bestsellers": False,
-    "service_stock_countdown": False,
-    "social_share_buttons": False,
-    "review_reward_coupons": False,
-    # Group E: Security & Anti-Fraud (#145-#154)
-    "login_activity_alerts": False,
-    "admin_telegram_2fa": False,
-    "order_anti_spam": False,
-    "signed_invoices": False,
-    "order_confirmation_gate": False,
-    "bot_order_protection": False,
-    "unified_attempt_lockout": False,
-    "auto_backup_export": False,
-    "admin_audit_log": False,
-    "db_field_encryption": False,
     # Revenue & Automation Suite (5 live growth/automation features)
     "contextual_tool_upsell": True,
     "payment_self_claim": True,
@@ -89,28 +74,7 @@ FEATURE_ENV_MAP: dict[str, str] = {
     "ai_trending_comment_suggester": "FEATURE_AI_TRENDING_COMMENT_SUGGESTER",
     # Group D: Marketing & Content (#133-#144)
     "ai_seo_blog_generator": "FEATURE_AI_SEO_BLOG_GENERATOR",
-    "campaign_landing_pages": "FEATURE_CAMPAIGN_LANDING_PAGES",
-    "affiliate_two_tier": "FEATURE_AFFILIATE_TWO_TIER",
-    "ctv_referral_codes": "FEATURE_CTV_REFERRAL_CODES",
-    "product_share_card": "FEATURE_PRODUCT_SHARE_CARD",
-    "short_links_qr_print": "FEATURE_SHORT_LINKS_QR_PRINT",
     "lead_capture_popup": "FEATURE_LEAD_CAPTURE_POPUP",
-    "onboarding_welcome_drip": "FEATURE_ONBOARDING_WELCOME_DRIP",
-    "monthly_bestsellers": "FEATURE_MONTHLY_BESTSELLERS",
-    "service_stock_countdown": "FEATURE_SERVICE_STOCK_COUNTDOWN",
-    "social_share_buttons": "FEATURE_SOCIAL_SHARE_BUTTONS",
-    "review_reward_coupons": "FEATURE_REVIEW_REWARD_COUPONS",
-    # Group E: Security & Anti-Fraud (#145-#154)
-    "login_activity_alerts": "FEATURE_LOGIN_ACTIVITY_ALERTS",
-    "admin_telegram_2fa": "FEATURE_ADMIN_TELEGRAM_2FA",
-    "order_anti_spam": "FEATURE_ORDER_ANTI_SPAM",
-    "signed_invoices": "FEATURE_SIGNED_INVOICES",
-    "order_confirmation_gate": "FEATURE_ORDER_CONFIRMATION_GATE",
-    "bot_order_protection": "FEATURE_BOT_ORDER_PROTECTION",
-    "unified_attempt_lockout": "FEATURE_UNIFIED_ATTEMPT_LOCKOUT",
-    "auto_backup_export": "FEATURE_AUTO_BACKUP_EXPORT",
-    "admin_audit_log": "FEATURE_ADMIN_AUDIT_LOG",
-    "db_field_encryption": "FEATURE_DB_FIELD_ENCRYPTION",
     # Revenue & Automation Suite (5 live growth/automation features)
     "contextual_tool_upsell": "FEATURE_CONTEXTUAL_TOOL_UPSELL",
     "payment_self_claim": "FEATURE_PAYMENT_SELF_CLAIM",

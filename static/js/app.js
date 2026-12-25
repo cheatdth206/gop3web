@@ -1402,6 +1402,16 @@ function parseExpiresAtMs(rawVal) {
   return 0;
 }
 
+/* Status endpoints answer only the buyer. The session cookie proves it in the same browser session;
+   the order token still proves it after the browser was closed and the pending QR is restored. */
+function orderTokenHeader(orderId) {
+  const id = String(orderId || "").trim().toUpperCase();
+  const cur = typeof gCurrentOrder === "object" ? gCurrentOrder : null;
+  if (!cur || ![cur.order_id, cur.order_code, cur.batch_code].some(v => String(v || "").toUpperCase() === id)) return {};
+  const token = String(cur.token || cur.order_token || "").trim();
+  return /^[\x21-\x7e]{1,160}$/.test(token) ? { "X-Order-Token": token } : {};
+}
+
 function savePendingOrder(order) {
   try {
     const orderCode = order.order_code || order.order_id;
@@ -1430,6 +1440,7 @@ function savePendingOrder(order) {
       gift_url: order.gift_url || "",
       gift_token: order.gift_token || "",
       gift_urls: Array.isArray(order.gift_urls) ? order.gift_urls : [],
+      token: order.token || order.order_token || "",
       savedAt: Date.now()
     };
     localStorage.setItem(ACTIVE_QR_STORAGE_KEY, JSON.stringify(payload));
@@ -1536,26 +1547,23 @@ function applyButtonCooldown(btn, seconds = 4, loadingText = "Đang xử lý..."
  */
 // (Global state declarations hoisted to top of app.js for zero-TDZ boot)
 
+// Same rules as utils.clean_locket_username(): bad input is refused ("") and never repaired, because
+// dropping characters would turn it into another person's username.
 function cleanLocketUser(val) {
-  if (val === null || val === undefined) return "";
-  let s = String(val).trim();
-  if (!s) return "";
-  const urlMatch = s.match(/(?:^|[\s/])(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|com)(?=$|[/?#\s])(?:\/([^?#\s]*))?/i);
+  let s = String(val ?? "").trim();
+  if (!s || /[<>]/.test(s)) return "";
+  const urlMatch = s.match(/(?:^|[\s/@])(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|com|camera)(?=$|[/?#\s])(?:\/([^?#\s]*))?/i);
   if (urlMatch) {
-    const pathPart = urlMatch[1] || "";
-    const segs = pathPart.split("/").filter(Boolean);
-    if (segs.length === 0) return "";
-    if (/^(?:u|user|users|invite|profile)$/i.test(segs[0])) {
-      if (segs.length < 2) return "";
-      s = segs[1];
-    } else {
-      s = segs[0];
-    }
+    const segs = (urlMatch[1] || "").split("/").filter(Boolean);
+    if (segs.length && /^(?:u|user|users|links|invite|profile)$/i.test(segs[0])) segs.shift();
+    if (!segs.length) return "";
+    s = segs[0];
     try { s = decodeURIComponent(s); } catch (_) {}
+  } else {
+    s = s.split(/[?#]/)[0].trim();
   }
-  s = s.split(/[?#]/)[0].trim();
-  s = s.replace(/^@+/, "").trim().replace(/[^A-Za-z0-9_.-]/g, "");
-  return s;
+  s = s.replace(/^@+/, "").trim();
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(s) ? s : "";
 }
 
 function normalizeLocketTarget(raw) {
@@ -2205,6 +2213,25 @@ function initLandingChapterNumbering() {
 }
 
 // Thẻ dịch vụ đang bảo trì: mở đúng tab (có thông báo bảo trì + nút "Báo khi mở lại") thay vì chuyển cứng sang /status.
+// A shared link such as /?tab=hotlike opens another tab while that service is closed: say why.
+function showClosedServiceNotice(requestedTab) {
+  const orderTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium"];
+  const main = document.querySelector("main");
+  if (!main || !orderTabs.includes(requestedTab) || document.getElementById("dthClosedServiceNotice")) return;
+  if (isServiceTabEnabled(requestedTab) && document.getElementById(`panel-${requestedTab}`)) return;
+  const name = resolveMaintenanceServiceLabel(requestedTab, "");
+  const box = document.createElement("div");
+  box.id = "dthClosedServiceNotice";
+  box.className = "dth-closed-service-notice";
+  box.setAttribute("role", "status");
+  box.innerHTML = `
+    <p><strong>${escapeHtmlSafe(name)}</strong> đang tạm bảo trì nên chưa nhận đơn mới. Bạn có thể đặt dịch vụ khác bên dưới.</p>
+    <button type="button" class="action-btn" data-maint-service="${escapeHtmlSafe(requestedTab)}">Báo khi mở lại</button>
+    <button type="button" class="dth-closed-service-notice__close" aria-label="Đóng thông báo">&times;</button>`;
+  box.querySelector(".dth-closed-service-notice__close").addEventListener("click", () => box.remove());
+  main.prepend(box);
+}
+
 function initMaintenanceServiceCards() {
   const cards = document.querySelectorAll("#dthServicePicker .dth-svc-card.is-maintenance[data-tab-target]");
   cards.forEach((card) => {
@@ -2284,6 +2311,7 @@ function bootstrapApp() {
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
   try { if (typeof initDthUiEnhancements === "function") initDthUiEnhancements(); } catch (e) { console.error("initDthUiEnhancements error:", e); }
   try { initLandingChapterNumbering(); } catch (e) { console.error("initLandingChapterNumbering error:", e); }
+  try { showClosedServiceNotice(reqTab); } catch (e) { console.error("showClosedServiceNotice error:", e); }
   try { initMaintenanceServiceCards(); } catch (e) { console.error("initMaintenanceServiceCards error:", e); }
 
   // 2. Xác định & khởi tạo ĐÚNG 1 tab đang hiển thị đầu tiên (First Paint tối ưu)
@@ -3208,6 +3236,7 @@ function initChungSuc() {
 function extractInviteCode(text) {
   if (!text) return "";
   text = String(text).trim();
+  if (/[<>]/.test(text)) return ""; // markup is not an invite code (same guard as utils.extract_invite_code)
   const matchDash = text.match(/--\s*([A-Za-z0-9_-]+)\s*--/);
   if (matchDash) return matchDash[1].trim();
 
@@ -3226,7 +3255,7 @@ function extractInviteCode(text) {
   const tokens = cleaned.match(/[A-Za-z0-9_-]{6,30}/g);
   if (tokens && tokens.length > 0) return tokens[0].trim();
 
-  return text.trim();
+  return cleaned.replace(/[^A-Za-z0-9_-]/g, "");
 }
 
 function renderCsPackages() {
@@ -3411,6 +3440,8 @@ function hasVerifiedLocketProfile(user, target) {
     && user.found !== false && normalizeLocketTarget(user.username || "") === name);
 }
 
+const LOCKET_TARGET_ERROR = "Username Locket chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang. Bạn cũng có thể dán link locket.cam/tên.";
+
 function initLocket() {
   const userInput = document.getElementById("locketUserInput");
   const checkBtn = document.getElementById("btnCheckLocketUser");
@@ -3429,6 +3460,10 @@ function initLocket() {
     };
     const doClean = () => {
       const c = cleanLocketUser(userInput.value);
+      if (!c && userInput.value.trim()) {
+        setInputValidationState(userInput, false, LOCKET_TARGET_ERROR);
+        return;
+      }
       if (c && c !== userInput.value) {
         userInput.value = c;
         resetLocketCheckedProfile();
@@ -3477,6 +3512,10 @@ function initLocket() {
     if (!val) {
       showToast("Vui lòng nhập Username hoặc Link Locket Profile!", "error");
       userInput.focus();
+      return;
+    }
+    if (!cleanLocketUser(val)) {
+      rejectCartTarget(userInput, LOCKET_TARGET_ERROR);
       return;
     }
 
@@ -3561,12 +3600,18 @@ function renderLocketUserPreview(user) {
   const uidText = document.getElementById("locketUidText");
   const badge = document.getElementById("locketStatusBadge");
 
-  const defaultAvatar = "https://play-lh.googleusercontent.com/eRZLg00mAQGayCrFjDBklPIpW3qFHcmUs8PUQA4z7hVe-cDKMcRqecVHONAIexJGJZM";
-  avatar.src = user.profile_picture_url || defaultAvatar;
+  // Firebase may refuse the photo or return an empty one: fall back to the initial, never to a white circle.
+  const initial = Array.from(String(user.display_name || user.first_name || user.username || "L").trim())[0] || "L";
+  const initialAvatar = "data:image/svg+xml;utf8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#4F46E5"/>` +
+    `<text x="28" y="36" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="#fff">${escapeHtmlSafe(initial.toUpperCase())}</text></svg>`
+  );
+  const showInitial = () => { avatar.onload = avatar.onerror = null; avatar.src = initialAvatar; };
+  avatar.referrerPolicy = "no-referrer";
+  avatar.onerror = showInitial;
+  avatar.onload = () => { if (avatar.naturalWidth < 2 || avatar.naturalHeight < 2) showInitial(); };
+  avatar.src = user.profile_picture_url || initialAvatar;
   avatar.hidden = false;
-  avatar.onerror = function() {
-    this.src = defaultAvatar;
-  };
   dName.textContent = user.display_name || user.username;
   uText.textContent = "@" + user.username;
   uidText.textContent = user.uid ? user.uid : "Không xác định";
@@ -7759,13 +7804,85 @@ function openModal(modalId) {
   if (!modal) return;
   modal.style.display = "flex";
   document.body.style.overflow = "hidden";
+  holdModalFocus(modal);
 }
+
+// Keyboard focus for the shared customer dialogs: focus moves in on open, Tab
+// stays inside, Escape uses the dialog's own close button, and focus returns to
+// the control that opened it.
+const gModalFocusStack = [];
+
+function isModalShown(modal) {
+  return Boolean(modal) && modal.isConnected && window.getComputedStyle(modal).display !== "none";
+}
+
+function getModalFocusables(modal) {
+  return Array.from(modal.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+  )).filter((el) => el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== "hidden");
+}
+
+function getTopFocusModal() {
+  while (gModalFocusStack.length && !isModalShown(gModalFocusStack[gModalFocusStack.length - 1].modal)) gModalFocusStack.pop();
+  return gModalFocusStack.length ? gModalFocusStack[gModalFocusStack.length - 1].modal : null;
+}
+
+function holdModalFocus(modal) {
+  if (!modal) return;
+  if (!gModalFocusStack.some((entry) => entry.modal === modal)) {
+    const active = document.activeElement;
+    gModalFocusStack.push({ modal, returnTo: active && active !== document.body ? active : null });
+  }
+  if (modal.contains(document.activeElement)) return;
+  const target = modal.querySelector(".modal-close-btn") || getModalFocusables(modal)[0];
+  target?.focus({ preventScroll: true });
+}
+
+function releaseModalFocus(modal) {
+  const index = gModalFocusStack.findIndex((entry) => entry.modal === modal);
+  if (index < 0) return;
+  const [entry] = gModalFocusStack.splice(index, 1);
+  const below = getTopFocusModal();
+  const target = entry.returnTo;
+  if (target?.isConnected && target.getClientRects().length > 0 && (!below || below.contains(target))) {
+    target.focus({ preventScroll: true });
+  } else if (below) {
+    below.querySelector(".modal-close-btn")?.focus({ preventScroll: true });
+  }
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.isComposing || (event.key !== "Tab" && event.key !== "Escape")) return;
+  const modal = getTopFocusModal();
+  if (!modal) return;
+  // Another dialog opened over this one (bank links, command palette) keeps its own keys.
+  const activeDialog = document.activeElement?.closest?.('[role="dialog"], dialog');
+  if (activeDialog && activeDialog !== modal && !modal.contains(activeDialog)) return;
+  if (event.key === "Escape") {
+    const closeBtn = modal.querySelector(".modal-close-btn");
+    if (closeBtn) {
+      event.preventDefault();
+      closeBtn.click();
+    }
+    return;
+  }
+  const items = getModalFocusables(modal);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const inside = modal.contains(document.activeElement);
+  if (event.shiftKey ? (!inside || document.activeElement === first) : (!inside || document.activeElement === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+});
 
 function closeModal(modalId) {
   const modal = typeof modalId === "string" ? document.getElementById(modalId) : modalId;
   if (modal) {
     modal.style.display = "none";
     modal.classList.remove("active");
+    releaseModalFocus(modal);
   }
   const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(m => {
     return window.getComputedStyle(m).display !== 'none';
@@ -7878,7 +7995,7 @@ function initPaymentModal() {
     fetch("/api/order/confirm-paid", {
       method: "POST",
       cache: "no-store",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...orderTokenHeader(targetOrderId) },
       body: JSON.stringify(requestPayload)
     })
       .then(async (r) => {
@@ -8071,6 +8188,7 @@ function openPaymentModal(order) {
   if (scrollBody) scrollBody.scrollTop = 0;
   paymentModal.style.setProperty("z-index", "99999", "important");
   document.body.style.overflow = "hidden";
+  holdModalFocus(paymentModal);
   const notifyMount = document.getElementById("payModalNotifyActions");
   if (notifyMount) {
     notifyMount.innerHTML = renderOrderNotifyActions(orderId, window.gTelegramBotUsername || "", order.telegram_start_param || "", order.telegram_link_url || "");
@@ -8358,7 +8476,7 @@ async function checkPaymentStatus(orderId) {
     const statusEndpoint = isCartBatch
       ? `/api/cart/status/${encodeURIComponent(orderId)}`
       : `/api/payment/check/${orderId}`;
-    const fetchOpts = { cache: "no-store" };
+    const fetchOpts = { cache: "no-store", headers: orderTokenHeader(orderId) };
     if (typeof AbortController !== "undefined") {
       localCtrl = new AbortController();
       gPaymentCheckAbortCtrl = localCtrl;
@@ -9383,10 +9501,14 @@ function ensurePremiumServicesLoaded(force = false) {
 function validatePremiumTarget(value, svc) {
   const target = String(value ?? "").trim();
   const label = String(svc?.input_label || "").toLowerCase();
+  const inputType = String(svc?.input_type || "").toLowerCase(); // set by the catalog; the label is the fallback
   const email = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(target);
   if (!target || target.length < 3 || target.length > 256 || /[<>]/.test(target)) return false;
   if (target.includes("@")) return email;
-  if (label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)/i.test(label)) return false;
+  if (inputType === "email") return false;
+  if (inputType === "email_or_zalo") return validateVnZaloValue(target).ok;
+  if (inputType === "account") return !/\s/.test(target);
+  if (label.includes("email") && !/(hoặc|or).*?(zalo|tài khoản|account|username)|(tài khoản|account|username)\s*\/|\/\s*(tài khoản|account|username)/i.test(label)) return false;
   if (label.includes("zalo") && label.includes("email")) return validateVnZaloValue(target).ok;
   return !/\s/.test(target);
 }
@@ -16242,6 +16364,24 @@ function buildCartQuantityStepper(item, editable) {
   return edit;
 }
 
+// Mirrors _is_facebook_post_package() and _facebook_url_points_at_post() in utils.py.
+function isFacebookPostPackage(service) {
+  const fold = (v) => String(v || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (fold(`${service?.category || ""} ${service?.name || ""}`).includes("thang")) return false;
+  if (["like", "comment", "share"].includes(String(service?.action || "").trim().toLowerCase())) return true;
+  return /like bai viet|binh luan|share/.test(fold(service?.category));
+}
+
+function isFacebookPostTarget(target) {
+  if (!/^https?:\/\//i.test(target)) return /^[0-9]{5,25}$/.test(target); // a bare name is a profile
+  let url;
+  try { url = new URL(target); } catch (_) { return false; }
+  if (["fb.watch", "fb.me"].includes(url.hostname.toLowerCase())) return true;
+  if (["fbid", "story_fbid", "v", "post_id", "multi_permalinks", "set"].some((k) => url.searchParams.get(k))) return true;
+  const postWords = ["posts", "videos", "video", "photos", "photo", "reel", "reels", "permalink", "share", "story", "stories", "live_videos"];
+  return url.pathname.split("/").filter(Boolean).slice(0, -1).some((seg) => postWords.includes(seg.toLowerCase()));
+}
+
 function rejectCartTarget(input, message) {
   setInputValidationState(input, false, message);
   showToast(message, "error");
@@ -16259,10 +16399,8 @@ function addToCart(type) {
   };
   const formZaloId = cartTypeZaloMap[type];
   const formZaloEl = formZaloId ? document.getElementById(formZaloId) : null;
-  if (formZaloEl) {
-    const zaloCheck = validateRequiredZaloInput(formZaloEl);
-    if (!zaloCheck.ok) return;
-  }
+  // Checked after the target of each service, so a wrong target is reported first.
+  const zaloIsValid = () => !formZaloEl || validateRequiredZaloInput(formZaloEl).ok;
 
   let newItem = null;
   if (type === "hotlike") {
@@ -16411,6 +16549,7 @@ function addToCart(type) {
       gLocketUser && normTarget && normalizeLocketTarget(gLocketUser.username || "") === normTarget
     );
 
+    if (!zaloIsValid()) return;
     if (!isGift && normTarget) {
       const matchingIndices = [];
       items.forEach((it, i) => {
@@ -16510,12 +16649,16 @@ function addToCart(type) {
       const linkInput = document.getElementById("mxhLinkInput");
       const cleanLink = extractCleanUrlClient(link, gMxhPlatform, isCurrentMxhFollowService()) || link;
       const servicePlatform = normalizeMxhPlatformKey(gMxhSelectedService.platform);
-      if (!cleanLink || /[\s<>"'`]/.test(cleanLink)) {
+      if (!cleanLink || /[\s<>"'`]/.test(cleanLink) || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(cleanLink.replace(/^https?:\/\//i, ""))) {
         rejectCartTarget(linkInput, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.");
         return;
       }
       if (servicePlatform && /^https?:\/\//i.test(cleanLink) && detectMxhPlatformFromUrl(cleanLink) !== servicePlatform) {
         rejectCartTarget(linkInput, `Link không thuộc ${MXH_PLATFORM_LABELS[servicePlatform] || servicePlatform}. Vui lòng dán đúng link của gói đã chọn.`);
+        return;
+      }
+      if (servicePlatform === "facebook" && isFacebookPostPackage(gMxhSelectedService) && !isFacebookPostTarget(cleanLink)) {
+        rejectCartTarget(linkInput, "Gói này dành cho một bài viết, video hoặc ảnh, không dùng cho trang cá nhân. Vui lòng dán link bài viết Facebook.");
         return;
       }
     }
@@ -16570,6 +16713,7 @@ function addToCart(type) {
   }
 
   if (!newItem) return;
+  if (type !== "locket" && !zaloIsValid()) return;
   const dupKey = getCartDuplicateKey(newItem);
   if (dupKey && items.some(item => getCartDuplicateKey(item) === dupKey)) {
     showToast("Gói và mục tiêu này đã có trong giỏ. Hãy sửa số lượng trong giỏ để tránh đặt trùng.", "warning");
@@ -16833,6 +16977,8 @@ function renderCartModalBody() {
   const afterVoucher = Math.max(0, Number(voucherInfo.finalAmt || 0));
   const payableTotal = afterVoucher > 0 ? Math.max(2000, afterVoucher) : 0;
   window.gCartLastDisplayPrice = payableTotal;
+  const minQrNote = document.getElementById("cartMinQrNote");
+  if (minQrNote) minQrNote.hidden = !(quoteCurrent && quote.ok && afterVoucher > 0 && afterVoucher < 2000);
   if (totalEl) {
     if (!quoteCurrent || !quote.ok) {
       totalEl.removeAttribute("data-vnd");
@@ -20764,7 +20910,7 @@ function detectTargetForAutoSwitch(inputEl, rawValue) {
   if (platKey) {
     const platLabel = (typeof MXH_PLATFORM_LABELS === "object" && MXH_PLATFORM_LABELS[platKey]) || platKey.toUpperCase();
     detected = { tab: "mxh", platform: platKey, label: platLabel, value: val };
-  } else if (/(?:locket\.cam|locket\.link|locketgold)/i.test(val)) {
+  } else if (inputEl.id !== "locketUserInput" && /(?:locket\.cam|locket\.link|locketgold)/i.test(val)) {
     detected = { tab: "locket", platform: "", label: "Locket Gold", value: val };
   } else if (/--\s*[A-Za-z0-9_-]{4,}\s*--|lienquan.*[?&](?:code|invite)=/i.test(val)) {
     detected = { tab: "chungsuc", platform: "", label: "Chung Sức Liên Quân", value: val };

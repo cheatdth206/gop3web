@@ -1,6 +1,7 @@
 import secrets
 
 import pytest
+from order_owner import owner_headers
 from telegram_helpers import confirmed_admin_webhook, next_update_id
 from admin_helpers import arm_admin_csrf, seed_admin_session
 from datetime import timedelta
@@ -1090,7 +1091,7 @@ def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_f
         db.commit()
 
         # confirm-paid and /api/gift/<token> both auto-sync WAITING_PAYMENT -> READY and DO NOT submit GIFT_PENDING
-        r_cp = client.post("/api/order/confirm-paid", json={"order_id": oid_hl})
+        r_cp = client.post("/api/order/confirm-paid", json={"order_id": oid_hl}, headers=owner_headers(oid_hl))
         assert r_cp.status_code == 200
         assert submitted_hotlike == []
 

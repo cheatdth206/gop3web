@@ -175,6 +175,18 @@ def build_static_search_index() -> list[dict[str, Any]]:
             "keywords": f"{key} {_SERVICE_EXTRA_KEYWORDS.get(key, '')}".strip(),
         })
 
+    # Order shortcut: the /tai-khoan-premium... entry above is an article, this one opens the order tab.
+    items.append({
+        "id": "svc-order-premium",
+        "group": "Dịch vụ",
+        "title": "Chợ Premium: đặt ngay",
+        "desc": "Mở thẳng tab đặt YouTube, Netflix, Spotify, Canva, CapCut Premium",
+        "url": "/?tab=premium",
+        "price": "Bảng giá live",
+        "badge": "Đặt ngay",
+        "keywords": f"premium dat hang mua {_SERVICE_EXTRA_KEYWORDS.get('premium', '')}".strip(),
+    })
+
     # 2. Công cụ (~17 free tools)
     for idx, tool in enumerate(get_free_tools_catalog(active_only=True)):
         url = str(tool.get("url") or tool.get("tab_href") or "/blog").strip()

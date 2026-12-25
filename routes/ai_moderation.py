@@ -58,15 +58,15 @@ def api_ai_moderate():
 
 @ai_moderation_bp.route("/api/admin/moderation/logs", methods=["GET"])
 def api_admin_moderation_logs():
-    if not is_feature_enabled("ai_content_moderation"):
-        resp = jsonify({"ok": False, "error": "Tính năng kiểm duyệt nội dung AI đang tắt."})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, 404
-
     if not _is_admin_or_cron_authorized():
         resp = jsonify({"ok": False, "error": "Unauthorized"})
         resp.headers["Cache-Control"] = "no-store"
         return resp, 401
+
+    if not is_feature_enabled("ai_content_moderation"):
+        resp = jsonify({"ok": False, "error": "Tính năng kiểm duyệt nội dung AI đang tắt."})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 404
 
     limit = request.args.get("limit", 50, type=int) or 50
     logs = get_moderation_blocked_logs(limit=limit)

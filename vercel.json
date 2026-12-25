@@ -508,18 +508,21 @@
       "destination": "/api/index.py"
     }
   ],
-  "crons": [
-    {
+  "schedules": {
+    "expire-orders": {
+      "schedule": "*/15 * * * *",
       "path": "/api/cron/expire-orders",
-      "schedule": "0 0 * * *"
+      "requestMethod": "GET"
     },
-    {
+    "daily-digest": {
+      "schedule": "40 16 * * *",
       "path": "/api/cron/daily-digest",
-      "schedule": "59 16 * * *"
+      "requestMethod": "GET"
     },
-    {
+    "binance-read": {
+      "schedule": "0 4 * * *",
       "path": "/api/cron/binance-read",
-      "schedule": "0 4 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }

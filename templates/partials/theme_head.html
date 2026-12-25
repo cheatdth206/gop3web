@@ -43,7 +43,7 @@
       root.dataset.themePref = pref;
       root.classList.toggle("dark", isDark);
       root.style.colorScheme = isDark ? "dark" : "light";
-      var tc = isDark ? "#111827" : "#FFFFFF";
+      var tc = isDark ? "#111827" : (t === "anime-paper" ? "#FFF9EC" : "#FFFFFF");
       var m = document.querySelector('meta[name="theme-color"]');
       if (!m && document.head) {
         m = document.createElement("meta");

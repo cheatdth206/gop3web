@@ -127,27 +127,44 @@ def generate_order_id(prefix="LK"):
     rand_chars = "".join(secrets.choice(chars) for _ in range(6))
     return f"{clean_prefix}{rand_chars}"
 
+_LOCKET_LINK_RE = re.compile(
+    r"(?:https?://)?(?:www\.)?locket\.(?:cam|com|camera)/(?:[^\s/?#]+/)*@?([A-Za-z0-9_.-]+)/?(?=[?#\s]|$)",
+    re.IGNORECASE,
+)
+_LOCKET_BARE_HOST_RE = re.compile(r"^(?:https?://)?(?:www\.)?locket\.(?:cam|com|camera)/?$", re.IGNORECASE)
+_LOCKET_PATH_WORDS = frozenset({"u", "user", "users", "links", "friend", "invite", "share", "profile"})
+
+
 def clean_locket_username(val):
+    """Username from "@name", "name" or a locket.cam link anywhere in the text; "" when there is none.
+
+    The one normalizer for every route. Bad input is refused, never repaired: dropping the brackets of
+    "<b>x</b>" would silently turn it into somebody else's username.
+    """
     if not val:
         return ""
     val = str(val).strip()
-    if re.search(r"[<>\"'`\\;(){}\[\]\r\n\t]", val):
+    if "<" in val or ">" in val:
         return ""
-    # Check if URL passed: https://locket.camera/links/... or similar
-    if "locket.camera" in val or "http" in val:
+    link = _LOCKET_LINK_RE.search(val)
+    if link:
+        return "" if link.group(1).lower() in _LOCKET_PATH_WORDS else link.group(1)
+    if _LOCKET_BARE_HOST_RE.match(val) or re.search(r"[\"'`\\;(){}\[\]\r\n\t]", val):
+        return ""
+    if "http" in val:
         m = re.search(r"/(?:links|user|u)/([A-Za-z0-9_.-]+)", val)
         if m:
             return m.group(1).strip()
-        parts = val.rstrip("/").split("/")
-        if parts:
-            val = parts[-1]
+        val = val.split("?")[0].split("#")[0].rstrip("/").split("/")[-1]
 
     stripped = val.lstrip("@").strip()
-    if not stripped or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", stripped):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", stripped):
         return ""
     return stripped
 
+
 def extract_invite_code(text):
+    """Chung Suc invite code from a bare code, a share link or a pasted message; "" when there is none."""
     if not text:
         return ""
     text = str(text).strip()
@@ -160,9 +177,19 @@ def extract_invite_code(text):
         match_url = re.search(r"[?&](?:code|id|invite|c|token)=([A-Za-z0-9_-]+)", text)
         if match_url:
             return match_url.group(1).strip()
-    # Fallback alphanumeric
-    clean = re.sub(r"[^A-Za-z0-9_-]", "", text)
-    return clean
+    cleaned = re.sub(r"\[\[.*?\]\]", "", text).strip()
+    match_kw = re.search(r"(?:mã\s*mời|mã|code)[:\s\-]*([A-Za-z0-9_-]{4,30})", cleaned, re.IGNORECASE)
+    if match_kw:
+        return match_kw.group(1).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,35}", cleaned):
+        tokens = re.findall(r"[A-Za-z0-9_-]{6,30}", cleaned)
+        if tokens:
+            return tokens[0]
+    return re.sub(r"[^A-Za-z0-9_-]", "", cleaned)
+
+# Whitespace, markup and quotes never belong in an MXH link or username.
+MXH_UNSAFE_TARGET_RE = re.compile(r"[\s<>\"'`]")
+
 
 def clean_mxh_link(text):
     if not text:
@@ -843,6 +870,9 @@ def validate_mxh_link_platform(link: str, s_target: dict = None, explicit_platfo
     Trả về (False, hướng_dẫn_tiếng_Việt) nếu link sai nền tảng / sai domain.
     """
     from urllib.parse import urlparse
+
+    if MXH_UNSAFE_TARGET_RE.search(str(link or "").strip()):
+        return False, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ."
 
     s_dict = s_target if isinstance(s_target, dict) else {}
     expected = normalize_mxh_platform(

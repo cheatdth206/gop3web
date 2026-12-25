@@ -22,13 +22,15 @@
   // Formats issued by utils.generate_order_id(), the giftcode redeem route and the cart checkout.
   const ORDER_CODE_RE = /^(?:(?:CS|HL|LK|TT|PR)[A-Z0-9]{6}|GC[0-9A-F]{8}|CART[A-Z0-9]{6}(?:-\d+)?)$/;
   // Returns null when `raw` cannot be an order code. `certain` is false for text that only
-  // happens to fit the format ("csgo2024", "ttlive99"): offer the lookup, do not jump to it.
+  // happens to fit the format ("csgo2024", "CSGO2024", "ttlive99"): offer the lookup, do not jump to it.
   function parseOrderCode(raw) {
     const text = String(raw || "").trim().replace(/^#/, "");
     const code = text.toUpperCase();
     if (!ORDER_CODE_RE.test(code)) return null;
     const typedAsCode = text === code || String(raw).trim().startsWith("#");
-    return { code, certain: code.startsWith("CART") || (typedAsCode && /\d/.test(code)) };
+    // "CSGO2024" fits the CS format even in capitals; only "#CSGO2024" says it is meant as a code.
+    const readsAsWord = code.startsWith("CSGO") && !String(raw).trim().startsWith("#");
+    return { code, certain: code.startsWith("CART") || (typedAsCode && !readsAsWord && /\d/.test(code)) };
   }
 
   const INFO_SHORTCUTS = [

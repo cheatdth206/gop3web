@@ -1119,6 +1119,12 @@ def admin_logout():
     if not identities or not _record_admin_session_revocations(identities):
         return jsonify({"ok": False, "success": False,
                         "msg": "Chưa thể hủy phiên đăng nhập. Vui lòng thử lại."}), 503
+    try:
+        # The after_request audit hook sees no admin session any more, so log here.
+        from services.security_ops import log_admin_action
+        log_admin_action(action="logout", entity="admin_session", entity_id="admin", after={"success": True})
+    except Exception:
+        pass
     session.clear()
     return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất thiết bị này."})
 
@@ -1978,14 +1984,14 @@ def admin_get_stats():
                 "status_counts": status_counts,
             })
 
-        paid_statuses = {"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"}
+        paid_statuses = set(models.PAID_STATUSES)
         paid_orders_count = 0
         total_revenue = 0
         today_revenue = 0
         gift_count = 0
         rev_by_type = {service: 0 for service in service_keys}
         by_service = {service: 0 for service in service_keys}
-        today = now_gmt7().date()
+        now_vn = now_gmt7()
         paid_rows = []
 
         # Chỉ các cột cần cho: đếm quà tặng, doanh thu, và tính lãi/traffic ở dưới.
@@ -2030,14 +2036,9 @@ def admin_get_stats():
             if stype in rev_by_type:
                 rev_by_type[stype] += amt
                 by_service[stype] += 1
-            if o.created_at:
-                dt_vn = (
-                    o.created_at.replace(tzinfo=models.VN_TZ)
-                    if o.created_at.tzinfo is None
-                    else o.created_at.astimezone(models.VN_TZ)
-                )
-                if dt_vn.date() == today:
-                    today_revenue += amt
+            # Same time axis as profit_summary: the day the money arrived.
+            if "today" in models._order_profit_periods(o, now_vn):
+                today_revenue += amt
 
         counts = _admin_badge_counts(db, total_orders, svc_counts, gift_count)
 
@@ -2979,6 +2980,58 @@ def _match_candidates_for_tx(tx_row, pool: list[dict], max_items: int = 3) -> li
     return out
 
 
+_TX_STATUS_GROUPS = ("UNMATCHED", "MATCHED", "IGNORED")
+
+
+def _tx_status_group(status) -> str:
+    st_up = str(status or "PENDING").strip().upper()
+    return st_up if st_up in ("MATCHED", "IGNORED") else "UNMATCHED"
+
+
+def _cashflow_filter_from_request() -> dict:
+    """date_from / date_to (YYYY-MM-DD, Vietnam days) and q, shared by both cashflow lists."""
+    def _day(name):
+        try:
+            return datetime.strptime(str(request.args.get(name) or "").strip()[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return None
+
+    out = {"date_from": _day("date_from"), "date_to": _day("date_to"), "q": safe_str(request.args.get("q"), max_len=120).lower()}
+    out["active"] = bool(out["date_from"] or out["date_to"] or out["q"])
+    return out
+
+
+def _parse_iso_day(raw):
+    try:
+        return datetime.strptime(str(raw or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _cashflow_time_window(query, column, tx_filter):
+    """Coarse SQL bound (one spare day each side for time zones); _cashflow_filter_matches() is exact."""
+    if tx_filter["date_from"]:
+        query = query.filter(column >= datetime.combine(tx_filter["date_from"] - timedelta(days=1), datetime.min.time()))
+    if tx_filter["date_to"]:
+        query = query.filter(column < datetime.combine(tx_filter["date_to"] + timedelta(days=2), datetime.min.time()))
+    return query
+
+
+def _cashflow_filter_matches(tx_filter, when, trans_id, amount, *texts) -> bool:
+    if tx_filter["date_from"] or tx_filter["date_to"]:
+        dt_vn = _to_vn_dt_safe(when)
+        if dt_vn is None:
+            return False
+        if tx_filter["date_from"] and dt_vn.date() < tx_filter["date_from"]:
+            return False
+        if tx_filter["date_to"] and dt_vn.date() > tx_filter["date_to"]:
+            return False
+    if tx_filter["q"]:
+        parts = [trans_id, amount, format_currency_vnd(int(amount or 0)), *texts]
+        return tx_filter["q"] in " ".join(str(p or "") for p in parts).lower()
+    return True
+
+
 @admin_bp.route("/api/admin/unmatched-transactions", methods=["GET"])
 @admin_required
 def get_unmatched_transactions():
@@ -3039,71 +3092,36 @@ def get_unmatched_transactions():
                 unmatched_count += cnt
         total_count = unmatched_count + matched_count + ignored_count
 
+        # Totals of the filter in use come from every matching row, never from the rows that fit on screen.
         status_filter = str(request.args.get("status") or "").strip().upper()
-        date_from_raw = str(request.args.get("date_from") or "").strip()
-        date_to_raw = str(request.args.get("date_to") or "").strip()
-        q_filter = str(request.args.get("q") or "").strip().lower()
-        date_from_val = None
-        date_to_val = None
-        if date_from_raw:
-            try:
-                date_from_val = datetime.strptime(date_from_raw[:10], "%Y-%m-%d").date()
-            except ValueError:
-                date_from_val = None
-        if date_to_raw:
-            try:
-                date_to_val = datetime.strptime(date_to_raw[:10], "%Y-%m-%d").date()
-            except ValueError:
-                date_to_val = None
-        has_extra_filter = bool(
-            (status_filter and status_filter in ("UNMATCHED", "MATCHED", "IGNORED"))
-            or date_from_val
-            or date_to_val
-            or q_filter
-        )
-
-        tx_query = db.query(models.UnmatchedTransaction).order_by(
-            models.UnmatchedTransaction.trans_time.desc().nulls_last(),
-            models.UnmatchedTransaction.id.desc(),
-        )
-        if has_extra_filter:
-            from datetime import timedelta as _td
-            if date_from_val:
-                start_dt = datetime.combine(date_from_val - _td(days=1), datetime.min.time())
-                tx_query = tx_query.filter(models.UnmatchedTransaction.trans_time >= start_dt)
-            if date_to_val:
-                end_dt = datetime.combine(date_to_val + _td(days=2), datetime.min.time())
-                tx_query = tx_query.filter(models.UnmatchedTransaction.trans_time < end_dt)
-            raw_items = tx_query.limit(500).all()
-            items = []
-            for row in raw_items:
-                st_up = str(row.status or "PENDING").strip().upper() or "PENDING"
-                grp = "MATCHED" if st_up == "MATCHED" else ("IGNORED" if st_up == "IGNORED" else "UNMATCHED")
-                if status_filter in ("UNMATCHED", "MATCHED", "IGNORED") and grp != status_filter:
-                    continue
-                if date_from_val or date_to_val:
-                    dt_vn = _to_vn_dt_safe(row.trans_time)
-                    tx_date = dt_vn.date() if dt_vn else None
-                    if not tx_date:
-                        continue
-                    if date_from_val and tx_date < date_from_val:
-                        continue
-                    if date_to_val and tx_date > date_to_val:
-                        continue
-                if q_filter:
-                    hay = " ".join([
-                        str(row.trans_id or ""),
-                        str(row.amount or ""),
-                        str(row.description or ""),
-                        str(row.matched_order_id or ""),
-                    ]).lower()
-                    if q_filter not in hay:
-                        continue
-                items.append(row)
-                if len(items) >= 200:
-                    break
-        else:
-            items = tx_query.limit(100).all()
+        if status_filter not in _TX_STATUS_GROUPS:
+            status_filter = ""
+        tx_filter = _cashflow_filter_from_request()
+        U = models.UnmatchedTransaction
+        per_group_cap = 200 if (status_filter or tx_filter["active"]) else 100
+        filtered = {g: {"count": 0, "amount": 0} for g in _TX_STATUS_GROUPS}
+        wanted_ids = []
+        light_rows = _cashflow_time_window(
+            db.query(U.id, U.status, U.amount, U.trans_time, U.trans_id, U.description, U.matched_order_id,
+                     U.reason_code, U.mismatch_reason),
+            U.trans_time, tx_filter,
+        ).order_by(U.trans_time.desc().nulls_last(), U.id.desc())
+        for r in light_rows:
+            if not _cashflow_filter_matches(
+                tx_filter, r.trans_time, r.trans_id, r.amount, r.description, r.matched_order_id,
+                r.reason_code, r.mismatch_reason,
+            ):
+                continue
+            group = _tx_status_group(r.status)
+            filtered[group]["count"] += 1
+            filtered[group]["amount"] += max(0, int(r.amount or 0))
+            if (not status_filter or group == status_filter) and filtered[group]["count"] <= per_group_cap:
+                wanted_ids.append(r.id)
+        found = {}
+        for i in range(0, len(wanted_ids), 500):
+            for row in db.query(U).filter(U.id.in_(wanted_ids[i:i + 500])):
+                found[row.id] = row
+        items = [found[i] for i in wanted_ids if i in found]
 
         unmatched_dts = [
             _to_vn_dt_safe(i.trans_time) or now_gmt7()
@@ -3147,6 +3165,7 @@ def get_unmatched_transactions():
             "unmatched_count": unmatched_count,
             "matched_count": matched_count,
             "ignored_count": ignored_count,
+            "filtered": filtered,
             "last_bank_scan_at": last_bank_scan_at,
             "last_bank_scan_state": _json_safe(last_bank_scan_state),
             "server_time": now_gmt7().isoformat(),
@@ -3183,54 +3202,43 @@ def admin_get_all_bank_transactions():
     offset = (page - 1) * per_page
     db = models.SessionLocal()
     try:
-        u_tids = {str(r[0]).strip() for r in db.query(models.UnmatchedTransaction.trans_id).all() if r[0]}
-        p_tids = {str(r[0]).strip() for r in db.query(models.ProcessedTransaction.transaction_id).all() if r[0]}
-        total_all_count = len(u_tids | p_tids)
-        total_pages = max(1, (total_all_count + per_page - 1) // per_page) if total_all_count > 0 else 1
+        U, P = models.UnmatchedTransaction, models.ProcessedTransaction
+        tx_filter = _cashflow_filter_from_request()
+        # One transaction can sit in both tables; the unmatched row wins, as in the merged list below.
+        # Totals cover every row that passes the filter, not only the page being returned.
+        light = {}
+        for r in _cashflow_time_window(db.query(U.id, U.trans_id, U.amount, U.trans_time, U.description,
+                                                U.matched_order_id, U.reason_code, U.mismatch_reason), U.trans_time, tx_filter):
+            if r.trans_id and _cashflow_filter_matches(
+                tx_filter, r.trans_time, r.trans_id, r.amount, r.description, r.matched_order_id, r.reason_code, r.mismatch_reason
+            ):
+                light[str(r.trans_id).strip()] = ("U", r.id, int(r.amount or 0), r.trans_time)
+        known_unmatched = {str(r[0]).strip() for r in db.query(U.trans_id) if r[0]}
+        for r in _cashflow_time_window(
+            db.query(P.transaction_id, P.amount, P.processed_at, P.description, P.matched_order_id), P.processed_at, tx_filter
+        ):
+            tid = str(r.transaction_id or "").strip()
+            if tid and tid not in known_unmatched and _cashflow_filter_matches(
+                tx_filter, r.processed_at, tid, r.amount, r.description, r.matched_order_id
+            ):
+                light[tid] = ("P", 0, int(r.amount or 0), r.processed_at)
 
-        fetch_cap = min(max(offset + per_page, 100) * 2 + 100, max(total_all_count, 200))
+        total_all_count = len(light)
+        total_amount = sum(max(0, v[2]) for v in light.values())
+        total_pages = max(1, (total_all_count + per_page - 1) // per_page)
 
-        unmatched_rows = (
-            db.query(models.UnmatchedTransaction)
-            .order_by(
-                models.UnmatchedTransaction.trans_time.desc().nulls_last(),
-                models.UnmatchedTransaction.id.desc(),
-            )
-            .limit(fetch_cap)
-            .all()
-        )
-        processed_rows = (
-            db.query(models.ProcessedTransaction)
-            .order_by(
-                models.ProcessedTransaction.processed_at.desc().nulls_last(),
-                models.ProcessedTransaction.transaction_id.desc(),
-            )
-            .limit(fetch_cap)
-            .all()
-        )
+        def _sort_key(entry):
+            tid, (_src, row_id, _amount, when) = entry
+            dt_vn = _to_vn_dt_safe(when)
+            return (dt_vn.timestamp() if dt_vn else 0.0, int(row_id or 0), tid)
 
-        # If heavy overlap caused fewer unique rows than required for the requested page, widen cleanly
-        if total_all_count > fetch_cap:
-            uniq_preview = {str(r.trans_id).strip() for r in unmatched_rows if r.trans_id} | {
-                str(p.transaction_id).strip() for p in processed_rows if p.transaction_id
-            }
-            if len(uniq_preview) < (offset + per_page):
-                unmatched_rows = (
-                    db.query(models.UnmatchedTransaction)
-                    .order_by(
-                        models.UnmatchedTransaction.trans_time.desc().nulls_last(),
-                        models.UnmatchedTransaction.id.desc(),
-                    )
-                    .all()
-                )
-                processed_rows = (
-                    db.query(models.ProcessedTransaction)
-                    .order_by(
-                        models.ProcessedTransaction.processed_at.desc().nulls_last(),
-                        models.ProcessedTransaction.transaction_id.desc(),
-                    )
-                    .all()
-                )
+        ordered_keys = sorted(light.items(), key=_sort_key, reverse=True)
+        page_keys = ordered_keys[offset:offset + per_page]
+        latest_dt = _to_vn_dt_safe(ordered_keys[0][1][3]) if ordered_keys else None
+        page_u = [v[1] for _t, v in page_keys if v[0] == "U"]
+        page_p = [t for t, v in page_keys if v[0] == "P"]
+        unmatched_rows = db.query(U).filter(U.id.in_(page_u)).all() if page_u else []
+        processed_rows = db.query(P).filter(P.transaction_id.in_(page_p)).all() if page_p else []
 
         by_tid = {}
         for row in unmatched_rows:
@@ -3287,12 +3295,12 @@ def admin_get_all_bank_transactions():
             ),
             reverse=True,
         )
-        page_items = ordered[offset : offset + per_page]
+        page_items = ordered  # only the rows of this page were loaded
         for entry in page_items:
             entry.pop("_sort_ts", None)
             entry.pop("_sort_id", None)
 
-        latest_tx_time = ordered[0].get("occurred_at") if ordered else None
+        latest_tx_time = latest_dt.isoformat() if latest_dt else None
         last_scan_fn = getattr(bank_svc, "get_last_bank_scan_at", None)
         last_state_fn = getattr(bank_svc, "get_last_bank_scan_state", None)
 
@@ -3302,6 +3310,7 @@ def admin_get_all_bank_transactions():
             "transactions": page_items,
             "count": len(page_items),
             "total_count": total_all_count,
+            "total_amount": total_amount,
             "page": page,
             "per_page": per_page,
             "total_pages": total_pages,
@@ -3668,7 +3677,16 @@ def admin_get_orders():
             query = query.filter(models.Order.service_type == service_filter)
 
         if status_filter != "ALL":
-            query = query.filter(models.Order.status == status_filter)
+            wanted = [s.strip() for s in status_filter.split(",") if s.strip()]
+            query = query.filter(models.Order.status.in_(wanted))
+
+        # Order times are stored in Vietnam time, so these are Vietnam calendar days.
+        date_from = _parse_iso_day(request.args.get("date_from"))
+        date_to = _parse_iso_day(request.args.get("date_to"))
+        if date_from:
+            query = query.filter(models.Order.created_at >= datetime.combine(date_from, datetime.min.time()))
+        if date_to:
+            query = query.filter(models.Order.created_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
 
         if (request.args.get("cost") or "").strip().lower() == "unknown":
             period = (request.args.get("period") or "all_time").strip().lower()
@@ -3735,7 +3753,21 @@ def admin_get_orders():
                     search_conds.append(func.upper(models.Order.order_id).in_(child_ids_q))
             query = query.filter(or_(*search_conds))
 
-        orders = query.order_by(models.Order.created_at.desc()).limit(500).all()
+        ordered = query.order_by(models.Order.created_at.desc(), models.Order.order_id.desc())
+        paging = None
+        if request.args.get("page"):
+            per_page = max(10, min(100, safe_int(request.args.get("per_page"), default=25)))
+            total = query.order_by(None).count()
+            pages = max(1, (total + per_page - 1) // per_page)
+            page = min(max(1, safe_int(request.args.get("page"), default=1)), pages)
+            total_amount = query.order_by(None).with_entities(func.sum(models.Order.amount)).scalar() or 0
+            paging = {
+                "page": page, "pages": pages, "per_page": per_page,
+                "total": total, "total_amount": int(total_amount),
+            }
+            orders = ordered.offset((page - 1) * per_page).limit(per_page).all()
+        else:
+            orders = ordered.limit(500).all()
         if orders and hasattr(models, "BundleOrderMap"):
             order_ids_upper = [str(o.order_id or "").strip().upper() for o in orders if o.order_id]
             missing_ids = [oid_u for oid_u in order_ids_upper if oid_u not in bundle_parent_by_child]
@@ -3896,6 +3928,7 @@ def admin_get_orders():
             "count": len(out),
             "counts": counts,
             "order_type": order_type,
+            **({"paging": paging} if paging else {}),
         })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         res.headers["Pragma"] = "no-cache"
@@ -4355,6 +4388,7 @@ def _admin_update_order_target_impl(data):
         if str(order.status or "PENDING").upper() not in _ADMIN_EDIT_STATES or admin_order_has_provider(order):
             return jsonify({"ok": False, "success": False, "msg": "Không thể sửa mục tiêu đơn đã đẩy hoặc đã kết thúc."}), 409
         stype = _resolve_order_service_type(order, oid)
+        prev_target = str(order.target or order.link or order.username or order.uid or order.code or "")
 
         if stype == "hotlike":
             cleaned = re.sub(r"\s+", "", raw_target)
@@ -4400,14 +4434,25 @@ def _admin_update_order_target_impl(data):
             except Exception:
                 db.rollback()
 
+        order_payload = _json_safe(order.to_dict())
+        # Last database step: writing the audit row closes this thread's shared session.
+        try:
+            from services.security_ops import log_admin_action
+            log_admin_action(action="update_target", entity="order", entity_id=oid,
+                             # Premium targets can carry an account login, so only say that it changed.
+                             before=None if stype == "premium" else {"target": prev_target},
+                             after={"target": "(đã đổi)" if stype == "premium" else cleaned})
+        except Exception:
+            pass
+
         _invalidate_runtime_caches_safe()
         return jsonify({
             "ok": True,
             "success": True,
-            "order_id": order.order_id,
+            "order_id": order_payload["order_id"],
             "target": cleaned,
-            "msg": f"Đã cập nhật mục tiêu đơn #{order.order_id} thành công!",
-            "order": _json_safe(order.to_dict()),
+            "msg": f"Đã cập nhật mục tiêu đơn #{order_payload['order_id']} thành công!",
+            "order": order_payload,
         }), 200
     except Exception as exc:
         db.rollback()
@@ -5174,8 +5219,12 @@ def admin_page():
     return render_template("admin/dashboard.html", **_build_admin_page_ctx("dashboard"))
 
 
-@admin_bp.route("/admin/dashboard", methods=["GET"])
 @admin_bp.route("/admin/orders", methods=["GET"])
+def admin_orders_page():
+    return _render_admin_subpage("admin/orders.html", "orders")
+
+
+@admin_bp.route("/admin/dashboard", methods=["GET"])
 def admin_dashboard_page():
     return _render_admin_subpage("admin/dashboard.html", "dashboard")
 

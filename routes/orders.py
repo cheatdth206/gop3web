@@ -28,7 +28,7 @@ from utils import (
     classify_order_service_type, is_locket_order_classification,
     is_sale_campaign_active, apply_vip_discount_vnd,
     resolve_locket_package_pricing, validate_locket_order_package, compute_mxh_unit_and_total,
-    validate_mxh_link_platform, check_upstream_balance_guard,
+    validate_mxh_link_platform, check_upstream_balance_guard, MXH_UNSAFE_TARGET_RE,
 )
 from validation import (
     safe_json_dict,
@@ -644,6 +644,30 @@ def _mask_order_status_for_non_owner(client_order: dict, order) -> dict:
     return safe
 
 
+def order_status_caller_identity() -> tuple:
+    """(is_admin, logged_in_user) for this request, looked up once.
+
+    Call it BEFORE loading orders: both lookups close the thread-local database session, which
+    would detach already loaded orders, and later changes to those would be lost without an error.
+    """
+    cached = request.environ.get("dth.order_caller")
+    if cached is None:
+        try:
+            from routes.admin import is_admin_authenticated
+            is_admin = bool(is_admin_authenticated())
+        except Exception:
+            is_admin = False
+        current_user = None
+        if not is_admin:
+            try:
+                from services.auth_session import get_current_user
+                current_user = get_current_user(request)
+            except Exception:
+                current_user = None
+        cached = request.environ["dth.order_caller"] = (is_admin, current_user)
+    return cached
+
+
 def order_status_caller_is_owner(order, oid=None) -> bool:
     """True only when this request proves it may see `order` in full.
 
@@ -656,17 +680,9 @@ def order_status_caller_is_owner(order, oid=None) -> bool:
     if order is None:
         return False
     target_oid = str(oid or getattr(order, "order_id", "") or "").strip().upper()
-    try:
-        from routes.admin import is_admin_authenticated
-        if is_admin_authenticated():
-            return True
-    except Exception:
-        pass
-    try:
-        from services.auth_session import get_current_user
-        current_user = get_current_user(request)
-    except Exception:
-        current_user = None
+    is_admin, current_user = order_status_caller_identity()
+    if is_admin:
+        return True
     try:
         from services.order_lookup_service import verify_lookup_session_cookie
         verified_oid, _ = verify_lookup_session_cookie(request, expected_order_id=target_oid)
@@ -1191,7 +1207,11 @@ def create_order():
         if vip_pct > 0:
             amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
 
-        cs_cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
+        if package_id == "goi_tuy_chon":
+            # The configured cost of the custom package is per pack.
+            cs_cost_amount = packs * int(pkg.get("cost_per_pack") or pkg.get("cost_price") or pkg.get("provider_cost") or 0)
+        else:
+            cs_cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
         bal_ok, bal_msg = check_upstream_balance_guard(
             cfg, "autonhanh", cs_cost_amount, context_label=f"ChungSuc {package_id}"
         )
@@ -1257,7 +1277,7 @@ def create_order():
                 "sender_name": sender_name,
                 "wish_message": wish_message,
             }),
-            cost_amount=int(pkg.get("cost_price") or pkg.get("provider_cost") or 0),
+            cost_amount=cs_cost_amount,
             discount_pct=vip_pct,
             vip_tier=vip_info.get("tier"),
             created_at=now_gmt7(),
@@ -1391,7 +1411,7 @@ def create_order():
             if _has_dangerous_url_scheme(raw_link):
                 return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
             link = clean_mxh_link(raw_link)
-            if not link or _has_dangerous_url_scheme(link):
+            if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
                 return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng hợp lệ."}), 400
 
         # Lọc đơn trùng (Anti-Overlap): Chặn tạo đơn mới nếu link đang có đơn PENDING hoặc PROCESSING
@@ -1622,6 +1642,7 @@ def create_order():
             token=token,
             qr_url=qr_url,
             extra_data=json.dumps({
+                "platform": platform,
                 "ip": client_ip,
                 "vip": vip_info,
                 "is_gift": is_gift,
@@ -2077,10 +2098,13 @@ def check_order_status(order_id=None):
             "code": "RATE_LIMITED",
             "msg": "Bạn kiểm tra trạng thái quá nhanh. Vui lòng đợi ít giây!",
         }), 429
+    order_status_caller_identity()
     db = models.SessionLocal()
     try:
         order = db.get(models.Order, oid)
-        if not order:
+        # A stranger who only knows the order code gets the same answer as for an unknown code,
+        # before any lazy expiry, bank scan or partner dispatch runs.
+        if not order or not order_status_caller_is_owner(order, oid):
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         now_dt = now_gmt7()
@@ -2372,18 +2396,13 @@ def cron_bank_watchdog():
     """Independent watchdog for the external worker; requires the existing cron secret."""
     if not is_authorized_cron_request():
         return jsonify({"ok": False, "msg": "Unauthorized"}), 401
-    from services.admin_watchdog import run_admin_watchdog_checks
-    from services.bank import fetch_and_sync_zalopay_bank
-    result = run_admin_watchdog_checks()
-    # Do not force past distributed bank scan throttling or local concurrency guard.
-    recovery = None
-    if result["bank_scan"].get("reason") in ("stale", "cooldown"):
-        try:
-            scan = fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + 8)
-            recovery = bool(scan and scan.get("ok", scan.get("success", False)))
-        except Exception:
-            recovery = False
-    return jsonify({"ok": True, "watchdog": result, "recovery_ok": recovery})
+    from services.admin_watchdog import scan_bank_then_check
+    result = scan_bank_then_check()
+    return jsonify({
+        "ok": True,
+        "watchdog": {"ok": True, "bank_scan": result["bank_scan"]},
+        "recovery_ok": result["scan_ok"],
+    })
 
 
 @orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
@@ -2392,15 +2411,13 @@ def cron_expire_orders():
     if not is_authorized_cron_request():
         return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
 
-    expired_count = models.expire_stale_qr_orders()
+    # Scan before expiring: a payment that arrived in time is treated as late once its order is EXPIRED.
     try:
-        from services.admin_watchdog import run_admin_watchdog_checks
-        wd = run_admin_watchdog_checks()
-        if wd.get("bank_scan", {}).get("reason") in ("stale", "cooldown"):
-            from services.bank import fetch_and_sync_zalopay_bank
-            fetch_and_sync_zalopay_bank(force=False, deadline_ts=time.monotonic() + 8)
+        from services.admin_watchdog import scan_bank_then_check
+        scan_bank_then_check()
     except Exception:
-        pass
+        current_app.logger.exception("cron bank scan check failed")
+    expired_count = models.expire_stale_qr_orders()
     mother_balance = None
     try:
         from services.partners import fetch_mother_balance_and_alert
@@ -2418,7 +2435,7 @@ def cron_expire_orders():
     try:
         from services.revenue_automation import run_premium_renewal_reminders
         # This existing daily cron is idempotent; only run once per local day even when
-        # invoked every five minutes by the independent GitHub workflow.
+        # invoked repeatedly by Vercel Schedules and the backup GitHub workflow.
         from datetime import datetime
         if now_gmt7().hour == 9 and now_gmt7().minute < 10:
             run_premium_renewal_reminders(days_before=3)
@@ -5056,13 +5073,14 @@ def generate_daily_financial_report():
     try:
         now = models.now_gmt7()
         start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        end_of_day = now.replace(hour=23, minute=59, second=59, microsecond=999999)
 
-        today_orders = db.query(models.Order).filter(
-            models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"]),
-            models.Order.created_at >= start_of_day,
-            models.Order.created_at <= end_of_day
+        # Same definition of a paid order, payment day and profit as the admin dashboard.
+        recent_paid = db.query(models.Order).filter(
+            models.Order.status.in_(models.PAID_STATUSES),
+            (models.Order.paid_at >= start_of_day) | (models.Order.created_at >= start_of_day),
         ).all()
+        today_orders = [o for o in recent_paid if "today" in models._order_profit_periods(o, now)]
+        today_profit = models.get_profit_summary(orders=today_orders, cfg=cfg)["today"]
 
         total_orders = len(today_orders)
         total_revenue = sum(int(o.amount or 0) for o in today_orders)
@@ -5078,9 +5096,12 @@ def generate_daily_financial_report():
         mxh_rev = sum(int(o.amount or 0) for o in by_svc.get("mxh", []))
         prem_rev = sum(int(o.amount or 0) for o in by_svc.get("premium", []))
 
-        real_cost = sum(max(0, int(getattr(o, "cost_amount", 0) or 0)) for o in today_orders)
-        est_cost = real_cost if real_cost > 0 else int(total_revenue * 0.35)
-        net_profit = max(0, total_revenue - est_cost)
+        partner_cost = int(today_profit["cost"])
+        net_profit = today_profit["real_net_profit"]
+        unknown_cost = int(today_profit["unknown_cost_orders"])
+        profit_text = (
+            f"Chưa đủ giá vốn (thiếu {unknown_cost} đơn)" if net_profit is None else format_currency_vnd(net_profit)
+        )
 
         date_str = now.strftime("%d/%m/%Y")
         msg = (
@@ -5089,8 +5110,8 @@ def generate_daily_financial_report():
             f"────────────────────────\n"
             f"🛒 <b>Tổng đơn hoàn tất:</b> <code>{total_orders:,} đơn</code>\n"
             f"💰 <b>Tổng doanh thu:</b> <b>+{format_currency_vnd(total_revenue)}</b>\n"
-            f"📉 <b>Chi phí API đối tác:</b> <code>-{format_currency_vnd(est_cost)}</code>\n"
-            f"💵 <b>LÃI RÒNG THỰC TẾ:</b> <b>+{format_currency_vnd(net_profit)}</b>\n"
+            f"📉 <b>Chi phí API đối tác:</b> <code>-{format_currency_vnd(partner_cost)}</code>\n"
+            f"💵 <b>LÃI RÒNG THỰC TẾ:</b> <b>{profit_text}</b>\n"
             f"────────────────────────\n"
             f"📈 <b>Chi tiết từng mảng:</b>\n"
             f"• 🎮 Chung Sức: <b>{len(by_svc['chungsuc'])} đơn</b> (+{format_currency_vnd(cs_rev)})\n"
@@ -5108,8 +5129,9 @@ def generate_daily_financial_report():
             "date": date_str,
             "total_orders": total_orders,
             "total_revenue": total_revenue,
-            "estimated_cost": est_cost,
+            "estimated_cost": partner_cost,
             "net_profit": net_profit,
+            "unknown_cost_orders": unknown_cost,
             "telegram_response": desc
         }
     except Exception as exc:
@@ -5521,6 +5543,9 @@ def _load_cart_pricing_config():
     return cfg
 
 
+MIN_VIETQR_AMOUNT = 2000
+
+
 class CartPriceChangedError(ValueError):
     """A fresh pre-voucher quote must be confirmed before checkout."""
 
@@ -5578,7 +5603,6 @@ _CART_TARGET_FIELDS = {
     "mxh": ("link", "target"),
     "premium": ("target", "email", "account"),
 }
-_MXH_UNSAFE_TARGET_RE = re.compile(r"[\s<>\"'`]")
 
 
 def validate_cart_item(item, service_type, service=None) -> tuple[bool, dict, str]:
@@ -5610,15 +5634,8 @@ def validate_cart_item(item, service_type, service=None) -> tuple[bool, dict, st
     if service_type == "locket":
         if is_gift:
             return True, {"username": "GIFT_PENDING"}, ""
-        val = safe_str(raw, max_len=256)
-        if val and (
-            val.lower().startswith(("http://", "https://"))
-            or any(d in val.lower() for d in ("locket.cam/", "locket.com/", "locket.camera/"))
-        ):
-            username = _extract_locket_username_from_raw(val)
-        else:
-            username = clean_locket_username(val)
-        if not username or _LOCKET_BARE_HOST_RE.match(username):
+        username = clean_locket_username(safe_str(raw, max_len=256))
+        if not username:
             return False, {}, "Vui lòng nhập Username Locket hợp lệ."
         return True, {"username": username}, ""
 
@@ -5629,13 +5646,15 @@ def validate_cart_item(item, service_type, service=None) -> tuple[bool, dict, st
         if _has_dangerous_url_scheme(raw_link):
             return False, {}, "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
         link = clean_mxh_link(raw_link)
-        if not link or _has_dangerous_url_scheme(link) or _MXH_UNSAFE_TARGET_RE.search(link):
+        if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
             return False, {}, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ."
         plat_ok, plat_err = validate_mxh_link_platform(link, service, explicit_platform=str(item.get("platform") or ""))
         return (True, {"link": link}, "") if plat_ok else (False, {}, plat_err)
 
     target = str(raw).strip()
     platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
+    if is_gift and not target:
+        return True, {"target": "GIFT_PENDING"}, ""
     if not target:
         return False, {}, "Vui lòng nhập tài khoản / Email nhận gói Premium."
     error = validate_premium_target(target, platform, service, is_gift=is_gift)
@@ -6103,6 +6122,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         if quoted_cost is not None:
             cost_amount = int(quoted_cost)
     pkg_name = f"{plat_data.get('name', platform.title())} - {pkg_obj.get('name', pkg_id)}"
+    is_gift = bool(item.get("is_gift"))
     return {
         "service_type": "premium",
         "order_prefix": "PR",
@@ -6122,7 +6142,15 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None, grou
         "link": None,
         "target": target,
         "avatar_url": None,
-        "extra_fields": {"platform": platform},
+        "gift_3d": _parse_gift_3d_options(item) if is_gift else None,
+        "extra_fields": {
+            "platform": platform,
+            **({
+                "is_gift": True,
+                "sender_name": str(item.get("sender_name") or "").strip()[:80],
+                "wish_message": str(item.get("wish_message") or "").strip()[:500],
+            } if is_gift else {}),
+        },
     }
 
 
@@ -6257,39 +6285,9 @@ _CART_SERVICE_LABELS = {
     "premium": "Chợ Premium",
 }
 
-_LOCKET_BARE_HOST_RE = re.compile(r"^(?:www\.)?locket\.(?:cam|com|camera)$", re.IGNORECASE)
-
-
-def _extract_locket_username_from_raw(raw_val) -> str:
-    """Trích xuất username sạch từ raw input hoặc URL locket.cam / locket.com / locket.camera (giữ nguyên hoa/thường)."""
-    val = safe_str(raw_val, max_len=256)
-    if not val:
-        return ""
-    low = val.lower()
-    if any(dom in low for dom in ("locket.cam", "locket.com", "locket.camera")) or low.startswith(("http://", "https://")):
-        url_candidate = val if low.startswith(("http://", "https://")) else f"https://{val.lstrip('/')}"
-        try:
-            parsed = urllib.parse.urlparse(url_candidate)
-            segs = [urllib.parse.unquote(p).strip() for p in (parsed.path or "").split("/") if p.strip()]
-            if len(segs) >= 2 and segs[0].lower() in ("links", "user", "u"):
-                val = segs[1]
-            elif segs:
-                val = segs[0]
-            else:
-                val = ""
-        except Exception:
-            no_q = re.split(r"[?#]", val, maxsplit=1)[0].rstrip("/")
-            parts = [p for p in no_q.split("/") if p]
-            val = parts[-1] if parts else ""
-    val = val.strip().lstrip("@").strip()
-    if not val or _LOCKET_BARE_HOST_RE.match(val):
-        return ""
-    return re.sub(r"[^A-Za-z0-9_.-]", "", val)
-
-
 def _normalize_locket_cart_target(raw_val) -> str:
     """Chuẩn hóa mục tiêu Locket (bỏ @, lowercase, trim, trích username từ locket.cam/locket.com/locket.camera)."""
-    return _extract_locket_username_from_raw(raw_val).lower()
+    return clean_locket_username(safe_str(raw_val, max_len=256)).lower()
 
 
 def _is_locket_cart_item(item: dict) -> bool:
@@ -6619,9 +6617,17 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             total_amount = int(vres["final_amount"])
             paid_by_voucher = bool(total_amount == 0)
 
+        if 0 < total_amount < MIN_VIETQR_AMOUNT:
+            # VietQR cannot charge less. Put the difference on a charged item, so the orders, the cart and
+            # the QR code all carry the amount the customer really pays.
+            topup = MIN_VIETQR_AMOUNT - int(total_amount)
+            charged = next(c for c in calculated_items if int(c["amount"] or 0) > 0)
+            charged["amount"] = int(charged["amount"]) + topup
+            charged["vietqr_min_topup"] = topup
+            total_amount = MIN_VIETQR_AMOUNT
+
         if total_amount > 0:
-            qr_charge_amount = max(2000, int(total_amount)) if total_amount < 2000 else int(total_amount)
-            payment_details = _create_payment_qr_details(qr_charge_amount, batch_code, bank_id, bank_name, acc_no, acc_name)
+            payment_details = _create_payment_qr_details(int(total_amount), batch_code, bank_id, bank_name, acc_no, acc_name)
             qr_url = payment_details["qr_url"]
             resolved_bank_name = payment_details["bank_name"]
             resolved_acc_no = payment_details["bank_number"]
@@ -6662,6 +6668,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 "show_locket_vip_config": bool(is_locket_keep_gold),
                 **extra_fields,
             }
+            if c.get("vietqr_min_topup"):
+                extra_obj["vietqr_min_topup"] = int(c["vietqr_min_topup"])
             if cleaned_ref_code:
                 extra_obj["ref_code"] = cleaned_ref_code
             if vres:
@@ -7145,10 +7153,11 @@ def get_cart_batch_status(batch_code):
             "code": "RATE_LIMITED",
             "msg": "Bạn kiểm tra trạng thái quá nhanh. Vui lòng đợi ít giây!",
         }), 429
+    order_status_caller_identity()
     db = models.SessionLocal()
     try:
         batch_orders = _query_batch_orders(db, bcode)
-        if not batch_orders:
+        if not batch_orders or not any(order_status_caller_is_owner(o) for o in batch_orders):
             return jsonify({"ok": False, "success": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
 
         now_dt = now_gmt7()

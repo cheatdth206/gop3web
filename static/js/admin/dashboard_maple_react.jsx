@@ -129,7 +129,7 @@
         <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6 mb-8">
           <div className="flex items-center gap-5">
             <div className="maple-raised w-16 h-16 rounded-[20px] flex items-center justify-center shrink-0">
-              <i className="fa-solid fa-sliders text-2xl text-[#E8A552]" aria-hidden="true"></i>
+              <i className="fa-solid fa-sliders text-2xl text-[#9a5a0e]" aria-hidden="true"></i>
             </div>
             <div>
               <p className="maple-font-body text-sm tracking-wide text-[#756a60]">Trung tâm điều hành quản trị</p>
@@ -195,7 +195,7 @@
                       </span>
                     </div>
                     <p className="maple-font-body text-xs sm:text-sm text-[#756a60] mt-1">
-                      Gộp ({snap.activePeriodLabel || "Hôm nay"}): {snap.grossRev} · Tích lũy tháng này: {snap.monthRev}
+                      Tổng giá trị đơn gồm voucher: {snap.grossRev} · Cả tháng này: {snap.monthRev}
                     </p>
                   </div>
                   <button
@@ -208,7 +208,7 @@
                   >
                     <i
                       className={`fa-${cardStates.cash ? "solid" : "regular"} fa-money-bill-trend-up text-xl ${
-                        cardStates.cash ? "text-[#9a5a0e]" : "text-[#8a7f73]"
+                        cardStates.cash ? "text-[#9a5a0e]" : "maple-ink-mute"
                       }`}
                       aria-hidden="true"
                     ></i>
@@ -217,40 +217,40 @@
 
                 <div className="maple-hero-mid-strip">
                   <div className="maple-hero-mini">
-                    <p className="maple-font-body text-[11px] text-[#756a60] m-0">Lãi ròng kỳ này</p>
+                    <p className="maple-font-body text-[11px] text-[#756a60] m-0">Lãi ròng ({snap.activePeriodLabel || "Hôm nay"})</p>
                     <p className="maple-font-mono text-base font-semibold text-[#4a4239] m-0 maple-kpi-money">{snap.todayProfit}</p>
                   </div>
                   <div className="maple-hero-mini">
-                    <p className="maple-font-body text-[11px] text-[#756a60] m-0">Đơn chờ TT / Tổng</p>
+                    <p className="maple-font-body text-[11px] text-[#756a60] m-0">Đơn chờ TT / Tổng (Toàn thời gian)</p>
                     <p className="maple-font-mono text-base font-semibold text-[#4a4239] m-0 truncate">{snap.pendingOrders} / {snap.totalOrders}</p>
                   </div>
                 </div>
 
                 <div className="flex flex-col justify-between gap-4">
                   <div>
-                    <p className="maple-font-body text-xs text-[#756a60] mb-1">Tiền vào thực tế</p>
+                    <p className="maple-font-body text-xs text-[#756a60] mb-1">Tiền mặt thực nhận</p>
                     <p className="maple-font-mono text-2xl sm:text-3xl font-semibold text-[#4a4239] m-0 maple-kpi-money">
                       {snap.cashRev}
                     </p>
                   </div>
                   <div className="w-full maple-progress-block">
                     <div className="flex justify-between maple-font-body text-xs text-[#756a60] mb-1.5">
-                      <span>Biên lãi ròng</span>
+                      <span>Biên lãi ròng / tiền mặt</span>
                       <span className="maple-font-mono text-[#9a5a0e]">{snap.marginKnown ? snap.marginPct + "%" : "Chưa rõ"}</span>
                     </div>
                     <div className="maple-recessed-sm h-4 rounded-full p-1">
                       <div
-                        className="h-full rounded-full bg-[#E8A552] transition-all duration-500"
-                        style={{ width: `${snap.marginPct}%` }}
+                        className="h-full rounded-full maple-bar-warn transition-all duration-500"
+                        style={{ width: `${snap.marginBarPct}%` }}
                       ></div>
                     </div>
                     <div className="flex justify-between maple-font-body text-xs text-[#756a60] mt-3 mb-1.5">
-                      <span>Tỷ lệ chốt đơn</span>
+                      <span>Tỷ lệ chốt đơn (Tháng này)</span>
                       <span className="maple-font-mono text-[#4f7c3c]">{snap.dials[3].read}%</span>
                     </div>
                     <div className="maple-recessed-sm h-4 rounded-full p-1">
                       <div
-                        className="h-full rounded-full bg-[#7FB069] transition-all duration-500"
+                        className="h-full rounded-full maple-bar-ok transition-all duration-500"
                         style={{ width: `${snap.dials[3].pct}%` }}
                       ></div>
                     </div>
@@ -276,7 +276,7 @@
                   >
                     <i
                       className={`fa-solid fa-gem text-base ${
-                        cardStates.profit ? "text-[#4f7c3c]" : "text-[#8a7f73]"
+                        cardStates.profit ? "text-[#4f7c3c]" : "maple-ink-mute"
                       }`}
                       aria-hidden="true"
                     ></i>
@@ -298,7 +298,10 @@
                       {snap.unknownCostOrders} đơn chưa có giá vốn
                     </a>
                   )}
-                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5">Vốn: {snap.todayCost}</p>
+                  <p className="maple-font-body text-xs text-[#756a60] mt-0.5" title={snap.refundedCostNote || undefined}>
+                    Vốn: {snap.todayCost}
+                    {snap.refundedCostNote && <span className="block maple-tone-warn">{snap.refundedCostNote}</span>}
+                  </p>
                 </div>
               </article>
 
@@ -320,7 +323,7 @@
                   >
                     <i
                       className={`fa-solid fa-ticket text-base ${
-                        cardStates.voucher ? "text-[#9a5a0e]" : "text-[#8a7f73]"
+                        cardStates.voucher ? "text-[#9a5a0e]" : "maple-ink-mute"
                       }`}
                       aria-hidden="true"
                     ></i>
@@ -390,7 +393,7 @@
                   >
                     <i
                       className={`fa-solid fa-users text-base ${
-                        cardStates.visitors ? "text-[#4f7c3c]" : "text-[#8a7f73]"
+                        cardStates.visitors ? "text-[#4f7c3c]" : "maple-ink-mute"
                       }`}
                       aria-hidden="true"
                     ></i>
@@ -422,7 +425,7 @@
                   >
                     <i
                       className={`fa-regular fa-clock text-sm ${
-                        cardStates.pending ? "text-[#9a5a0e]" : "text-[#8a7f73]"
+                        cardStates.pending ? "text-[#9a5a0e]" : "maple-ink-mute"
                       }`}
                       aria-hidden="true"
                     ></i>
@@ -539,7 +542,7 @@
 
                 <a href="/admin/cashflow" className="flex items-center gap-4 group">
                   <div className="maple-recessed-sm w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0">
-                    <i className="fa-solid fa-inbox text-[#5B7DB1]" aria-hidden="true"></i>
+                    <i className="fa-solid fa-inbox maple-ink-info" aria-hidden="true"></i>
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="maple-font-display font-semibold text-sm text-[#4a4239] m-0">Dòng Tiền Chờ</p>

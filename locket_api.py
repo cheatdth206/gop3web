@@ -8,6 +8,7 @@ import time
 import requests
 from services.http_pool import pooled_get, pooled_post
 from config_manager import config_manager
+from utils import clean_locket_username
 
 _PROFILE_CACHE_LOCK = threading.Lock()
 _LOCKET_RESOLVE_TIMEOUT = (2.0, 4.0)
@@ -58,38 +59,6 @@ class LocketAPIError(RuntimeError):
     def __init__(self, status_code, message):
         self.status_code = status_code
         super().__init__(message)
-
-def clean_locket_username(val):
-    """
-    Tự động chuẩn hóa username Locket:
-    Nếu khách dán cả link (@https://locket.cam/tolatduong, https://locket.cam/tolatduong, v.v.),
-    hàm sẽ tự động trích xuất chỉ phần username (tolatduong) và loại bỏ toàn bộ link thừa.
-    """
-    if not val:
-        return ""
-    s = str(val).strip()
-
-    # 1. Trích xuất username từ link locket.cam hoặc locket.camera ở bất kỳ đâu trong chuỗi
-    link_match = re.search(r'(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|camera)\/(?:[^\s\/?#]+\/)*([a-zA-Z0-9_.-]+)', s, re.IGNORECASE)
-    if link_match:
-        extracted = link_match.group(1).lstrip("@")
-        if extracted.lower() not in ("u", "user", "friend", "invite", "share"):
-            return extracted
-
-    # 2. Xóa các tiền tố @, giao thức http/https, tên miền, query params, slashes
-    s = re.sub(r"^@+", "", s).strip()
-    s = re.sub(r"^[a-zA-Z0-9+.-]+://", "", s)
-    s = re.sub(r"^(?:www\.)?locket\.(?:cam|camera)/?", "", s, flags=re.IGNORECASE)
-    s = s.split("?")[0].split("#")[0].strip()
-    if "/" in s:
-        segments = [seg for seg in s.split("/") if seg.strip()]
-        if segments:
-            s = segments[-1]
-
-    s = re.sub(r"^@+", "", s).strip()
-    s = re.sub(r"[^A-Za-z0-9_.-]", "", s)
-    return s
-
 
 PROFILE_CACHE_FILE = (
     "/tmp/profile_cache.json"

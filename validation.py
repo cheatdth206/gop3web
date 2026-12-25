@@ -92,7 +92,7 @@ def safe_int(val, default: int = 0, min_v: int = 0, max_v: int = 10_000_000) -> 
         s = val.strip()
         if not s or len(s) > 32:
             return default
-        if re.fullmatch(r"[+-]?\d+", s):
+        if re.fullmatch(r"[+-]?[0-9]+", s):
             try:
                 parsed = int(s)
             except (ValueError, OverflowError):
@@ -131,9 +131,9 @@ def parse_strict_int_bounded(
         s = val.strip()
         if not s or len(s) > 32:
             return False, 0, f"{label} không hợp lệ."
-        if allow_formatted and re.fullmatch(r"\d{1,3}([.,])\d{3}(?:\1\d{3})*", s):
+        if allow_formatted and re.fullmatch(r"[0-9]{1,3}([.,])[0-9]{3}(?:\1[0-9]{3})*", s):
             s = re.sub(r"[.,]", "", s)
-        if not re.fullmatch(r"[+-]?\d+", s):
+        if not re.fullmatch(r"[+-]?[0-9]+", s):
             return False, 0, f"{label} phải là số nguyên hợp lệ."
         try:
             parsed = int(s)
@@ -591,6 +591,33 @@ def is_safe_avatar_proxy_url(url: str) -> tuple[bool, str]:
     return True, ""
 
 
+PREMIUM_INPUT_TYPES = ("email", "email_or_zalo", "account")
+
+
+def premium_input_type(platform="", platform_config=None) -> str:
+    """What a Premium product is delivered to: "email", "email_or_zalo" or "account".
+
+    `input_type` in the catalog decides. Entries without it fall back to their label, read the same way
+    as validatePremiumTarget() in static/js/app.js, so both sides accept the same values.
+    """
+    cfg = platform_config if isinstance(platform_config, dict) else {}
+    explicit = str(cfg.get("input_type") or "").strip().lower()
+    if explicit in PREMIUM_INPUT_TYPES:
+        return explicit
+    if str(platform or "").lower() == "canva":
+        return "email"
+    label = str(cfg.get("input_label") or "").lower()
+    if "email" not in label:
+        return "account"
+    # "Email tài khoản Spotify" asks for an email; "Email hoặc Tài khoản" and "Tài khoản / Email" do not.
+    alternative = re.search(r"(?:hoặc|\bor\b).*?(zalo|tài khoản|account|username)", label)
+    if alternative:
+        return "email_or_zalo" if alternative.group(1) == "zalo" else "account"
+    if re.search(r"(?:tài khoản|account|username)\s*/|/\s*(?:tài khoản|account|username)", label):
+        return "account"
+    return "email"
+
+
 def validate_premium_target(target, platform="", platform_config=None, *, is_gift=False):
     """Validate required Premium target; account/username products need not use an email."""
     cfg = platform_config if isinstance(platform_config, dict) else {}
@@ -601,12 +628,10 @@ def validate_premium_target(target, platform="", platform_config=None, *, is_gif
         return "Vui lòng nhập tài khoản / Email nhận gói Premium hợp lệ."
     if any(ch.isspace() or ord(ch) < 32 or ch in "<>" for ch in val):
         return "Tài khoản / Email nhận gói Premium không hợp lệ."
-    # Canva invitations need an email; other products can use account identifiers
-    # unless their configurable label explicitly requires only email.
-    platform = str(platform or "").lower()
-    label = str(cfg.get("input_label") or "").lower()
-    email_required = platform == "canva" or str(cfg.get("input_type") or "").lower() == "email"
-    email_required = email_required or ("email" in label and not any(word in label for word in ("tài khoản", "account", "username", "hoặc", "/")))
-    if (email_required or "@" in val) and not re.fullmatch(r"[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+", val):
-        return "Email nhận gói Premium không hợp lệ."
+    input_type = premium_input_type(platform, cfg)
+    if input_type == "email" or "@" in val:
+        if not re.fullmatch(r"[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+", val):
+            return "Email nhận gói Premium không hợp lệ."
+    elif input_type == "email_or_zalo" and validate_required_vn_zalo(val)[1]:
+        return "Vui lòng nhập Email hoặc số Zalo Việt Nam hợp lệ để nhận gói Premium."
     return None

@@ -1,5 +1,6 @@
 import pytest
 import secrets
+from order_owner import owner_headers
 from datetime import timedelta
 import models
 import routes.orders as orders_routes
@@ -173,7 +174,7 @@ def test_payment_status_reloads_order_after_bank_sync_closes_scoped_session(monk
     monkeypatch.setattr(orders_routes, "_last_payment_check_sync_ts", 0)
     models.reset_global_bank_scan_cooldown(clear_db=True)
 
-    response = app.test_client().get(f"/api/payment/check/{order_id}")
+    response = app.test_client().get(f"/api/payment/check/{order_id}", headers=owner_headers(order_id))
 
     assert response.status_code == 200
     assert response.get_json()["status"] == "PAID"
@@ -200,7 +201,7 @@ def test_payment_status_does_not_call_bank_for_paid_order(monkeypatch):
         lambda **kwargs: pytest.fail("Paid-order status checks must not call the bank API")
     )
 
-    response = app.test_client().get(f"/api/payment/check/{order_id}")
+    response = app.test_client().get(f"/api/payment/check/{order_id}", headers=owner_headers(order_id))
 
     assert response.status_code == 200
     assert response.get_json()["is_paid"] is True
@@ -248,7 +249,7 @@ def test_payment_status_reloads_paid_hotlike_order_before_autonanh_push(monkeypa
     monkeypatch.setattr(orders_routes, "fetch_and_sync_zalopay_bank", mark_paid_and_close)
     monkeypatch.setattr(partners, "autonhanh_process_order", submit_and_close)
 
-    response = app.test_client().get(f"/api/payment/check/{order_id}")
+    response = app.test_client().get(f"/api/payment/check/{order_id}", headers=owner_headers(order_id))
 
     assert response.status_code == 200
     assert response.get_json()["status"] == "PAID"
@@ -349,7 +350,9 @@ def test_confirm_paid_reloads_order_after_partner_submit_closes_scoped_session(m
     monkeypatch.setattr(payments_routes, "fetch_and_sync_zalopay_bank", sync_and_close_session)
     monkeypatch.setattr(partners, "autonhanh_process_order", submit_and_close_session)
 
-    response = app.test_client().post("/api/order/confirm-paid", json={"order_id": order_id})
+    response = app.test_client().post(
+        "/api/order/confirm-paid", json={"order_id": order_id}, headers=owner_headers(order_id)
+    )
 
     assert response.status_code == 200
     result = response.get_json()
@@ -387,8 +390,8 @@ def test_qr_order_returns_fixed_expires_at_and_transitions_to_expired(monkeypatc
     monkeypatch.setattr(orders_routes, "fetch_and_sync_zalopay_bank", lambda force=False: {"status": "ok"})
 
     client = app.test_client()
-    r1 = client.get(f"/api/orders/{order_id}/status").get_json()
-    r2 = client.get(f"/api/orders/{order_id}/status").get_json()
+    r1 = client.get(f"/api/orders/{order_id}/status", headers=owner_headers(order_id)).get_json()
+    r2 = client.get(f"/api/orders/{order_id}/status", headers=owner_headers(order_id)).get_json()
 
     assert r1["success"] is True
     assert r1["order_code"] == order_id
@@ -409,7 +412,7 @@ def test_qr_order_returns_fixed_expires_at_and_transitions_to_expired(monkeypatc
     finally:
         db.close()
 
-    r3 = client.get(f"/api/orders/{order_id}/status").get_json()
+    r3 = client.get(f"/api/orders/{order_id}/status", headers=owner_headers(order_id)).get_json()
     assert r3["status"] == "EXPIRED"
     assert r3["server_time"] > r3["expires_at"]
 

@@ -350,6 +350,34 @@ def _guess_niche(metadata: dict[str, Any]) -> str:
     return "Nội dung sáng tạo & Giải trí"
 
 
+# Landing pages that sell one platform's service. Other platforms have no landing page of their own.
+_PLATFORM_ONLY_SLUGS = {
+    "tang-view-tiktok": ("tiktok", "view"),
+    "tang-follow-tiktok": ("tiktok", "follow"),
+    "tang-like-facebook": ("facebook", "like"),
+}
+_ACTION_WORDS = (
+    ("follow", ("follow", "theo dõi", "sub", "đăng ký")),
+    ("view", ("view", "lượt xem")),
+    ("comment", ("comment", "bình luận")),
+    ("share", ("share", "chia sẻ")),
+    ("like", ("like", "tim", "tương tác")),
+)
+
+
+def _order_link(platform: str, title: str, slug: str, valid_slugs: set[str]) -> tuple[str, str]:
+    """(slug, order_url) that really sells what the card promises, on the platform of the pasted link."""
+    lowered = title.lower()
+    action = next((name for name, words in _ACTION_WORDS if any(w in lowered for w in words)), "")
+    if slug in valid_slugs and slug not in _PLATFORM_ONLY_SLUGS:
+        return slug, f"/dat-hang/{slug}?src=ai_analyzer"
+    for candidate, target in _PLATFORM_ONLY_SLUGS.items():
+        if candidate in valid_slugs and target == (platform, action):
+            return candidate, f"/dat-hang/{candidate}?src=ai_analyzer"
+    query = {"tab": "mxh", "platform": platform, **({"action": action} if action else {}), "src": "ai_analyzer"}
+    return "", "/?" + urllib.parse.urlencode(query)
+
+
 def _fallback_recommendations(platform: str, metadata: dict[str, Any], catalog: dict[str, Any]) -> dict[str, Any]:
     niche = _guess_niche(metadata)
     if platform == "tiktok":
@@ -368,7 +396,7 @@ def _fallback_recommendations(platform: str, metadata: dict[str, Any], catalog: 
             },
             {
                 "title": "Tăng Tim & Tương Tác Video TikTok",
-                "slug": "tang-view-tiktok",
+                "slug": "",
                 "suggested_qty": "300 – 500 tim",
                 "reason": "Giữ tỷ lệ Tim/View cân đối (khoảng 5–8%) giúp chỉ số video trông tự nhiên hơn.",
             },
@@ -383,13 +411,13 @@ def _fallback_recommendations(platform: str, metadata: dict[str, Any], catalog: 
             },
             {
                 "title": "Tăng Follow Trang / Fanpage Facebook",
-                "slug": "tang-like-facebook",
+                "slug": "",
                 "suggested_qty": "500 – 1.000 follow",
                 "reason": "Tăng độ tin cậy cho trang cá nhân hoặc fanpage bán hàng trong lĩnh vực của bạn.",
             },
             {
                 "title": "Tăng View Reels & Bình Luận Seeding",
-                "slug": "tang-like-facebook",
+                "slug": "",
                 "suggested_qty": "3.000 view + 20 bình luận",
                 "reason": "Kích thích thảo luận thật để bài viết giữ tương tác lâu hơn trên newsfeed.",
             },
@@ -398,19 +426,19 @@ def _fallback_recommendations(platform: str, metadata: dict[str, Any], catalog: 
         recs = [
             {
                 "title": f"Tăng View / Lượt Xem {PLATFORM_LABELS.get(platform, 'MXH')}",
-                "slug": "tang-view-tiktok",
+                "slug": "",
                 "suggested_qty": "2.000 – 5.000 view",
                 "reason": f"Tạo độ phủ ban đầu cho nội dung chủ đề {niche} mà không làm lệch đột ngột chỉ số kênh.",
             },
             {
                 "title": f"Tăng Follow / Sub {PLATFORM_LABELS.get(platform, 'MXH')} Ổn Định",
-                "slug": "tang-follow-tiktok",
+                "slug": "",
                 "suggested_qty": "300 – 500 follow",
                 "reason": "Nâng uy tín trang chủ để người xem mới dễ tin tưởng và bấm theo dõi tự nhiên hơn.",
             },
             {
                 "title": f"Tăng Like / Tim {PLATFORM_LABELS.get(platform, 'MXH')}",
-                "slug": "tang-like-facebook",
+                "slug": "",
                 "suggested_qty": "300 – 500 like",
                 "reason": "Cân bằng tỷ lệ tương tác trên từng bài đăng, tránh tình trạng nhiều lượt xem nhưng ít tương tác.",
             },
@@ -430,7 +458,6 @@ def _normalize_recommendations(raw: dict[str, Any], platform: str, metadata: dic
     niche = strip_markdown_artifacts(str(raw.get("niche") or ""), allow_emoji=False) or fallback["niche"]
     risk = strip_markdown_artifacts(str(raw.get("risk_warning") or ""), allow_emoji=False) or fallback["risk_warning"]
 
-    default_slug = "tang-like-facebook" if platform == "facebook" else "tang-view-tiktok"
     cleaned_recs: list[dict[str, str]] = []
     for item in (raw.get("recommendations") or []):
         if not isinstance(item, dict):
@@ -438,15 +465,13 @@ def _normalize_recommendations(raw: dict[str, Any], platform: str, metadata: dic
         title = strip_markdown_artifacts(str(item.get("title") or ""), allow_emoji=False)
         reason = strip_markdown_artifacts(str(item.get("reason") or ""), allow_emoji=False)
         qty = strip_markdown_artifacts(str(item.get("suggested_qty") or "Theo nhu cầu"), allow_emoji=False)
-        slug = str(item.get("slug") or "").strip().lower()
-        if slug not in valid_slugs:
-            slug = default_slug if default_slug in valid_slugs else "tang-view-tiktok"
+        slug, order_url = _order_link(platform, title, str(item.get("slug") or "").strip().lower(), valid_slugs)
         if title and reason:
             cleaned_recs.append(
                 {
                     "title": title[:90],
                     "slug": slug,
-                    "order_url": f"/dat-hang/{slug}?src=ai_analyzer",
+                    "order_url": order_url,
                     "suggested_qty": qty[:40],
                     "reason": reason[:180],
                 }
@@ -456,12 +481,12 @@ def _normalize_recommendations(raw: dict[str, Any], platform: str, metadata: dic
 
     while len(cleaned_recs) < 3:
         fb = fallback["recommendations"][len(cleaned_recs)]
-        slug = fb["slug"] if fb["slug"] in valid_slugs else "tang-view-tiktok"
+        slug, order_url = _order_link(platform, fb["title"], fb["slug"], valid_slugs)
         cleaned_recs.append(
             {
                 "title": fb["title"],
                 "slug": slug,
-                "order_url": f"/dat-hang/{slug}?src=ai_analyzer",
+                "order_url": order_url,
                 "suggested_qty": fb["suggested_qty"],
                 "reason": fb["reason"],
             }

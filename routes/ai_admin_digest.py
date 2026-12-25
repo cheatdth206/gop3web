@@ -15,13 +15,13 @@ from services.ai_admin_digest import load_digest_history, run_admin_daily_digest
 ai_admin_digest_bp = Blueprint("ai_admin_digest_bp", __name__)
 
 
-def _is_authorized_cron_or_admin() -> tuple[bool, int, str]:
+def _is_authorized_cron_or_admin() -> bool:
     if is_admin_authenticated():
-        return True, 200, ""
+        return True
 
     expected = str(os.environ.get("CRON_SECRET") or "").strip()
     if not expected:
-        return False, 503, "CRON_SECRET chưa được cấu hình trên server."
+        return False
 
     provided = str(request.headers.get("X-Cron-Secret") or "").strip()
     if not provided:
@@ -29,23 +29,20 @@ def _is_authorized_cron_or_admin() -> tuple[bool, int, str]:
         if auth.lower().startswith("bearer "):
             provided = auth[7:].strip()
 
-    if not provided or not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
-        return False, 401, "Unauthorized: thiếu hoặc sai CRON_SECRET."
-    return True, 200, ""
+    return bool(provided) and hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
 @ai_admin_digest_bp.route("/api/admin/digest", methods=["POST"])
 def api_admin_daily_digest():
+    if not _is_authorized_cron_or_admin():
+        resp = jsonify({"ok": False, "error": "Unauthorized"})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 401
+
     if not is_feature_enabled("ai_admin_daily_digest"):
         resp = jsonify({"ok": False, "error": "Tính năng AI Daily Digest đang tắt."})
         resp.headers["Cache-Control"] = "no-store"
         return resp, 404
-
-    ok_auth, err_code, err_msg = _is_authorized_cron_or_admin()
-    if not ok_auth:
-        resp = jsonify({"ok": False, "error": err_msg})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, err_code
 
     dry_run = str(request.args.get("dry_run") or "").strip().lower() in ("1", "true", "yes")
     result = run_admin_daily_digest(send_telegram=not dry_run)
@@ -56,16 +53,15 @@ def api_admin_daily_digest():
 
 @ai_admin_digest_bp.route("/api/admin/digest/history", methods=["GET"])
 def api_admin_daily_digest_history():
+    if not _is_authorized_cron_or_admin():
+        resp = jsonify({"ok": False, "error": "Unauthorized"})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 401
+
     if not is_feature_enabled("ai_admin_daily_digest"):
         resp = jsonify({"ok": False, "error": "Tính năng AI Daily Digest đang tắt."})
         resp.headers["Cache-Control"] = "no-store"
         return resp, 404
-
-    ok_auth, err_code, err_msg = _is_authorized_cron_or_admin()
-    if not ok_auth:
-        resp = jsonify({"ok": False, "error": err_msg})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp, err_code
 
     db = models.SessionLocal()
     try:

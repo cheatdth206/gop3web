@@ -2901,6 +2901,7 @@
       "icon": "fa-solid fa-robot",
       "id": "chatgpt",
       "input_label": "Email tài khoản OpenAI cần nâng cấp",
+      "input_type": "email",
       "input_placeholder": "Ví dụ: username@gmail.com...",
       "name": "ChatGPT Plus (OpenAI)",
       "packages": {
@@ -2941,6 +2942,7 @@
       "icon": "fa-solid fa-film",
       "id": "netflix",
       "input_label": "Email hoặc Số Zalo nhận thông tin tài khoản Netflix",
+      "input_type": "email_or_zalo",
       "input_placeholder": "Ví dụ: 0987654321 hoặc emailcuaban@gmail.com...",
       "name": "Netflix Premium 4K UHD",
       "packages": {
@@ -3003,6 +3005,7 @@
       "icon": "fa-brands fa-spotify",
       "id": "spotify",
       "input_label": "Email tài khoản Spotify cần gia hạn / nâng cấp",
+      "input_type": "email",
       "input_placeholder": "Ví dụ: spotify_user@gmail.com...",
       "name": "Spotify Premium",
       "packages": {
@@ -3063,6 +3066,7 @@
       "icon": "fa-brands fa-youtube",
       "id": "youtube",
       "input_label": "Email Google (Gmail) nhận nâng cấp",
+      "input_type": "email",
       "input_placeholder": "Ví dụ: nguyenvana@gmail.com...",
       "name": "YouTube Premium",
       "packages": {

@@ -7,64 +7,14 @@
   <title>Đăng nhập tài khoản • DTHub</title>
   <link rel="canonical" href="{{ canonical_origin }}/dang-nhap">
   <meta name="description" content="Đăng nhập DTHub bằng mã 6 số gửi qua Telegram hoặc Email. Không cần mật khẩu, không gửi SMS.">
-  <meta name="theme-color" content="#6459DB">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="DTHub">
+  <meta name="theme-color" content="#FFFFFF">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
-  <link rel="preload" href="{{ url_for('static', filename='fonts/be-vietnam-pro-400-vn.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='fonts/be-vietnam-pro-700-vn.woff2') }}" as="font" type="font/woff2" crossorigin>
-  <script>
-    (function () {
-      try {
-        var KEY = "dth:theme";
-        var SCALE_KEY = "dth:font-scale";
-        var a11yEnabled = {{ 'true' if (is_feature_enabled is defined and is_feature_enabled('a11y_theme_and_font_scale')) else 'false' }};
-        var root = document.documentElement;
-        var saved = null;
-        try { saved = localStorage.getItem(KEY); } catch (e) {}
-        var pref = (saved === "light" || saved === "dark" || saved === "anime-paper" || saved === "system") ? saved : "light";
-        var sysDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-        var t = pref === "system" ? (sysDark ? "dark" : "light") : pref;
-        var isDark = t === "dark";
-        root.dataset.theme = t;
-        root.dataset.themePref = pref;
-        root.classList.toggle("dark", isDark);
-        root.style.colorScheme = isDark ? "dark" : "light";
-        var tc = isDark ? "#191640" : (t === "anime-paper" ? "#FFF9FB" : "#FBFAFF");
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", tc);
-        if (a11yEnabled) {
-          var rawScale = null;
-          try { rawScale = localStorage.getItem(SCALE_KEY); } catch (e) {}
-          var validScale = (rawScale === "1" || rawScale === "1.15" || rawScale === "1.3") ? rawScale : "1";
-          root.style.setProperty("--font-scale", validScale);
-          root.dataset.fontScale = String(Math.round(Number(validScale) * 100));
-        }
-        if (t === "anime-paper" && document.head) {
-          var fl = document.createElement("link");
-          fl.rel = "preload";
-          fl.as = "font";
-          fl.type = "font/woff2";
-          fl.crossOrigin = "anonymous";
-          fl.href = "{{ url_for('static', filename='fonts/noto-serif-vietnamese.woff2') }}";
-          document.head.appendChild(fl);
-          var cssHref = root.dataset.animePaperCss;
-          if (cssHref && !document.getElementById("dthAnimePaperCss")) {
-            var sl = document.createElement("link");
-            sl.id = "dthAnimePaperCss";
-            sl.rel = "stylesheet";
-            sl.href = cssHref;
-            document.head.appendChild(sl);
-          }
-        }
-      } catch (e) {}
-    })();
-  </script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=asset_ver) }}">
+  {% set dth_defer_layout_shell = true %}
+  {% include 'partials/theme_head.html' %}
+  {% include 'partials/anime_paper_css.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/login_bundle.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth_code.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/layout_shell.css', v=asset_ver) }}">

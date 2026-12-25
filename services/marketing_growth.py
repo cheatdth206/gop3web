@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import hmac
 import io
 import re
 import secrets
@@ -338,6 +340,14 @@ def _build_onboarding_message(db, step_num: int, recipient_key: str) -> str:
         db.add(coupon)
         return tpl.format(coupon_line=f"{code} (giảm 5% đơn từ 20.000đ, hạn 14 ngày)")
     return tpl
+
+
+def onboarding_opt_out_token(recipient_key: str) -> str:
+    """HMAC proof that an opt-out request comes from a link issued to this recipient."""
+    from services.auth_session import get_session_secret
+
+    msg = f"onboarding-opt-out:{recipient_key}".encode("utf-8")
+    return hmac.new(get_session_secret(), msg, hashlib.sha256).hexdigest()
 
 
 def opt_out_onboarding(recipient_key: str) -> int:

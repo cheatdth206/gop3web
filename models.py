@@ -6295,6 +6295,10 @@ DEFAULT_VIP_TIERS = [
     {"min_spent": 300_000, "discount_pct": 10, "tier": "GOLD", "name": "VIP Vàng", "badge_color": "#f59e0b"},
 ]
 
+# Every status an order can hold after its money arrived. Revenue, profit and KPI code must all use this
+# one tuple, and count an order on its payment day (paid_at, or created_at when paid_at is missing).
+PAID_STATUSES = ("PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+
 _VIP_PAID_STATUSES = (
     "PAID",
     "DISPATCHING",
@@ -6864,7 +6868,7 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
     if stype == "locket":
         lk_pkgs = cfg_map.get("locket_packages") if isinstance(cfg_map.get("locket_packages"), dict) else {}
         p_cfg = lk_pkgs.get(pkg_type or pkg_id) if isinstance(lk_pkgs.get(pkg_type or pkg_id), dict) else {}
-        return max(0, int(p_cfg.get("cost_price") or p_cfg.get("provider_cost") or p_cfg.get("cost") or 0))
+        return max(0, int(p_cfg.get("cost_price") or p_cfg.get("provider_cost") or p_cfg.get("cost") or 0)) * max(1, qty)
 
     if stype == "premium":
         prem_svcs = cfg_map.get("premium_services") if isinstance(cfg_map.get("premium_services"), dict) else {}
@@ -6872,7 +6876,7 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
         p_svc = prem_svcs.get(plat) if isinstance(prem_svcs.get(plat), dict) else {}
         p_pkgs = p_svc.get("packages") if isinstance(p_svc.get("packages"), dict) else {}
         p_pkg = p_pkgs.get(pkg_id) if isinstance(p_pkgs.get(pkg_id), dict) else {}
-        return max(0, int(p_pkg.get("cost_price") or p_pkg.get("provider_cost") or p_pkg.get("cost") or 0))
+        return max(0, int(p_pkg.get("cost_price") or p_pkg.get("provider_cost") or p_pkg.get("cost") or 0)) * max(1, qty)
 
     return 0
 
@@ -6920,7 +6924,7 @@ def extract_order_financials(order_obj, cfg: dict = None) -> dict:
 
 
 def _make_empty_profit_bucket():
-    svcs = ("chungsuc", "hotlike", "locket", "mxh", "premium")
+    svcs = ("chungsuc", "hotlike", "locket", "mxh", "premium", "digital_stock")
     return {
         "cash_revenue": 0,
         "voucher_revenue": 0,
@@ -6928,6 +6932,7 @@ def _make_empty_profit_bucket():
         "cost": 0,
         "paid_orders": 0,
         "unknown_cost_orders": 0,
+        "unknown_cost_cash": 0,
         "voucher_orders_count": 0,
         "by_service": {
             s: {
@@ -6938,6 +6943,7 @@ def _make_empty_profit_bucket():
                 "gross_revenue": 0,
                 "cost": 0,
                 "unknown_cost_orders": 0,
+                "unknown_cost_cash": 0,
             }
             for s in svcs
         },
@@ -6949,8 +6955,12 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
     vouch_rev = int(bucket["voucher_revenue"])
     gross_rev = int(bucket["gross_revenue"])
     cost = int(bucket["cost"])
-    net_profit = cash_rev - cost
-    margin_pct = round((net_profit * 100.0) / gross_rev, 1) if gross_rev > 0 else 0.0
+    # An order without a recorded cost is not pure profit: leave its revenue out of the known profit, and
+    # report no net profit at all until every cost is known.
+    unknown = int(bucket["unknown_cost_orders"])
+    known_profit = cash_rev - int(bucket["unknown_cost_cash"]) - cost
+    # Profit is cash only, so the margin is measured against cash revenue as well.
+    margin_pct = round((known_profit * 100.0) / cash_rev, 1) if cash_rev > 0 else 0.0
 
     svc_out = {}
     top_svc = None
@@ -6960,8 +6970,9 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
         s_vouch = int(sb["voucher_revenue"])
         s_gross = int(sb["gross_revenue"])
         s_cost = int(sb["cost"])
-        s_profit = s_cash - s_cost
-        s_margin = round((s_profit * 100.0) / s_gross, 1) if s_gross > 0 else 0.0
+        s_unknown = int(sb["unknown_cost_orders"])
+        s_profit = s_cash - int(sb["unknown_cost_cash"]) - s_cost
+        s_margin = round((s_profit * 100.0) / s_cash, 1) if s_cash > 0 else 0.0
         if s_profit > top_profit and sb["orders"] > 0:
             top_profit = s_profit
             top_svc = sk
@@ -6972,9 +6983,10 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
             "voucher_revenue": s_vouch,
             "gross_revenue": s_gross,
             "cost": s_cost,
-            "real_net_profit": s_profit,
-            "profit_margin_pct": None if sb["unknown_cost_orders"] else s_margin,
-            "unknown_cost_orders": sb["unknown_cost_orders"],
+            "real_net_profit": None if s_unknown else s_profit,
+            "known_cost_net_profit": s_profit,
+            "profit_margin_pct": None if s_unknown else s_margin,
+            "unknown_cost_orders": s_unknown,
             "cash_revenue_formatted": format_currency_vnd(s_cash),
             "cost_formatted": format_currency_vnd(s_cost),
             "profit_formatted": format_currency_vnd(s_profit),
@@ -6989,23 +7001,24 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
         "voucher_revenue": vouch_rev,
         "gross_revenue": gross_rev,
         "cost": cost,
-        "profit": net_profit,
-        "real_net_profit": net_profit,
-        "profit_margin_pct": None if bucket["unknown_cost_orders"] else margin_pct,
-        "unknown_cost_orders": bucket["unknown_cost_orders"],
+        "profit": known_profit,
+        "real_net_profit": None if unknown else known_profit,
+        "known_cost_net_profit": known_profit,
+        "profit_margin_pct": None if unknown else margin_pct,
+        "unknown_cost_orders": unknown,
         "paid_orders": int(bucket["paid_orders"]),
         "voucher_orders_count": int(bucket["voucher_orders_count"]),
         "cash_revenue_formatted": format_currency_vnd(cash_rev),
         "voucher_revenue_formatted": format_currency_vnd(vouch_rev),
         "gross_revenue_formatted": format_currency_vnd(gross_rev),
         "cost_formatted": format_currency_vnd(cost),
-        "profit_formatted": format_currency_vnd(net_profit),
+        "profit_formatted": format_currency_vnd(known_profit),
         "top_service_key": top_svc,
         "by_service": svc_out,
     }
 
 
-PROFIT_PAID_STATUSES = ("PAID", "PROCESSING", "COMPLETED", "DONE")
+PROFIT_PAID_STATUSES = PAID_STATUSES
 
 
 def _is_order_cost_unknown(stype: str, fin: dict) -> bool:
@@ -7052,6 +7065,25 @@ def list_unknown_cost_order_ids(db, period: str = "all_time", service: str = "",
     return found
 
 
+def _refunded_partner_costs(db, now_vn, cfg: dict) -> dict:
+    """{period: (orders, cost)} of refunded orders already placed with a partner that did not cancel them.
+
+    Reported next to the profit rather than subtracted from it: the shop may still get this money back.
+    """
+    totals = {}
+    rows = db.query(Order).filter(
+        Order.status == "REFUNDED", Order.partner_order_id.isnot(None), Order.partner_order_id != ""
+    )
+    for order in rows:
+        if str(order.partner_status or "").upper() in ("REFUNDED", "CANCELLED", "CANCELED", "FAILED"):
+            continue
+        cost = estimate_order_partner_cost(order, cfg=cfg)
+        for period in _order_profit_periods(order, now_vn):
+            count, total = totals.get(period, (0, 0))
+            totals[period] = (count + 1, total + cost)
+    return totals
+
+
 def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
     """Tính đầy đủ 3 dòng tiền (Thực thu VietQR, Voucher, Lãi ròng thực sau giá vốn) cho Hôm nay / Tháng này / Toàn thời gian & 5 mảng dịch vụ."""
     own_session = conn is None and orders is None
@@ -7090,6 +7122,7 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
             unknown = _is_order_cost_unknown(stype, fin)
             if unknown:
                 bucket["unknown_cost_orders"] += 1
+                bucket["unknown_cost_cash"] += fin["cash_paid_amount"]
             if not is_gc:
                 bucket["paid_orders"] += 1
             if fin["voucher_used_amount"] > 0:
@@ -7104,6 +7137,7 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
                 sb["cost"] += fin["partner_cost_amount"]
                 if unknown:
                     sb["unknown_cost_orders"] += 1
+                    sb["unknown_cost_cash"] += fin["cash_paid_amount"]
 
         for o in paid_orders:
             stype = str(getattr(o, "service_type", "") or "").strip().lower()
@@ -7111,11 +7145,18 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
             for period in _order_profit_periods(o, now_vn):
                 _add_to_bucket({"all_time": b_all, "month": b_month, "today": b_today}[period], stype, fin)
 
-        return {
+        out = {
             "today": _finalize_profit_bucket(b_today),
             "month": _finalize_profit_bucket(b_month),
             "all_time": _finalize_profit_bucket(b_all),
         }
+        refunded = _refunded_partner_costs(db, now_vn, cfg) if db is not None else {}
+        for period, block in out.items():
+            count, cost = refunded.get(period, (0, 0))
+            block["refunded_partner_orders"] = count
+            block["refunded_partner_cost"] = cost
+            block["refunded_partner_cost_formatted"] = format_currency_vnd(cost)
+        return out
     finally:
         if own_session and db is not None:
             db.close()
@@ -9566,7 +9607,7 @@ def get_daily_digest_summary(conn=None) -> dict:
             elif st in ("FAILED", "CANCELLED"):
                 failed_count += 1
 
-            if st in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            if st in PAID_STATUSES:
                 revenue += int(amount_val or 0)
                 cost += int(cost_val or 0)
                 svc = str(service_val or "").strip() or "unknown"
@@ -10310,7 +10351,7 @@ def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = N
             daily_by_date = {}
 
         # 3. Load paid order counts grouped by YYYY-MM-DD (GMT+7) from existing orders list
-        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        paid_statuses = set(PAID_STATUSES)
         if orders is None:
             try:
                 if own_session:

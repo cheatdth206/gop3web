@@ -224,6 +224,15 @@ def _fmt_margin_pct(profit: int, revenue: int) -> str:
     return f" ({pct:.1f}%)"
 
 
+def _fmt_profit(bucket: dict) -> str:
+    """Escaped profit text; profit over orders with a known cost only is labelled as such."""
+    profit = int(bucket.get("known_cost_net_profit") or bucket.get("profit") or 0)
+    unknown = int(bucket.get("unknown_cost_orders") or 0)
+    if unknown:
+        return f"<b>{_esc(_fmt_vnd(profit))}</b> (chưa tính {unknown} đơn thiếu giá vốn)"
+    return f"<b>{_esc(_fmt_vnd(profit))}</b>{_fmt_margin_pct(profit, int(bucket.get('revenue') or 0))}"
+
+
 def tg_send_chat_action(chat_id, action: str = "typing") -> dict:
     if not chat_id or action not in ("typing", "upload_photo", "upload_document"):
         return {"ok": False}
@@ -1494,7 +1503,6 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         profit_info = models.get_profit_summary(db)
         today_blk = profit_info.get("today") or {}
         today_rev = int(today_blk.get("revenue") or 0)
-        today_profit = int(today_blk.get("profit") or 0)
         pending_cnt = db.query(models.Order).filter(models.Order.status == "PENDING").count()
         running_cnt = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING"])).count()
         failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
@@ -1534,7 +1542,7 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         f"🕒 <i>{_esc(now_str)}</i> • {pulse_badge}",
         "<blockquote>"
         f"💰 Doanh thu hôm nay: <b>{_esc(_fmt_vnd(today_rev))}</b>\n"
-        f"📈 Lãi ròng hôm nay: <b>{_esc(_fmt_vnd(today_profit))}</b>{_fmt_margin_pct(today_profit, today_rev)}\n"
+        f"📈 Lãi ròng hôm nay: {_fmt_profit(today_blk)}\n"
         f"⏳ Chờ TT: <b>{pending_cnt}</b> • ⚙️ Chạy: <b>{running_cnt}</b> • ❌ Lỗi: <b>{failed_cnt}</b>\n"
         f"⚠️ Chưa khớp Bank: <b>{unmatched_cnt}</b> • 💛 USDT chờ: <b>{usdt_pending}</b>\n"
         f"🏪 Kho số sẵn: <b>{shop_stock_avail:,}</b> • Đặt trước: <b>{preorders_pending}</b>"
@@ -1591,7 +1599,6 @@ def _render_dash_screen() -> tuple[str, dict]:
         from sqlalchemy import func
         all_b = profit.get("all_time") or {}
         total_rev = int(all_b.get("cash_revenue") or 0)
-        total_cost = int(all_b.get("cost") or 0)
         svc = all_b.get("by_service") or {}
         svc_rev = {k: int((svc.get(k) or {}).get("cash_revenue") or 0) for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
         svc_cnt = {k: int((svc.get(k) or {}).get("orders") or 0) for k in svc_rev}
@@ -1607,16 +1614,15 @@ def _render_dash_screen() -> tuple[str, dict]:
 
     today_b = profit.get("today") or {}
     month_b = profit.get("month") or {}
-    total_profit = total_rev - total_cost
-    t_rev, t_prf = int(today_b.get("revenue", 0) or 0), int(today_b.get("profit", 0) or 0)
-    m_rev, m_prf = int(month_b.get("revenue", 0) or 0), int(month_b.get("profit", 0) or 0)
+    t_rev = int(today_b.get("revenue", 0) or 0)
+    m_rev = int(month_b.get("revenue", 0) or 0)
 
     lines = [
         "📊 <b>TỔNG QUAN DOANH THU &amp; DÒNG TIỀN</b>",
         "<blockquote>"
-        f"📅 <b>Hôm nay:</b> {_esc(_fmt_vnd(t_rev))} • Lãi <b>{_esc(_fmt_vnd(t_prf))}</b>{_fmt_margin_pct(t_prf, t_rev)}\n"
-        f"🗓 <b>Tháng này:</b> {_esc(_fmt_vnd(m_rev))} • Lãi <b>{_esc(_fmt_vnd(m_prf))}</b>{_fmt_margin_pct(m_prf, m_rev)}\n"
-        f"🏦 <b>Lũy kế:</b> {_esc(_fmt_vnd(total_rev))} • Lãi <b>{_esc(_fmt_vnd(total_profit))}</b>{_fmt_margin_pct(total_profit, total_rev)}"
+        f"📅 <b>Hôm nay:</b> {_esc(_fmt_vnd(t_rev))} • Lãi {_fmt_profit(today_b)}\n"
+        f"🗓 <b>Tháng này:</b> {_esc(_fmt_vnd(m_rev))} • Lãi {_fmt_profit(month_b)}\n"
+        f"🏦 <b>Lũy kế:</b> {_esc(_fmt_vnd(total_rev))} • Lãi {_fmt_profit(all_b)}"
         "</blockquote>",
         "📦 <b>Tỷ trọng 5 mảng dịch vụ:</b>",
     ]

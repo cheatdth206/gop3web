@@ -93,6 +93,12 @@
   function openStep2(tabName, opts) {
     if (!doc.body) return;
     const o = opts || {}, key = nTab(tabName) || "hotlike";
+    // Bare home does not block on this panel-only stylesheet. Activate it
+    // immediately on explicit MXH navigation, even before the window load.
+    if (key === "mxh") {
+      const mxhStyle = doc.querySelector("link[data-mxh-deferred]");
+      if (mxhStyle) mxhStyle.media = "all";
+    }
     if (doc.body.dataset.homeSection) {
       delete doc.body.dataset.homeSection;
       try { const u = new URL(location.href); u.searchParams.delete("view"); u.searchParams.delete("filter"); if (["#khac","#dthServicePicker"].includes(u.hash)) u.hash = ""; history.replaceState({}, "", u); } catch (_) {}

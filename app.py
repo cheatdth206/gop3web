@@ -4970,7 +4970,7 @@ def index():
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
 
     services_catalog = get_services_catalog(cfg=cfg, include_maintenance=True)
-    services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True)
+    services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True, catalog=services_catalog)
     free_tools = get_free_tools_catalog(active_only=True)
     free_tools_count = get_free_tools_count(active_only=True)
     studio_tools_count = free_tools_count

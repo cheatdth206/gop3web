@@ -466,6 +466,16 @@
         padding-bottom: 4px;
       }
     }
+    /* Reserve the actual mobile text rows so loading the brand font cannot
+       shift the search/featured cards. No fixed heights or hidden content. */
+    @media (max-width: 639px) {
+      .blog-page .blog-hero h1 .blog-title-prefix,
+      .blog-page .blog-hero h1 > .blog-lux-num { display: block; }
+      .blog-page .blog-hero h1 .blog-title-prefix { font-size: clamp(1.25rem, 5.6vw, 1.5rem); line-height: 1.2; }
+      .blog-page .blog-hero h1 > .blog-lux-num { line-height: 1.2; min-block-size: 2.4em; }
+      .blog-page .blog-hero > p { min-block-size: 4.95em; }
+      #blogFeaturedSection .dth-tool-mini-card > span { min-block-size: 2.9em; min-block-size: 2lh; }
+    }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/ux_upgrade.js', v=asset_ver) }}" defer></script>
@@ -486,7 +496,7 @@
     {{ public_subnav([{'label': 'Cẩm nang & ' ~ tools_total ~ ' Công cụ miễn phí'}], back_href='/', back_label='Trang chủ') }}
 
     <section class="blog-hero seo-hero">
-      <h1>Cẩm Nang Dịch Vụ &amp; <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span></h1>
+      <h1><span class="blog-title-prefix">Cẩm Nang Dịch Vụ &amp;</span> <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span></h1>
       <p>Sử dụng ngay <strong class="blog-lux-num">{{ tools_total }}</strong> tiện ích miễn phí không quảng cáo cho TikTok, Liên Quân, Locket &amp; Creator.</p>
 
       <div class="seo-tool-input-row blog-search-wrap">

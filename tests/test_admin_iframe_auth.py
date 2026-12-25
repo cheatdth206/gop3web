@@ -217,6 +217,13 @@ def test_layer3_telegram_webapp_zero_touch_login_and_security(monkeypatch):
         headers={"X-Admin-Token": data_ok["admin_token"]},
     ).status_code == 200
 
+    # Telegram login also binds the two credentials to the same session.
+    from routes import admin as admin_auth
+    with client.session_transaction() as sess:
+        cookie_sid = sess["admin_sid"]
+    payload = admin_auth.verify_admin_auth_token(data_ok["admin_token"], return_payload=True)
+    assert payload["sid"] == cookie_sid
+
     # 3) Tampered hash -> 401
     bad_sig_init = valid_init[:-1] + ("0" if valid_init[-1] != "0" else "1")
     res_tampered = app_mod.app.test_client().post(
@@ -347,3 +354,8 @@ def test_verified_telegram_password_2fa_preserves_cookie_context(monkeypatch):
     r = c.post("/api/admin/2fa/verify", json={"code": "123456"}, headers=hdr)
     assert r.status_code == 200 and "Partitioned" in r.headers["Set-Cookie"]
     assert c.get("/api/admin/check-auth").status_code == 200
+    from routes import admin as admin_auth
+    with c.session_transaction() as sess:
+        cookie_sid = sess["admin_sid"]
+    payload = admin_auth.verify_admin_auth_token(r.get_json()["admin_token"], return_payload=True)
+    assert payload["sid"] == cookie_sid and payload["2fa"] is True

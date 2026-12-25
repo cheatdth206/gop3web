@@ -2270,10 +2270,12 @@
     gRedirecting = true;
     try {
       await adminFetch("/api/admin/logout", { method: "POST" });
-    } catch (_) {
-    } finally {
       clearAdminToken();
       window.location.replace("/admin/login?logged_out=1");
+    } catch (err) {
+      gRedirecting = false;
+      if (btn) btn.disabled = false;
+      showToast(err.message || "Chưa thể đăng xuất. Vui lòng thử lại.", "error");
     }
   }
 

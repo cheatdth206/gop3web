@@ -690,7 +690,8 @@ def _check_admin_csrf() -> tuple[bool, str]:
         return True, ""
 
     supplied_token = extract_admin_token_from_request()
-    if supplied_token and verify_admin_auth_token(supplied_token):
+    token_payload = verify_admin_auth_token(supplied_token, return_payload=True) if supplied_token else None
+    if token_payload and (token_payload.get("sid") or request.path == "/api/admin/logout"):
         return True, ""
 
     xrw = str(request.headers.get("X-Requested-With") or "").strip().lower()
@@ -710,8 +711,12 @@ def _check_admin_csrf() -> tuple[bool, str]:
 
 
     if session.get("is_admin") or session.get("admin_logged_in"):
+        if request.path != "/api/admin/logout" and not session.get("admin_sid"):
+            return False, "Phiên quản trị cũ. Vui lòng đăng xuất và đăng nhập lại để tiếp tục."
         if not verify_admin_cookie_csrf_token(request.headers.get("X-Admin-CSRF", "")):
             return False, "Xác thực bảo mật hết hạn. Hãy tải lại trang quản trị rồi thử lại."
+    elif token_payload:
+        return False, "Phiên quản trị cũ. Vui lòng đăng xuất và đăng nhập lại để tiếp tục."
     return True, ""
 
 _PUBLIC_NO_CSRF_PREFIXES = (

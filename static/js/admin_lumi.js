@@ -100,7 +100,23 @@
     }
     $("lumiBaseUrl").disabled = !custom;
     $("lumiProtocol").disabled = !custom;
+    const gemini = option.value === "gemini";
+    $("lumiGeminiModels").hidden = !gemini;
+    $("lumiGeminiKeyHint").hidden = !gemini;
+    $("lumiTokenLabel").textContent = gemini ? "Gemini API key" : "Token";
+    $("lumiTest").textContent = gemini ? "Kiểm tra tạo nội dung" : "Kiểm tra kết nối token";
+    if (changed) {
+      clearSecrets();
+      clearGeminiModels();
+      $("lumiTestResult").hidden = true;
+    }
     showToken();
+  }
+
+  function clearGeminiModels() {
+    const list = $("lumiGeminiModelSelect");
+    list.replaceChildren(el("option", {value: "", textContent: "Chọn model Gemini"}));
+    list.hidden = true;
   }
 
   function showToken() {
@@ -166,7 +182,11 @@
   }
 
   $("lumiTokenShow").addEventListener("click", () => reveal($("lumiToken").type === "password"));
-  $("lumiToken").addEventListener("input", () => { $("lumiPasswordRow").hidden = !$("lumiToken").value; });
+  $("lumiToken").addEventListener("input", () => {
+    $("lumiPasswordRow").hidden = !$("lumiToken").value;
+    clearGeminiModels();
+    $("lumiTestResult").hidden = true;
+  });
   $("lumiProvider").addEventListener("change", () => showProvider(true));
   $("lumiBaseUrl").addEventListener("input", showToken);
 
@@ -183,6 +203,39 @@
     if (await save(form, { delete_token: true, password: $("lumiPassword").value })) clearSecrets();
   }));
 
+  $("lumiGeminiModelSelect").addEventListener("change", (event) => {
+    if (event.target.value) $("lumiModel").value = event.target.value;
+  });
+
+  $("lumiCheckGemini").addEventListener("click", (event) => busy(event.currentTarget, async () => {
+    const box = $("lumiTestResult"), list = $("lumiGeminiModelSelect");
+    clearGeminiModels();
+    box.hidden = false;
+    box.dataset.kind = "";
+    box.textContent = "Đang kiểm tra API key và đọc danh sách model từ Google…";
+    const values = { ...read($("lumiAiForm"), FORMS.lumiAiForm), enabled: false };
+    const token = $("lumiToken").value;
+    try {
+      const { result } = await call("/ai/gemini-models", { values, token });
+      if ($("lumiProvider").value !== "gemini" || $("lumiToken").value !== token) return;
+      box.dataset.kind = result.success ? "success" : "error";
+      box.replaceChildren(el("p", {textContent: result.message}));
+      if (!result.success) {
+        box.append(el("p", {textContent: [result.error_code, result.provider_reason, result.status && `HTTP ${result.status}`].filter(Boolean).join(" • ")}));
+        return;
+      }
+      for (const name of result.models) list.append(el("option", {value: name, textContent: name}));
+      list.hidden = !result.models.length;
+      const current = $("lumiModel").value.replace(/^models\//, "");
+      if (result.models.includes(current)) list.value = current;
+      box.append(el("p", {textContent: `${result.models.length} model hỗ trợ generateContent${result.partial ? " (danh sách chưa đầy đủ)" : ""}.`}));
+      if (current && !result.models.includes(current)) box.append(el("p", {textContent: "Model đã nhập không có trong danh sách vừa tải. Chọn một model rồi thử tạo nội dung."}));
+    } catch (error) {
+      box.dataset.kind = "error";
+      box.textContent = error.message;
+    }
+  }));
+
   $("lumiTest").addEventListener("click", (event) => busy(event.currentTarget, async () => {
     const box = $("lumiTestResult");
     box.hidden = false;
@@ -196,7 +249,7 @@
         el("p", {}, el("strong", { textContent: result.success ? "Thành công. " : "Chưa được. " }), result.message),
         el("p", { textContent: `Đích: ${result.target} • Model: ${result.model || "chưa nhập"}` }),
         result.success ? el("p", { textContent: `Độ trễ ${number(result.latency_ms)} ms • LUMI đáp: “${result.reply}” (${result.emotion})` })
-          : el("p", { textContent: `Mã lỗi: ${result.error_code}${result.status ? ` • HTTP ${result.status}` : ""}` }),
+          : el("p", { textContent: `Mã lỗi: ${result.error_code}${result.provider_reason ? ` • ${result.provider_reason}` : ""}${result.status ? ` • HTTP ${result.status}` : ""}` }),
         el("p", { textContent: result.is_saved_config ? "Đây là kết quả của cấu hình đang dùng." : "Đây là bản nháp, chưa lưu và chưa ảnh hưởng tới khách." }),
       );
       loadOverview();

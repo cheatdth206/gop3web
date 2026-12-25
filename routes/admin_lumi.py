@@ -127,7 +127,7 @@ def admin_lumi_ai_test():
         if wait:
             return {"ok": False, "msg": f"Bạn thử quá nhanh. Chờ {wait} giây rồi thử lại."}, 429
         token = typed or lumi_settings.token_for(db, draft)
-    same = not typed and all(draft[name] == saved["ai"][name] for name in ("provider", "protocol", "base_url", "model"))
+    same = not typed and all(draft[name] == saved["ai"][name] for name in ("provider", "protocol", "base_url", "model", "temperature", "max_tokens"))
     result = {"target": draft["base_url"], "model": draft["model"], "provider": draft["provider"],
               "is_saved_config": same, "at": clock.now()}
     try:
@@ -140,12 +140,40 @@ def admin_lumi_ai_test():
         code, latency = "", reply.latency_ms
     except ai_client.AIError as exc:
         code, latency = exc.code, None
-        result.update(success=False, error_code=code, status=exc.status, message=ai_client.MESSAGES[code])
+        result.update(success=False, error_code=code, status=exc.status,
+                      provider_reason=exc.reason, message=ai_client.diagnostic_message(exc, draft["provider"]))
     event = health.record(health.AI if same else health.AI_DRAFT, code, latency)
     if event:
         health.alert_staff(event, code)
     _audit("test", "ai", after={"provider": draft["provider"], "model": draft["model"], "ok": result["success"],
                                 "code": code, "draft": not same})
+    return {"ok": True, "result": result}
+
+
+@api("/ai/gemini-models", methods=["POST"])
+def admin_lumi_gemini_models():
+    """Check key separately from generation. No customer charges or settings writes."""
+    data = safe_json_dict(request)
+    typed = lumi_settings.clean_token(data.get("token"))
+    with lumi_settings.new_session() as db:
+        saved = lumi_settings.load(db)
+        draft = lumi_settings.normalize_ai({**saved["ai"], "enabled": False}, data.get("values") or {})
+        if draft["provider"] != "gemini":
+            raise lumi_settings.SettingsError("Chỉ hỗ trợ tải danh sách từ Google Gemini.")
+        wait = health.claim_test(db)
+        db.commit()
+        if wait:
+            return {"ok": False, "msg": f"Bạn thử quá nhanh. Chờ {wait} giây rồi thử lại."}, 429
+        token = typed or lumi_settings.token_for(db, draft)
+    try:
+        models, partial = ai_client.list_gemini_models(token)
+        result = {"success": True, "models": models, "partial": partial, "message":
+                  "Google đã chấp nhận API key khi đọc danh sách model. Hãy chọn model và kiểm tra tạo nội dung trước khi lưu."}
+    except ai_client.AIError as exc:
+        result = {"success": False, "error_code": exc.code, "status": exc.status,
+                  "provider_reason": exc.reason, "message": ai_client.diagnostic_message(exc, "gemini")}
+    _audit("list_models", "ai", after={"provider": "gemini", "ok": result["success"],
+                                      "code": result.get("error_code", "")})
     return {"ok": True, "result": result}
 
 

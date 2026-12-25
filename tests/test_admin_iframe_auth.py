@@ -319,7 +319,13 @@ def test_admin_cookie_csrf_rejects_forged_header_and_wrong_scheme(monkeypatch):
     assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Forwarded-Proto": "https", "X-Requested-With": "XMLHttpRequest"}).status_code == 403
     assert c.get("/api/admin/check-auth").status_code == 200
     assert app_mod.app.test_client().post("/api/admin/logout").status_code == 401
-    assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}).status_code == 200
+    # Same-origin cookie mutations now also require the session-bound token.
+    csrf_resp = c.get("/api/admin/check-auth")
+    assert csrf_resp.status_code == 200 and "no-store" in csrf_resp.headers["Cache-Control"]
+    csrf = csrf_resp.get_json()["csrf_token"]
+    assert isinstance(csrf, str) and len(csrf) == 64
+    assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"}).status_code == 403
+    assert c.post("/api/admin/logout", headers={"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest", "X-Admin-CSRF": csrf}).status_code == 200
 
 
 def test_verified_telegram_password_2fa_preserves_cookie_context(monkeypatch):

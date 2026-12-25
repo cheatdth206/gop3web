@@ -15,6 +15,8 @@
   const ALERT_SOUND_KEY = "dth_admin_alert_sound";
   const ADMIN_TOKEN_KEY = "dth_admin_token";
   const SIDEBAR_COUNTS_CACHE_KEY = "dth_admin_sidebar_counts";
+  let adminCookieCsrf = "";
+  let adminCsrfLoad = null;
 
   function getAdminToken() {
     try {
@@ -32,6 +34,8 @@
   }
 
   function clearAdminToken() {
+    adminCookieCsrf = "";
+    adminCsrfLoad = null;
     try {
       sessionStorage.removeItem(ADMIN_TOKEN_KEY);
       sessionStorage.removeItem(SIDEBAR_COUNTS_CACHE_KEY);
@@ -338,7 +342,25 @@
     }
   }
 
+  async function ensureAdminCookieCsrf() {
+    if (adminCookieCsrf) return adminCookieCsrf;
+    if (!adminCsrfLoad) {
+      adminCsrfLoad = adminFetch("/api/admin/check-auth").then((data) => {
+        adminCookieCsrf = String(data.csrf_token || "");
+        return adminCookieCsrf;
+      }).finally(() => { adminCsrfLoad = null; });
+    }
+    return adminCsrfLoad;
+  }
+
   async function adminFetch(url, options = {}) {
+    const method = String(options.method || "GET").toUpperCase();
+    const isWrite = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+    const requestUrl = new URL(url, window.location.origin);
+    if (requestUrl.origin !== window.location.origin) {
+      throw new Error("Không thể gửi yêu cầu quản trị sang tên miền khác.");
+    }
+    const csrf = isWrite ? await ensureAdminCookieCsrf() : "";
     const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 12000;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -351,6 +373,9 @@
     const adminToken = getAdminToken();
     if (adminToken && !headers.has("X-Admin-Token")) {
       headers.set("X-Admin-Token", adminToken);
+    }
+    if (csrf && !headers.has("X-Admin-CSRF")) {
+      headers.set("X-Admin-CSRF", csrf);
     }
     if (!headers.has("X-Requested-With")) {
       headers.set("X-Requested-With", "XMLHttpRequest");
@@ -419,6 +444,7 @@
       throw typeErr;
     }
 
+    if (res.status === 403 && isWrite) adminCookieCsrf = "";
     if (!res.ok || data.ok === false || data.success === false) {
       const serverMsg =
         data.error ||

@@ -17,6 +17,10 @@
   };
   const showToast = C.showToast || function (msg) { console.log(msg); };
   const adminFetch = C.adminFetch || async function (url, opts) {
+    if (window.adminFetch) return window.adminFetch(url, opts);
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(String((opts || {}).method || "GET").toUpperCase())) {
+      throw new Error("Hãy tải lại trang quản trị để xác thực yêu cầu.");
+    }
     const reqOpts = Object.assign({ credentials: "include" }, opts || {});
     const headers = new Headers(reqOpts.headers || {});
     if (!headers.has("X-Requested-With")) headers.set("X-Requested-With", "XMLHttpRequest");

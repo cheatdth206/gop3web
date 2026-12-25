@@ -355,6 +355,37 @@ def verify_admin_auth_token(token, return_payload: bool = False):
     return payload if return_payload else True
 
 
+def get_admin_cookie_csrf_token() -> str:
+    """Authenticated cookie-specific CSRF token; never a login/bearer credential."""
+    if not (session.get("is_admin") or session.get("admin_logged_in")):
+        return ""
+    if not is_admin_authenticated() or not (session.get("is_admin") or session.get("admin_logged_in")):
+        return ""
+    expires_at = session.get("admin_expires_at")
+    if not isinstance(expires_at, (int, float)) or expires_at <= time.time():
+        return ""
+    # Stable for the lifetime of this signed session, including an existing
+    # browser session created before the CSRF hardening. No extra DB writes.
+    context = json.dumps({
+        "expires": expires_at,
+        "iat": session.get("admin_iat"),
+        "tv": session.get("admin_tv"),
+        "sid": session.get("admin_sid"),
+        "tg": session.get("admin_tg_id"),
+    }, sort_keys=True, separators=(",", ":"))
+    return hmac.new(
+        _get_admin_token_secret(),
+        ("dth_admin_cookie_csrf_v1:" + context).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+def verify_admin_cookie_csrf_token(supplied: str) -> bool:
+    if not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{64}", supplied):
+        return False
+    expected = get_admin_cookie_csrf_token()
+    return bool(expected and hmac.compare_digest(supplied, expected))
+
+
 def extract_admin_token_from_request() -> str:
     """Extract admin token from X-Admin-Token header or Authorization: Bearer header."""
     try:

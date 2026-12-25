@@ -1,48 +1,10 @@
-"""Telegram cards about LUMI, and the small formatting rules both bots share.
-
-A card reads top down: state, the facts needed to decide, then the main action on its own row.
-Everything dynamic goes through ``esc`` or ``code``.
-"""
+"""Telegram cards about LUMI for customers. Formatting comes from ``services.telegram_cards``."""
 from __future__ import annotations
 
-import html
-from datetime import datetime
-
-from services.lumi import clock
+from services.telegram_cards import button, esc, keyboard, points
 
 LUMI_BUTTON = "🌟 Nuôi Thú Cưng LUMI-DTH 4D"
 LOCKED_BUTTON = "🔒 Xác minh để mở LUMI"
-
-
-def esc(value) -> str:
-    return html.escape("" if value is None else str(value))
-
-
-def code(value) -> str:
-    return f"<code>{esc(value)}</code>"
-
-
-def vnd(amount) -> str:
-    return f"{int(amount or 0):,}".replace(",", ".") + "đ"
-
-
-def points(amount, signed: bool = False) -> str:
-    number = f"{abs(int(amount)):,}".replace(",", ".")
-    sign = "-" if amount < 0 else "+" if signed else ""
-    return f"{sign}{number} điểm"
-
-
-def when(at: int) -> str:
-    """14:32 • 25/12/2026, Vietnam time."""
-    return datetime.fromtimestamp(at, clock.VN).strftime("%H:%M • %d/%m/%Y")
-
-
-def bar(value: int, total: int = 100, width: int = 10) -> str:
-    share = 0 if total <= 0 else max(0, min(1, value / total))
-    filled = round(share * width)
-    if value > 0:
-        filled = max(1, filled)
-    return "█" * filled + "░" * (width - filled) + f" {value}/{total}"
 
 
 def app_url() -> str:
@@ -72,5 +34,5 @@ def welcome(facts: dict) -> tuple[str, dict]:
         lines += ["", "⏳ Đang cộng tiếp các đơn cũ. Thẻ này sẽ tự cập nhật."]
     elif not facts["available"]:
         lines += ["", "Chưa có điểm vẫn chơi được: xoa đầu, tắm và một ly sữa sao miễn phí mỗi ngày."]
-    rows = [row for row in (open_row(), [{"text": "« Về menu", "callback_data": "sh:start"}]) if row]
-    return "\n".join(lines), {"inline_keyboard": rows}
+    # A new menu below: this card is edited again while the order history is being read.
+    return "\n".join(lines), keyboard(open_row(), [button("🏠 Menu", "menu:new")])

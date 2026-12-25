@@ -40,7 +40,9 @@ def _cap_cb(prefix: str, value: str = "", max_bytes: int = 64) -> str:
 
 def get_bot_commands_payload() -> list[dict[str, str]]:
     """Return Telegram `setMyCommands` command list for @huonglyai_bot."""
-    return [dict(item) for item in BOT_COMMANDS_LIST]
+    from services import telegram_customer_account
+
+    return [dict(item) for item in BOT_COMMANDS_LIST] + telegram_customer_account.bot_commands()
 
 
 def build_reply_keyboard(lang: str = "vi") -> dict:

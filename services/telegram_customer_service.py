@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 import time
 import urllib.parse
 from datetime import datetime, timedelta
@@ -32,6 +33,7 @@ from sqlalchemy.exc import IntegrityError
 
 from config_manager import config_manager, payment_default
 import models
+from services import telegram_customer_account as customer_account
 from services.http_pool import pooled_get, pooled_post
 from utils import (
     clean_mxh_link,
@@ -1147,19 +1149,22 @@ def send_customer_chat_action(chat_id: str, action: str = "typing", timeout: flo
         return False
 
 
-def answer_callback_query(callback_query_id: str, text: str = "", show_alert: bool = False) -> bool:
-    token = _get_customer_bot_token()
+def answer_callback_query(callback_query_id: str, text: str = "", show_alert: bool = False, url: str = "",
+                          token: str = "") -> bool:
+    token = token or _get_customer_bot_token()
     cb_id = str(callback_query_id or "").strip()
     if not token or not cb_id:
         return False
-    url = f"https://api.telegram.org/bot{token}/answerCallbackQuery"
+    endpoint = f"https://api.telegram.org/bot{token}/answerCallbackQuery"
     payload: dict = {"callback_query_id": cb_id}
     if text:
         payload["text"] = _scrub_partner_brands(text)[:200]
     if show_alert:
         payload["show_alert"] = True
+    if url:
+        payload["url"] = url
     try:
-        resp = pooled_post(url, json=payload, requests_mod=requests, timeout=5)
+        resp = pooled_post(endpoint, json=payload, requests_mod=requests, timeout=3)
         return resp.status_code == 200
     except Exception:
         return False
@@ -1506,9 +1511,14 @@ def notify_customer_order_status(
             kb_rows.append([{"text": "📩 Nhắn Admin @dth260106", "url": f"https://t.me/dth260106?text={prefill}"}])
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
             kb_rows.append([{"text": "⭐ Đánh giá đơn nhận Voucher 3%–5%", "url": review_url}])
+        if ev in ("PAID", "PAYMENT_CONFIRMED", "COMPLETED", "DONE", "SUCCESS"):
+            points_note, lumi_row = customer_account.order_note(oid, direct_chat_id)
+            msg_text += points_note if ev.startswith("PA") else ""  # Told once; the same points twice would mislead.
+            if lumi_row:
+                kb_rows.append(lumi_row)
         kb_rows.extend([
             [{"text": "Xem chi tiết đơn trên DTHub", "url": track_url}],
-            [{"text": "Đặt thêm dịch vụ nhanh", "callback_data": "menu:cancel"}],
+            [{"text": "Đặt thêm dịch vụ nhanh", "callback_data": "menu:new"}],
         ])
         kb = {"inline_keyboard": kb_rows}
 
@@ -2033,6 +2043,14 @@ def _main_menu_keyboard(lang: str = "vi") -> dict:
     from services.tg_shop_keyboards import build_main_inline_menu
 
     menu = build_main_inline_menu(lang)
+    if customer_account.enabled():
+        seen, rows = set(), []
+        for row in customer_account.menu_rows(lang) + menu["inline_keyboard"]:  # Two labels for one place: keep the first.
+            fresh = [item for item in row if item.get("callback_data") is None or item["callback_data"] not in seen]
+            seen.update(item.get("callback_data") for item in fresh)
+            rows += [fresh] if fresh else []
+        menu["inline_keyboard"] = rows
+        return menu
     menu["inline_keyboard"].append([{"text": "📦 Đơn của tôi", "callback_data": "ord:mine"}, {"text": "Liên kết tài khoản", "url": f"{_resolve_public_base_url()}/tai-khoan"}])
     return menu
 
@@ -5303,6 +5321,35 @@ def _handle_shop_or_wallet_callback(
 # ==============================================================================
 
 
+_answered = threading.local()  # The press the webhook already answered before handing the update over.
+
+
+def ack_customer_callback(cb: dict, cfg: dict | None = None) -> None:
+    """Stop the button's spinner before any work. From a group it leads to the private chat instead."""
+    cfg = cfg or get_customer_bot_config()
+    chat = (cb.get("message") or {}).get("chat") or {}
+    private = str(chat.get("type") or "") == "private"
+    link = "" if private or not customer_account.enabled() else customer_account.group_link(cfg["bot_username"])
+    answer_callback_query(str(cb.get("id") or ""), url=link, token=cfg["token"])
+    _answered.callback_id = str(cb.get("id") or "")
+
+
+def _apologise(update: dict) -> None:
+    source = update.get("callback_query") or update.get("message") or {}
+    chat = (source.get("message") or source).get("chat") or {}
+    if chat.get("type") == "private":
+        send_customer_message(str(chat["id"]), "⚠️ Bot vừa gặp trục trặc nên chưa làm được việc này. Bạn thử lại sau ít phút nhé.",
+                              reply_markup={"inline_keyboard": [[{"text": "🏠 Mở lại menu", "callback_data": "menu:new"}]]})
+
+
+def _point_group_to_private_chat(chat_id: str, text: str) -> None:
+    """Commands about an account work only in private; the group learns nothing about the sender."""
+    command = text.lower().split()[0].split("@")[0] if text else ""
+    if customer_account.enabled() and chat_id and command in customer_account.GROUP_COMMANDS:
+        send_customer_message(chat_id, "🔐 Đơn hàng, điểm và LUMI chỉ mở trong chat riêng với bot.",
+                              reply_markup={"inline_keyboard": [[{"text": "Mở chat riêng", "url": customer_account.group_link(get_customer_bot_username())}]]})
+
+
 def process_customer_telegram_update(update: dict, db=None) -> dict:
     """
     Process a single Telegram Webhook Update dict for the Customer Order Bot.
@@ -5318,8 +5365,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         cb = update.get("callback_query")
         if isinstance(cb, dict):
             cb_id = str(cb.get("id") or "").strip()
-            if cb_id:
-                answer_callback_query(cb_id)
+            if cb_id and getattr(_answered, "callback_id", "") != cb_id:
+                ack_customer_callback(cb)
+            _answered.callback_id = ""
             cb_data = str(cb.get("data") or "").strip()
             msg_obj = cb.get("message") if isinstance(cb.get("message"), dict) else {}
             cb_msg_id = msg_obj.get("message_id")
@@ -5359,6 +5407,14 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             if cb_data == "noop":
                 return {"handled": True, "action": "noop", "state": sess_row.state}
 
+            customer_account.set_chat(chat_id)
+            if customer_account.enabled() and cb_data.startswith(("acc:", "lumi:", "ord:find")):
+                _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+                sess.commit()  # Verifying writes from its own transaction.
+                text, markup = customer_account.handle(cb_data, chat_id, cb_username, cb_first_name)
+                _send_or_edit(chat_id, cb_msg_id, text, reply_markup=markup)
+                return {"handled": True, "action": cb_data.split(":", 2)[0] + "_" + cb_data.split(":")[1], "state": STATE_IDLE}
+
             # Phase 3.2 Shop, Wallet, Pre-Order, Partner & Service Wallet-Pay callbacks
             if cb_data.startswith(("shop:", "wallet:", "svc:wpay:")):
                 shop_res = _handle_shop_or_wallet_callback(
@@ -5394,20 +5450,27 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
                 return {"handled": True, **res}
 
+            if cb_data == "menu:new":  # Below a receipt or delivered goods, which must stay readable.
+                _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+                send_customer_message(chat_id, _build_shop_welcome_text(sess, wallet_user, user_lang),
+                                      reply_markup=_main_menu_keyboard(user_lang))
+                return {"handled": True, "action": "menu_shown", "state": STATE_IDLE}
+
             if cb_data == "menu:order_hub":
                 _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
                 hub_text, hub_kb = _build_live_service_hub_summary(db=sess)
-                send_customer_message(chat_id, hub_text, reply_markup=hub_kb)
+                _send_or_edit(chat_id, cb_msg_id, hub_text, reply_markup=hub_kb)
                 return {"handled": True, "action": "order_hub_shown", "state": STATE_IDLE}
 
             if cb_data == "menu:chungsuc":
-                res = _handle_catalog_listing(sess, sess_row, chat_id, "chungsuc", page=1)
+                res = _handle_catalog_listing(sess, sess_row, chat_id, "chungsuc", page=1, edit_msg_id=cb_msg_id)
                 return {"handled": True, **res}
 
             if cb_data == "menu:lq_uid":
                 _update_customer_session(sess, sess_row, STATE_AWAITING_LQ_UID, draft={})
-                send_customer_message(
+                _send_or_edit(
                     chat_id,
+                    cb_msg_id,
                     "Vui lòng gửi <b>UID Liên Quân</b> (9–20 chữ số, VD: <code>123456789012</code>) để kiểm tra nhân vật &amp; chọn gói Tăng Hot:",
                     reply_markup=_cancel_keyboard(),
                 )
@@ -5415,8 +5478,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             if cb_data == "menu:locket":
                 _update_customer_session(sess, sess_row, STATE_AWAITING_LOCKET_TARGET, draft={})
-                send_customer_message(
+                _send_or_edit(
                     chat_id,
+                    cb_msg_id,
                     "👑 <b>Nâng Cấp Locket Gold</b>\n"
                     "Vui lòng dán <b>link Locket</b> (<code>locket.cam/username</code>, <code>locket.com/...</code>) hoặc nhập trực tiếp <b>username Locket</b> của bạn:",
                     reply_markup=_cancel_keyboard(),
@@ -5425,8 +5489,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             if cb_data in ("menu:tiktok", "menu:mxh"):
                 _update_customer_session(sess, sess_row, STATE_AWAITING_LINK, draft={})
-                send_customer_message(
+                _send_or_edit(
                     chat_id,
+                    cb_msg_id,
                     "🚀 <b>Đặt Dịch Vụ Mạng Xã Hội Đa Nền Tảng</b>\n"
                     "Vui lòng dán <b>link Video, Bài viết hoặc Kênh công khai</b> (TikTok, Facebook, Instagram, YouTube, Threads, Shopee, Telegram).\n"
                     "<i>(Lưu ý: Bot tự kiểm tra trạng thái công khai và chặn các link trang tìm kiếm / riêng tư.)</i>",
@@ -5435,11 +5500,11 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 return {"handled": True, "action": "prompt_tiktok_link", "state": STATE_AWAITING_LINK}
 
             if cb_data == "menu:bundles":
-                res = _handle_catalog_listing(sess, sess_row, chat_id, "bundles", page=1)
+                res = _handle_catalog_listing(sess, sess_row, chat_id, "bundles", page=1, edit_msg_id=cb_msg_id)
                 return {"handled": True, **res}
 
             if cb_data == "menu:premium":
-                res = _handle_catalog_listing(sess, sess_row, chat_id, "premium", page=1)
+                res = _handle_catalog_listing(sess, sess_row, chat_id, "premium", page=1, edit_msg_id=cb_msg_id)
                 return {"handled": True, **res}
 
             if cb_data == "menu:support":
@@ -5450,8 +5515,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                         [{"text": "⬅️ Quay lại Menu chính", "callback_data": "menu:cancel"}],
                     ]
                 }
-                send_customer_message(
+                _send_or_edit(
                     chat_id,
+                    cb_msg_id,
                     "<b>Hỗ Trợ &amp; Tra Cứu Đơn Hàng DTH Services</b>\n"
                     "• Gửi trực tiếp mã đơn (VD: <code>#TT123456</code>, <code>#HL123456</code>, <code>#LK123456</code>) tại đây để xem trạng thái.\n"
                     "• Hoặc bấm nút bên dưới để nhắn trực tiếp cho Admin DTHub:",
@@ -5461,6 +5527,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             if cb_data == "support:new_ticket":
                 _update_customer_session(sess, sess_row, STATE_SUPPORT_CHAT, draft={})
+                # A new message: the card above may hold the order code, or the answer from support.
                 send_customer_message(
                     chat_id,
                     "📩 Hãy nhập <b>nội dung cần hỗ trợ</b> (kèm mã đơn hàng nếu có) gửi ngay tại đây — Admin sẽ phản hồi trực tiếp trong khung chat này:",
@@ -5544,6 +5611,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 )
                 return {"handled": True, **res}
 
+            send_customer_message(chat_id, "Nút này đã cũ. Đây là menu mới nhất:", reply_markup=_main_menu_keyboard(user_lang))
             return {"handled": False, "reason": "unknown_callback", "callback_data": cb_data}
 
         # 2. Handle standard text message
@@ -5557,8 +5625,11 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         sender_id = str((message.get("from") or {}).get("id") or "").strip()
         text = str(message.get("text") or message.get("caption") or "").strip()
         if chat_type != "private" or not chat_id or sender_id != chat_id:
+            if chat_type in ("group", "supergroup"):
+                _point_group_to_private_chat(chat_id, text)
             return {"handled": False, "reason": "non_private_or_mismatched_sender"}
 
+        customer_account.set_chat(chat_id)
         msg_username, msg_first_name = _extract_telegram_user_profile(message, fallback_chat=chat_obj)
         sess_row = _get_or_create_customer_session(sess, chat_id)
         wallet_user, user_lang = _ensure_wallet_user_safe(
@@ -5622,6 +5693,13 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 send_reply_kb=False,
             )
             return {"handled": True, **res}
+
+        if customer_account.enabled() and (cmd in ("/lumi", "/diem") or low_text == "/start lumi"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            sess.commit()
+            card, markup = customer_account.handle("acc:me" if cmd == "/diem" else "lumi:open", chat_id)
+            send_customer_message(chat_id, card, reply_markup=markup)
+            return {"handled": True, "action": "lumi_card", "state": STATE_IDLE}
 
         if cmd == "/menu":
             res = _handle_start_or_cancel(
@@ -6043,7 +6121,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
     except Exception as exc:
         sess.rollback()
         logger.error("[process_customer_telegram_update error] %s", exc)
+        _apologise(update)
         return {"handled": False, "error": "internal_error"}
     finally:
+        customer_account.set_chat("")
         if own_db:
             sess.close()

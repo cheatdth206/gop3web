@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import time
 
 from flask import Blueprint, jsonify, request
 
@@ -44,6 +45,7 @@ def customer_telegram_webhook_status():
 @telegram_customer_bot_bp.route("/api/telegram/customer-webhook", methods=["POST"])
 def customer_telegram_webhook_receive():
     """Receive and authenticate Telegram updates for the Customer Order Bot."""
+    received = time.perf_counter()
     cfg = cust_bot_svc.get_customer_bot_config()
     if not cfg["has_token"]:
         return _no_store_json({
@@ -87,6 +89,11 @@ def customer_telegram_webhook_receive():
             "success": False,
             "msg": "Invalid Telegram update payload.",
         }, 400)
+
+    callback = update.get("callback_query")
+    if isinstance(callback, dict) and callback.get("id"):  # Before the receipt, so a repeated or stale press stops spinning too.
+        logger.info("telegram_ack bot=customer ms=%.0f", (time.perf_counter() - received) * 1000)
+        cust_bot_svc.ack_customer_callback(callback, cfg)
 
     from services.telegram_update_receipts import claim_update, finish_update, get_update_state
     update_id = update.get("update_id")

@@ -4,11 +4,11 @@ import copy
 import pytest
 
 
-def mxh_row(sid, name, price, *, platform="tiktok", action="view", minimum=1000, maximum=100000, **kw):
+def mxh_row(sid, name, unit_price, *, platform="tiktok", action="view", minimum=1000, maximum=100000, **kw):
     return {
         "id": str(sid), "service_id": sid, "name": name, "platform": platform,
-        "category": platform, "action": action, "price_per_unit": price,
-        "price_per_1k": int(round(price * 1000)), "min": minimum, "max": maximum,
+        "category": platform, "action": action, "price_per_unit": unit_price,
+        "price_per_1k": int(round(unit_price * 1000)), "min": minimum, "max": maximum,
         "active": True, "admin_disabled": False, "is_maintenance": False,
         "upstream_available": True, **kw,
     }

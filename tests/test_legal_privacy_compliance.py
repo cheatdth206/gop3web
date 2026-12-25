@@ -270,7 +270,7 @@ def test_dsar_api_all_four_statutory_rights_persist_db_and_escape_telegram(clien
     captured_tg = []
     monkeypatch.setattr(
         "services.telegram_bot.send_telegram_msg",
-        lambda msg: captured_tg.append(msg) or True,
+        lambda msg, **kwargs: captured_tg.append(msg) or (True, "ok"),  # the real signature
     )
 
     created_codes = []
@@ -339,7 +339,7 @@ def test_dsar_api_rate_limit_3_per_hour_per_ip_and_ip_isolation(client, monkeypa
     captured_tg = []
     monkeypatch.setattr(
         "services.telegram_bot.send_telegram_msg",
-        lambda msg: captured_tg.append(msg) or True,
+        lambda msg, **kwargs: captured_tg.append(msg) or (True, "ok"),  # the real signature
     )
 
     created_codes = []

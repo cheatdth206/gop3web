@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import pytest
+import requests
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import scoped_session, sessionmaker
 
@@ -41,6 +42,10 @@ def _new_engine(tmp_path):
     return create_engine(f"{base}/{name}"), drop
 
 
+def _no_network(_session, request, **_):
+    raise requests.ConnectionError(f"QA: {request.method} to a real service is not allowed in tests")
+
+
 class Clock:
     def __init__(self):
         self.value = START
@@ -56,6 +61,7 @@ class Clock:
 def lumi_db(tmp_path, monkeypatch):
     """An empty database with the feature switched on and no way to reach a real service."""
     engine, drop = _new_engine(tmp_path)
+    monkeypatch.setattr(requests.Session, "send", _no_network)
     monkeypatch.setattr(models, "engine", engine)
     monkeypatch.setattr(models, "SessionLocal", scoped_session(
         sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)))

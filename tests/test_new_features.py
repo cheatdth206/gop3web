@@ -809,7 +809,7 @@ def test_margin_guard_auto_raise_and_auto_pause(monkeypatch):
     }
     monkeypatch.setattr(partners.config_manager, "load_config", lambda: mem_cfg)
     monkeypatch.setattr(partners.config_manager, "save_config", lambda c: mem_cfg.update(c) or True)
-    monkeypatch.setattr(partners, "send_telegram_msg", lambda msg, **kw: alerts.append(msg) or (True, "ok"))
+    monkeypatch.setattr("services.telegram_bot.send_telegram_msg", lambda msg, **kw: alerts.append(msg) or (True, "ok"))
 
     # Cost jumped to 8000 while current sale price is 8500 (< 8000 * 1.2 = 9600) -> raised & rounded to 10000
     res_raise = partners.enforce_hotlike_margin_guard({"fire": 8000}, cfg=mem_cfg)

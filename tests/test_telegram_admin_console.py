@@ -173,7 +173,8 @@ def test_stateless_force_reply_match_voucher_delivery_and_locket_tokens(monkeypa
         # confirmation token or a call to an implementation that skips approval.
         buttons = []
         for method, payload, _ in api_calls:
-            if method != "sendMessage" or not isinstance(payload, dict):
+            # A button asks on its own card (edit); a typed form has no card yet (send).
+            if method not in ("sendMessage", "editMessageText") or not isinstance(payload, dict):
                 continue
             markup = payload.get("reply_markup")
             if isinstance(markup, str):

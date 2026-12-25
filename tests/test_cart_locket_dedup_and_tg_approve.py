@@ -434,8 +434,9 @@ def test_adm_approve_cart_batch_atomic_once_only_and_auth_guard(isolated_env, mo
     assert len(lb_invalidations) >= 1
 
     edits = [c["payload"] for c in isolated_env["tg_api_calls"] if c["method"] == "editMessageText"]
-    assert len(edits) == 1
-    assert f"ĐÃ DUYỆT GIỎ HÀNG #{bcode}" in edits[0]["text"]
+    # The question and its result replace each other on the same card.
+    assert len(edits) == 2 and "ĐÃ DUYỆT" not in edits[0]["text"]
+    assert f"ĐÃ DUYỆT GIỎ HÀNG #{bcode}" in edits[1]["text"]
 
     db = models.SessionLocal()
     try:
@@ -534,8 +535,9 @@ def test_adm_cancel_and_reject_cancels_batch_children_and_idempotently_refunds_v
     assert res1.get("voucher_released") is True
 
     edits = [c["payload"] for c in isolated_env["tg_api_calls"] if c["method"] == "editMessageText"]
-    assert len(edits) == 1
-    assert f"ĐÃ HỦY GIỎ HÀNG #{bcode}" in edits[0]["text"]
+    # The question and its result replace each other on the same card.
+    assert len(edits) == 2 and "ĐÃ HỦY" not in edits[0]["text"]
+    assert f"ĐÃ HỦY GIỎ HÀNG #{bcode}" in edits[1]["text"]
 
     db = models.SessionLocal()
     try:

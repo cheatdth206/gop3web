@@ -83,3 +83,11 @@ Test cũ đã đổi (không test nào đổi để che lỗi):
 - **Hạng VIP sai trong menu**: menu lấy số điện thoại còn nhớ trên máy từ lần đặt đơn hoặc tra cứu trước, rồi hiện như hạng của tài khoản. Nay chỉ hiện khi số đó đúng là số đã lưu trong tài khoản đang đăng nhập. Nút đóng menu ở nền tối cũng đã thấy rõ.
 - **Trang tài khoản**: thiết kế lại phần hồ sơ, thêm số liệu đơn hàng, lối tắt và hai cột trên máy tính.
 - Test mới: `tests/test_drawer_vip_rank_account_phone.py`, `tests/test_account_profile_and_shared_shell.py`.
+- **Kiểm thử vòng này** (3 bản sao sạch, chạy song song): 1.881 đạt, 5 đỏ, đã xử lý từng cái và chạy lại đạt:
+
+| Test | Lý do |
+|---|---|
+| `test_phase17a…::test_pay_for_me_single_order_privacy…` | Test dùng số Zalo hỗ trợ công khai của shop làm SĐT người mua; footer chung có hiện số này. Đổi sang số giả khác, giữ nguyên kiểm tra không lộ SĐT |
+| `test_qa2_bug12_13…::test_track_page_tab_order…` | Test đếm cả nút trong menu đang đóng. Nay bỏ nút ẩn và thêm kiểm tra không sót nút nào |
+| `test_qa2_bug04…::test_gift_orders_are_not_added…` | Test cần sẵn một đơn thường trong DB. Nay tự tạo đơn |
+| `test_bug013…::test_changes_are_saved_once…`, `test_qa2_bug11…[390]` | Đỏ vì máy chạy 3 phần cùng lúc; chạy riêng đều đạt, không đổi test |

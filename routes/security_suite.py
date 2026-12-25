@@ -141,7 +141,13 @@ def _reauth_2fa_password(password):
 @security_suite_bp.route("/api/admin/2fa/status", methods=["GET"])
 @admin_required
 def api_admin_2fa_status():
-    return _private_2fa_response({"ok": True, **get_admin_2fa_status("admin")})
+    from services.admin_password_policy import admin_2fa_required, admin_password_policy
+    return _private_2fa_response({
+        "ok": True,
+        **get_admin_2fa_status("admin"),
+        "policy_required": admin_2fa_required(),
+        "password_policy": admin_password_policy(get_admin_password()),
+    })
 
 
 def _begin_2fa_change(data, action):

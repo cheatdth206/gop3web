@@ -30,19 +30,19 @@ def ensure_extra(db, user_id: str, now: int) -> LumiPetExtra:
     return row
 
 
-def cleanliness_of(extra, now: int, slow: int = 0) -> int:
+def cleanliness_of(extra, now: int, slow: int = 0, pace: int = 100) -> int:
     """Ticks now. Reading never writes."""
     if extra is None:
         return rules.CLEAN_START
-    return rules.decayed(extra.cleanliness, extra.clean_at, now, slow)
+    return rules.decayed(extra.cleanliness, extra.clean_at, now, slow, pace)
 
 
-def settle_clean(extra, now: int, slow: int = 0) -> None:
-    extra.cleanliness = cleanliness_of(extra, now, slow)
+def settle_clean(extra, now: int, slow: int = 0, pace: int = 100) -> None:
+    extra.cleanliness = cleanliness_of(extra, now, slow, pace)
     extra.clean_at = max(extra.clean_at, now)
 
 
-def set_buffs(extra, now: int, *, exp: tuple = (), mood: tuple = ()) -> None:
+def set_buffs(extra, now: int, *, exp: tuple = (), mood: tuple = (), battle: tuple = ()) -> None:
     """A new buff replaces a weaker or shorter one; it never stacks."""
     buffs = perks.active_buffs(extra, now)
     if exp:
@@ -53,6 +53,9 @@ def set_buffs(extra, now: int, *, exp: tuple = (), mood: tuple = ()) -> None:
     if mood:
         emotion, seconds = mood
         buffs["mood"] = {"name": emotion, "until": now + seconds}
+    if battle:
+        stat, percent, seconds = battle
+        buffs[f"battle_{stat}"] = {"pct": percent, "until": now + seconds}
     extra.buffs = json.dumps(buffs, sort_keys=True)
 
 

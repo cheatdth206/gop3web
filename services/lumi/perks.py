@@ -20,6 +20,7 @@ STAGE_PERKS = {
     2: (("exp", 5),),
     3: (("fullness", 8), ("energy", 8), ("happiness", 8), ("cleanliness", 8)),
     4: (("quest", 15), ("loot", 15)),
+    5: (("exp", 15), ("daily_exp", 20)),
 }
 
 
@@ -59,6 +60,11 @@ def of_pet(pet, extra) -> dict:
     if extra is None:
         return of(pet.skin)
     return of(pet.skin, extra.stage, extra.room, read_json(extra.upgrades))
+
+
+def at_pace(bonus: dict, conf: dict) -> dict:
+    """The perks together with how fast staff let the stats fall."""
+    return {**bonus, "pace": conf["game"]["decay_pct"]}
 
 
 def active_buffs(extra, now: int) -> dict:

@@ -19,7 +19,7 @@ import secrets
 from sqlalchemy import update
 
 from models_lumi import LumiQuizAttempt
-from services.lumi import ai_client, care, clock, counters, health, pets, points, quiz_bank, settings as lumi_settings
+from services.lumi import ai_client, ai_pool, care, clock, counters, pets, points, quiz_bank, settings as lumi_settings
 
 logger = logging.getLogger("dth.lumi.quiz")
 
@@ -90,16 +90,11 @@ def _bank_pick(db, user_id: str) -> dict:
             "answer": options.index(right), "explain": explain}
 
 
-def _ai_token(db, conf: dict) -> str:
-    """The token when the AI may be asked for a question, else empty."""
-    ai = conf["ai"]
-    if not (conf["quiz"]["use_ai"] and ai["enabled"] and ai["model"]):
-        return ""
-    try:
-        token = lumi_settings.token_for(db, ai)
-    except lumi_settings.SettingsError:
-        return ""
-    return token if token and health.ai_may_call(db) else ""
+def _ai_tokens(db, conf: dict) -> list:
+    """The tokens to try when the AI may write a question, else nothing."""
+    if not (conf["quiz"]["use_ai"] and conf["ai"]["enabled"]):
+        return []
+    return ai_pool.candidates(db, conf["ai"])[0]
 
 
 def _reserve(user_id: str) -> dict:
@@ -116,17 +111,17 @@ def _reserve(user_id: str) -> dict:
                 if now - waiting.created_at < PREPARE_SECONDS:
                     raise pets.ActionError("preparing", "Đang soạn câu hỏi, chờ một chút nhé.", 409, wait=2)
                 waiting.ready = True  # Whoever was writing it is gone: the reserved question stands.
-            return {"row_id": waiting.id, "token": "", "conf": conf}
+            return {"row_id": waiting.id, "pool": [], "conf": conf}
         limit = limit_of(conf)
         if len(rows) >= limit:
             raise pets.ActionError("quiz_limit", f"Hôm nay bạn đã làm đủ {limit} câu. Mai có câu mới nhé.", 429,
                                    wait=clock.vn_midnight_after(now) - now)
-        token = _ai_token(db, conf)
-        row = LumiQuizAttempt(user_id=user_id, day=day, seq=(rows[-1].seq + 1) if rows else 1, ready=not token,
+        pool = _ai_tokens(db, conf)
+        row = LumiQuizAttempt(user_id=user_id, day=day, seq=(rows[-1].seq + 1) if rows else 1, ready=not pool,
                               source="bank", points=0, created_at=now, **_bank_pick(db, user_id))
         db.add(row)
         db.flush()
-        return {"row_id": row.id, "token": token, "conf": conf}
+        return {"row_id": row.id, "pool": pool, "conf": conf}
 
     return points.run(work)
 
@@ -156,24 +151,20 @@ def parse_question(data: dict) -> dict:
             "topic": _clean_text(data.get("topic") or "Kiến thức", 1, 40)}
 
 
-def _write_with_ai(row_id: int, conf: dict, token: str) -> None:
+def _write_with_ai(row_id: int, pool: list) -> None:
     """Outside any transaction. The reserved bank question stays when anything goes wrong."""
-    from services.lumi.chat import _measure
+    topic = secrets.choice(quiz_bank.TOPICS)
+    wish = [{"role": "user", "content": f"Chủ đề: {topic}. Soạn một câu mới, số ngẫu nhiên {secrets.randbelow(10_000)}."}]
 
-    values, code, latency = {}, "", None
+    def ask(ai, token, timeout):
+        data, latency, tokens = ai_client.ask_json(ai, token, SYSTEM_PROMPT, wish, SCHEMA, timeout=min(AI_TIMEOUT, timeout))
+        return parse_question(data), latency, tokens
+
     try:
-        topic = secrets.choice(quiz_bank.TOPICS)
-        data, latency = ai_client.ask_json(
-            conf["ai"], token, SYSTEM_PROMPT,
-            [{"role": "user", "content": f"Chủ đề: {topic}. Soạn một câu mới, số ngẫu nhiên {secrets.randbelow(10_000)}."}],
-            SCHEMA, timeout=AI_TIMEOUT)
-        values = {**parse_question(data), "source": "ai", "ref": ""}
+        values = {**ai_pool.call(pool, ask), "source": "ai", "ref": ""}
     except ai_client.AIError as exc:
-        logger.warning("lumi_quiz_ai_failed code=%s status=%s", exc.code, exc.status)
-        code = exc.code
-    except Exception:
-        logger.exception("lumi_quiz_ai_unexpected")
-        code = "network"
+        logger.warning("lumi_quiz_ai_failed code=%s", exc.code)
+        values = {}
 
     def work(db):
         db.execute(update(LumiQuizAttempt).where(
@@ -181,13 +172,12 @@ def _write_with_ai(row_id: int, conf: dict, token: str) -> None:
         ).values(ready=True, **values).execution_options(synchronize_session=False))
 
     points.run(work)
-    _measure(code, latency)
 
 
 def next_question(user_id: str) -> dict:
     turn = _reserve(user_id)
-    if turn["token"]:
-        _write_with_ai(turn["row_id"], turn["conf"], turn["token"])
+    if turn["pool"]:
+        _write_with_ai(turn["row_id"], turn["pool"])
     with lumi_settings.new_session() as db:
         row = db.get(LumiQuizAttempt, turn["row_id"])
         return {"ok": True, "attempt": public(row), "quiz": status(db, user_id, lumi_settings.load(db))}

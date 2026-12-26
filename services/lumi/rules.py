@@ -83,19 +83,21 @@ def _clamp(value: int) -> int:
     return max(0, min(FULL, value))
 
 
-def slowed(rate: int, percent: int) -> int:
-    """A falling rate made slower by ``percent``. Rising rates (sleep) are left alone."""
+def slowed(rate: int, percent: int, pace: int = 100) -> int:
+    """A falling rate made slower by ``percent``. Rising rates (sleep) are left alone. ``pace`` is how fast staff
+    let time run, in percent."""
     if rate >= 0:
         return rate
     percent = max(0, min(MAX_SLOW, int(percent)))
-    return -max(1, -rate * (100 - percent) // 100)
+    return -max(1, -rate * (100 - percent) * int(pace) // 10_000)
 
 
 def advance(stats: dict, is_sleeping: bool, since: int, until: int, slow: dict | None = None) -> Progress:
     """Move the stats from ``since`` to ``until``. A clock that went backwards changes nothing."""
     slow = slow or {}
-    awake = {name: slowed(rate, slow.get(name, 0)) for name, rate in AWAKE.items()}
-    resting = {name: slowed(rate, slow.get(name, 0)) for name, rate in ASLEEP.items()}
+    pace = slow.get("pace", 100)
+    awake = {name: slowed(rate, slow.get(name, 0), pace) for name, rate in AWAKE.items()}
+    resting = {name: slowed(rate, slow.get(name, 0), pace) for name, rate in ASLEEP.items()}
     values = {name: _clamp(int(stats[name])) for name in STATS}
     elapsed = max(0, until - since)
     woke_at = None
@@ -113,8 +115,8 @@ def advance(stats: dict, is_sleeping: bool, since: int, until: int, slow: dict |
     return Progress(values["fullness"], values["energy"], values["happiness"], is_sleeping, woke_at)
 
 
-def decayed(cleanliness: int, since: int, until: int, slow: int = 0) -> int:
-    return _clamp(int(cleanliness) + slowed(CLEAN_RATE, slow) * max(0, until - since))
+def decayed(cleanliness: int, since: int, until: int, slow: int = 0, pace: int = 100) -> int:
+    return _clamp(int(cleanliness) + slowed(CLEAN_RATE, slow, pace) * max(0, until - since))
 
 
 def shown(ticks: int) -> int:
@@ -180,10 +182,11 @@ def order_points(eligible_vnd: int, rate: int) -> int:
 # --- Growing up -------------------------------------------------------------------------------------------
 
 STAGES = (  # stage, name, level, bond, skins owned, points
-    (1, "Mầm Sao", 1, 0, 0, 0),
-    (2, "Tinh Vân", 6, 40, 0, 100),
-    (3, "Siêu Tân Tinh", 14, 150, 0, 300),
-    (4, "Thần Tinh", 25, 400, 8, 800),
+    (1, "Mầm Sao Mochi", 1, 0, 0, 0),
+    (2, "Chiến Binh Bento", 5, 30, 0, 60),
+    (3, "Hộ Vệ Locket Gold", 10, 100, 0, 200),
+    (4, "Sứ Giả Tesseract 4D", 20, 300, 5, 500),
+    (5, "Đế Vương Thần Thoại DTH", 35, 700, 15, 1200),
 )
 
 ROOMS = (  # level, name, points to reach it, expedition slots

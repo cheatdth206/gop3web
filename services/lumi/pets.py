@@ -123,7 +123,7 @@ def inventory_of(db, user_id: str) -> dict:
 def _shown_stats(pet, extra, now: int, slow: dict) -> tuple[rules.Progress, dict, int]:
     progress = _advance(pet, now, slow)
     ticks = {name: getattr(progress, name) for name in rules.STATS}
-    cleanliness = care.cleanliness_of(extra, now, slow.get("cleanliness", 0))
+    cleanliness = care.cleanliness_of(extra, now, slow.get("cleanliness", 0), slow.get("pace", 100))
     return progress, {**ticks, "cleanliness": cleanliness}, cleanliness
 
 
@@ -139,13 +139,14 @@ def snapshot(db, pet, conf: dict, now: int | None = None) -> dict:
     now = clock.now() if now is None else now
     extra = care.extra_of(db, pet.user_id)
     bonus = perks.of_pet(pet, extra)
-    progress, ticks, cleanliness = _shown_stats(pet, extra, now, bonus)
+    pace = conf["game"]["decay_pct"]
+    progress, ticks, cleanliness = _shown_stats(pet, extra, now, perks.at_pace(bonus, conf))
     owned = inventory_of(db, pet.user_id)
     daily_day = _last(pet).get("daily")
     day = clock.vn_day(now)
     base = rules.ASLEEP if progress.is_sleeping else rules.AWAKE
-    rates = {name: rules.slowed(value, bonus.get(name, 0)) / 10 for name, value in base.items()}
-    rates["cleanliness"] = rules.slowed(rules.CLEAN_RATE, bonus["cleanliness"]) / 10
+    rates = {name: rules.slowed(value, bonus.get(name, 0), pace) / 10 for name, value in base.items()}
+    rates["cleanliness"] = rules.slowed(rules.CLEAN_RATE, bonus["cleanliness"], pace) / 10
     return {
         "server_time": now,
         "version": pet.version,
@@ -184,7 +185,7 @@ def shop(conf: dict) -> list[dict]:
     return [{"code": item.code, "name": item.name, "kind": item.kind, "text": item.text, "gains": item.gains,
              "price": lumi_settings.price_of(conf, item), "permanent": item.permanent, "daily": item.daily,
              "theme": item.theme, "rarity": item.rarity, "buff": list(item.buff) or None, "mood": list(item.mood) or None,
-             "perk": perks.label(*item.perk) if item.perk else ""}
+             "battle": list(item.battle) or None, "perk": perks.label(*item.perk) if item.perk else ""}
             for item in catalog.ITEMS.values() if item.sold or item.daily]
 
 
@@ -202,7 +203,7 @@ def skins(db, user_id: str, conf: dict) -> list[dict]:
             "perk": perks.label(*perk) if perk else "", "text": "" if free else item.text,
             "owned": free or bool(owned.get(code)), "free": free,
             "price": 0 if free or not item.sold else lumi_settings.price_of(conf, item),
-            "craft": 0 if free else item.craft,
+            "craft": 0 if free else item.craft, "form": theme.startswith("set"),
         })
     return found
 
@@ -236,11 +237,11 @@ def act(user_id: str, action: str, op_key: str, content: dict, change) -> dict:
             return {**json.loads(earlier.result), "replayed": True, "state": snapshot(db, pet, conf, now)}
         level_before = rules.level_of(pet.exp)
         extra = care.ensure_extra(db, user_id, now)
-        slow = perks.of_pet(pet, extra)  # As it was until now: a change made below counts from now on.
+        slow = perks.at_pace(perks.of_pet(pet, extra), conf)  # As it was until now: a change below counts from now on.
         before = {**{name: rules.shown(value) for name, value in _shown_stats(pet, extra, now, slow)[1].items()},
                   "exp": pet.exp, "points": pet.points_balance - pet.points_held}
         settle_time(pet, now, slow)
-        care.settle_clean(extra, now, slow["cleanliness"])
+        care.settle_clean(extra, now, slow["cleanliness"], slow["pace"])
         db.flush()
         result = change(db, pet, conf, now) or {}
         pet.last_interacted_at = now
@@ -428,7 +429,7 @@ def feed(user_id: str, op_key: str, code, expected_price=None) -> dict:
     def change(db, pet, conf, now):
         _need_awake(pet, "cho ăn" if item.kind == "food" else "tắm")
         extra = care.ensure_extra(db, pet.user_id, now)
-        useful = item.buff or any(
+        useful = item.buff or item.battle or any(
             rules.FULL - (extra.cleanliness if name == "cleanliness" else getattr(pet, name)) >= rules.TICKS
             for name in item.ticks)
         if not useful:
@@ -445,9 +446,10 @@ def feed(user_id: str, op_key: str, code, expected_price=None) -> dict:
                 raise ActionError("out_of_stock", "Trong kho đã hết món này.")
             paid = _pay(db, pet, conf, item, 1, expected_price, op_key)
         _reward(db, pet, {**item.ticks, "exp": item.gains.get("exp", 0), "bond": 1}, now)
-        care.set_buffs(extra, now, exp=item.buff, mood=item.mood)  # After the EXP: it starts with the next action.
+        care.set_buffs(extra, now, exp=item.buff, mood=item.mood, battle=item.battle)  # After the EXP: it starts with the next action.
         counters.bump(db, pet.user_id, "feed" if item.kind == "food" else "bath", now)
-        return {"item": item.code, "paid": paid, "buff": list(item.buff), "mood": list(item.mood)}
+        return {"item": item.code, "paid": paid, "buff": list(item.buff), "mood": list(item.mood),
+                "battle": list(item.battle)}
 
     return act(user_id, "feed", op_key, {"item": code, "price": expected_price}, change)
 
@@ -582,7 +584,8 @@ KIND_LABELS = {
     "order_base": "Đơn hàng", "order_adjust": "Điều chỉnh đơn hoàn", "welcome_bonus": "Quà chào mừng",
     "purchase": "Cửa hàng LUMI", "chat_fee": "Trò chuyện", "staff_adjust": "Shop điều chỉnh",
     "merge": "Gộp tài khoản", "quest": "Nhiệm vụ", "quiz": "Quiz mỗi ngày", "referral": "Giới thiệu bạn bè",
-    "expedition": "Thám hiểm", "training": "Huấn luyện", "upgrade": "Nâng cấp",
+    "expedition": "Thám hiểm", "training": "Huấn luyện", "upgrade": "Nâng cấp", "adventure": "Phiêu lưu",
+    "gift": "Quà từ DTHub",
 }
 
 
@@ -599,17 +602,18 @@ def history(db, user_id: str, before: int | None = None, limit: int = 30) -> lis
 def merge_accounts(db, old_id: str, new_id: str) -> None:
     """Fold the pet of a second account of the same person into the one that stays. Caller commits."""
     from models_lumi import LumiChat, LumiDailyQuota, LumiPointCase
+    from services.lumi import hero
 
     if db.get(LumiPet, old_id) is None:
         return
     ensure_pet(db, db.get(models.AuthUser, new_id))
     old, kept = _locked(db, old_id), _locked(db, new_id)
-    now = clock.now()
+    now, conf = clock.now(), lumi_settings.load(db)
     for pet in (old, kept):
         extra = care.ensure_extra(db, pet.user_id, now)
-        slow = perks.of_pet(pet, extra)
+        slow = perks.at_pace(perks.of_pet(pet, extra), conf)
         settle_time(pet, now, slow)
-        care.settle_clean(extra, now, slow["cleanliness"])
+        care.settle_clean(extra, now, slow["cleanliness"], slow["pace"])
     kept.points_balance = LumiPet.points_balance + old.points_balance
     kept.points_held = LumiPet.points_held + old.points_held
     kept.points_spent = LumiPet.points_spent + old.points_spent
@@ -636,6 +640,7 @@ def merge_accounts(db, old_id: str, new_id: str) -> None:
     for model in (LumiOperation, LumiDailyQuota):
         db.query(model).filter(model.user_id == old_id).delete(synchronize_session=False)
     care.merge_extras(db, old_id, new_id)
+    hero.merge(db, old_id, new_id)
     db.delete(old)
     db.flush()
 

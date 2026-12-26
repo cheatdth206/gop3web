@@ -25,7 +25,8 @@ import time
 from dataclasses import dataclass
 from urllib.parse import quote, urlencode, urlsplit
 
-EMOTIONS = ("joy", "love", "hungry", "sleepy", "fire", "proud", "wink")
+EMOTIONS = ("joy", "love", "wink", "hungry", "sleepy", "battle", "proud")
+RENAMED = {"fire": "battle"}  # what older turns, treats and models call it
 TIMEOUT_SECONDS = 8.0
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_REPLY_CHARS = 600
@@ -71,6 +72,7 @@ class Reply:
     text: str
     emotion: str
     latency_ms: int
+    tokens: tuple = (0, 0)  # what the provider counted: input, output
 
 
 # --- Destination ------------------------------------------------------------------------------------------
@@ -203,8 +205,8 @@ def _gemini_schema(schema: dict) -> dict:
 def _openai_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool,
                     schema: dict) -> tuple[str, dict, dict]:
     body = {"model": ai["model"], "messages": [{"role": "system", "content": system}, *messages]}
-    # OpenAI and OpenRouter replaced ``max_tokens``; most self-hosted servers only know the old name.
-    body["max_tokens" if ai["provider"] == "custom" else "max_completion_tokens"] = ai["max_tokens"]
+    # OpenAI and OpenRouter replaced ``max_tokens``; DeepSeek and most self-hosted servers know the old name.
+    body["max_tokens" if ai["provider"] in ("custom", "deepseek") else "max_completion_tokens"] = ai["max_tokens"]
     if not plain:
         body["temperature"] = ai["temperature"]
         body["response_format"] = {"type": "json_object"}
@@ -241,6 +243,16 @@ def _gemini_text(data: dict) -> str:
     return "".join(part.get("text", "") for part in parts if not part.get("thought"))
 
 
+def _tokens(data: dict, gemini: bool) -> tuple[int, int]:
+    """Input and output tokens when the provider says so. Only used for statistics."""
+    usage = data.get("usageMetadata" if gemini else "usage")
+    names = ("promptTokenCount", "candidatesTokenCount") if gemini else ("prompt_tokens", "completion_tokens")
+    if not isinstance(usage, dict):
+        return 0, 0
+    first, second = (usage.get(name) for name in names)
+    return tuple(value if isinstance(value, int) and 0 <= value < 10**9 else 0 for value in (first, second))
+
+
 def _gemini_reason(body: bytes) -> str:
     # Only known fixed reason strings, never the provider's message or metadata.
     try:
@@ -270,7 +282,7 @@ def _error_for(status: int, body: bytes, *, gemini: bool = False) -> AIError:
 
 
 def parse_reply(text) -> tuple[str, str]:
-    """Accept only the agreed shape: a short text and one of seven emotions."""
+    """Accept only the agreed shape: a short text and one of the known emotions."""
     if not isinstance(text, str):
         raise AIError("bad_format", 200)
     match = re.search(r"\{.*\}", text, re.S)  # Some models wrap JSON in a code fence.
@@ -278,17 +290,20 @@ def parse_reply(text) -> tuple[str, str]:
         data = json.loads(match.group(0)) if match else None
     except ValueError:
         data = None
-    if not isinstance(data, dict) or not isinstance(data.get("reply"), str) or data.get("emotion") not in EMOTIONS:
+    if not isinstance(data, dict) or not isinstance(data.get("reply"), str) or not isinstance(data.get("emotion"), str):
+        raise AIError("bad_format", 200)
+    emotion = RENAMED.get(data["emotion"], data["emotion"])
+    if emotion not in EMOTIONS:
         raise AIError("bad_format", 200)
     reply = "".join(ch for ch in data["reply"] if ch == "\n" or ch.isprintable() or ch == "\u200d").strip()
     if not 1 <= len(reply) <= MAX_REPLY_CHARS:
         raise AIError("bad_format", 200)
-    return reply, data["emotion"]
+    return reply, emotion
 
 
 def _complete(ai: dict, token: str, system: str, messages: list[dict], timeout: float,
-              schema: dict) -> tuple[str, int]:
-    """The provider's text answer and how long it took, or ``AIError``."""
+              schema: dict) -> tuple[str, int, tuple]:
+    """The provider's text answer, how long it took and the tokens it counted, or ``AIError``."""
     if not ai.get("model") or not ai.get("base_url"):
         raise AIError("unconfigured")
     if not token:
@@ -314,22 +329,23 @@ def _complete(ai: dict, token: str, system: str, messages: list[dict], timeout: 
     if status != 200:
         raise _error_for(status, raw, gemini=ai["protocol"] == "gemini")
     try:
-        text = extract(json.loads(raw))
+        data = json.loads(raw)
+        text = extract(data)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise AIError("bad_format", status) from None
-    return text, int((time.monotonic() - started) * 1000)
+    return text, int((time.monotonic() - started) * 1000), _tokens(data, ai["protocol"] == "gemini")
 
 
 def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float = TIMEOUT_SECONDS) -> Reply:
-    text, latency = _complete(ai, token, system, messages, timeout, _SCHEMA)
+    text, latency, tokens = _complete(ai, token, system, messages, timeout, _SCHEMA)
     reply, emotion = parse_reply(text)
-    return Reply(reply, emotion, latency)
+    return Reply(reply, emotion, latency, tokens)
 
 
 def ask_json(ai: dict, token: str, system: str, messages: list[dict], schema: dict,
-             timeout: float = TIMEOUT_SECONDS) -> tuple[dict, int]:
-    """A JSON object of the asked shape. The caller checks its values."""
-    text, latency = _complete(ai, token, system, messages, timeout, schema)
+             timeout: float = TIMEOUT_SECONDS) -> tuple[dict, int, tuple]:
+    """A JSON object of the asked shape, its latency and tokens. The caller checks its values."""
+    text, latency, tokens = _complete(ai, token, system, messages, timeout, schema)
     match = re.search(r"\{.*\}", text, re.S) if isinstance(text, str) else None
     try:
         data = json.loads(match.group(0)) if match else None
@@ -337,7 +353,7 @@ def ask_json(ai: dict, token: str, system: str, messages: list[dict], schema: di
         data = None
     if not isinstance(data, dict):
         raise AIError("bad_format", 200)
-    return data, latency
+    return data, latency, tokens
 
 
 def diagnostic_message(error: AIError, provider: str) -> str:

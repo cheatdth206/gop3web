@@ -35,7 +35,7 @@ import models
 
 Base = models.Base
 SCHEMA_KEY = "lumi_schema_version"
-SCHEMA_VERSION = "2026_12_26_lumi_v2"
+SCHEMA_VERSION = "2026_12_26_lumi_v3"
 
 # Autoincrement needs plain INTEGER on SQLite.
 _BigId = BigInteger().with_variant(Integer, "sqlite")
@@ -386,10 +386,265 @@ class LumiReferral(Base):
     rewarded_at = Column(BigInteger, nullable=True)
 
 
+# --- The adventure (schema v3) -------------------------------------------------------------------------------
+# Heroes, gear growth, battles, bosses, clans, friends, vouchers, AI keys and gifts. What a player owns stays in
+# ``lumi_inventory``; ``lumi_gear`` only holds how far an owned thing has grown, so giving, buying and taking
+# back keep one code path.
+
+def _owner(**options):
+    return Column(String(64), ForeignKey("auth_users.id"), **options)
+
+
+class LumiHero(Base):
+    """The fighter a pet becomes. Created on the first look at the adventure."""
+    __tablename__ = "lumi_heroes"
+    __table_args__ = (CheckConstraint("elo >= 0", name="ck_lumi_heroes_elo"),)
+
+    user_id = _owner(primary_key=True)
+    code = Column(String(12), nullable=False, unique=True)  # what a friend link carries
+    weapon = Column(String(32), nullable=False, default="")
+    mount = Column(String(32), nullable=False, default="")
+    skills = Column(Text, nullable=False, default="[]")     # up to three active skills
+    talents = Column(Text, nullable=False, default="{}")    # passive -> level
+    afk_since = Column(BigInteger, nullable=False)
+    pity_epic = Column(Integer, nullable=False, default=0)
+    pity_mythic = Column(Integer, nullable=False, default=0)
+    eggs_opened = Column(Integer, nullable=False, default=0)
+    power = Column(BigInteger, nullable=False, default=0, index=True)
+    elo = Column(Integer, nullable=False, default=1000, index=True)
+    wins = Column(Integer, nullable=False, default=0)
+    losses = Column(Integer, nullable=False, default=0)
+    stage_best = Column(Integer, nullable=False, default=0)
+    tower_best = Column(Integer, nullable=False, default=0, index=True)
+    tower_at = Column(BigInteger)                           # who got there first wins a tie
+    soul_id = Column(_BigId)
+    reminder_on = Column(Boolean, nullable=False, default=True)
+    reminded_day = Column(String(10), nullable=False, default="")
+    created_at = Column(BigInteger, nullable=False)
+    updated_at = Column(BigInteger, nullable=False)
+
+
+class LumiGear(Base):
+    """Growth of one skin, weapon or mount. A row may exist before the thing itself: then it only has shards."""
+    __tablename__ = "lumi_gear"
+    __table_args__ = (
+        CheckConstraint("shards >= 0", name="ck_lumi_gear_shards"),
+        CheckConstraint("star BETWEEN 1 AND 5", name="ck_lumi_gear_star"),
+        CheckConstraint("level BETWEEN 0 AND 15", name="ck_lumi_gear_level"),
+    )
+
+    user_id = _owner(primary_key=True)
+    code = Column(String(32), primary_key=True)
+    star = Column(Integer, nullable=False, default=1)
+    level = Column(Integer, nullable=False, default=0)
+    luck = Column(Integer, nullable=False, default=0)       # percent added after failed forging
+    shards = Column(Integer, nullable=False, default=0)
+    gems = Column(Text, nullable=False, default="[]")
+    updated_at = Column(BigInteger, nullable=False)
+
+
+class LumiStage(Base):
+    __tablename__ = "lumi_stages"
+
+    user_id = _owner(primary_key=True)
+    stage = Column(Integer, primary_key=True)
+    stars = Column(Integer, nullable=False, default=0)
+    clears = Column(Integer, nullable=False, default=0)
+    first_at = Column(BigInteger, nullable=False)
+
+
+class LumiBattle(Base):
+    """One fight, computed on the server. ``state`` is what the next part needs, ``result`` what was paid."""
+    __tablename__ = "lumi_battles"
+    __table_args__ = (Index("ix_lumi_battles_user", "user_id", "status"),
+                      Index("ix_lumi_battles_created", "created_at"))
+
+    id = Column(String(32), primary_key=True)
+    user_id = _owner(nullable=False)
+    mode = Column(String(16), nullable=False)   # stage | tower | arena | duel | world | clan
+    ref = Column(String(64), nullable=False, default="")
+    status = Column(String(8), nullable=False, default="open")  # open | done | void
+    state = Column(Text, nullable=False, default="{}")
+    result = Column(Text, nullable=False, default="{}")
+    step = Column(Integer, nullable=False, default=0)
+    part_at = Column(BigInteger, nullable=False)
+    part_ms = Column(Integer, nullable=False, default=0)
+    created_at = Column(BigInteger, nullable=False)
+    finished_at = Column(BigInteger)
+
+
+class LumiBoss(Base):
+    """A shared enemy. Its health only moves through a conditional UPDATE."""
+    __tablename__ = "lumi_bosses"
+    __table_args__ = (CheckConstraint("hp >= 0", name="ck_lumi_bosses_hp"),
+                      Index("ix_lumi_bosses_kind", "kind", "ends_at"))
+
+    key = Column(String(48), primary_key=True)
+    kind = Column(String(8), nullable=False)    # world | clan
+    clan_id = Column(_BigId)
+    starts_at = Column(BigInteger, nullable=False)
+    ends_at = Column(BigInteger, nullable=False)
+    max_hp = Column(BigInteger, nullable=False)
+    hp = Column(BigInteger, nullable=False)
+    killed_at = Column(BigInteger)
+    created_at = Column(BigInteger, nullable=False)
+
+
+class LumiBossDamage(Base):
+    __tablename__ = "lumi_boss_damage"
+    __table_args__ = (Index("ix_lumi_boss_damage_rank", "boss_key", "damage"),)
+
+    boss_key = Column(String(48), ForeignKey("lumi_bosses.key"), primary_key=True)
+    user_id = _owner(primary_key=True)
+    damage = Column(BigInteger, nullable=False, default=0)
+    attempts = Column(Integer, nullable=False, default=0)
+    claimed_at = Column(BigInteger)
+    updated_at = Column(BigInteger, nullable=False)
+
+
+class LumiClan(Base):
+    __tablename__ = "lumi_clans"
+    __table_args__ = (CheckConstraint("members >= 0", name="ck_lumi_clans_members"),)
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    name = Column(String(24), nullable=False)
+    name_key = Column(String(48), nullable=False, unique=True)  # same name whatever the case or accents
+    notice = Column(String(140), nullable=False, default="")
+    emblem = Column(String(16), nullable=False, default="star")
+    color = Column(String(6), nullable=False, default="4F46E5")
+    owner_id = Column(String(64), nullable=False)
+    exp = Column(BigInteger, nullable=False, default=0)
+    members = Column(Integer, nullable=False, default=0)
+    created_at = Column(BigInteger, nullable=False)
+
+
+class LumiClanMember(Base):
+    __tablename__ = "lumi_clan_members"
+    __table_args__ = (Index("ix_lumi_clan_members_clan", "clan_id"),)
+
+    user_id = _owner(primary_key=True)
+    clan_id = Column(_BigId, ForeignKey("lumi_clans.id"), nullable=False)
+    role = Column(String(8), nullable=False, default="member")  # leader | member
+    contribution = Column(BigInteger, nullable=False, default=0)
+    checkin_day = Column(String(10), nullable=False, default="")
+    joined_at = Column(BigInteger, nullable=False)
+
+
+class LumiVisit(Base):
+    """A blessing left at a friend's home, once a day for each pair."""
+    __tablename__ = "lumi_visits"
+    __table_args__ = (UniqueConstraint("visitor_id", "host_id", "day", name="uq_lumi_visits_day"),
+                      Index("ix_lumi_visits_host", "host_id", "created_at"))
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    visitor_id = _owner(nullable=False)
+    host_id = _owner(nullable=False)
+    day = Column(String(10), nullable=False)
+    created_at = Column(BigInteger, nullable=False)
+
+
+class LumiSoul(Base):
+    """A soul link of two players. ``lumi_heroes.soul_id`` says which one is alive."""
+    __tablename__ = "lumi_souls"
+    __table_args__ = (Index("ix_lumi_souls_to", "to_id", "status"), Index("ix_lumi_souls_from", "from_id", "status"))
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    from_id = _owner(nullable=False)
+    to_id = _owner(nullable=False)
+    status = Column(String(8), nullable=False, default="asked")  # asked | linked | ended
+    created_at = Column(BigInteger, nullable=False)
+    linked_at = Column(BigInteger)
+
+
+class LumiVoucherDay(Base):
+    """The daily budget of real vouchers. Reserved with one conditional UPDATE, so it cannot be passed."""
+    __tablename__ = "lumi_voucher_days"
+
+    day = Column(String(10), primary_key=True)
+    amount = Column(BigInteger, nullable=False, default=0)
+    count = Column(Integer, nullable=False, default=0)
+
+
+class LumiVoucherGrant(Base):
+    __tablename__ = "lumi_voucher_grants"
+    __table_args__ = (UniqueConstraint("user_id", "source", name="uq_lumi_voucher_source"),
+                      Index("ix_lumi_voucher_day", "day"))
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    user_id = _owner(nullable=False)
+    source = Column(String(48), nullable=False)
+    day = Column(String(10), nullable=False)
+    amount = Column(Integer, nullable=False)
+    code = Column(String(32), nullable=False)
+    created_at = Column(BigInteger, nullable=False)
+
+
+class LumiAiKey(Base):
+    """Backup tokens of the pet AI, encrypted together with the address they may be sent to."""
+    __tablename__ = "lumi_ai_keys"
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    label = Column(String(40), nullable=False, default="")
+    secret = Column(Text, nullable=False)
+    mask = Column(String(24), nullable=False, default="")
+    provider = Column(String(16), nullable=False)
+    protocol = Column(String(16), nullable=False)
+    base_url = Column(String(255), nullable=False)
+    model = Column(String(120), nullable=False)
+    position = Column(Integer, nullable=False, default=0)
+    enabled = Column(Boolean, nullable=False, default=True)
+    cooldown_until = Column(BigInteger, nullable=False, default=0)
+    last_code = Column(String(24), nullable=False, default="")
+    last_ok_at = Column(BigInteger)
+    last_error_at = Column(BigInteger)
+    latency_ms = Column(Integer)
+    created_at = Column(BigInteger, nullable=False)
+
+
+class LumiAiUsage(Base):
+    """Calls and tokens of one key on one day. Key 0 is the main token."""
+    __tablename__ = "lumi_ai_usage"
+
+    day = Column(String(10), primary_key=True)
+    key_id = Column(_BigId, primary_key=True, autoincrement=False)
+    calls = Column(Integer, nullable=False, default=0)
+    failed = Column(Integer, nullable=False, default=0)
+    tokens_in = Column(BigInteger, nullable=False, default=0)
+    tokens_out = Column(BigInteger, nullable=False, default=0)
+
+
+class LumiGift(Base):
+    """A present in the mailbox: for one player, or for everybody until it expires."""
+    __tablename__ = "lumi_gifts"
+    __table_args__ = (Index("ix_lumi_gifts_user", "user_id", "expires_at"),)
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    op_key = Column(String(64), nullable=False, unique=True)
+    user_id = _owner()                          # empty: everybody
+    title = Column(String(80), nullable=False)
+    text = Column(String(280), nullable=False, default="")
+    items = Column(Text, nullable=False, default="[]")
+    points = Column(Integer, nullable=False, default=0)
+    created_by = Column(String(64), nullable=False, default="")
+    created_at = Column(BigInteger, nullable=False)
+    expires_at = Column(BigInteger, nullable=False)
+    cancelled_at = Column(BigInteger)
+
+
+class LumiGiftClaim(Base):
+    __tablename__ = "lumi_gift_claims"
+
+    gift_id = Column(_BigId, ForeignKey("lumi_gifts.id"), primary_key=True)
+    user_id = _owner(primary_key=True)
+    claimed_at = Column(BigInteger, nullable=False)
+
+
 ALL_TABLES = tuple(cls.__table__ for cls in (
     LumiPet, LumiLedger, LumiPointCase, LumiInventory, LumiOperation, LumiGame, LumiChat,
     LumiDailyQuota, LumiHealth, LumiOutbox, LumiPetExtra, LumiCounter, LumiQuestClaim, LumiQuizAttempt,
     LumiTraining, LumiExpedition, LumiReferralCode, LumiReferral,
+    LumiHero, LumiGear, LumiStage, LumiBattle, LumiBoss, LumiBossDamage, LumiClan, LumiClanMember, LumiVisit,
+    LumiSoul, LumiVoucherDay, LumiVoucherGrant, LumiAiKey, LumiAiUsage, LumiGift, LumiGiftClaim,
 ))
 
 _lock = threading.Lock()

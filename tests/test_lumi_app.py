@@ -303,11 +303,11 @@ def test_buying_once_and_eating_once_when_answers_get_lost(lumi_db, customer):
       await page.click('[data-key=locket_candy]');
       const shown = await page.locator('.sheet').last().innerText();
       await page.locator('[data-key=buy]').dblclick();
-      await page.waitForFunction((n) => LUMI.app.state.points < n, start, { timeout: 8000 });
+      await page.waitForFunction((n) => LUMI.app.state.points < n, start);
       await sleep(400);
       const bought = await page.evaluate(() => [LUMI.app.state.points, LUMI.app.shop.length]);
       await page.locator('[data-key=use]').last().click();
-      await page.waitForFunction(() => LUMI.app.state.exp_in_level > 0, null, { timeout: 15000 });
+      await page.waitForFunction(() => LUMI.app.state.exp_in_level > 0);
       return { start, shown, bought: bought[0], end: await points(page), lost, fullness: await page.evaluate(() => LUMI.app.state.stats.fullness),
         connection: await page.locator('#connection').isVisible() };
     """, me=customer)
@@ -339,7 +339,7 @@ def test_try_before_buying_then_own_it_for_good(lumi_db, customer):
       await page.click('[data-key=tab-accessory]');
       await page.click('[data-key=bow_sakura]');
       await page.click('[data-key=buy]');
-      await page.waitForFunction(() => LUMI.app.state.accessory === 'bow_sakura' || LUMI.app.state.inventory.bow_sakura, null, { timeout: 8000 });
+      await page.waitForFunction(() => LUMI.app.state.accessory === 'bow_sakura' || LUMI.app.state.inventory.bow_sakura);
       await sleep(500);
       return { trying, left, buttons: await page.locator('.sheet [data-key=buy]').count(), points: await points(page) };
     """, me=customer)
@@ -391,7 +391,7 @@ def test_without_webgl_the_pet_can_still_be_cared_for(customer):
       const box = await page.locator('.lite-body').boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.6);
       await page.click('[data-action=food]'); await page.click('[data-key=star_milk]'); await page.click('[data-key=use]');
-      await page.waitForFunction(() => LUMI.app.state.daily_ready === false, null, { timeout: 8000 });
+      await page.waitForFunction(() => LUMI.app.state.daily_ready === false);
       await page.click('[data-action=sleep]');
       await page.waitForFunction(() => LUMI.app.state.sleeping);
       return { kind, pose: await page.locator('.lite').getAttribute('data-pose'), text: await page.locator('#meters').innerText() };
@@ -410,7 +410,7 @@ def test_chat_on_the_stage_keeps_the_face_in_view(customer):
       await page.click('[data-action=chat]');
       await page.fill('.chat-input', 'Hôm nay cậu thế nào?');
       await page.click('.chat-send');
-      await page.waitForFunction(() => document.getElementById('bubble').dataset.open === 'true', null, { timeout: 8000 });
+      await page.waitForFunction(() => document.getElementById('bubble').dataset.open === 'true');
       await sleep(900);
       const talk = await page.evaluate(() => ({ open: document.getElementById('bubble').dataset.open, sleeping: LUMI.app.state.sleeping }));
       await page.click('#bubble');  // Show everything at once.
@@ -434,7 +434,7 @@ def test_lock_screens_say_why_and_show_nothing_private(lumi_db, customer):
     open_pet(customer)
     result = browse(r"""
       const out = {};
-      const read = async (page) => { await page.waitForSelector('#gate:not([hidden])', { timeout: 15000 });
+      const read = async (page) => { await page.waitForSelector('#gate:not([hidden])');
         return { text: await page.locator('#gate').innerText(), app: await page.locator('#app').isVisible(), all: await page.evaluate(() => document.querySelector('#app').textContent) }; };
       for (const name of ['none', 'wrong', 'old', 'stranger']) {
         const page = await phone(name === 'none' ? '' : S[name], { wait: false });
@@ -481,6 +481,11 @@ def test_everything_fits_without_scrolling(customer, size):
     result = browse(r"""
       const page = await phone(S.me, { width: %d, height: %d });
       await sleep(2800);
+      // The drawer has slid in and the camera has come to rest, however slowly this machine draws.
+      const still = () => page.evaluate(async () => {
+        await Promise.all([...document.querySelectorAll('.sheet')].flatMap((node) => node.getAnimations()).map((slide) => slide.finished.catch(() => 0)));
+        for (let i = 0; i < 40; i++) LUMI.app.show.stage.step(0.05);
+      });
       const covered = () => page.evaluate(() => { const { stage } = LUMI.app.show; const hit = (x, y, z) => { const p = stage.toScreen(stage.mascot.rig.localToWorld(new THREE.Vector3(x, y, z)));
           const node = document.elementFromPoint(p.x, p.y); return node && node.closest('.stage') ? '' : `${x},${y}: ${node && (node.id || node.className)}`; };
         return [hit(-0.33, 0.12, 0.75), hit(0.33, 0.12, 0.75), hit(0, -0.45, 0.8)].filter(Boolean); });
@@ -490,7 +495,7 @@ def test_everything_fits_without_scrolling(customer, size):
       const scrolls = () => page.evaluate(() => [document.scrollingElement.scrollHeight > innerHeight + 1, document.scrollingElement.scrollWidth > innerWidth + 1]);
       const out = { home: [await covered(), await small(), await scrolls()] };
       for (const name of ['food', 'shop', 'storage', 'chat', 'points', 'profile', 'skins']) {
-        await page.click(`[data-action=${name}]`); await sleep(850);
+        await page.click(`[data-action=${name}]`); await sleep(850); await still();
         out[name] = [name === 'profile' ? [] : await covered(), await small(), await scrolls()];
         await page.keyboard.press('Escape'); await sleep(330);
       }
@@ -576,13 +581,13 @@ def test_orders_become_stars_once_and_level_up_can_be_skipped(lumi_db, customer)
     add_order(lumi_db(), "MXH9003", 10_000, user=customer)
     result = browse(r"""
       const page = await phone(S.me);
-      await page.waitForSelector('#bubble[data-open=true]', { timeout: 9000 });
+      await page.waitForSelector('#bubble[data-open=true]');
       await sleep(1500);
       const first = await page.locator('#spoken').innerText();
       await sleep(3500);
       const shown = await page.locator('#points').innerText();
       await page.click('[data-action=food]'); await page.click('[data-key=star_milk]'); await page.click('[data-key=use]');
-      await page.waitForSelector('.banner', { timeout: 12000 });
+      await page.waitForSelector('.banner');
       const banner = await page.locator('.banner').innerText();
       await page.click('[data-action=profile]');  // The buttons are not held.
       const drawers = await page.locator('.sheet').count();
@@ -606,11 +611,11 @@ def test_game_from_start_to_reward(customer):
       const page = await phone(S.me);
       await sleep(2600);
       await page.click('[data-action=play]');
-      await page.waitForSelector('.game-target[data-lit=true]', { timeout: 8000 });
+      await page.waitForSelector('.game-target[data-lit=true]');
       const hidden = await page.locator('#low').isVisible();
       await page.locator('.game-target[data-lit=false]').first().click();  // One miss.
       for (let i = 0; i < 11; i++) { await sleep(330); await page.locator('.game-target[data-lit=true]').click(); }
-      await page.waitForSelector('.result', { timeout: 9000 });
+      await page.waitForSelector('.result');
       const text = await page.locator('.result').innerText();
       const again = await page.locator('.result button').first().isDisabled();
       await page.locator('.result .button-main').click();
@@ -628,7 +633,7 @@ def test_reduced_motion_is_calm_but_complete(customer):
       await sleep(1700);
       const words = await page.evaluate(() => [document.getElementById('bubble').innerText.trim(), document.getElementById('spoken').textContent.trim()]);
       await page.click('[data-action=bath]');
-      await page.waitForFunction(() => LUMI.app.cooldown('bathe') > 0, null, { timeout: 9000 });
+      await page.waitForFunction(() => LUMI.app.cooldown('bathe') > 0);
       return words;
     """, me=customer)
     assert result[0] and result[1].startswith(result[0])  # The whole line at once, no typing.

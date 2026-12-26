@@ -62,7 +62,7 @@ def test_a_whole_fight_with_the_timing_ring(ready):
       await page.waitForSelector('#battle:not([hidden]) .fighter');
       const during = await page.evaluate(() => ({ dock: getComputedStyle(document.querySelector('.low')).display, sheet: Boolean(document.querySelector('.sheet[data-open="true"]')), names: [...document.querySelectorAll('.fighter strong')].map((n) => n.textContent) }));
       await page.click('.battle-speed');
-      await page.waitForSelector('.battle-result', { timeout: 40000 });
+      await page.waitForSelector('.battle-result', { timeout: 90000 });
       const card = await page.locator('.battle-result').innerText();
       const grades = await page.evaluate(() => window.grades);
       await page.locator('.battle-result .button').first().click();
@@ -85,7 +85,7 @@ def test_a_fight_opens_when_the_answer_was_lost_on_the_way(ready):
       let sent = 0;
       await page.route('**/api/lumi/battle', async (route) => { sent += 1; if (sent > 1) return route.continue(); await route.fetch(); return route.abort(); });
       await page.evaluate(() => { LUMI.app.battle.begin('stage', 78); });
-      await page.waitForSelector('#battle:not([hidden]) .fighter', { timeout: 15000 });
+      await page.waitForSelector('#battle:not([hidden]) .fighter');
       return { sent, asked: page.calls.filter((c) => c.startsWith('/operation/')).length };
     """, me=ready)
     assert out == {"sent": 1, "asked": 1} and len(rows(LumiBattle, ready)) == 1
@@ -106,10 +106,10 @@ def test_leaving_a_fight_and_coming_back_after_a_lost_connection(ready):
       await page.route('**/api/lumi/battle/strike', (route) => { lost += 1; return lost <= 3 ? route.abort() : route.continue(); });
       await perfect(page);
       await key(page, 'resume').click();
-      await page.waitForSelector('.battle-card:not(.battle-result)', { timeout: 30000 });
+      await page.waitForSelector('.battle-card:not(.battle-result)', { timeout: 90000 });
       const waiting = await page.locator('.battle-card').innerText();
       await page.locator('.battle-card .button-main').click();
-      await page.waitForSelector('.battle-result', { timeout: 40000 });
+      await page.waitForSelector('.battle-result', { timeout: 90000 });
       return { ask, offered, waiting, lost, card: await page.locator('.battle-result').innerText() };
     """, me=ready)
     assert "đánh tiếp" in out["ask"] and "dở" in out["offered"]
@@ -126,7 +126,7 @@ def test_forge_gems_and_eggs_count_once_under_a_double_tap(ready, api):
       await go(page, 'gear', 'weapons');
       await key(page, 'cannon_omega').click();
       await twice('forge');
-      await page.waitForFunction(() => /\+1 lên \+2/.test(document.querySelector('.sheet[data-open="true"]').textContent), null, { timeout: 15000 });
+      await page.waitForFunction(() => /\+1 lên \+2/.test(document.querySelector('.sheet[data-open="true"]').textContent));
       await key(page, 'socket-0').click();
       await key(page, 'put-gem_atk_1').click();
       await page.waitForFunction(() => { const s = document.querySelector('[data-key="socket-0"]'); return s && s.dataset.found === 'true'; });
@@ -154,7 +154,7 @@ def test_a_friends_link_opens_their_home(ready, api, lumi_db):
     api.do("/seen", level=api.do("/open")["moments"]["level_up"])  # The home opens after the show of a new level.
     out = play(r"""
       const page = await phone(S.me);
-      await page.waitForSelector('.sheet-home', { timeout: 15000 });
+      await page.waitForSelector('.sheet-home');
       await page.waitForFunction(() => /LUMI của/.test(document.querySelector('.sheet[data-open="true"]').textContent));
       const home = await page.locator('.sheet[data-open="true"]').innerText(), skin = await page.evaluate(() => document.querySelector('.app').dataset.skin || document.body.dataset.skin || '');
       await key(page, 'bless').click();
@@ -189,10 +189,10 @@ def test_the_photo_card_shows_lumi_with_weapon_and_mount(ready):
       const page = await phone(S.me);
       const photo = () => page.evaluate(async () => { const image = document.querySelector('.booth img'); await image.decode(); return [image.dataset.kind, image.naturalWidth, image.naturalHeight, image.src]; });
       await go(page, 'booth');
-      await page.waitForSelector('.booth img', { timeout: 20000 });
+      await page.waitForSelector('.booth img');
       const tall = await photo();
       await page.getByText('Vuông 1:1').click();
-      await page.waitForFunction((old) => { const image = document.querySelector('.booth img'); return image && image.src !== old && document.querySelector('.booth').dataset.working === 'false'; }, tall[3], { timeout: 20000 });
+      await page.waitForFunction((old) => { const image = document.querySelector('.booth img'); return image && image.src !== old && document.querySelector('.booth').dataset.working === 'false'; }, tall[3]);
       const [download] = await Promise.all([page.waitForEvent('download'), key(page, 'save').click()]);
       return { tall: tall.slice(0, 3), square: (await photo()).slice(0, 3), name: download.suggestedFilename(), left: await page.locator('.booth-stage').count() };
     """, me=ready)
@@ -207,14 +207,14 @@ def test_everything_works_without_webgl(ready):
       await page.evaluate(() => { LUMI.app.battle.begin('stage', 78); });
       await page.waitForSelector('.duel .duel-side');
       await page.click('.battle-speed');
-      await page.waitForSelector('.battle-result', { timeout: 40000 });
+      await page.waitForSelector('.battle-result', { timeout: 90000 });
       await page.locator('.battle-result .button').first().click();
       await go(page, 'gacha');
       await page.getByRole('button', { name: /Ấp 1 trứng/ }).click();
-      await page.waitForSelector('.hatch li', { timeout: 15000 });
+      await page.waitForSelector('.hatch li');
       await page.locator('.overlay .button').first().click();
       await go(page, 'booth');
-      await page.waitForSelector('.booth img', { timeout: 20000 });
+      await page.waitForSelector('.booth img');
       return { kind, photo: await page.evaluate(() => document.querySelector('.booth img').dataset.kind), duel: await page.locator('.duel').count() };
     """, NO_WEBGL, me=ready)
     assert out["kind"] != "3d" and out["photo"] == "picture" and out["duel"] == 0

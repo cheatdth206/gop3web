@@ -17,7 +17,8 @@
   const toast = (text, kind) => window.showToast?.(text, kind);
 
   const FLAG = { hungry: ["Đang đói", "badge-yellow"], dirty: ["Đang bẩn", "badge-red"], healthy: ["Khỏe", "badge-green"] };
-  const KIND = { food: "Món ăn", care: "Tắm gội", tool: "Dụng cụ", aura: "Hào quang", accessory: "Phụ kiện", skin: "Skin", material: "Nguyên liệu" };
+  const KIND = { food: "Món ăn", care: "Tắm gội", tool: "Dụng cụ", aura: "Hào quang", accessory: "Phụ kiện", skin: "Skin và hóa hình", material: "Nguyên liệu", weapon: "Vũ khí", mount: "Thú cưỡi", gem: "Ngọc", egg: "Trứng Sao", ticket: "Vé" };
+  const ELEMENT = { light: "Quang", fire: "Hỏa", thunder: "Lôi", ice: "Băng", dark: "Ám" };
   const REFERRAL = { pending: "Chờ mở LUMI", joined: "Đã tham gia", rewarded: "Đã trả thưởng", rejected: "Bị từ chối" };
   const ACTIONS = { feed: "cho ăn", bathe: "tắm", groom: "chải lông", pet: "xoa đầu", poke: "chạm", sleep: "cho ngủ", wake: "đánh thức", buy: "mua đồ",
     equip: "thay đồ", rename: "đổi tên", play_start: "bắt đầu chơi", play_finish: "chơi xong", claim: "nhận nhiệm vụ", evolve: "tiến hóa",
@@ -62,7 +63,7 @@
   function gifts(form) {
     const chosen = new Map();
     const select = el("select", { className: "admin-input" });
-    const quantity = el("input", { className: "admin-input", type: "number", min: 1, max: 999, step: 1, defaultValue: "1" });
+    const quantity = el("input", { className: "admin-input", type: "number", min: 1, max: 100000, step: 1, defaultValue: "1" });
     const list = el("ul", { "ariaLabel": "Quà đã chọn" });
     const add = el("button", { type: "button", className: "btn-admin-secondary", textContent: "Thêm vào quà" });
     const groups = new Map();
@@ -71,7 +72,8 @@
         groups.set(item.kind, el("optgroup", { label: KIND[item.kind] || item.kind }));
         select.append(groups.get(item.kind));
       }
-      groups.get(item.kind).append(el("option", { value: item.code, textContent: item.name }));
+      const no = /^lumi_(\d{3})$/.exec(item.code);
+      groups.get(item.kind).append(el("option", { value: item.code, textContent: no ? `#${no[1]} ${item.name}` : item.name }));
     }
     const draw = () => {
       list.replaceChildren(...[...chosen].map(([code, count]) => {
@@ -84,7 +86,7 @@
     };
     add.addEventListener("click", () => {
       const item = choices.items.find((entry) => entry.code === select.value);
-      const count = item.permanent ? 1 : Math.max(1, Math.min(999, Math.round(Number(quantity.value) || 1)));
+      const count = item.permanent ? 1 : Math.max(1, Math.min(item.kind === "material" ? 100000 : 999, Math.round(Number(quantity.value) || 1)));
       chosen.set(item.code, item.permanent ? 1 : (chosen.get(item.code) || 0) + count);
       draw();
     });
@@ -102,6 +104,7 @@
   }
 
   let grantGift = null, bulkGift = null;
+  window.lumiGiftBuilder = async (form) => { await loadChoices(); return gifts(form); };  // The adventure tab uses the same picker.
 
   async function loadChoices() {
     if (choices) return;
@@ -240,6 +243,7 @@
       return el("tr", {}, cell(entry.name), cell(KIND[entry.kind] || entry.kind), cell(number(entry.quantity)), cell(el("div", { className: "lumi-actions" }, amount, take)));
     }) : [empty(4, "Kho đồ trống.")]));
 
+    drawHero(data.adventure);
     const quests = ["daily", "weekly", "achievement"].flatMap((group) => data.quests[group].map((entry) => ({ ...entry, group: data.quests.labels[group] })));
     $("lpQuestProgress").replaceChildren(...quests.map((entry) => el("li", {}, el("strong", { textContent: entry.title }),
       badge(entry.claimed ? "Đã nhận" : entry.claimable ? "Chờ nhận" : `${entry.progress}/${entry.target}`, entry.claimed ? "badge-green" : entry.claimable ? "badge-yellow" : ""),
@@ -260,6 +264,28 @@
       cell((entry.points > 0 ? "+" : "") + number(entry.points)), cell(number(entry.balance_after)), cell([entry.order_id, entry.note].filter(Boolean).join(" • ") || "—"))) : [empty(5, "Chưa có bút toán.")]));
     $("lpActivity").textContent = data.activity.length
       ? `7 ngày gần đây: ${data.activity.map((row) => `${ACTIONS[row.action] || row.action} (${when(row.at)})`).join(", ")}.` : "Không có hoạt động nào trong 7 ngày gần đây.";
+  }
+
+  function drawHero(hero) {
+    if (!hero) {
+      $("lpHero").replaceChildren(stat("Phiêu lưu", "Chưa bắt đầu", "Tạo ở lần mở LUMI kế tiếp"));
+      $("lpGear").replaceChildren();
+      return;
+    }
+    const gear = (thing) => (thing ? `${thing.name}${thing.level ? ` +${thing.level}` : ""} ${thing.star}★` : "Chưa có");
+    $("lpHero").replaceChildren(
+      stat("Lực chiến", number(hero.power), `Lúc này ${number(hero.power_now)} • hệ ${ELEMENT[hero.element]}`),
+      stat("Ải / Tháp", `${hero.stage_best} / ${hero.tower_best}`, `Rương treo máy ${hero.afk.full ? "đã đầy" : `${hero.afk.minutes} phút`}`),
+      stat("Đấu trường", hero.tier, `${number(hero.elo)} Elo • thắng ${number(hero.wins)}, thua ${number(hero.losses)}`),
+      stat("Hóa hình", `${hero.forms_count}/${hero.forms_total}`, `Đã mở ${number(hero.eggs_opened)} trứng • chờ Epic ${hero.pity_epic}, Mythic ${hero.pity_mythic}`),
+      stat("Bang hội", hero.clan || "Chưa vào bang", hero.soul ? "Đã kết Soul Link" : "Chưa kết Soul Link"),
+      stat("Mã LUMI", hero.code, `Nhắc mỗi ngày: ${hero.reminder ? "bật" : "tắt"}`));
+    const line = (name, list, text) => el("p", {}, el("strong", { textContent: `${name}: ` }), list.length ? list.map(text).join(", ") : "chưa có");
+    $("lpGear").replaceChildren(
+      line("Vũ khí", hero.weapons, (thing) => `${gear(thing)}${thing.worn ? " (đang cầm)" : ""}`),
+      line("Thú cưỡi", hero.mounts, (thing) => `${thing.name}${thing.worn ? " (đang cưỡi)" : ""}`),
+      line("Hóa hình", hero.forms, (form) => `#${String(form.no).padStart(3, "0")} ${form.name} ${form.star}★`),
+      line("Voucher đã trúng", hero.vouchers, (row) => `${row.code} ${number(row.amount)}đ (còn ${number(row.left)}đ)`));
   }
 
   async function openPet(userId, { focus = true } = {}) {

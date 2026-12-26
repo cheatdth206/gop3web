@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from services.lumi import care, catalog, clock, counters, perks, pets, points, quests, rules
+from services.lumi import care, catalog, counters, perks, pets, points, quests, rules
 
 
 def _spend(db, pet, amount: int, op_key: str, note: str, ref: str) -> None:

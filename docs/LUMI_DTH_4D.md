@@ -227,3 +227,33 @@ Tắt `FEATURE_LUMI_PET`. Nếu cần gỡ code thì triển khai lại bản tr
 | Mã lỗi OpenRouter | [Errors](https://openrouter.ai/docs/api-reference/errors) |
 
 Three.js r128 giữ đúng bản mà file linh vật gốc dùng, giấy phép MIT, kèm `static/vendor/three/LICENSE`. Linh vật lấy từ file chủ shop gửi. Âm thanh được tổng hợp trong trình duyệt, không dùng tệp ngoài.
+
+## 11. Mở rộng hệ Pet (26/12/2026)
+
+### Có thêm gì
+
+| Phần | Nội dung | Tệp |
+|---|---|---|
+| Trang phục | 27 skin, 5 bậc (Common, Rare, Epic, Legendary, Mythic) theo chủ đề; xem trước, mua hoặc ghép bằng mảnh | `services/lumi/catalog.py`, `static/js/lumi/` |
+| Đồ ăn, đồ tắm | 10 món ăn, 4 đồ tắm, 1 bàn chải; thêm chỉ số Sạch sẽ, hiệu ứng tạm thời | `catalog.py`, `care.py` |
+| Lớn lên | 4 hình thái, 5 cấp phòng, nâng kỹ năng, nội tại theo skin | `growth.py`, `perks.py`, `rules.py` |
+| Sáu tính năng | Tiến hóa, nội tại, huấn luyện, thám hiểm treo máy, tâm trạng, sổ tay và bảng xếp hạng | `growth.py`, `training.py`, `expedition.py`, `codex.py` |
+| Nhiệm vụ | 7 hằng ngày, 5 hằng tuần, 15 thành tựu; nhận thưởng một lần mỗi kỳ | `quests.py`, `counters.py` |
+| Giới thiệu bạn bè | Mã và link riêng; chặn tự giới thiệu và tài khoản cũ; người mời được trả khi bạn ghé đủ số ngày hoặc có đơn | `referral.py` |
+| Quiz mỗi ngày | Tối đa 5 câu, khóa bằng ràng buộc trong cơ sở dữ liệu; AI soạn khi đã cấu hình, nếu không thì dùng ngân hàng 58 câu | `quiz.py`, `quiz_bank.py` |
+
+Bảng mới: `lumi_pet_extra`, `lumi_counters`, `lumi_quest_claims`, `lumi_quiz_attempts`, `lumi_trainings`, `lumi_expeditions`, `lumi_referral_codes`, `lumi_referrals`. Bảng được tạo tự động ở lần chạy đầu (phiên bản `2026_12_26_lumi_v2`); không cột cũ nào đổi.
+
+API Mini App thêm: `/wardrobe`, `/groom`, `/quests`, `/quests/claim`, `/quiz`, `/quiz/next`, `/quiz/answer`, `/growth/*`, `/train/*`, `/expeditions/*`, `/referral`, `/referral/redeem`, `/codex`, `/leaderboard`.
+
+### Quản trị ở `/admin/lumi`
+
+- **Thú cưng:** số liệu (cấp, hình thái, skin, điểm đã phát), danh sách có lọc và phân trang, hồ sơ từng thú, sửa chỉ số, tặng hoặc thu hồi vật phẩm, tặng quà hàng loạt (cần mật khẩu quản trị).
+- **Nhiệm vụ & thưởng:** bật tắt nhiệm vụ, đổi mục tiêu và điểm, thưởng giới thiệu, số câu và điểm quiz, hủy lời mời đáng ngờ, nhật ký trả lời quiz.
+
+Mọi thay đổi cần lý do, có mã chống gửi trùng và được ghi vào nhật ký quản trị. API: `/pets`, `/pets/analytics`, `/pets/choices`, `/pets/<id>` (`/edit`, `/grant`, `/revoke`), `/pets/bulk/preview`, `/pets/bulk/run`, `/quests`, `/quiz-logs`, `/referrals`, `/referrals/<id>/reject`.
+
+### Dữ liệu mẫu và việc cần làm khi phát hành
+
+- Skin, đồ và nhiệm vụ nằm trong code, không cần nạp. `python scripts/seed_lumi_demo.py` thêm người chơi mẫu vào **SQLite cục bộ**; script từ chối cơ sở dữ liệu khác.
+- Lệnh `/start lumi_<mã>` do Bot Khách xử lý: sau khi phát hành, đồng bộ webhook Bot Khách ở `/admin/telegram-broadcast`.

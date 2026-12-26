@@ -1,6 +1,6 @@
 # LUMI-DTH 4D: hồ sơ bàn giao
 
-Cập nhật 26/12/2026 (giờ Việt Nam). Nhánh `claude/amazing-pasteur-v3493t`. **Đã commit và push. Chưa gộp vào `main`, chưa triển khai, chưa nối bot thật.** Ba công tắc `FEATURE_LUMI_*` tắt sẵn, nên gộp code vào `main` chưa làm khách thấy gì mới, trừ phần nâng cấp Bot Admin (xem `docs/TELEGRAM_BOTS.md`).
+Cập nhật 26/12/2026 (giờ Việt Nam). Ba công tắc `FEATURE_LUMI_*` tắt sẵn trong code: chỗ nào chưa bật thì khách không thấy gì mới. Mục 1–10 là bản đầu, mục 11 là hệ Pet, **mục 12 là bản phiêu lưu 4D (V3)**.
 
 LUMI là thú cưng 3D/4D trong Telegram Mini App. Khách đã xác minh Telegram có một thú, nhận điểm từ đơn đã trả tiền, cho ăn, chơi, tắm, ngủ, mặc đồ và trò chuyện. Điểm LUMI là đơn vị riêng: không đổi ra tiền, không chạm ví, voucher hay hạng VIP.
 
@@ -257,3 +257,75 @@ Mọi thay đổi cần lý do, có mã chống gửi trùng và được ghi v�
 
 - Skin, đồ và nhiệm vụ nằm trong code, không cần nạp. `python scripts/seed_lumi_demo.py` thêm người chơi mẫu vào **SQLite cục bộ**; script từ chối cơ sở dữ liệu khác.
 - Lệnh `/start lumi_<mã>` do Bot Khách xử lý: sau khi phát hành, đồng bộ webhook Bot Khách ở `/admin/telegram-broadcast`.
+
+## 12. Bản phiêu lưu 4D, V3 (26/12/2026)
+
+![Màn phiêu lưu](lumi/phieu-luu.jpg)
+
+### Có thêm gì trong Mini App
+
+| Phần | Nội dung | Tệp |
+|---|---|---|
+| 100 hóa hình | Một ngôi sao, một bộ dựng hình: chất liệu, bảng màu, phụ kiện, hệ và độ hiếm của từng hóa hình là dữ liệu | `services/lumi/skin_registry.py` → `static/js/lumi/registry.js` (`python scripts/build_lumi_registry.py`), `kit.js`, `parts.js` |
+| 6 hệ vũ khí, 5 thú cưỡi | Mỗi hệ đánh một kiểu; mốc +7, +10, +12, +15 đổi hào quang và tia sét | `arsenal.py`, `weapons.js` |
+| Trận đấu | Chiến dịch 200 ải, tháp vô tận, đấu trường, giao hữu, Boss Thế Giới, Boss bang; vòng Nộ canh nhịp | `combat.py`, `battles.py`, `bosses.py`, `arena.js`, `battle.js` |
+| Lớn mạnh | Rèn +1 đến +15, khảm và ghép ngọc, lên sao, kỹ năng, thiên phú, Lực Chiến có bảng giải thích | `forge.py`, `hero.py`, `armory.js` |
+| Trứng Sao | Tỷ lệ hiện công khai trong app, bảo hiểm Sử thi 10 trứng và Thần thoại 80 trứng; món trùng thành mảnh; lò nung và cửa hàng mảnh | `gacha.py`, `forge.py` |
+| Treo máy | Rương nhàn rỗi tích tối đa 12 giờ, càn quét ải đã đạt 3 sao | `idle.py` |
+| Bạn bè | Thăm nhà bằng mã hoặc link, chúc phúc, Song Tinh kèm nhiệm vụ đôi hằng tuần, bang hội | `social.py`, `clans.py`, `social.js` |
+| Rương cột mốc | Quà trong game; voucher thật chỉ rơi khi Admin bật và ngân sách ngày còn | `vouchers.py` |
+| Thẻ chiến lực | Ảnh 9:16 hoặc 1:1 chụp LUMI đang mặc, vũ khí, Lực Chiến, danh hiệu đấu trường, mã QR giới thiệu | `booth.js` |
+
+Máy không có WebGL dùng bản 2D (`lite.js`, `arena-lite.js`) với cùng luật chơi.
+
+### Ai quyết định cái gì
+
+- **Server đánh cả trận.** `combat.py` là hàm thuần nhận hai đấu thủ và một hạt giống. Máy khách chỉ gửi "bắt đầu" và "bấm vòng Nộ lúc nào", server chấm nhịp và trả lại từng đoạn để diễn lại. Rèn, trứng, rương, điểm hạng cũng do server tính.
+- **Mỗi thao tác ghi có `op`.** Bấm đúp hoặc gửi lại trả đúng kết quả cũ. Mất mạng giữa chừng thì app hỏi `/api/lumi/operation/<op>`; câu trả lời của một trận kèm luôn trạng thái trận để vào tiếp.
+- **Voucher là tiền thật.** Tắt sẵn. Mỗi voucher phải trừ được vào ngân sách ngày bằng một câu lệnh cập nhật có điều kiện trước khi được tạo, thêm trần số lượng mỗi ngày và trần mỗi khách trong 30 ngày.
+- **AI không thấy dữ liệu khách.** `orders.py` chỉ đưa tên dịch vụ và trạng thái của đơn gần nhất. Tin của khách được đánh dấu là lời khách trong câu lệnh hệ thống. Cảm xúc AI trả về chỉ nhận bảy nhãn: `joy`, `love`, `wink`, `hungry`, `sleepy`, `battle`, `proud`.
+
+### Token AI dự phòng
+
+`/admin/lumi` → Kết nối: token chính và tối đa 8 token dự phòng, mỗi token có nhà cung cấp, model và địa chỉ riêng, đổi thứ tự bằng nút Lên, thử từng cái. Token bị từ chối, hết hạn mức hoặc không trả lời sẽ tạm nghỉ (sai khóa 1 giờ, hết hạn mức 30 phút, quá nhịp 1 phút) và token kế tiếp trả lời trong cùng yêu cầu. Hết token thì LUMI dùng câu có sẵn, không trừ điểm, và Bot Admin nhận cảnh báo. Token mã hóa trong bảng `lumi_ai_keys`; API chỉ trả `••••` và bốn ký tự cuối.
+
+### Quản trị game ở `/admin/lumi`
+
+| Mục | Mặc định |
+|---|---|
+| Tốc độ tiêu hao chỉ số, sản lượng treo máy, độ khó | 100% |
+| Năng lượng mỗi trận, lượt đấu trường | 5 · 5 lượt mỗi ngày |
+| Tỷ lệ trứng Thường / Hiếm / Sử thi / Thần thoại | 60% / 29% / 9,5% / 1,5% (tổng phải đủ 100%) |
+| Boss Thế Giới | 12:00–12:30 và 20:00–20:30, 3 lượt mỗi khung |
+| Voucher trong rương | **Tắt**. Khi bật: tối đa 100.000đ và 10 voucher mỗi ngày, tỷ lệ 5%, mỗi voucher 5.000–20.000đ, tối đa 2 voucher mỗi khách trong 30 ngày |
+| Link thăm bạn | Qua chat với bot. Chỉ chọn "Main Mini App" sau khi khai báo Main Mini App trong BotFather |
+
+Thêm: bảng theo dõi trong ngày, quà cho một người hoặc toàn server, danh sách và giải tán bang. API: `/ai/keys…`, `/live`, `/gifts…`, `/clans…`. Mọi thay đổi có nhật ký quản trị.
+
+### Bảng mới
+
+`lumi_heroes`, `lumi_gear`, `lumi_stages`, `lumi_battles`, `lumi_bosses`, `lumi_boss_damage`, `lumi_clans`, `lumi_clan_members`, `lumi_visits`, `lumi_souls`, `lumi_voucher_days`, `lumi_voucher_grants`, `lumi_ai_keys`, `lumi_ai_usage`, `lumi_gifts`, `lumi_gift_claims`. Tạo tự động ở lần chạy đầu (phiên bản `2026_12_26_lumi_v3`), không cột cũ nào đổi, chạy trên SQLite và PostgreSQL.
+
+### Sau khi phát hành
+
+1. Mở `/admin/lumi` một lần để tạo bảng, lúc vắng khách.
+2. Đồng bộ webhook Bot Khách ở `/admin/telegram-broadcast` để nhận lệnh và link `visit_<mã>` mới.
+3. Xem lại tỷ lệ trứng và **giữ voucher tắt** cho tới khi chốt ngân sách.
+4. Thêm ít nhất một token AI dự phòng và bấm thử.
+
+### Nghiệm thu V3
+
+"Mô phỏng" như ở mục 6: Telegram, AI và ngân hàng giả; code, cơ sở dữ liệu và trình duyệt Chromium là thật.
+
+| Việc | Kết quả | Trạng thái |
+|---|---|---|
+| Toàn bộ kiểm thử, LUMI tắt (SQLite) | 2.327 ca phía server đạt, 1 ca trượt là lỗi thật (dòng dưới), đã sửa và chạy lại đạt; 38 ca Mini App trên trình duyệt đạt | Đạt, mô phỏng |
+| Toàn bộ kiểm thử, LUMI bật | @@ON@@ | Đạt, mô phỏng |
+| Kiểm thử LUMI phía server trên PostgreSQL 16 | 338 ca đạt. Lượt đầu lộ 1 lỗi thật: gom nhóm theo biểu thức làm "Vận hành hôm nay" và bảng theo dõi ở `/admin/lumi` báo lỗi trên PostgreSQL | Đạt sau khi sửa |
+| Nâng cấp cơ sở dữ liệu của `main` | 77 → 93 bảng; mọi dòng của bảng cũ giữ nguyên, chỉ số phiên bản trong `dth_schema_meta` đổi; SQLite và PostgreSQL 16 | Đạt |
+| Chưa xác minh mở Mini App, `initData` giả hoặc quá hạn | Bị chặn ở API và thấy màn khóa | Đạt, mô phỏng |
+| Bấm đúp trứng, rèn, ghép ngọc; mất mạng đúng lúc vào trận | Một hiệu lực duy nhất, vào lại đúng trận | Đạt, mô phỏng |
+| Hết token AI | Chuyển token dự phòng, rồi tới câu có sẵn, không trừ điểm | Đạt, mô phỏng |
+| 100 hóa hình và 23 vũ khí, thú cưỡi | Trình duyệt dựng rồi gỡ từng cái, không sót lưới nào trong bộ nhớ | Đạt |
+| Màn nhỏ | Mọi màn phiêu lưu vừa khung ở 320×568 và 412×915 | Đạt, giả lập |
+| Bot thật, AI thật, điện thoại thật, FPS trên máy có GPU | | **Chưa chạy** |

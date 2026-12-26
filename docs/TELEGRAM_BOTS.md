@@ -17,6 +17,7 @@ Tài liệu này kiểm kê những gì hai bot nhận và gửi, cùng các lu�
 - **Trả lời nút bấm:** `answerCallbackQuery` gửi ngay sau khi kiểm tra secret và người bấm, trước khi ghi nhận `update_id`. Update trùng, nút cũ, người không có quyền và thao tác lỗi đều được trả lời. Kết quả hiện sau trên thẻ.
 - **Quyền:** Bot Admin kiểm tra lại người bấm ở mỗi nút, chỉ trong chat riêng. Bot Khách chỉ tin `from.id` của update; tên hay số tự gõ không xác minh được gì.
 - **Thao tác đổi dữ liệu:** thẻ hiện đối tượng, tác động và hai nút Xác nhận/Hủy ngay tại chỗ. Xác nhận dùng một lần, hết hạn sau 5 phút, gắn với Admin, thao tác, đối tượng và phiên bản dữ liệu đã xem. Dữ liệu đổi hoặc Admin khác làm trước thì không chạy và thẻ tải lại trạng thái mới.
+- **Bấm đúp:** trong Bot Khách, cùng một nút trên cùng một tin trong 0,7 giây chỉ chạy một lần; Bot Admin dùng xác nhận một lần, quà tặng gắn với đúng lần xác nhận đó.
 - **Nhóm:** cảnh báo gửi vào nhóm che số điện thoại, email, username, IP và nội dung khách nhắn; nút thao tác đổi thành liên kết mở chat riêng.
 - **Giao diện:** ưu tiên sửa thẻ tại chỗ. Tin chứa hàng đã giao, biên nhận và câu trả lời hỗ trợ không bị ghi đè: nút menu dưới các tin đó gửi thẻ mới.
 
@@ -29,6 +30,8 @@ Tài liệu này kiểm kê những gì hai bot nhận và gửi, cùng các lu�
 | `/admin` `/start` `/menu` `/help` | Màn chính |
 | `/tim MÃ` | Tìm đơn, giỏ, giao dịch, voucher |
 | `/khach` `/lumi` `/diem [mã đơn, SĐT, email, ID Telegram]` | Hồ sơ khách, điểm, LUMI |
+| `/ops` `/vanhanh` | Vận hành hôm nay: đơn, tiền vào, LUMI, Boss, ngân sách voucher, token AI |
+| `/qua` `/tang` `[SĐT, mã đơn, ID]` | Tặng quà LUMI cho một khách, hoặc cho toàn server khi không kèm gì |
 | `/health` `/suckhoe` | Kiểm tra nhanh hai bot, DB, đồng bộ điểm, AI LUMI, dịch vụ |
 | `/don` `/orders` `/pending`, `/duyet` `/day` `/sua` `/hoanthanh` `/huy` `/xoa MÃ` | Đơn hàng (lệnh đổi dữ liệu phải xác nhận) |
 | `/bank` `/unmatched` | Quét ngân hàng, giao dịch chưa khớp |
@@ -51,7 +54,7 @@ Tài liệu này kiểm kê những gì hai bot nhận và gửi, cùng các lu�
 | `v:` | Voucher | `mk` tạo, `tpa` cộng, `rv` thu hồi, `dlc` xóa |
 | `s:` | Dịch vụ, bảng giá | `tg` `csp` `prpt` `prt` |
 | `sh:` | Kho số, ví, nạp USDT | `uap` `urj` `oref` `odone`, khóa khách |
-| `lm:` | Khách & LUMI | `syn` đồng bộ đơn cũ, `retry` gửi lại tin, cộng/trừ điểm bằng tin trả lời |
+| `lm:` | Khách & LUMI | `syn` đồng bộ đơn cũ, `retry` gửi lại tin, cộng/trừ điểm bằng tin trả lời, `gv` tặng quà; `ops` vận hành và `gift` chọn quà chỉ xem |
 | `bc:` | Phát tin khách | gửi, hủy |
 | `cf:y:` `cf:n:` | Xác nhận, hủy | |
 
@@ -76,7 +79,7 @@ Khi `FEATURE_LUMI_BOTS=0`, menu giữ như trước, không có LUMI, điểm v�
 
 `/start` `/menu` `/lumi` `/diem` `/don MÃ` `/kho` `/nap` `/sodu` `/lichsu` `/dattruoc` `/partner` `/lang` `/help` `/hotro` `/cancel` `/mute` `/unmute`
 
-Liên kết mở bot: `start=lumi`, `login_…` và `acct_…` (đăng nhập, liên kết web), `ord_…` (đơn đã ký), `ref_…`, `ctv300`, `web`, `webnap_…`, `maint_…`.
+Liên kết mở bot: `start=lumi`, `lumi_<mã>` (lời mời), `visit_<mã>` (thăm nhà LUMI của bạn), `login_…` và `acct_…` (đăng nhập, liên kết web), `ord_…` (đơn đã ký), `ref_…`, `ctv300`, `web`, `webnap_…`, `maint_…`.
 
 ### Nhóm nút
 
@@ -85,6 +88,7 @@ Liên kết mở bot: `start=lumi`, `login_…` và `acct_…` (đăng nhập, l
 | `acc:link` `acc:new` `acc:web` | Trạng thái liên kết, xác minh bằng chính Telegram này, liên kết với tài khoản web |
 | `acc:me` `acc:pts[:id]` `acc:sync` | Tài khoản & điểm, lịch sử, cộng tiếp đơn cũ |
 | `acc:menu` | Đồng bộ lại nút LUMI cạnh ô nhập tin |
+| `lumi:open` `lumi:quiet` `lumi:remind` | Thẻ LUMI, tắt và bật lời nhắc mỗi ngày |
 | `ord:find` `ord:mine` `ord:chk:MÃ` `ord:confirm:` | Tra cứu, 10 đơn gần nhất, chi tiết, xác nhận đặt |
 | `menu:…` `cat:` `grp:` `pkg:` `mpkg:` `qty:` `zalo:` | Đặt dịch vụ |
 | `shop:` `wallet:` `svc:wpay:` | Kho số, ví, trả bằng ví |
@@ -96,6 +100,7 @@ Liên kết mở bot: `start=lumi`, `login_…` và `acct_…` (đăng nhập, l
 |---|---|
 | Xác minh Telegram thành công (từ web hoặc bot) | Thẻ chúc mừng, chỉ một thẻ mỗi tài khoản; lịch sử đơn dài thì sửa chính thẻ ấy khi cộng xong |
 | Đơn đã trả tiền, hoàn tất, hoàn voucher, lỗi, hủy | `telegram_order_notifications` giữ mỗi tin một lần và thử lại; tin "đã trả tiền" kèm số điểm LUMI |
+| LUMI đói hoặc rương nhàn rỗi đầy | Tối đa một tin mỗi ngày, có nút tắt ngay dưới tin |
 | Trả lời hỗ trợ, nạp ví, giao hàng số, đặt trước | Tin mới, không ghi đè |
 | Khóa, hủy liên kết, chuyển tài khoản | Đặt lại nút menu của riêng chat đó |
 

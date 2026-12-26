@@ -150,11 +150,14 @@ def test_every_script_and_picture_exists():
     assert "item-" in sheets
     for item in catalog.ITEMS.values():
         name = f"skin-{item.code}" if item.kind == "skin" else f"item-{item.code}"
+        if item.kind == "gem":  # The five levels of a gem share one picture.
+            name = name.rsplit("_", 1)[0]
         assert (IMAGES / f"{name}.webp").is_file(), name
         if item.kind in ("aura", "accessory"):
             assert (IMAGES / f"lite-{item.code}.webp").is_file()
     for skin in [*catalog.FREE_SKINS, "skin_midnight", "skin_mint"]:
-        assert (IMAGES / f"skin-{skin}.webp").is_file() and (IMAGES / f"lite-{skin}.webp").is_file()
+        assert (IMAGES / f"skin-{skin}.webp").is_file()
+        assert skin == catalog.FIRST_FORM.code or (IMAGES / f"lite-{skin}.webp").is_file()  # A form is one picture there.
 
 
 def test_every_item_mood_and_emotion_has_its_own_look():
@@ -172,12 +175,14 @@ def test_every_item_mood_and_emotion_has_its_own_look():
     looks = json.loads(result.stdout)
     assert set(looks["moods"]) == {"calm", "energetic", "hungry", "sleepy", "lonely", "dirty", "asleep"}
     emotions = looks["emotions"]
-    assert set(emotions) == {"joy", "love", "hungry", "sleepy", "fire", "proud", "wink"} == set(ai_client.EMOTIONS)
+    assert set(emotions) == {"joy", "love", "hungry", "sleepy", "battle", "proud", "wink"} == set(ai_client.EMOTIONS)
     colours = ("red", "green", "blue", "light")
     faces = {json.dumps({k: v for k, v in look.items() if k not in colours}, sort_keys=True) for look in emotions.values()}
     assert len(faces) == 7  # Different without looking at the colour.
     items, wardrobe = (JS / "items.js").read_text(), (JS / "wardrobe.js").read_text()
     for item in catalog.ITEMS.values():
+        if item.form or item.kind in ("weapon", "mount", "gem"):  # Built from data: tests/test_lumi_registry.py
+            continue
         source = wardrobe if item.kind in ("aura", "accessory") else (JS / "mascot.js").read_text() if item.kind == "skin" else items
         assert re.search(rf"\b{item.code}\b", source), item.code
 

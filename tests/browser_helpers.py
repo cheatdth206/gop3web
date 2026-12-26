@@ -79,5 +79,5 @@ def run_in_browser(body, args=()):
     finally:
         server.shutdown()
         server.server_close()
-    assert done.returncode == 0, done.stderr[-3000:]
+    assert done.returncode == 0, done.stderr[:1200] + "\n…\n" + done.stderr[-1800:]
     return json.loads(done.stdout.rsplit("@@", 1)[1])

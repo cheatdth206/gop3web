@@ -106,6 +106,7 @@ def bots(lumi_db, now, staff_messages, monkeypatch):
 
     monkeypatch.setattr(pool, "pooled_post", post)
     monkeypatch.setattr(customer_bot, "pooled_post", post)
+    monkeypatch.setattr(customer_bot._taps, "seconds", 0)  # Tests press faster than fingers; the lock has its own test.
     monkeypatch.setattr(admin_bot, "tg_api_call", admin_call)
     monkeypatch.setattr(customer_bot, "_call_telegram_bot_method_with_retry", customer_call)
     return bots
@@ -282,6 +283,60 @@ def test_quick_check_names_every_part_and_admits_what_was_not_measured(bots):
     assert ADMIN_TOKEN not in bots.text and BOT_TOKEN not in bots.text
 
 
+def test_order_card_leads_to_the_customer_and_the_pet(bots, lumi_db):
+    user = add_user(lumi_db())
+    add_order(lumi_db(), "MXQA0011", user=user)
+    bots.press("customer", CUSTOMER, "lumi:open")
+    bots.press("admin", ADMIN, "o:v:MXQA0011")
+    assert "👤 Hồ sơ & Pet khách" in [b["text"] for b in bots.buttons()]
+    bots.press("admin", ADMIN, bots.data("lm:own:"))
+    assert "Nguyễn An" in bots.text and "Lực chiến" in bots.text and hero_code(user) in bots.text
+    add_order(lumi_db(), "MXQA0012")
+    bots.press("admin", ADMIN, "lm:own:MXQA0012")
+    assert "chưa gắn với tài khoản" in bots.text
+
+
+def test_button_under_a_group_alert_opens_the_order(bots, lumi_db):
+    add_order(lumi_db(), "MXQA0013", user=add_user(lumi_db()))
+    bots.say("admin", ADMIN, "/start o_MXQA0013")
+    assert "MXQA0013" in bots.text and bots.data("o:rt:MXQA0013")
+
+
+def test_operations_of_today(bots, lumi_db):
+    add_user(lumi_db())
+    bots.press("customer", CUSTOMER, "lumi:open")
+    bots.say("admin", ADMIN, "/ops")
+    for part in ("Doanh thu", "Đang nuôi: <b>1</b>", "Vượt ải hôm nay", "AI hôm nay", "Boss thế giới", "Voucher từ rương"):
+        assert part in bots.text, part
+    bots.press("admin", ADMIN, "m:home")
+    assert "<b>1</b> khách nuôi" in bots.text
+    bots.press("admin", ADMIN, "m:dash")
+    assert "Token AI hôm nay" in bots.text and bots.data("lm:ops")
+
+
+@pytest.mark.parametrize("everybody", [False, True])
+def test_a_present_asks_first_and_is_sent_once(bots, lumi_db, everybody):
+    from models_lumi import LumiGift
+    from services.lumi import gifts
+
+    user = add_user(lumi_db())
+    bots.press("customer", CUSTOMER, "lumi:open")
+    bots.say("admin", ADMIN, "/qua" if everybody else f"/qua {CUSTOMER}")
+    yes, no = bots.ask(ADMIN, bots.data("lm:gv:egg:"))
+    assert "Trứng Sao 4D" in bots.text and ("toàn bộ khách" in bots.text) is everybody
+    bots.press("admin", ADMIN, no)
+    assert "Đã hủy" in bots.text and lumi_db().query(LumiGift).count() == 0
+    yes, _ = bots.ask(ADMIN, bots.data("lm:gv:egg:") if everybody else f"lm:gv:egg:{user.id}")
+    bots.press("admin", ADMIN, yes)
+    assert "Đã gửi" in bots.text and str(ADMIN) in bots.text, "who did it and when stays on the card"
+    bots.press("admin", ADMIN, yes)
+    db = lumi_db()
+    assert db.query(LumiGift).count() == 1
+    assert [gift["everybody"] for gift in gifts.mailbox(db, user.id)] == [everybody]
+    bots.press("customer", CUSTOMER, "lumi:open")
+    assert "<b>1</b> hộp quà" in bots.text
+
+
 # --- Every press is answered first -----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("bot, who, data", [
@@ -327,9 +382,10 @@ def menu_button(bots):
 def test_customer_verifies_in_the_bot(bots, lumi_db):
     bots.say("customer", CUSTOMER, "/start")
     first = bots.buttons()[0]
-    assert first["text"] == "🔒 Xác minh để mở LUMI"
+    assert first["text"] == "🐉 Vũ Trụ Pet 4D"
     bots.press("customer", CUSTOMER, first["callback_data"])
-    assert "Chưa xác minh" in bots.text and bots.data("acc:web")
+    assert "đã xác minh" in bots.text and "100 hóa hình" in bots.text and bots.data("acc:web")
+    assert "voucher" not in bots.text, "no voucher is promised while the shop gives none"
     bots.press("customer", CUSTOMER, bots.data("acc:new"))
 
     welcome = [p for p in bots.of("sendMessage") if "Xác minh thành công" in p["text"]]
@@ -354,8 +410,8 @@ def test_menu_has_the_required_rows(bots, lumi_db):
     bots.say("customer", CUSTOMER, "/start")
     rows = bots.card["reply_markup"]["inline_keyboard"]
     assert [[b["text"] for b in row] for row in rows[:3]] == [
-        ["🌟 Nuôi Thú Cưng LUMI-DTH 4D"], ["🔎 Tra cứu đơn", "⭐ Tài khoản & Điểm"],
-        ["🔗 Liên kết/Xác minh", "💬 Hỗ trợ trực tiếp"]]
+        ["🐉 Vũ Trụ Pet 4D"], ["📦 Tra cứu đơn hàng", "💎 Điểm & Hạng VIP"],
+        ["🔐 Xác minh tài khoản", "💬 Hỗ trợ 24/7"]]
     for data in ("ord:find", "acc:me", "acc:link", "menu:support"):
         bots.press("customer", CUSTOMER, data)
         card = bots.of("editMessageText")[-1]
@@ -454,7 +510,91 @@ def test_order_message_tells_the_points_once(bots, lumi_db):
         notify_customer_order_status(order, event, db=lumi_db())
         texts.append(bots.text)
         assert any("web_app" in b for b in bots.buttons())
-    assert "LUMI nhận được" in texts[0] and "LUMI nhận được" not in texts[1]
+    assert "Tinh Thạch" not in texts[0] and "vừa hấp thụ +" in texts[1]
+
+
+def test_intro_promises_vouchers_only_when_the_shop_gives_them(bots, lumi_db):
+    from services.lumi import settings as lumi_settings
+
+    with lumi_settings.new_session() as db:
+        lumi_settings.save(db, "voucher", {"enabled": True}, lumi_settings.load(db)["version"])
+        db.commit()
+    bots.press("customer", CUSTOMER, "lumi:open")
+    assert "voucher DTHub thật" in bots.text
+
+
+def test_a_second_tap_on_the_same_button_is_swallowed(bots, lumi_db, monkeypatch):
+    import services.telegram_customer_service as customer_bot
+
+    add_user(lumi_db())
+    monkeypatch.setattr(customer_bot._taps, "seconds", 30)
+    bots.press("customer", CUSTOMER, "acc:me", message_id=901)
+    assert bots.of("editMessageText")
+    bots.press("customer", CUSTOMER, "acc:me", message_id=901)
+    assert [name for name, _ in bots.calls] == ["answerCallbackQuery"]
+
+
+def test_vip_rank_only_for_a_verified_phone(bots, lumi_db, monkeypatch):
+    user = add_user(lumi_db())
+    db = lumi_db()
+    db.get(models.AuthUser, user.id).phone = "0900000001"
+    db.commit()
+    monkeypatch.setattr(models, "get_vip_discount", lambda *a, **k: {
+        "discount_pct": 5, "current_tier_name": "Vàng", "next_tier_name": "Kim Cương", "amount_to_next_tier": 120_000,
+        "progress_pct": 40})
+    bots.press("customer", CUSTOMER, "acc:me")
+    assert "Vàng" not in bots.text and "xác minh số điện thoại" in bots.text
+    db = lumi_db()
+    db.get(models.AuthUser, user.id).phone_verified_at = models.now_gmt7()
+    db.commit()
+    bots.press("customer", CUSTOMER, "acc:me")
+    assert "Vàng" in bots.text and "120.000đ" in bots.text
+
+
+def hero_code(user) -> str:
+    from models_lumi import LumiHero
+
+    models.SessionLocal.remove()
+    return models.SessionLocal().get(LumiHero, user.id).code
+
+
+def test_a_visit_link_leads_to_the_friend(bots, lumi_db):
+    host = add_user(lumi_db(), telegram_id="555000999", name="Hà")
+    bots.press("customer", 555000999, "lumi:open")
+    code = hero_code(host)
+    bots.say("customer", CUSTOMER, f"/start visit_{code}")
+    assert "đã xác minh" in bots.text and not any("web_app" in b for b in bots.buttons())
+    add_user(lumi_db())
+    bots.say("customer", CUSTOMER, f"/start visit_{code}")
+    opening = next(b for b in bots.buttons() if "web_app" in b)
+    assert opening["web_app"]["url"].endswith(f"/lumi?visit={code}") and "Nhà của" in bots.text
+    bots.say("customer", CUSTOMER, "/start visit_ZZZZZZZZ")
+    assert "Không tìm thấy" in bots.text
+
+
+def test_reminder_once_a_day_and_off_with_one_tap(bots, lumi_db, now):
+    from models_lumi import LumiHero
+    from services.lumi import links
+
+    user = add_user(lumi_db())
+    bots.press("customer", CUSTOMER, "lumi:open")
+    db = lumi_db()
+    db.get(LumiPet, user.id).last_interacted_at = now.value
+    db.commit()
+    now.forward(hours=13)
+    bots.calls.clear()
+    assert links.daily_job()["reminders"] == 1
+    sent = [p for p in bots.of("sendMessage") if "LUMI nhắn" in p["text"]]
+    assert len(sent) == 1 and "Rương treo máy đã đầy" in sent[0]["text"]
+    links.daily_job()
+    assert len([p for p in bots.of("sendMessage") if "LUMI nhắn" in p["text"]]) == 1
+    bots.press("customer", CUSTOMER, bots.data("lumi:quiet", sent[0]))
+    assert "Đã tắt nhắc" in bots.text and bots.data("lumi:remind")
+    now.forward(days=1)
+    bots.calls.clear()
+    assert links.daily_job()["reminders"] == 0
+    models.SessionLocal.remove()
+    assert models.SessionLocal().get(LumiHero, user.id).reminder_on is False
 
 
 def test_switch_off_keeps_the_menu_of_today(bots, lumi_db, monkeypatch):

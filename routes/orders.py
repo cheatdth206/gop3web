@@ -28,7 +28,8 @@ from utils import (
     classify_order_service_type, is_locket_order_classification,
     is_sale_campaign_active, apply_vip_discount_vnd,
     resolve_locket_package_pricing, validate_locket_order_package, compute_mxh_unit_and_total,
-    validate_mxh_link_platform, check_upstream_balance_guard, MXH_UNSAFE_TARGET_RE,
+    validate_mxh_link_platform, check_upstream_balance_guard, is_safe_mxh_target,
+    has_dangerous_url_scheme as _has_dangerous_url_scheme, MIN_VIETQR_AMOUNT, apply_vietqr_minimum,
 )
 from validation import (
     safe_json_dict,
@@ -75,7 +76,6 @@ def _resolve_private_vip_file(*parts: str):
 _order_ip_tracker = {}
 _order_ip_lock = threading.Lock()
 
-_DANGEROUS_URL_SCHEME_RE = re.compile(r"^\s*(?:javascript|data|vbscript|file)\s*:", re.IGNORECASE)
 _PUBLIC_PARTNER_NOISE_RE = re.compile(
     r"\b(?:autonhanh|auto\s*nhanh|tangtim|tang\s*tim|tikwm|thueapibank|followhot|postlike)(?:\.[a-z0-9-]+)?\b",
     re.IGNORECASE,
@@ -91,11 +91,6 @@ def _sanitize_optional_http_url(raw_val) -> str:
     if any(ch in val for ch in ('"', "'", "<", ">", "`", " ", "\t", "\r", "\n")):
         return ""
     return val
-
-
-def _has_dangerous_url_scheme(raw_val) -> bool:
-    s = str(raw_val or "").strip()
-    return bool(s and _DANGEROUS_URL_SCHEME_RE.match(s))
 
 
 def _atomic_expire_pending_order(db, order_id: str, allowed_statuses=("PENDING",)) -> bool:
@@ -1411,7 +1406,7 @@ def create_order():
             if _has_dangerous_url_scheme(raw_link):
                 return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
             link = clean_mxh_link(raw_link)
-            if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
+            if not is_safe_mxh_target(raw_link, link):
                 return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng hợp lệ."}), 400
 
         # Lọc đơn trùng (Anti-Overlap): Chặn tạo đơn mới nếu link đang có đơn PENDING hoặc PROCESSING
@@ -5642,7 +5637,7 @@ def validate_cart_item(item, service_type, service=None) -> tuple[bool, dict, st
         if _has_dangerous_url_scheme(raw_link):
             return False, {}, "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
         link = clean_mxh_link(raw_link)
-        if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
+        if not is_safe_mxh_target(raw_link, link):
             return False, {}, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ."
         plat_ok, plat_err = validate_mxh_link_platform(link, service, explicit_platform=str(item.get("platform") or ""))
         return (True, {"link": link}, "") if plat_ok else (False, {}, plat_err)
@@ -7436,6 +7431,27 @@ def api_get_gift_info(gift_token):
     return resp
 
 
+def premium_order_target_error(order, target):
+    """The checkout rule for the account of a Premium order, for targets that arrive after checkout."""
+    services = (config_manager.load_config() or {}).get("premium_services") or {}
+    platform = str(order.get_extra("platform") or "").strip().lower() if order is not None else ""
+    return validate_premium_target(target, platform, services.get(platform))
+
+
+def _premium_gift_target_error(gift_token, target):
+    db = models.SessionLocal()
+    try:
+        order = (
+            db.query(models.Order)
+            .join(models.GiftLink, models.GiftLink.order_code == models.Order.order_id)
+            .filter(models.GiftLink.gift_token == str(gift_token).strip())
+            .first()
+        )
+        return premium_order_target_error(order, target)
+    finally:
+        db.close()
+
+
 @orders_bp.route("/api/gift/<gift_token>/claim", methods=["POST"])
 def api_claim_gift(gift_token):
     try:
@@ -7528,6 +7544,9 @@ def api_claim_gift(gift_token):
             clean_target = clean_mxh_link(raw_target)
         else:
             clean_target = raw_target
+            target_error = _premium_gift_target_error(gift_token, clean_target) if svc_type == "premium" else None
+            if target_error:
+                return jsonify({"ok": False, "success": False, "msg": target_error}), 400
 
         if not clean_target:
             return jsonify({"ok": False, "success": False, "msg": "Thông tin tài khoản nhận quà không hợp lệ."}), 400
@@ -7545,7 +7564,7 @@ def api_claim_gift(gift_token):
                     "success": False,
                     "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
                 }), 400
-            if has_space or len(clean_target) < 4:
+            if not is_safe_mxh_target(raw_target, clean_target) or len(clean_target) < 4:
                 return jsonify({
                     "ok": False,
                     "success": False,
@@ -8752,10 +8771,13 @@ def _validate_and_clean_reward_target(service_type: str, raw_val: str) -> tuple[
         if _has_dangerous_url_scheme(raw):
             return False, "", "Đường dẫn mạng xã hội không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
         cleaned = clean_mxh_link(raw)
-        if not cleaned or _has_dangerous_url_scheme(cleaned) or len(cleaned) < 4 or any(ch.isspace() for ch in cleaned):
+        if not is_safe_mxh_target(raw, cleaned) or len(cleaned) < 4:
             return False, "", "Link/ID mạng xã hội không hợp lệ."
         return True, cleaned, ""
-    # premium
+    if st == "premium":
+        error = validate_premium_target(raw[:200])
+        if error:
+            return False, "", error
     if len(raw) < 3:
         return False, "", "Thông tin tài khoản/email nhận quà không hợp lệ."
     return True, raw[:200], ""

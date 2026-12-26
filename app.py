@@ -75,7 +75,8 @@ from utils import (
     format_datetime_vn,
     clean_mxh_link,
     extract_invite_code,
-    MXH_UNSAFE_TARGET_RE,
+    is_safe_mxh_target,
+    apply_vietqr_minimum,
     round_price_vnd,
     classify_order_service_type,
     is_locket_order_classification,
@@ -7474,7 +7475,7 @@ def create_mxh_order():
         if _has_dangerous_url_scheme(raw_link):
             return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
         link = clean_mxh_link(raw_link)
-        if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
+        if not is_safe_mxh_target(raw_link, link):
             return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
         fw_err = _check_firewall_after_target_extract(client_ip, zalo, link, raw_link)
         if fw_err is not None:
@@ -9362,7 +9363,7 @@ def customer_update_target():
             db_order.target = cleaned_val
         elif stype == "mxh":
             cleaned_val = clean_mxh_link(new_target)
-            if not cleaned_val or not (cleaned_val.startswith("http://") or cleaned_val.startswith("https://")):
+            if not is_safe_mxh_target(new_target, cleaned_val) or not cleaned_val.startswith(("http://", "https://")):
                 return jsonify({"success": False, "msg": "Link bài viết mạng xã hội phải bắt đầu bằng https:// hoặc http://"}), 400
             db_order.link = cleaned_val
             db_order.target = cleaned_val
@@ -9373,6 +9374,11 @@ def customer_update_target():
             db_order.username = cleaned_val
             db_order.target = cleaned_val
         else:
+            if stype == "premium":
+                from routes.orders import premium_order_target_error
+                target_error = premium_order_target_error(db_order, cleaned_val)
+                if target_error:
+                    return jsonify({"success": False, "msg": target_error}), 400
             db_order.target = cleaned_val[:256]
 
         db_order.set_extra("needs_customer_update", False)

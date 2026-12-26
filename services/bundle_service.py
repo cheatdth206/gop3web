@@ -34,6 +34,8 @@ import models
 from utils import (
     clean_locket_username,
     clean_mxh_link,
+    is_safe_mxh_target,
+    apply_vietqr_minimum,
     extract_invite_code,
     format_currency_vnd,
     now_gmt7,
@@ -44,6 +46,7 @@ from validation import (
     safe_float,
     safe_int,
     safe_str,
+    validate_premium_target,
     validate_required_vn_zalo,
 )
 
@@ -1696,7 +1699,7 @@ def _validate_and_resolve_child_target(item: dict, idx: int, raw_target_dict: di
     elif stype == "mxh":
         raw_link = safe_str(raw_target_dict.get("link") or raw_any, max_len=500)
         cleaned_link = clean_mxh_link(raw_link) if raw_link else ""
-        if not cleaned_link:
+        if not is_safe_mxh_target(raw_link, cleaned_link):
             raise ValueError(f"Món #{num} ({pkg_name}): Vui lòng nhập Link hoặc Username MXH hợp lệ.")
         link_val = cleaned_link
         target_val = cleaned_link
@@ -1706,8 +1709,11 @@ def _validate_and_resolve_child_target(item: dict, idx: int, raw_target_dict: di
             raw_target_dict.get("email") or raw_target_dict.get("account") or raw_target_dict.get("username") or raw_any,
             max_len=200,
         )
-        if not raw_acc or len(raw_acc) < 3:
-            raise ValueError(f"Món #{num} ({pkg_name}): Vui lòng nhập Email hoặc Tài khoản nhận gói Premium.")
+        platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
+        services = (config_manager.load_config() or {}).get("premium_services") or {}
+        target_error = validate_premium_target(raw_acc, platform, services.get(platform))
+        if target_error:
+            raise ValueError(f"Món #{num} ({pkg_name}): {target_error}")
         target_val = raw_acc
 
     else:

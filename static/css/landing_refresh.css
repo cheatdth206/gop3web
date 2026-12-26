@@ -3197,7 +3197,7 @@ body.lh-sheet-open #liveTickerToast {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    transform: none !important;
+    /* Never reset transform here: it also places things, such as the off-screen skip link. */
   }
   .lh-burst,
   .lh-burst-wrap,

@@ -2835,7 +2835,6 @@ animation: lhBurstShard 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 animation-duration: 0.01ms !important;
 animation-iteration-count: 1 !important;
 transition-duration: 0.01ms !important;
-transform: none !important;
 }
 .lh-burst,
 .lh-burst-wrap,

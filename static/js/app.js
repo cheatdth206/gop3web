@@ -5516,7 +5516,7 @@ function updateMxhFilterBadges() {
       btn.style.opacity = "1";
     } else {
       const cnt = servicesInPlat.filter(s => String(s.action || "").toLowerCase() === act).length;
-      btn.style.opacity = (cnt === 0) ? "0.35" : "1";
+      btn.style.opacity = (cnt === 0) ? "0.65" : "1";
     }
   });
 
@@ -5527,7 +5527,7 @@ function updateMxhFilterBadges() {
       btn.style.opacity = "1";
     } else {
       const cnt = servicesInPlat.filter(s => String(s.origin || "").toLowerCase() === orig).length;
-      btn.style.opacity = (cnt === 0) ? "0.35" : "1";
+      btn.style.opacity = (cnt === 0) ? "0.65" : "1";
     }
   });
 }

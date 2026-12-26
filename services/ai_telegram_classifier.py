@@ -378,6 +378,22 @@ def handle_classified_telegram_message(
         # An explicit order or phone identifier retains the ownership-checked lookup path.
         local_intent = {**local_intent, "intent": "hoi_don", "order_id": extract_order_id_from_text(text)}
     price_request = parse_price_request(text, context)
+    live_price = (price_request is not None and (price_request.get("platform") or price_request.get("action"))
+                  and local_intent["intent"] not in ("hoi_don", "khieu_nai"))
+    if live_price:
+        return send_live_price(price_request)
+    # Anything else the website answers (tools, VIP, LUMI, payment, warranty, support, how-tos) comes from
+    # the site's own content, so a question that only looks like a price question is not turned into one.
+    if local_intent["intent"] not in ("hoi_don", "khieu_nai"):
+        from services import web_knowledge
+        try:
+            known = web_knowledge.answer(text, audience="customer", http_post=http_post)
+        except Exception as exc:
+            logger.warning("Telegram site knowledge unavailable (%s)", type(exc).__name__)
+            known = None
+        if known:
+            send_fn(chat_id, known["reply"])
+            return {"action": "ai_site_answer", "intent": "khac", "reply": known["reply"], "source": known["source"]}
     if price_request is not None and local_intent["intent"] not in ("hoi_don", "khieu_nai"):
         return send_live_price(price_request)
 

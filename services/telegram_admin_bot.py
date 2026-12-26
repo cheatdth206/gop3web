@@ -6270,7 +6270,10 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
 
     # Read-only assistant; existing commands and ForceReply retain priority.
     from services.ai_admin_assistant import handle_admin_ai_message
-    ai_result = handle_admin_ai_message(message, active_cfg, is_admin=_is_admin, send_message=tg_send_message)
+    ai_result = handle_admin_ai_message(
+        message, active_cfg, is_admin=_is_admin, send_message=tg_send_message,
+        run_command=lambda synthetic: _process_telegram_message_impl(
+            synthetic, cfg=active_cfg, site_base_url=site_base_url, base_url=base_url))
     if ai_result is not None:
         return ai_result
 

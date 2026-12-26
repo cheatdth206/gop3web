@@ -35,7 +35,7 @@ import models
 
 Base = models.Base
 SCHEMA_KEY = "lumi_schema_version"
-SCHEMA_VERSION = "2026_12_26_lumi_v3"
+SCHEMA_VERSION = "2026_12_26_lumi_v4"
 
 # Autoincrement needs plain INTEGER on SQLite.
 _BigId = BigInteger().with_variant(Integer, "sqlite")
@@ -274,6 +274,21 @@ class LumiPetExtra(Base):
     best_streak = Column(Integer, nullable=False, default=0)
     streak_day = Column(String(10), nullable=False, default="")  # Asia/Ho_Chi_Minh
     created_at = Column(BigInteger, nullable=False, default=epoch)
+
+
+class LumiProfile(Base):
+    """How the pet and its owner present themselves. Only written while the pet row is locked."""
+    __tablename__ = "lumi_profiles"
+
+    user_id = Column(String(64), ForeignKey("auth_users.id"), primary_key=True)
+    pet_name = Column(String(24), nullable=False, default="")  # empty: the persona's name from /admin
+    title = Column(String(32), nullable=False, default="")     # code of an earned title
+    motto = Column(String(80), nullable=False, default="")
+    frame = Column(String(32), nullable=False, default="")     # code of an avatar frame
+    is_public = Column(Boolean, nullable=False, default=True)  # friends may open the home
+    prefs = Column(Text, nullable=False, default="{}")         # reminders and display choices
+    looks = Column(Text, nullable=False, default="{}")         # saved outfits
+    updated_at = Column(BigInteger, nullable=False, default=epoch)
 
 
 class LumiCounter(Base):
@@ -641,7 +656,7 @@ class LumiGiftClaim(Base):
 
 ALL_TABLES = tuple(cls.__table__ for cls in (
     LumiPet, LumiLedger, LumiPointCase, LumiInventory, LumiOperation, LumiGame, LumiChat,
-    LumiDailyQuota, LumiHealth, LumiOutbox, LumiPetExtra, LumiCounter, LumiQuestClaim, LumiQuizAttempt,
+    LumiDailyQuota, LumiHealth, LumiOutbox, LumiPetExtra, LumiProfile, LumiCounter, LumiQuestClaim, LumiQuizAttempt,
     LumiTraining, LumiExpedition, LumiReferralCode, LumiReferral,
     LumiHero, LumiGear, LumiStage, LumiBattle, LumiBoss, LumiBossDamage, LumiClan, LumiClanMember, LumiVisit,
     LumiSoul, LumiVoucherDay, LumiVoucherGrant, LumiAiKey, LumiAiUsage, LumiGift, LumiGiftClaim,

@@ -335,9 +335,17 @@
     if (closed) return answer;
     app.chat = answer.chat;
     accept(answer.state);
-    speak({ text: answer.turn.reply, emotion: answer.turn.emotion });
+    speak({ text: spoken(answer.turn.reply), emotion: answer.turn.emotion });
     return answer;
   };
+
+  /** What LUMI says aloud: no link read letter by letter, and of a long list only the start. The chat keeps all of it. */
+  function spoken(reply) {
+    const words = reply.replace(/\s*https?:\/\/\S+/g, "").trim();
+    if (words.length <= 300) return words || reply;
+    const cut = words.slice(0, 200);
+    return `${cut.slice(0, Math.max(cut.lastIndexOf("; "), cut.lastIndexOf(". "), cut.lastIndexOf(", "), 80))}… Mình ghi đủ trong khung chat nha!`;
+  }
 
   // --- Care -----------------------------------------------------------------------------------------------------
   /** One write to the server, then ``scene`` plays, then the new numbers land. Returns the answer or null. */
@@ -433,11 +441,11 @@
     dress();
   };
 
-  app.rename = async (nickname) => {
-    const answer = await care("/api/lumi/rename", { nickname });
+  app.rename = async (names) => {
+    const answer = await care("/api/lumi/rename", names);
     if (!answer) return null;
     await answer.done;
-    toast("Đã lưu. LUMI sẽ gọi bạn như vậy.", { kind: "good", seconds: 2.6 });
+    toast(names.pet_name ? `Từ giờ thú cưng của bạn tên là ${names.pet_name.trim()}.` : "Đã lưu. LUMI sẽ gọi bạn như vậy.", { kind: "good", seconds: 2.6 });
     chatter("rename");
     return answer;
   };

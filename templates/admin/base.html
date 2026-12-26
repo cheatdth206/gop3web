@@ -10,7 +10,7 @@
   <script>
     (function () {
       try {
-        if (localStorage.getItem('dth_admin_sidebar_collapsed') === '1') {
+        if (localStorage.getItem('dth_admin_sidebar_collapsed') === '1' && !window.matchMedia('(max-width: 1024px)').matches) {
           document.documentElement.classList.add('sidebar-collapsed-init');
         }
       } catch (e) {}

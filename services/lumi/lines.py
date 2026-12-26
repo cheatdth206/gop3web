@@ -92,7 +92,7 @@ BY_TOPIC = [
 ]
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     folded = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
     return re.sub(r"\s+", " ", "".join(ch for ch in folded if unicodedata.category(ch) != "Mn"))
 
@@ -120,13 +120,13 @@ def pick(state: dict, message: str = "", avoid=()) -> Line:
     pool: list[Line] = []
     values_of_order: dict = {}
     if state["mood"] != "asleep":
-        plain = _plain(message)
+        asked = plain(message)
         order = state.get("order")
-        if order and re.search(ORDER_WORDS, plain):
+        if order and re.search(ORDER_WORDS, asked):
             values_of_order = {"order_service": order["service"], "order_status": order["status"], "order_ago": order["ago"]}
             pool = ORDER_LINES
         else:
-            pool = next((lines for pattern, lines in BY_TOPIC if re.search(pattern, plain)), [])
+            pool = next((lines for pattern, lines in BY_TOPIC if re.search(pattern, asked)), [])
     streak = state.get("streak", 0)
     values = {"name": state["nickname"], "level": state["level"], "title": state["title"],
               "points": state["points"], "streak": streak, "power": f"{state.get('power', 0):,}".replace(",", "."),

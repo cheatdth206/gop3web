@@ -111,6 +111,12 @@
         if (app && app.openTelegramLink && this.inside) app.openTelegramLink(link);
         else root.open(link, "_blank", "noopener");
       },
+      /** A page of the shop, in the phone's browser, so the pet stays open behind it. */
+      openPage(url) {
+        const app = web();
+        if (app && app.openLink && this.inside) app.openLink(url);
+        else root.open(url, "_blank", "noopener");
+      },
       haptic: {
         select: () => buzz((h) => h.selectionChanged()),
         tap: () => buzz((h) => h.impactOccurred("light")),

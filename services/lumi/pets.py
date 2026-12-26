@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 import models
 from models_lumi import LumiGame, LumiInventory, LumiLedger, LumiOperation, LumiPet, LumiPointCase
-from services.lumi import care, catalog, clock, counters, perks, points, rules, settings as lumi_settings
+from services.lumi import care, catalog, clock, counters, perks, points, profile, rules, settings as lumi_settings
 
 OP_KEY = re.compile(r"[A-Za-z0-9_-]{16,64}")
 OPERATION_TTL = 7 * 86400
@@ -39,12 +39,12 @@ def default_nickname(user) -> str:
     return name.split()[-1][:24]
 
 
-def clean_nickname(value) -> str:
+def clean_nickname(value, label: str = "Biệt danh") -> str:
     if not isinstance(value, str):
-        raise ActionError("bad_nickname", "Biệt danh không hợp lệ.", 400)
+        raise ActionError("bad_nickname", f"{label} không hợp lệ.", 400)
     name = re.sub(r"\s+", " ", "".join(ch for ch in value if ch.isprintable() and ch not in "<>")).strip()
     if not 1 <= len(name) <= 24 or re.search(r"\d{6,}", name):
-        raise ActionError("bad_nickname", "Biệt danh dài 1 đến 24 ký tự và không chứa số điện thoại.", 400)
+        raise ActionError("bad_nickname", f"{label} dài 1 đến 24 ký tự và không chứa số điện thoại.", 400)
     return name
 
 
@@ -151,7 +151,7 @@ def snapshot(db, pet, conf: dict, now: int | None = None) -> dict:
         "server_time": now,
         "version": pet.version,
         "nickname": pet.owner_nickname,
-        "pet_name": conf["persona"]["name"],
+        "pet_name": profile.name_of(profile.of(db, pet.user_id), conf),
         "points": pet.points_balance - pet.points_held,
         "stats": {name: rules.shown(value) for name, value in ticks.items()},
         "rates": rates,
@@ -475,13 +475,24 @@ def equip(user_id: str, op_key: str, slot, code) -> dict:
     return act(user_id, "equip", op_key, {"slot": slot, "item": code}, change)
 
 
-def rename(user_id: str, op_key: str, nickname) -> dict:
-    name = clean_nickname(nickname)
+def rename(user_id: str, op_key: str, nickname=None, pet_name=None) -> dict:
+    """What LUMI calls its owner, and the pet's own name. Either or both."""
+    names = {}
+    if nickname is not None or pet_name is None:
+        names["nickname"] = clean_nickname(nickname)
+    if pet_name is not None:
+        names["pet_name"] = clean_nickname(pet_name, "Tên thú cưng")
+        if profile.reserved(names["pet_name"]):
+            raise ActionError("bad_nickname", "Tên này dễ nhầm với shop, chọn tên khác nhé.", 400)
 
     def change(db, pet, conf, now):
-        pet.owner_nickname = name
+        if "nickname" in names:
+            pet.owner_nickname = names["nickname"]
+        if "pet_name" in names:
+            row = profile.ensure(db, user_id, now)
+            row.pet_name, row.updated_at = names["pet_name"], now
 
-    return act(user_id, "rename", op_key, {"nickname": name}, change)
+    return act(user_id, "rename", op_key, names, change)
 
 
 # --- Game -------------------------------------------------------------------------------------------------
@@ -640,6 +651,7 @@ def merge_accounts(db, old_id: str, new_id: str) -> None:
     for model in (LumiOperation, LumiDailyQuota):
         db.query(model).filter(model.user_id == old_id).delete(synchronize_session=False)
     care.merge_extras(db, old_id, new_id)
+    profile.merge(db, old_id, new_id)
     hero.merge(db, old_id, new_id)
     db.delete(old)
     db.flush()

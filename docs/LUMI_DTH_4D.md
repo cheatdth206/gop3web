@@ -36,6 +36,7 @@ Lỗi thật tìm ra khi nghiệm thu, đã sửa và có ca kiểm thử giữ 
 | Điểm từ đơn, hoàn tiền, đồng bộ đơn cũ | `services/lumi/points.py`, `links.py`, `hooks.py` |
 | Chăm sóc, mua, trò chơi | `services/lumi/pets.py` |
 | Trò chuyện, gọi AI, câu phản xạ | `services/lumi/chat.py`, `ai_client.py`, `lines.py` |
+| LUMI biết về shop và luật chơi | `services/lumi/shop.py`, `guide.py`; nguồn chung với hai bot: `services/web_knowledge.py`, giá đang bán: `services/web_prices.py` |
 | Xác thực `initData`, khóa, nhóm thử | `services/lumi/auth.py` |
 | Tin Telegram gửi sau commit, sức khỏe | `services/lumi/outbox.py`, `cards.py`, `health.py` |
 | Cấu hình, token mã hóa, việc của Admin | `services/lumi/settings.py`, `staff.py` |

@@ -163,15 +163,13 @@
       pages = data.pages;
       page = Math.min(data.page, data.pages);
       $("lpRows").replaceChildren(...(data.pets.length ? data.pets.map((pet) => {
-        const open = el("button", { type: "button", className: "btn-admin-secondary", textContent: "Mở hồ sơ" });
-        open.dataset.pet = pet.user_id;
-        open.addEventListener("click", () => busy(open, () => openPet(pet.user_id)));
-        return el("tr", {}, cell(el("strong", { textContent: pet.name }), el("br"), el("small", { textContent: pet.telegram_id ? `Telegram ${pet.telegram_id}` : pet.user_id })),
-          cell(pet.nickname), cell(String(pet.level)), cell(pet.stage_name),
-          cell(...pet.flags.map((flag) => badge(FLAG[flag][0], FLAG[flag][1]))),
-          cell(pet.skin_name, el("br"), el("small", { textContent: pet.rarity_name })), cell(number(pet.points)), cell(when(pet.last_interacted_at)), cell(open));
-      }) : [empty(9, "Không có thú cưng nào khớp bộ lọc.")]));
-      $("lpPage").textContent = `Trang ${page}/${pages} • ${number(data.total)} thú`;
+        const edit = el("button", { type: "button", className: "btn-admin-secondary", textContent: "Chỉnh sửa", ariaLabel: `Chỉnh sửa ${pet.pet_name} của ${pet.name}` });
+        edit.dataset.pet = pet.user_id;
+        edit.addEventListener("click", () => busy(edit, () => openPet(pet.user_id)));
+        return el("tr", {}, cell(el("strong", { textContent: pet.pet_name })),
+          cell(pet.name, el("small", { textContent: pet.telegram_id ? `ID ${pet.telegram_id}` : "Chưa liên kết Telegram" })), cell(String(pet.level)), cell(edit));
+      }) : [empty(4, "Không có pet nào khớp.")]));
+      $("lpPage").textContent = `Trang ${page}/${pages} • ${number(data.total)} pet`;
       $("lpPrev").disabled = page <= 1;
       $("lpNext").disabled = page >= pages;
       say(note, "");
@@ -184,6 +182,8 @@
     event.preventDefault();
     filters = Object.fromEntries(new FormData(event.currentTarget));
     page = 1;
+    const more = ["status", "rarity", "stage"].filter((name) => filters[name]).length;
+    $("lpMoreCount").textContent = more ? `(đang bật ${more})` : "";
     disarmBulk();
     busy(event.submitter, loadList);
   });
@@ -206,7 +206,7 @@
 
   function drawPet(data) {
     const card = data.card, state = data.state;
-    $("lpName").textContent = `${card.nickname} • ${card.name}`;
+    $("lpName").textContent = `${state.pet_name} của ${card.name}`;
     $("lpWho").textContent = `${card.telegram_id ? `Telegram ${card.telegram_id} • ` : ""}${card.user_id} • tham gia ${when(card.created_at)}`;
     $("lpFacts").replaceChildren(
       stat("Cấp", `${card.level}`, `${number(card.exp)} EXP • ${state.title}`),
@@ -219,21 +219,23 @@
     before = {};
     const percent = { type: "number", min: 0, max: 100, step: 1 };
     $("lpEditFields").replaceChildren(
-      field("level", "Cấp", card.level, { type: "number", min: 1, max: choices.max_level, step: 1 }),
+      field("pet_name", "Tên pet", card.pet_name, { maxLength: 24, placeholder: state.pet_name }),
+      field("nickname", "Pet gọi khách là", card.nickname, { maxLength: 24, required: true }),
+      field("level", "Cấp (LV)", card.level, { type: "number", min: 1, max: choices.max_level, step: 1, required: true }),
+      field("points", "Điểm khả dụng", card.points, { type: "number", min: 0, step: 1, required: true }),
+      el("div", { className: "form-group lumi-wide" }, el("label", { htmlFor: "lpEditReason", textContent: "Lý do (ghi vào nhật ký)" }),
+        el("input", { className: "admin-input", id: "lpEditReason", name: "reason", minLength: 5, maxLength: 200, required: true, value: "Chỉnh sửa từ danh sách pet" })));
+    $("lpEditMore").replaceChildren(
       field("exp", "EXP", card.exp, { type: "number", min: 0, step: 1 }),
       field("fullness", "Độ no", state.stats.fullness, percent),
       field("energy", "Năng lượng", state.stats.energy, percent),
       field("happiness", "Vui vẻ", state.stats.happiness, percent),
       field("cleanliness", "Sạch sẽ", state.stats.cleanliness, percent),
       field("bond", "Thân mật", state.bond, { type: "number", min: 0, step: 1 }),
-      field("points", "Điểm khả dụng", card.points, { type: "number", min: 0, step: 1 }),
       field("stage", "Hình thái", state.stage, { options: choices.stages.map((entry) => [entry.code, entry.name]) }),
       field("room", "Phòng", state.room, { options: choices.rooms.map((entry) => [entry.code, entry.name]) }),
-      field("nickname", "Tên gọi khách", card.nickname, { maxLength: 24 }),
       field("mood", "Tâm trạng tạm thời", state.buffs.mood?.name || "", { options: [["", "Theo chỉ số"], ...choices.moods.map((mood) => [mood, mood])] }),
-      field("mood_hours", "Giữ tâm trạng (giờ)", 1, { type: "number", min: 1, max: 72, step: 1 }),
-      el("div", { className: "form-group lumi-wide" }, el("label", { htmlFor: "lpEditReason", textContent: "Lý do" }),
-        el("input", { className: "admin-input", id: "lpEditReason", name: "reason", minLength: 5, maxLength: 200, required: true })));
+      field("mood_hours", "Giữ tâm trạng (giờ)", 1, { type: "number", min: 1, max: 72, step: 1 }));
 
     $("lpInventory").replaceChildren(...(data.inventory.length ? data.inventory.map((entry) => {
       const amount = el("input", { className: "admin-input", type: "number", min: 1, max: entry.quantity, step: 1, value: 1, ariaLabel: `Số lượng thu hồi ${entry.name}`, hidden: entry.permanent });
@@ -326,7 +328,7 @@
       const changes = {};
       for (const [name, value] of new FormData(form)) {
         if (name === "reason" || name === "mood_hours" || value === before[name]) continue;
-        changes[name] = name === "nickname" || name === "mood" ? value : Number(value);
+        changes[name] = ["nickname", "pet_name", "mood"].includes(name) ? value : Number(value);
       }
       if ("mood" in changes && changes.mood) changes.mood_hours = Number(form.elements.mood_hours.value);
       if (!Object.keys(changes).length) { say(form, "Chưa có ô nào thay đổi.", "error"); return; }

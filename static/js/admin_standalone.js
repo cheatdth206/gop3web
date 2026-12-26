@@ -1,6 +1,13 @@
 /* Shared action handler for the server-rendered admin CRUD pages. */
 (function () {
   'use strict';
+  // On a phone every row is a card, and each cell needs its column's name beside it.
+  document.querySelectorAll('.admin-standalone table').forEach((table) => {
+    const names = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    table.querySelectorAll('tbody tr').forEach((row) => [...row.cells].forEach((cell, index) => {
+      if (!cell.hasAttribute('colspan') && names[index]) cell.dataset.label = names[index];
+    }));
+  });
   let pending = false;
   window.adminStandaloneMutation = async function (url, options, ui = {}) {
     if (pending) return;

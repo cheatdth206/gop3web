@@ -34,7 +34,7 @@ async function phone(data, { width = 375, height = 700, sdk = false, wait = true
     const note = (name) => (...a) => { tg.log.push([name, ...a]); };
     window.Telegram = { WebApp: { initData: new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '',
       isVersionAtLeast: () => true, ready: note('ready'), expand: note('expand'), setHeaderColor: note('header'), setBackgroundColor: note('page'),
-      setBottomBarColor: note('bar'), disableVerticalSwipes: note('swipes'), openTelegramLink: note('link'), close: note('close'),
+      setBottomBarColor: note('bar'), disableVerticalSwipes: note('swipes'), openTelegramLink: note('link'), openLink: note('page-link'), close: note('close'),
       safeAreaInset: { top: 30, bottom: 20 }, contentSafeAreaInset: { top: 14, bottom: 0 }, viewportHeight: innerHeight, viewportStableHeight: innerHeight,
       onEvent(name, run) { tg.handlers[name] = run; }, offEvent(name) { delete tg.handlers[name]; tg.log.push(['off', name]); },
       BackButton: { show: note('back-show'), hide: note('back-hide'), onClick(run) { tg.back = run; }, offClick() { tg.back = null; } },
@@ -426,6 +426,25 @@ def test_chat_on_the_stage_keeps_the_face_in_view(customer):
     assert result["face"] < result["sheet"]
     assert max(result["bottoms"]) <= 360
     assert len(rows(LumiChat, customer)) >= 1
+
+
+def test_asking_what_the_shop_sells_gives_the_list_and_a_page_to_tap(customer):
+    open_pet(customer)
+    result = browse(r"""
+      const page = await phone(S.me, { sdk: true });
+      await page.click('[data-action=chat]');
+      await page.fill('.chat-input', 'dthub bán những gì');
+      await page.click('.chat-send');
+      await page.waitForSelector('.say-page');
+      const link = page.locator('.say-page'), box = await link.boundingBox();
+      const spoken = await page.locator('#bubble').textContent();
+      await link.click();
+      const opened = await page.evaluate(() => tg.log.filter(([name]) => name === 'page-link'));
+      return { log: await page.locator('.says').innerText(), height: box.height, right: box.x + box.width, spoken, opened, still: await page.locator('.sheet-chat').isVisible() };
+    """, me=customer)
+    assert "Locket Gold" in result["log"] and "VietQR" in result["log"] and "http" not in result["log"] + result["spoken"]
+    assert result["height"] >= 44 and result["right"] <= 375
+    assert len(result["opened"]) == 1 and result["opened"][0][1].startswith("https://") and result["still"]
 
 
 # --- Locks -----------------------------------------------------------------------------------------------------------

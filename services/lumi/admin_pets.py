@@ -13,9 +13,9 @@ from sqlalchemy import func, or_, update
 
 import models
 from models_lumi import (LumiExpedition, LumiHero, LumiInventory, LumiLedger, LumiOperation, LumiPet, LumiPetExtra,
-                         LumiQuizAttempt, LumiReferral, LumiReferralCode, LumiTraining)
-from services.lumi import (ai_client, arsenal, care, catalog, clock, counters, hero, liveops, perks, pets, points, quests,
-                           rules, settings as lumi_settings, staff)
+                         LumiProfile, LumiQuizAttempt, LumiReferral, LumiReferralCode, LumiTraining)
+from services.lumi import (ai_client, arsenal, care, catalog, clock, counters, hero, liveops, perks, pets, points, profile,
+                           quests, rules, settings as lumi_settings, staff)
 from services.lumi.staff import StaffError
 
 PAGE_SIZE = 20
@@ -49,12 +49,14 @@ def _skins_of_rarity(rarity: str) -> list[str]:
 
 def _filtered(db, filters: dict):
     """The query behind the list and behind bulk gifts. ``status`` is applied by the caller: it depends on time."""
-    pet, extra, user = LumiPet, LumiPetExtra, models.AuthUser
-    query = db.query(pet, extra, user).join(user, user.id == pet.user_id).outerjoin(extra, extra.user_id == pet.user_id)
+    pet, extra, user, named = LumiPet, LumiPetExtra, models.AuthUser, LumiProfile
+    query = db.query(pet, extra, user).join(user, user.id == pet.user_id).outerjoin(extra, extra.user_id == pet.user_id)\
+        .outerjoin(named, named.user_id == pet.user_id)
     text = str(filters.get("q") or "").strip()[:80]
     if text:
         like = f"%{text.lower()}%"
         query = query.filter(or_(func.lower(user.display_name).like(like), func.lower(pet.owner_nickname).like(like),
+                                 func.lower(named.pet_name).like(like),
                                  func.lower(pet.user_id).like(like), user.telegram_id == text))
     rarity = filters.get("rarity")
     if rarity:
@@ -73,6 +75,12 @@ def _filtered(db, filters: dict):
     if status and status not in STATUSES:
         raise StaffError("Trạng thái không hợp lệ.")
     return query
+
+
+def _rows(db, found: list, now: int, conf: dict) -> list[dict]:
+    ids = [pet.user_id for pet, _, _ in found]
+    named = {row.user_id: row for row in db.query(LumiProfile).filter(LumiProfile.user_id.in_(ids))} if ids else {}
+    return [{**_row(*entry, now, conf), "pet_name": profile.name_of(named.get(entry[0].user_id), conf)} for entry in found]
 
 
 def _row(pet, extra, user, now: int, conf: dict) -> dict:
@@ -153,11 +161,11 @@ def list_pets(db, filters: dict) -> dict:
     query = _filtered(db, filters).order_by(func.coalesce(LumiPet.last_interacted_at, 0).desc(), LumiPet.user_id)
     status = filters.get("status")
     if status:
-        matching = [row for row in (_row(*found, now, conf) for found in query.all()) if status in row["flags"]]
-        total, rows = len(matching), matching[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
+        matching = [found for found in query.all() if status in _condition(found[0], found[1], now, conf)["flags"]]
+        total, rows = len(matching), _rows(db, matching[(page - 1) * PAGE_SIZE:page * PAGE_SIZE], now, conf)
     else:
         total = query.count()
-        rows = [_row(*found, now, conf) for found in query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all()]
+        rows = _rows(db, query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all(), now, conf)
     return {"pets": rows, "total": total, "page": page, "pages": max(1, -(-total // PAGE_SIZE))}
 
 
@@ -194,7 +202,8 @@ def detail(db, user_id: str) -> dict:
     totals = counters.read(db, user_id, [counters.ALL])
     return {
         "card": {**_row(pet, db.get(LumiPetExtra, user_id), user, now, conf), "created_at": pet.created_at,
-                 "spent": pet.points_spent, "exp": pet.exp},
+                 "spent": pet.points_spent, "exp": pet.exp,
+                 "pet_name": getattr(profile.of(db, user_id), "pet_name", "")},
         "state": pets.snapshot(db, pet, conf, now), "adventure": liveops.player(db, user_id),
         "inventory": sorted(inventory, key=lambda entry: (entry["kind"], entry["name"])),
         "quests": quests.board(db, pet, conf, now),
@@ -274,7 +283,7 @@ def _pay_points(db, user_id: str, amount: int, op_key: str, actor: str, note: st
 
 _STAT_LABELS = {"fullness": "Độ no", "energy": "Năng lượng", "happiness": "Vui vẻ", "cleanliness": "Sạch sẽ"}
 _EDITABLE = ("level", "exp", "fullness", "energy", "happiness", "cleanliness", "bond", "points", "stage", "room",
-             "nickname", "mood")
+             "nickname", "pet_name", "mood")
 
 
 def _clean_changes(changes) -> dict:
@@ -293,6 +302,11 @@ def _clean_changes(changes) -> dict:
     if "nickname" in changes:
         try:
             out["nickname"] = pets.clean_nickname(changes["nickname"])
+        except pets.ActionError as exc:
+            raise StaffError(exc.message) from None
+    if "pet_name" in changes:
+        try:  # Empty: back to the name every LUMI starts with.
+            out["pet_name"] = pets.clean_nickname(changes["pet_name"], "Tên thú cưng") if changes["pet_name"] else ""
         except pets.ActionError as exc:
             raise StaffError(exc.message) from None
     if "mood" in changes:
@@ -314,6 +328,7 @@ def edit(user_id: str, changes, reason, op_key, actor: str) -> dict:
         def read():
             return {"level": rules.level_of(pet.exp), "exp": pet.exp, "bond": extra.bond, "stage": extra.stage,
                     "room": extra.room, "nickname": pet.owner_nickname,
+                    "pet_name": getattr(profile.of(db, pet.user_id), "pet_name", ""),
                     "points": pet.points_balance - pet.points_held, "cleanliness": rules.shown(extra.cleanliness),
                     **{name: rules.shown(getattr(pet, name)) for name in rules.STATS},
                     "mood": perks.active_buffs(extra, now).get("mood", {}).get("name", "")}
@@ -332,6 +347,9 @@ def edit(user_id: str, changes, reason, op_key, actor: str) -> dict:
                 setattr(extra, name, changes[name])
         if "nickname" in changes:
             pet.owner_nickname = changes["nickname"]
+        if "pet_name" in changes:
+            named = profile.ensure(db, pet.user_id, now)
+            named.pet_name, named.updated_at = changes["pet_name"], now
         if "mood" in changes:
             buffs = perks.active_buffs(extra, now)
             buffs.pop("mood", None)

@@ -112,7 +112,7 @@
         if (shown !== home.code) { shown = home.code; app.setPreview({ skin: home.skin, aura: home.aura, accessory: home.accessory, stage: home.stage, weapon: home.weapon, weapon_level: home.weapon_level, mount: home.mount, soul: Boolean(home.soul) }); app.show.react("wink", 1.6); }
         const again = () => visit(code, from);
         return [
-          h("div", { class: "hero-card", "data-still": "true" }, skinPicture(home.skin, home.skin_name), h("span", { class: "hero-facts" }, h("span", { class: "hero-line" }, h("strong", {}, home.me ? "Nhà của bạn" : `LUMI của ${home.name}`)), power(home.power), h("span", { class: "hero-line" }, tier(home.tier), h("small", {}, `Cấp ${home.level} · ${home.stage_name}`)))),
+          h("div", { class: "hero-card", "data-still": "true" }, skinPicture(home.skin, home.skin_name), h("span", { class: "hero-facts" }, h("span", { class: "hero-line" }, h("strong", {}, home.me ? "Nhà của bạn" : `${home.pet_name} của ${home.name}`)), power(home.power), h("span", { class: "hero-line" }, tier(home.tier), h("small", {}, `Cấp ${home.level} · ${home.stage_name}`)))),
           h("dl", { class: "facts" }, [["Hóa hình", `${home.forms}/100`], ["Ải cao nhất", home.stage_best], ["Tầng tháp", home.tower], ["Thắng · thua", `${home.wins} · ${home.losses}`], ["Lượt chúc phúc", home.blessings], ["Điểm hạng", number(home.elo)]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, String(text))))),
           home.me ? note("info", "Đây là nhà của bạn. Gửi link cho bạn bè để họ xoa đầu LUMI nhé.") : [
             button([icon("heart"), home.blessed ? "Hôm nay đã chúc phúc" : "Xoa đầu chúc phúc"], async () => {

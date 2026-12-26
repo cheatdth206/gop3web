@@ -104,7 +104,7 @@ def customer(db, user) -> tuple[str, dict]:
     if card["has_pet"]:
         lines += [
             "",
-            f"🌟 LUMI cấp {card['level']} ({esc(card['title'])}), gọi khách là “{esc(card['nickname'])}”",
+            f"🌟 {esc(card['pet_name'])} cấp {card['level']} ({esc(card['title'])}), gọi khách là “{esc(card['nickname'])}”",
             f"⭐ Dùng được: <b>{fmt_points(card['balance'] - card['held'])}</b>"
             + (f", đang giữ {card['held']}" if card["held"] else "") + f", đã tiêu {card['spent']}",
             "📒 Sổ điểm khớp với số dư" if card["books_agree"]

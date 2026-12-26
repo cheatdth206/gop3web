@@ -953,6 +953,7 @@ def test_assistant_and_notifications_live_pricing_guides_and_strict_secret_redac
     r_ord = client.post(
         "/api/public/assistant",
         json={"message": "Kiểm tra giúp mình đơn #TTASSIST88"},
+        headers={"X-Order-Token": secret_token},  # the buyer; a stranger gets no order data
     )
     assert r_ord.status_code == 200
     d_ord = r_ord.get_json()
@@ -984,7 +985,7 @@ def test_assistant_and_notifications_live_pricing_guides_and_strict_secret_redac
         assert forbidden_secret not in raw_ord_low, f"Leaked {forbidden_secret!r} in assistant order response"
 
     # 4. GET /api/public/notifications?orders=TTASSIST88
-    r_notif = client.get("/api/public/notifications?orders=TTASSIST88")
+    r_notif = client.get("/api/public/notifications?orders=TTASSIST88", headers={"X-Order-Token": secret_token})
     assert r_notif.status_code == 200
     d_notif = r_notif.get_json()
     assert d_notif["ok"] is True

@@ -18,11 +18,12 @@ import secrets
 import sys
 import urllib.parse
 
-from flask import Blueprint, g, jsonify, make_response, redirect, render_template, request
+from flask import Blueprint, g, jsonify, make_response, redirect, render_template, request, session
 from sqlalchemy.exc import IntegrityError
 
 import models
 from config_manager import config_manager
+from routes.orders import order_status_caller_identity, order_status_caller_is_owner
 from services.cache_headers import set_edge_cache, set_no_store
 from services.catalog_registry import (
     _classify_mxh_item,
@@ -165,6 +166,14 @@ def _serialize_public_ticket(ticket) -> dict:
     d["zalo_phone"] = _mask_buyer_phone(raw_phone) if raw_phone else ""
     d["telegram_chat_id"] = ""
     return d
+
+
+def _ticket_opened_by_this_browser(ticket_code: str) -> bool:
+    return ticket_code in (session.get("support_tickets") or [])
+
+
+def _remember_ticket_opened_by_this_browser(ticket_code: str) -> None:
+    session["support_tickets"] = ([c for c in (session.get("support_tickets") or []) if c != ticket_code] + [ticket_code])[-10:]
 
 
 def _has_vip_nocache_query() -> bool:
@@ -374,21 +383,19 @@ def api_create_verified_review():
     db = models.SessionLocal()
     try:
         order = db.get(models.Order, order_code)
-        if order is None:
-            return jsonify({"ok": False, "error": f"Không tìm thấy đơn hàng #{order_code}."}), 404
+        # Ownership first, with one answer for "no such order" and "not your order".
+        order_zalo_digits = re.sub(r"\D", "", str(order.zalo or "")) if order is not None else ""
+        if len(order_zalo_digits) < 4 or order_zalo_digits[-4:] != zalo_last4:
+            return jsonify({
+                "ok": False,
+                "error": "Mã đơn hoặc 4 chữ số cuối SĐT Zalo không khớp.",
+            }), 403
 
         if str(order.status or "").strip().upper() != "COMPLETED":
             return jsonify({
                 "ok": False,
                 "error": "Chỉ đơn hàng đã HOÀN TẤT (COMPLETED) mới đủ điều kiện gửi đánh giá xác thực hệ thống.",
             }), 400
-
-        order_zalo_digits = re.sub(r"\D", "", str(order.zalo or ""))
-        if len(order_zalo_digits) < 4 or order_zalo_digits[-4:] != zalo_last4:
-            return jsonify({
-                "ok": False,
-                "error": "4 chữ số cuối SĐT Zalo không khớp với đơn hàng này.",
-            }), 403
 
         existing = db.query(models.VerifiedReview).filter_by(order_code=order_code).first()
         if existing is not None:
@@ -496,6 +503,13 @@ def api_create_public_support_ticket():
         msg = res["message"]
         ticket_code = str(res.get("ticket_code") or ticket.ticket_code or "")
         created_new = bool(res.get("created_new", True))
+        if created_new:
+            _remember_ticket_opened_by_this_browser(ticket_code)
+        ticket_view = _serialize_public_ticket(ticket)
+        if not _ticket_opened_by_this_browser(ticket_code):
+            # The message joined a conversation opened elsewhere with the same phone or order code.
+            # Typing a phone number is no proof of being that customer: show nothing of theirs.
+            ticket_view = {k: ticket_view.get(k) for k in ("id", "ticket_code", "status")}
         msg_text = (
             f"Đã tạo phiếu hỗ trợ #{ticket_code}. Admin sẽ phản hồi sớm nhất!"
             if created_new
@@ -506,7 +520,7 @@ def api_create_public_support_ticket():
             "success": True,
             "created_new": created_new,
             "admin_notified": bool(res.get("admin_notified")),
-            "ticket": _serialize_public_ticket(ticket),
+            "ticket": ticket_view,
             "message": msg.to_dict(),
             "msg": msg_text,
         }), 201
@@ -524,9 +538,11 @@ def api_get_public_support_ticket(ticket_code: str):
     if not code:
         return jsonify({"ok": False, "error": "Thiếu mã phiếu hỗ trợ."}), 400
 
+    # The conversation is private: only the browser that opened the ticket (or an admin) may read it.
+    may_read = _ticket_opened_by_this_browser(code) or order_status_caller_identity()[0]
     db = models.SessionLocal()
     try:
-        ticket = db.query(models.SupportTicket).filter_by(ticket_code=code).first()
+        ticket = db.query(models.SupportTicket).filter_by(ticket_code=code).first() if may_read else None
         if ticket is None:
             return jsonify({"ok": False, "error": f"Không tìm thấy phiếu #{code}."}), 404
         messages = (
@@ -1124,10 +1140,11 @@ def _build_assistant_reply(message: str, explicit_order_code: str, db) -> dict:
     detected_code = _extract_order_code_from_input(explicit_order_code, message)
     folded = _fold_vi_lower(message)
 
-    # 1. Order Lookup Flow (Strict PII & Partner Masking)
+    # 1. Order Lookup Flow (Strict PII & Partner Masking). Only the buyer gets an answer about the
+    # order: everyone else reads the same text whether or not the code exists.
     if detected_code:
         order = db.get(models.Order, detected_code)
-        if order is not None:
+        if order is not None and order_status_caller_is_owner(order):
             summary = _build_safe_order_summary(order, db=db)
             reply_txt, actions, chips = _format_order_assistant_reply(summary)
             return {
@@ -1154,7 +1171,7 @@ def _build_assistant_reply(message: str, explicit_order_code: str, db) -> dict:
                 .order_by(models.Order.created_at.asc())
                 .all()
             )
-            if children:
+            if children and all(order_status_caller_is_owner(c) for c in children):
                 total_amt = sum(int(getattr(c, "amount", 0) or 0) for c in children)
                 statuses = [str(getattr(c, "status", "PENDING") or "PENDING").upper() for c in children]
                 done_cnt = sum(1 for st in statuses if st in ("COMPLETED", "DONE", "SUCCESS"))
@@ -1182,14 +1199,14 @@ def _build_assistant_reply(message: str, explicit_order_code: str, db) -> dict:
         return {
             "ok": True,
             "success": True,
-            "intent": "order_not_found",
+            "intent": "order_verify_required",
             "reply": (
-                f"Không tìm thấy đơn hàng #{detected_code} trong hệ thống. "
-                "Bạn vui lòng kiểm tra lại đúng mã đơn (VD: HL..., TT..., LK..., CS..., PR...) "
-                "hoặc bấm Gửi Ticket Hỗ Trợ bên dưới để Admin đối soát giúp bạn nhé."
+                f"Để xem đơn #{detected_code}, bạn vui lòng mở trang Tra cứu và nhập mã đơn cùng số điện thoại đã đặt. "
+                "DTHub chỉ gửi thông tin đơn cho chủ đơn. Nếu vẫn không thấy đơn, hãy kiểm tra lại mã "
+                "(VD: HL..., TT..., LK..., CS..., PR...) hoặc bấm Gửi Ticket Hỗ Trợ bên dưới."
             ),
             "quick_chips": ["Thanh toán VietQR bao lâu?", "Chính sách bảo hành", "Bảng giá dịch vụ"],
-            "actions": [{"label": "Mở tab Tra cứu", "url": "/?tab=lookup"}],
+            "actions": [{"label": "Mở trang Tra cứu", "url": "/tra-cuu"}],
             "order_summary": None,
             "can_escalate_ticket": True,
             "ticket_prefill": {
@@ -1468,6 +1485,7 @@ def api_public_assistant():
     message = safe_str(data.get("message") or data.get("q") or data.get("text"), max_len=1000)
     explicit_order_code = safe_str(data.get("order_code") or data.get("order_id"), max_len=64)
 
+    order_status_caller_identity()
     db = models.SessionLocal()
     try:
         payload = _build_assistant_reply(message, explicit_order_code, db)
@@ -1647,6 +1665,8 @@ def api_public_notifications():
             if len(order_ids) >= 20:
                 break
 
+    if order_ids:
+        order_status_caller_identity()
     db = models.SessionLocal()
     try:
         items: list[dict] = []
@@ -1713,7 +1733,7 @@ def api_public_notifications():
             by_oid = {str(o.order_id or "").upper(): o for o in matched_orders}
             for oid in order_ids:
                 o = by_oid.get(oid)
-                if o is None:
+                if o is None or not order_status_caller_is_owner(o):
                     continue
                 summary = _build_safe_order_summary(o, db=db)
                 st = summary["status"]

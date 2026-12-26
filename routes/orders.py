@@ -28,7 +28,8 @@ from utils import (
     classify_order_service_type, is_locket_order_classification,
     is_sale_campaign_active, apply_vip_discount_vnd,
     resolve_locket_package_pricing, validate_locket_order_package, compute_mxh_unit_and_total,
-    validate_mxh_link_platform, check_upstream_balance_guard, MXH_UNSAFE_TARGET_RE,
+    validate_mxh_link_platform, check_upstream_balance_guard, is_safe_mxh_target,
+    has_dangerous_url_scheme as _has_dangerous_url_scheme, MIN_VIETQR_AMOUNT, apply_vietqr_minimum,
 )
 from validation import (
     safe_json_dict,
@@ -75,7 +76,6 @@ def _resolve_private_vip_file(*parts: str):
 _order_ip_tracker = {}
 _order_ip_lock = threading.Lock()
 
-_DANGEROUS_URL_SCHEME_RE = re.compile(r"^\s*(?:javascript|data|vbscript|file)\s*:", re.IGNORECASE)
 _PUBLIC_PARTNER_NOISE_RE = re.compile(
     r"\b(?:autonhanh|auto\s*nhanh|tangtim|tang\s*tim|tikwm|thueapibank|followhot|postlike)(?:\.[a-z0-9-]+)?\b",
     re.IGNORECASE,
@@ -91,11 +91,6 @@ def _sanitize_optional_http_url(raw_val) -> str:
     if any(ch in val for ch in ('"', "'", "<", ">", "`", " ", "\t", "\r", "\n")):
         return ""
     return val
-
-
-def _has_dangerous_url_scheme(raw_val) -> bool:
-    s = str(raw_val or "").strip()
-    return bool(s and _DANGEROUS_URL_SCHEME_RE.match(s))
 
 
 def _atomic_expire_pending_order(db, order_id: str, allowed_statuses=("PENDING",)) -> bool:
@@ -1111,7 +1106,7 @@ def create_order():
                 if (
                     existing_hl
                     and order_owned_by_current_browser(existing_hl)
-                    and existing_hl.amount == amount
+                    and existing_hl.amount == apply_vietqr_minimum(amount)
                     and str(existing_hl.package_id or "") == hl_service_key
                     and req_z_norm
                     and ex_z_norm
@@ -1172,7 +1167,7 @@ def create_order():
             custom_packs = 4
         else:
             ok_cp, custom_packs, cp_err = parse_strict_int_bounded(
-                raw_custom_packs, min_v=1, max_v=10000, label="Số lượng gói tùy chọn"
+                raw_custom_packs, min_v=1, max_v=500, label="Số lượng gói tùy chọn"
             )
             if not ok_cp:
                 return jsonify({"success": False, "msg": cp_err}), 400
@@ -1236,7 +1231,7 @@ def create_order():
                 if (
                     existing_cs
                     and order_owned_by_current_browser(existing_cs)
-                    and existing_cs.amount == amount
+                    and existing_cs.amount == apply_vietqr_minimum(amount)
                     and str(existing_cs.package_id or "") == package_id
                     and req_z_norm
                     and ex_z_norm
@@ -1330,7 +1325,7 @@ def create_order():
                 if (
                     existing_lk
                     and order_owned_by_current_browser(existing_lk)
-                    and existing_lk.amount == amount
+                    and existing_lk.amount == apply_vietqr_minimum(amount)
                     and ex_pkg == pkg_type
                     and req_z_norm
                     and ex_z_norm
@@ -1411,7 +1406,7 @@ def create_order():
             if _has_dangerous_url_scheme(raw_link):
                 return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
             link = clean_mxh_link(raw_link)
-            if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
+            if not is_safe_mxh_target(raw_link, link):
                 return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng hợp lệ."}), 400
 
         # Lọc đơn trùng (Anti-Overlap): Chặn tạo đơn mới nếu link đang có đơn PENDING hoặc PROCESSING
@@ -1505,7 +1500,7 @@ def create_order():
                 if (
                     existing_mxh
                     and order_owned_by_current_browser(existing_mxh)
-                    and existing_mxh.amount == amount
+                    and existing_mxh.amount == apply_vietqr_minimum(amount)
                     and str(existing_mxh.package_id or "") == str(service_id)
                     and req_z_norm
                     and ex_z_norm
@@ -1610,7 +1605,7 @@ def create_order():
                 if (
                     existing_pr
                     and order_owned_by_current_browser(existing_pr)
-                    and existing_pr.amount == amount
+                    and existing_pr.amount == apply_vietqr_minimum(amount)
                     and str(existing_pr.package_id or "") == str(pkg_id)
                     and req_z_norm
                     and ex_z_norm
@@ -1752,6 +1747,16 @@ def create_order():
                 elif service_type == "locket":
                     db_order.partner_status = "SUCCESS"
             db_order.extra_data = json.dumps(extra_obj)
+
+        payable = apply_vietqr_minimum(db_order.amount)
+        if payable != int(db_order.amount or 0):
+            # The order must carry what the customer really transfers, the same as the cart.
+            db_order.set_extra("vietqr_min_topup", payable - int(db_order.amount))
+            db_order.amount = payable
+            db_order.amount_formatted = format_currency_vnd(payable)
+            db_order.qr_url = _create_payment_qr_details(
+                payable, db_order.order_id, bank_id, bank_name, acc_no, acc_name
+            )["qr_url"]
 
         db.add(db_order)
         db.commit()
@@ -3137,29 +3142,25 @@ def submit_review():
     provided_token = safe_str(data.get("token") or data.get("order_token") or request.headers.get("X-Order-Token"), max_len=128)
     provided_phone = normalize_phone_vn(safe_str(data.get("zalo") or data.get("phone"), max_len=32))
 
+    # Checked before the order is loaded: the check uses (and closes) the same thread-local session.
+    is_admin = order_status_caller_identity()[0]
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter_by(order_id=order_id).first()
-        if not order:
+        if not order and is_admin:
             return jsonify({"success": False, "msg": "Không tìm thấy đơn hàng."}), 404
 
-        if str(order.status or "").upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
-            return jsonify({"success": False, "msg": "Chỉ đơn hàng đã thanh toán mới có thể gửi đánh giá."}), 400
-
-        is_admin = False
-        try:
-            from routes.admin import is_admin_authenticated
-            is_admin = bool(is_admin_authenticated())
-        except Exception:
-            is_admin = False
-
+        # Ownership first, with one answer for "no such order" and "not your order".
         if not is_admin:
-            order_tok = str(order.token or "").strip()
-            order_phone = normalize_phone_vn(order.zalo or "")
+            order_tok = str(order.token or "").strip() if order else ""
+            order_phone = normalize_phone_vn(order.zalo or "") if order else ""
             tok_ok = bool(order_tok and provided_token and hmac.compare_digest(provided_token, order_tok))
             phone_ok = bool(order_phone and provided_phone and provided_phone == order_phone)
             if not (tok_ok or phone_ok):
                 return jsonify({"success": False, "msg": "Cần xác thực chủ đơn hàng (token đơn hoặc SĐT Zalo đã đặt) để gửi đánh giá."}), 403
+
+        if str(order.status or "").upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            return jsonify({"success": False, "msg": "Chỉ đơn hàng đã thanh toán mới có thể gửi đánh giá."}), 400
 
         existing_rev = db.query(models.Review).filter_by(order_id=order_id).first()
         if existing_rev is not None:
@@ -5543,7 +5544,6 @@ def _load_cart_pricing_config():
     return cfg
 
 
-MIN_VIETQR_AMOUNT = 2000
 
 
 class CartPriceChangedError(ValueError):
@@ -5646,7 +5646,7 @@ def validate_cart_item(item, service_type, service=None) -> tuple[bool, dict, st
         if _has_dangerous_url_scheme(raw_link):
             return False, {}, "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
         link = clean_mxh_link(raw_link)
-        if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
+        if not is_safe_mxh_target(raw_link, link):
             return False, {}, "Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ."
         plat_ok, plat_err = validate_mxh_link_platform(link, service, explicit_platform=str(item.get("platform") or ""))
         return (True, {"link": link}, "") if plat_ok else (False, {}, plat_err)
@@ -7440,6 +7440,27 @@ def api_get_gift_info(gift_token):
     return resp
 
 
+def premium_order_target_error(order, target):
+    """The checkout rule for the account of a Premium order, for targets that arrive after checkout."""
+    services = (config_manager.load_config() or {}).get("premium_services") or {}
+    platform = str(order.get_extra("platform") or "").strip().lower() if order is not None else ""
+    return validate_premium_target(target, platform, services.get(platform))
+
+
+def _premium_gift_target_error(gift_token, target):
+    db = models.SessionLocal()
+    try:
+        order = (
+            db.query(models.Order)
+            .join(models.GiftLink, models.GiftLink.order_code == models.Order.order_id)
+            .filter(models.GiftLink.gift_token == str(gift_token).strip())
+            .first()
+        )
+        return premium_order_target_error(order, target)
+    finally:
+        db.close()
+
+
 @orders_bp.route("/api/gift/<gift_token>/claim", methods=["POST"])
 def api_claim_gift(gift_token):
     try:
@@ -7532,6 +7553,9 @@ def api_claim_gift(gift_token):
             clean_target = clean_mxh_link(raw_target)
         else:
             clean_target = raw_target
+            target_error = _premium_gift_target_error(gift_token, clean_target) if svc_type == "premium" else None
+            if target_error:
+                return jsonify({"ok": False, "success": False, "msg": target_error}), 400
 
         if not clean_target:
             return jsonify({"ok": False, "success": False, "msg": "Thông tin tài khoản nhận quà không hợp lệ."}), 400
@@ -7541,7 +7565,6 @@ def api_claim_gift(gift_token):
             return _build_firewall_block_response(fw_clean_reason)
 
         if svc_type == "mxh":
-            has_space = any(ch.isspace() for ch in clean_target)
             lower_target = clean_target.lower()
             if _has_dangerous_url_scheme(raw_target) or _has_dangerous_url_scheme(clean_target):
                 return jsonify({
@@ -7549,7 +7572,7 @@ def api_claim_gift(gift_token):
                     "success": False,
                     "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
                 }), 400
-            if has_space or len(clean_target) < 4:
+            if not is_safe_mxh_target(raw_target, clean_target) or len(clean_target) < 4:
                 return jsonify({
                     "ok": False,
                     "success": False,
@@ -8756,10 +8779,13 @@ def _validate_and_clean_reward_target(service_type: str, raw_val: str) -> tuple[
         if _has_dangerous_url_scheme(raw):
             return False, "", "Đường dẫn mạng xã hội không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
         cleaned = clean_mxh_link(raw)
-        if not cleaned or _has_dangerous_url_scheme(cleaned) or len(cleaned) < 4 or any(ch.isspace() for ch in cleaned):
+        if not is_safe_mxh_target(raw, cleaned) or len(cleaned) < 4:
             return False, "", "Link/ID mạng xã hội không hợp lệ."
         return True, cleaned, ""
-    # premium
+    if st == "premium":
+        error = validate_premium_target(raw[:200])
+        if error:
+            return False, "", error
     if len(raw) < 3:
         return False, "", "Thông tin tài khoản/email nhận quà không hợp lệ."
     return True, raw[:200], ""

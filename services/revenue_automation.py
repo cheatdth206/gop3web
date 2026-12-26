@@ -1263,13 +1263,13 @@ def claim_premium_order_warranty(
     sess = _new_session()
     try:
         order = sess.query(models.Order).filter(models.Order.order_id == clean_oid).first()
-        if order is None:
-            return {"ok": False, "error": "Không tìm thấy đơn phù hợp hoặc bạn chưa xác thực quyền sở hữu đơn."}, 404
 
-        # Strict buyer authorization gate
+        # Strict buyer authorization gate; an unknown code gets the same answer as someone else's order.
         order_uid = str(getattr(order, "user_id", "") or "").strip()
         authorized = False
-        if order_uid:
+        if order is None:
+            pass
+        elif order_uid:
             if current_user and str(current_user.get("id") or "") == order_uid:
                 authorized = True
         else:
@@ -1281,7 +1281,7 @@ def claim_premium_order_warranty(
                 if p_in and p_ord and p_in == p_ord:
                     authorized = True
 
-        if not authorized and share_token:
+        if order is not None and not authorized and share_token:
             from services.order_lookup_service import verify_order_share_token
             if verify_order_share_token(order, share_token):
                 authorized = True

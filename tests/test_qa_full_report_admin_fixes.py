@@ -167,6 +167,11 @@ def test_dispatching_orders_count_as_revenue_everywhere(admin):
     assert "20.000" in json.dumps(stats, ensure_ascii=False)
 
 
+def test_public_sales_numbers_and_pay_for_me_use_the_same_paid_statuses():
+    from routes import pay_for_me, storefront_boost
+    assert set(pay_for_me._PAID_STATUSES) == set(storefront_boost._PAID_STATUSES) == set(models.PAID_STATUSES)
+
+
 def test_unknown_cost_order_is_not_counted_as_pure_profit():
     known = _paid("MXKNOWN1", service_type="mxh")
     unknown = _paid("LKUNKN01", cash=50000, cost=0)

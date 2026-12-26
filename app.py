@@ -75,7 +75,8 @@ from utils import (
     format_datetime_vn,
     clean_mxh_link,
     extract_invite_code,
-    MXH_UNSAFE_TARGET_RE,
+    is_safe_mxh_target,
+    apply_vietqr_minimum,
     round_price_vnd,
     classify_order_service_type,
     is_locket_order_classification,
@@ -5635,7 +5636,7 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
             "voucher_discount": 0,
             "voucher_initial_amount": 0,
             "voucher_remaining_after": 0,
-            "final_amount": amt,
+            "final_amount": apply_vietqr_minimum(amt),
             "covers_full": False,
         }
     try:
@@ -5651,7 +5652,7 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
     )
     if not vres.get("ok"):
         return {"ok": False, "error": vres.get("error") or "Mã voucher không hợp lệ."}
-    final_amt = int(vres["final_amount"])
+    final_amt = apply_vietqr_minimum(vres["final_amount"])
     return {
         "ok": True,
         "applied": True,
@@ -5991,7 +5992,7 @@ def _find_strict_reusable_pending_order(
     tgt_str = str(target or "").strip()
     if not stype or not tgt_str:
         return None
-    amt_int = int(amount or 0)
+    amt_int = apply_vietqr_minimum(amount)
     plat_low = str(platform or "").strip().lower()
 
     db = models.SessionLocal()
@@ -6605,7 +6606,7 @@ def create_chungsuc_order():
     from services.partner_tiers import group_vip
     vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=clean_code), cfg, "chungsuc", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
-    amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
+    amount = apply_vietqr_minimum(apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000))
 
     bal_ok, bal_msg = check_upstream_balance_guard(
         cfg,
@@ -7474,7 +7475,7 @@ def create_mxh_order():
         if _has_dangerous_url_scheme(raw_link):
             return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
         link = clean_mxh_link(raw_link)
-        if not link or _has_dangerous_url_scheme(link) or MXH_UNSAFE_TARGET_RE.search(link):
+        if not is_safe_mxh_target(raw_link, link):
             return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
         fw_err = _check_firewall_after_target_extract(client_ip, zalo, link, raw_link)
         if fw_err is not None:
@@ -9307,18 +9308,19 @@ def customer_update_target():
     db = models.SessionLocal()
     try:
         db_order = db.query(models.Order).filter_by(order_id=order_id).first()
-        if not db_order:
+        if not db_order and caller_is_admin:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
-        # 1. Ownership verification (required unless authenticated Admin)
+        # 1. Ownership verification (required unless authenticated Admin). An unknown code gets the
+        # same answer as someone else's order, so this cannot confirm that a code exists.
         if not caller_is_admin:
             owner_ok = False
-            ord_tok = str(db_order.token or "").strip()
+            ord_tok = str(db_order.token or "").strip() if db_order else ""
             if provided_token and ord_tok and hmac.compare_digest(provided_token, ord_tok):
                 owner_ok = True
             else:
                 norm_prov = normalize_phone_vn(provided_zalo)
-                norm_ord = normalize_phone_vn(db_order.zalo)
+                norm_ord = normalize_phone_vn(db_order.zalo) if db_order else ""
                 if norm_prov and norm_ord and hmac.compare_digest(norm_prov, norm_ord):
                     owner_ok = True
             if not owner_ok:
@@ -9361,7 +9363,7 @@ def customer_update_target():
             db_order.target = cleaned_val
         elif stype == "mxh":
             cleaned_val = clean_mxh_link(new_target)
-            if not cleaned_val or not (cleaned_val.startswith("http://") or cleaned_val.startswith("https://")):
+            if not is_safe_mxh_target(new_target, cleaned_val) or not cleaned_val.startswith(("http://", "https://")):
                 return jsonify({"success": False, "msg": "Link bài viết mạng xã hội phải bắt đầu bằng https:// hoặc http://"}), 400
             db_order.link = cleaned_val
             db_order.target = cleaned_val
@@ -9372,6 +9374,11 @@ def customer_update_target():
             db_order.username = cleaned_val
             db_order.target = cleaned_val
         else:
+            if stype == "premium":
+                from routes.orders import premium_order_target_error
+                target_error = premium_order_target_error(db_order, cleaned_val)
+                if target_error:
+                    return jsonify({"success": False, "msg": target_error}), 400
             db_order.target = cleaned_val[:256]
 
         db_order.set_extra("needs_customer_update", False)
@@ -12243,33 +12250,12 @@ def api_submit_public_review():
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
-        if not order:
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": "Không tìm thấy mã đơn hàng này trong hệ thống.",
-                "msg": "Không tìm thấy mã đơn hàng này trong hệ thống.",
-            }), 404
-
-        if str(order.status or "").strip().upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
-                "msg": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
-            }), 400
-
-        order_phone = normalize_phone_vn(order.zalo or "")
+        # Ownership first, with one answer for "no such order" and "not your order".
+        order_phone = normalize_phone_vn(order.zalo or "") if order else ""
         order_digits = re.sub(r"\D+", "", order_phone)
-        if not order_digits or len(order_digits) < 4:
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": "Đơn hàng này không có SĐT Zalo xác thực để đánh giá công khai.",
-                "msg": "Đơn hàng này không có SĐT Zalo xác thực để đánh giá công khai.",
-            }), 403
-
-        if len(verifier_digits) == 4:
+        if len(order_digits) < 4:
+            matched = False
+        elif len(verifier_digits) == 4:
             matched = hmac.compare_digest(order_digits[-4:], verifier_digits)
         else:
             provided_norm = normalize_phone_vn(raw_verifier)
@@ -12279,9 +12265,17 @@ def api_submit_public_review():
             return jsonify({
                 "ok": False,
                 "success": False,
-                "error": "SĐT Zalo hoặc 4 số cuối không khớp với chủ đơn hàng.",
-                "msg": "SĐT Zalo hoặc 4 số cuối không khớp với chủ đơn hàng.",
+                "error": "Mã đơn, SĐT Zalo hoặc 4 số cuối không khớp.",
+                "msg": "Mã đơn, SĐT Zalo hoặc 4 số cuối không khớp.",
             }), 403
+
+        if str(order.status or "").strip().upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
+                "msg": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
+            }), 400
 
         existing_rev = db.query(models.Review).filter(models.Review.order_id == order.order_id).first()
         if existing_rev is not None:

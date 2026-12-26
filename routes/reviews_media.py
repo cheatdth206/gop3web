@@ -72,34 +72,33 @@ def _verify_review_eligibility(
         return None, "Vui lòng nhập mã đơn hàng cần đánh giá."
 
     order = db.query(models.Order).filter(models.Order.order_id == clean_oid).first()
+    order_uid = str(getattr(order, "user_id", "") or "").strip()
     if order is None:
-        return None, "Không tìm thấy đơn hàng hợp lệ để đánh giá."
+        is_owner = False
+    elif order_uid:
+        # Path 1: Authenticated owner
+        is_owner = bool(current_user) and str(current_user.get("id") or "") == order_uid
+    else:
+        # Path 2: Verified D1 lookup session cookie for this exact order
+        cookie_oid, _ = verify_lookup_session_cookie(request, expected_order_id=clean_oid)
+        is_owner = cookie_oid == clean_oid
+        # Path 3: Inline D1 order_code + full normalized phone match
+        provided_phone = normalize_vn_phone(phone)
+        stored_phone = normalize_vn_phone(getattr(order, "zalo", "") or "")
+        if not is_owner and provided_phone and stored_phone and len(provided_phone) >= 9:
+            is_owner = hmac.compare_digest(provided_phone.encode("utf-8"), stored_phone.encode("utf-8"))
+
+    # One answer for "no such order" and "not your order": it must not confirm that a code exists.
+    if not is_owner:
+        return None, (
+            "Vui lòng đăng nhập tài khoản đã đặt đơn, hoặc nhập đúng mã đơn và số điện thoại đặt hàng "
+            "trước khi đánh giá."
+        )
 
     # Server MUST check completed status (never trust client)
     if canonical_status_key(order.status) != "completed":
         return None, "Chỉ đơn hàng ở trạng thái hoàn tất mới được gửi đánh giá."
-
-    order_uid = str(getattr(order, "user_id", "") or "").strip()
-
-    # Path 1: Authenticated owner
-    if order_uid:
-        if current_user and str(current_user.get("id") or "") == order_uid:
-            return order, None
-        return None, "Bạn chỉ có thể đánh giá đơn hàng thuộc tài khoản của mình."
-
-    # Path 2: Verified D1 lookup session cookie for this exact order
-    cookie_oid, _ = verify_lookup_session_cookie(request, expected_order_id=clean_oid)
-    if cookie_oid == clean_oid:
-        return order, None
-
-    # Path 3: Inline D1 order_code + full normalized phone match
-    provided_phone = normalize_vn_phone(phone)
-    stored_phone = normalize_vn_phone(getattr(order, "zalo", "") or "")
-    if provided_phone and stored_phone and len(provided_phone) >= 9:
-        if hmac.compare_digest(provided_phone.encode("utf-8"), stored_phone.encode("utf-8")):
-            return order, None
-
-    return None, "Vui lòng đăng nhập tài khoản hoặc xác thực mã đơn + số điện thoại đặt hàng trước khi đánh giá."
+    return order, None
 
 
 @reviews_media_bp.route("/api/reviews/v2", methods=["GET"])

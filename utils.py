@@ -189,6 +189,27 @@ def extract_invite_code(text):
 
 # Whitespace, markup and quotes never belong in an MXH link or username.
 MXH_UNSAFE_TARGET_RE = re.compile(r"[\s<>\"'`]")
+_DANGEROUS_URL_SCHEME_RE = re.compile(r"^\s*(?:javascript|data|vbscript|file)\s*:", re.IGNORECASE)
+
+# VietQR cannot charge less than this.
+MIN_VIETQR_AMOUNT = 2000
+
+
+def apply_vietqr_minimum(amount) -> int:
+    """What the customer really pays by VietQR. 0 (paid in full by a voucher) stays 0."""
+    amt = int(amount or 0)
+    return MIN_VIETQR_AMOUNT if 0 < amt < MIN_VIETQR_AMOUNT else amt
+
+
+def has_dangerous_url_scheme(raw_val) -> bool:
+    return bool(_DANGEROUS_URL_SCHEME_RE.match(str(raw_val or "")))
+
+
+def is_safe_mxh_target(raw_val, cleaned) -> bool:
+    """An MXH link or username without markup, spaces or a script scheme. Every order channel uses this."""
+    return bool(cleaned) and not (
+        has_dangerous_url_scheme(raw_val) or has_dangerous_url_scheme(cleaned) or MXH_UNSAFE_TARGET_RE.search(cleaned)
+    )
 
 
 def clean_mxh_link(text):

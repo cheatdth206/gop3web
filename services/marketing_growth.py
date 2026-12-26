@@ -664,7 +664,9 @@ def submit_verified_order_review(
     user_id: str,
     rating: int,
     content: str,
+    owns_order=None,
 ) -> tuple[dict[str, Any], int]:
+    """`owns_order(order)` is the caller's own proof for an order that is not tied to `user_id`."""
     ensure_growth_security_tables()
     oid = str(order_id or "").strip()
     uid = str(user_id or "").strip()
@@ -680,8 +682,11 @@ def submit_verified_order_review(
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == oid).first()
-        if order is None:
-            return {"ok": False, "error": "Không tìm thấy đơn hàng."}, 404
+        # The reward coupon belongs to the buyer: one answer for "no such order" and "not your order".
+        if order is None or not (
+            str(order.user_id or "").strip() == uid or (owns_order is not None and owns_order(order))
+        ):
+            return {"ok": False, "error": "Không tìm thấy đơn hàng của bạn."}, 404
         if str(order.status or "").strip().lower() not in COMPLETED_ORDER_STATUSES:
             return {"ok": False, "error": "Chỉ đơn hàng đã hoàn tất mới được đánh giá."}, 400
 

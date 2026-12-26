@@ -374,7 +374,7 @@ def answer_admin_question(question: str, cfg: dict | None = None, *, explicit: b
         db.close()
 
 
-def handle_admin_ai_message(message: dict, cfg: dict, *, is_admin, send_message):
+def handle_admin_ai_message(message: dict, cfg: dict, *, is_admin, send_message, run_command=None):
     """Return None for messages belonging to existing commands; otherwise handle safely."""
     text = str(message.get("text") or "").strip()
     if not text:
@@ -399,8 +399,18 @@ def handle_admin_ai_message(message: dict, cfg: dict, *, is_admin, send_message)
         sent = send_message(chat_id, "Trợ lý AI Admin đang tắt.")
         return {"ok": bool(isinstance(sent, dict) and sent.get("ok")), "handled": True, "is_admin": True}
     try:
+        from services import telegram_admin_agent as agent
+        history = lambda: __import__("services.telegram_conversation", fromlist=["_admin_history"])._admin_history(chat_id)  # noqa: E731
+        if question and agent.is_action_request(question):
+            # A request to change something: the real command runs and asks for confirmation itself.
+            handled = agent.handle(message, question, send_message=send_message, run_command=run_command, history_fn=history)
+            if handled is not None:
+                return handled
         reply = answer_admin_question(question, cfg, explicit=explicit)
         if question and reply == _HELP:
+            handled = agent.handle(message, question, send_message=send_message, run_command=run_command, history_fn=history)
+            if handled is not None:
+                return handled
             from services.telegram_conversation import admin_chat
             reply = admin_chat(question, chat_id)
     except Exception:

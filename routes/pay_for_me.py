@@ -32,7 +32,7 @@ import models
 logger = logging.getLogger("routes.pay_for_me")
 pay_for_me_bp = Blueprint("pay_for_me_bp", __name__)
 
-_PAID_STATUSES = frozenset({"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE"})
+_PAID_STATUSES = frozenset(models.PAID_STATUSES)
 _CANCELLED_STATUSES = frozenset({"CANCELLED", "CANCELED", "REFUNDED"})
 
 _PROVIDER_NOISE_RE = re.compile(
@@ -572,21 +572,22 @@ def create_pay_for_me_link():
     db = models.SessionLocal()
     try:
         resolved = _resolve_order_or_cart(db, raw_code, is_cart_hint=is_cart_hint)
-        if not resolved:
+        # An unknown code gets the same answer as someone else's order.
+        if not resolved and is_admin:
             return _no_store_response(
                 {"ok": False, "success": False, "msg": "Không tìm thấy đơn hàng hoặc giỏ hàng hợp lệ."},
                 404,
             )
 
-        code = resolved["order_code"]
-        is_cart = bool(resolved["is_cart"])
-        if not _verify_pay_for_me_owner(db, code, is_cart, provided_token, provided_zalo):
+        code = resolved["order_code"] if resolved else ""
+        is_cart = bool(resolved and resolved["is_cart"])
+        if not resolved or not _verify_pay_for_me_owner(db, code, is_cart, provided_token, provided_zalo):
             return _no_store_response(
                 {
                     "ok": False,
                     "success": False,
                     "code": "PAY_FOR_ME_FORBIDDEN",
-                    "msg": "Thông tin xác thực không khớp với chủ đơn hàng, không thể tạo hoặc ghi đè liên kết.",
+                    "msg": "Mã đơn hoặc thông tin xác thực không khớp với chủ đơn hàng, không thể tạo hoặc ghi đè liên kết.",
                 },
                 403,
             )

@@ -200,36 +200,51 @@ def _public_warranty(row):
     return html.escape(_extract_warranty_label(row))
 
 
+def _candidate(cfg, service_id, row, requested_qty):
+    """The package as it can be ordered now, or None when it is closed, hidden or has no valid price."""
+    if service_id in ("", "None") or not isinstance(row, dict):
+        return None
+    if row.get("active", True) is False or row.get("admin_disabled") or row.get("upstream_available", True) is False or row.get("is_maintenance") or row.get("enabled", True) is False or row.get("is_active", True) is False:
+        return None
+    if re.search(r"\b(?:test|demo|nhap)\b", normalize_vi(str(row.get("name") or "") + " " + service_id)):
+        return None
+    if not is_mxh_service_tangtim_ready(row, cfg=cfg) or resolve_tangtim_service_id(row, cfg=cfg) is None:
+        return None
+    try:
+        minimum = int(row.get("min") or row.get("min_qty") or 10)
+        maximum = int(row.get("max") or row.get("max_qty") or 1000000)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if minimum <= 0 or maximum < minimum:
+        return None
+    fits = requested_qty is None or minimum <= requested_qty <= maximum
+    qty = requested_qty if requested_qty is not None and fits else minimum
+    quote = compute_mxh_unit_and_total(row, cfg, qty, vip_pct=0)
+    if quote["effective_unit_price"] <= 0 or quote["amount"] <= 0:
+        return None
+    return {"service_id": service_id, "row": row, "min": minimum, "max": maximum, "qty": qty, "fits": fits, "price": quote}
+
+
 def _active_candidates(cfg, platform, action, requested_qty):
     from services.tangtim_client import canonical_mxh_services_by_id
-    indexed = canonical_mxh_services_by_id(cfg)
-    candidates = []
-    for service_id, row in indexed.items():
-        if service_id in ("", "None") or not isinstance(row, dict):
-            continue
-        if row.get("active", True) is False or row.get("admin_disabled") or row.get("upstream_available", True) is False or row.get("is_maintenance") or row.get("enabled", True) is False or row.get("is_active", True) is False:
-            continue
-        if re.search(r"\b(?:test|demo|nhap)\b", normalize_vi(str(row.get("name") or "") + " " + service_id)):
-            continue
-        if not is_mxh_service_tangtim_ready(row, cfg=cfg) or resolve_tangtim_service_id(row, cfg=cfg) is None:
-            continue
-        if _catalog_kind(row) != (platform, action):
-            continue
-        try:
-            minimum = int(row.get("min") or row.get("min_qty") or 10)
-            maximum = int(row.get("max") or row.get("max_qty") or 1000000)
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if minimum <= 0 or maximum < minimum:
-            continue
-        fits = requested_qty is None or minimum <= requested_qty <= maximum
-        qty = requested_qty if requested_qty is not None and fits else minimum
-        quote = compute_mxh_unit_and_total(row, cfg, qty, vip_pct=0)
-        if quote["effective_unit_price"] <= 0 or quote["amount"] <= 0:
-            continue
-        candidates.append({"service_id": service_id, "row": row, "min": minimum, "max": maximum,
-                           "qty": qty, "fits": fits, "price": quote})
-    return candidates
+    found = (_candidate(cfg, service_id, row, requested_qty)
+             for service_id, row in canonical_mxh_services_by_id(cfg).items()
+             if isinstance(row, dict) and _catalog_kind(row) == (platform, action))
+    return [candidate for candidate in found if candidate]
+
+
+def lowest_rates(cfg) -> dict:
+    """``{platform: {action: price of 1.000}}`` of the packages on sale now. Reads every row once."""
+    from services.tangtim_client import canonical_mxh_services_by_id
+    rates: dict = {}
+    for service_id, row in canonical_mxh_services_by_id(cfg).items():
+        platform, action = _catalog_kind(row) if isinstance(row, dict) else (None, None)
+        candidate = _candidate(cfg, service_id, row, None) if platform and action else None
+        if candidate:
+            price = int(round(candidate["price"]["effective_unit_price"] * 1000))
+            rates.setdefault(platform, {})
+            rates[platform][action] = min(price, rates[platform].get(action, price))
+    return rates
 
 
 def consult_mxh_price(request, *, base_url, cfg=None, quote_fn=None):

@@ -286,10 +286,23 @@
 
     // Why the line came from LUMI itself. The first two are normal; anything else is an AI problem, and never costs.
     const NORMAL = ["ai_off", "chosen_free"];
+    const noteOf = (turn) => (turn.by !== "fallback" ? (turn.fee ? `${turn.fee} điểm` : "") : NORMAL.includes(turn.reason) ? ""
+      : turn.reason === "unsure" ? "LUMI trả lời theo thông tin trên web. Lượt này không trừ điểm." : "AI đang bận nên LUMI tự trả lời. Lượt này không trừ điểm.");
+
+    /** The words, and the page the server put on the last line as a button to tap. The server lets no other link through. */
+    function replyView(text) {
+      const found = /^([\s\S]*?)\s*(https?:\/\/\S+)$/.exec(text);
+      let page = null;
+      try { page = found && new URL(found[2]); } catch { page = null; }
+      if (!page || (page.protocol !== "https:" && page.origin !== root.location.origin)) return [h("p", {}, text)];
+      return [found[1] ? h("p", {}, found[1]) : null, h("a", { class: "say-page", href: page.href, target: "_blank", rel: "noopener",
+        onclick: (event) => { event.preventDefault(); app.telegram.openPage(page.href); } }, "Xem trên DTHub")];
+    }
 
     function turnView(turn) {
+      const note = noteOf(turn);
       return [h("li", { class: "say say-me" }, h("p", {}, turn.message)),
-        h("li", { class: "say say-lumi" }, h("p", {}, turn.reply), turn.by === "fallback" && !NORMAL.includes(turn.reason) ? h("small", {}, "AI đang bận nên LUMI tự trả lời. Lượt này không trừ điểm.") : turn.fee ? h("small", {}, `${turn.fee} điểm`) : null)];
+        h("li", { class: "say say-lumi" }, ...replyView(turn.reply), note ? h("small", {}, note) : null)];
     }
 
     function terms() {
@@ -327,7 +340,7 @@
       if (!chatSheet || !chatSheet.isOpen) return;
       const list = chatSheet.node.querySelector(".says");
       list.replaceChildren(...(talk.turns || []).flatMap(turnView),
-        ...(talk.turns && !talk.turns.length && !talk.sending ? [h("li", { class: "says-empty" }, "Nhắn LUMI một câu thử xem. Ví dụ: “Hôm nay cậu thế nào?”")] : []),
+        ...(talk.turns && !talk.turns.length && !talk.sending ? [h("li", { class: "says-empty" }, "Nhắn LUMI một câu thử xem. Ví dụ: “Hôm nay cậu thế nào?” hoặc “Shop bán những gì?”")] : []),
         ...(talk.sending ? [h("li", { class: "say say-me" }, h("p", {}, talk.sending)), h("li", { class: "say say-lumi", role: "status" }, h("p", { class: "dots", "aria-label": "LUMI đang trả lời" }, h("i"), h("i"), h("i")))] : []),
         ...(talk.failed ? [h("li", { class: "say say-me", "data-failed": "true" }, h("p", {}, talk.failed.message))] : []),
         ...(talk.error ? [h("li", { class: "says-error", role: "alert" }, icon("alert"), h("span", {}, talk.error), ...recovery())] : []));

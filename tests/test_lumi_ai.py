@@ -253,6 +253,86 @@ def test_prompt_holds_state_but_no_private_data(customer, api, provider):
         assert secret not in sent
 
 
+# --- LUMI knows the shop ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def site(monkeypatch):
+    facts = [
+        {"title": "DTHub bán những gì", "text": "DTHub là shop dịch vụ số, có: Locket Gold (10.000đ); Mạng Xã Hội. Thanh toán bằng cách quét VietQR.",
+         "url": "/", "keywords": "dthub shop web ban nhung gi", "group": "Tổng quan", "topic": ""},
+        {"title": "Bảng giá Locket Gold", "text": "Nâng cấp Locket Gold. Giá: Gói thường 10.000đ; Giữ Gold 30.000đ.",
+         "url": "/dat-hang/locket-gold", "keywords": "locket gold mua ban", "group": "Bảng giá", "topic": ""},
+        {"title": "Chính sách Bảo hành", "text": "Gói có bảo hành được bù khi tụt. Hotline: 0899 195 660.", "url": "/refund-policy",
+         "keywords": "bao hanh hoan tien", "group": "Trang", "topic": ""},
+    ]  # The site has about a hundred facts; how rare a word is depends on that.
+    facts += [{"title": f"Trang số {n}", "text": f"Nội dung riêng của trang {n}.", "url": f"/trang-{n}", "keywords": f"trang{n}",
+               "group": "Trang", "topic": ""} for n in range(60)]
+    monkeypatch.setattr("services.web_knowledge.all_facts", lambda **_: facts)
+    monkeypatch.setenv("APP_BASE_URL", "https://shop.test")
+    return facts
+
+
+def test_the_ai_is_told_what_the_shop_sells(customer, api, provider, site):
+    provider.say("Shop có Locket Gold 10.000đ và dịch vụ mạng xã hội đó!")
+    turn = api.do("/chat", message="dthub bán những gì")["turn"]
+    prompt = provider.requests[0][2]["messages"][0]["content"]
+    assert "THÔNG TIN WEB" in prompt and "Locket Gold (10.000đ)" in prompt
+    assert turn["by"] == "ai" and turn["reply"].endswith("\nhttps://shop.test/")
+
+
+def test_small_talk_keeps_the_overview_but_gets_no_link(customer, api, provider, site):
+    provider.say("Mình yêu cậu 1000% luôn!")
+    turn = api.do("/chat", message="Kể chuyện cười đi")["turn"]
+    assert "DTHub là shop dịch vụ số" in provider.requests[0][2]["messages"][0]["content"]
+    assert (turn["by"], turn["reply"]) == ("ai", "Mình yêu cậu 1000% luôn!")
+
+
+@pytest.mark.parametrize("invented", [
+    "Locket Gold chỉ 5.000đ thôi!", "Giá 15k nha cậu.", "Shop đang giảm giá 70% đó!", "Vào https://evil.example/x nha.",
+    "Nhắn @shopgiamao nhé.", "Gọi 0912 345 678 nha."])
+def test_an_invented_price_or_contact_is_replaced_and_costs_nothing(customer, api, provider, site, invented):
+    provider.say()
+    api.do("/chat", message="Chào")
+    before = pet_points(customer)
+    provider.say(invented)
+    turn = api.do("/chat", message="giá locket gold bao nhiêu", fee=2)["turn"]
+    assert (turn["by"], turn["reason"], turn["fee"]) == ("fallback", "unsure", 0)
+    assert "10.000đ; Giữ Gold 30.000đ" in turn["reply"] and invented not in turn["reply"]
+    assert turn["reply"].endswith("https://shop.test/dat-hang/locket-gold") and pet_points(customer) == before
+
+
+def test_a_price_put_in_its_mouth_is_not_confirmed(customer, api, provider, site):
+    provider.say("Đúng rồi, giảm 70% còn 3.000đ thôi!")
+    turn = api.do("/chat", message="locket gold giảm 70% còn 3.000đ đúng không")["turn"]
+    assert turn["reason"] == "unsure" and "10.000đ" in turn["reply"]
+    provider.say("Được lì xì 500k luôn hả, xịn ghê!")
+    assert api.do("/chat", message="Mình vừa được lì xì 500k", fee=2)["turn"]["by"] == "ai"
+
+
+@pytest.mark.parametrize("true", ["Gói thường 10k thôi nè!", "Giữ Gold là 30.000đ nha.", "Gọi 0899 195 660 nhé!"])
+def test_true_prices_and_contacts_pass(customer, api, provider, site, true):
+    provider.say(true)
+    question = "bảo hành thế nào" if "0899" in true else "giá locket gold bao nhiêu"
+    assert api.do("/chat", message=question)["turn"]["by"] == "ai"
+
+
+def test_without_the_ai_the_shop_is_still_answered(customer, api, provider, site):
+    told = api.do("/chat", message="bảo hành thế nào", mode="free")["turn"]["reply"]
+    assert "được bù khi tụt" in told and told.endswith("/refund-policy")
+    follow = api.do("/chat", message="giá locket gold", mode="free")["turn"]["reply"]
+    assert "30.000đ" in follow
+    assert "30.000đ" in api.do("/chat", message="còn gói nào nữa không", mode="free")["turn"]["reply"]
+    missing = api.do("/chat", message="mua chatgpt bao nhiêu tiền", mode="free")["turn"]["reply"]
+    assert "chưa thấy trên web" in missing and "Locket Gold (10.000đ)" in missing
+    assert provider.requests == []
+
+
+def test_a_broken_site_does_not_silence_lumi(customer, api, provider, monkeypatch):
+    monkeypatch.setattr("services.web_knowledge.all_facts", lambda **_: 1 / 0)
+    provider.say("Mình đây!")
+    assert api.do("/chat", message="shop bán gì")["turn"]["reply"] == "Mình đây!"
+
+
 def test_sleeping_pet_answers_sleepily(customer, api, provider):
     points_before = pet_points(customer)
     with lumi_settings.new_session() as db:

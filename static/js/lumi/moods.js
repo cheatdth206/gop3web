@@ -55,7 +55,7 @@
       light: 0.9, ...color(0xfb923c) },
     sleepy: { lid: 0.6, smile: 0.2, mouthOpen: 0.95, mouthRound: 1, mouthWidth: 0.95, nod: -0.1, arms: 0.04, armSpeed: 1.2, droop: 0.7,
       orbit: 0.45, light: 0.6, ...color(0x8b8cf8) },
-    fire: { lid: 0.32, lidTilt: 0.42, frown: 1, smile: 1.15, mouthOpen: 0.5, mouthWidth: 1.3, bob: 1.4, hop: 0.12, arms: 0.23, armSpeed: 6.5,
+    battle: { lid: 0.32, lidTilt: 0.42, frown: 1, smile: 1.15, mouthOpen: 0.5, mouthWidth: 1.3, bob: 1.4, hop: 0.12, arms: 0.23, armSpeed: 6.5,
       flame: 2.2, orbit: 2.1, spin: 2, light: 1.4, sag: -0.4, ...color(0xfb5a4a) },
     proud: { arc: 1, smile: 0.95, smirk: 1, mouthWidth: 0.95, nod: -0.2, lift: 0.08, roll: -0.05, sag: -0.6, arms: 0.05, crown: 1, light: 1.35,
       ...color(0xfac10a) },

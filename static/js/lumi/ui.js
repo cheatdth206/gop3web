@@ -86,23 +86,23 @@
     }
 
     /** ``build(sheet)`` returns the content. ``sheet.page(...)`` shows a detail page over the list. */
-    function show({ id, title, build, onClose, tools }) {
+    function show({ id, title, build, onClose, tools, up }) {  // ``up`` opens the screen this one was reached from
       const back = document.activeElement;
       if (open) close(true);
       const body = h("div", { class: "sheet-body" });
       const heading = h("h2", { class: "sheet-title", id: "sheet-title", tabindex: "-1" }, title);
-      const backButton = h("button", { type: "button", class: "icon-button sheet-back", "aria-label": "Quay lại danh sách", hidden: true, onclick: () => leavePage() }, icon("back"));
+      const backButton = h("button", { type: "button", class: "icon-button sheet-back", "aria-label": "Quay lại danh sách", hidden: !up, onclick: () => (open && open.page ? leavePage() : up()) }, icon("back"));
       const head = h("div", { class: "sheet-head" }, h("span", { class: "sheet-grip", "aria-hidden": "true" }), backButton, heading, tools,
         h("button", { type: "button", class: "icon-button", "aria-label": `Đóng ${title}`, onclick: () => close() }, icon("close")));
       const node = h("section", { class: `sheet sheet-${id}`, role: "dialog", "aria-labelledby": "sheet-title", "data-open": "false" }, head, body);
-      const layer = { close: () => close() };
+      const layer = { close: () => (up ? up() : close()) };
       let onLeave = null;
 
       function leavePage() {
         if (!open || !open.page) return;
         layers.pop(open.page);
         open.page = null;
-        backButton.hidden = true;
+        backButton.hidden = !up;
         heading.textContent = title;
         const done = onLeave;
         onLeave = null;

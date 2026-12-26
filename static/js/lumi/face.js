@@ -73,6 +73,7 @@
     const pin = (node, x, y, z) => {
       node.position.set(x, y, z);
       node.userData.home = node.position.clone();
+      node.userData.near = z;
       node.userData.rest = LUMI.restAt(x, y);
       group.add(node);
       return node;
@@ -266,6 +267,8 @@
         bubble.scale.setScalar(size);
         bubble.position.set((bubble.userData.x || 0) + size * 0.09, -0.07, 0.07 + size * 0.05);
       },
+      /** A face behind glass: the mouth and the cheeks come forward, onto the screen. */
+      onScreen(on) { for (const node of [mouth, ...cheeks]) node.userData.home.z = node.userData.near + (on ? 0.055 : 0); },
       blink() { blinkIn = Math.min(blinkIn, 0); },
       holdBlink() { blinkIn = 99; blinking = false; },
     };

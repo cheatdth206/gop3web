@@ -123,11 +123,92 @@
     return geometry;
   }
 
+  // Eight surfaces, one material. ``uMode`` picks the pattern; the numbers are what the light does with it.
+  const SURFACES = {
+    gloss: { roughness: 0.24, metalness: 0.04, clearcoat: 0.8, env: 0.42, light: 0.2 },
+    gold: { roughness: 0.27, metalness: 0.62, clearcoat: 0.5, env: 0.95, light: 0.2 },
+    holo: { roughness: 0.12, metalness: 0.3, clearcoat: 1, env: 0.85, light: 0.12 },
+    magma: { roughness: 0.6, metalness: 0.05, clearcoat: 0.1, env: 0.2, light: 0.3 },
+    frost: { roughness: 0.16, metalness: 0, clearcoat: 1, env: 0.6, light: 0.24 },
+    carbon: { roughness: 0.38, metalness: 0.45, clearcoat: 0.9, env: 0.5, light: 0.1 },
+    nebula: { roughness: 0.3, metalness: 0.1, clearcoat: 1, env: 0.35, light: 0.24 },
+    void: { roughness: 0.5, metalness: 0.2, clearcoat: 0.6, env: 0.2, light: 0.06 },
+  };
+  const MODES = Object.keys(SURFACES);
+
+  const NOISE = `
+    float lumiHash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float lumiNoise(vec3 x) {
+      vec3 i = floor(x), f = fract(x);
+      f = f * f * (3. - 2. * f);
+      return mix(mix(mix(lumiHash(i), lumiHash(i + vec3(1, 0, 0)), f.x), mix(lumiHash(i + vec3(0, 1, 0)), lumiHash(i + vec3(1, 1, 0)), f.x), f.y),
+        mix(mix(lumiHash(i + vec3(0, 0, 1)), lumiHash(i + vec3(1, 0, 1)), f.x), mix(lumiHash(i + vec3(0, 1, 1)), lumiHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+    }
+    float lumiCloud(vec3 p) { return lumiNoise(p) * .6 + lumiNoise(p * 2.1 + 7.) * .28 + lumiNoise(p * 4.3 + 3.) * .12; }
+    vec3 lumiRainbow(float t) { return .56 + .44 * cos(6.2832 * (t + vec3(0., .33, .67))); }
+    float lumiHex(vec2 p) {  // distance to the edge of a hexagon tile
+      vec2 r = vec2(1., 1.732), h = r * .5;
+      vec2 a = mod(p, r) - h, b = mod(p - h, r) - h;
+      vec2 g = dot(a, a) < dot(b, b) ? a : b;
+      g = abs(g);
+      return .5 - max(dot(g, normalize(vec2(1., 1.732))), g.x);
+    }`;
+  // Colour of the skin itself.
+  const PAINT = `
+    float lumiEdge = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    if (uMode > .5 && uMode < 1.5) {
+      float brush = lumiNoise(vec3(vStar.x * 3., vStar.y * 58., vStar.z * 3.)) * .5 + lumiNoise(vec3(vStar.x * 9., vStar.y * 140., 1.)) * .5;
+      diffuseColor.rgb *= .8 + .36 * brush;
+      float sweep = fract(vStar.x * .22 + vStar.y * .3 - uTime * .12);
+      diffuseColor.rgb += uTip * smoothstep(.06, 0., abs(sweep - .5)) * .3;
+    } else if (uMode < 2.5 && uMode > 1.5) {
+      vec3 film = lumiRainbow(lumiEdge * .9 + vStar.y * .22 + vStar.x * .12 + sin(vStar.x * 2.4 + uTime * .5) * .1 + uTime * .05);
+      diffuseColor.rgb = mix(diffuseColor.rgb, film, .34 + .3 * lumiEdge);
+    } else if (uMode < 3.5 && uMode > 2.5) {
+      float crust = lumiCloud(vStar * 2.6 + 4.);
+      diffuseColor.rgb *= mix(.42, 1.12, smoothstep(.36, .6, crust));
+    } else if (uMode < 4.5 && uMode > 3.5) {
+      vec3 cell = abs(fract(vStar * 2.4 + lumiNoise(vStar * 1.7) * .9) - .5);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uTip, smoothstep(.36, .5, max(cell.x, max(cell.y, cell.z))) * .4 + lumiEdge * lumiEdge * .5);
+    } else if (uMode < 5.5 && uMode > 4.5) {
+      vec2 weave = floor(vStar.xy * 26.);
+      diffuseColor.rgb *= mix(.66, 1.04, mod(weave.x + weave.y, 2.));
+    } else if (uMode < 6.5 && uMode > 5.5) {
+      float swirl = lumiCloud(vStar * 1.9 + vec3(uTime * .07, 0., uTime * .05));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uGlow, smoothstep(.4, .72, swirl) * .85);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uTip, smoothstep(.6, .82, lumiCloud(vStar * 2.7 - uTime * .06 + 9.)) * .7);
+    } else if (uMode > 6.5) {
+      diffuseColor.rgb *= 1. - .7 * lumiEdge;
+    }`;
+  // The light it gives off.
+  const SHINE = `
+    float lumiPulse = .5 + .5 * sin(uTime * 2.2);
+    if (uMode < 2.5 && uMode > 1.5) {
+      totalEmissiveRadiance += lumiRainbow(lumiEdge * 1.3 + vStar.y * .3 + uTime * .08) * pow(lumiEdge, 2.2) * .5;
+    } else if (uMode < 3.5 && uMode > 2.5) {
+      float vein = abs(lumiCloud(vStar * 2.6 + 4.) - .47 + .02 * sin(uTime * 1.4 + vStar.y * 4.));
+      totalEmissiveRadiance += mix(uGlow, uTip, smoothstep(.045, 0., vein)) * smoothstep(.055, .004, vein) * (1.5 + .7 * lumiPulse);
+      totalEmissiveRadiance += uGlow * pow(lumiEdge, 3.) * .5;
+    } else if (uMode < 4.5 && uMode > 3.5) {
+      totalEmissiveRadiance += uTip * (pow(lumiEdge, 2.4) * .55 + step(.86, lumiHash(floor(vStar * 13.))) * .2 * (.5 + .5 * sin(uTime * 3. + vStar.x * 40.)));
+    } else if (uMode < 5.5 && uMode > 4.5) {
+      float line = smoothstep(.05, .012, lumiHex(vStar.xy * 2.5));
+      float run = pow(.5 + .5 * sin(vStar.y * 3.2 - uTime * 2.4 + vStar.x), 4.);
+      totalEmissiveRadiance += uTip * (line * (.24 + run * 1.35) + pow(lumiEdge, 3.) * .5);
+    } else if (uMode < 6.5 && uMode > 5.5) {
+      totalEmissiveRadiance += (uTip * .3 + uGlow * .4) * pow(lumiEdge, 2.);
+      totalEmissiveRadiance += vec3(1.) * lumiSpeck(vStar.xy * 9. + 3.) * .9;
+    } else if (uMode > 6.5) {
+      float ring = smoothstep(.45, 1., lumiEdge) * (.7 + .3 * sin(atan(vStar.y, vStar.x) * 3. - uTime * 2.6));
+      totalEmissiveRadiance += mix(uGlow, uTip, smoothstep(.62, .95, lumiEdge)) * ring * 1.5;
+    }`;
+
   function createBody(envMap) {
     const uniforms = {
       uPhase: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector4() },
       uForm: { value: new THREE.Vector4() }, uDent: { value: new THREE.Vector4(0, 0, 1, 0) },
       uTip: { value: new THREE.Color(0xffffff) }, uTipAmount: { value: 0 }, uSpeck: { value: 0 },
+      uMode: { value: 0 }, uGlow: { value: new THREE.Color(0xffffff) },
       uScan: { value: -9 }, uScanColor: { value: new THREE.Color(0x34d399) }, uTime: { value: 0 },
     };
     const geometry = starGeometry(96, 72);
@@ -145,22 +226,22 @@
         .replace("#include <common>", `#include <common>
           varying vec3 vStar;
           uniform vec3 uTip; uniform float uTipAmount; uniform float uSpeck; uniform float uTime;
-          uniform float uScan; uniform vec3 uScanColor;
+          uniform float uScan; uniform vec3 uScanColor; uniform float uMode; uniform vec3 uGlow;
           float lumiSpeck(vec2 p) {
             vec2 cell = floor(p), f = fract(p) - .5;
             float n = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5);
             vec2 at = (vec2(n, fract(n * 57.)) - .5) * .6;
             return step(.72, n) * smoothstep(.09 * n, 0., length(f - at)) * (.55 + .45 * sin(uTime * 2. + n * 40.));
-          }`)
+          }` + NOISE)
         .replace("#include <color_fragment>", `#include <color_fragment>
-          if (uTipAmount > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, uTip, smoothstep(.62, 1.42, length(vStar.xy)) * uTipAmount);`)
+          if (uTipAmount > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, uTip, smoothstep(.62, 1.42, length(vStar.xy)) * uTipAmount);` + PAINT)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
           if (uSpeck > 0.) totalEmissiveRadiance += uTip * lumiSpeck(vStar.xy * 7.) * uSpeck;
           if (uScan > -8.) {
             float band = vStar.y - uScan;
             totalEmissiveRadiance += uScanColor * (smoothstep(.05, 0., abs(band)) * 1.5
               + smoothstep(.75, 0., band) * step(0., band) * (.16 + .1 * sin(vStar.y * 70.)));
-          }`);
+          }` + SHINE);
     };
     const star = new THREE.Mesh(geometry, material);
     const outline = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
@@ -180,14 +261,25 @@
     const touch = new THREE.Mesh(starGeometry(36, 24), new THREE.MeshBasicMaterial());
     touch.visible = false;
 
+    /** Turn the star into another substance: one of ``MODES``. The skins of the shop keep the original surface. */
+    function setSurface(name) {
+      const surface = SURFACES[name] || { roughness: 0.28, metalness: 0.06, clearcoat: 0.55, env: 0.38, light: 0.18 };
+      uniforms.uMode.value = Math.max(0, MODES.indexOf(name));
+      material.roughness = surface.roughness;
+      material.metalness = surface.metalness;
+      material.clearcoat = surface.clearcoat;
+      material.envMapIntensity = surface.env;
+      return surface;
+    }
+
     const at = new THREE.Vector3();
     return {
-      star, outline, touch, material, uniforms,
+      star, outline, touch, material, uniforms, setSurface,
       bend: (x, y, z, out) => bend(uniforms, x, y, z, out),
       /** How far the surface has moved at a resting point. */
       shift: (point, out) => out.copy(bend(uniforms, point.x, point.y, point.z, at)).sub(point),
     };
   }
 
-  Object.assign(LUMI, { createBody, restAt, restPoint: rest });
+  Object.assign(LUMI, { createBody, restAt, restPoint: rest, SURFACE_MODES: MODES });
 })(typeof window === "undefined" ? globalThis : window);

@@ -22,7 +22,7 @@ Covers:
   5. HTTP 200 & Static Safety:
      - `/kiem-tra-shadowban-tiktok` + `POST /api/tools/shadowban-check` (1K Shop & 10K Creator milestones)
      - `/tinh-thu-nhap-kenh` + `POST /api/tools/channel-income`
-     - 5 `/dich-vu/<slug>` landing pages + 404 unknown slug + Product & FAQPage JSON-LD
+     - 5 `/dich-vu/<slug>` landing pages + 404 unknown slug + Service & FAQPage JSON-LD
      - `/static/sw.js` (`Service-Worker-Allowed: /`, bypass `/admin`, `/api`, `/pay`, `/gift`)
      - Zero `tg://` in public HTML responses
 """
@@ -1087,7 +1087,7 @@ def test_viral_tools_shadowban_and_channel_income(qa_env):
         "tang-like-facebook",
     ],
 )
-def test_five_service_landing_pages_http_200_with_product_and_faq_schema(qa_env, slug):
+def test_five_service_landing_pages_http_200_with_service_and_faq_schema(qa_env, slug):
     client = qa_env["client"]
     resp = client.get(f"/dich-vu/{slug}")
     assert resp.status_code == 200
@@ -1095,8 +1095,20 @@ def test_five_service_landing_pages_http_200_with_product_and_faq_schema(qa_env,
     assert "tg://" not in html.lower()
     blocks = _extract_json_ld_blocks(html)
     types = {b.get("@type") for b in blocks}
-    assert "Product" in types, f"/dich-vu/{slug} missing Product JSON-LD"
+    assert "Product" not in types, "Digital services must not be classified as physical retail products"
+    assert "Service" in types, f"/dich-vu/{slug} missing Service JSON-LD"
     assert "FAQPage" in types, f"/dich-vu/{slug} missing FAQPage JSON-LD"
+    assert "BreadcrumbList" in types
+    service = next(b for b in blocks if b.get("@type") == "Service")
+    assert service["brand"]["name"] == "DTHub"
+    assert service["serviceType"]
+    assert service["url"].endswith(f"/dich-vu/{slug}")
+    assert service["offers"]["priceCurrency"] == "VND"
+    assert int(service["offers"]["price"]) > 0
+    assert "shippingDetails" not in service["offers"]
+    assert "hasMerchantReturnPolicy" not in service["offers"]
+    assert "review" not in service
+    assert "aggregateRating" not in service
 
 
 def test_unknown_service_landing_404_and_sw_js_and_zero_tg_scheme(qa_env):

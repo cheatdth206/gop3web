@@ -15,6 +15,8 @@
     <button type="button" class="adm-page-tab" data-adm-tab="ai"><i class="fa-solid fa-plug" aria-hidden="true"></i> Kết nối</button>
     <button type="button" class="adm-page-tab" data-adm-tab="persona"><i class="fa-solid fa-heart" aria-hidden="true"></i> Tính cách</button>
     <button type="button" class="adm-page-tab" data-adm-tab="economy"><i class="fa-solid fa-coins" aria-hidden="true"></i> Kinh tế</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="pets"><i class="fa-solid fa-paw" aria-hidden="true"></i> Thú cưng</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="rewards"><i class="fa-solid fa-gift" aria-hidden="true"></i> Nhiệm vụ &amp; thưởng</button>
     <button type="button" class="adm-page-tab" data-adm-tab="ops"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> Vận hành</button>
   </nav>
 
@@ -143,6 +145,144 @@
     </form>
   </section>
 
+  <!-- Thú cưng -->
+  <section data-adm-tab-panel="pets" role="tabpanel" aria-label="Thú cưng">
+    <div class="admin-card">
+      <div class="card-header lumi-head">
+        <div><h2>Số liệu thú cưng</h2><p class="card-subtitle" id="lpTime" role="status" aria-live="polite">Đang tải…</p></div>
+        <button type="button" class="btn-admin-secondary" id="lpRefresh">Làm mới</button>
+      </div>
+      <dl class="lumi-stats" id="lpStats"></dl>
+      <div class="lumi-charts" id="lpCharts"></div>
+    </div>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Danh sách thú cưng</h2><p class="card-subtitle">Trạng thái được tính theo thời điểm này. Đói: độ no dưới 25. Bẩn: độ sạch dưới 25.</p></div>
+      <form class="lumi-filter" id="lpFilter" role="search">
+        <div class="form-group"><label for="lpQuery">Tên người dùng, tên thú, Telegram ID</label><input class="admin-input" id="lpQuery" name="q" type="search" maxlength="80"></div>
+        <div class="form-group"><label for="lpStatus">Trạng thái</label><select class="admin-input" id="lpStatus" name="status"><option value="">Tất cả</option><option value="hungry">Đang đói</option><option value="dirty">Đang bẩn</option><option value="healthy">Khỏe</option></select></div>
+        <div class="form-group"><label for="lpRarity">Độ hiếm skin đang mặc</label><select class="admin-input" id="lpRarity" name="rarity"><option value="">Tất cả</option></select></div>
+        <div class="form-group"><label for="lpStage">Hình thái</label><select class="admin-input" id="lpStage" name="stage"><option value="">Tất cả</option></select></div>
+        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lọc</button></div>
+      </form>
+      <p class="lumi-note" id="lpListStatus" role="status" aria-live="polite"></p>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Danh sách thú cưng">
+        <table class="admin-table"><thead><tr><th>Người dùng</th><th>Tên thú</th><th>Cấp</th><th>Hình thái</th><th>Trạng thái</th><th>Skin</th><th>Điểm</th><th>Hoạt động</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody id="lpRows"></tbody></table>
+      </div>
+      <div class="lumi-pager"><button type="button" class="btn-admin-secondary" id="lpPrev">Trang trước</button><span id="lpPage" role="status"></span><button type="button" class="btn-admin-secondary" id="lpNext">Trang sau</button></div>
+    </div>
+
+    <div class="admin-card" id="lpDetail" hidden>
+      <div class="card-header lumi-head">
+        <div><h2 id="lpName" tabindex="-1">Hồ sơ thú cưng</h2><p class="card-subtitle" id="lpWho"></p></div>
+        <button type="button" class="btn-admin-secondary" id="lpClose">Đóng hồ sơ</button>
+      </div>
+      <dl class="lumi-stats" id="lpFacts"></dl>
+
+      <form class="admin-form lumi-block" id="lpEdit">
+        <h3>Chỉnh chỉ số</h3>
+        <p class="card-subtitle">Chỉ những ô bạn đổi mới được ghi. Đổi điểm tạo một bút toán trong sổ.</p>
+        <div class="lumi-grid" id="lpEditFields"></div>
+        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu chỉ số</button></div>
+        <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+      </form>
+
+      <form class="admin-form lumi-block" id="lpGrant">
+        <h3>Tặng quà cho khách này</h3>
+        <div data-gift></div>
+        <div class="lumi-grid">
+          <div class="form-group"><label for="lpGrantPoints">Điểm tặng kèm</label><input class="admin-input" id="lpGrantPoints" name="points" type="number" min="0" max="100000" step="1" value="0"></div>
+          <div class="form-group lumi-wide"><label for="lpGrantReason">Lý do</label><input class="admin-input" id="lpGrantReason" name="reason" minlength="5" maxlength="200" required></div>
+        </div>
+        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Tặng quà</button></div>
+        <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+      </form>
+
+      <div class="lumi-block">
+        <h3>Kho đồ</h3>
+        <div class="form-group"><label for="lpRevokeReason">Lý do khi thu hồi</label><input class="admin-input" id="lpRevokeReason" maxlength="200" placeholder="Bắt buộc, ít nhất 5 ký tự"></div>
+        <p class="lumi-note" id="lpRevokeStatus" role="status" aria-live="polite"></p>
+        <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Kho đồ"><table class="admin-table"><thead><tr><th>Món</th><th>Loại</th><th>Số lượng</th><th><span class="sr-only">Thu hồi</span></th></tr></thead><tbody id="lpInventory"></tbody></table></div>
+      </div>
+
+      <div class="lumi-block"><h3>Nhiệm vụ</h3><ul class="lumi-health" id="lpQuestProgress"></ul></div>
+      <div class="lumi-block"><h3>Quiz gần đây</h3><div id="lpQuizRows"></div></div>
+      <div class="lumi-block"><h3>Giới thiệu bạn bè</h3><div id="lpInvites"></div></div>
+      <div class="lumi-block"><h3>Lịch sử điểm và hoạt động</h3>
+        <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Lịch sử điểm"><table class="admin-table"><thead><tr><th>Thời điểm</th><th>Loại</th><th>Điểm</th><th>Số dư sau</th><th>Ghi chú</th></tr></thead><tbody id="lpLedger"></tbody></table></div>
+        <p class="card-subtitle" id="lpActivity"></p>
+      </div>
+    </div>
+
+    <form class="admin-card admin-form" id="lpBulk">
+      <div class="card-header"><h2>Tặng quà hàng loạt</h2><p class="card-subtitle">Gửi tới mọi thú cưng khớp bộ lọc của danh sách ở trên. Bấm xem trước để biết số người nhận. Cần mật khẩu quản trị.</p></div>
+      <div data-gift></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lpBulkPoints">Điểm tặng mỗi người</label><input class="admin-input" id="lpBulkPoints" name="points" type="number" min="0" max="100000" step="1" value="0"></div>
+        <div class="form-group lumi-wide"><label for="lpBulkReason">Lý do (tên sự kiện)</label><input class="admin-input" id="lpBulkReason" name="reason" minlength="5" maxlength="200" required></div>
+        <div class="form-group"><label for="lpBulkPassword">Mật khẩu quản trị</label><input class="admin-input" id="lpBulkPassword" name="password" type="password" autocomplete="current-password"></div>
+      </div>
+      <div class="lumi-result" id="lpBulkResult" role="status" aria-live="polite" hidden></div>
+      <div class="lumi-actions"><button type="button" class="btn-admin-secondary" id="lpBulkPreview">Xem trước người nhận</button><button type="submit" class="btn-admin-primary" id="lpBulkRun" disabled>Tặng cho tất cả</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Nhiệm vụ & thưởng -->
+  <section data-adm-tab-panel="rewards" role="tabpanel" aria-label="Nhiệm vụ và thưởng">
+    <form class="admin-card admin-form" id="lpQuests">
+      <div class="card-header"><h2>Nhiệm vụ</h2><p class="card-subtitle">Bật tắt, đổi mục tiêu và điểm thưởng. EXP và mảnh trang phục giữ nguyên.</p></div>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Cấu hình nhiệm vụ"><table class="admin-table"><thead><tr><th>Bật</th><th>Nhiệm vụ</th><th>Nhóm</th><th>Mục tiêu</th><th>Điểm</th><th>Quà kèm</th></tr></thead><tbody id="lpQuestRows"></tbody></table></div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu nhiệm vụ</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <form class="admin-card admin-form" id="lpReferralConf">
+      <div class="card-header"><h2>Thưởng giới thiệu</h2></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Bật chương trình giới thiệu</label>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lpRefReferrer">Điểm người giới thiệu</label><input class="admin-input" id="lpRefReferrer" name="referrer_points" type="number" min="0" max="10000" step="1" required></div>
+        <div class="form-group"><label for="lpRefInvitee">Điểm người được mời</label><input class="admin-input" id="lpRefInvitee" name="invitee_points" type="number" min="0" max="10000" step="1" required></div>
+        <div class="form-group"><label for="lpRefDays">Số ngày ghé thăm để tính thành công</label><input class="admin-input" id="lpRefDays" name="qualify_days" type="number" min="1" max="30" step="1" required></div>
+        <div class="form-group"><label for="lpRefCap">Lượt được thưởng mỗi ngày</label><input class="admin-input" id="lpRefCap" name="daily_cap" type="number" min="0" max="500" step="1" required></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu thưởng giới thiệu</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <form class="admin-card admin-form" id="lpQuizConf">
+      <div class="card-header"><h2>Quiz mỗi ngày</h2><p class="card-subtitle">Tối đa 5 câu mỗi ngày cho một tài khoản, khóa trong cơ sở dữ liệu. Khi không có AI, câu hỏi lấy từ ngân hàng có sẵn.</p></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Bật quiz</label>
+      <label class="checkbox-inline"><input type="checkbox" name="use_ai"> Cho AI soạn câu hỏi khi đã cấu hình kết nối</label>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lpQuizDay">Số câu mỗi ngày</label><input class="admin-input" id="lpQuizDay" name="per_day" type="number" min="1" max="5" step="1" required></div>
+        <div class="form-group"><label for="lpQuizPoints">Điểm mỗi câu đúng</label><input class="admin-input" id="lpQuizPoints" name="points" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="lpQuizBonus">Thưởng đúng hết</label><input class="admin-input" id="lpQuizBonus" name="perfect_bonus" type="number" min="0" max="1000" step="1" required></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu quiz</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Lời mời bạn bè</h2><p class="card-subtitle">Hủy một lời mời đáng ngờ trước khi nó được trả thưởng.</p></div>
+      <div class="lumi-filter">
+        <div class="form-group"><label for="lpRefStatus">Trạng thái</label><select class="admin-input" id="lpRefStatus"><option value="">Tất cả</option><option value="pending">Chờ mở LUMI</option><option value="joined">Đã tham gia</option><option value="rewarded">Đã trả thưởng</option><option value="rejected">Bị từ chối</option></select></div>
+        <div class="form-group"><label for="lpRefReason">Lý do khi hủy</label><input class="admin-input" id="lpRefReason" maxlength="200" placeholder="Ít nhất 5 ký tự"></div>
+      </div>
+      <p class="lumi-note" id="lpRefNote" role="status" aria-live="polite"></p>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Lời mời"><table class="admin-table"><thead><tr><th>Thời điểm</th><th>Người mời</th><th>Người được mời</th><th>Trạng thái</th><th>Điểm</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody id="lpRefRows"></tbody></table></div>
+      <div class="lumi-pager"><button type="button" class="btn-admin-secondary" id="lpRefPrev">Trang trước</button><span id="lpRefPage" role="status"></span><button type="button" class="btn-admin-secondary" id="lpRefNext">Trang sau</button></div>
+    </div>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Nhật ký trả lời quiz</h2></div>
+      <form class="lumi-search" id="lpLogSearch" role="search"><label class="sr-only" for="lpLogUser">Mã tài khoản</label>
+        <input class="admin-input" id="lpLogUser" type="search" maxlength="64" placeholder="Mã tài khoản (để trống: tất cả)"><button class="btn-admin-primary" type="submit">Xem</button></form>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Nhật ký quiz"><table class="admin-table"><thead><tr><th>Thời điểm</th><th>Người chơi</th><th>Câu</th><th>Câu hỏi</th><th>Đã chọn</th><th>Kết quả</th><th>Nguồn</th></tr></thead><tbody id="lpLogRows"></tbody></table></div>
+      <div class="lumi-pager"><button type="button" class="btn-admin-secondary" id="lpLogPrev">Trang trước</button><span id="lpLogPage" role="status"></span><button type="button" class="btn-admin-secondary" id="lpLogNext">Trang sau</button></div>
+    </div>
+  </section>
+
   <!-- Vận hành -->
   <section data-adm-tab-panel="ops" role="tabpanel" aria-label="Vận hành">
     <form class="admin-card admin-form" id="lumiAccessForm">
@@ -200,4 +340,5 @@
 
 {% block page_scripts %}
 <script defer src="{{ url_for('static', filename='js/admin_lumi.js', v=asset_ver) }}"></script>
+<script defer src="{{ url_for('static', filename='js/admin_lumi_pets.js', v=asset_ver) }}"></script>
 {% endblock %}

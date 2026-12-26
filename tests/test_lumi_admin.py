@@ -50,9 +50,10 @@ def test_everything_needs_the_admin_session(api):
     import app as app_mod
 
     routes = [rule for rule in app_mod.app.url_map.iter_rules() if rule.rule.startswith("/api/admin/lumi")]
-    assert len(routes) == 14
+    assert len(routes) == 27  # 13 of them: pets, gifts, quests, quiz answers and invitations
     for rule in routes:
-        path = rule.rule.replace("<section>", "ai").replace("<int:case_id>", "1")
+        path = (rule.rule.replace("<section>", "ai").replace("<int:case_id>", "1")
+                .replace("<int:referral_id>", "1").replace("<user_id>", "usr_x"))
         method = "POST" if "POST" in rule.methods else "GET"
         assert api.client.open(path, method=method, json={}).status_code in (401, 403), rule.rule
     assert api.client.get("/admin/lumi").status_code in (302, 401)

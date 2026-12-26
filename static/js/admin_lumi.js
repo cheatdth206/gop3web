@@ -138,6 +138,7 @@
     try {
       const data = await call(`/config/${spec.section}`, { values: read(form, spec), version: config.version, ...extra });
       config = data.config;
+      window.dispatchEvent(new CustomEvent("lumi:config", { detail: config }));
       fill(form.id);
       say(form, "Đã lưu.", "success");
       if (spec.section === "ai") $("lumiTestResult").hidden = true; // It described the draft of before.
@@ -508,6 +509,9 @@
     try { window.showToast?.((await call("/messages/retry", {})).msg, "success"); } catch (error) { window.showToast?.(error.message, "error"); }
     loadOverview();
   }));
+
+  // The rewards tab saves settings too; keep the version so the next save here is not a false conflict.
+  window.addEventListener("lumi:config", (event) => { config = event.detail; });
 
   async function loadConfig() {
     try {

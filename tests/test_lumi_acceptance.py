@@ -362,7 +362,7 @@ def test_going_away_and_coming_back(lumi_db, telegram, staff_messages):
       const back = await page.evaluate(() => LUMI.app.show.stage.running), asked = page.calls.includes('/state');
       const before = (await view(page)).pokes;
       const again = await spot(page, 0, 0.25, 0.7);
-      await f.send('touchStart', [again]); await sleep(40); await f.send('touchEnd', []); await sleep(80);
+      await Promise.all([f.send('touchStart', [again]), f.send('touchEnd', [])]); await sleep(80);
       return { away, back, asked, pokes: (await view(page)).pokes - before };
     """))
     assert result == {"away": False, "back": True, "asked": True, "pokes": 1}

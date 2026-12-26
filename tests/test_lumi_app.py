@@ -211,18 +211,19 @@ def test_gestures_do_not_mix(customer):
       const chest = await spot(page, 0, 0.25, 0.7), head = await spot(page, 0, 0.8, 0.5), side = [22, chest[1] + 60];
       const start = await view(page);
 
-      await f.send('touchStart', [chest]); await sleep(40); await f.send('touchEnd', []);
+      // Both at once: on a slow machine a pause here would grow into a stroke.
+      await Promise.all([f.send('touchStart', [chest]), f.send('touchEnd', [])]);
       await sleep(100); out.tap = await view(page);
 
       await f.drag(head, chest, 10); await sleep(100); out.stroke = await view(page);
 
       await f.drag(side, [side[0] + 130, side[1]], 10); await sleep(100); out.turn = await view(page);
 
-      await f.send('touchStart', [chest]); await sleep(30); await f.send('touchCancel', []); await sleep(60);
+      await Promise.all([f.send('touchStart', [chest]), f.send('touchCancel', [])]); await sleep(60);
       out.cancel = await view(page);
 
       // The second finger lands while the first is still deciding: a pinch, never a tap.
-      await f.send('touchStart', [chest]); await f.send('touchStart', [chest, [chest[0] + 60, chest[1]]]);
+      await Promise.all([f.send('touchStart', [chest]), f.send('touchStart', [chest, [chest[0] + 60, chest[1]]])]);
       for (let i = 1; i < 12; i++) await f.send('touchMove', [[chest[0] - i * 5, chest[1]], [chest[0] + 60 + i * 5, chest[1]]]);
       await f.send('touchEnd', []); await sleep(60); out.pinch = await view(page);
       for (let round = 0; round < 6; round++) {
@@ -240,7 +241,8 @@ def test_gestures_do_not_mix(customer):
 
       // Losing the page in the middle of a stroke ends it.
       const at = await spot(page, 0, 0.25, 0.7);
-      await f.send('touchStart', [at]); await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await sleep(20);
+      await page.evaluate(() => document.addEventListener('pointerdown', () => window.dispatchEvent(new Event('blur')), { once: true }));
+      await f.send('touchStart', [at]); await sleep(20);
       await f.send('touchEnd', []); await sleep(40); out.blur = await view(page);
 
       // A button above the stage never reaches LUMI.

@@ -143,9 +143,10 @@ def test_nobody_answers_for_somebody_else(api, lumi_db, player):
 
 
 def test_ai_writes_the_question_and_bad_output_keeps_the_bank_one(api, player, monkeypatch):
-    good = {"question": "Số nguyên tố nhỏ nhất là số nào?", "options": ["2", "1", "3", "5"], "answer": 0,
-            "explain": "2 là số nguyên tố nhỏ nhất.", "topic": "Toán"}
-    replies = [good, {**good, "options": ["2", "2", "3", "5"]}]  # the second has no four different options
+    # Not a question of the bank, which may answer second.
+    good = {"question": "Tổng của 19 và 23 là bao nhiêu?", "options": ["42", "41", "43", "52"], "answer": 0,
+            "explain": "19 + 23 = 42.", "topic": "Toán"}
+    replies = [good, {**good, "options": ["42", "42", "43", "52"]}]  # the second has no four different options
     monkeypatch.setattr(quiz, "_ai_tokens", lambda db, conf: [ai_pool.Candidate(0, "QA", {}, "sk-qa")])
     monkeypatch.setattr(ai_client, "ask_json", lambda *args, **kwargs: (replies.pop(0), 120, (10, 20)))
 

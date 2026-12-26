@@ -16,7 +16,7 @@ jobs:
   pytest:
     name: pytest (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40  # the browser tests draw 3D without a graphics card: about 17 minutes, more on a slow runner
     strategy:
       fail-fast: false
       matrix:

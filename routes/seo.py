@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 SEO Service Landing Pages & Viral Creator Tools Blueprint (`seo_bp`):
-  - GET  /dich-vu/<slug>               (5 clean service landing pages w/ real pricing & Product+FAQPage+Breadcrumb JSON-LD)
+  - GET  /dich-vu/<slug>               (5 clean service landing pages w/ real pricing & Service+FAQPage+Breadcrumb JSON-LD)
   - GET  /kiem-tra-shadowban-tiktok    (TikTok Shadowban & Monetization Readiness Checker)
   - POST /api/tools/shadowban-check    (Shadowban diagnosis + 1K TikTok Shop / 10K Monetization gap estimator)
   - GET  /tinh-thu-nhap-kenh           (TikTok & YouTube RPM + Booking Income & Engagement Calculator)
@@ -280,13 +280,15 @@ def service_landing_page(slug: str):
     g._seo_edge_cacheable = True
     canonical_url = landing["canonical_url"]
 
-    product_schema: dict[str, Any] = {
+    # These landing pages describe digital services, not shippable retail goods.
+    # Do not fabricate Product reviews, physical shipping or merchandise return policies.
+    service_schema: dict[str, Any] = {
         "@context": "https://schema.org",
-        "@type": "Product",
+        "@type": "Service",
         "name": landing["h1_title"],
         "description": landing["meta_description"],
-        "image": f"{base_url}/static/favicon.png",
         "url": canonical_url,
+        "serviceType": landing["category_label"],
         "brand": {"@type": "Brand", "name": "DTHub"},
         "offers": landing["offer"],
     }
@@ -305,7 +307,7 @@ def service_landing_page(slug: str):
         ],
     }
 
-    blocks: list[dict[str, Any]] = [product_schema, breadcrumb_schema]
+    blocks: list[dict[str, Any]] = [service_schema, breadcrumb_schema]
     faq_schema = _build_faq_schema(landing.get("faqs") or [])
     if faq_schema:
         blocks.append(faq_schema)
@@ -334,7 +336,7 @@ def service_landing_page(slug: str):
         from services.marketing_growth import get_approved_service_reviews
         service_reviews = get_approved_service_reviews(clean_slug, limit=10)
         if service_reviews.get("aggregate_rating_schema"):
-            product_schema["aggregateRating"] = service_reviews["aggregate_rating_schema"]
+            service_schema["aggregateRating"] = service_reviews["aggregate_rating_schema"]
     except Exception:
         pass
 

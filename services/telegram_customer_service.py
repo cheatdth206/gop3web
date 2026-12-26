@@ -36,6 +36,7 @@ import models
 from services import telegram_customer_account as customer_account
 from services.http_pool import pooled_get, pooled_post
 from utils import (
+    apply_vietqr_minimum,
     clean_mxh_link,
     format_currency_vnd,
     generate_order_id,
@@ -2576,7 +2577,7 @@ def _create_qr_for_bot_order(amount: int, order_id: str) -> dict:
     acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
     acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
 
-    qr_amount = max(2000, int(amount)) if 0 < int(amount) < 2000 else int(amount)
+    qr_amount = apply_vietqr_minimum(amount)
     details = None
     try:
         import services.bank as bank_mod

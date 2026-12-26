@@ -5636,7 +5636,7 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
             "voucher_discount": 0,
             "voucher_initial_amount": 0,
             "voucher_remaining_after": 0,
-            "final_amount": amt,
+            "final_amount": apply_vietqr_minimum(amt),
             "covers_full": False,
         }
     try:
@@ -5652,7 +5652,7 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
     )
     if not vres.get("ok"):
         return {"ok": False, "error": vres.get("error") or "Mã voucher không hợp lệ."}
-    final_amt = int(vres["final_amount"])
+    final_amt = apply_vietqr_minimum(vres["final_amount"])
     return {
         "ok": True,
         "applied": True,
@@ -5992,7 +5992,7 @@ def _find_strict_reusable_pending_order(
     tgt_str = str(target or "").strip()
     if not stype or not tgt_str:
         return None
-    amt_int = int(amount or 0)
+    amt_int = apply_vietqr_minimum(amount)
     plat_low = str(platform or "").strip().lower()
 
     db = models.SessionLocal()
@@ -6606,7 +6606,7 @@ def create_chungsuc_order():
     from services.partner_tiers import group_vip
     vip_info = group_vip(models.get_vip_discount(None, phone=zalo, uid=clean_code), cfg, "chungsuc", phone=zalo)
     vip_pct = int(vip_info.get("discount_pct") or 0)
-    amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
+    amount = apply_vietqr_minimum(apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000))
 
     bal_ok, bal_msg = check_upstream_balance_guard(
         cfg,

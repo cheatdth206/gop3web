@@ -1106,7 +1106,7 @@ def create_order():
                 if (
                     existing_hl
                     and order_owned_by_current_browser(existing_hl)
-                    and existing_hl.amount == amount
+                    and existing_hl.amount == apply_vietqr_minimum(amount)
                     and str(existing_hl.package_id or "") == hl_service_key
                     and req_z_norm
                     and ex_z_norm
@@ -1167,7 +1167,7 @@ def create_order():
             custom_packs = 4
         else:
             ok_cp, custom_packs, cp_err = parse_strict_int_bounded(
-                raw_custom_packs, min_v=1, max_v=10000, label="Số lượng gói tùy chọn"
+                raw_custom_packs, min_v=1, max_v=500, label="Số lượng gói tùy chọn"
             )
             if not ok_cp:
                 return jsonify({"success": False, "msg": cp_err}), 400
@@ -1231,7 +1231,7 @@ def create_order():
                 if (
                     existing_cs
                     and order_owned_by_current_browser(existing_cs)
-                    and existing_cs.amount == amount
+                    and existing_cs.amount == apply_vietqr_minimum(amount)
                     and str(existing_cs.package_id or "") == package_id
                     and req_z_norm
                     and ex_z_norm
@@ -1325,7 +1325,7 @@ def create_order():
                 if (
                     existing_lk
                     and order_owned_by_current_browser(existing_lk)
-                    and existing_lk.amount == amount
+                    and existing_lk.amount == apply_vietqr_minimum(amount)
                     and ex_pkg == pkg_type
                     and req_z_norm
                     and ex_z_norm
@@ -1500,7 +1500,7 @@ def create_order():
                 if (
                     existing_mxh
                     and order_owned_by_current_browser(existing_mxh)
-                    and existing_mxh.amount == amount
+                    and existing_mxh.amount == apply_vietqr_minimum(amount)
                     and str(existing_mxh.package_id or "") == str(service_id)
                     and req_z_norm
                     and ex_z_norm
@@ -1605,7 +1605,7 @@ def create_order():
                 if (
                     existing_pr
                     and order_owned_by_current_browser(existing_pr)
-                    and existing_pr.amount == amount
+                    and existing_pr.amount == apply_vietqr_minimum(amount)
                     and str(existing_pr.package_id or "") == str(pkg_id)
                     and req_z_norm
                     and ex_z_norm
@@ -1747,6 +1747,16 @@ def create_order():
                 elif service_type == "locket":
                     db_order.partner_status = "SUCCESS"
             db_order.extra_data = json.dumps(extra_obj)
+
+        payable = apply_vietqr_minimum(db_order.amount)
+        if payable != int(db_order.amount or 0):
+            # The order must carry what the customer really transfers, the same as the cart.
+            db_order.set_extra("vietqr_min_topup", payable - int(db_order.amount))
+            db_order.amount = payable
+            db_order.amount_formatted = format_currency_vnd(payable)
+            db_order.qr_url = _create_payment_qr_details(
+                payable, db_order.order_id, bank_id, bank_name, acc_no, acc_name
+            )["qr_url"]
 
         db.add(db_order)
         db.commit()
@@ -5534,7 +5544,6 @@ def _load_cart_pricing_config():
     return cfg
 
 
-MIN_VIETQR_AMOUNT = 2000
 
 
 class CartPriceChangedError(ValueError):
@@ -7556,7 +7565,6 @@ def api_claim_gift(gift_token):
             return _build_firewall_block_response(fw_clean_reason)
 
         if svc_type == "mxh":
-            has_space = any(ch.isspace() for ch in clean_target)
             lower_target = clean_target.lower()
             if _has_dangerous_url_scheme(raw_target) or _has_dangerous_url_scheme(clean_target):
                 return jsonify({

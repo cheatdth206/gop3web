@@ -1747,7 +1747,7 @@ def _create_bundle_qr_details(amount: int, parent_code: str) -> dict:
     acc_no = str(pay_cfg.get("account_number") or "").strip() or payment_default("account_number")
     acc_name = str(pay_cfg.get("account_name") or "").strip() or payment_default("account_name")
 
-    qr_charge_amount = max(2000, int(amount)) if 0 < int(amount) < 2000 else int(amount)
+    qr_charge_amount = apply_vietqr_minimum(amount)
     details = None
     try:
         import services.bank as bank_mod
@@ -1978,6 +1978,7 @@ def create_bundle_order(
         if promo_price <= 0:
             msg = "Giá khuyến mãi của gói Combo không hợp lệ."
             return {"ok": False, "success": False, "msg": msg, "error": msg}, 400
+        promo_price = apply_vietqr_minimum(promo_price)
 
         # 3. Validate targets for every item in the Combo + check firewall per target
         resolved_targets: list[dict] = []

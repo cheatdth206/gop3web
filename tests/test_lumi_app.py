@@ -607,3 +607,25 @@ def test_reduced_motion_is_calm_but_complete(customer):
       return words;
     """, me=customer)
     assert result[0] and result[1].startswith(result[0])  # The whole line at once, no typing.
+
+
+def test_a_busy_phone_is_not_a_lost_connection(customer):
+    """The first drawing of the 3D scene can block a slow phone for longer than the app waits for the server."""
+    open_pet(customer)
+    result = browse(r"""
+      const page = await phone(S.me);
+      await page.route('**/api/lumi/friends/NEVER1', () => {});
+      return page.evaluate(async (session) => {
+        const { setTimeout: once, setInterval: every } = window;  // ten seconds pass in one
+        window.setTimeout = (run, ms) => once(run, ms / 10);
+        window.setInterval = (run, ms) => every(run, ms / 10);
+        const api = LUMI.createApi(() => session);
+        const asked = api.get('/api/lumi/hero').then((answer) => answer.ok, (error) => error.code);
+        const end = performance.now() + 2500;
+        while (performance.now() < end);
+        const busy = await asked, from = performance.now();
+        const silent = await api.get('/api/lumi/friends/NEVER1').then((answer) => answer.ok, (error) => error.code);
+        return { busy, silent, waited: performance.now() - from > 900 };
+      }, S.me);
+    """, args=NO_WEBGL, me=customer)
+    assert result == {"busy": True, "silent": "offline", "waited": True}

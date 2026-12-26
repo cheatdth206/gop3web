@@ -906,17 +906,31 @@ html.sidebar-collapsed-init .sidebar-group + .sidebar-group,
 .sidebar-header-row .sidebar-brand { min-width: 0; flex: 1 1 auto; }
 
 @media (max-width: 480px) {
-  .adm-page-tabs { flex-wrap: wrap; overflow: visible; }
-  .adm-page-tabs .adm-page-tab { flex: 1 1 100%; justify-content: center; white-space: normal; }
+  /* Every tab stays in sight, two or three to a row; one per row filled half the screen. */
+  .adm-page-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(104px, 100%), 1fr)); gap: 4px; width: 100%; overflow: visible; }
+  .adm-page-tabs .adm-page-tab { min-width: 0; padding-inline: 6px; justify-content: center; text-align: center; white-space: normal; }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .adm-page-tab,
+  .admin-topbar .btn-hamburger,
+  .admin-topbar .btn-cmd-trigger,
   .admin-shell :is(.btn-sm, .btn-admin-action, .btn-topbar-action, .btn-unmatched-match, .btn-unmatched-voucher, .btn-unmatched-ignore, .btn-unmatched-restore, .btn-unmatched-delete),
   .admin-sidebar :is(.sidebar-tab, .sidebar-link-btn, .sidebar-group-toggle, .sidebar-brand, .sidebar-close-btn),
   #mapleDashboardReactRoot button.maple-press {
     min-width: 44px !important;
     min-height: 44px !important;
+  }
+  .admin-main :is(.btn-admin-primary, .btn-admin-secondary, .status-pill, .order-type-tab, .adm-cols-toggle, .adm-pending-chip, .traffic-mini-tab, .btn-toggle-pw),
+  .admin-main :is(#btnToggleUnmatchedLive, #btnDashQuickScanBank, #btnSaveCsConfig, #btnSaveHotlikeConfig) {
+    min-height: 44px;
+  }
+  .admin-main .btn-toggle-pw {
+    min-width: 44px;
+  }
+  /* Small copy buttons sit inside table rows: large enough to hit, not so large that rows double in height. */
+  .admin-main :is(.chip-copy-trigger, .code-copy-btn, button.admin-badge, .btn-hl-markup-preset) {
+    min-height: 32px;
   }
   .admin-shell :is(.copy-mini-btn, .zalo-open-link) {
     display: inline-flex;

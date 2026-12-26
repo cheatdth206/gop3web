@@ -34,3 +34,16 @@
 .admin-standalone .admin-audit-filters label { flex-direction: column; align-items: flex-start; gap: 4px; font-size: .875rem; font-weight: 600; }
 .admin-standalone .admin-audit-filters label :is(input, select) { width: 170px; }
 .admin-standalone .admin-audit-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+@media (max-width: 767px) {
+  .admin-layout .admin-standalone .admin-standalone-table { overflow: visible; border: 0; background: none; }
+  .admin-standalone thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-standalone :is(table, tbody, tr) { display: block; width: 100%; }
+  .admin-standalone tbody tr { margin-bottom: 12px; padding: 8px 12px; border: var(--admin-inner-width) solid var(--admin-edge); border-radius: var(--radius-control); background: var(--admin-surface); }
+  .admin-standalone tbody td { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-width: 0; max-width: none; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .admin-standalone tbody td > * { min-width: 0; max-width: 100%; }
+  .admin-standalone tbody td:last-child { border-bottom: 0; }
+  .admin-standalone tbody td[data-label]::before { content: attr(data-label); flex: 0 0 auto; color: var(--admin-muted); font-size: .75rem; font-weight: 600; text-align: left; }
+  .admin-standalone tbody td[colspan] { display: block; text-align: center; }
+  .admin-standalone .admin-audit-filters label { flex: 1 1 140px; }
+  .admin-standalone .admin-audit-filters label :is(input, select) { width: 100%; }
+}

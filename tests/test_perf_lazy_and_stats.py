@@ -114,6 +114,8 @@ sandbox.window = sandbox;
 sandbox.window.location = { href: "http://127.0.0.1/admin", origin: "http://127.0.0.1", pathname: "/admin", search: "", hash: "" };
 sandbox.window.history = { replaceState() {} };
 sandbox.window.addEventListener = () => {};
+// The menu asks the browser whether it is a drawer (every browser has this; the stand-in window did not).
+sandbox.window.matchMedia = () => ({ matches: false, addEventListener() {} });
 sandbox.window.dispatchEvent = () => {};
 
 const coreCode = fs.readFileSync("static/js/admin_core.js", "utf8");

@@ -2022,11 +2022,25 @@
   }
 
   // ---------- Desktop Sidebar Collapse ----------
-  function setSidebarCollapsed(collapsed) {
-    const layout = document.getElementById("adminLayout");
-    if (!layout) return;
+  // Up to this width the menu is a drawer (same number as the CSS) and "collapsed" means nothing: the narrow
+  // state used to win over "open" there, so the dimmed backdrop came up without any menu.
+  const drawerMode = window.matchMedia("(max-width: 1024px)");
+
+  function showSidebarCollapsed(collapsed) {
     document.documentElement.classList.remove("sidebar-collapsed-init");
-    layout.classList.toggle("sidebar-collapsed", Boolean(collapsed));
+    document.getElementById("adminLayout")?.classList.toggle("sidebar-collapsed", Boolean(collapsed) && !drawerMode.matches);
+  }
+
+  function savedSidebarCollapsed() {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setSidebarCollapsed(collapsed) {
+    showSidebarCollapsed(collapsed);
     try {
       localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? "1" : "0");
     } catch (_) {}
@@ -2195,7 +2209,7 @@
           reloadBtn.click();
         }
       } else if (e.key === "[") {
-        if (window.innerWidth >= 1024) {
+        if (!drawerMode.matches) {
           e.preventDefault();
           toggleSidebarCollapsed();
         }
@@ -2211,9 +2225,7 @@
     const btnClose = document.getElementById("btnSidebarClose");
     const btnDesktopCollapse = document.getElementById("btnDesktopCollapse");
 
-    try {
-      setSidebarCollapsed(localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1");
-    } catch (_) {}
+    showSidebarCollapsed(savedSidebarCollapsed());
 
     btnDesktopCollapse?.addEventListener("click", toggleSidebarCollapsed);
 
@@ -2243,19 +2255,15 @@
     btnClose?.addEventListener("click", closeDrawer);
     backdrop?.addEventListener("click", closeDrawer);
 
-    window.addEventListener(
-      "resize",
-      () => {
-        if (window.innerWidth >= 1024) {
-          closeDrawer();
-        }
-      },
-      { passive: true }
-    );
+    // Turning an iPad switches between the drawer and the fixed menu.
+    drawerMode.addEventListener("change", () => {
+      closeDrawer();
+      showSidebarCollapsed(savedSidebarCollapsed());
+    });
 
     sidebar?.querySelectorAll("a.sidebar-tab, button.sidebar-tab").forEach((item) => {
       item.addEventListener("click", () => {
-        if (window.innerWidth < 1024) closeDrawer();
+        if (drawerMode.matches) closeDrawer();
       });
     });
 

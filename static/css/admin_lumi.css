@@ -1,6 +1,6 @@
 /* /admin/lumi: layout only. Colours and controls come from the admin tokens. */
-.lumi-admin { display: grid; gap: 16px; min-width: 0; }
-.lumi-admin section { display: grid; gap: 16px; min-width: 0; }
+/* minmax(0, 1fr): with an automatic column Safari sizes it by the whole row of tabs and pushes the page off screen. */
+.lumi-admin, .lumi-admin section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .lumi-admin section.adm-tab-hidden { display: none; }
 .lumi-admin h2 { font-size: 1.05rem; margin: 0 0 4px; }
 .lumi-admin small.card-subtitle { display: block; margin-top: 6px; }

@@ -500,6 +500,30 @@ def test_everything_fits_without_scrolling(customer, size):
         assert (covered, small, scrolls) == ([], [], [False, False]), name
 
 
+@pytest.mark.parametrize("size", [(320, 568), (375, 667), (412, 915)])
+def test_a_drawer_opened_while_lumi_speaks_leaves_lumi_in_view(customer, size):
+    open_pet(customer)
+    result = browse(r"""
+      const page = await phone(S.me, { width: %d, height: %d });
+      await sleep(1600);
+      const look = () => page.evaluate(async () => {
+        await Promise.all([...document.querySelectorAll('.sheet')].flatMap((node) => node.getAnimations()).map((slide) => slide.finished.catch(() => 0)));
+        const { stage } = LUMI.app.show, bubble = document.getElementById('bubble');
+        for (let i = 0; i < 40; i++) stage.step(0.05);
+        const hit = (x, y) => { const p = stage.toScreen(stage.mascot.rig.localToWorld(new THREE.Vector3(x, y, 0.8))); const node = document.elementFromPoint(p.x, p.y);
+          return node && node.closest('.stage') ? '' : `${x},${y}: ${node && (node.id || node.className)}`; };
+        return { hidden: [hit(-0.33, 0.12), hit(0.33, 0.12), hit(0, -0.45)].filter(Boolean), speaking: bubble.dataset.open === 'true', shown: bubble.checkVisibility() };
+      });
+      await page.evaluate(() => LUMI.app.speak({ emotion: 'joy', text: 'Mình nhớ An quá trời luôn, hôm nay An có khỏe không, kể mình nghe với nha, mình ở đây suốt ngày đó!' }));
+      await page.click('[data-action=food]'); const during = await look();
+      await page.keyboard.press('Escape'); const closed = await look();
+      return { open: during, closed };
+    """ % size, me=customer)
+    assert result["open"]["hidden"] == [] and result["open"]["speaking"], result
+    assert result["open"]["shown"] is (size[1] > 700)  # A small phone has no room for both; the words come back.
+    assert result["closed"] == {"hidden": [], "speaking": True, "shown": True}
+
+
 def test_telegram_bridge(customer):
     open_pet(customer)
     result = browse(r"""

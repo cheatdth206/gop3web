@@ -15,7 +15,7 @@ from models_growth_security import (
     ensure_growth_security_tables,
 )
 from routes.admin import admin_required
-from routes.orders import is_authorized_cron_request
+from routes.orders import is_authorized_cron_request, order_status_caller_identity, order_status_caller_is_owner
 from services.auth_session import get_current_user
 from services.marketing_growth import (
     apply_reward_coupon,
@@ -45,15 +45,13 @@ def _client_ip() -> str:
     return str(request.remote_addr or "127.0.0.1")[:64]
 
 
-def _resolve_user_id(data: dict | None = None) -> str:
+def _resolve_user_id() -> str:
     try:
         u = get_current_user(request)
         if isinstance(u, dict) and u.get("id"):
             return str(u["id"])
     except Exception:
         pass
-    if isinstance(data, dict):
-        return safe_str(data.get("user_id"), max_len=80).strip()
     return ""
 
 
@@ -291,10 +289,13 @@ def api_admin_service_stock():
 @marketing_growth_bp.route("/api/reviews/reward-submit", methods=["POST"])
 def api_submit_reward_review():
     data = safe_json_dict(request)
-    uid = _resolve_user_id(data)
+    # The account comes from the login session only; a `user_id` in the body proves nothing.
+    uid = _resolve_user_id()
+    order_status_caller_identity()
     payload, status = submit_verified_order_review(
         order_id=safe_str(data.get("order_id"), max_len=64),
         user_id=uid,
+        owns_order=order_status_caller_is_owner,
         rating=safe_int(data.get("rating"), default=0),
         content=safe_str(data.get("content"), max_len=600),
     )

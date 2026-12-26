@@ -9307,18 +9307,19 @@ def customer_update_target():
     db = models.SessionLocal()
     try:
         db_order = db.query(models.Order).filter_by(order_id=order_id).first()
-        if not db_order:
+        if not db_order and caller_is_admin:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
-        # 1. Ownership verification (required unless authenticated Admin)
+        # 1. Ownership verification (required unless authenticated Admin). An unknown code gets the
+        # same answer as someone else's order, so this cannot confirm that a code exists.
         if not caller_is_admin:
             owner_ok = False
-            ord_tok = str(db_order.token or "").strip()
+            ord_tok = str(db_order.token or "").strip() if db_order else ""
             if provided_token and ord_tok and hmac.compare_digest(provided_token, ord_tok):
                 owner_ok = True
             else:
                 norm_prov = normalize_phone_vn(provided_zalo)
-                norm_ord = normalize_phone_vn(db_order.zalo)
+                norm_ord = normalize_phone_vn(db_order.zalo) if db_order else ""
                 if norm_prov and norm_ord and hmac.compare_digest(norm_prov, norm_ord):
                     owner_ok = True
             if not owner_ok:
@@ -12243,33 +12244,12 @@ def api_submit_public_review():
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
-        if not order:
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": "Không tìm thấy mã đơn hàng này trong hệ thống.",
-                "msg": "Không tìm thấy mã đơn hàng này trong hệ thống.",
-            }), 404
-
-        if str(order.status or "").strip().upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
-                "msg": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
-            }), 400
-
-        order_phone = normalize_phone_vn(order.zalo or "")
+        # Ownership first, with one answer for "no such order" and "not your order".
+        order_phone = normalize_phone_vn(order.zalo or "") if order else ""
         order_digits = re.sub(r"\D+", "", order_phone)
-        if not order_digits or len(order_digits) < 4:
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": "Đơn hàng này không có SĐT Zalo xác thực để đánh giá công khai.",
-                "msg": "Đơn hàng này không có SĐT Zalo xác thực để đánh giá công khai.",
-            }), 403
-
-        if len(verifier_digits) == 4:
+        if len(order_digits) < 4:
+            matched = False
+        elif len(verifier_digits) == 4:
             matched = hmac.compare_digest(order_digits[-4:], verifier_digits)
         else:
             provided_norm = normalize_phone_vn(raw_verifier)
@@ -12279,9 +12259,17 @@ def api_submit_public_review():
             return jsonify({
                 "ok": False,
                 "success": False,
-                "error": "SĐT Zalo hoặc 4 số cuối không khớp với chủ đơn hàng.",
-                "msg": "SĐT Zalo hoặc 4 số cuối không khớp với chủ đơn hàng.",
+                "error": "Mã đơn, SĐT Zalo hoặc 4 số cuối không khớp.",
+                "msg": "Mã đơn, SĐT Zalo hoặc 4 số cuối không khớp.",
             }), 403
+
+        if str(order.status or "").strip().upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
+                "msg": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
+            }), 400
 
         existing_rev = db.query(models.Review).filter(models.Review.order_id == order.order_id).first()
         if existing_rev is not None:

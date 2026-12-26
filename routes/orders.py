@@ -3137,29 +3137,25 @@ def submit_review():
     provided_token = safe_str(data.get("token") or data.get("order_token") or request.headers.get("X-Order-Token"), max_len=128)
     provided_phone = normalize_phone_vn(safe_str(data.get("zalo") or data.get("phone"), max_len=32))
 
+    # Checked before the order is loaded: the check uses (and closes) the same thread-local session.
+    is_admin = order_status_caller_identity()[0]
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter_by(order_id=order_id).first()
-        if not order:
+        if not order and is_admin:
             return jsonify({"success": False, "msg": "Không tìm thấy đơn hàng."}), 404
 
-        if str(order.status or "").upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
-            return jsonify({"success": False, "msg": "Chỉ đơn hàng đã thanh toán mới có thể gửi đánh giá."}), 400
-
-        is_admin = False
-        try:
-            from routes.admin import is_admin_authenticated
-            is_admin = bool(is_admin_authenticated())
-        except Exception:
-            is_admin = False
-
+        # Ownership first, with one answer for "no such order" and "not your order".
         if not is_admin:
-            order_tok = str(order.token or "").strip()
-            order_phone = normalize_phone_vn(order.zalo or "")
+            order_tok = str(order.token or "").strip() if order else ""
+            order_phone = normalize_phone_vn(order.zalo or "") if order else ""
             tok_ok = bool(order_tok and provided_token and hmac.compare_digest(provided_token, order_tok))
             phone_ok = bool(order_phone and provided_phone and provided_phone == order_phone)
             if not (tok_ok or phone_ok):
                 return jsonify({"success": False, "msg": "Cần xác thực chủ đơn hàng (token đơn hoặc SĐT Zalo đã đặt) để gửi đánh giá."}), 403
+
+        if str(order.status or "").upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            return jsonify({"success": False, "msg": "Chỉ đơn hàng đã thanh toán mới có thể gửi đánh giá."}), 400
 
         existing_rev = db.query(models.Review).filter_by(order_id=order_id).first()
         if existing_rev is not None:

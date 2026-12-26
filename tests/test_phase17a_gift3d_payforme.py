@@ -259,7 +259,7 @@ def test_pay_for_me_cart_batch_and_error_guards(isolated_db):
     client = app_mod.app.test_client()
 
     # Nonexistent / cancelled guards
-    assert client.post("/api/pay-for-me/create", json={"order_code": "DOESNOTEXIST", "zalo": buyer_phone}).status_code == 404
+    assert client.post("/api/pay-for-me/create", json={"order_code": "DOESNOTEXIST", "zalo": buyer_phone}).status_code == 403
     assert client.post("/api/pay-for-me/create", json={"order_code": "HL17CANC1", "zalo": buyer_phone}).status_code == 400
     assert client.get("/pay/invalid_token_xyz").status_code == 404
     assert client.get("/api/pay-for-me/invalid_token_xyz/status").status_code == 404

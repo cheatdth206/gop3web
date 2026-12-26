@@ -80,7 +80,7 @@ def isolated_env(tmp_path, monkeypatch):
     eng.dispose()
 
 
-def _create_order(Session, order_id: str, service_type: str = "tang-follow-tiktok", amount: int = 100000, status: str = "completed", phone: str = "0912345678", username: str = "buyer1", created_at=None):
+def _create_order(Session, order_id: str, service_type: str = "tang-follow-tiktok", amount: int = 100000, status: str = "completed", phone: str = "0912345678", username: str = "buyer1", created_at=None, user_id=None):
     db = Session()
     try:
         dt = created_at or now_gmt7()
@@ -95,6 +95,7 @@ def _create_order(Session, order_id: str, service_type: str = "tang-follow-tikto
             status=status,
             zalo=phone,
             username=username,
+            user_id=user_id,
             code=order_id,
             token=f"tok_{order_id}",
             created_at=dt,
@@ -571,7 +572,7 @@ def test_144_verified_review_coupon_and_aggregate_rating(isolated_env):
     client, headers, Session = isolated_env
 
     # Pending order cannot be reviewed
-    _create_order(Session, "ORD-REV-PEND", service_type="tang-follow-tiktok", status="pending")
+    _create_order(Session, "ORD-REV-PEND", service_type="tang-follow-tiktok", status="pending", user_id="u_rev")
     res_p, st_p = submit_verified_order_review(
         order_id="ORD-REV-PEND",
         user_id="u_rev",
@@ -585,7 +586,7 @@ def test_144_verified_review_coupon_and_aggregate_rating(isolated_env):
     review_ids = []
     for idx in range(3):
         oid = f"ORD-REV-OK-{idx}"
-        _create_order(Session, oid, service_type="tang-follow-tiktok", status="completed")
+        _create_order(Session, oid, service_type="tang-follow-tiktok", status="completed", user_id="u_rev")
         res, st = submit_verified_order_review(
             order_id=oid,
             user_id="u_rev",

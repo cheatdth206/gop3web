@@ -7,8 +7,8 @@ from functools import wraps
 from flask import Blueprint, abort, g, jsonify, make_response, render_template, request
 
 from routes.admin import admin_required, check_owner_password
-from services.lumi import (admin_pets, ai_client, catalog, chat, clock, health, outbox, points,
-                           settings as lumi_settings, staff)
+from services.lumi import (admin_pets, ai_client, ai_pool, catalog, chat, clans, clock, gifts, health, liveops, outbox, pets,
+                           points, settings as lumi_settings, staff, vouchers)
 from validation import safe_json_dict
 
 admin_lumi_bp = Blueprint("admin_lumi_bp", __name__)
@@ -46,6 +46,8 @@ def api(rule: str, methods=("GET",)):
                     body, status = {"ok": False, "conflict": True, "msg": str(exc)}, 409
                 except (lumi_settings.SettingsError, staff.StaffError) as exc:
                     body, status = {"ok": False, "msg": str(exc)}, 400
+                except pets.ActionError as exc:
+                    body, status = {"ok": False, "msg": exc.message}, exc.status
                 except points.Busy:
                     body, status = {"ok": False, "msg": "Cơ sở dữ liệu đang bận. Thử lại sau vài giây."}, 503
                 except Exception:
@@ -361,3 +363,134 @@ def admin_lumi_referral_reject(referral_id):
     result = admin_pets.reject_referral(referral_id, safe_json_dict(request).get("reason"))
     _audit("referral_reject", str(referral_id), after=result)
     return {"ok": True, "msg": "Đã hủy lời mời."}
+
+
+# --- Backup tokens -------------------------------------------------------------------------------------------
+
+def _owner(data: dict):
+    """The refusal for a wrong owner password, or None."""
+    refused = check_owner_password(data.get("password"))
+    return ({"ok": False, "msg": refused[0]}, refused[1]) if refused else None
+
+
+def _pool(db) -> dict:
+    return {"keys": ai_pool.listing(db), "max": ai_pool.MAX_KEYS, "usage": ai_pool.usage(db)}
+
+
+@api("/ai/keys")
+def admin_lumi_ai_keys():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, **_pool(db)}
+
+
+@api("/ai/keys", methods=["POST"])
+def admin_lumi_ai_key_add():
+    return _save_key(safe_json_dict(request), None)
+
+
+@api("/ai/keys/<int:key_id>", methods=["POST"])
+def admin_lumi_ai_key_edit(key_id):
+    return _save_key(safe_json_dict(request), key_id)
+
+
+def _save_key(data: dict, key_id: int | None):
+    """The password is asked for whatever sends the shop's token somewhere else; switching off is not."""
+    if set(data) - {"enabled"} or data.get("enabled") is not False:
+        refused = _owner(data)
+        if refused:
+            return refused
+    with lumi_settings.new_session() as db:
+        saved = ai_pool.save(db, data, key_id)
+        db.commit()
+        view = _pool(db)
+    _audit("ai_key", str(saved["id"]), after={**{name: saved[name] for name in ("label", "provider", "model", "enabled")},
+                                              "token_changed": bool(data.get("token"))})
+    return {"ok": True, "msg": "Đã lưu token dự phòng.", **view}
+
+
+@api("/ai/keys/<int:key_id>/delete", methods=["POST"])
+def admin_lumi_ai_key_delete(key_id):
+    refused = _owner(safe_json_dict(request))
+    if refused:
+        return refused
+    with lumi_settings.new_session() as db:
+        gone = ai_pool.remove(db, key_id)
+        db.commit()
+        view = _pool(db)
+    _audit("ai_key_delete", str(key_id), before={name: gone[name] for name in ("label", "provider", "model")})
+    return {"ok": True, "msg": "Đã xóa token dự phòng.", **view}
+
+
+@api("/ai/keys/order", methods=["POST"])
+def admin_lumi_ai_key_order():
+    order = safe_json_dict(request).get("order")
+    with lumi_settings.new_session() as db:
+        ai_pool.move(db, order)
+        db.commit()
+        view = _pool(db)
+    _audit("ai_key_order", "pool", after={"order": order})
+    return {"ok": True, "msg": "Đã đổi thứ tự.", **view}
+
+
+@api("/ai/keys/<int:key_id>/test", methods=["POST"])
+def admin_lumi_ai_key_test(key_id):
+    with lumi_settings.new_session() as db:
+        wait = health.claim_test(db)
+        db.commit()
+    if wait:
+        return {"ok": False, "msg": f"Bạn thử quá nhanh. Chờ {wait} giây rồi thử lại."}, 429
+    result = ai_pool.test(key_id)
+    _audit("ai_key_test", str(key_id), after={"ok": result["success"], "code": result.get("error_code", "")})
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "result": result, **_pool(db)}
+
+
+# --- The adventure --------------------------------------------------------------------------------------------
+
+@api("/live")
+def admin_lumi_live():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "live": liveops.today(db), "vouchers": vouchers.log(db), "gifts": gifts.listing(db),
+                "server_time": clock.now()}
+
+
+@api("/gifts", methods=["POST"])
+def admin_lumi_gift_create():
+    """A present for the mailbox of one customer or of everybody. The whole server needs the password again."""
+    data = safe_json_dict(request)
+    user_id = str(data.get("user") or "")[:64]
+    if not user_id:
+        refused = _owner(data)
+        if refused:
+            return refused
+    chosen = data.get("items") if isinstance(data.get("items"), list) else []
+    gift = gifts.create(data.get("op"), user_id=user_id or None, title=data.get("title"), text=data.get("text") or "",
+                        items=[[entry.get("code"), entry.get("quantity")] for entry in chosen if isinstance(entry, dict)],
+                        amount=data.get("points") or 0, days=data.get("days"), actor=ACTOR)
+    _record("gift", str(gift["id"]), {"replayed": gift.get("replayed", False)}, after={
+        "for": user_id or "all", "title": gift["title"], "points": gift["points"], "days": data.get("days"),
+        "items": {entry["code"]: entry["quantity"] for entry in gift["items"]}})
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "msg": "Đã gửi quà vào hộp thư.", "gift": gift, "gifts": gifts.listing(db)}
+
+
+@api("/gifts/<int:gift_id>/cancel", methods=["POST"])
+def admin_lumi_gift_cancel(gift_id):
+    gift = gifts.cancel(gift_id)
+    _audit("gift_cancel", str(gift_id), after={"title": gift["title"]})
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "msg": "Đã thu lại quà chưa mở. Quà đã mở vẫn thuộc về khách.", "gifts": gifts.listing(db)}
+
+
+@api("/clans")
+def admin_lumi_clans():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "clans": clans.listing(db, request.args.get("q", ""), 50)}
+
+
+@api("/clans/<int:clan_id>/disband", methods=["POST"])
+def admin_lumi_clan_disband(clan_id):
+    reason = admin_pets.clean_reason(safe_json_dict(request).get("reason"))
+    before = points.run(lambda db: clans.disband(db, clan_id))
+    _audit("clan_disband", str(clan_id), before=before, after={"reason": reason})
+    return {"ok": True, "msg": f"Đã giải tán bang {before['name']}."}

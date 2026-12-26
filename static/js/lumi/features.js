@@ -22,11 +22,11 @@
       h("button", { type: "button", role: "tab", class: "tab", "aria-selected": String(code === current), "data-key": `tab-${code}`, onclick: () => { haptic.select(); pick(code); } }, name)));
 
     /** A drawer that first asks the server, then draws what came back. ``render(data, sheet, reload)``. */
-    function panel(id, title, path, render, onClose) {
+    function panel(id, title, path, render, onClose, up) {
       let data = null, failed = "", sheet = null;
       const load = async () => {
         try {
-          data = await app.api.get(path);
+          data = sheet.data = await app.api.get(path);  // detail pages over the list read sheet.data
           failed = "";
           if (data.state) app.accept(data.state);
         } catch (error) {
@@ -35,7 +35,7 @@
         }
         sheet.refresh();
       };
-      sheet = sheets.show({ id, title, onClose, build: () => {
+      sheet = sheets.show({ id, title, onClose, up, build: () => {
         if (failed) return h("div", { class: "empty" }, icon("wifi"), h("p", {}, failed), action("Thử lại", load));
         if (!data) return h("p", { class: "lead", role: "status" }, "Đang tải…");
         return render(data, sheet, load);
@@ -441,7 +441,7 @@
       });
     }
 
-    return { hub, quests, quiz, expeditions, training, growth, codex, ranking, referral, points };
+    return { hub, quests, quiz, expeditions, training, growth, codex, ranking, referral, points, ui: { panel, send, meter, chip, tabs, rarity, copy, day } };
   }
 
   Object.assign(LUMI, { createFeatures });

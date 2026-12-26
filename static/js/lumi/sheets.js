@@ -6,13 +6,22 @@
   const { h, icon, number, duration } = LUMI;
 
   const STAT = { fullness: ["No", "food"], energy: ["Năng lượng", "bolt"], happiness: ["Vui vẻ", "heart"], cleanliness: ["Sạch", "bath"], exp: ["EXP", "star"] };
-  const KIND = { food: "Món ăn", care: "Chăm sóc", tool: "Dụng cụ", aura: "Hào quang", accessory: "Phụ kiện", skin: "Skin" };
-  const RARITY = { common: "Common", rare: "Rare", epic: "Epic", legendary: "Legendary", mythic: "Mythic" };
+  const KIND = { food: "Món ăn", care: "Chăm sóc", tool: "Dụng cụ", aura: "Hào quang", accessory: "Phụ kiện", skin: "Skin", material: "Nguyên liệu", gem: "Ngọc", egg: "Trứng", ticket: "Vé" };
+  const RARITY = { common: "Thường", rare: "Hiếm", epic: "Sử thi", legendary: "Huyền thoại", mythic: "Thần thoại" };
   const THEMES = [["", "Tất cả"], ["classic", "Cổ điển"], ["cyber", "Cyberpunk"], ["myth", "Thần thoại"], ["royal", "Hoàng gia"],
     ["cosmos", "Vũ trụ"], ["element", "Nguyên tố"], ["festival", "Lễ hội"]];
   const SOURCES = { order_base: "receipt", order_adjust: "receipt", welcome_bonus: "gift", purchase: "shop", chat_fee: "chat", staff_adjust: "star", merge: "star",
     quest: "check", quiz: "quiz", referral: "users", expedition: "rocket", training: "bolt", upgrade: "up" };
-  const art = (code) => (/^(item|skin)-/.test(code) ? code : code.startsWith("skin_") && code !== "skin_shard" ? `skin-${code}` : `item-${code}`);
+  /** The picture of anything the server can name: forms and skins, gems of any level, weapons, mounts, food. */
+  const art = (code) => (/^(item|skin)-/.test(code) ? code : /^gem_[a-z]+_\d$/.test(code) ? `item-${code.replace(/_\d$/, "")}`
+    : code.startsWith("lumi_") || (code.startsWith("skin_") && code !== "skin_shard") ? `skin-${code}` : `item-${code}`);
+  const LOOT = { exp: "EXP", points: "Điểm", star_coin: "Xu Sao", forge_stone: "Đá Rèn", essence_4d: "Tinh Hoa 4D", gacha_egg: "Trứng Sao", sweep_ticket: "Vé Càn Quét", skin_shard: "Mảnh Skin" };
+  function lootName(code, app) {
+    const R = LUMI.REGISTRY, gem = /^(gem_[a-z]+)_(\d)$/.exec(code);
+    if (gem) return `${R.gems[gem[1]].name} cấp ${gem[2]}`;
+    const known = LOOT[code] || (R.skins[code] || R.weapons[code] || R.mounts[code] || {}).name || (app.shop.find((item) => item.code === code) || {}).name;
+    return known || "Quà bí ẩn";
+  }
   const badge = (rarity) => LUMI.h("span", { class: "rarity", "data-rarity": rarity }, RARITY[rarity] || rarity);
 
   function createDrawers(app) {
@@ -108,7 +117,14 @@
       return [action([icon("brush"), "Chải lông cho LUMI"], async () => { if (await app.groom()) sheet.close(); }, { class: "button button-main", "data-key": "groom" })];
     }
 
-    const buttonsFor = (item) => (item.kind === "tool" ? brushButtons : item.permanent ? wearButtons : useButtons);
+    /** Eggs and tickets are used where they belong. */
+    const PLACES = { egg: ["egg", "Đến nơi ấp trứng", "gacha"], ticket: ["map", "Đến Chiến dịch", "campaign"] };
+    function placeButtons(item) {
+      const [name, label, place] = PLACES[item.kind];
+      return [action([icon(name), label], () => app.adventure[place](), { class: "button button-main", "data-key": "place" })];
+    }
+
+    const buttonsFor = (item) => (PLACES[item.kind] ? placeButtons : item.kind === "tool" ? brushButtons : item.permanent ? wearButtons : useButtons);
 
     function food() {
       sheets.show({ id: "food", title: "Cho LUMI ăn", build: (sheet) => {
@@ -251,9 +267,12 @@
       const sheet = sheets.show({ id: "skins", title: "Tủ skin", build: () => {
         if (failed) return h("div", { class: "empty" }, icon("wifi"), h("p", {}, failed), action("Thử lại", load));
         if (!list) return h("p", { class: "lead", role: "status" }, "Đang mở tủ đồ…");
-        const shown = list.filter((skin) => !theme || skin.theme === theme);
+        // The hundred forms have their own book. The ones in hand can be worn from here as well.
+        const isForm = (skin) => /^lumi_/.test(skin.code), sold = list.filter((skin) => !isForm(skin)), forms = list.filter((skin) => isForm(skin) && have(skin));
+        const shown = theme ? sold.filter((skin) => skin.theme === theme) : [...forms, ...sold];
         return [
-          h("p", { class: "lead" }, icon("shirt"), `Đã sưu tầm ${list.filter(have).length}/${list.length} skin · ${number(app.state.shards || 0)} mảnh`),
+          h("p", { class: "lead" }, icon("shirt"), `Đã sưu tầm ${sold.filter(have).length}/${sold.length} skin · ${number(app.state.shards || 0)} mảnh`),
+          action([icon("book"), `Sổ tay 100 hóa hình · đang có ${forms.length}`], () => app.adventure.forms(), { "data-key": "forms" }),
           h("div", { class: "chips", role: "group", "aria-label": "Chủ đề" }, THEMES.map(([code, name]) => h("button", { type: "button", class: "chip", "data-key": `theme-${code || "all"}`,
             "aria-pressed": String(theme === code), onclick: () => { theme = code; haptic.select(); sheet.refresh(); } }, name))),
           h("div", { class: "shelf" }, shown.map(tile)),
@@ -403,5 +422,5 @@
     return { food, bath, shop, storage, skins, chat, history, profile, action, note, bill, shortNote, picture, points, forgetChat() { talk.turns = null; } };
   }
 
-  Object.assign(LUMI, { createDrawers });
+  Object.assign(LUMI, { createDrawers, artOf: art, lootName });
 })(typeof window === "undefined" ? globalThis : window);

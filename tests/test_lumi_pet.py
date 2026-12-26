@@ -1,4 +1,5 @@
 """LUMI: sessions, access, time, actions, shop, game (T01, T04, T05, T06)."""
+import re
 import threading
 
 import pytest
@@ -7,7 +8,7 @@ import models
 from lumi_helpers import *  # noqa: F401,F403
 from lumi_helpers import BOT_TOKEN, Api, add_order, add_user, again, init_data, op
 from models_lumi import LumiInventory, LumiLedger, LumiPet
-from services.lumi import auth, catalog, points, rules, settings as lumi_settings
+from services.lumi import auth, catalog, hero, points, rules, settings as lumi_settings
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def test_every_data_route_requires_the_signed_session(api):
     assert len(rules_) >= 18
     for rule in rules_:
         assert getattr(app_mod.app.view_functions[rule.endpoint], "lumi_owner_required", False), rule.rule
-        path = rule.rule.replace("<op_key>", "x")
+        path = re.sub(r"<[^>]+>", "1", rule.rule)
         response = api.client.open(path, method="POST" if "POST" in rule.methods else "GET", json={})
         assert (response.status_code, response.get_json()["code"]) == (401, "session_missing"), rule.rule
         assert "no-store" in response.headers["Cache-Control"]
@@ -150,7 +151,7 @@ def test_merging_two_accounts_keeps_everything_once(lumi_db, api, now):
     db.commit()
     state = api.do("/open")["state"]
     assert state["points"] == 10 + 90 - 66 + 10
-    assert state["inventory"] == {"locket_candy": 2, "scarf_gold": 1}
+    assert state["inventory"] == {**hero.NEWBIE, "locket_candy": 2, "scarf_gold": 1}
     with lumi_settings.new_session() as fresh:
         assert points.audit_balances(fresh) == []
         assert fresh.query(LumiPet).count() == 1
@@ -164,8 +165,8 @@ def test_one_customer_never_sees_or_touches_another(lumi_db, api, customer):
     give(customer, 100)
     key = op()
     bought = api.do("/buy", op=key, item="star_mochi", price=4, user_id=other_user.id, user="555000222")
-    assert bought["state"]["inventory"] == {"star_mochi": 1}
-    assert other.do("/open")["state"]["inventory"] == {}
+    assert bought["state"]["inventory"] == {**hero.NEWBIE, "star_mochi": 1}
+    assert other.do("/open")["state"]["inventory"] == hero.NEWBIE
     assert other.get(f"/operation/{key}").get_json()["found"] is False
     assert all(entry["points"] == 10 for entry in other.get("/history").get_json()["entries"])
     game = api.do("/play/start")["game"]["id"]
@@ -281,10 +282,10 @@ def test_touch_always_answers_but_pays_once_per_minute(customer, api, now):
 def test_buy_then_feed_and_the_books(customer, api):
     api.do("/open")
     bought = api.do("/buy", item="locket_candy", price=8)
-    assert (bought["paid"], bought["state"]["points"], bought["state"]["inventory"]) == (8, 2, {"locket_candy": 1})
+    assert (bought["paid"], bought["state"]["points"], bought["state"]["inventory"]) == (8, 2, {**hero.NEWBIE, "locket_candy": 1})
     eaten = api.do("/use", item="locket_candy")
     assert eaten["delta"] == {"fullness": 25, "happiness": 10, "exp": 8}
-    assert eaten["state"]["inventory"] == {}
+    assert eaten["state"]["inventory"] == hero.NEWBIE
     assert api.post("/use", op=op(), item="locket_candy").get_json()["code"] == "out_of_stock"
     refused = api.post("/buy", op=op(), item="locket_candy", price=8)
     assert refused.get_json()["code"] == "not_enough_points" and refused.get_json()["missing"] == 6
@@ -297,7 +298,7 @@ def test_buy_and_eat_in_one_confirmed_step(customer, api):
     api.do("/open")
     key = op()
     answer = api.do("/use", op=key, item="locket_candy", price=8)
-    assert (answer["paid"], answer["state"]["points"], answer["state"]["inventory"]) == (8, 2, {})
+    assert (answer["paid"], answer["state"]["points"], answer["state"]["inventory"]) == (8, 2, hero.NEWBIE)
     replay = api.do("/use", op=key, item="locket_candy", price=8)
     assert replay["replayed"] and replay["state"]["points"] == 2
 
@@ -341,7 +342,7 @@ def test_full_pet_keeps_the_food(customer, api):
     api.do("/buy", item="star_mochi", price=4)
     edit_pet(customer, fullness=rules.FULL)
     assert api.post("/use", op=op(), item="star_mochi").get_json()["code"] == "full"
-    assert api.get("/inventory").get_json()["inventory"] == {"star_mochi": 1}
+    assert api.get("/inventory").get_json()["inventory"] == {**hero.NEWBIE, "star_mochi": 1}
 
 
 def test_asleep_pet_is_not_fed_or_bathed(customer, api):
@@ -415,7 +416,7 @@ def test_two_devices_cannot_eat_the_last_candy(customer, api):
 
     assert outcomes(race(eat)) == {"ok": 1, "out_of_stock": 5}
     with lumi_settings.new_session() as db:
-        assert db.query(LumiInventory.quantity).scalar() == 0
+        assert db.query(LumiInventory.quantity).filter_by(item_code="locket_candy").scalar() == 0
 
 
 def test_same_tap_sent_many_times_counts_once(customer, api):
@@ -435,7 +436,7 @@ def test_a_failure_half_way_changes_nothing(customer, api, monkeypatch):
     monkeypatch.setattr(pets, "give", lambda *a: 1 / 0)
     assert api.post("/buy", op=op(), item="locket_candy", price=8).status_code == 500
     state = api.get("/state").get_json()["state"]
-    assert (state["points"], state["inventory"]) == (10, {})
+    assert (state["points"], state["inventory"]) == (10, hero.NEWBIE)
 
 
 # --- Game, levels, moments --------------------------------------------------------------------------------------------

@@ -64,6 +64,16 @@
 #lpQuestProgress { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); column-gap: 24px; }
 #lpQuests input[type="number"] { width: 92px; }
 #lpQuests td input[type="checkbox"] { width: 22px; height: 22px; }
+.lumi-block > .lumi-stats + div { margin-top: 12px; font-size: .86rem; overflow-wrap: anywhere; }
+.lumi-block p { margin: 0 0 6px; }
+#lumiVoucherForm .admin-table-responsive, #lgGift .admin-table-responsive { margin-top: 16px; }
+#lumiGameForm h3 { font-size: .95rem; margin: 18px 0 0; }
+#lgKeys .lumi-actions { margin: 0; }
+/* Eight tabs, one per row and sticky, would cover half of a phone: here they stay one row that scrolls. */
+@media (max-width: 480px) {
+  .lumi-admin .adm-page-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .lumi-admin .adm-page-tabs .adm-page-tab { flex: 0 0 auto; }
+}
 @media (max-width: 640px) {
   .lumi-actions > button { flex: 1 1 100%; }
   .lumi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

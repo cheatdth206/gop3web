@@ -94,6 +94,9 @@ def bot_env(tmp_path, monkeypatch):
     monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_TOKEN", CUST_TOKEN)
     monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", CUST_SECRET)
 
+    # These flows press one button again on purpose, faster than any finger. The lock has its own test in test_lumi_bots.
+    monkeypatch.setattr(cust_bot_svc._taps, "seconds", 0)
+
     # Capture all outbound HTTP calls made by telegram_customer_service
     tg_calls: list[dict] = []
     fail_send_photo = {"flag": False}

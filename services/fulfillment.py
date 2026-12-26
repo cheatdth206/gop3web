@@ -546,8 +546,8 @@ def _send_fulfillment_failure_alert(order_obj, error_msg: str):
             "⏱" if is_timeout else "🚨",
             f"Timeout đối tác {partner_title}" if is_timeout else f"Lỗi gửi đơn sang {partner_title}",
             {**order_obj.to_dict(), "status": "FAILED"},
-            "Bấm Đẩy lại: hệ thống kiểm tra đơn đã có bên đối tác chưa trước khi gửi, nên không chạy trùng."
-            if is_timeout else "Bấm Đẩy lại khi đã xử lý nguyên nhân, hoặc hoàn voucher cho khách.", extra)
+            "Bấm Chạy lại: hệ thống kiểm tra đơn đã có bên đối tác chưa trước khi gửi, nên không chạy trùng."
+            if is_timeout else "Bấm Chạy lại khi đã xử lý nguyên nhân, hoặc hoàn voucher cho khách.", extra)
         _send_msg_with_optional_markup(send_telegram_msg, text, reply_markup=markup)
         order_obj.set_extra("fail_alert_sent", True)
     except Exception as exc:

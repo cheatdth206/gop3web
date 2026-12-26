@@ -12,19 +12,21 @@ import threading
 from sqlalchemy.exc import IntegrityError
 
 import models
-from models_lumi import LumiOutbox, LumiPet
-from services.lumi import auth, cards, outbox, points as lumi_points, rules, settings as lumi_settings, staff
-from services.telegram_cards import button, code, esc, keyboard, points, when
+from models_lumi import LumiHero, LumiOutbox, LumiPet
+from services.lumi import (auth, cards, care, clock, gifts, hero, idle, outbox, points as lumi_points, rules,
+                           settings as lumi_settings, staff)
+from services.telegram_cards import bar, button, code, esc, keyboard, points, vnd, when
 
 logger = logging.getLogger("services.telegram_customer_account")
 
 HISTORY_PAGE = 8
 GROUP_COMMANDS = ("/start", "/menu", "/lumi", "/diem", "/don")
 LABELS = {
-    "vi": ("🔎 Tra cứu đơn", "⭐ Tài khoản & Điểm", "🔗 Liên kết/Xác minh", "💬 Hỗ trợ trực tiếp"),
-    "en": ("🔎 Track an order", "⭐ Account & Points", "🔗 Link/Verify", "💬 Live support"),
-    "zh": ("🔎 查询订单", "⭐ 账户与积分", "🔗 绑定/验证", "💬 在线客服"),
+    "vi": ("📦 Tra cứu đơn hàng", "💎 Điểm & Hạng VIP", "🔐 Xác minh tài khoản", "💬 Hỗ trợ 24/7", "🐉 Vũ Trụ Pet 4D"),
+    "en": ("📦 Track orders", "💎 Points & VIP", "🔐 Verify account", "💬 Support 24/7", "🐉 Pet Universe 4D"),
+    "zh": ("📦 查询订单", "💎 积分与VIP", "🔐 验证账户", "💬 24/7 客服", "🐉 4D 宠物宇宙"),
 }
+RULE = cards.RULE
 BACK = button("« Quay lại", "shop:home")
 
 _current = threading.local()  # The private chat whose update this thread handles.
@@ -37,8 +39,8 @@ def enabled() -> bool:
 def bot_commands() -> list[dict]:
     if not enabled():
         return []
-    return [{"command": "lumi", "description": "Chơi với thú cưng LUMI-DTH 4D"},
-            {"command": "diem", "description": "Tài khoản & Điểm LUMI"}]
+    return [{"command": "lumi", "description": "Mở Vũ Trụ Pet LUMI-DTH 4D"},
+            {"command": "diem", "description": "Điểm năng lượng & hạng VIP"}]
 
 
 def set_chat(chat_id: str) -> None:
@@ -55,7 +57,7 @@ def _access(db, chat_id: str) -> tuple[models.AuthUser | None, str]:
 
 def menu_rows(lang: str = "vi") -> list[list[dict]]:
     """The first rows of the main menu. LUMI has a row of its own that fits this customer right now."""
-    find, account, link, support = LABELS.get(lang, LABELS["vi"])
+    find, account, link, support, universe = LABELS.get(lang, LABELS["vi"])
     rows = [[button(find, "ord:find"), button(account, "acc:me")], [button(link, "acc:link"), button(support, "menu:support")]]
     chat_id = getattr(_current, "chat_id", "")
     if not chat_id or not lumi_settings.pet_enabled():
@@ -67,17 +69,28 @@ def menu_rows(lang: str = "vi") -> list[list[dict]]:
         logger.exception("lumi_menu_row_failed")  # The shop's menu must appear anyway.
         return rows
     if user is not None and cards.open_row():
-        rows.insert(0, cards.open_row())
+        rows.insert(0, cards.open_row(universe))
     elif why == "not_verified":
-        rows.insert(0, [button(cards.LOCKED_BUTTON, "acc:link")])
+        rows.insert(0, [button(universe, "lumi:open")])
     return rows
 
 
-def verify_card() -> tuple[str, dict]:
+def _vouchers_on(db) -> bool:
+    return lumi_settings.load(db)["voucher"]["enabled"]
+
+
+def verify_card(vouchers: bool = False) -> tuple[str, dict]:
+    """What waits behind the door, and the two steps to open it."""
+    prize = "săn rương có voucher DTHub thật" if vouchers else "săn rương báu và đá rèn"
     return "\n".join([
-        "🔒 <b>Chưa xác minh Telegram</b>", "",
-        "Xác minh một lần để mở LUMI, nhận quà chào mừng và cộng điểm từ đơn hàng.", "",
-        "Bạn đã có tài khoản DTHub trên web chưa?",
+        "🐉 <b>VŨ TRỤ PET LUMI-DTH 4D</b>", RULE,
+        "🥚 Nuôi thú cưng 3D biết đói, biết buồn ngủ, biết trò chuyện",
+        "✨ Sưu tầm <b>100 hóa hình</b> và 6 hệ vũ khí",
+        f"⚔️ Vượt ải, đánh Boss, {prize}",
+        "🛍 Mỗi đơn hàng hoàn tất tự thành Điểm Năng Lượng", RULE,
+        "🔐 <b>Chỉ dành cho khách đã xác minh</b>",
+        "<b>Bước 1.</b> Bạn đã có tài khoản DTHub trên web chưa? Chọn bên dưới.",
+        "<b>Bước 2.</b> Nhận quà tân thủ và điểm từ các đơn cũ.",
     ]), keyboard([button("✅ Chưa có, xác minh Telegram này", "acc:new")],
                  [button("🌐 Đã có tài khoản web", "acc:web")], [BACK])
 
@@ -86,17 +99,19 @@ def web_card() -> tuple[str, dict]:
     from services.telegram_customer_service import _resolve_public_base_url
 
     return "\n".join([
-        "🌐 <b>Liên kết với tài khoản web</b>", "",
-        "Mở trang Tài khoản, đăng nhập rồi bấm <b>Liên kết Telegram</b>. Bot sẽ gửi mã cho bạn ngay trong chat này.", "",
+        "🌐 <b>Liên kết với tài khoản web</b>", RULE,
+        "<b>Bước 1.</b> Mở trang Tài khoản và đăng nhập.",
+        "<b>Bước 2.</b> Bấm <b>Liên kết Telegram</b>, bot gửi mã ngay trong chat này.",
+        "<b>Bước 3.</b> Nhập mã trên web rồi quay lại bấm <b>Tôi đã liên kết xong</b>.", "",
         "<i>Mã hết hạn hoặc nhập sai? Bấm Liên kết Telegram lần nữa để lấy mã mới.</i>",
     ]), keyboard([{"text": "🌐 Mở trang Tài khoản", "url": f"{_resolve_public_base_url()}/tai-khoan"}],
                  [button("🔄 Tôi đã liên kết xong", "acc:link")], [button("« Quay lại", "acc:link"), button("🏠 Menu", "shop:home")])
 
 
-def denied_card(why: str) -> tuple[str, dict]:
+def denied_card(why: str, vouchers: bool = False) -> tuple[str, dict]:
     if why == "not_verified":
-        return verify_card()
-    return f"🌙 {esc(auth.MESSAGES[why])}", keyboard([button("💬 Hỗ trợ trực tiếp", "menu:support")], [BACK])
+        return verify_card(vouchers)
+    return f"🌙 {esc(auth.MESSAGES[why])}", keyboard([button("💬 Hỗ trợ 24/7", "menu:support")], [BACK])
 
 
 def link_card(db, user, note: str = "", lumi_open: bool = True) -> tuple[str, dict]:
@@ -104,13 +119,13 @@ def link_card(db, user, note: str = "", lumi_open: bool = True) -> tuple[str, di
                                        LumiOutbox.kind.in_(("menu_on", "menu_off"))).first()
     ready = menu is not None and menu.kind == "menu_on" and menu.status == "sent"
     lines = [
-        "🔗 <b>Đã xác minh Telegram</b>", "",
-        f"Tài khoản: <b>{esc(user.display_name or 'Khách hàng')}</b>",
-        f"Telegram: {code(user.telegram_id)}",
-        f"Email: {esc(_mask(user.email)) if user.email else 'chưa liên kết'}",
+        "🔐 <b>Đã xác minh Telegram</b>", RULE,
+        f"👤 Tài khoản: <b>{esc(user.display_name or 'Khách hàng')}</b>",
+        f"🆔 Telegram: {code(user.telegram_id)}",
+        f"✉️ Email: {esc(_mask(user.email)) if user.email else 'chưa liên kết'}",
     ]
     if lumi_open:
-        lines.append("Nút LUMI cạnh ô nhập tin: " + ("đã bật" if ready else "chưa đồng bộ, bấm nút bên dưới"))
+        lines.append("🌟 Nút LUMI cạnh ô nhập tin: " + ("đã bật" if ready else "chưa đồng bộ, bấm nút bên dưới"))
     if note:
         lines.insert(0, f"{esc(note)}\n")
     return "\n".join(lines), keyboard(
@@ -124,15 +139,33 @@ def _mask(email: str) -> str:
     return f"{name[:2]}***@{domain}"
 
 
+def _vip_lines(user) -> list[str]:
+    """The rank belongs to a phone number, so only a verified one shows it."""
+    if not user.phone or not user.phone_verified_at:
+        return ["💎 Hạng VIP: xác minh số điện thoại trên trang Tài khoản để hiện hạng"]
+    try:
+        info = models.get_vip_discount(phone=user.phone)
+    except Exception:
+        logger.exception("lumi_vip_card_failed")
+        return []
+    percent = int(info.get("discount_pct") or 0)
+    lines = [f"💎 Hạng <b>{esc(info.get('current_tier_name') or 'Thành viên')}</b>" + (f", giảm {percent}%" if percent else "")]
+    if info.get("next_tier_name") and int(info.get("amount_to_next_tier") or 0) > 0:
+        lines.append(f"      {bar(int(info.get('progress_pct') or 0))}")
+        lines.append(f"      Còn {vnd(info['amount_to_next_tier'])} để lên {esc(info['next_tier_name'])}")
+    return lines
+
+
 def account_card(db, user) -> tuple[str, dict]:
     pet = db.get(LumiPet, user.id)
     if pet is None:
-        return ("⭐ <b>Tài khoản & Điểm</b>\n\nLUMI chưa thức dậy. Mở LUMI một lần để nhận quà chào mừng và điểm từ đơn cũ.",
+        return ("\n".join(["💎 <b>Điểm & Hạng VIP</b>", RULE, *_vip_lines(user), "",
+                           "LUMI chưa thức dậy. Mở LUMI một lần để nhận quà chào mừng và điểm từ đơn cũ."]),
                 keyboard(cards.open_row(), [BACK]))
     facts = outbox.welcome_facts(db, user.id)
     level = rules.level_of(pet.exp)
     lines = [
-        f"⭐ <b>{points(facts['available'])}</b> dùng được", "",
+        f"💎 <b>{points(facts['available'])}</b> dùng được", RULE, *_vip_lines(user), RULE,
         f"👤 {esc(user.display_name or 'Khách hàng')}, LUMI gọi bạn là “{esc(pet.owner_nickname)}”",
         f"🌟 LUMI cấp {level}: {esc(rules.title_of(level))}",
         f"🛍 Điểm từ đơn hàng: {points(facts['order_points'])}",
@@ -157,18 +190,54 @@ def history_card(db, user, before: str) -> tuple[str, dict]:
     if not rows:
         lines.append("Chưa có dòng nào. Điểm xuất hiện khi đơn hoàn tất hoặc khi bạn mua đồ cho LUMI.")
     older = [button("Cũ hơn »", f"acc:pts:{rows[HISTORY_PAGE - 1]['id']}")] if len(rows) > HISTORY_PAGE else None
-    return "\n".join(lines), keyboard(older, [button("« Tài khoản & Điểm", "acc:me"), button("🏠 Menu", "shop:home")])
+    return "\n".join(lines), keyboard(older, [button("« Điểm & Hạng VIP", "acc:me"), button("🏠 Menu", "shop:home")])
 
 
-def lumi_card(db, user) -> tuple[str, dict]:
-    pet = db.get(LumiPet, user.id)
-    name = pet.owner_nickname if pet else user.display_name or "bạn"
-    return (f"🌟 <b>LUMI đang chờ {esc(name)}</b>\n\nBấm nút bên dưới để vào chơi với LUMI.",
-            keyboard(cards.open_row(), [button("⭐ Tài khoản & Điểm", "acc:me"), BACK]))
+def lumi_card(db, user, note: str = "") -> tuple[str, dict]:
+    pet, row = db.get(LumiPet, user.id), db.get(LumiHero, user.id)
+    if pet is None or row is None:
+        return ("🐉 <b>VŨ TRỤ PET LUMI-DTH 4D</b>\n\nBấm nút bên dưới để gặp LUMI lần đầu.",
+                keyboard(cards.open_row(), [button("💎 Điểm & Hạng VIP", "acc:me"), BACK]))
+    now = clock.now()
+    chest = idle.status(row, lumi_settings.load(db), now)
+    presents = len(gifts.mailbox(db, user.id, now))
+    extra = care.extra_of(db, user.id)
+    stage = rules.STAGES[(extra.stage if extra else 1) - 1][1]
+    lines = [f"🐉 <b>LUMI của {esc(pet.owner_nickname)}</b>", RULE,
+             f"🧬 {esc(stage)}, cấp {rules.level_of(pet.exp)}",
+             f"⚔️ Lực chiến: <b>{int(row.power):,}</b>".replace(",", "."),
+             f"🗺 Ải cao nhất: <b>{row.stage_best}</b>, tháp tầng <b>{row.tower_best}</b>",
+             f"🏆 Đấu trường: <b>{esc(hero.tier_of(row.elo)['name'])}</b> ({row.elo})",
+             "🎒 Rương treo máy: " + ("<b>đã đầy, vào thu nhé</b>" if chest["full"] else f"{chest['minutes'] * 100 // chest['cap']}%")]
+    if presents:
+        lines.append(f"🎁 <b>{presents}</b> hộp quà đang chờ mở")
+    lines.append(f"🆔 Mã LUMI: {code(row.code)}")
+    if note:
+        lines += ["", esc(note)]
+    remind = button("🔕 Tắt nhắc mỗi ngày", "lumi:quiet") if row.reminder_on else button("🔔 Bật nhắc mỗi ngày", "lumi:remind")
+    return "\n".join(lines), keyboard(cards.open_row(), [button("💎 Điểm & Hạng VIP", "acc:me"), remind], [BACK])
+
+
+def visit_card(db, chat_id: str, visit: str) -> tuple[str, dict]:
+    """``/start visit_<code>``: the way to a friend's home. Somebody unverified sees how to get in first."""
+    user, why = _access(db, chat_id)
+    if user is None:
+        return denied_card(why, _vouchers_on(db))
+    found = db.query(LumiHero, LumiPet).join(LumiPet, LumiPet.user_id == LumiHero.user_id).filter(
+        LumiHero.code == visit).first()
+    if found is None or found[0].user_id in hero.banned_ids(db):
+        text, markup = lumi_card(db, user)
+        return "Không tìm thấy LUMI này, có thể link đã cũ.\n\n" + text, markup
+    row, pet = found
+    return "\n".join([
+        f"🏡 <b>Nhà của {esc(pet.owner_nickname)}</b>", RULE,
+        f"🧬 LUMI cấp {rules.level_of(pet.exp)}, lực chiến <b>{int(row.power):,}</b>".replace(",", "."),
+        "Vào xoa đầu chúc phúc để cả hai cùng nhận quà, hoặc giao hữu một hiệp.",
+    ]), keyboard(cards.open_row("🏡 Ghé thăm ngay", visit), [button("🐉 LUMI của tôi", "lumi:open"), BACK])
 
 
 def lookup_card() -> tuple[str, dict]:
-    return ("🔎 <b>Tra cứu đơn</b>\n\nGửi mã đơn vào ô chat, ví dụ <code>TT123456</code>.\n"
+    return (f"📦 <b>Tra cứu đơn hàng</b>\n{RULE}\nGửi mã đơn vào ô chat, ví dụ <code>TT123456</code>.\n"
             "Bot chỉ hiện đơn thuộc tài khoản Telegram này.",
             keyboard([button("📦 10 đơn gần nhất", "ord:mine")], [BACK]))
 
@@ -213,6 +282,8 @@ def handle(data: str, chat_id: str, username: str = "", first_name: str = "") ->
         return lookup_card()
     if action == "web":
         return web_card()
+    if data in ("lumi:quiet", "lumi:remind"):
+        return _set_reminder(chat_id, data == "lumi:remind")
     note = ""
     if action == "new":
         verify_here(chat_id, username, first_name)
@@ -221,7 +292,7 @@ def handle(data: str, chat_id: str, username: str = "", first_name: str = "") ->
         user, why = _access(db, chat_id)
         if user is None:
             owner = auth.find_owner(db, chat_id) if why != "locked" and action in ("new", "link") else None
-            return link_card(db, owner, note, lumi_open=False) if owner else denied_card(why)
+            return link_card(db, owner, note, lumi_open=False) if owner else denied_card(why, _vouchers_on(db))
         user_id = user.id
         if action not in ("menu", "sync"):
             view = {"me": account_card, "open": lumi_card}.get(action)
@@ -241,6 +312,25 @@ def handle(data: str, chat_id: str, username: str = "", first_name: str = "") ->
         return link_card(db, user, note) if action == "menu" else account_card(db, user)
 
 
+def _set_reminder(chat_id: str, on: bool) -> tuple[str, dict]:
+    with lumi_settings.new_session() as db:
+        user, why = _access(db, chat_id)
+        if user is None:
+            return denied_card(why, _vouchers_on(db))
+        user_id = user.id
+        if db.get(LumiPet, user_id) is None:
+            return lumi_card(db, user)
+    hero.set_reminder(user_id, on)
+    with lumi_settings.new_session() as db:
+        return lumi_card(db, db.get(models.AuthUser, user_id),
+                         "🔔 LUMI sẽ nhắc bạn tối đa một lần mỗi ngày." if on else "🔕 Đã tắt nhắc mỗi ngày.")
+
+
+def visit(chat_id: str, visit_code: str) -> tuple[str, dict]:
+    with lumi_settings.new_session() as db:
+        return visit_card(db, chat_id, visit_code)
+
+
 def order_note(order_id: str, chat_id: str) -> tuple[str, list[dict]]:
     """Points line and LUMI row for an order message. Empty whenever anything is off or fails."""
     if not (enabled() and lumi_settings.points_enabled()):
@@ -251,7 +341,9 @@ def order_note(order_id: str, chat_id: str) -> tuple[str, list[dict]]:
             facts = staff.explain_order(db, order_id) if user is not None else None
         if not facts or facts["owner"] != user.id or facts["recorded"] <= 0:
             return "", []
-        return f"\n⭐ LUMI nhận được <b>{points(facts['recorded'], signed=True)}</b> từ đơn này.", cards.open_row()
+        gained = f"{facts['recorded']:,}".replace(",", ".")
+        return (f"\n⚡ <b>Chiến thần LUMI của bạn vừa hấp thụ +{gained} Tinh Thạch Năng Lượng</b> từ đơn hàng mới và đang sẵn sàng "
+                "càn quét ải tiếp theo!", cards.open_row())
     except Exception:
         logger.exception("lumi_order_note_failed")
         return "", []

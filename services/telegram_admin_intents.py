@@ -19,7 +19,7 @@ _MUTATING_CALLBACK_PREFIXES = (
     "s:tg:", "s:csp:", "s:prt:", "s:prpt:", "s:mxhpl:",
     "v:mk:", "v:tpa:", "v:rv:", "v:dlc:", "p:bld:",
     "sh:odone:", "sh:oref:", "sh:bcrest:", "sh:ptg:", "sh:uap:", "sh:urj:", "sh:ptn:", "sh:ban:",
-    "lm:syn:",
+    "lm:syn:", "lm:gv:",
 )
 _MUTATING_CALLBACK_EXACT = {
     "d:bank", "d:sync", "o:b_rt", "o:b_cl", "s:hlref", "s:mgtg", "s:mgrun",

@@ -65,6 +65,26 @@
       tip: 0x6d28d9, tipAmount: 0.85, speck: 0.9, eye: 0xfff3c4, eyeGlow: 0x6b4a00, outline: 0x1b0a2a, rarity: "rare", fx: { kind: "flame", every: 2.4, colors: [0xa855f7, 0xf97316] } },
   };
 
+  const hexOf = (text) => parseInt(text, 16);
+  const mixHex = (a, b, k) => [16, 8, 0].reduce((sum, bit) => sum + (Math.round(((a >> bit) & 255) * (1 - k) + ((b >> bit) & 255) * k) << bit), 0);
+  const brightness = (hex) => (((hex >> 16) & 255) * 0.3 + ((hex >> 8) & 255) * 0.59 + (hex & 255) * 0.11) / 255;
+  const SPECKS = { gold: 1.2, holo: 0.8, frost: 1.6, carbon: 0, magma: 0, nebula: 1.4, void: 2.2, gloss: 0.7 };
+  const EVERY = { common: 0, rare: 2.4, epic: 1.4, mythic: 0.55 };
+
+  /** The 100 forms, worked out from their row in the registry. */
+  function formLook(skin) {
+    const star = hexOf(skin.star), glow = hexOf(skin.glow), tip = hexOf(skin.tip), armor = hexOf(skin.armor);
+    const [first, second] = skin.fx.colors.map(hexOf);
+    const dim = brightness(star) < 0.3 || skin.shader === "void", screen = skin.parts.find((part) => part.t === "face" && part.s === "led");
+    return { vivid: true, star, glow, tip, armor, tipAmount: skin.shader === "holo" ? 0.4 : 0.8, speck: SPECKS[skin.shader], surface: skin.shader,
+      ring: brightness(first) > 0.12 ? first : tip, dust: brightness(second) > 0.12 ? second : first, line: [first, second],
+      eye: screen ? mixHex(hexOf(screen.b), 0xffffff, 0.3) : dim ? mixHex(tip, 0xffffff, 0.55) : 0, eyeGlow: screen ? hexOf(screen.b) : dim ? mixHex(first, 0x000000, 0.35) : 0, armorGlow: mixHex(armor, 0x000000, 0.55),
+      outline: dim ? mixHex(tip, 0x000000, 0.55) : mixHex(star, 0x100808, 0.82), rarity: skin.rarity, element: skin.element,
+      fx: EVERY[skin.rarity] ? { kind: skin.fx.kind, every: EVERY[skin.rarity], colors: [first, second] } : null,
+      halo: skin.rarity === "epic" || skin.rarity === "mythic", parts: skin.parts };
+  }
+  for (const [code, skin] of Object.entries((LUMI.REGISTRY || { skins: {} }).skins)) SKINS[code] = formLook(skin);
+
   /** The original file feeds its colours in without conversion, which is what makes LUMI so pale and soft.
       New things use this instead, so they come out as the colour that was chosen. */
   const vivid = (hex) => new THREE.Color(hex).convertSRGBToLinear();
@@ -230,7 +250,7 @@
     const lean = { x: 0, y: 0 };
     let bounce = 0;      // the original poke bounce, 1 -> 0
     let badgeLight = 0;
-    let skin = "";
+    let skin = "", light = 0.18;
     const dent = spring(260, 11);
     const swing = [spring(150, 8), spring(150, 8), spring(190, 9)];  // roll, nod, height of the headset
     const before = { roll: 0, nod: 0, y: 0 };
@@ -239,9 +259,12 @@
       const s = SKINS[name] || SKINS.light;
       const tint = (color, hex) => (s.vivid ? color.copy(vivid(hex)) : color.setHex(hex));
       skin = SKINS[name] ? name : "light";
+      const surface = body.setSurface(s.surface);
+      light = surface.light;
       tint(body.material.color, s.star);
       tint(body.material.emissive, s.glow);
-      body.material.clearcoat = s.clear || 0.55;
+      if (!s.surface) body.material.clearcoat = s.clear || 0.55;
+      tint(body.uniforms.uGlow.value, s.glow);
       tint(face.lidMat.color, s.star);
       tint(face.lidMat.emissive, s.glow);
       tint(body.uniforms.uTip.value, s.tip || 0xffffff);
@@ -288,7 +311,7 @@
       u.uForm.value.set(pose.sag, pose.puff, Math.sin(time.crown * 11) * 0.6 * pose.puff, Math.PI * 0.75);
       u.uDent.value.w = dent.step(0, dt);
       u.uTime.value = time.crown;
-      body.material.emissiveIntensity = 0.18 + pose.night * (0.16 + 0.07 * Math.sin(time.breath));
+      body.material.emissiveIntensity = light + pose.night * (0.16 + 0.07 * Math.sin(time.breath));
 
       face.update(time.crown, dt, pose, gaze, 0.5 + 0.5 * Math.sin(time.breath));
       badge.position.copy(badgeHome).add(body.shift(badgeRest, shift));
@@ -345,5 +368,5 @@
     };
   }
 
-  Object.assign(LUMI, { createMascot, SKIN_LOOKS: SKINS, vivid, canvasTexture, glowTexture, spring, ease, clamp });
+  Object.assign(LUMI, { createMascot, SKIN_LOOKS: SKINS, vivid, mixHex, canvasTexture, glowTexture, spring, ease, clamp });
 })(typeof window === "undefined" ? globalThis : window);

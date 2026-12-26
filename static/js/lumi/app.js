@@ -31,12 +31,12 @@
   const toast = LUMI.createToasts($("toasts"));
 
   const app = {
-    api, audio, haptic, toast, state: null, shop: [], chat: null, hub: null, preview: null, show: null, pointsOn: config.points_on,
+    api, audio, haptic, telegram, toast, state: null, shop: [], chat: null, hub: null, preview: null, show: null, pointsOn: config.points_on,
     images: (name) => `${config.images}${name}.webp?v=${config.version}`,
   };
   let offset = 0;          // server clock minus this device's clock, in seconds
   let acting = false;      // one care action at a time
-  let game = null, bubble = null, sheets = null, drawers = null, features = null;
+  let game = null, bubble = null, sheets = null, drawers = null, features = null, battle = null, adventure = null;
   let closed = true, hidden = 0, idle = 0, idleLines = 0, lastLine = 0, firstTouch = false, lostTimer = 0, wakeTimer = 0;
   const resting = {};      // touches that must not ask the server again yet
 
@@ -66,6 +66,7 @@
     closed = true;
     root.clearTimeout(wakeTimer);
     if (game) game.leave();
+    if (battle) battle.drop();
     if (sheets) sheets.close(true);
     if (bubble) bubble.hide();
     if (app.show) app.show.dispose();
@@ -128,7 +129,23 @@
     badge("quest-badge", at.quests ? String(at.quests) : "");
     badge("quiz-badge", at.quiz.enabled && at.quiz.used < at.quiz.limit ? `${at.quiz.limit - at.quiz.used}` : "");
     badge("explore-badge", at.expeditions.ready ? String(at.expeditions.ready) : "");
+    const wild = at.adventure;
+    badge("adventure-badge", wild ? (wild.boss.open || wild.battle ? "!" : String(wild.gifts + wild.chests + wild.boss.rewards + (wild.afk.full ? 1 : 0) || "")) : "");
+    if (wild && app.show) app.show.setGear(wild);
   }
+
+  /** One write whose answer is shown by the caller. Refusals are spoken here. Returns the answer or null. */
+  app.ask = async (path, body, again) => {
+    if (acting || closed) return null;
+    acting = true;
+    try {
+      const answer = await api.act(path, body);
+      return closed ? null : answer;
+    } catch (error) {
+      if (!closed) refuse(error, again);
+      return null;
+    } finally { acting = false; }
+  };
 
   /** Ask again after something that changes those numbers. */
   app.refreshHub = async () => {
@@ -140,7 +157,7 @@
   };
 
   async function refresh() {
-    if (closed) return;
+    if (closed || battle.open) return;
     try {
       const done = await api.settle();
       const answer = hidden > 60 ? await api.open() : await api.get("/api/lumi/state");
@@ -234,6 +251,10 @@
   function dress() {
     const skin = (app.preview && app.preview.skin) || (app.state && app.state.skin) || "light";
     page.dataset.skin = skin;
+    const form = LUMI.REGISTRY.skins[skin];  // the hundred forms: colours by element, light by form
+    page.dataset.element = form ? form.element : "";
+    page.dataset.rarity = form ? form.rarity : "";
+    if (form) { page.style.setProperty("--form", `#${form.glow}`); page.style.setProperty("--form-tip", `#${form.tip}`); }
     const colors = pageColors();
     if (colors.join() === dress.last) return;
     dress.last = colors.join();
@@ -261,6 +282,7 @@
     const stage = $("stage-box").getBoundingClientRect(), view = $("app").getBoundingClientRect();
     const open = sheets.current;
     page.dataset.tight = String(Boolean(open) && view.height < 430);  // a keyboard is open: LUMI and the text come first
+    if (battle.open) { const [top, low] = battle.room(); app.show.setFree(top, stage.height - view.height + low, layout.first); layout.first = false; return; }
     const cover = lying.matches ? 0 : open ? open.node.offsetHeight : game.playing ? $("game").offsetHeight : $("low").offsetHeight;
     const top = $("hud").offsetHeight + (bubble.open && $("bubble").offsetHeight ? $("bubble").offsetHeight + 4 : 0);
     const hint = $("hint").hidden ? 0 : $("hint").offsetHeight + 12;
@@ -341,6 +363,11 @@
   }
 
   app.care = care;
+  app.speak = (line) => speak(line);
+  app.gain = gain;
+  app.levelUp = (level) => levelUp(level);
+  app.bot = config.bot;
+  app.reload = refresh;
   app.chatter = (kind) => chatter(kind);
 
   app.use = (item, price) => care("/api/lumi/use", { item: item.code, price }, async () => {
@@ -461,6 +488,7 @@
     quests: () => features.quests(),
     quiz: () => features.quiz(),
     explore: () => features.hub(),
+    adventure: () => adventure.open(),
     sound() {
       audio.setMuted(!audio.muted);
       if (!audio.muted) audio.play("sparkle");
@@ -609,10 +637,12 @@
 
   function swapShow(kind) {
     if (game.playing) game.leave();
+    battle.drop();
     if (app.show) { app.show.dispose(); $("stage-box").querySelectorAll(".stage-canvas").forEach((node) => node.remove()); }
     $("front").hidden = true;
     app.show = makeShow(kind);
     app.show.setReducedMotion(calm.matches);
+    if (app.hub && app.hub.adventure) app.show.setGear(app.hub.adventure);
     app.show.setState(app.state);
     layout.first = true;
     layout();
@@ -642,6 +672,21 @@
     app.sheets = sheets;
     drawers = LUMI.createDrawers(app);
     features = LUMI.createFeatures(app, drawers);
+    battle = LUMI.createBattle(app, {
+      host: $("battle"), layers: telegram, still: () => calm.matches, layout: () => layout(),
+      enter(colors) {
+        bubble.hide();
+        hideHint();
+        $("stage-box").style.setProperty("--mine", colors[0]);
+        $("stage-box").style.setProperty("--foe", colors[1]);
+        page.dataset.battle = "true";
+        telegram.setColors("#0B1022", "#0B1022");
+      },
+      leave() { page.dataset.battle = "false"; dress.last = ""; if (!closed) { dress(); layout(); } },
+    });
+    app.battle = battle;
+    adventure = LUMI.createAdventure(app, drawers, features);
+    app.adventure = adventure;
     game = LUMI.createGame({ panel: $("game"), show: () => app.show, audio, onDone: gameDone, onLeave: () => { gameClosed(); toast("Đã dừng ván này. LUMI không mất năng lượng.", { seconds: 2.6 }); } });
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
@@ -669,7 +714,7 @@
       drawDock();
       idle += 1;
       if (idle % 60 === 59) refresh();
-      if (idle % 45 === 44 && idleLines < 2 && !sheets.current && !game.playing && !bubble.open) { idleLines += 1; chatter(LUMI.greetingKind(app.state)); }
+      if (idle % 45 === 44 && idleLines < 2 && !sheets.current && !game.playing && !battle.open && !bubble.open) { idleLines += 1; chatter(LUMI.greetingKind(app.state)); }
     }, 1000);
     app.drawSound();
   }
@@ -686,10 +731,10 @@
     app.shop = answer.shop;
     app.chat = answer.chat;
     app.hub = answer.hub;
-    drawHub();
     app.state = null;
     app.show = makeShow(LUMI.recall("lumi.light") === "on" ? "lite" : "3d");
     app.show.setReducedMotion(calm.matches);
+    drawHub();
     layout.first = true;
     measure();
     app.holdPoints = Boolean(answer.moments.orders);
@@ -700,6 +745,7 @@
     if (answer.syncing) app.sync();
     greet(answer.visit);
     await welcome(answer.moments);
+    if (!closed) adventure.arrive(telegram.startParam);
   }
 
   /** The first visit of a day: say how long the streak is and what it brought. */

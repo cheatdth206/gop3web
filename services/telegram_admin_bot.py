@@ -991,6 +991,8 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         {"command": "tim", "description": "Tìm đơn theo mã, Zalo, UID"},
         {"command": "stats", "description": "Doanh thu, lãi ròng & tỷ trọng"},
         {"command": "ai", "description": "Trợ lý AI: doanh thu, đơn lỗi, lịch sử Zalo"},
+        {"command": "ops", "description": "Vận hành hôm nay: đơn, LUMI, token AI"},
+        {"command": "qua", "description": "Tặng quà LUMI: /qua, hoặc /qua SĐT"},
         {"command": "report", "description": "Báo cáo điều hành ngày (Brief)"},
         {"command": "kpi", "description": "Xuất thẻ ảnh KPI 1080x1350"},
         {"command": "orders", "description": "Quản lý đơn hàng 6 mảng"},
@@ -1492,6 +1494,7 @@ def _save_premium_services_live(services: dict, cfg: dict = None):
 
 def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str, dict]:
     import models
+    from services.telegram_admin_lumi import lumi_lines
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
     base_url = _resolve_site_base_url(site_base_url, active_cfg)
 
@@ -1547,7 +1550,8 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         f"⚠️ Chưa khớp Bank: <b>{unmatched_cnt}</b> • 💛 USDT chờ: <b>{usdt_pending}</b>\n"
         f"🏪 Kho số sẵn: <b>{shop_stock_avail:,}</b> • Đặt trước: <b>{preorders_pending}</b>"
         "</blockquote>",
-        "💡 <i>Gõ nhanh:</i> <code>/tim MÃ</code> • <code>/report</code> • <code>/kpi</code> • <code>/bank</code> • <code>/ai</code>",
+        *lumi_lines(),
+        "💡 <i>Gõ nhanh:</i> <code>/tim MÃ</code> • <code>/ops</code> • <code>/report</code> • <code>/kpi</code> • <code>/bank</code> • <code>/ai</code>",
     ]
 
     rows = []
@@ -1577,9 +1581,10 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
         ],
         [
             {"text": "👤 Khách & LUMI", "callback_data": "lm:home"},
-            {"text": "🩺 Kiểm tra nhanh", "callback_data": "y:hlth"},
+            {"text": "🐉 Vận hành hôm nay", "callback_data": "lm:ops"},
         ],
         [
+            {"text": "🩺 Kiểm tra nhanh", "callback_data": "y:hlth"},
             {"text": "🔄 Làm Mới", "callback_data": "m:home"},
         ],
     ])
@@ -1643,6 +1648,8 @@ def _render_dash_screen() -> tuple[str, dict]:
     right = _fmt_vnd(int(balances["tangtim"])) if isinstance(balances.get("tangtim"), (int, float)) else "Chưa đồng bộ"
     lines.append(f"💳 Ví nguồn (lần đồng bộ gần nhất): AutoNhanh <b>{_esc(left)}</b> • TangTim <b>{_esc(right)}</b>")
     lines.append("Bấm Kiểm tra ví để làm mới. • /receipts: lượt webhook cần kiểm tra.")
+    from services.telegram_admin_lumi import lumi_lines
+    lines += lumi_lines()
 
     kb = {
         "inline_keyboard": [
@@ -1656,6 +1663,9 @@ def _render_dash_screen() -> tuple[str, dict]:
             [
                 {"text": f"⚠️ Dòng Tiền Chưa Khớp ({unmatched_cnt})", "callback_data": "d:unm"},
                 {"text": "📥 Xuất File CSV Đơn Hàng", "callback_data": "d:csv"},
+            ],
+            [
+                {"text": "🐉 Vận hành & LUMI hôm nay", "callback_data": "lm:ops"},
             ],
             [
                 {"text": "🔄 Làm Mới", "callback_data": "m:dash"},
@@ -4746,7 +4756,7 @@ def _confirmation_prompt(chat_id, action, payload, subject, message_id=None):
     sent = tg_edit_message(
         chat_id, message_id, prompt(subject, time.time() + INTENT_SECONDS),
         reply_markup=keyboard([button("✅ Xác nhận", f"cf:y:{token}")],
-                              [button("« Hủy", f"cf:n:{token}"), button("🏠 Menu", "m:home")]))
+                              [button("✕ Hủy", f"cf:n:{token}"), button("🏠 Menu", "m:home")]))
     ok = isinstance(sent, dict) and bool(sent.get("ok"))
     return {"ok": ok, "handled": True, "confirmation_required": True, "is_admin": True}
 
@@ -4887,7 +4897,7 @@ def _answer_confirmation(cb: dict, cfg: dict, site_base_url: str) -> dict:
             return {"ok": False, "stale": True}
         _TG_ADMIN_CB_TLS.stamp = f"👤 {_esc(_actor_name(cb))}, {when(time.time())}"
         if pending["type"] == "callback":
-            result = _process_telegram_callback_impl(dict(cb, data=pending["data"]), cfg=cfg,
+            result = _process_telegram_callback_impl(dict(cb, data=pending["data"], intent_token=token), cfg=cfg,
                                                      site_base_url=site_base_url)
         else:
             original = dict(pending["message"], chat={"id": chat_id, "type": "private"},
@@ -4908,7 +4918,7 @@ def _answer_confirmation(cb: dict, cfg: dict, site_base_url: str) -> dict:
         finish_intent(actor, token, done)
 
 
-def _handle_lumi_callback(data: str, chat_id, message_id) -> dict:
+def _handle_lumi_callback(data: str, chat_id, message_id, intent_token: str = "") -> dict:
     from services import telegram_admin_lumi as lumi
 
     action, _, value = data[3:].partition(":")
@@ -4923,6 +4933,9 @@ def _handle_lumi_callback(data: str, chat_id, message_id) -> dict:
     elif action == "retry":
         ok, note = lumi.retry_messages()
         view = "lm:home"
+    elif action == "gv":
+        ok, note = lumi.give(value, intent_token, f"telegram:{chat_id}")
+        view = lumi.after_gift(value)
     text, markup = lumi.render(view)
     tg_edit_message(chat_id, message_id, f"{'✅' if ok else '❌'} <b>{_esc(note)}</b>\n\n{text}" if note else text,
                     reply_markup=markup)
@@ -4969,7 +4982,7 @@ def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: s
         return _handle_ticket_card_callback(cb)
 
     if cb_data.startswith("lm:"):
-        return _handle_lumi_callback(cb_data, chat_id, message_id)
+        return _handle_lumi_callback(cb_data, chat_id, message_id, str(cb.get("intent_token") or ""))
 
     if cb_data.startswith("adm:"):
         from services.telegram_bot import handle_admin_callback
@@ -6304,6 +6317,12 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
         finally:
             db.close()
 
+    if cmd == "/start" and re.fullmatch(r"[ot]_[A-Za-z0-9_-]{1,50}", arg):
+        # The button under an alert in a group leads here.
+        resp_text, kb = _render_view(("o:v:" if arg[0] == "o" else "adm:tkv:") + arg[2:].upper(), active_cfg)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
     if cmd in ("/admin", "/start", "/menu", "/help"):
         resp_text, kb = _render_home_screen(active_cfg, site_base_url)
         tg_send_message(chat_id, resp_text, reply_markup=kb)
@@ -6334,14 +6353,14 @@ def _process_telegram_message_impl(message: dict, cfg: dict = None, site_base_ur
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
-    if cmd in ("/health", "/suckhoe"):
-        resp_text, kb = _action_health_check()
+    if cmd in ("/ops", "/vanhanh", "/qua", "/tang"):
+        from services import telegram_admin_lumi as lumi
+        resp_text, kb = lumi.render("lm:ops" if cmd in ("/ops", "/vanhanh") else "lm:gift:all") if not arg else lumi.find(arg, gift=True)
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
-    if cmd == "/start" and re.fullmatch(r"[ot]_[A-Za-z0-9_-]{1,50}", arg):
-        # The button under an alert in a group leads here.
-        resp_text, kb = _render_view(("o:v:" if arg[0] == "o" else "adm:tkv:") + arg[2:].upper(), active_cfg)
+    if cmd in ("/health", "/suckhoe"):
+        resp_text, kb = _action_health_check()
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 

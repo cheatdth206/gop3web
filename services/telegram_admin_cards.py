@@ -102,14 +102,14 @@ def order_keyboard(order_id: str, service_type: str = "", state: str = "") -> di
 
     main = []
     if when_in(*RETRYABLE):
-        main.append(button("✅ Duyệt và chạy đơn", f"o:ap:{order_id}"))
+        main.append(button("✅ Duyệt đơn", f"o:ap:{order_id}"))
     elif state in UNPAID:
         main.append(button("🏦 Quét ngân hàng", "d:bank"))
     elif state == "PROCESSING" and premium:
         main.append(button("🔑 Bàn giao tài khoản", f"o:dl:{order_id}"))
     actions = []
     if when_in(*RETRYABLE):
-        actions.append(button("🚀 Đẩy lại", f"o:rt:{order_id}"))
+        actions.append(button("🔁 Chạy lại", f"o:rt:{order_id}"))
     if premium and when_in("PAID", "MANUAL_REVIEW"):
         actions.append(button("🔑 Bàn giao", f"o:dl:{order_id}"))
     if when_in("PROCESSING", *RETRYABLE):
@@ -122,7 +122,10 @@ def order_keyboard(order_id: str, service_type: str = "", state: str = "") -> di
         actions.append(button("❌ Hủy đơn", f"adm:cancel:{order_id}"))
     if when_in(*UNPAID, "FAILED", *CLOSED):
         actions.append(button("🗑 Xóa đơn", f"o:rmc:{order_id}"))
-    return keyboard(main, actions, [button("📋 Chi tiết", f"o:v:{order_id}"), button("🏠 Menu", "m:home")])
+    from services.lumi.settings import pet_enabled
+
+    return keyboard(main, actions, [button("👤 Hồ sơ & Pet khách", f"lm:own:{order_id}")] if pet_enabled() else None,
+                    [button("📋 Chi tiết", f"o:v:{order_id}"), button("🏠 Menu", "m:home")])
 
 
 def order_detail(order: dict, gift: bool, delivery: str, bar: str) -> str:

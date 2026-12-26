@@ -7,8 +7,8 @@ import models
 from lumi_helpers import *  # noqa: F401,F403
 from lumi_helpers import Api, add_user, op
 from models_lumi import (LumiExpedition, LumiInventory, LumiLedger, LumiPet, LumiPetExtra, LumiQuizAttempt,
-                         LumiReferral, LumiTraining)
-from services.lumi import ai_client, catalog, clock, points, quiz, referral, rules, settings as lumi_settings
+                         LumiTraining)
+from services.lumi import ai_client, ai_pool, catalog, clock, points, quiz, referral, rules, settings as lumi_settings
 
 
 @pytest.fixture
@@ -146,8 +146,8 @@ def test_ai_writes_the_question_and_bad_output_keeps_the_bank_one(api, player, m
     good = {"question": "Số nguyên tố nhỏ nhất là số nào?", "options": ["2", "1", "3", "5"], "answer": 0,
             "explain": "2 là số nguyên tố nhỏ nhất.", "topic": "Toán"}
     replies = [good, {**good, "options": ["2", "2", "3", "5"]}]  # the second has no four different options
-    monkeypatch.setattr(quiz, "_ai_token", lambda db, conf: "sk-qa")
-    monkeypatch.setattr(ai_client, "ask_json", lambda *args, **kwargs: (replies.pop(0), 120))
+    monkeypatch.setattr(quiz, "_ai_tokens", lambda db, conf: [ai_pool.Candidate(0, "QA", {}, "sk-qa")])
+    monkeypatch.setattr(ai_client, "ask_json", lambda *args, **kwargs: (replies.pop(0), 120, (10, 20)))
 
     first = ask_and_answer(api)["attempt"]
     assert first["source"] == "ai" and first["question"] == good["question"] and first["correct"]

@@ -605,6 +605,8 @@ def audit_env(tmp_path, monkeypatch, caplog):
 
     models.init_db(force=True)
 
+    # These flows press one button again on purpose, faster than any finger. The lock has its own test in test_lumi_bots.
+    monkeypatch.setattr(cust_svc._taps, "seconds", 0)
     # Isolate all local JSON paths on app.py so zero writes ever hit repo root or data/*
     monkeypatch.setattr(app_mod, "CONFIG_FILE", str(tmp_path / "config.json"))
     monkeypatch.setattr(app_mod, "ORDERS_FILE", str(tmp_path / "orders.json"))

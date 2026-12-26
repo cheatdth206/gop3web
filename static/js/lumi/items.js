@@ -12,7 +12,12 @@
     star_spa: [0xffffff, 0xfde68a, 0xfbcfe8, 0xc4b5fd],
   };
   const ITEM_CODES = ["star_milk", "star_onigiri", "star_mochi", "locket_candy", "qr_battery", "arena_fire", "moon_ramen", "cosmic_sushi",
-    "royal_cake", "phoenix_feast", "scent_soap", "galaxy_foam", "herbal_gel", "star_spa", "soft_brush", "skin_shard"];
+    "royal_cake", "phoenix_feast", "holo_tea", "scent_soap", "galaxy_foam", "herbal_gel", "star_spa", "soft_brush", "skin_shard",
+    "star_coin", "forge_stone", "essence_4d", "gacha_egg", "sweep_ticket", "gem_atk", "gem_hp", "gem_def", "gem_crit", "gem_speed",
+    "chest", "chest_full"];
+
+  // The five gems differ in cut as well as in colour.
+  const GEMS = { gem_atk: [0xef4444, 6, 1], gem_hp: [0x22c55e, 8, 1], gem_def: [0xfacc15, 4, 0.9], gem_crit: [0xa855f7, 5, 1.2], gem_speed: [0x38bdf8, 3, 1.1] };
 
   /** A flat five-pointed star, used on several items. */
   function starShape(outer, inner) {
@@ -22,6 +27,43 @@
       shape[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
     }
     return shape;
+  }
+
+  /** The star egg: two halves that can come apart, with stars on the shell. One unit wide. */
+  function createEgg(color) {
+    const group = new THREE.Group(), SEGMENTS = 28, TEETH = 9;
+    const radius = (t) => Math.sin(t * Math.PI) * (1 - 0.2 * Math.cos(t * Math.PI) * (t < 0.5 ? 0.85 : -0.35));
+    const shell = new THREE.MeshPhysicalMaterial({ color: LUMI.vivid(0xfff6df), roughness: 0.22, clearcoat: 1, side: THREE.DoubleSide, emissive: LUMI.vivid(color), emissiveIntensity: 0.12 });
+    const paint = new THREE.MeshPhysicalMaterial({ color: LUMI.vivid(color), roughness: 0.2, clearcoat: 1, emissive: LUMI.vivid(color), emissiveIntensity: 0.35 });
+    /** ``from`` and ``to`` run from the top (0) to the bottom (1); the edge at the middle is a zigzag, like broken shell. */
+    const half = (from, to) => {
+      const place = [], index = [], ROWS = 14, COLUMNS = SEGMENTS * 2;
+      for (let row = 0; row <= ROWS; row++) for (let column = 0; column <= COLUMNS; column++) {
+        const a = column / COLUMNS * Math.PI * 2, saw = Math.abs((column / COLUMNS * TEETH) % 1 - 0.5) * 2 - 0.5;
+        const t = LUMI.clamp(from + (to - from) * row / ROWS + saw * 0.07 * (from ? 1 - row / ROWS : row / ROWS), 0.0001, 0.9999), r = radius(t);
+        place.push(Math.cos(a) * r, Math.cos(t * Math.PI) * 1.28, Math.sin(a) * r);
+      }
+      for (let row = 0; row < ROWS; row++) for (let column = 0; column < COLUMNS; column++) {
+        const a = row * (COLUMNS + 1) + column, b = a + COLUMNS + 1;
+        index.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(place, 3));
+      geometry.setIndex(index);
+      geometry.computeVertexNormals();
+      return new THREE.Mesh(geometry, shell);
+    };
+    const top = new THREE.Group(), bottom = new THREE.Group();
+    top.add(half(0, 0.47));
+    bottom.add(half(0.47, 1));
+    for (let i = 0; i < 9; i++) {
+      const t = [0.3, 0.68, 0.18][i % 3], a = i / 9 * Math.PI * 2 + 1.05, r = radius(t), sticker = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape(0.3 - (i % 3) * 0.06, 0.135 - (i % 3) * 0.027), { depth: 0.03, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012 }), paint);
+      sticker.position.set(Math.cos(a) * r, Math.cos(t * Math.PI) * 1.28, Math.sin(a) * r);
+      sticker.lookAt(sticker.position.x * 2, sticker.position.y * 1.7, sticker.position.z * 2);
+      (t < 0.47 ? top : bottom).add(sticker);
+    }
+    group.add(top, bottom);
+    return { group, top, bottom, shell, paint };
   }
 
   function createItem(code, materials) {
@@ -203,6 +245,79 @@
       }
       add(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshBasicMaterial({ color: LUMI.vivid(0xf5d0fe) }), 0, 0.03, 0.1).scale.set(0.8, 1.6, 0.8);
       add(new THREE.TorusGeometry(0.33, 0.015, 8, 40), materials.gold, 0, -0.03, 0).rotation.x = Math.PI * 0.42;
+    } else if (code === "holo_tea") {
+      add(new THREE.CylinderGeometry(0.21, 0.155, 0.4, 32), gloss(0x9fe8f5, { transparent: true, opacity: 0.55, depthWrite: false }), 0, -0.05, 0);
+      add(new THREE.CylinderGeometry(0.19, 0.17, 0.17, 32), standard(0xf5b6e8, { emissive: LUMI.vivid(0x8b5cf6), emissiveIntensity: 0.12 }), 0, 0.03, 0);
+      add(new THREE.CylinderGeometry(0.17, 0.148, 0.14, 32), standard(0x86e0f0), 0, -0.13, 0);
+      const pearl = gloss(0x3b1e5e);
+      for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(0.034, 12, 10), pearl, Math.cos(i * 2.4) * 0.11, -0.205 + (i % 3) * 0.035, Math.sin(i * 2.4) * 0.11);
+      const lid = add(new THREE.SphereGeometry(0.215, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), gloss(0xffffff, { transparent: true, opacity: 0.4, depthWrite: false }), 0, 0.15, 0);
+      lid.scale.y = 0.62;
+      add(new THREE.TorusGeometry(0.212, 0.017, 10, 40), materials.gold, 0, 0.15, 0).rotation.x = Math.PI / 2;
+      const straw = add(new THREE.CylinderGeometry(0.026, 0.026, 0.5, 12), gloss(0xf0315f), 0.05, 0.25, 0);
+      straw.rotation.z = -0.22;
+      add(new THREE.ExtrudeGeometry(starShape(0.075, 0.034), { depth: 0.02, bevelEnabled: false }), materials.gold, 0, -0.02, 0.19);
+    } else if (code === "star_coin") {
+      const coin = add(new THREE.CylinderGeometry(0.27, 0.27, 0.07, 40), materials.gold);
+      coin.rotation.x = Math.PI / 2;
+      add(new THREE.TorusGeometry(0.262, 0.028, 12, 48), gloss(0xffd54a, { metalness: 0.4 }));
+      for (const z of [0.03, -0.06]) add(new THREE.ExtrudeGeometry(starShape(0.16, 0.075), { depth: 0.03, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01 }), gloss(0xfff3b8, { emissive: LUMI.vivid(0xf59e0b), emissiveIntensity: 0.3 }), 0, 0, z);
+    } else if (code === "forge_stone") {
+      const rock = add(new THREE.DodecahedronGeometry(0.26, 0), standard(0x64748b, { flatShading: true, roughness: 0.6 }));
+      rock.scale.set(1.08, 0.86, 0.95);
+      const ember = new THREE.MeshBasicMaterial({ color: LUMI.vivid(0xff9d2e) });
+      for (const [x, y, z, size, turn] of [[0.08, 0.13, 0.14, 0.1, 0.4], [-0.15, 0.02, 0.19, 0.085, -0.5], [0.17, -0.06, 0.15, 0.08, 0.9], [-0.03, -0.12, 0.2, 0.07, 0.1]]) {
+        const shard = add(new THREE.OctahedronGeometry(size, 0), ember, x, y, z);
+        shard.scale.set(0.6, 1.45, 0.6);
+        shard.rotation.z = turn;
+      }
+    } else if (code === "essence_4d") {
+      const cube = LUMI.hyperCube(new THREE.MeshBasicMaterial({ color: LUMI.vivid(0x8b5cf6) }), new THREE.MeshBasicMaterial({ color: LUMI.vivid(0x22d3ee) }));
+      cube.group.children[0].geometry.scale(2.4, 1, 2.4);  // lines that can still be seen in a small picture
+      cube.group.children[1].geometry.scale(1.9, 1.9, 1.9);
+      cube.update(0.62);
+      cube.group.scale.setScalar(0.16);
+      group.add(cube.group);
+      add(new THREE.BoxGeometry(0.72, 0.72, 0.72), new THREE.MeshBasicMaterial()).visible = false;  // tells the renderer how big the cube is
+      add(new THREE.IcosahedronGeometry(0.085, 0), gloss(0xf0abfc, { emissive: LUMI.vivid(0xc026d3), emissiveIntensity: 0.6 }));
+    } else if (code === "gacha_egg") {
+      const egg = LUMI.createEgg(0xfac10a);
+      egg.group.scale.setScalar(0.27);
+      group.add(egg.group);
+    } else if (code === "sweep_ticket") {
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.3, -0.17); shape.lineTo(0.3, -0.17); shape.lineTo(0.3, -0.05); shape.absarc(0.3, 0, 0.05, -Math.PI / 2, Math.PI / 2, true);
+      shape.lineTo(0.3, 0.17); shape.lineTo(-0.3, 0.17); shape.lineTo(-0.3, 0.05); shape.absarc(-0.3, 0, 0.05, Math.PI / 2, -Math.PI / 2, true); shape.lineTo(-0.3, -0.17);
+      const ticket = add(new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012 }), gloss(0x4f46e5));
+      const star = add(new THREE.ExtrudeGeometry(starShape(0.095, 0.045), { depth: 0.02, bevelEnabled: false }), materials.gold, -0.11, 0, 0.042);
+      for (const [x, w] of [[0.1, 0.17], [0.07, 0.11]]) add(new THREE.BoxGeometry(w, 0.03, 0.012), standard(0xffffff), x, w > 0.12 ? 0.045 : -0.035, 0.046);
+      ticket.rotation.z = star.rotation.z = 0;
+      group.rotation.z = 0.2;
+    } else if (GEMS[code]) {
+      const [color, sides, tall] = GEMS[code], facet = gloss(color, { emissive: LUMI.vivid(color), emissiveIntensity: 0.32, flatShading: true, roughness: 0.08 });
+      const top = add(new THREE.CylinderGeometry(0.14, 0.26, 0.11, sides), facet, 0, 0.1 * tall, 0), low = add(new THREE.CylinderGeometry(0.26, 0.004, 0.3 * tall, sides), facet, 0, 0.1 * tall - 0.055 - 0.15 * tall, 0);
+      top.rotation.y = low.rotation.y = Math.PI / sides;
+      add(new THREE.CylinderGeometry(0.132, 0.132, 0.006, sides), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }), 0, 0.1 * tall + 0.058, 0);
+    } else if (code === "chest" || code === "chest_full") {  // full: the lid is up and the gold shines
+      const full = code === "chest_full", wood = standard(0x7c3f16, { roughness: 0.6 }), brass = materials.gold, D = 0.3;
+      add(new THREE.BoxGeometry(0.52, 0.22, D), wood, 0, -0.1, 0);
+      for (const x of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.05, 0.235, D + 0.02), brass, x, -0.1, 0);
+      add(new THREE.BoxGeometry(0.54, 0.035, D + 0.025), brass, 0, 0, 0);
+      const lid = new THREE.Group();
+      const vault = (length, radius, material, x) => { const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 24, 1, false, 0, Math.PI), material); mesh.rotation.z = Math.PI / 2; mesh.position.x = x; mesh.scale.x = 0.95; return mesh; };
+      lid.add(vault(0.52, D / 2, wood, 0), vault(0.05, D / 2 + 0.012, brass, -0.2), vault(0.05, D / 2 + 0.012, brass, 0.2));
+      lid.children.forEach((mesh) => { mesh.position.z = D / 2; });
+      lid.position.set(0, 0.018, -D / 2);
+      lid.rotation.x = full ? -1.05 : 0;
+      group.add(lid);
+      const lock = add(new THREE.ExtrudeGeometry(starShape(0.085, 0.042), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 }), gloss(0xfac10a, { emissive: LUMI.vivid(0xf59e0b), emissiveIntensity: 0.35 }), 0, -0.02, D / 2 + 0.005);
+      lock.name = "lock";
+      if (full) {
+        const shine = gloss(0xfde047, { emissive: LUMI.vivid(0xfacc15), emissiveIntensity: 0.75 });
+        for (let i = 0; i < 16; i++) { const coin = add(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 18), shine, Math.sin(i * 2.4) * 0.19, 0.03 + (i % 4) * 0.022, Math.cos(i * 1.7) * 0.09); coin.rotation.set(Math.sin(i) * 0.7, 0, Math.cos(i * 2) * 0.7); }
+        add(new THREE.OctahedronGeometry(0.075), gloss(0xa855f7, { emissive: LUMI.vivid(0xa855f7), emissiveIntensity: 0.4, flatShading: true }), 0.1, 0.13, 0.02);
+        add(new THREE.OctahedronGeometry(0.06), gloss(0x22d3ee, { emissive: LUMI.vivid(0x22d3ee), emissiveIntensity: 0.4, flatShading: true }), -0.12, 0.12, 0.03);
+      }
     } else {  // star_milk
       const glass = gloss(0xdff3ff, { roughness: 0.05, transparent: true, opacity: 0.36, depthWrite: false });
       add(new THREE.CylinderGeometry(0.185, 0.15, 0.36, 28, 1, true), standard(0xfffaf0, { roughness: 0.5, side: THREE.DoubleSide }), 0, -0.05, 0).scale.set(0.93, 0.82, 0.93);
@@ -217,5 +332,5 @@
     return group;
   }
 
-  Object.assign(LUMI, { createItem, ITEM_CODES, CARE_COLORS });
+  Object.assign(LUMI, { createItem, createEgg, ITEM_CODES, CARE_COLORS });
 })(typeof window === "undefined" ? globalThis : window);

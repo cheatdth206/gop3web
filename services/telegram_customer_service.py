@@ -34,6 +34,8 @@ from sqlalchemy.exc import IntegrityError
 from config_manager import config_manager, payment_default
 import models
 from services import telegram_customer_account as customer_account
+from services.lumi import cards as lumi_cards
+from services.telegram_cards import TapLock
 from services.http_pool import pooled_get, pooled_post
 from utils import (
     apply_vietqr_minimum,
@@ -1514,7 +1516,7 @@ def notify_customer_order_status(
             kb_rows.append([{"text": "⭐ Đánh giá đơn nhận Voucher 3%–5%", "url": review_url}])
         if ev in ("PAID", "PAYMENT_CONFIRMED", "COMPLETED", "DONE", "SUCCESS"):
             points_note, lumi_row = customer_account.order_note(oid, direct_chat_id)
-            msg_text += points_note if ev.startswith("PA") else ""  # Told once; the same points twice would mislead.
+            msg_text += "" if ev.startswith("PA") else points_note  # Told once, when the order is done.
             if lumi_row:
                 kb_rows.append(lumi_row)
         kb_rows.extend([
@@ -5322,6 +5324,7 @@ def _handle_shop_or_wallet_callback(
 # ==============================================================================
 
 
+_taps = TapLock()
 _answered = threading.local()  # The press the webhook already answered before handing the update over.
 
 
@@ -5407,6 +5410,8 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             if cb_data == "noop":
                 return {"handled": True, "action": "noop", "state": sess_row.state}
+            if _taps.again(chat_id, cb_msg_id, cb_data):
+                return {"handled": True, "action": "double_tap", "state": sess_row.state}
 
             customer_account.set_chat(chat_id)
             if customer_account.enabled() and cb_data.startswith(("acc:", "lumi:", "ord:find")):
@@ -5661,7 +5666,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         cmd = low_text.split()[0].split("@")[0] if low_text else ""
 
         if cmd == "/start" and not (customer_account.enabled()
-                                    and re.fullmatch(r"/start(@\w+)? lumi(_[a-z0-9]{8})?", low_text)):
+                                    and re.fullmatch(r"/start(@\w+)? (lumi(_[a-z0-9]{8})?|visit_[a-z0-9]{6,12})", low_text)):
             parts = text.split(None, 1)
             start_arg = parts[1].strip() if len(parts) > 1 else ""
             if re.fullmatch(r"webnap_[a-f0-9]{32}", start_arg):
@@ -5699,9 +5704,11 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         if customer_account.enabled() and cmd in ("/lumi", "/diem", "/start"):
             _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
             sess.commit()
-            if cmd == "/start" and "_" in low_text and wallet_user is not None:
+            visit = lumi_cards.visit_code(text.split()[-1]) if cmd == "/start" else ""
+            if cmd == "/start" and "_" in low_text and not visit and wallet_user is not None:
                 customer_account.invite(chat_id, text.rsplit("_", 1)[1])
-            card, markup = customer_account.handle("acc:me" if cmd == "/diem" else "lumi:open", chat_id)
+            card, markup = (customer_account.visit(chat_id, visit) if visit else
+                            customer_account.handle("acc:me" if cmd == "/diem" else "lumi:open", chat_id))
             send_customer_message(chat_id, card, reply_markup=markup)
             return {"handled": True, "action": "lumi_card", "state": STATE_IDLE}
 

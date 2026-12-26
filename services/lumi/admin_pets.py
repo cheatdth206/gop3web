@@ -12,17 +12,18 @@ import time
 from sqlalchemy import func, or_, update
 
 import models
-from models_lumi import (LumiExpedition, LumiInventory, LumiLedger, LumiOperation, LumiPet, LumiPetExtra,
+from models_lumi import (LumiExpedition, LumiHero, LumiInventory, LumiLedger, LumiOperation, LumiPet, LumiPetExtra,
                          LumiQuizAttempt, LumiReferral, LumiReferralCode, LumiTraining)
-from services.lumi import (ai_client, care, catalog, clock, counters, perks, pets, points, quests, rules,
-                           settings as lumi_settings, staff)
+from services.lumi import (ai_client, arsenal, care, catalog, clock, counters, hero, liveops, perks, pets, points, quests,
+                           rules, settings as lumi_settings, staff)
 from services.lumi.staff import StaffError
 
 PAGE_SIZE = 20
 BULK_BATCH = 200
 BULK_SECONDS = 6
 STATUSES = ("hungry", "dirty", "healthy")
-ISSUED_KINDS = ("quest", "quiz", "referral", "expedition", "training", "order_base", "welcome_bonus", "staff_adjust")
+ISSUED_KINDS = ("quest", "quiz", "referral", "expedition", "training", "order_base", "welcome_bonus", "staff_adjust",
+                "adventure", "gift")
 LEVEL_BANDS = ((1, 1, "1"), (2, 4, "2–4"), (5, 9, "5–9"), (10, 19, "10–19"), (20, 39, "20–39"),
                (40, rules.MAX_LEVEL, f"40–{rules.MAX_LEVEL}"))
 MAX_POINTS = 1_000_000
@@ -31,11 +32,11 @@ MAX_EXP = rules.exp_for_level(rules.MAX_LEVEL) + 100_000
 
 # --- Shared ---------------------------------------------------------------------------------------------
 
-def _condition(pet, extra, now: int) -> dict:
+def _condition(pet, extra, now: int, conf: dict) -> dict:
     """Stats as they are now, and what the pet is short of."""
-    bonus = perks.of_pet(pet, extra)
+    bonus = perks.at_pace(perks.of_pet(pet, extra), conf)
     progress = rules.advance(pets.stats_of(pet), pet.is_sleeping, pet.stats_at, now, bonus)
-    clean = care.cleanliness_of(extra, now, bonus.get("cleanliness", 0))
+    clean = care.cleanliness_of(extra, now, bonus.get("cleanliness", 0), bonus["pace"])
     flags = [name for name, short in (("hungry", progress.fullness < rules.LOW), ("dirty", clean < rules.LOW)) if short]
     ticks = {name: getattr(progress, name) for name in rules.STATS}
     return {"stats": {**{name: rules.shown(value) for name, value in ticks.items()}, "cleanliness": rules.shown(clean)},
@@ -74,8 +75,8 @@ def _filtered(db, filters: dict):
     return query
 
 
-def _row(pet, extra, user, now: int) -> dict:
-    condition = _condition(pet, extra, now)
+def _row(pet, extra, user, now: int, conf: dict) -> dict:
+    condition = _condition(pet, extra, now, conf)
     level = rules.level_of(pet.exp)
     rarity = catalog.skin_meta(pet.skin)[1]
     stage = extra.stage if extra else 1
@@ -89,7 +90,7 @@ def _row(pet, extra, user, now: int) -> dict:
 # --- Numbers --------------------------------------------------------------------------------------------
 
 def analytics(db) -> dict:
-    now = clock.now()
+    now, conf = clock.now(), lumi_settings.load(db)
     rows = _filtered(db, {}).all()
     levels = {label: 0 for _, _, label in LEVEL_BANDS}
     stages = {name: 0 for _, name, *_ in rules.STAGES}
@@ -99,7 +100,7 @@ def analytics(db) -> dict:
         level = rules.level_of(pet.exp)
         levels[next(label for low, high, label in LEVEL_BANDS if low <= level <= high)] += 1
         stages[rules.STAGES[(extra.stage if extra else 1) - 1][1]] += 1
-        for flag in _condition(pet, extra, now)["flags"]:
+        for flag in _condition(pet, extra, now, conf)["flags"]:
             status[flag] += 1
         worn[pet.skin] = worn.get(pet.skin, 0) + 1
 
@@ -144,7 +145,7 @@ def analytics(db) -> dict:
 # --- The list and one pet -------------------------------------------------------------------------------
 
 def list_pets(db, filters: dict) -> dict:
-    now = clock.now()
+    now, conf = clock.now(), lumi_settings.load(db)
     try:
         page = max(1, int(filters.get("page") or 1))
     except (TypeError, ValueError):
@@ -152,11 +153,11 @@ def list_pets(db, filters: dict) -> dict:
     query = _filtered(db, filters).order_by(func.coalesce(LumiPet.last_interacted_at, 0).desc(), LumiPet.user_id)
     status = filters.get("status")
     if status:
-        matching = [row for row in (_row(*found, now) for found in query.all()) if status in row["flags"]]
+        matching = [row for row in (_row(*found, now, conf) for found in query.all()) if status in row["flags"]]
         total, rows = len(matching), matching[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
     else:
         total = query.count()
-        rows = [_row(*found, now) for found in query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all()]
+        rows = [_row(*found, now, conf) for found in query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all()]
     return {"pets": rows, "total": total, "page": page, "pages": max(1, -(-total // PAGE_SIZE))}
 
 
@@ -192,9 +193,9 @@ def detail(db, user_id: str) -> dict:
     mine = db.query(LumiReferral).filter(LumiReferral.invitee_user_id == user_id).first()
     totals = counters.read(db, user_id, [counters.ALL])
     return {
-        "card": {**_row(pet, db.get(LumiPetExtra, user_id), user, now), "created_at": pet.created_at,
+        "card": {**_row(pet, db.get(LumiPetExtra, user_id), user, now, conf), "created_at": pet.created_at,
                  "spent": pet.points_spent, "exp": pet.exp},
-        "state": pets.snapshot(db, pet, conf, now),
+        "state": pets.snapshot(db, pet, conf, now), "adventure": liveops.player(db, user_id),
         "inventory": sorted(inventory, key=lambda entry: (entry["kind"], entry["name"])),
         "quests": quests.board(db, pet, conf, now),
         "quiz": quiz_logs(db, {"user": user_id})["rows"],
@@ -215,7 +216,7 @@ def detail(db, user_id: str) -> dict:
 
 # --- Corrections ----------------------------------------------------------------------------------------
 
-def _reason(value) -> str:
+def clean_reason(value) -> str:
     text = re.sub(r"\s+", " ", str(value or "")).strip()
     if not 5 <= len(text) <= 200:
         raise StaffError("Nhập lý do từ 5 đến 200 ký tự.")
@@ -245,9 +246,9 @@ def _once(user_id: str, op_key, action: str, content: dict, change) -> dict:
             return {**json.loads(earlier.result), "replayed": True}
         now = clock.now()
         extra = care.ensure_extra(db, user_id, now)
-        slow = perks.of_pet(pet, extra)
+        slow = perks.at_pace(perks.of_pet(pet, extra), lumi_settings.load(db))
         pets.settle_time(pet, now, slow)
-        care.settle_clean(extra, now, slow["cleanliness"])
+        care.settle_clean(extra, now, slow["cleanliness"], slow["pace"])
         db.flush()
         result = change(db, pet, extra, now)
         db.flush()
@@ -307,7 +308,7 @@ def _clean_changes(changes) -> dict:
 
 def edit(user_id: str, changes, reason, op_key, actor: str) -> dict:
     changes = _clean_changes(changes)
-    reason = _reason(reason)
+    reason = clean_reason(reason)
 
     def change(db, pet, extra, now):
         def read():
@@ -341,6 +342,7 @@ def edit(user_id: str, changes, reason, op_key, actor: str) -> dict:
         if "points" in changes:
             _pay_points(db, pet.user_id, changes["points"] - before["points"], op_key, actor, reason)
             db.refresh(pet)
+        _stronger(db, pet, now)
         after = read()
         touched = [name for name in changes if name in after]
         return {"before": {name: before[name] for name in touched}, "after": {name: after[name] for name in touched}}
@@ -359,7 +361,8 @@ def _gift(items, amount) -> tuple[list[tuple[str, int]], int]:
         item = catalog.ITEMS.get(entry.get("code")) if isinstance(entry, dict) else None
         if item is None:
             raise StaffError("Có món quà không tồn tại.")
-        quantity = 1 if item.permanent else _whole(entry.get("quantity"), 1, 999, f"Số lượng {item.name}")
+        top = 100_000 if item.kind == "material" else 999
+        quantity = 1 if item.permanent else _whole(entry.get("quantity"), 1, top, f"Số lượng {item.name}")
         found[item.code] = 1 if item.permanent else found.get(item.code, 0) + quantity
     amount = _whole(amount or 0, 0, 100_000, "Điểm tặng")
     if not found and not amount:
@@ -369,24 +372,48 @@ def _gift(items, amount) -> tuple[list[tuple[str, int]], int]:
 
 def grant(user_id: str, items, amount, reason, op_key, actor: str) -> dict:
     gift, amount = _gift(items, amount)
-    reason = _reason(reason)
+    reason = clean_reason(reason)
 
     def change(db, pet, extra, now):
         for code, quantity in gift:
             pets.give(db, pet.user_id, catalog.ITEMS[code], quantity)
         _pay_points(db, pet.user_id, amount, op_key, actor, reason)
+        _stronger(db, pet, now)
         return {"given": [{"code": code, "name": catalog.ITEMS[code].name, "quantity": quantity}
                           for code, quantity in gift], "points": amount}
 
     return _once(user_id, op_key, "admin_grant", {"items": gift, "points": amount, "reason": reason}, change)
 
 
+def _stronger(db, pet, now: int) -> None:
+    """The ranking's number follows what staff gave or took."""
+    row = db.get(LumiHero, pet.user_id)
+    if row is not None:
+        db.flush()
+        db.refresh(pet)
+        hero.refresh_power(db, pet, row, lumi_settings.load(db), now)
+
+
+def _put_down(db, user_id: str, item) -> None:
+    """What was taken away cannot stay in the hands of the hero."""
+    row = db.get(LumiHero, user_id)
+    if row is None:
+        return
+    if item.kind == "weapon" and row.weapon == item.code:
+        left = pets.inventory_of(db, user_id)
+        row.weapon = next((code for code in arsenal.WEAPONS if left.get(code) and code != item.code), arsenal.STARTER)
+    elif item.kind == "mount" and row.mount == item.code:
+        row.mount = ""
+
+
 def revoke(user_id: str, code, quantity, reason, op_key) -> dict:
     item = catalog.ITEMS.get(code) if isinstance(code, str) else None
     if item is None:
         raise StaffError("Món này không tồn tại.")
+    if item.code == arsenal.STARTER:
+        raise StaffError("Kiếm khởi đầu không thu hồi được, LUMI cần ít nhất một vũ khí.")
     quantity = 1 if item.permanent else _whole(quantity, 1, 999_999, "Số lượng thu hồi")
-    reason = _reason(reason)
+    reason = clean_reason(reason)
 
     def change(db, pet, extra, now):
         row = db.query(LumiInventory).filter(LumiInventory.user_id == pet.user_id,
@@ -401,8 +428,10 @@ def revoke(user_id: str, code, quantity, reason, op_key) -> dict:
                 pet.skin = "light"
             elif item.kind in ("aura", "accessory") and getattr(pet, item.kind) == item.code:
                 setattr(pet, item.kind, "")
+            _put_down(db, pet.user_id, item)
         elif not pets.take(db, pet.user_id, item.code, taken):
             raise StaffError("Số lượng vừa thay đổi. Tải lại rồi thử lại.")
+        _stronger(db, pet, now)
         return {"code": item.code, "name": item.name, "taken": taken, "left": owned - taken}
 
     return _once(user_id, op_key, "admin_revoke", {"code": item.code, "quantity": quantity, "reason": reason}, change)
@@ -412,14 +441,14 @@ def revoke(user_id: str, code, quantity, reason, op_key) -> dict:
 
 def _targets(db, filters: dict, cursor: str = "") -> list[str]:
     """Pet owners matching the filters, in a stable order, after ``cursor``."""
-    now = clock.now()
+    now, conf = clock.now(), lumi_settings.load(db)
     query = _filtered(db, filters).filter(LumiPet.user_id > cursor).order_by(LumiPet.user_id)
     status = filters.get("status")
     if not status:
         return [pet.user_id for pet, _, _ in query.limit(BULK_BATCH).all()]
     found = []
     for pet, extra, _ in query.all():
-        if status in _condition(pet, extra, now)["flags"]:
+        if status in _condition(pet, extra, now, conf)["flags"]:
             found.append(pet.user_id)
             if len(found) == BULK_BATCH:
                 break
@@ -439,7 +468,7 @@ def bulk_grant(filters, items, amount, reason, op_key, actor: str, cursor: str =
     """One slice of a gift to every matching pet. Sending the same slice again gives nothing twice."""
     filters = filters if isinstance(filters, dict) else {}
     _gift(items, amount)
-    _reason(reason)
+    clean_reason(reason)
     with lumi_settings.new_session() as db:
         accounts = _targets(db, filters, str(cursor or ""))
     started, done = time.monotonic(), 0
@@ -517,7 +546,7 @@ def referrals(db, filters: dict) -> dict:
 
 def reject_referral(referral_id: int, reason) -> dict:
     """Stop an invitation that looks dishonest before it pays. A paid one is corrected in the points book."""
-    reason = _reason(reason)
+    reason = clean_reason(reason)
 
     def work(db):
         changed = db.execute(

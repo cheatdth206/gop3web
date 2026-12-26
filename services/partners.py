@@ -2419,8 +2419,8 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None, *, timeout=None, allow_re
                 text, markup = order_alert(
                     "⏱" if timed_out_flag else "🚨",
                     "Timeout đối tác AutoNhanh" if timed_out_flag else "Lỗi gửi đơn Tăng Hot sang AutoNhanh", order_id,
-                    "Bấm Đẩy lại: hệ thống kiểm tra đơn đã có bên đối tác chưa trước khi gửi, nên không chạy trùng."
-                    if timed_out_flag else "Bấm Đẩy lại khi đã xử lý nguyên nhân, hoặc hoàn voucher cho khách.",
+                    "Bấm Chạy lại: hệ thống kiểm tra đơn đã có bên đối tác chưa trước khi gửi, nên không chạy trùng."
+                    if timed_out_flag else "Bấm Chạy lại khi đã xử lý nguyên nhân, hoặc hoàn voucher cho khách.",
                     [f"❗ Lý do: <code>{escape(str(result)[:320])}</code>"])
                 _send_msg_with_optional_markup(send_telegram_msg, text, reply_markup=markup)
                 alert_sent = True

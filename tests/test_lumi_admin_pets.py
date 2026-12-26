@@ -1,20 +1,21 @@
 """/admin/lumi, the pet part: who may use it, what it counts, and what a correction does."""
 import pytest
 
-import models
 from admin_helpers import login_admin
 from browser_helpers import admin_storage_state, run_in_browser
 from lumi_helpers import *  # noqa: F401,F403
 from lumi_helpers import Api, add_user, op
 from models_growth_security import AdminAuditLog
-from models_lumi import LumiInventory, LumiLedger, LumiPet, LumiPetExtra, LumiReferral
-from services.lumi import points, rules, settings as lumi_settings
+from models_lumi import LumiHero, LumiInventory, LumiLedger, LumiPet, LumiPetExtra, LumiReferral
+from services.lumi import ai_client, points, rules, settings as lumi_settings
 
 PASSWORD = "Test-Only-Admin-Pass-2026"
 REASON = "Đền bù lỗi thử nghiệm"
-READS = ("/pets/analytics", "/pets/choices", "/pets", "/pets/usr_x", "/quests", "/quiz-logs", "/referrals")
+READS = ("/pets/analytics", "/pets/choices", "/pets", "/pets/usr_x", "/quests", "/quiz-logs", "/referrals",
+         "/ai/keys", "/live", "/clans")
 WRITES = ("/pets/usr_x/edit", "/pets/usr_x/grant", "/pets/usr_x/revoke", "/pets/bulk/preview", "/pets/bulk/run",
-          "/referrals/1/reject")
+          "/referrals/1/reject", "/ai/keys", "/ai/keys/1", "/ai/keys/1/delete", "/ai/keys/1/test", "/ai/keys/order",
+          "/gifts", "/gifts/1/cancel", "/clans/1/disband")
 
 
 @pytest.fixture
@@ -187,6 +188,138 @@ def test_gifts_and_taking_back(staff_client, owner):
     assert post(staff_client, f"/pets/{owner.id}/grant", items=[], points=0, reason=REASON, op=op())[0] == 400
 
 
+def test_staff_give_any_form_weapon_and_mount_and_take_them_back(staff_client, api, owner):
+    from services.lumi import arsenal, skin_registry
+
+    codes = [skin.code for skin in skin_registry.SKIN_REGISTRY[1:]] + ["reaper_death", "mount_dragon", "gem_atk_3"]
+    status, data = post(staff_client, f"/pets/{owner.id}/grant", items=[{"code": "star_coin", "quantity": 50_000}], reason=REASON, op=op())
+    assert status == 200, data
+    for start in range(0, len(codes), 10):
+        body = [{"code": code, "quantity": 1} for code in codes[start:start + 10]]
+        status, data = post(staff_client, f"/pets/{owner.id}/grant", items=body, reason=REASON, op=op())
+        assert status == 200, data
+    adventure = get(staff_client, f"/pets/{owner.id}")[1]["pet"]["adventure"]
+    assert adventure["forms_count"] == 100  # #001 belongs to everybody
+    assert adventure["wallet"]["star_coin"] >= 50_000
+    assert [form["no"] for form in adventure["forms"]] == list(range(1, 101))
+    assert "reaper_death" in [weapon["code"] for weapon in adventure["weapons"]]
+
+    post(staff_client, f"/pets/{owner.id}/edit", changes={"level": 12, "stage": 3}, reason=REASON, op=op())
+    for slot, item in (("weapon", "reaper_death"), ("mount", "mount_dragon")):
+        api.do("/hero/wear", slot=slot, item=item)
+    strong = fetch(LumiHero, owner.id).power
+    for item in ("reaper_death", "mount_dragon"):
+        status, data = post(staff_client, f"/pets/{owner.id}/revoke", code=item, quantity=1, reason=REASON, op=op())
+        assert status == 200, data
+    row = fetch(LumiHero, owner.id)
+    assert (row.weapon, row.mount) == (arsenal.STARTER, "") and row.power < strong
+    status, data = post(staff_client, f"/pets/{owner.id}/revoke", code=arsenal.STARTER, quantity=1, reason=REASON, op=op())
+    assert status == 400 and "ít nhất một vũ khí" in data["msg"]
+
+
+# --- Backup tokens ------------------------------------------------------------------------------------------
+
+BACKUP = {"label": "Dự phòng 1", "provider": "openai", "model": "qa-model", "token": "sk-qa-backup-000000001"}
+
+
+def test_backup_tokens_need_the_password_and_never_come_back(staff_client):
+    assert post(staff_client, "/ai/keys", **BACKUP)[0] == 400
+    assert post(staff_client, "/ai/keys", **BACKUP, password="wrong-password")[0] == 403
+    assert get(staff_client, "/ai/keys")[1]["keys"] == []
+    status, data = post(staff_client, "/ai/keys", **BACKUP, password=PASSWORD)
+    assert status == 200, data
+    second = {**BACKUP, "label": "Dự phòng 2", "provider": "deepseek", "token": "sk-qa-backup-000000002"}
+    assert post(staff_client, "/ai/keys", **second, password=PASSWORD)[0] == 200
+    keys = get(staff_client, "/ai/keys")[1]["keys"]
+    assert [key["label"] for key in keys] == ["Dự phòng 1", "Dự phòng 2"] and all("••••" in key["mask"] for key in keys)
+    assert BACKUP["token"] not in str(get(staff_client, "/ai/keys")[1]) + str(data)
+
+    first, last = (key["id"] for key in keys)
+    assert [key["id"] for key in post(staff_client, "/ai/keys/order", order=[last, first])[1]["keys"]] == [last, first]
+    assert post(staff_client, "/ai/keys/order", order=[last])[0] == 400
+    # Off needs no password, on does; another address needs the token typed again.
+    assert post(staff_client, f"/ai/keys/{first}", enabled=False)[1]["keys"][1]["state"] == "off"
+    assert post(staff_client, f"/ai/keys/{first}", enabled=True)[0] == 400
+    status, data = post(staff_client, f"/ai/keys/{first}", provider="custom", base_url="https://example.com/v1", password=PASSWORD)
+    assert status == 400 and "nhập lại token" in data["msg"]
+    assert post(staff_client, f"/ai/keys/{first}/delete")[0] == 400
+    assert len(post(staff_client, f"/ai/keys/{first}/delete", password=PASSWORD)[1]["keys"]) == 1
+    with lumi_settings.new_session() as db:
+        trail = " ".join(f"{row.before_json} {row.after_json}" for row in db.query(AdminAuditLog))
+    assert audits("ai_key") == 3 and "sk-qa" not in trail
+
+
+def test_backup_token_test_shows_latency_or_a_clear_reason(staff_client, monkeypatch):
+    def fake(ai, token, system, messages, timeout=8):
+        if token.endswith("2"):
+            raise ai_client.AIError("quota", 429)
+        return ai_client.Reply("Chào shop!", "joy", 187, tokens=(40, 9))
+
+    monkeypatch.setattr(ai_client, "ask", fake)
+    for number in (1, 2):
+        post(staff_client, "/ai/keys", **{**BACKUP, "token": f"sk-qa-backup-00000000{number}"}, password=PASSWORD)
+    good, bad = (key["id"] for key in get(staff_client, "/ai/keys")[1]["keys"])
+    data = post(staff_client, f"/ai/keys/{good}/test")[1]
+    assert (data["result"]["success"], data["result"]["latency_ms"]) == (True, 187)
+    assert data["keys"][0]["state"] == "ok" and data["usage"]["total_today"]["tokens"] == 49
+    data = post(staff_client, f"/ai/keys/{bad}/test")[1]
+    assert (data["result"]["success"], data["result"]["status"]) == (False, 429) and data["result"]["message"]
+    assert post(staff_client, "/ai/keys/999/test")[0] == 400
+
+
+# --- Balance, presents and clans --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("section, values, words", [
+    ("game", {"rate_common": 700}, "1000"), ("game", {"decay_pct": 5000}, ""), ("boss", {"windows": "12h đến 13h"}, "12:00-12:30"),
+    ("boss", {"windows": "12:00-13:00, 12:30-14:00"}, "chồng"), ("voucher", {"min_amount": 50_000, "max_amount": 20_000}, "lớn hơn"),
+    ("voucher", {"enabled": True, "daily_amount": 1000, "min_amount": 5000, "max_amount": 5000}, "ít nhất một voucher"),
+])
+def test_unsafe_balance_is_refused(staff_client, section, values, words):
+    version = get(staff_client, "/config")[1]["config"]["version"]
+    status, data = post(staff_client, f"/config/{section}", values=values, version=version)
+    assert status == 400 and words in data["msg"], data
+    assert get(staff_client, "/config")[1]["config"]["version"] == version
+
+
+def test_balance_reaches_the_game(staff_client, api, owner):
+    version = get(staff_client, "/config")[1]["config"]["version"]
+    values = {"rate_common": 0, "rate_rare": 0, "rate_epic": 0, "rate_mythic": 1000}
+    assert post(staff_client, "/config/game", values=values, version=version)[0] == 200
+    assert post(staff_client, "/config/prices", values={"gacha_egg": 21}, version=version + 1)[0] == 200
+    egg = api.get("/gacha")
+    assert egg.get_json()["gacha"]["price"] == 21
+    data = api.do("/gacha", count=1, price=21)
+    assert data["results"][0]["rarity"] == "mythic", data
+
+
+def test_a_server_wide_present_needs_the_password(staff_client, api, owner):
+    body = {"title": "Quà bảo trì", "text": "Cảm ơn bạn đã chờ", "items": [{"code": "gacha_egg", "quantity": 1}], "points": 30, "days": 7}
+    assert post(staff_client, "/gifts", **body, op=op())[0] == 400
+    assert post(staff_client, "/gifts", **body, op=op(), password="wrong-password")[0] == 403
+    key = op()
+    status, data = post(staff_client, "/gifts", **body, op=key, password=PASSWORD)
+    assert status == 200 and post(staff_client, "/gifts", **body, op=key, password=PASSWORD)[0] == 200
+    assert len(get(staff_client, "/live")[1]["gifts"]) == 1 and data["gifts"][0]["for"] == "Toàn server"
+    before = balance(owner)
+    api.do("/gifts", gift=data["gift"]["id"])
+    assert balance(owner) == before + 30
+    status, data = post(staff_client, f"/gifts/{data['gift']['id']}/cancel")
+    assert status == 200 and data["gifts"][0]["cancelled"] and data["gifts"][0]["opened"] == 1
+    status, data = post(staff_client, "/gifts", **{**body, "points": 0, "items": []}, op=op(), user=owner.id)
+    assert status == 400 and "đang trống" in data["msg"]
+
+
+def test_staff_disband_a_clan_with_a_reason(staff_client, api, owner):
+    post(staff_client, f"/pets/{owner.id}/grant", items=[{"code": "star_coin", "quantity": 100_000}], reason=REASON, op=op())
+    post(staff_client, f"/pets/{owner.id}/edit", changes={"level": 20}, reason=REASON, op=op())
+    api.do("/clan/create", name="Hội Tinh Vân", emblem="star", color="FAC10A")
+    clan = get(staff_client, "/clans?q=tinh")[1]["clans"][0]
+    assert post(staff_client, f"/clans/{clan['id']}/disband", reason="")[0] == 400
+    assert post(staff_client, f"/clans/{clan['id']}/disband", reason=REASON)[0] == 200
+    assert get(staff_client, "/clans")[1]["clans"] == [] and audits("clan_disband") == 1
+    assert post(staff_client, f"/clans/{clan['id']}/disband", reason=REASON)[0] == 404
+
+
 def test_bulk_gift_needs_the_password_and_runs_once(staff_client, lumi_db, owner):
     add_user(lumi_db(), telegram_id="555000222", name="Trần Bình")
     Api(staff_client.application.test_client(), "555000222").do("/open")
@@ -236,7 +369,7 @@ def test_a_waiting_invitation_can_be_refused(staff_client, lumi_db, owner):
 PAGE = r"""
 const storageState = __STATE__;
 for (const width of [1280, 390]) {
-  const page = await open('/admin/lumi', { storageState, viewport: { width, height: 900 } });
+  const page = await open('/admin/lumi', { storageState, reducedMotion: 'reduce', viewport: { width, height: 900 } });
   page.on('dialog', (dialog) => dialog.accept());
   const said = (selector, text) => page.waitForFunction(([s, t]) => document.querySelector(s)?.textContent.includes(t), [selector, text]);
   const fits = async (where) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${where} overflows at ${width}`);
@@ -306,3 +439,75 @@ def test_the_pet_tabs_work_in_a_browser(staff_client, lumi_db, owner):
     with lumi_settings.new_session() as db:
         conf = lumi_settings.load(db)
     assert conf["referral"]["referrer_points"] == 33 and conf["quiz"]["points"] == 4
+
+
+GAME = r"""
+const storageState = __STATE__;
+for (const width of [1280, 390]) {
+  const page = await open('/admin/lumi', { storageState, reducedMotion: 'reduce', viewport: { width, height: 900 } });
+  page.on('dialog', (dialog) => dialog.accept());
+  const said = (selector, text) => page.waitForFunction(([s, t]) => document.querySelector(s)?.textContent.includes(t), [selector, text]);
+  const fits = async (where) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${where} overflows at ${width}`);
+  await page.click('[data-adm-tab="ai"]');
+  await page.waitForSelector('#lgUsage .lumi-bars');
+  await fits('ai');
+  if (width === 1280) {
+    await said('#lgKeys', 'Chưa có token dự phòng');
+    for (const name of ['Một', 'Hai']) {
+      await page.fill('#lgKeyLabel', name);
+      await page.selectOption('#lgKeyProvider', 'openai');
+      await page.fill('#lgKeyModel', 'qa-model');
+      await page.fill('#lgKeyToken', `sk-qa-browser-00000000${name.length}`);
+      await page.fill('#lgKeyPassword', '__PASSWORD__');
+      await page.click('#lgKeyForm button[type="submit"]');
+      await said('#lgKeys', name);
+      assert.equal(await page.inputValue('#lgKeyToken'), '');
+    }
+    await page.click('#lgKeys tr:nth-child(2) button:has-text("Lên")');
+    await said('#lgKeys tr:first-child', 'Hai');
+    await page.click('#lgKeys tr:first-child button:has-text("Tắt")');
+    await said('#lgKeys tr:first-child', 'Đang tắt');
+    assert.ok(!(await page.content()).includes('sk-qa-browser'));
+  }
+  await page.click('[data-adm-tab="adventure"]');
+  await said('#lgStats', 'Khách đang nuôi');
+  await said('#lgRates', '%');
+  await page.waitForSelector('#lgGiftGiftItem');
+  await fits('adventure');
+  if (width === 1280) {
+    await page.fill('#gmCommon', '1');
+    await said('#lgRates', 'cần đúng 1.000');
+    await page.click('#lumiGameForm button[type="submit"]');
+    await said('#lumiGameForm [data-form-status]', '1000');
+    await page.fill('#bsWindows', '9:00-9:30');
+    await page.click('#lumiBossForm button[type="submit"]');
+    await said('#lumiBossForm [data-form-status]', 'Đã lưu.');
+    assert.equal(await page.inputValue('#bsWindows'), '09:00-09:30');
+    await page.check('#lumiVoucherForm [name="enabled"]');
+    await page.fill('#vcAmount', '150000');
+    await page.click('#lumiVoucherForm button[type="submit"]');
+    await said('#lgBudget', '150.000');
+    await page.fill('#lgGiftTitle', 'Quà mừng năm mới');
+    await page.fill('#lgGiftPoints', '20');
+    await page.click('#lgGift button:has-text("Gửi quà")');
+    await said('#lgGift [data-form-status]', 'cần mật khẩu');
+    await page.fill('#lgGiftPassword', '__PASSWORD__');
+    await page.click('#lgGift button:has-text("Gửi quà")');
+    await said('#lgGifts', 'Quà mừng năm mới');
+    await page.click('#lgGifts button:has-text("Thu lại")');
+    await said('#lgGifts', 'Đã thu lại');
+    await page.click('[data-adm-tab="pets"]');
+    await page.click('#lpRows button');
+    await said('#lpHero', 'Lực chiến');
+    await said('#lpGear', 'đang cầm');
+  }
+  await page.context().close();
+}
+"""
+
+
+def test_the_adventure_tab_works_in_a_browser(staff_client, lumi_db, owner):
+    run_in_browser(GAME.replace("__STATE__", admin_storage_state(staff_client)).replace("__PASSWORD__", PASSWORD))
+    with lumi_settings.new_session() as db:
+        conf = lumi_settings.load(db)
+    assert conf["boss"]["windows"] == "09:00-09:30" and conf["voucher"]["daily_amount"] == 150_000

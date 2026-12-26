@@ -1,5 +1,6 @@
 /* Renders the pictures in static/img/lumi from the real 3D model: shop items, skins, light mode, splash.
    Run again after changing a model or a skin:  node scripts/render_lumi_images.js
+   One part only, so that several can run at the same time:  node scripts/render_lumi_images.js base | items | forms 1-50
    Needs Playwright with Chromium. */
 "use strict";
 const fs = require("fs");
@@ -9,10 +10,13 @@ const { chromium } = require("playwright");
 
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, "static/img/lumi");
-const SCRIPTS = ["vendor/three/three.r128.min.js", ...["moods", "body", "face", "mascot", "cosmos", "stage", "effects", "items", "wardrobe", "lite"].map((name) => `js/lumi/${name}.js`)];
+const SCRIPTS = ["vendor/three/three.r128.min.js", ...["registry", "moods", "body", "face", "mascot", "cosmos", "stage", "effects", "items", "kit", "parts", "weapons", "wardrobe", "lite"].map((name) => `js/lumi/${name}.js`)];
 const PAGE = `<!doctype html><body style="margin:0"><canvas id="c" style="width:480px;height:480px;display:block"></canvas>${SCRIPTS.map((s) => `<script src="/static/${s}"></script>`).join("")}`;
 
-function render() {
+const [part = "all", range = "1-100"] = process.argv.slice(2);
+const [first, last] = range.split("-").map(Number);
+
+function render({ part, first, last }) {
   const { LUMI, document } = window;
   const canvas = document.getElementById("c"), out = {};
   let seed = 7;
@@ -59,8 +63,27 @@ function render() {
     for (const [node, visible] of was) node.visible = visible;
   };
 
+  // The hundred forms have one picture each, for the codex, the lists and light mode.
+  if (part === "forms" || part === "all") {
+    view.azimuth = view.to.azimuth = -0.26;
+    view.zoom = view.to.zoom = 1.18;
+    for (const [code, form] of Object.entries(LUMI.REGISTRY.skins)) {
+      if (form.no < first || form.no > last) continue;
+      stage.setSkin(code);
+      wardrobe.dress(code);
+      settle(1.2);
+      one(`skin-${code}`, 340, 0.94, 0);
+    }
+    wardrobe.dress("light");
+    stage.setSkin("light");
+    view.azimuth = view.to.azimuth = 0;
+    view.zoom = view.to.zoom = 1.12;
+  }
+  if (part === "forms") return out;
+
   stage.setSkin("light");
   settle(2);
+  if (part !== "items") {
   one("splash", 440, 1);
 
   // Every skin and every accessory is drawn at the same instant of a pose, so light mode can lay them over each other.
@@ -105,6 +128,8 @@ function render() {
     view.azimuth = view.to.azimuth = 0;
   }
 
+  }
+
   mascot.world.visible = false;
   cosmos.ground.visible = false;
   view.polar = view.to.polar = 1.36;
@@ -125,6 +150,30 @@ function render() {
     one(`item-${code}`, 192, 0.76, 0);
     stage.scene.remove(item);
   }
+  // Weapons lie across the picture, mounts stand a little turned.
+  const BIG = { blade: 1.3, cannon: 0.86, reaper: 1.2, staff: 1.2, bow: 1.15, aegis: 0.94 };
+  const arms = [...LUMI.WEAPON_CODES.map((code) => [code, LUMI.createWeapon(code, 7), -0.5]), ...LUMI.MOUNT_CODES.map((code) => [code, LUMI.createMount(code), 0])];
+  for (const [code, thing, lean] of arms) {
+    const holder = new THREE.Group(), solid = new THREE.Box3();
+    holder.add(thing.group);
+    stage.scene.add(holder);
+    if (thing.system === "cannon") thing.group.children[1].visible = false;  // one of the pair is enough
+    for (let i = 0; i < 40; i++) thing.update(1 / 60, new THREE.Vector3(), 0);
+    holder.rotation.set(0.1, thing.system === "cannon" ? -1.25 : lean ? -0.5 : -0.4, thing.system === "cannon" ? -0.12 : lean);
+    holder.updateMatrixWorld(true);
+    const measure = () => holder.traverseVisible((node) => { if (node.isMesh && node.material.blending !== THREE.AdditiveBlending) solid.expandByObject(node); });
+    measure();
+    holder.scale.setScalar(target / largest(solid) * (BIG[thing.system] || 1.08));
+    holder.updateMatrixWorld(true);
+    solid.makeEmpty();
+    measure();
+    const middle = solid.getCenter(new THREE.Vector3());
+    holder.position.x -= middle.x;
+    holder.position.y -= middle.y;
+    stage.step(0.001);
+    one(`item-${code}`, 192, 0.76, 0);
+    stage.scene.remove(holder);
+  }
   stage.dispose();
   return out;
 }
@@ -144,7 +193,7 @@ function render() {
     const page = await browser.newPage({ viewport: { width: 480, height: 480 }, deviceScaleFactor: 2 });
     page.on("pageerror", (error) => { console.error(error); process.exitCode = 1; });
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    const pictures = await page.evaluate(render);
+    const pictures = await page.evaluate(render, { part, first, last });
     fs.mkdirSync(OUT, { recursive: true });
     for (const [name, url] of Object.entries(pictures)) {
       const data = Buffer.from(url.split(",")[1], "base64");

@@ -229,8 +229,11 @@
 
   // --- Evolution: what a grown LUMI carries, whatever it wears ----------------------------------------------------
 
-  /** Stage 2: three star crystals circle. Stage 3 adds a halo behind the head, stage 4 two wings of light. */
-  function form(level) {
+  const GROWN = [0.94, 0.94, 0.97, 1, 1.03, 1.07];  // how big LUMI is at each of the five tiers
+
+  /** Tier 2: three star crystals circle. Tier 3 adds a halo behind the head, tier 4 two wings of light,
+      tier 5 a second and third layer: a slow wheel of light and a crown of rays. */
+  function form(level, winged) {
     const group = new THREE.Group();
     const crystal = (color) => new THREE.MeshStandardMaterial({ color: LUMI.vivid(color), emissive: LUMI.vivid(color), emissiveIntensity: 0.7, roughness: 0.2 });
     const stones = [0x8b5cf6, 0x22d3ee, 0xfac10a].map((color) => {
@@ -246,7 +249,27 @@
       halo.position.set(0, 0.48, -0.62);
       group.add(halo);
     }
-    if (level >= 4) {
+    let wheel = null, rays = null;
+    if (level >= 5) {
+      const light = (color, opacity) => new THREE.MeshBasicMaterial({ color: LUMI.vivid(color), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
+      wheel = new THREE.Group();
+      wheel.add(new THREE.Mesh(new THREE.RingGeometry(1.62, 1.66, 72), light(0xffd23f, 0.85)), new THREE.Mesh(new THREE.RingGeometry(1.5, 1.515, 72), light(0xa78bfa, 0.8)));
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, gem = new THREE.Mesh(new THREE.CircleGeometry(i % 2 ? 0.05 : 0.085, 4), light(i % 2 ? 0x67e8f9 : 0xffd23f, 0.95));
+        gem.position.set(Math.cos(a) * 1.64, Math.sin(a) * 1.64, 0.01);
+        gem.rotation.z = a;
+        wheel.add(gem);
+      }
+      wheel.position.z = -0.95;
+      const fan = new THREE.Shape();
+      fan.moveTo(-0.05, 0.9); fan.lineTo(0, 1.85); fan.lineTo(0.05, 0.9);
+      rays = new THREE.InstancedMesh(new THREE.ShapeGeometry(fan), light(0xfde68a, 0.34), 18);
+      const matrix = new THREE.Matrix4();
+      for (let i = 0; i < 18; i++) rays.setMatrixAt(i, matrix.makeRotationZ(i / 18 * Math.PI * 2));
+      rays.position.z = -1.05;
+      group.add(wheel, rays);
+    }
+    if (level >= 4 && !winged) {
       for (const side of [-1, 1]) {
         const wing = new THREE.Group();
         [[0.95, 0.42, 0x8b8cf8], [0.82, 0.05, 0x5eead4], [0.62, -0.3, 0xf9a8d4]].forEach(([length, angle, color]) => {
@@ -268,6 +291,7 @@
         stone.rotation.y = t * 1.6 + i;
       });
       if (halo) halo.rotation.z = t * 0.25;
+      if (wheel) { wheel.rotation.z = -t * 0.18; rays.rotation.z = t * 0.07; rays.material.opacity = 0.28 + 0.1 * Math.sin(t * 2.1); }
       for (const [wing, side] of wings) wing.rotation.y = side * (0.12 + Math.sin(t * 2.4) * 0.2);
     } };
   }
@@ -281,19 +305,40 @@
     return { group, update(t) { light.material.opacity = 0.26 + 0.1 * Math.sin(t * 1.7); } };
   }
 
+  /** Two stars on one ring: the sign of a pair of linked friends. The ring leans, so they pass behind LUMI and in front. */
+  function twins(uniforms) {
+    const group = new THREE.Group(), lean = new THREE.Group(), stars = [], tones = [0xffc400, 0xff3d7f];
+    lean.rotation.set(0.5, 0, 0.3);
+    const face = (color, opacity) => LUMI.clearFace(new THREE.MeshBasicMaterial({ color: LUMI.vivid(color), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }), uniforms);
+    for (const [k, color] of tones.entries()) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6 + k * 0.12, 0.03, 8, 96), face(color, 0.95));
+      ring.rotation.x = Math.PI / 2;
+      const star = new THREE.Mesh(new THREE.ExtrudeGeometry(LUMI.SHAPES.starShape(0.24, 0.12, 5), { depth: 0.045, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2 }), face(color, 1));
+      star.add(softGlow(color, 1.1, 0.75));
+      lean.add(ring, star);
+      stars.push(star);
+    }
+    group.add(lean, softGlow(0xffd7a8, 4.4, 0.24));
+    return { group, update(t) {
+      stars.forEach((star, k) => { const at = t * 0.9 + k * Math.PI, far = 1.66 + 0.05 * Math.sin(t * 2.2); star.position.set(Math.cos(at) * far, 0.05 * Math.sin(t * 3 + k * 2), Math.sin(at) * far); star.rotation.set(-0.5, t * 1.6 + k, 0); });
+    } };
+  }
+
   const AURAS = { aura_sakura: sakura, aura_galaxy: galaxy, aura_pulse: pulse };
   const ACCESSORIES = { bow_sakura: bow, visor_neon: visor, scarf_gold: scarf };
 
   function createWardrobe(stage) {
     const { mascot, cosmos } = stage;
-    const worn = { aura: null, accessory: null, form: null, glow: null };
+    const worn = { aura: null, accessory: null, form: null, glow: null, soul: null };
+    let outfit = null, weapon = null, mount = null;
     const shift = new THREE.Vector3();
-    let clock = 0;
+    let clock = 0, size = GROWN[1];
 
     function maker(slot, code) {
       if (!code) return null;
-      if (slot === "form") return () => form(Number(code.split("_")[1]));
+      if (slot === "form") return () => form(Number(code.split("_")[1]), Boolean(outfit && outfit.winged));
       if (slot === "glow") return () => glow(code);
+      if (slot === "soul") return twins;
       return (slot === "aura" ? AURAS : ACCESSORIES)[code] || null;
     }
 
@@ -302,6 +347,7 @@
       if (worn[slot] && worn[slot].code === code) return;
       if (worn[slot]) free(worn[slot].group);
       worn[slot] = null;
+      if (slot === "form") { size = GROWN[Number(String(code).split("_")[1]) || 1]; mascot.world.scale.setScalar(size); }
       if (!make) return;
       const thing = make(cosmos.uniforms);
       thing.code = code;
@@ -314,9 +360,39 @@
       worn[slot] = thing;
     }
 
+    /** The parts of one of the 100 forms. The skins of the shop have none. */
+    function dress(code) {
+      if ((outfit && outfit.code) === code) return;
+      const winged = Boolean(outfit && outfit.winged);
+      if (outfit) outfit.dispose();
+      const parts = (LUMI.SKIN_LOOKS[code] || {}).parts;
+      outfit = parts ? LUMI.createOutfit(parts, mascot, cosmos) : null;
+      if (outfit) { outfit.code = code; outfit.showRide(!mount); }
+      if (worn.form && Boolean(outfit && outfit.winged) !== winged) { const tier = worn.form.code; wear("form", ""); wear("form", tier); }
+    }
+
+    /** The weapon that floats beside LUMI, with the look of its forge level. */
+    function arm(code, level = 0) {
+      if (weapon && weapon.code === code && weapon.level === level) return;
+      if (weapon) weapon.dispose();
+      weapon = code ? LUMI.createWeapon(code, level) : null;
+      if (weapon) mascot.world.add(weapon.group);
+    }
+
+    function ride(code) {
+      if ((mount ? mount.code : "") === (code || "")) return;
+      if (mount) mount.dispose();
+      mount = code ? LUMI.createMount(code) : null;
+      if (mount) mascot.world.add(mount.group);
+      if (outfit) outfit.showRide(!mount);
+    }
+
     stage.onFrame((dt, pose) => {
+      if (outfit) outfit.update(dt, pose, mascot.time.breath);
+      if (weapon) weapon.update(dt, mascot.rig.position);
+      if (mount) mount.update(dt, mascot.rig.position, mascot.rig.rotation.z);
       clock += dt * (0.35 + 0.65 * Math.min(1.6, pose.orbit));
-      for (const slot of ["aura", "form", "glow"]) if (worn[slot]) worn[slot].update(clock, pose, mascot.time.breath);
+      for (const slot of ["aura", "form", "glow", "soul"]) if (worn[slot]) worn[slot].update(clock, pose, mascot.time.breath);
       if (worn.accessory) {
         const { group, home, rest } = worn.accessory;
         mascot.body.shift(rest, shift);
@@ -324,7 +400,7 @@
         worn.accessory.update(clock, pose);
       }
     });
-    return { wear, wearing: (slot) => (worn[slot] ? worn[slot].code : "") };
+    return { wear, dress, arm, ride, get weapon() { return weapon; }, get mount() { return mount; }, get size() { return size; }, wearing: (slot) => (worn[slot] ? worn[slot].code : "") };
   }
 
   Object.assign(LUMI, { createWardrobe, AURAS: Object.keys(AURAS), ACCESSORIES: Object.keys(ACCESSORIES) });

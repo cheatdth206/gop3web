@@ -12,10 +12,10 @@ from functools import wraps
 
 from flask import Blueprint, current_app, g, jsonify, render_template, request
 
-from models_lumi import LumiPet
+from models_lumi import LumiBattle, LumiGear, LumiHero, LumiPet
 from services.lumi import (
-    chat, clock, codex, expedition, growth, links, pets, points, quests, quiz, referral, settings as lumi_settings,
-    training,
+    battles, bosses, chat, clans, clock, codex, expedition, forge, gacha, gifts, growth, hero, idle, links, pets, points,
+    quests, quiz, referral, settings as lumi_settings, social, training, vouchers,
 )
 from services.lumi.auth import MESSAGES, require_owner
 from validation import safe_json_dict
@@ -121,7 +121,29 @@ def _hub(db, pet, conf) -> dict:
     trips = expedition.status(db, pet)["running"]
     return {"quests": quests.board(db, pet, conf)["claimable"],
             "quiz": {"enabled": today["enabled"], "used": today["answered"], "limit": today["limit"]},
-            "expeditions": {"running": len(trips), "ready": sum(1 for trip in trips if trip["ready"])}}
+            "expeditions": {"running": len(trips), "ready": sum(1 for trip in trips if trip["ready"])},
+            "adventure": _adventure_hub(db, pet, conf)}
+
+
+def _adventure_hub(db, pet, conf) -> dict | None:
+    """What waits in the adventure: presents, chests, a full bag, an open boss."""
+    row = db.get(LumiHero, pet.user_id)
+    if row is None:
+        return None
+    now = clock.now()
+    start, end = bosses.world_window(conf, now)
+    afk = idle.status(row, conf, now)
+    return {"on": conf["game"]["enabled"], "code": row.code, "power": int(row.power), "stage_best": row.stage_best,
+            "weapon": row.weapon, "mount": row.mount, "soul": bool(row.soul_id), "elo": row.elo,
+            "tier": hero.tier_of(row.elo), "afk": {"minutes": afk["minutes"], "full": afk["full"]},
+            "gifts": len(gifts.mailbox(db, pet.user_id, now)),
+            "chests": sum(1 for chest in vouchers.chests(db, pet.user_id) if chest["state"] == "ready"),
+            "boss": {"open": conf["boss"]["enabled"] and start <= now < end, "starts_at": start, "ends_at": end,
+                     "rewards": len(bosses.rewards(db, pet.user_id, now))},
+            "weapon_level": hero.gear_view(db.get(LumiGear, (pet.user_id, row.weapon)))["level"],
+            "skin_star": hero.gear_view(db.get(LumiGear, (pet.user_id, pet.skin)))["star"],
+            "battle": db.query(LumiBattle.id).filter(LumiBattle.user_id == pet.user_id, LumiBattle.status == "open")
+            .limit(1).scalar()}
 
 
 def _overview() -> dict:
@@ -177,6 +199,8 @@ def lumi_operation(op_key):
     """For a client that lost the answer: what became of this operation, before sending it again."""
     with lumi_settings.new_session() as db:
         result = pets.find_operation(db, _me(), op_key[:64])
+        if result and result.get("battle"):  # The fight itself is not stored with the answer.
+            result = {**result, "view": battles.view(db, _me(), result["battle"])}
         return {"ok": True, "found": result is not None, "result": result,
                 "state": pets.snapshot(db, _pet(db), lumi_settings.load(db))}
 
@@ -385,3 +409,296 @@ def lumi_codex():
 @api("/api/lumi/leaderboard")
 def lumi_leaderboard():
     return _read(lambda db, pet, conf: {"board": codex.leaderboard(db, pet.user_id)})
+
+
+# --- The adventure ---------------------------------------------------------------------------------------------
+# The browser says what the player wants to do; strength, luck, rewards and prices are decided in the services.
+
+def _read_hero(view) -> dict:
+    """A private read that needs the hero. Pets from before the adventure get theirs here."""
+    with lumi_settings.new_session() as db:
+        missing = db.get(LumiHero, _pet(db).user_id) is None
+    if missing:
+        points.run(lambda db: hero.ensure(db, _me(), clock.now()) and None)
+    return _read(view)
+
+
+@api("/api/lumi/hero")
+def lumi_hero():
+    return _read_hero(lambda db, pet, conf: {"hero": hero.view(db, pet, conf)})
+
+
+@api("/api/lumi/hero/wear", methods=["POST"])
+def lumi_hero_wear():
+    data = _body()
+    return hero.wear(_me(), data.get("op"), data.get("slot"), data.get("item", ""))
+
+
+@api("/api/lumi/hero/skills", methods=["POST"])
+def lumi_hero_skills():
+    data = _body()
+    return hero.set_skills(_me(), data.get("op"), data.get("skills"))
+
+
+@api("/api/lumi/hero/talent", methods=["POST"])
+def lumi_hero_talent():
+    data = _body()
+    return hero.learn(_me(), data.get("op"), data.get("talent"))
+
+
+@api("/api/lumi/hero/talent/reset", methods=["POST"])
+def lumi_hero_talent_reset():
+    return hero.unlearn(_me(), _body().get("op"))
+
+
+@api("/api/lumi/hero/reminder", methods=["POST"])
+def lumi_hero_reminder():
+    return {"ok": True, "reminder": hero.set_reminder(_me(), _body().get("on") is True)}
+
+
+@api("/api/lumi/afk/claim", methods=["POST"])
+def lumi_afk_claim():
+    return idle.claim(_me(), _body().get("op"))
+
+
+@api("/api/lumi/armory")
+def lumi_armory():
+    return _read_hero(lambda db, pet, conf: {"armory": hero.armory(db, pet.user_id), "hero": hero.view(db, pet, conf)})
+
+
+@api("/api/lumi/forge", methods=["POST"])
+def lumi_forge():
+    data = _body()
+    return forge.enhance(_me(), data.get("op"), data.get("item"), data.get("level"))
+
+
+@api("/api/lumi/forge/socket", methods=["POST"])
+def lumi_forge_socket():
+    data = _body()
+    return forge.socket(_me(), data.get("op"), data.get("item"), data.get("slot"), data.get("gem", ""))
+
+
+@api("/api/lumi/forge/merge", methods=["POST"])
+def lumi_forge_merge():
+    data = _body()
+    return forge.merge_gems(_me(), data.get("op"), data.get("gem"))
+
+
+@api("/api/lumi/forge/star", methods=["POST"])
+def lumi_forge_star():
+    data = _body()
+    return forge.star_up(_me(), data.get("op"), data.get("item"), data.get("star"))
+
+
+@api("/api/lumi/forge/unlock", methods=["POST"])
+def lumi_forge_unlock():
+    data = _body()
+    return forge.unlock(_me(), data.get("op"), data.get("item"))
+
+
+@api("/api/lumi/melt", methods=["POST"])
+def lumi_melt():
+    data = _body()
+    return forge.melt(_me(), data.get("op"), data.get("kind"), data.get("item"), data.get("quantity", 1))
+
+
+@api("/api/lumi/exchange", methods=["GET", "POST"])
+def lumi_exchange():
+    if request.method == "POST":
+        data = _body()
+        return forge.exchange(_me(), data.get("op"), data.get("slot"), data.get("item"))
+    return _read_hero(lambda db, pet, conf: {"shop": forge.shard_shop(db, pet.user_id, clock.now()),
+                                             "hero": hero.view(db, pet, conf)})
+
+
+@api("/api/lumi/forms")
+def lumi_forms():
+    return _read_hero(lambda db, pet, conf: {"forms": hero.forms(db, pet.user_id), "hero": hero.view(db, pet, conf)})
+
+
+@api("/api/lumi/gacha", methods=["GET", "POST"])
+def lumi_gacha():
+    if request.method == "POST":
+        data = _body()
+        return gacha.hatch(_me(), data.get("op"), data.get("count", 1), data.get("price"))
+    return _read_hero(lambda db, pet, conf: {"gacha": gacha.status(db, pet.user_id, conf)})
+
+
+@api("/api/lumi/campaign")
+def lumi_campaign():
+    return _read_hero(lambda db, pet, conf: {"campaign": battles.campaign(db, pet.user_id, conf),
+                                             "hero": hero.view(db, pet, conf)})
+
+
+@api("/api/lumi/campaign/<int:stage>")
+def lumi_campaign_stage(stage):
+    return _read_hero(lambda db, pet, conf: {"stage": battles.stage_card(db, pet.user_id, conf, stage)})
+
+
+@api("/api/lumi/campaign/sweep", methods=["POST"])
+def lumi_campaign_sweep():
+    data = _body()
+    return battles.sweep(_me(), data.get("op"), data.get("stage"), data.get("times", 1))
+
+
+@api("/api/lumi/tower")
+def lumi_tower():
+    return _read_hero(lambda db, pet, conf: {"tower": battles.tower(db, pet.user_id, conf)})
+
+
+@api("/api/lumi/arena")
+def lumi_arena():
+    return _read_hero(lambda db, pet, conf: {"arena": battles.arena(db, pet.user_id, conf)})
+
+
+@api("/api/lumi/arena/chest", methods=["POST"])
+def lumi_arena_chest():
+    return battles.open_arena_chest(_me(), _body().get("op"))
+
+
+@api("/api/lumi/battle", methods=["GET", "POST"])
+def lumi_battle():
+    """GET: the fight that is still open, after a reload. POST: begin one."""
+    if request.method == "POST":
+        data = _body()
+        return battles.start(_me(), data.get("op"), data.get("mode"), data.get("ref", ""))
+    return _read_hero(lambda db, pet, conf: {"view": battles.view(db, pet.user_id)})
+
+
+@api("/api/lumi/battle/strike", methods=["POST"])
+def lumi_battle_strike():
+    data = _body()
+    return battles.strike(_me(), data.get("battle"), data.get("step"), data.get("tap"))
+
+
+@api("/api/lumi/boss")
+def lumi_boss():
+    return _read_hero(lambda db, pet, conf: {"boss": bosses.world(db, pet.user_id, conf)})
+
+
+@api("/api/lumi/boss/claim", methods=["POST"])
+def lumi_boss_claim():
+    data = _body()
+    return bosses.claim(_me(), data.get("op"), data.get("key"))
+
+
+@api("/api/lumi/clan")
+def lumi_clan():
+    return _read_hero(lambda db, pet, conf: {"board": clans.board(db, pet.user_id, conf)})
+
+
+@api("/api/lumi/clan/list")
+def lumi_clan_list():
+    return _read_hero(lambda db, pet, conf: {"list": clans.listing(db, request.args.get("q", ""))})
+
+
+@api("/api/lumi/clan/create", methods=["POST"])
+def lumi_clan_create():
+    data = _body()
+    return clans.create(_me(), data.get("op"), data.get("name"), data.get("emblem"), data.get("color"))
+
+
+@api("/api/lumi/clan/join", methods=["POST"])
+def lumi_clan_join():
+    data = _body()
+    return clans.join(_me(), data.get("op"), data.get("clan"))
+
+
+@api("/api/lumi/clan/leave", methods=["POST"])
+def lumi_clan_leave():
+    return clans.leave(_me(), _body().get("op"))
+
+
+@api("/api/lumi/clan/checkin", methods=["POST"])
+def lumi_clan_checkin():
+    return clans.check_in(_me(), _body().get("op"))
+
+
+@api("/api/lumi/clan/donate", methods=["POST"])
+def lumi_clan_donate():
+    data = _body()
+    return clans.donate(_me(), data.get("op"), data.get("coins"))
+
+
+@api("/api/lumi/clan/manage", methods=["POST"])
+def lumi_clan_manage():
+    data = _body()
+    return clans.manage(_me(), data.get("op"), data.get("action"), data.get("code", ""), data.get("notice", ""),
+                        data.get("emblem", ""), data.get("color", ""))
+
+
+@api("/api/lumi/friends/<code>")
+def lumi_friend(code):
+    return _read_hero(lambda db, pet, conf: {"home": social.home(db, pet.user_id, code)})
+
+
+@api("/api/lumi/friends")
+def lumi_friends():
+    from services.telegram_customer_service import get_customer_bot_username
+
+    def view(db, pet, conf):
+        code = hero.of(db, pet.user_id).code
+        return {"soul": social.soul(db, pet.user_id), "visitors": social.visitors(db, pet.user_id), "code": code,
+                "link": hero.visit_link(get_customer_bot_username(), code, conf)}
+
+    return _read_hero(view)
+
+
+@api("/api/lumi/friends/bless", methods=["POST"])
+def lumi_friend_bless():
+    data = _body()
+    return social.bless(_me(), data.get("op"), data.get("code"))
+
+
+@api("/api/lumi/soul/ask", methods=["POST"])
+def lumi_soul_ask():
+    data = _body()
+    return social.ask(_me(), data.get("op"), data.get("code"))
+
+
+@api("/api/lumi/soul/answer", methods=["POST"])
+def lumi_soul_answer():
+    data = _body()
+    return social.answer(_me(), data.get("op"), data.get("id"), data.get("accept"))
+
+
+@api("/api/lumi/soul/part", methods=["POST"])
+def lumi_soul_part():
+    return social.part(_me(), _body().get("op"))
+
+
+@api("/api/lumi/soul/quest", methods=["POST"])
+def lumi_soul_quest():
+    data = _body()
+    return social.claim_duo(_me(), data.get("op"), data.get("quest"))
+
+
+@api("/api/lumi/chests", methods=["GET", "POST"])
+def lumi_chests():
+    if request.method == "POST":
+        data = _body()
+        return vouchers.open_chest(_me(), data.get("op"), data.get("kind"), data.get("at"))
+    return _read_hero(lambda db, pet, conf: {
+        "chests": vouchers.chests(db, pet.user_id), "vouchers": vouchers.mine(db, pet.user_id),
+        "voucher_on": conf["voucher"]["enabled"], "chance": conf["voucher"]["chance_pct"]})
+
+
+@api("/api/lumi/gifts", methods=["GET", "POST"])
+def lumi_gifts():
+    if request.method == "POST":
+        data = _body()
+        return gifts.claim(_me(), data.get("op"), data.get("gift"))
+    return _read_hero(lambda db, pet, conf: {"gifts": gifts.mailbox(db, pet.user_id)})
+
+
+@api("/api/lumi/card")
+def lumi_card():
+    """Everything a share card shows, with the player's own invitation link as a QR code."""
+    from services.telegram_customer_service import get_customer_bot_username
+
+    bot = get_customer_bot_username()
+    code = points.run(lambda db: referral.code_of(db, _me()))
+    link = referral.link(bot, code)
+    return _read_hero(lambda db, pet, conf: {
+        "card": {**hero.public_card(db, pet, hero.of(db, pet.user_id), friend=True), "link": link, "invite": code,
+                 "qr": hero.qr_matrix(link)}})

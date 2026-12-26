@@ -34,6 +34,8 @@ PROVIDERS = {
                "base_url": "https://generativelanguage.googleapis.com", "max_temperature": 2.0},
     "openrouter": {"label": "OpenRouter", "protocol": "openai", "base_url": "https://openrouter.ai/api/v1",
                    "max_temperature": 2.0},
+    "deepseek": {"label": "DeepSeek", "protocol": "openai", "base_url": "https://api.deepseek.com",
+                 "max_temperature": 2.0},
     "custom": {"label": "Máy chủ tùy chỉnh", "protocol": "", "base_url": "", "max_temperature": 2.0},
 }
 PROTOCOLS = ("openai", "gemini")
@@ -75,6 +77,26 @@ DEFAULTS = {
         "daily_cap": 10,    # invitations one account can be paid for in a day
     },
     "quiz": {"enabled": True, "per_day": 5, "points": 3, "perfect_bonus": 5, "use_ai": True},
+    "game": {
+        "enabled": True,
+        "decay_pct": 100,       # how fast the stats fall
+        "afk_pct": 100,         # what the AFK chest collects
+        "difficulty_pct": 100,  # strength of the enemies of the campaign and the tower
+        "energy_cost": 5,       # displayed energy for one campaign or tower fight
+        "rate_common": 600, "rate_rare": 290, "rate_epic": 95, "rate_mythic": 15,  # of 1,000 eggs
+        "pity_epic": 10, "pity_mythic": 80,
+        "arena_per_day": 5,
+        "link_mode": "bot",     # bot: through the chat; main: the bot has a Main Mini App
+    },
+    "boss": {"enabled": True, "windows": "12:00-12:30, 20:00-20:30", "attempts": 3, "health_pct": 100},
+    "voucher": {
+        "enabled": False,       # real money: staff switch it on
+        "daily_amount": 100_000, "daily_count": 10,
+        "chance_pct": 5,        # of a milestone chest
+        "min_amount": 5_000, "max_amount": 20_000,
+        "per_user_30d": 2,
+    },
+    "reminder": {"enabled": True},
 }
 
 _REFERRAL_LIMITS = {
@@ -87,6 +109,29 @@ _QUIZ_LIMITS = {
     "per_day": (1, 5, "Số câu mỗi ngày"),
     "points": (0, 1000, "Điểm mỗi câu đúng"),
     "perfect_bonus": (0, 1000, "Thưởng đúng hết"),
+}
+
+_GAME_LIMITS = {
+    "decay_pct": (10, 400, "Tốc độ tiêu hao chỉ số"),
+    "afk_pct": (0, 1000, "Sản lượng treo máy"),
+    "difficulty_pct": (20, 500, "Độ khó ải"),
+    "energy_cost": (0, 50, "Năng lượng mỗi trận"),
+    "rate_common": (0, 1000, "Tỷ lệ Thường"),
+    "rate_rare": (0, 1000, "Tỷ lệ Hiếm"),
+    "rate_epic": (0, 1000, "Tỷ lệ Sử thi"),
+    "rate_mythic": (0, 1000, "Tỷ lệ Thần thoại"),
+    "pity_epic": (1, 500, "Bảo hiểm Sử thi"),
+    "pity_mythic": (1, 2000, "Bảo hiểm Thần thoại"),
+    "arena_per_day": (0, 100, "Lượt đấu trường mỗi ngày"),
+}
+_BOSS_LIMITS = {"attempts": (1, 20, "Lượt đánh Boss mỗi phiên"), "health_pct": (5, 2000, "Máu Boss")}
+_VOUCHER_LIMITS = {
+    "daily_amount": (0, 100_000_000, "Trần tiền voucher mỗi ngày"),
+    "daily_count": (0, 10_000, "Trần số voucher mỗi ngày"),
+    "chance_pct": (0, 100, "Tỷ lệ trúng voucher"),
+    "min_amount": (1000, 1_000_000, "Voucher nhỏ nhất"),
+    "max_amount": (1000, 1_000_000, "Voucher lớn nhất"),
+    "per_user_30d": (0, 100, "Số voucher mỗi khách trong 30 ngày"),
 }
 
 _ECONOMY_LIMITS = {
@@ -311,10 +356,64 @@ def _apply_quests(current: dict, patch: dict) -> dict:
     return result
 
 
+_limited_game = _apply_limited(_GAME_LIMITS, ("enabled",))
+_limited_boss = _apply_limited(_BOSS_LIMITS, ("enabled",))
+_limited_voucher = _apply_limited(_VOUCHER_LIMITS, ("enabled",))
+
+
+def _apply_game(current: dict, patch: dict) -> dict:
+    result = _limited_game(current, patch)
+    if sum(result[f"rate_{name}"] for name in ("common", "rare", "epic", "mythic")) != 1000:
+        raise SettingsError("Bốn tỷ lệ mở trứng phải cộng lại đúng 1000 (phần nghìn).")
+    if "link_mode" in patch:
+        if patch["link_mode"] not in ("bot", "main"):
+            raise SettingsError("Kiểu liên kết thăm bạn không hợp lệ.")
+        result["link_mode"] = patch["link_mode"]
+    return result
+
+
+def parse_windows(text) -> list[tuple[int, int]]:
+    """ "12:00-12:30, 20:00-20:30" -> minutes of the day, in order and without overlap."""
+    windows = []
+    for part in re.split(r"[,;\n]+", str(text or "")):
+        if not part.strip():
+            continue
+        match = re.fullmatch(r"\s*([01]?\d|2[0-3])[:h]([0-5]\d)\s*[-–]\s*([01]?\d|2[0-3])[:h]([0-5]\d)\s*", part)
+        if not match:
+            raise SettingsError("Giờ Boss viết dạng 12:00-12:30, cách nhau bằng dấu phẩy.")
+        start, end = (int(match[1]) * 60 + int(match[2])), (int(match[3]) * 60 + int(match[4]))
+        if end - start < 5:
+            raise SettingsError("Mỗi khung giờ Boss phải dài ít nhất 5 phút và kết thúc trong ngày.")
+        windows.append((start, end))
+    windows.sort()
+    if not 1 <= len(windows) <= 6 or any(a[1] > b[0] for a, b in zip(windows, windows[1:])):
+        raise SettingsError("Đặt từ 1 đến 6 khung giờ Boss, không chồng lên nhau.")
+    return windows
+
+
+def _apply_boss(current: dict, patch: dict) -> dict:
+    result = _limited_boss(current, patch)
+    if "windows" in patch:
+        result["windows"] = ", ".join(f"{a // 60:02d}:{a % 60:02d}-{b // 60:02d}:{b % 60:02d}"
+                                      for a, b in parse_windows(patch["windows"]))
+    return result
+
+
+def _apply_voucher(current: dict, patch: dict) -> dict:
+    result = _limited_voucher(current, patch)
+    if result["min_amount"] > result["max_amount"]:
+        raise SettingsError("Voucher nhỏ nhất không được lớn hơn voucher lớn nhất.")
+    if result["enabled"] and result["daily_amount"] < result["min_amount"]:
+        raise SettingsError("Trần tiền mỗi ngày phải đủ cho ít nhất một voucher.")
+    return result
+
+
 _SECTIONS = {"economy": _apply_economy, "prices": _apply_prices, "ai": normalize_ai,
              "persona": _apply_persona, "access": _apply_access, "quests": _apply_quests,
              "referral": _apply_limited(_REFERRAL_LIMITS, ("enabled",)),
-             "quiz": _apply_limited(_QUIZ_LIMITS, ("enabled", "use_ai"))}
+             "quiz": _apply_limited(_QUIZ_LIMITS, ("enabled", "use_ai")),
+             "game": _apply_game, "boss": _apply_boss, "voucher": _apply_voucher,
+             "reminder": _apply_limited({}, ("enabled",))}
 
 
 def save(db, section: str, patch: dict, version: int, token: str | None = None, delete_token: bool = False) -> dict:
@@ -371,16 +470,7 @@ def _secret_row(db):
 
 def _read_secret(db) -> dict | None:
     row = _secret_row(db)
-    if row is None or not row.value:
-        return None
-    try:
-        if not storage_ready() or not row.value.startswith(ENCRYPTION_PREFIX):
-            raise ValueError
-        data = json.loads(data_crypto.decrypt(row.value, environ=_crypto_env()))
-        return {"token": str(data["token"]), "destination": str(data["destination"])}
-    except Exception:
-        raise SettingsError(
-            f"Không giải mã được token đã lưu. Kiểm tra {KEY_ENV} hoặc {ENCRYPTION_ENV_KEY} trên máy chủ.") from None
+    return unseal(row.value) if row is not None and row.value else None
 
 
 def clean_token(token) -> str:
@@ -389,6 +479,29 @@ def clean_token(token) -> str:
     if not isinstance(token, str) or not re.fullmatch(r"[!-~]{8,512}", token.strip()):
         raise SettingsError("Token không hợp lệ. Dán đúng khóa, không có khoảng trắng.")
     return token.strip()
+
+
+def seal(token: str, target: str) -> str:
+    """Encrypt a token together with the only address it may be sent to."""
+    if not storage_ready():
+        raise SettingsError(f"Máy chủ chưa có khóa mã hóa ({KEY_ENV} hoặc {ENCRYPTION_ENV_KEY}, 32 byte dạng base64), nên chưa thể lưu token.")
+    value = data_crypto.encrypt(json.dumps({"token": token, "destination": target}), with_prefix=True,
+                                environ=_crypto_env())
+    if not value.startswith(ENCRYPTION_PREFIX):
+        raise SettingsError("Không mã hóa được token.")
+    return value
+
+
+def unseal(value: str) -> dict:
+    """``{"token", "destination"}``, or ``SettingsError`` when the key on this server does not fit."""
+    try:
+        if not storage_ready() or not value.startswith(ENCRYPTION_PREFIX):
+            raise ValueError
+        data = json.loads(data_crypto.decrypt(value, environ=_crypto_env()))
+        return {"token": str(data["token"]), "destination": str(data["destination"])}
+    except Exception:
+        raise SettingsError(
+            f"Không giải mã được token đã lưu. Kiểm tra {KEY_ENV} hoặc {ENCRYPTION_ENV_KEY} trên máy chủ.") from None
 
 
 def _store_token(db, ai: dict, token: str | None, delete_token: bool) -> None:
@@ -404,12 +517,7 @@ def _store_token(db, ai: dict, token: str | None, delete_token: bool) -> None:
         return
     if not token:
         return
-    if not storage_ready():
-        raise SettingsError(f"Máy chủ chưa có khóa mã hóa ({KEY_ENV} hoặc {ENCRYPTION_ENV_KEY}, 32 byte dạng base64), nên chưa thể lưu token.")
-    value = data_crypto.encrypt(json.dumps({"token": token, "destination": destination(ai)}),
-                                with_prefix=True, environ=_crypto_env())
-    if not value.startswith(ENCRYPTION_PREFIX):
-        raise SettingsError("Không mã hóa được token.")
+    value = seal(token, destination(ai))
     if row is None:
         db.add(models.AppConfig(key=SECRET_KEY, value=value))
     else:

@@ -9,13 +9,14 @@
     star_milk: { crumbs: [0xffffff, 0xfff3d6], feel: "joy", taste: "yum" },
     star_mochi: { crumbs: [0xffa3bd, 0xffffff], feel: "joy", taste: "yum" },
     locket_candy: { crumbs: [0xfac10a, 0xf0315f], feel: "love", taste: "yum", satellite: 0 },
-    arena_fire: { crumbs: [0xff7a3c, 0xffd166], feel: "fire", taste: "fire", satellite: 1 },
+    arena_fire: { crumbs: [0xff7a3c, 0xffd166], feel: "battle", taste: "fire", satellite: 1 },
     qr_battery: { crumbs: [0x34d399, 0xffd84a], feel: "wink", taste: "charge", satellite: 2 },
+    holo_tea: { crumbs: [0x67e8f9, 0xf0abfc], feel: "joy", taste: "yum", burst: ["bubble", [0x67e8f9, 0xf0abfc, 0xfde68a]] },
     star_onigiri: { crumbs: [0xffffff, 0x2f5d46], feel: "joy", taste: "yum" },
     moon_ramen: { crumbs: [0xffe6a3, 0xffffff], feel: "joy", taste: "yum", burst: ["spark", [0xffe6a3, 0xffffff]] },
     cosmic_sushi: { crumbs: [0x8b5cf6, 0xff5fa2], feel: "love", taste: "yum", burst: ["star", [0x8b5cf6, 0xff5fa2, 0x22d3ee]] },
     royal_cake: { crumbs: [0xffc2d4, 0xfac10a], feel: "proud", taste: "yum", burst: ["star", [0xfac10a, 0xffffff]] },
-    phoenix_feast: { crumbs: [0xff5a1a, 0xfde047], feel: "fire", taste: "fire", burst: ["flame", [0xff5a3c, 0xffa13c, 0xffd166]] },
+    phoenix_feast: { crumbs: [0xff5a1a, 0xfde047], feel: "battle", taste: "fire", burst: ["flame", [0xff5a3c, 0xffa13c, 0xffd166]] },
   };
 
   /** ``on``: touch(kind, zone), satellite(index), turned(isTurned), lost(), restored(). */
@@ -29,7 +30,7 @@
     const mouthAt = V(), badgeAt = V(), headAt = V(), crownAt = V(), spot = V(), eyeTarget = V();
 
     let reduced = false, night = false, disposed = false;
-    let state = null, preview = null;
+    let state = null, preview = null, gear = { weapon: "", weapon_level: 0, mount: "" }, arena = null, scene = null;
     let turned = false, gazeAt = null, gazeUntil = 0, clock = 0, wander = 3, wanderTo = { x: 0, y: 0 };
     let petUntil = 0, petSpark = 0, zzz = 0, feeling = 0, playing = false, curious = 0, shed = 1, grime = 1;
     const timers = new Set();
@@ -412,25 +413,137 @@
     }
 
     function dress() {
-      const wear = { ...(state || { skin: "light", aura: "", accessory: "", stage: 1 }), ...preview };
+      if (arena && arena.open) return;  // dressed for the fight; asked again when it is over
+      const wear = { ...(state || { skin: "light", aura: "", accessory: "", stage: 1 }), ...gear, ...preview };
       stage.setSkin(wear.skin);
+      wardrobe.dress(wear.skin);
+      wardrobe.arm(wear.weapon, wear.weapon_level);
+      wardrobe.ride(wear.mount);
       wardrobe.wear("aura", wear.aura);
+      wardrobe.wear("soul", wear.soul ? "twins" : "");
       wardrobe.wear("accessory", wear.accessory);
       wardrobe.wear("form", wear.stage > 1 ? `stage_${wear.stage}` : "");
       wardrobe.wear("glow", LUMI.SKIN_LOOKS[wear.skin] && LUMI.SKIN_LOOKS[wear.skin].halo ? wear.skin : "");
+    }
+
+    // --- The star egg and the forge ---------------------------------------------------------------------------------
+    const RAYS = { common: 0xcbd5e1, rare: 0x38bdf8, epic: 0xa855f7, mythic: 0xfac10a };
+    const RANKS = ["common", "rare", "epic", "mythic"];
+
+    /** The egg shakes, cracks and opens in the colour of the best thing inside. ``skip`` opens it at once. */
+    function hatch(rarity) {
+      if (scene) scene.skip();
+      const rank = Math.max(0, RANKS.indexOf(rarity)), color = RAYS[RANKS[rank]], egg = LUMI.createEgg(0xfac10a), holder = new THREE.Group(), rays = new THREE.Group();
+      const glow = LUMI.glowTexture(), { world } = mascot;
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: LUMI.vivid(color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const beam = new THREE.ShapeGeometry(LUMI.SHAPES.shapeOf([[-0.02, 0], [-0.3, 3], [0.3, 3], [0.02, 0]]));
+      const beams = Array.from({ length: 9 }, (_, i) => {
+        const ray = new THREE.Mesh(beam, new THREE.MeshBasicMaterial({ color: LUMI.vivid(i % 3 ? color : 0xffffff), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        ray.rotation.z = i / 9 * Math.PI * 2;
+        rays.add(ray);
+        return ray;
+      });
+      halo.scale.setScalar(5);
+      holder.add(rays, halo, egg.group);
+      holder.position.set(0, -0.55, 1.35);
+      stage.scene.add(holder);
+      stage.faceFront();
+      cosmos.group.visible = false;
+      moods.act("waiting");
+      const LONG = reduced ? 1.5 : 3.1, OPEN = 0.72;
+      let k = 0, cracks = 0, opened = false, over = false, release;
+      const promise = new Promise((resolve) => { release = resolve; });
+      const stop = stage.onFrame((dt) => {
+        k = Math.min(1, k + dt / LONG);
+        const calm = LUMI.smooth(0, 0.1, k), away = LUMI.smooth(0, 0.14, k) * (1 - LUMI.smooth(0.93, 1, k));
+        world.position.set(0, 0.62 * away, -0.7 * away);
+        lookToward(holder.position, 0.2);
+        const anger = LUMI.smooth(0.12, OPEN, k), split = LUMI.smooth(OPEN, OPEN + 0.13, k), gone = LUMI.smooth(0.9, 1, k);
+        egg.group.scale.setScalar(0.62 * calm * (1 - gone));
+        egg.group.rotation.set(0, clock * 0.8, reduced ? 0 : Math.sin(k * 95) * 0.24 * anger * (1 - split));
+        egg.group.position.y = Math.abs(Math.sin(k * 30)) * 0.12 * anger * (1 - split);
+        egg.top.position.y = split * 1.5 + anger * 0.03 * cracks;
+        egg.top.rotation.z = -split * 1.2;
+        egg.top.position.x = split * 0.9;
+        egg.shell.emissive.copy(LUMI.vivid(color));
+        egg.shell.emissiveIntensity = 0.1 + anger * 0.35;
+        halo.material.opacity = (0.25 * anger + 0.75 * split) * (1 - gone);
+        halo.scale.setScalar(3 + 4 * split);
+        rays.quaternion.copy(stage.camera.quaternion);
+        rays.rotateZ(clock * 0.5);
+        beams.forEach((ray, i) => { ray.material.opacity = (split * 0.62 + (i < cracks * 2 ? 0.3 : 0)) * (1 - gone); ray.scale.set(0.5 + split, 0.35 + split * 0.75, 1); });
+        if (cracks < 3 && k > 0.26 + cracks * 0.16) { audio.play("crack", cracks); haptic.tap(); cracks += 1; effects.burst("crumb", holder.position, 7, { size: 0.1, life: 0.8, speed: 1.6, gravity: 3, spread: 0.8, color: [0xfff6df, color] }); }
+        if (!opened && k >= OPEN) {
+          opened = true;
+          audio.play("reveal", rank);
+          haptic.success();
+          stage.duel.shake = reduced ? 0 : 0.06 + rank * 0.05;
+          effects.burst("star", holder.position, 16 + rank * 10, { size: 0.32, life: 1.5, speed: 3, gravity: 1.2, spin: 6, color: [color, 0xffffff, 0xfac10a] });
+          moods.end("waiting");
+          feel(rank > 1 ? "love" : "joy", 2.6);
+        }
+        if (k >= 1) finish();
+      });
+      function finish() {
+        if (over) return;
+        over = true;
+        scene = null;
+        stop();
+        stage.scene.remove(holder);
+        for (const material of [egg.shell, egg.paint, halo.material, ...beams.map((ray) => ray.material)]) material.dispose();
+        egg.group.traverse((node) => { if (node.geometry) node.geometry.dispose(); });
+        beam.dispose();
+        glow.dispose();
+        world.position.set(0, 0, 0);
+        cosmos.group.visible = true;
+        moods.end("waiting");
+        release();
+      }
+      scene = { skip: finish };
+      return { promise, skip: () => { if (!opened) k = Math.max(k, OPEN - 0.001); else finish(); } };
+    }
+
+    /** Three blows on the weapon, then light when it worked or smoke when it did not. */
+    async function forge(good) {
+      const at2 = V();
+      stage.faceFront();
+      for (let blow = 0; blow < (reduced ? 1 : 3); blow++) {
+        if (wardrobe.weapon) wardrobe.weapon.group.getWorldPosition(at2); else at2.copy(badgeAt);
+        lookToward(at2, 0.6);
+        audio.play("hammer");
+        haptic.soft();
+        effects.burst("spark", at2, 14, { size: 0.24, life: 0.7, speed: 2.8, gravity: 3, color: [0xffd166, 0xff7a3c, 0xffffff] });
+        await wait(0.3);
+      }
+      audio.play(good ? "tempered" : "fizzle");
+      haptic[good ? "success" : "error"]();
+      effects.burst(good ? "star" : "bubble", at2, good ? 24 : 9, { size: 0.3, life: 1.4, speed: good ? 2.4 : 0.6, rise: good ? 0.4 : 0.9, spin: 5, color: good ? [0xfac10a, 0xffffff, 0x8b8cf8] : [0x94a3b8, 0xcbd5e1] });
+      feel(good ? "proud" : "hungry", 2);
     }
 
     dress();
     stage.start();
 
     return {
-      kind: "3d", stage, effects, gone,
+      kind: "3d", stage, effects, gone, hatch, forge,
+      /** The arena is built for the first fight and kept for the next one. */
+      get fight() {
+        if (!arena) {
+          arena = LUMI.createArena(stage, { effects, audio, haptic, wardrobe });
+          const { end } = arena;
+          arena.end = () => end().then(() => { if (!disposed) { if (state) moods.setMood(state.mood); feel("", 0); dress(); } });
+        }
+        arena.setReducedMotion(reduced);
+        return arena;
+      },
+      /** What LUMI carries and rides, from the adventure. */
+      setGear(next) { gear = { weapon: next.weapon || "", weapon_level: next.weapon_level || 0, mount: next.mount || "", soul: Boolean(next.soul) }; dress(); },
       setState(next) {
         const fellAsleep = next.sleeping && state && !state.sleeping, woke = !next.sleeping && state && state.sleeping;
         const evolved = state && next.stage > state.stage;
-        state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping, stage: next.stage };
+        state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping, stage: next.stage, mood: next.mood };
         night = next.sleeping;
-        moods.setMood(next.mood);
+        if (!arena || !arena.open) moods.setMood(next.mood);
         dress();
         if (evolved) {
           audio.play("level");
@@ -502,6 +615,8 @@
       dispose() {
         if (disposed) return;
         disposed = true;
+        if (scene) scene.skip();
+        if (arena) arena.dispose();
         gestures.dispose();
         watch.disconnect();
         timers.clear();

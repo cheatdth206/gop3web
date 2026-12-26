@@ -381,6 +381,14 @@ def _find_subject(db, data: str) -> Subject | None:
         return Subject(f"customer:{user_id}", "Đồng bộ điểm từ đơn cũ",
                        (*_customer_facts(db, user_id), f"Đơn đủ điều kiện: {preview['eligible']}, đã ghi sổ: {preview['recorded']}"),
                        f"Sổ điểm được ghi thêm <b>{preview['points_to_add']}</b> điểm.", f"lm:c:{user_id}")
+    if data.startswith("lm:gv:"):
+        from services.telegram_admin_lumi import gift_summary
+
+        preset, target = data.split(":", 3)[2:4]
+        title, what, effect = gift_summary(db, preset, target)
+        facts = ("Người nhận: <b>toàn bộ khách đang nuôi LUMI</b>",) if target == "all" else _customer_facts(db, target)
+        return Subject("job:lm:gift" if target == "all" else f"customer:{target}", title, (*facts, what), effect,
+                       "lm:gift:all" if target == "all" else f"lm:c:{target}")
     if data == "lm:retry":
         return Subject("job:lm:retry", "Gửi lại thẻ LUMI bị lỗi", (),
                        "Chỉ gửi hoặc sửa tin nhắn. Điểm và thú cưng không thay đổi.", "lm:home")

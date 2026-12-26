@@ -113,6 +113,14 @@ def _call(method: str, payload: dict) -> tuple[bool, str, dict]:
         status, "telegram_down"), {}
 
 
+def _facts(db, job: dict) -> dict | None:
+    if job["kind"] == "welcome":
+        return welcome_facts(db, job["user_id"])
+    from services.lumi import reminders
+
+    return reminders.facts(db, job["user_id"])
+
+
 def _send(job: dict) -> tuple[bool, str, int | None]:
     if job["kind"] in ("menu_on", "menu_off"):
         url = cards.app_url()
@@ -124,13 +132,14 @@ def _send(job: dict) -> tuple[bool, str, int | None]:
         ok, error, _ = _call("setChatMenuButton", {"chat_id": int(job["chat_id"]), "menu_button": button})
         return ok, error, None
     with lumi_settings.new_session() as db:
-        facts = welcome_facts(db, job["user_id"])
+        facts = _facts(db, job)
     if facts is None:
-        return False, "bad_request", None
-    text, keyboard = cards.welcome(facts)
+        # A reminder that is no longer needed, or was switched off while it waited, is simply done.
+        return job["kind"] == "reminder", "" if job["kind"] == "reminder" else "bad_request", None
+    text, keyboard = cards.welcome(facts) if job["kind"] == "welcome" else cards.reminder(facts)
     payload = {"chat_id": int(job["chat_id"]), "text": text, "parse_mode": "HTML", "reply_markup": keyboard,
                "link_preview_options": {"is_disabled": True}}
-    if job["message_id"]:
+    if job["message_id"] and job["kind"] == "welcome":
         ok, error, _ = _call("editMessageText", {**payload, "message_id": job["message_id"]})
         if ok or error != "message_gone":
             return ok, error, None

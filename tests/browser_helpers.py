@@ -74,10 +74,10 @@ def run_in_browser(body, args=()):
         done = subprocess.run(
             ["node", "-e", _PRELUDE.replace("/*BODY*/", body), f"http://127.0.0.1:{server.server_port}",
              json.dumps(list(args))],
-            capture_output=True, text=True, timeout=90,
+            capture_output=True, text=True, timeout=180,  # only stops a browser that hangs
         )
     finally:
         server.shutdown()
         server.server_close()
-    assert done.returncode == 0, done.stderr[-3000:]
+    assert done.returncode == 0, done.stderr[:1200] + "\n…\n" + done.stderr[-1800:]
     return json.loads(done.stdout.rsplit("@@", 1)[1])

@@ -14,6 +14,14 @@
     return found || "";
   }
 
+  /** Where the link leads: ``startapp=visit_<code>`` or ``?visit=<code>``. It only names a player; the server decides the rest. */
+  function startParam() {
+    const web = root.Telegram && root.Telegram.WebApp, query = new URLSearchParams(root.location.search), hash = new URLSearchParams(root.location.hash.slice(1));
+    const found = (web && web.initDataUnsafe && web.initDataUnsafe.start_param) || hash.get("tgWebAppStartParam") || query.get("tgWebAppStartParam")
+      || new URLSearchParams(initDataFromAddress()).get("start_param") || (query.get("visit") ? `visit_${query.get("visit")}` : "");
+    return /^[A-Za-z0-9_-]{1,64}$/.test(found || "") ? found : "";
+  }
+
   function createTelegram() {
     const web = () => (root.Telegram && root.Telegram.WebApp) || null;
     const has = (version) => Boolean(web() && web().isVersionAtLeast && web().isVersionAtLeast(version));
@@ -85,6 +93,7 @@
       loaded, start,
       get inside() { return Boolean(this.initData); },
       get initData() { return (web() && web().initData) || initDataFromAddress(); },
+      get startParam() { return startParam(); },
       setColors(head, page) { colors = { head, page }; if (started) paint(); },
       /** A layer that the Back button closes before anything under it. */
       push(layer) { layers.push(layer); showBack(); },

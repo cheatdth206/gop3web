@@ -71,7 +71,7 @@
     }
 
     const chord = (notes, gap, length, o) => notes.forEach((n, i) => tone(n, n, length, { ...o, after: ((o && o.after) || 0) + i * gap }));
-    const VOICE = { joy: 620, love: 540, hungry: 430, sleepy: 300, fire: 700, proud: 500, wink: 660 };
+    const VOICE = { joy: 620, love: 540, hungry: 430, sleepy: 300, battle: 700, proud: 500, wink: 660 };
 
     const sounds = {
       tick: () => tone(880, 1180, 0.06, { volume: 0.12 }),
@@ -99,6 +99,29 @@
       hit: (streak) => chord([660 + streak * 45, 990 + streak * 60], 0.05, 0.14, { type: "triangle", volume: 0.2 }),
       miss: () => tone(240, 150, 0.18, { type: "triangle", volume: 0.2 }),
       level: () => { chord([523, 659, 784, 1047, 1319], 0.11, 0.42, { type: "triangle", volume: 0.18 }); chord([523, 784, 1047], 0, 1.1, { after: 0.6, volume: 0.1 }); },
+      // --- The arena: every weapon system has its own voice ---
+      slash: (heavy) => { noise(0.16, 2600, { to: 700, volume: heavy ? 0.3 : 0.2, q: 0.8 }); tone(1500, 420, 0.12, { type: "sawtooth", volume: 0.05 }); },
+      laser: () => { tone(1700, 240, 0.24, { type: "sawtooth", volume: 0.09 }); tone(3200, 500, 0.16, { type: "square", volume: 0.03 }); noise(0.12, 4200, { volume: 0.08 }); },
+      sweep: () => { noise(0.34, 500, { to: 2100, volume: 0.26, q: 0.7 }); tone(260, 90, 0.3, { type: "sawtooth", volume: 0.06, after: 0.05 }); },
+      orb: () => { chord([740, 988, 1245], 0.07, 0.2, { volume: 0.1 }); noise(0.3, 1100, { to: 300, volume: 0.1, after: 0.16 }); },
+      arrow: () => { tone(420, 1500, 0.07, { type: "triangle", volume: 0.18 }); noise(0.15, 3400, { to: 1500, volume: 0.13, after: 0.03 }); },
+      bash: () => { tone(170, 60, 0.26, { type: "triangle", volume: 0.42 }); noise(0.14, 420, { volume: 0.24, q: 0.7 }); chord([1180, 1760], 0.02, 0.3, { volume: 0.06, after: 0.03 }); },
+      impact: (critical) => { tone(critical ? 210 : 160, 55, critical ? 0.28 : 0.16, { type: "triangle", volume: critical ? 0.4 : 0.24 }); noise(critical ? 0.2 : 0.1, critical ? 900 : 600, { volume: critical ? 0.24 : 0.14, q: 0.7 }); },
+      magic: () => { chord([523, 784, 1047, 1568], 0.05, 0.28, { type: "triangle", volume: 0.11 }); noise(0.4, 1800, { to: 5200, volume: 0.05 }); },
+      heal: () => chord([659, 880, 1175], 0.08, 0.3, { volume: 0.12 }),
+      ring: () => { tone(220, 880, 0.5, { type: "triangle", volume: 0.12 }); tone(110, 440, 0.6, { volume: 0.12 }); },
+      perfect: () => { chord([1047, 1319, 1568, 2093], 0.045, 0.34, { type: "triangle", volume: 0.16 }); noise(0.3, 5200, { volume: 0.06 }); },
+      ultimate: () => { tone(80, 640, 0.75, { type: "sawtooth", volume: 0.1 }); noise(0.9, 300, { to: 5200, volume: 0.2, q: 0.6 }); chord([392, 523, 659, 784], 0.03, 1.1, { after: 0.55, type: "triangle", volume: 0.1 }); },
+      blast: () => { noise(0.9, 900, { to: 90, volume: 0.42, filter: "lowpass" }); tone(130, 34, 0.8, { type: "triangle", volume: 0.42 }); },
+      victory: () => { chord([523, 659, 784, 1047], 0.13, 0.36, { type: "triangle", volume: 0.18 }); chord([1047, 1319, 1568], 0, 0.9, { after: 0.52, type: "triangle", volume: 0.11 }); },
+      defeat: () => chord([392, 349, 311, 262], 0.19, 0.46, { type: "triangle", volume: 0.15 }),
+      // --- Forge and star egg ---
+      hammer: () => { tone(2100, 1600, 0.12, { type: "square", volume: 0.07 }); tone(190, 70, 0.12, { type: "triangle", volume: 0.36 }); noise(0.08, 3200, { volume: 0.18 }); },
+      tempered: () => { chord([784, 1047, 1319, 1568], 0.07, 0.4, { type: "triangle", volume: 0.16 }); noise(0.5, 2400, { to: 6400, volume: 0.06 }); },
+      fizzle: () => { noise(0.5, 1400, { to: 260, volume: 0.16 }); tone(330, 140, 0.34, { type: "triangle", volume: 0.16 }); },
+      crack: (step = 0) => { noise(0.07, 2200 + step * 500, { volume: 0.3, q: 2 }); tone(620 + step * 90, 240, 0.08, { type: "triangle", volume: 0.2 }); },
+      reveal: (rank = 0) => chord([523, 659, 784, 988, 1175, 1568].slice(0, 3 + rank), 0.09, 0.5, { type: "triangle", volume: 0.15 }),
+      shutter: () => { noise(0.05, 3200, { volume: 0.22, q: 2 }); noise(0.06, 2200, { volume: 0.18, q: 2, after: 0.09 }); },
       error: () => chord([330, 262], 0.12, 0.2, { type: "triangle", volume: 0.16 }),
       /** One syllable of LUMI's voice. */
       talk: (emotion, asleep) => {

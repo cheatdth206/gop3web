@@ -16,6 +16,7 @@
     <button type="button" class="adm-page-tab" data-adm-tab="persona"><i class="fa-solid fa-heart" aria-hidden="true"></i> Tính cách</button>
     <button type="button" class="adm-page-tab" data-adm-tab="economy"><i class="fa-solid fa-coins" aria-hidden="true"></i> Kinh tế</button>
     <button type="button" class="adm-page-tab" data-adm-tab="pets"><i class="fa-solid fa-paw" aria-hidden="true"></i> Thú cưng</button>
+    <button type="button" class="adm-page-tab" data-adm-tab="adventure"><i class="fa-solid fa-dragon" aria-hidden="true"></i> Phiêu lưu</button>
     <button type="button" class="adm-page-tab" data-adm-tab="rewards"><i class="fa-solid fa-gift" aria-hidden="true"></i> Nhiệm vụ &amp; thưởng</button>
     <button type="button" class="adm-page-tab" data-adm-tab="ops"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> Vận hành</button>
   </nav>
@@ -85,6 +86,27 @@
       <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
       <div class="lumi-result" id="lumiTestResult" role="status" aria-live="polite" hidden></div>
     </form>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Token dự phòng</h2>
+        <p class="card-subtitle">Khi token chính hết hạn mức (429, quota) hoặc gặp lỗi, LUMI tự chuyển sang token kế tiếp ngay trong câu trả lời đó và báo cho Bot Admin. Thứ tự trong bảng là thứ tự dùng.</p></div>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Token dự phòng"><table class="admin-table"><thead><tr><th>Thứ tự</th><th>Tên</th><th>Model</th><th>Token</th><th>Trạng thái</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody id="lgKeys"></tbody></table></div>
+      <div class="lumi-result" id="lgKeyResult" role="status" aria-live="polite" hidden></div>
+      <form class="admin-form lumi-block" id="lgKeyForm">
+        <h3 id="lgKeyTitle">Thêm token dự phòng</h3>
+        <div class="lumi-grid">
+          <div class="form-group"><label for="lgKeyLabel">Tên gợi nhớ</label><input class="admin-input" id="lgKeyLabel" name="label" maxlength="40" placeholder="VD: Gemini tài khoản 2"></div>
+          <div class="form-group"><label for="lgKeyProvider">Nhà cung cấp</label><select class="admin-input" id="lgKeyProvider" name="provider">{% for key, provider in providers.items() %}<option value="{{ key }}">{{ provider.label }}</option>{% endfor %}</select></div>
+          <div class="form-group"><label for="lgKeyModel">Model</label><input class="admin-input" id="lgKeyModel" name="model" maxlength="120" required></div>
+          <div class="form-group lumi-wide" id="lgKeyCustom" hidden><label for="lgKeyUrl">Base URL (HTTPS công khai)</label><input class="admin-input" id="lgKeyUrl" name="base_url" inputmode="url" maxlength="300"></div>
+          <div class="form-group"><label for="lgKeyToken">Token</label><input class="admin-input" id="lgKeyToken" name="token" type="password" maxlength="512" autocomplete="new-password"></div>
+          <div class="form-group"><label for="lgKeyPassword">Mật khẩu quản trị</label><input class="admin-input" id="lgKeyPassword" name="password" type="password" autocomplete="current-password" required></div>
+        </div>
+        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu token dự phòng</button><button type="button" class="btn-admin-secondary" id="lgKeyCancel" hidden>Thôi sửa</button></div>
+        <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+      </form>
+      <div class="lumi-block"><h3>Lượng dùng</h3><div class="lumi-charts" id="lgUsage"></div></div>
+    </div>
   </section>
 
   <!-- Tính cách -->
@@ -198,6 +220,8 @@
         <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
       </form>
 
+      <div class="lumi-block"><h3>Phiêu lưu</h3><dl class="lumi-stats" id="lpHero"></dl><div id="lpGear"></div></div>
+
       <div class="lumi-block">
         <h3>Kho đồ</h3>
         <div class="form-group"><label for="lpRevokeReason">Lý do khi thu hồi</label><input class="admin-input" id="lpRevokeReason" maxlength="200" placeholder="Bắt buộc, ít nhất 5 ký tự"></div>
@@ -226,6 +250,107 @@
       <div class="lumi-actions"><button type="button" class="btn-admin-secondary" id="lpBulkPreview">Xem trước người nhận</button><button type="submit" class="btn-admin-primary" id="lpBulkRun" disabled>Tặng cho tất cả</button></div>
       <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
     </form>
+  </section>
+
+  <!-- Phiêu lưu -->
+  <section data-adm-tab-panel="adventure" role="tabpanel" aria-label="Phiêu lưu">
+    <div class="admin-card">
+      <div class="card-header lumi-head">
+        <div><h2>Hôm nay trong vũ trụ LUMI</h2><p class="card-subtitle" id="lgTime" role="status" aria-live="polite">Đang tải…</p></div>
+        <button type="button" class="btn-admin-secondary" id="lgRefresh">Làm mới</button>
+      </div>
+      <dl class="lumi-stats" id="lgStats"></dl>
+    </div>
+
+    <form class="admin-card admin-form" id="lumiVoucherForm">
+      <div class="card-header"><h2>Trần an toàn voucher mỗi ngày</h2>
+        <p class="card-subtitle">Voucher trong rương là tiền thật. Mỗi voucher phải trừ được vào trần của ngày trước khi phát; hết trần, rương tự đổi sang điểm và đá rèn.</p></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Cho phép rương cột mốc có voucher thật</label>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="vcAmount">Tổng tiền tối đa mỗi ngày (đ)</label><input class="admin-input" id="vcAmount" name="daily_amount" type="number" min="0" max="100000000" step="1" required></div>
+        <div class="form-group"><label for="vcCount">Số voucher tối đa mỗi ngày</label><input class="admin-input" id="vcCount" name="daily_count" type="number" min="0" max="10000" step="1" required></div>
+        <div class="form-group"><label for="vcChance">Tỷ lệ trúng mỗi rương (%)</label><input class="admin-input" id="vcChance" name="chance_pct" type="number" min="0" max="100" step="1" required></div>
+        <div class="form-group"><label for="vcMin">Voucher nhỏ nhất (đ)</label><input class="admin-input" id="vcMin" name="min_amount" type="number" min="1000" max="1000000" step="1" required></div>
+        <div class="form-group"><label for="vcMax">Voucher lớn nhất (đ)</label><input class="admin-input" id="vcMax" name="max_amount" type="number" min="1000" max="1000000" step="1" required></div>
+        <div class="form-group"><label for="vcUser">Tối đa mỗi khách trong 30 ngày</label><input class="admin-input" id="vcUser" name="per_user_30d" type="number" min="0" max="100" step="1" required></div>
+      </div>
+      <div class="lumi-result" id="lgBudget" role="status" aria-live="polite"></div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu trần voucher</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Voucher đã phát"><table class="admin-table"><thead><tr><th>Thời điểm</th><th>Khách</th><th>Mã</th><th>Giá trị</th><th>Rương</th><th>Trạng thái</th></tr></thead><tbody id="lgVouchers"></tbody></table></div>
+    </form>
+
+    <form class="admin-card admin-form" id="lumiGameForm">
+      <div class="card-header"><h2>Cân bằng trò chơi</h2><p class="card-subtitle">100% là mức chuẩn. Đổi xong có hiệu lực ngay, không tính lại trận đã đánh.</p></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Mở chế độ phiêu lưu</label>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="gmDecay">Tốc độ tiêu hao chỉ số (%)</label><input class="admin-input" id="gmDecay" name="decay_pct" type="number" min="10" max="400" step="1" required></div>
+        <div class="form-group"><label for="gmAfk">Sản lượng treo máy (%)</label><input class="admin-input" id="gmAfk" name="afk_pct" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="gmHard">Độ khó ải và tháp (%)</label><input class="admin-input" id="gmHard" name="difficulty_pct" type="number" min="20" max="500" step="1" required></div>
+        <div class="form-group"><label for="gmEnergy">Năng lượng mỗi trận</label><input class="admin-input" id="gmEnergy" name="energy_cost" type="number" min="0" max="50" step="1" required></div>
+        <div class="form-group"><label for="gmArena">Lượt đấu trường mỗi ngày</label><input class="admin-input" id="gmArena" name="arena_per_day" type="number" min="0" max="100" step="1" required></div>
+        <div class="form-group"><label for="gmLink">Link thăm bạn bè</label><select class="admin-input" id="gmLink" name="link_mode"><option value="bot">Qua chat với bot</option><option value="main">Mở thẳng Mini App (bot đã đặt Main Mini App)</option></select></div>
+      </div>
+      <h3>Tỷ lệ mở Trứng Sao (phần nghìn)</h3>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="gmCommon">Thường (Common)</label><input class="admin-input" id="gmCommon" name="rate_common" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="gmRare">Hiếm (Rare)</label><input class="admin-input" id="gmRare" name="rate_rare" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="gmEpic">Sử thi (Epic)</label><input class="admin-input" id="gmEpic" name="rate_epic" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="gmMythic">Thần thoại (Mythic)</label><input class="admin-input" id="gmMythic" name="rate_mythic" type="number" min="0" max="1000" step="1" required></div>
+        <div class="form-group"><label for="gmPityEpic">Chắc chắn Sử thi sau (trứng)</label><input class="admin-input" id="gmPityEpic" name="pity_epic" type="number" min="1" max="500" step="1" required></div>
+        <div class="form-group"><label for="gmPityMythic">Chắc chắn Thần thoại sau (trứng)</label><input class="admin-input" id="gmPityMythic" name="pity_mythic" type="number" min="1" max="2000" step="1" required></div>
+      </div>
+      <p class="card-subtitle" id="lgRates" role="status" aria-live="polite"></p>
+      <p class="card-subtitle">Giá Trứng Sao và Vé Càn Quét nằm ở tab Kinh tế, mục Giá cửa hàng.</p>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu cân bằng</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <form class="admin-card admin-form" id="lumiBossForm">
+      <div class="card-header"><h2>Boss thế giới</h2></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Mở Boss thế giới</label>
+      <div class="lumi-grid">
+        <div class="form-group lumi-wide"><label for="bsWindows">Khung giờ (giờ Việt Nam)</label><input class="admin-input" id="bsWindows" name="windows" maxlength="120" required placeholder="12:00-12:30, 20:00-20:30"></div>
+        <div class="form-group"><label for="bsAttempts">Lượt đánh mỗi khung giờ</label><input class="admin-input" id="bsAttempts" name="attempts" type="number" min="1" max="20" step="1" required></div>
+        <div class="form-group"><label for="bsHealth">Máu Boss (%)</label><input class="admin-input" id="bsHealth" name="health_pct" type="number" min="5" max="2000" step="1" required></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu Boss</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <form class="admin-card admin-form" id="lumiReminderForm">
+      <div class="card-header"><h2>Nhắc chăm LUMI</h2><p class="card-subtitle">Bot nhắc tối đa một lần mỗi ngày khi LUMI đói hoặc rương treo máy đầy. Mỗi khách tự tắt được.</p></div>
+      <label class="checkbox-inline"><input type="checkbox" name="enabled"> Bật nhắc cho khách</label>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu nhắc nhở</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+    </form>
+
+    <form class="admin-card admin-form" id="lgGift">
+      <div class="card-header"><h2>Gửi quà vào hộp thư</h2><p class="card-subtitle">Để trống mã tài khoản để tặng toàn server (cần mật khẩu quản trị). Khách tự mở quà trong LUMI.</p></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lgGiftTitle">Tiêu đề</label><input class="admin-input" id="lgGiftTitle" name="title" minlength="3" maxlength="80" required></div>
+        <div class="form-group"><label for="lgGiftUser">Mã tài khoản nhận</label><input class="admin-input" id="lgGiftUser" name="user" maxlength="64" placeholder="Trống: toàn server"></div>
+        <div class="form-group lumi-wide"><label for="lgGiftText">Lời nhắn</label><input class="admin-input" id="lgGiftText" name="text" maxlength="280"></div>
+      </div>
+      <div data-gift></div>
+      <div class="lumi-grid">
+        <div class="form-group"><label for="lgGiftPoints">Điểm Năng Lượng</label><input class="admin-input" id="lgGiftPoints" name="points" type="number" min="0" max="5000" step="1" required></div>
+        <div class="form-group"><label for="lgGiftDays">Số ngày được mở</label><input class="admin-input" id="lgGiftDays" name="days" type="number" min="1" max="60" step="1" required></div>
+        <div class="form-group"><label for="lgGiftPassword">Mật khẩu quản trị</label><input class="admin-input" id="lgGiftPassword" name="password" type="password" autocomplete="current-password"></div>
+      </div>
+      <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Gửi quà</button></div>
+      <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Quà đã gửi"><table class="admin-table"><thead><tr><th>Thời điểm</th><th>Quà</th><th>Nội dung</th><th>Người nhận</th><th>Đã mở</th><th>Hết hạn</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody id="lgGifts"></tbody></table></div>
+    </form>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Bang hội</h2><p class="card-subtitle">Giải tán khi tên hoặc thông báo vi phạm. Thành viên giữ nguyên đồ và điểm.</p></div>
+      <form class="lumi-search" id="lgClanSearch" role="search"><label class="sr-only" for="lgClanQuery">Tên bang</label>
+        <input class="admin-input" id="lgClanQuery" type="search" maxlength="40" placeholder="Tên bang (để trống: tất cả)"><button class="btn-admin-primary" type="submit">Tìm</button></form>
+      <div class="form-group"><label for="lgClanReason">Lý do khi giải tán</label><input class="admin-input" id="lgClanReason" maxlength="200" placeholder="Ít nhất 5 ký tự"></div>
+      <p class="lumi-note" id="lgClanNote" role="status" aria-live="polite"></p>
+      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Bang hội"><table class="admin-table"><thead><tr><th>Bang</th><th>Cấp</th><th>Thành viên</th><th>Thông báo</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody id="lgClans"></tbody></table></div>
+    </div>
   </section>
 
   <!-- Nhiệm vụ & thưởng -->
@@ -341,4 +466,5 @@
 {% block page_scripts %}
 <script defer src="{{ url_for('static', filename='js/admin_lumi.js', v=asset_ver) }}"></script>
 <script defer src="{{ url_for('static', filename='js/admin_lumi_pets.js', v=asset_ver) }}"></script>
+<script defer src="{{ url_for('static', filename='js/admin_lumi_game.js', v=asset_ver) }}"></script>
 {% endblock %}

@@ -26,6 +26,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Open the Mini App on a phone. ``sdk``: with the stand-in for Telegram's script. */
 async function phone(data, { width = 375, height = 700, sdk = false, wait = true, before, ...options } = {}) {
   const page = await open(null, { viewport: { width, height }, hasTouch: true, isMobile: true, ...options });
+  page.setDefaultTimeout(30000);  // Without a graphics card a slow machine draws a few pictures a second.
   page.calls = [];
   page.on('request', (r) => { const url = new URL(r.url()); if (url.pathname.startsWith('/api/lumi/')) page.calls.push(url.pathname.slice(9)); });
   if (sdk) await page.route('https://telegram.org/**', (r) => r.fulfill({ contentType: 'text/javascript', body: `
@@ -41,7 +42,7 @@ async function phone(data, { width = 375, height = 700, sdk = false, wait = true
   if (before) await before(page);
   await page.goto(base + '/lumi' + (data ? '#tgWebAppData=' + encodeURIComponent(data) + '&tgWebAppVersion=9.0' : ''));
   if (wait) {
-    await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#app:not([hidden])', { timeout: 60000 });
     // Software drawing is slow: use the smallest picture and count what LUMI is told to do.
     await page.evaluate(() => {
       const { show, audio } = LUMI.app;
@@ -150,11 +151,14 @@ def test_every_script_and_picture_exists():
     assert "item-" in sheets
     for item in catalog.ITEMS.values():
         name = f"skin-{item.code}" if item.kind == "skin" else f"item-{item.code}"
+        if item.kind == "gem":  # The five levels of a gem share one picture.
+            name = name.rsplit("_", 1)[0]
         assert (IMAGES / f"{name}.webp").is_file(), name
         if item.kind in ("aura", "accessory"):
             assert (IMAGES / f"lite-{item.code}.webp").is_file()
     for skin in [*catalog.FREE_SKINS, "skin_midnight", "skin_mint"]:
-        assert (IMAGES / f"skin-{skin}.webp").is_file() and (IMAGES / f"lite-{skin}.webp").is_file()
+        assert (IMAGES / f"skin-{skin}.webp").is_file()
+        assert skin == catalog.FIRST_FORM.code or (IMAGES / f"lite-{skin}.webp").is_file()  # A form is one picture there.
 
 
 def test_every_item_mood_and_emotion_has_its_own_look():
@@ -172,12 +176,14 @@ def test_every_item_mood_and_emotion_has_its_own_look():
     looks = json.loads(result.stdout)
     assert set(looks["moods"]) == {"calm", "energetic", "hungry", "sleepy", "lonely", "dirty", "asleep"}
     emotions = looks["emotions"]
-    assert set(emotions) == {"joy", "love", "hungry", "sleepy", "fire", "proud", "wink"} == set(ai_client.EMOTIONS)
+    assert set(emotions) == {"joy", "love", "hungry", "sleepy", "battle", "proud", "wink"} == set(ai_client.EMOTIONS)
     colours = ("red", "green", "blue", "light")
     faces = {json.dumps({k: v for k, v in look.items() if k not in colours}, sort_keys=True) for look in emotions.values()}
     assert len(faces) == 7  # Different without looking at the colour.
     items, wardrobe = (JS / "items.js").read_text(), (JS / "wardrobe.js").read_text()
     for item in catalog.ITEMS.values():
+        if item.form or item.kind in ("weapon", "mount", "gem"):  # Built from data: tests/test_lumi_registry.py
+            continue
         source = wardrobe if item.kind in ("aura", "accessory") else (JS / "mascot.js").read_text() if item.kind == "skin" else items
         assert re.search(rf"\b{item.code}\b", source), item.code
 
@@ -206,18 +212,19 @@ def test_gestures_do_not_mix(customer):
       const chest = await spot(page, 0, 0.25, 0.7), head = await spot(page, 0, 0.8, 0.5), side = [22, chest[1] + 60];
       const start = await view(page);
 
-      await f.send('touchStart', [chest]); await sleep(40); await f.send('touchEnd', []);
+      // Both at once: on a slow machine a pause here would grow into a stroke.
+      await Promise.all([f.send('touchStart', [chest]), f.send('touchEnd', [])]);
       await sleep(100); out.tap = await view(page);
 
       await f.drag(head, chest, 10); await sleep(100); out.stroke = await view(page);
 
       await f.drag(side, [side[0] + 130, side[1]], 10); await sleep(100); out.turn = await view(page);
 
-      await f.send('touchStart', [chest]); await sleep(30); await f.send('touchCancel', []); await sleep(60);
+      await Promise.all([f.send('touchStart', [chest]), f.send('touchCancel', [])]); await sleep(60);
       out.cancel = await view(page);
 
       // The second finger lands while the first is still deciding: a pinch, never a tap.
-      await f.send('touchStart', [chest]); await f.send('touchStart', [chest, [chest[0] + 60, chest[1]]]);
+      await Promise.all([f.send('touchStart', [chest]), f.send('touchStart', [chest, [chest[0] + 60, chest[1]]])]);
       for (let i = 1; i < 12; i++) await f.send('touchMove', [[chest[0] - i * 5, chest[1]], [chest[0] + 60 + i * 5, chest[1]]]);
       await f.send('touchEnd', []); await sleep(60); out.pinch = await view(page);
       for (let round = 0; round < 6; round++) {
@@ -235,7 +242,8 @@ def test_gestures_do_not_mix(customer):
 
       // Losing the page in the middle of a stroke ends it.
       const at = await spot(page, 0, 0.25, 0.7);
-      await f.send('touchStart', [at]); await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await sleep(20);
+      await page.evaluate(() => document.addEventListener('pointerdown', () => window.dispatchEvent(new Event('blur')), { once: true }));
+      await f.send('touchStart', [at]); await sleep(20);
       await f.send('touchEnd', []); await sleep(40); out.blur = await view(page);
 
       // A button above the stage never reaches LUMI.
@@ -295,11 +303,11 @@ def test_buying_once_and_eating_once_when_answers_get_lost(lumi_db, customer):
       await page.click('[data-key=locket_candy]');
       const shown = await page.locator('.sheet').last().innerText();
       await page.locator('[data-key=buy]').dblclick();
-      await page.waitForFunction((n) => LUMI.app.state.points < n, start, { timeout: 8000 });
+      await page.waitForFunction((n) => LUMI.app.state.points < n, start);
       await sleep(400);
       const bought = await page.evaluate(() => [LUMI.app.state.points, LUMI.app.shop.length]);
       await page.locator('[data-key=use]').last().click();
-      await page.waitForFunction(() => LUMI.app.state.exp_in_level > 0, null, { timeout: 15000 });
+      await page.waitForFunction(() => LUMI.app.state.exp_in_level > 0);
       return { start, shown, bought: bought[0], end: await points(page), lost, fullness: await page.evaluate(() => LUMI.app.state.stats.fullness),
         connection: await page.locator('#connection').isVisible() };
     """, me=customer)
@@ -331,7 +339,7 @@ def test_try_before_buying_then_own_it_for_good(lumi_db, customer):
       await page.click('[data-key=tab-accessory]');
       await page.click('[data-key=bow_sakura]');
       await page.click('[data-key=buy]');
-      await page.waitForFunction(() => LUMI.app.state.accessory === 'bow_sakura' || LUMI.app.state.inventory.bow_sakura, null, { timeout: 8000 });
+      await page.waitForFunction(() => LUMI.app.state.accessory === 'bow_sakura' || LUMI.app.state.inventory.bow_sakura);
       await sleep(500);
       return { trying, left, buttons: await page.locator('.sheet [data-key=buy]').count(), points: await points(page) };
     """, me=customer)
@@ -383,7 +391,7 @@ def test_without_webgl_the_pet_can_still_be_cared_for(customer):
       const box = await page.locator('.lite-body').boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.6);
       await page.click('[data-action=food]'); await page.click('[data-key=star_milk]'); await page.click('[data-key=use]');
-      await page.waitForFunction(() => LUMI.app.state.daily_ready === false, null, { timeout: 8000 });
+      await page.waitForFunction(() => LUMI.app.state.daily_ready === false);
       await page.click('[data-action=sleep]');
       await page.waitForFunction(() => LUMI.app.state.sleeping);
       return { kind, pose: await page.locator('.lite').getAttribute('data-pose'), text: await page.locator('#meters').innerText() };
@@ -402,7 +410,7 @@ def test_chat_on_the_stage_keeps_the_face_in_view(customer):
       await page.click('[data-action=chat]');
       await page.fill('.chat-input', 'Hôm nay cậu thế nào?');
       await page.click('.chat-send');
-      await page.waitForFunction(() => document.getElementById('bubble').dataset.open === 'true', null, { timeout: 8000 });
+      await page.waitForFunction(() => document.getElementById('bubble').dataset.open === 'true');
       await sleep(900);
       const talk = await page.evaluate(() => ({ open: document.getElementById('bubble').dataset.open, sleeping: LUMI.app.state.sleeping }));
       await page.click('#bubble');  // Show everything at once.
@@ -426,7 +434,7 @@ def test_lock_screens_say_why_and_show_nothing_private(lumi_db, customer):
     open_pet(customer)
     result = browse(r"""
       const out = {};
-      const read = async (page) => { await page.waitForSelector('#gate:not([hidden])', { timeout: 15000 });
+      const read = async (page) => { await page.waitForSelector('#gate:not([hidden])');
         return { text: await page.locator('#gate').innerText(), app: await page.locator('#app').isVisible(), all: await page.evaluate(() => document.querySelector('#app').textContent) }; };
       for (const name of ['none', 'wrong', 'old', 'stranger']) {
         const page = await phone(name === 'none' ? '' : S[name], { wait: false });
@@ -473,6 +481,11 @@ def test_everything_fits_without_scrolling(customer, size):
     result = browse(r"""
       const page = await phone(S.me, { width: %d, height: %d });
       await sleep(2800);
+      // The drawer has slid in and the camera has come to rest, however slowly this machine draws.
+      const still = () => page.evaluate(async () => {
+        await Promise.all([...document.querySelectorAll('.sheet')].flatMap((node) => node.getAnimations()).map((slide) => slide.finished.catch(() => 0)));
+        for (let i = 0; i < 40; i++) LUMI.app.show.stage.step(0.05);
+      });
       const covered = () => page.evaluate(() => { const { stage } = LUMI.app.show; const hit = (x, y, z) => { const p = stage.toScreen(stage.mascot.rig.localToWorld(new THREE.Vector3(x, y, z)));
           const node = document.elementFromPoint(p.x, p.y); return node && node.closest('.stage') ? '' : `${x},${y}: ${node && (node.id || node.className)}`; };
         return [hit(-0.33, 0.12, 0.75), hit(0.33, 0.12, 0.75), hit(0, -0.45, 0.8)].filter(Boolean); });
@@ -482,7 +495,7 @@ def test_everything_fits_without_scrolling(customer, size):
       const scrolls = () => page.evaluate(() => [document.scrollingElement.scrollHeight > innerHeight + 1, document.scrollingElement.scrollWidth > innerWidth + 1]);
       const out = { home: [await covered(), await small(), await scrolls()] };
       for (const name of ['food', 'shop', 'storage', 'chat', 'points', 'profile', 'skins']) {
-        await page.click(`[data-action=${name}]`); await sleep(850);
+        await page.click(`[data-action=${name}]`); await sleep(850); await still();
         out[name] = [name === 'profile' ? [] : await covered(), await small(), await scrolls()];
         await page.keyboard.press('Escape'); await sleep(330);
       }
@@ -490,6 +503,30 @@ def test_everything_fits_without_scrolling(customer, size):
     """ % size, me=customer)
     for name, (covered, small, scrolls) in result.items():
         assert (covered, small, scrolls) == ([], [], [False, False]), name
+
+
+@pytest.mark.parametrize("size", [(320, 568), (375, 667), (412, 915)])
+def test_a_drawer_opened_while_lumi_speaks_leaves_lumi_in_view(customer, size):
+    open_pet(customer)
+    result = browse(r"""
+      const page = await phone(S.me, { width: %d, height: %d });
+      await sleep(1600);
+      const look = () => page.evaluate(async () => {
+        await Promise.all([...document.querySelectorAll('.sheet')].flatMap((node) => node.getAnimations()).map((slide) => slide.finished.catch(() => 0)));
+        const { stage } = LUMI.app.show, bubble = document.getElementById('bubble');
+        for (let i = 0; i < 40; i++) stage.step(0.05);
+        const hit = (x, y) => { const p = stage.toScreen(stage.mascot.rig.localToWorld(new THREE.Vector3(x, y, 0.8))); const node = document.elementFromPoint(p.x, p.y);
+          return node && node.closest('.stage') ? '' : `${x},${y}: ${node && (node.id || node.className)}`; };
+        return { hidden: [hit(-0.33, 0.12), hit(0.33, 0.12), hit(0, -0.45)].filter(Boolean), speaking: bubble.dataset.open === 'true', shown: bubble.checkVisibility() };
+      });
+      await page.evaluate(() => LUMI.app.speak({ emotion: 'joy', text: 'Mình nhớ An quá trời luôn, hôm nay An có khỏe không, kể mình nghe với nha, mình ở đây suốt ngày đó!' }));
+      await page.click('[data-action=food]'); const during = await look();
+      await page.keyboard.press('Escape'); const closed = await look();
+      return { open: during, closed };
+    """ % size, me=customer)
+    assert result["open"]["hidden"] == [] and result["open"]["speaking"], result
+    assert result["open"]["shown"] is (size[1] > 700)  # A small phone has no room for both; the words come back.
+    assert result["closed"] == {"hidden": [], "speaking": True, "shown": True}
 
 
 def test_telegram_bridge(customer):
@@ -544,13 +581,13 @@ def test_orders_become_stars_once_and_level_up_can_be_skipped(lumi_db, customer)
     add_order(lumi_db(), "MXH9003", 10_000, user=customer)
     result = browse(r"""
       const page = await phone(S.me);
-      await page.waitForSelector('#bubble[data-open=true]', { timeout: 9000 });
+      await page.waitForSelector('#bubble[data-open=true]');
       await sleep(1500);
       const first = await page.locator('#spoken').innerText();
       await sleep(3500);
       const shown = await page.locator('#points').innerText();
       await page.click('[data-action=food]'); await page.click('[data-key=star_milk]'); await page.click('[data-key=use]');
-      await page.waitForSelector('.banner', { timeout: 12000 });
+      await page.waitForSelector('.banner');
       const banner = await page.locator('.banner').innerText();
       await page.click('[data-action=profile]');  // The buttons are not held.
       const drawers = await page.locator('.sheet').count();
@@ -574,11 +611,11 @@ def test_game_from_start_to_reward(customer):
       const page = await phone(S.me);
       await sleep(2600);
       await page.click('[data-action=play]');
-      await page.waitForSelector('.game-target[data-lit=true]', { timeout: 8000 });
+      await page.waitForSelector('.game-target[data-lit=true]');
       const hidden = await page.locator('#low').isVisible();
       await page.locator('.game-target[data-lit=false]').first().click();  // One miss.
       for (let i = 0; i < 11; i++) { await sleep(330); await page.locator('.game-target[data-lit=true]').click(); }
-      await page.waitForSelector('.result', { timeout: 9000 });
+      await page.waitForSelector('.result');
       const text = await page.locator('.result').innerText();
       const again = await page.locator('.result button').first().isDisabled();
       await page.locator('.result .button-main').click();
@@ -596,7 +633,51 @@ def test_reduced_motion_is_calm_but_complete(customer):
       await sleep(1700);
       const words = await page.evaluate(() => [document.getElementById('bubble').innerText.trim(), document.getElementById('spoken').textContent.trim()]);
       await page.click('[data-action=bath]');
-      await page.waitForFunction(() => LUMI.app.cooldown('bathe') > 0, null, { timeout: 9000 });
+      await page.waitForFunction(() => LUMI.app.cooldown('bathe') > 0);
       return words;
     """, me=customer)
     assert result[0] and result[1].startswith(result[0])  # The whole line at once, no typing.
+
+
+def test_a_slow_phone_sees_fewer_pictures_but_no_slow_motion(customer):
+    open_pet(customer)
+    lived = browse(r"""
+      const page = await phone(S.me);
+      return page.evaluate(() => {
+        const { stage } = LUMI.app.show, real = window.requestAnimationFrame;
+        let next = null, at = performance.now(), lived = 0;
+        stage.stop();
+        stage.onFrame((dt) => { lived += dt; });
+        window.requestAnimationFrame = (run) => { next = run; return 0; };
+        const after = (ms) => { const run = next, from = lived; next = null; at += ms; run(at); return Math.round((lived - from) * 1000); };
+        stage.start();
+        after(0);
+        const out = [16, 100, 200, 5000].map(after);  // The last one is a phone that was put away, not a slow picture.
+        stage.stop();
+        window.requestAnimationFrame = real;
+        return out;
+      });
+    """, me=customer)
+    assert lived == [16, 100, 200, 250]
+
+
+def test_a_busy_phone_is_not_a_lost_connection(customer):
+    """The first drawing of the 3D scene can block a slow phone for longer than the app waits for the server."""
+    open_pet(customer)
+    result = browse(r"""
+      const page = await phone(S.me);
+      await page.route('**/api/lumi/friends/NEVER1', () => {});
+      return page.evaluate(async (session) => {
+        const { setTimeout: once, setInterval: every } = window;  // ten seconds pass in one
+        window.setTimeout = (run, ms) => once(run, ms / 10);
+        window.setInterval = (run, ms) => every(run, ms / 10);
+        const api = LUMI.createApi(() => session);
+        const asked = api.get('/api/lumi/hero').then((answer) => answer.ok, (error) => error.code);
+        const end = performance.now() + 2500;
+        while (performance.now() < end);
+        const busy = await asked, from = performance.now();
+        const silent = await api.get('/api/lumi/friends/NEVER1').then((answer) => answer.ok, (error) => error.code);
+        return { busy, silent, waited: performance.now() - from > 900 };
+      }, S.me);
+    """, args=NO_WEBGL, me=customer)
+    assert result == {"busy": True, "silent": "offline", "waited": True}

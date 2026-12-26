@@ -63,6 +63,11 @@ def record(component: str, code: str = "", latency_ms: int | None = None) -> str
         _change(db, component, last_error_at=now, error_code=code, latency_ms=latency_ms,
                 fail_streak=LumiHealth.fail_streak + 1)
         streak = db.query(LumiHealth.fail_streak).filter(LumiHealth.component == component).scalar()
+        if component == "ai_pool":  # No token is left: told once, and again after half a day.
+            return "failed" if _change(
+                db, component, or_(LumiHealth.alerted_code == "", LumiHealth.alerted_at.is_(None),
+                                   LumiHealth.alerted_at < now - REPEAT_ALERT_AFTER),
+                alerted_code=code, alerted_at=now) else ""
         if component != AI:
             return ""
         if code in CONFIG_ERRORS:
@@ -128,7 +133,7 @@ def public(row: LumiHealth | None) -> dict:
     }
 
 
-def alert_staff(event: str, code: str = "") -> bool:
+def alert_staff(event: str, code: str = "", backup: bool = False) -> bool:
     """Tell the staff bot. Carries only a fixed sentence, so it cannot leak a key."""
     from services.lumi.ai_client import MESSAGES
     from services.telegram_bot import send_telegram_msg
@@ -137,6 +142,14 @@ def alert_staff(event: str, code: str = "") -> bool:
         text = ("🔴 <b>AI LUMI đang tạm nghỉ</b>\n" + MESSAGES[code] + "\n\n"
                 "Khách vẫn trò chuyện được bằng lời thoại có sẵn và không bị trừ điểm.\n"
                 "Mở <b>Quản trị → LUMI-DTH → Kết nối</b> để kiểm tra token.")
+        if backup:
+            text = ("🟠 <b>Token AI chính của LUMI gặp lỗi</b>\n" + MESSAGES[code] + "\n\n"
+                    "🔁 Đã tự chuyển sang token dự phòng, khách không bị gián đoạn.\n"
+                    "Mở <b>Quản trị → LUMI-DTH → Kết nối</b> để thay token chính.")
+    elif event == "all_down":
+        text = ("🔴 <b>Mọi token AI của LUMI đều lỗi</b>\n" + MESSAGES.get(code, "") + "\n\n"
+                "Khách đang được trả lời bằng lời thoại có sẵn, không bị trừ điểm.\n"
+                "Mở <b>Quản trị → LUMI-DTH → Kết nối</b> để nạp hoặc thay token.")
     elif event == "recovered":
         text = "🟢 <b>AI LUMI đã hoạt động trở lại</b>\nTin nhắn của khách đang được AI trả lời bình thường."
     else:

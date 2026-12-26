@@ -8,7 +8,7 @@ from sqlalchemy import or_
 
 from models_lumi import LumiOutbox, LumiPet
 import models
-from services.lumi import auth, care, clock, outbox, pets, points, referral, settings as lumi_settings
+from services.lumi import auth, care, clock, hero, outbox, pets, points, referral, settings as lumi_settings
 
 logger = logging.getLogger("dth.lumi.links")
 
@@ -31,6 +31,8 @@ def open_pet(user_id: str, announce: bool = False) -> list[int]:
             points.grant_welcome_bonus(db, user, conf["economy"]["welcome_bonus"])
         if created:
             referral.on_pet_created(db, user, pet, conf)
+        now = clock.now()
+        hero.refresh_power(db, pet, hero.ensure(db, user_id, now), conf, now)
         if not announce or not lumi_settings.bots_enabled():
             return []
         card = outbox.put(db, "welcome", user_id, user.telegram_id)
@@ -108,21 +110,24 @@ def daily_job() -> dict:
     """Recent orders again, unfinished chats, unsent messages, old answers. Every part may run twice."""
     from datetime import timedelta
 
-    from services.lumi import chat
+    from services.lumi import battles, chat, reminders
 
-    report = {"orders": 0, "chats": 0, "messages": 0, "operations": 0, "errors": 0}
+    report = {"orders": 0, "chats": 0, "messages": 0, "operations": 0, "errors": 0, "battles": 0, "reminders": 0}
     if not lumi_settings.pet_enabled():
         return report
     report["chats"] = points.run(chat.release_stale)
     report["operations"] = points.run(pets.purge_operations)
+    report["battles"] = points.run(lambda db: battles.purge(db, clock.now()))
     if lumi_settings.points_enabled():
         report.update(_recheck_recent(timedelta(days=7)))
         with lumi_settings.new_session() as db:
             unfinished = [row[0] for row in db.query(LumiPet.user_id).filter(LumiPet.sync_cursor != "").limit(5)]
         for user_id in unfinished:
             continue_sync(user_id, seconds=1)
+    if lumi_settings.bots_enabled():
+        report["reminders"] = reminders.queue()
     with lumi_settings.new_session() as db:
-        waiting = outbox.due(db, limit=20)
+        waiting = outbox.due(db, limit=40)
     report["messages"] = outbox.deliver(waiting)
     return report
 

@@ -6,6 +6,8 @@ Everything dynamic goes through ``esc`` or ``code``.
 from __future__ import annotations
 
 import html
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 VN = timezone(timedelta(hours=7))
@@ -86,3 +88,18 @@ def status(value) -> str:
     """Staff see the word and the stored value, so a card can be compared with the web page."""
     raw = str(value or "PENDING").upper()
     return f"{STATUS_VI[raw]} ({raw})" if raw in STATUS_VI else raw
+
+
+class TapLock:
+    """Swallows the second tap of an impatient finger on one button. Kept per process, next to the locks in the database."""
+
+    def __init__(self, seconds: float = 0.7):
+        self.seconds, self._seen, self._lock = seconds, {}, threading.Lock()
+
+    def again(self, *key) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            if len(self._seen) > 500:
+                self._seen = {old: at for old, at in self._seen.items() if now - at < self.seconds}
+            last, self._seen[key] = self._seen.get(key), now
+            return last is not None and now - last < self.seconds

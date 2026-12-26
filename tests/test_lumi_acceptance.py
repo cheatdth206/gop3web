@@ -283,7 +283,7 @@ def test_the_whole_loop_agrees_everywhere(bots, provider, monkeypatch):  # noqa:
     seen = run_in_browser("const S = %s;\n%s\n%s" % (json.dumps({"me": init_data(CUSTOMER)}), PRELUDE, r"""
       const page = await phone(S.me);
       const s = () => page.evaluate(() => LUMI.app.state);
-      const until = (test, arg) => page.waitForFunction(test, arg, { timeout: 15000 });
+      const until = (test, arg) => page.waitForFunction(test, arg);
       await sleep(4200);
       const out = { start: (await s()).points };
       await page.click('[data-action=shop]'); await page.click('[data-key=locket_candy]'); await page.click('[data-key=buy]');
@@ -292,7 +292,7 @@ def test_the_whole_loop_agrees_everywhere(bots, provider, monkeypatch):  # noqa:
       await until(() => LUMI.app.state.exp_in_level > 0); out.fed = (await s()).stats.fullness; await sleep(300);
       await page.click('[data-action=play]');
       for (let i = 0; i < 12; i++) { await page.locator('.game-target[data-lit=true]').click({ timeout: 6000 }); await sleep(320); }
-      await page.waitForSelector('.result', { timeout: 9000 }); await page.locator('.result .button-main').click();
+      await page.waitForSelector('.result'); await page.locator('.result .button-main').click();
       const energy = (await s()).stats.energy;
       await page.click('[data-action=bath]'); await until(() => LUMI.app.cooldown('bathe') > 0); await sleep(400);
       await page.click('[data-action=sleep]'); await until(() => LUMI.app.state.sleeping);
@@ -335,7 +335,7 @@ def test_a_wrong_clock_on_the_phone_changes_nothing(lumi_db, telegram, staff_mes
       await sleep(2500);
       const first = await page.evaluate(() => LUMI.app.state.stats);
       await page.click('[data-action=bath]');
-      await page.waitForFunction(() => LUMI.app.cooldown('bathe') > 0, null, { timeout: 9000 });
+      await page.waitForFunction(() => LUMI.app.cooldown('bathe') > 0);
       const wait = await page.evaluate(() => LUMI.app.cooldown('bathe'));
       for (let i = 0; i < 3; i++) { await page.reload(); await page.waitForSelector('#app:not([hidden])'); }
       return { first, wait, last: await page.evaluate(() => LUMI.app.state.stats), exp: await page.evaluate(() => LUMI.app.state.exp_in_level) };
@@ -362,7 +362,7 @@ def test_going_away_and_coming_back(lumi_db, telegram, staff_messages):
       const back = await page.evaluate(() => LUMI.app.show.stage.running), asked = page.calls.includes('/state');
       const before = (await view(page)).pokes;
       const again = await spot(page, 0, 0.25, 0.7);
-      await f.send('touchStart', [again]); await sleep(40); await f.send('touchEnd', []); await sleep(80);
+      await Promise.all([f.send('touchStart', [again]), f.send('touchEnd', [])]); await sleep(80);
       return { away, back, asked, pokes: (await view(page)).pokes - before };
     """))
     assert result == {"away": False, "back": True, "asked": True, "pokes": 1}

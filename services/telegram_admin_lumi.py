@@ -11,8 +11,8 @@ from sqlalchemy import text as sql
 
 import models
 import models_lumi
-from services.lumi import health, outbox, points, settings as lumi_settings, staff
-from services.telegram_cards import button, code, esc, keyboard, points as fmt_points, when
+from services.lumi import catalog, gifts, health, liveops, outbox, pets, points, settings as lumi_settings, staff
+from services.telegram_cards import bar, button, code, esc, keyboard, points as fmt_points, vnd, when
 
 logger = logging.getLogger("services.telegram_admin_lumi")
 
@@ -47,6 +47,12 @@ def render(data: str) -> tuple[str, dict]:
             return order(db, value)
         if kind == "cases":
             return cases(db)
+        if kind == "own":
+            return owner_of_order(db, value)
+        if kind == "ops":
+            return operations(db)
+        if kind == "gift":
+            return gift_menu(db, value)
         return home(db)
 
 
@@ -72,6 +78,7 @@ def home(db) -> tuple[str, dict]:
     base = _resolve_public_base_url()
     return "\n".join(lines), keyboard(
         [button("🔎 Tìm khách & điểm", "lm:find")],
+        [button("🐉 Vận hành hôm nay", "lm:ops"), button("🎁 Tặng quà", "lm:gift:all")],
         [button(f"Ca thiếu điểm ({facts['cases_open']})", "lm:cases")]
         + ([button(f"Gửi lại thẻ lỗi ({facts['messages_failed']})", "lm:retry")] if facts["messages_failed"] else []),
         [{"text": "🖥 Cấu hình trên web", "web_app": {"url": f"{base}/admin/lumi"}}] if base.startswith("https://") else None,
@@ -104,18 +111,157 @@ def customer(db, user) -> tuple[str, dict]:
             else f"⚠️ Sổ ghi {card['ledger_sum']}, số dư {card['balance']}. Cần kiểm tra trên web.",
             "🕒 Đơn cũ: " + (f"đồng bộ xong lúc {when(card['synced_at'])}" if card["synced_at"] else "đang đồng bộ dở"),
         ]
+        lines += _adventure_lines(liveops.player(db, user.id))
     else:
         lines += ["", "🌟 Khách chưa mở LUMI. Điểm từ đơn cũ được cộng ở lần mở đầu tiên."]
     last = last_line(f"customer:{user.id}")
     if last:
         lines += ["", last]
     return "\n".join(lines), keyboard(
-        [button("⭐ Cộng hoặc trừ điểm", f"lm:adj:{user.id}")] if card["has_pet"] else None,
+        [button("⭐ Cộng hoặc trừ điểm", f"lm:adj:{user.id}"), button("🎁 Tặng quà", f"lm:gift:{user.id}")]
+        if card["has_pet"] else None,
         [button("📒 Sổ điểm", f"lm:led:{user.id}"), button("🔄 Đồng bộ đơn cũ", f"lm:syn:{user.id}")]
         if card["has_pet"] else None,
         [button("🔓 Mở khóa khách" if banned else "🔒 Khóa khách", f"sh:ban:{card['telegram_id']}"),
          button("👛 Ví bot", f"sh:usr:{card['telegram_id']}")] if card["telegram_id"] else None,
         HOME_ROW)
+
+
+ELEMENTS = {"light": "Quang", "fire": "Hỏa", "thunder": "Lôi", "ice": "Băng", "dark": "Ám"}
+
+
+def _adventure_lines(facts: dict | None) -> list[str]:
+    if facts is None:
+        return []
+    weapon = facts["weapon"]
+    power = f"{facts['power']:,}".replace(",", ".")
+    return ["", f"⚔️ Lực chiến <b>{power}</b>, hệ {ELEMENTS[facts['element']]}",
+            f"🗡 {esc(weapon['name'])} +{weapon['level']}, {weapon['star']}★" if weapon else "🗡 Chưa cầm vũ khí",
+            f"✨ Hóa hình {facts['forms_count']}/{facts['forms_total']}, ải {facts['stage_best']}, tháp {facts['tower_best']}",
+            f"🏆 {esc(facts['tier'])} ({facts['elo']}), thắng {facts['wins']}, thua {facts['losses']}",
+            f"🆔 Mã LUMI: {code(facts['code'])}"]
+
+
+def owner_of_order(db, order_id: str) -> tuple[str, dict]:
+    """From an order card to the person behind it."""
+    facts = staff.explain_order(db, order_id)
+    if facts and facts["owner"]:
+        return customer(db, db.get(models.AuthUser, facts["owner"]))
+    return (f"👤 Đơn {code(order_id)} chưa gắn với tài khoản nào.\n\n"
+            "Đơn của khách vãng lai chỉ có số điện thoại. Khi khách xác minh, đơn tự về đúng tài khoản.",
+            keyboard([button("🔎 Tìm theo số khác", "lm:find")],
+                     [button("« Chi tiết đơn", f"o:v:{order_id}"), button("🏠 Menu", "m:home")]))
+
+
+# --- Live operations ------------------------------------------------------------------------------------------------
+
+def _boss_line(boss: dict) -> str:
+    if not boss["enabled"]:
+        return "👹 Boss thế giới: đang tắt"
+    if boss["open"]:
+        return f"👹 Boss thế giới: <b>đang mở</b>, còn {boss['left_pct']}% máu, {boss['fighters']} khách tham chiến"
+    return f"👹 Boss thế giới mở lúc {when(boss['starts_at'])}"
+
+
+def operations(db) -> tuple[str, dict]:
+    shop, game = liveops.shop_today(db), liveops.today(db)
+    voucher, ai = game["voucher"], game["ai"]
+    tokens = f"{ai['tokens']:,}".replace(",", ".")
+    lines = [
+        "🐉 <b>VẬN HÀNH HÔM NAY</b>", f"🕒 {when(models.now_gmt7())}", "━━━━━━━━━━━━",
+        f"💰 Doanh thu: <b>{vnd(shop['revenue'])}</b>",
+        f"📦 Đơn mới: <b>{shop['orders']}</b>, hoàn tất {shop['done']}, cần xử lý {shop['waiting']}", "━━━━━━━━━━━━",
+        f"🐾 Đang nuôi: <b>{game['pets']}</b> khách, hôm nay chăm: {game['cared_today']}",
+        f"⚔️ Vượt ải hôm nay: <b>{game['climbers']}</b> khách, {game['fights_total']} trận",
+        _boss_line(game["boss"]),
+        f"⭐ Điểm phát ra {game['points_in']}, khách tiêu {game['points_out']}", "━━━━━━━━━━━━",
+        f"🤖 AI hôm nay: <b>{ai['calls']}</b> lượt, {tokens} token, {ai['failed']} lỗi",
+        f"🎟 Voucher từ rương: {vnd(voucher['amount'])}/{vnd(voucher['daily_amount'])}" if voucher["enabled"]
+        else "🎟 Voucher từ rương: đang tắt",
+    ]
+    if voucher["enabled"] and voucher["daily_amount"]:
+        lines.append(f"      {bar(voucher['amount'] * 100 // voucher['daily_amount'])}")
+    return "\n".join(lines), keyboard(
+        [button("🎁 Tặng quà toàn server", "lm:gift:all")],
+        [button("🔄 Làm mới", "lm:ops"), button("« LUMI", "lm:home")], [button("🏠 Menu", "m:home")])
+
+
+def lumi_lines() -> list[str]:
+    """Two short lines for the home and money screens. Never stands in their way."""
+    if not lumi_settings.pet_enabled():
+        return []
+    try:
+        with lumi_settings.new_session() as db:
+            game = liveops.today(db)
+    except Exception:
+        logger.exception("staff_lumi_lines_failed")
+        return []
+    tokens = f"{game['ai']['tokens']:,}".replace(",", ".")
+    return [f"🐾 LUMI: <b>{game['pets']}</b> khách nuôi, <b>{game['climbers']}</b> khách vượt ải hôm nay",
+            f"🤖 Token AI hôm nay: <b>{tokens}</b> ({game['ai']['calls']} lượt)"]
+
+
+# --- Presents ---------------------------------------------------------------------------------------------------------
+
+GIFT_ICONS = {"egg": "🥚", "energy": "⚡", "forge": "⚒️", "event": "🎊"}
+GIFT_DAYS = 7
+
+
+def _preset_text(preset: str) -> str:
+    _, items, amount = gifts.PRESETS[preset]
+    parts = [f"{quantity:,} {catalog.ITEMS[item].name}".replace(",", ".") for item, quantity in items.items()]
+    return ", ".join(parts + ([f"{amount} điểm"] if amount else []))
+
+
+def gift_menu(db, target: str) -> tuple[str, dict]:
+    everybody = target in ("", "all")
+    user = None if everybody else db.get(models.AuthUser, target)
+    if not everybody and (user is None or db.get(models_lumi.LumiPet, target) is None):
+        return "Khách này chưa nuôi LUMI nên chưa nhận được quà.", keyboard(HOME_ROW)
+    who = "all" if everybody else target
+    lines = ["🎁 <b>Tặng quà LUMI</b>",
+             "Người nhận: <b>" + ("toàn bộ khách đang nuôi LUMI" if everybody else esc(user.display_name or "Khách")) + "</b>", ""]
+    lines += [f"{GIFT_ICONS[preset]} <b>{esc(gifts.PRESETS[preset][0])}</b>: {esc(_preset_text(preset))}"
+              for preset in gifts.PRESETS]
+    lines += ["", f"Quà vào hộp thư trong LUMI, mở được trong {GIFT_DAYS} ngày. Quà tùy chọn: tạo trên web /admin/lumi."]
+    recent = [gift for gift in gifts.listing(db, 6) if gift["everybody"] is everybody]
+    if everybody and recent:
+        lines += ["", "🕒 Gần đây: " + "; ".join(f"{esc(gift['title'])} ({gift['opened']} khách đã mở)" for gift in recent[:3])]
+    tiles = [button(f"{GIFT_ICONS[preset]} {gifts.PRESETS[preset][0]}", f"lm:gv:{preset}:{who}") for preset in gifts.PRESETS]
+    return "\n".join(lines), keyboard(tiles, HOME_ROW if everybody else [button("« Hồ sơ khách", f"lm:c:{target}"),
+                                                                        button("🏠 Menu", "m:home")])
+
+
+def gift_summary(db, preset: str, target: str) -> tuple[str, str, str]:
+    """Title, contents and effect for the confirmation."""
+    if preset not in gifts.PRESETS:
+        raise staff.StaffError("Không có gói quà này.")
+    if target == "all":
+        count = db.query(models_lumi.LumiPet).count()
+        effect = f"<b>{count}</b> khách nhận quà trong hộp thư, khách mới trong {GIFT_DAYS} ngày tới cũng nhận được."
+    else:
+        effect = f"Khách mở quà trong hộp thư LUMI, trong {GIFT_DAYS} ngày."
+    return f"Tặng {gifts.PRESETS[preset][0]}", f"Quà: <b>{esc(_preset_text(preset))}</b>", effect
+
+
+def give(value: str, intent_token: str, actor: str) -> tuple[bool, str]:
+    """The operation key comes from the one-time confirmation, so a repeated delivery sends one present."""
+    preset, _, target = value.partition(":")
+    if preset not in gifts.PRESETS or not intent_token:
+        return False, "Chưa gửi được quà. Mở lại mục Tặng quà."
+    title, items, amount = gifts.PRESETS[preset]
+    key = "tg_" + hashlib.sha256(f"gift:{intent_token}".encode()).hexdigest()[:40]
+    try:
+        gifts.create(key, user_id=None if target == "all" else target, title=title, text="Quà từ đội ngũ DTHub",
+                     items=[[code, quantity] for code, quantity in items.items()], amount=amount, days=GIFT_DAYS, actor=actor)
+    except pets.ActionError as exc:
+        return False, exc.message
+    return True, f"Đã gửi {title} vào hộp thư " + ("của toàn bộ khách." if target == "all" else "của khách.")
+
+
+def after_gift(value: str) -> str:
+    target = value.partition(":")[2]
+    return "lm:gift:all" if target == "all" else f"lm:c:{target}"
 
 
 def ledger(db, user_id: str, before: str) -> tuple[str, dict]:
@@ -177,14 +323,14 @@ def points_line(order_id: str) -> str:
 
 # --- Actions -------------------------------------------------------------------------------------------------------
 
-def find(query: str) -> tuple[str, dict]:
+def find(query: str, gift: bool = False) -> tuple[str, dict]:
     if not ready():
         return _off()
     with lumi_settings.new_session() as db:
         found = staff.find_customers(db, query)
         if len(found) == 1:
-            return customer(db, found[0])
-        rows = [[button(f"👤 {user.display_name or user.id}"[:40], f"lm:c:{user.id}")] for user in found]
+            return gift_menu(db, found[0].id) if gift else customer(db, found[0])
+        rows = [[button(f"👤 {user.display_name or user.id}"[:40], f"lm:{'gift' if gift else 'c'}:{user.id}")] for user in found]
     if not found:
         return ("🔎 Không có khách nào khớp.\nKiểm tra lại mã đơn, số điện thoại, email hoặc ID Telegram.",
                 keyboard([button("🔎 Tìm lại", "lm:find")], HOME_ROW))

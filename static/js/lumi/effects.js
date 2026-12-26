@@ -100,7 +100,7 @@
   }
 
   function createEffects(scale) {
-    const MAX = 170;
+    const MAX = 320;
     const position = new Float32Array(MAX * 3), look = new Float32Array(MAX * 4), tint = new Float32Array(MAX * 3);
     const items = Array.from({ length: MAX }, () => ({ life: 0, age: 0, vx: 0, vy: 0, vz: 0, drag: 1, gravity: 0, size: 0, spin: 0, turn: 0,
       sway: 0, kind: 0, to: null, x0: 0, y0: 0, z0: 0, lift: 0 }));

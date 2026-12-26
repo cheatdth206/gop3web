@@ -5,7 +5,7 @@
 
   const LUMI = (root.LUMI = root.LUMI || {});
   const COLUMNS = 4, ROWS = 3;
-  const POSES = ["calm", "energetic", "hungry", "sleepy", "lonely", "asleep", "joy", "love", "fire", "proud", "wink", "chewing"];
+  const POSES = ["calm", "energetic", "hungry", "sleepy", "lonely", "asleep", "joy", "love", "battle", "proud", "wink", "chewing"];
 
   /** ``images`` is the versioned address of static/img/lumi: ``images("lite-light")``. */
   function createLite(host, { audio, haptic, on, images }) {
@@ -23,7 +23,9 @@
       button.appendChild(LUMI.icon(["heart", "swords", "users"][i]));
       return button;
     });
-    let state = { skin: "light", aura: "", accessory: "", sleeping: false, mood: "calm" }, preview = null;
+    const held = make("lite-weapon", body), feeling = make("lite-feeling", scene), twins = make("lite-twins", body);
+    twins.append(LUMI.icon("star", "solid"), LUMI.icon("star", "solid"));
+    let state = { skin: "light", aura: "", accessory: "", sleeping: false, mood: "calm" }, preview = null, gear = {}, arena = null;
     let emotion = "", chewing = false, playing = false, reduced = false, until = 0, dead = false;
 
     const cell = (index) => `${(index % COLUMNS) / (COLUMNS - 1) * 100}% ${Math.floor(index / COLUMNS) / (ROWS - 1) * 100}%`;
@@ -33,16 +35,26 @@
       const look = { ...state, ...preview };
       const wished = chewing ? "chewing" : state.sleeping ? "asleep" : emotion || state.mood;
       const pose = POSES.includes(wished) ? wished : "lonely";  // no picture of its own for "dirty"
-      const skin = LUMI.SKIN_LOOKS && LUMI.SKIN_LOOKS[look.skin];
+      const form = LUMI.REGISTRY.skins[look.skin], skin = form || (LUMI.SKIN_LOOKS && LUMI.SKIN_LOOKS[look.skin]);
       scene.dataset.rarity = (skin && skin.rarity) || "";
+      // The hundred forms have one picture each; how they feel is told by a sign beside them and by the way they move.
+      scene.dataset.form = String(Boolean(form));
+      const weapon = "weapon" in look ? look.weapon : gear.weapon;
+      held.hidden = !weapon;
+      if (weapon) held.style.backgroundImage = `url("${images(LUMI.artOf(weapon))}")`;
+      const sign = form ? { joy: "heart", love: "heart", battle: "swords", proud: "star", wink: "star", hungry: "food", sleepy: "moon", asleep: "moon", lonely: "chat" }[pose] : "";
+      feeling.replaceChildren(...(sign ? [LUMI.icon(sign, "solid")] : []));
+      feeling.dataset.sign = sign ? pose : "";
       scene.dataset.dirty = String(!state.sleeping && state.mood === "dirty");
-      body.style.backgroundImage = `url("${images(`lite-${look.skin}`)}")`;
-      body.style.backgroundPosition = extra.style.backgroundPosition = cell(POSES.indexOf(pose));
+      body.style.backgroundImage = `url("${images(form ? `skin-${look.skin}` : `lite-${look.skin}`)}")`;
+      body.style.backgroundPosition = form ? "50% 50%" : cell(POSES.indexOf(pose));
+      extra.style.backgroundPosition = cell(form ? 0 : POSES.indexOf(pose));
       for (const [node, code] of [[aura, look.aura], [extra, look.accessory]]) {
         node.hidden = !code;
         if (code) node.style.backgroundImage = `url("${images(`lite-${code}`)}")`;
       }
       scene.dataset.pose = pose;
+      scene.dataset.soul = String(Boolean("soul" in look ? look.soul : gear.soul));
     }
 
     function feel(name, seconds) {
@@ -115,10 +127,44 @@
       strokeEnd() { stroked = 0; audio.purr(false); },
     });
 
+    /** The star egg as a picture: it shakes, then light in the colour of the best thing inside. */
+    function hatch(rarity) {
+      const egg = document.createElement("img"), ray = make("lite-ray", scene), rank = Math.max(0, ["common", "rare", "epic", "mythic"].indexOf(rarity));
+      egg.src = images("item-gacha_egg");
+      egg.alt = "";
+      egg.className = "lite-egg";
+      ray.dataset.rarity = rarity;
+      scene.appendChild(egg);
+      const shake = egg.animate([{ transform: "translate(-50%,-50%) scale(.2)" }, { transform: "translate(-50%,-50%) scale(1)", offset: 0.15 },
+        ...Array.from({ length: 12 }, (_, i) => ({ transform: `translate(-50%,-50%) rotate(${(i % 2 ? 1 : -1) * (3 + i)}deg) scale(1.05)`, offset: 0.2 + i * 0.05 })),
+        { transform: "translate(-50%,-50%) scale(1.6)", opacity: 0 }], { duration: reduced ? 700 : 2000, easing: "ease-in-out", fill: "forwards" });
+      [0.3, 0.5, 0.7].forEach((at, i) => root.setTimeout(() => { if (egg.isConnected) { audio.play("crack", i); haptic.tap(); } }, (reduced ? 700 : 2000) * at));
+      const promise = shake.finished.catch(() => null).then(async () => {
+        egg.remove();
+        audio.play("reveal", rank);
+        haptic.success();
+        sparks("star", 10);
+        feel(rank > 1 ? "love" : "joy", 2.4);
+        await ray.animate([{ transform: "translate(-50%,-50%) scale(.2)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.4) rotate(40deg)", opacity: 0 }], { duration: reduced ? 200 : 800, easing: "ease-out" }).finished.catch(() => null);
+        ray.remove();
+      });
+      return { promise, skip: () => shake.finish() };
+    }
+
     draw();
 
     return {
-      kind: "lite", gone: new Promise(() => null),  // its scenes run on timers and always end
+      kind: "lite", hatch,
+      get fight() { arena = arena || LUMI.createLiteArena(scene, { images, audio, haptic, still: () => reduced }); return arena; },
+      setGear(next) { gear = next; draw(); },
+      async forge(good) {
+        for (let blow = 0; blow < (reduced ? 1 : 3); blow++) { audio.play("hammer"); haptic.soft(); sparks("bolt", 3); bounce(0.04); await wait(0.3); }
+        audio.play(good ? "tempered" : "fizzle");
+        haptic[good ? "success" : "error"]();
+        if (good) sparks("star", 8);
+        feel(good ? "proud" : "hungry", 2);
+      },
+      gone: new Promise(() => null),  // its scenes run on timers and always end
       setState(next) {
         const woke = state.sleeping && !next.sleeping, slept = !state.sleeping && next.sleeping;
         state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping, mood: next.mood };
@@ -146,7 +192,7 @@
         for (let bite = 0; bite < 4; bite++) { audio.play("chew"); haptic.soft(); bounce(0.03); await wait(0.3); }
         chewing = false;
         audio.play("gulp");
-        feel(code === "arena_fire" ? "fire" : code === "locket_candy" ? "love" : "joy", 2.2);
+        feel(code === "arena_fire" ? "battle" : code === "locket_candy" ? "love" : "joy", 2.2);
         sparks(code === "arena_fire" ? "flame" : code === "qr_battery" ? "bolt" : "heart", 6);
         audio.play(code === "arena_fire" ? "fire" : code === "qr_battery" ? "charge" : "yum");
       },
@@ -211,7 +257,7 @@
       get turned() { return false; },
       setReducedMotion(value) { reduced = value; scene.dataset.still = String(value); },
       stats: () => null,
-      dispose() { dead = true; gestures.dispose(); scene.remove(); audio.purr(false); },
+      dispose() { dead = true; gestures.dispose(); if (arena) arena.dispose(); scene.remove(); audio.purr(false); },
     };
   }
 

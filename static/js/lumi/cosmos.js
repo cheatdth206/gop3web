@@ -88,6 +88,31 @@
     };
   }
 
+  /** A hypercube made of thin rods, for forms and weapons: thick enough to be seen on a phone. */
+  function hyperCube(edgeMaterial, cornerMaterial) {
+    const group = new THREE.Group(), corners = CORNERS.map(() => new THREE.Vector4());
+    const edges = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 5, 1, true), edgeMaterial, EDGES.length);
+    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.036, 8, 6), cornerMaterial, CORNERS.length);
+    edges.frustumCulled = dots.frustumCulled = false;
+    group.add(edges, dots);
+    const from = new THREE.Vector3(), way = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion(), size = new THREE.Vector3(), matrix = new THREE.Matrix4();
+    return { group, update(time) {
+      CORNERS.forEach((corner, i) => {
+        const p = project(corner, time, corners[i]);
+        dots.setMatrixAt(i, matrix.makeTranslation(p.x, p.y, p.z));
+      });
+      EDGES.forEach(([a, b], i) => {
+        const [p, q] = [corners[a], corners[b]];
+        from.set(p.x, p.y, p.z);
+        way.set(q.x, q.y, q.z).sub(from);
+        const long = way.length();
+        from.addScaledVector(way, 0.5);
+        edges.setMatrixAt(i, matrix.compose(from, turn.setFromUnitVectors(up, way.multiplyScalar(1 / Math.max(long, 1e-4))), size.set(1, long, 1)));
+      });
+      edges.instanceMatrix.needsUpdate = dots.instanceMatrix.needsUpdate = true;
+    } };
+  }
+
   /** Models shared by the satellites and by the food that carries the same sign. */
   function satelliteModels(materials) {
     const locket = new THREE.Group();
@@ -299,5 +324,5 @@
     };
   }
 
-  Object.assign(LUMI, { createCosmos, satelliteModels, project4D: project, clearFace });
+  Object.assign(LUMI, { createCosmos, satelliteModels, project4D: project, clearFace, hyperCube });
 })(typeof window === "undefined" ? globalThis : window);

@@ -7,11 +7,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from models_lumi import LumiInventory, LumiQuestClaim
+from sqlalchemy import func
+
+from models_lumi import LumiGear, LumiHero, LumiInventory, LumiQuestClaim
 from services.lumi import care, catalog, clock, counters, perks, pets, points, rules, settings as lumi_settings
+from services.lumi.skin_registry import BY_CODE
 
 GROUPS = {"daily": "Hằng ngày", "weekly": "Hằng tuần", "achievement": "Thành tựu"}
-STATE_METRICS = ("streak", "codex", "level", "stage")  # read from the pet, not from a counter
+STATE_METRICS = ("streak", "codex", "level", "stage", "forms", "campaign", "tower_best", "forge_best")  # read from the pet, not from a counter
 
 
 @dataclass(frozen=True)
@@ -34,11 +37,18 @@ QUESTS = {quest.code: quest for quest in (
     Quest("d_train", "daily", "Huấn luyện 1 buổi", "train", 1, 3, exp=4),
     Quest("d_quiz", "daily", "Trả lời đủ 5 câu quiz", "quiz", 5, 5, exp=6),
     Quest("d_chat", "daily", "Trò chuyện với LUMI", "chat", 1, 2, exp=2),
+    Quest("d_stage", "daily", "Vượt 3 ải chiến dịch", "stage_win", 3, 3, exp=6),
+    Quest("d_forge", "daily", "Rèn vũ khí 1 lần", "forge", 1, 2, exp=4),
+    Quest("d_afk", "daily", "Thu rương treo máy 1 lần", "afk", 1, 2, exp=3),
     Quest("w_visit", "weekly", "Ghé thăm 5 ngày trong tuần", "visit", 5, 15, exp=20, shards=3),
     Quest("w_feed", "weekly", "Cho LUMI ăn 10 lần", "feed", 10, 12, exp=15),
     Quest("w_quiz", "weekly", "Trả lời đúng 15 câu quiz", "quiz_correct", 15, 20, exp=20, shards=3),
     Quest("w_expedition", "weekly", "Hoàn thành 3 chuyến thám hiểm", "expedition", 3, 15, exp=15, shards=5),
     Quest("w_play", "weekly", "Chơi bắt vệ tinh 5 lần", "play", 5, 10, exp=15),
+    Quest("w_stage", "weekly", "Hạ 5 Boss ải", "stage_boss", 5, 15, exp=25, shards=3),
+    Quest("w_arena", "weekly", "Đấu trường 10 trận", "arena", 10, 15, exp=20),
+    Quest("w_boss", "weekly", "Săn Boss chung 4 lần", "boss", 4, 15, exp=20, shards=3),
+    Quest("w_hatch", "weekly", "Ấp 3 Trứng Sao", "hatch", 3, 10, exp=15),
     Quest("a_feed_1", "achievement", "Bữa ăn đầu tiên", "feed", 1, 5),
     Quest("a_feed_100", "achievement", "Đầu bếp của sao (100 bữa)", "feed", 100, 50, shards=20),
     Quest("a_quiz_50", "achievement", "Trả lời đúng 50 câu quiz", "quiz_correct", 50, 40, shards=10),
@@ -52,6 +62,15 @@ QUESTS = {quest.code: quest for quest in (
     Quest("a_codex_5", "achievement", "Sổ tay: sưu tầm 5 skin", "codex", 5, 30, shards=10),
     Quest("a_codex_10", "achievement", "Sổ tay: sưu tầm 10 skin", "codex", 10, 80, shards=25),
     Quest("a_codex_20", "achievement", "Sổ tay: sưu tầm 20 skin", "codex", 20, 200, shards=60),
+    Quest("a_stage_10", "achievement", "Chinh phục Chương 1", "campaign", 10, 20, shards=5),
+    Quest("a_stage_50", "achievement", "Vượt ải 50", "campaign", 50, 80, shards=20),
+    Quest("a_stage_100", "achievement", "Phá đảo 10 chương", "campaign", 100, 200, shards=50),
+    Quest("a_stage_200", "achievement", "Phá đảo Ác Mộng", "campaign", 200, 500, shards=100),
+    Quest("a_tower_20", "achievement", "Leo tới tầng 20 Tháp Tesseract", "tower_best", 20, 60, shards=15),
+    Quest("a_forge_10", "achievement", "Rèn vũ khí đạt +10", "forge_best", 10, 60, shards=15),
+    Quest("a_forge_15", "achievement", "Vũ khí tối thượng +15", "forge_best", 15, 200, shards=50),
+    Quest("a_form_25", "achievement", "Sưu tầm 25 hóa hình", "forms", 25, 80, shards=20),
+    Quest("a_form_100", "achievement", "Đủ 100 hóa hình", "forms", 100, 1000, shards=200),
     Quest("a_referral_1", "achievement", "Mời được 1 người bạn", "referral", 1, 20),
     Quest("a_referral_5", "achievement", "Mời được 5 người bạn", "referral", 5, 100, shards=30),
 )}
@@ -87,6 +106,14 @@ def _values(db, pet, now: int) -> dict[tuple[str, str], int]:
     found[(counters.ALL, "stage")] = extra.stage if extra else 1
     found[(counters.ALL, "level")] = rules.level_of(pet.exp)
     found[(counters.ALL, "codex")] = collected_skins(db, pet.user_id)
+    row = db.get(LumiHero, pet.user_id)
+    found[(counters.ALL, "campaign")] = row.stage_best if row else 0
+    found[(counters.ALL, "tower_best")] = row.tower_best if row else 0
+    found[(counters.ALL, "forge_best")] = db.query(func.max(LumiGear.level)).filter(
+        LumiGear.user_id == pet.user_id).scalar() or 0
+    found[(counters.ALL, "forms")] = db.query(LumiInventory.item_code).filter(
+        LumiInventory.user_id == pet.user_id, LumiInventory.quantity > 0,
+        LumiInventory.item_code.in_(list(BY_CODE))).count() + 1  # #001 belongs to everybody
     return found
 
 

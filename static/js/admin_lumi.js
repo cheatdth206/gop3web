@@ -65,6 +65,10 @@
     lumiEconomyForm: { section: "economy", fields: ["rate", "welcome_bonus", "free_turns", "turn_fee", "per_minute", "per_day"] },
     lumiAccessForm: { section: "access", fields: ["mode", "pilot_ids"] },
     lumiPricesForm: { section: "prices", fields: null },
+    lumiGameForm: { section: "game", fields: null },
+    lumiBossForm: { section: "boss", fields: null },
+    lumiVoucherForm: { section: "voucher", fields: null },
+    lumiReminderForm: { section: "reminder", fields: null },
   };
 
   const controlsOf = (form, spec) => [...form.elements].filter((input) => input.name && (!spec.fields || spec.fields.includes(input.name)));

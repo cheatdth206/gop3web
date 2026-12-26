@@ -83,11 +83,14 @@
       spin: 0, held: false, sway: 0 };
     const free = { top: 0, bottom: 0 };  // CSS pixels covered by the HUD and by the dock or a drawer
     const size = { width: 1, height: 1 };
+    // The arena: the camera draws back and up so two fighters fit. ``k`` runs from 0 (home) to 1 (fight).
+    const duel = { k: 0, to: 0, polar: 1.12, shake: 0, punch: 0, focus: new THREE.Vector3(), aim: new THREE.Vector3() };
 
     /** Distance and vertical shift that keep LUMI, crown and shadow inside the free part of the screen. */
     function framing() {
       const height = Math.max(120, size.height - free.top - free.bottom);
-      const perUnit = Math.min(height / 3.95, size.width / 3.75);  // pixels for one unit of the scene
+      const home = Math.min(height / 3.95, size.width / 3.75), fight = Math.min(height / 6.1, size.width / 6.5);
+      const perUnit = home + (fight - home) * duel.k;  // pixels for one unit of the scene
       return { distance: clamp(size.height / (2 * Math.tan(HALF_FOV) * perUnit), 5.2, 30),
         shift: (size.height - free.bottom + free.top) / 2 - size.height / 2 };
     }
@@ -97,6 +100,11 @@
         view.to.azimuth += view.spin * dt;
         view.spin *= Math.pow(0.08, dt);
       }
+      duel.k += (duel.to - duel.k) * ease(3.4, dt);
+      if (Math.abs(duel.to - duel.k) < 0.001) duel.k = duel.to;
+      duel.shake *= Math.pow(0.012, dt);
+      duel.punch *= Math.pow(0.05, dt);
+      duel.focus.lerp(duel.aim, ease(4, dt));
       const { distance, shift } = framing();
       view.distance += (distance - view.distance) * ease(6.3, dt);
       view.shift += (shift - view.shift) * ease(7, dt);
@@ -107,9 +115,10 @@
     }
 
     function placeCamera() {
-      const radius = view.distance * view.zoom, sin = Math.sin(view.polar);
-      camera.position.set(radius * sin * Math.sin(view.azimuth), radius * Math.cos(view.polar) + 0.08, radius * sin * Math.cos(view.azimuth));
-      camera.lookAt(0, 0.05, 0);
+      const radius = view.distance * view.zoom * (1 - duel.punch), polar = view.polar + (duel.polar - view.polar) * duel.k, sin = Math.sin(polar);
+      const { x, y, z } = duel.focus, jolt = () => (Math.random() - 0.5) * duel.shake;
+      camera.position.set(radius * sin * Math.sin(view.azimuth) + x + jolt(), radius * Math.cos(polar) + 0.08 + y + jolt(), radius * sin * Math.cos(view.azimuth) + z);
+      camera.lookAt(x, 0.05 + y, z);
       camera.setViewOffset(size.width, size.height, 0, -view.shift, size.width, size.height);
       camera.updateMatrixWorld();
     }
@@ -127,6 +136,9 @@
     // --- Quality ------------------------------------------------------------------------------------------------
     const quality = { level: 0, average: 16, slow: 0, fast: 0, drops: 0, locked: false, sparks: 1 };
 
+    /** How much varnish the worn skin has when the phone can afford it. */
+    const varnish = () => (mascot.skinLook.surface ? mascot.body.setSurface(mascot.skinLook.surface).clearcoat : mascot.skinLook.clear || 0.55);
+
     function setQuality(level) {
       quality.level = clamp(level, 0, LEVELS.length - 1);
       const q = LEVELS[quality.level];
@@ -134,7 +146,7 @@
       cosmos.dust.geometry.setDrawRange(0, q.dust);
       cosmos.dust.visible = q.dust > 0;
       cosmos.orbits.children.forEach((ring, i) => { ring.visible = i < q.rings; });
-      mascot.body.material.clearcoat = q.varnish ? (mascot.skinLook.clear || 0.55) : 0;
+      mascot.body.material.clearcoat = q.varnish ? varnish() : 0;
       quality.slow = quality.fast = 0;
       resize();
     }
@@ -191,7 +203,8 @@
       frames.push(ms);
       if (frames.length > 600) frames.shift();
       watchQuality(ms);
-      step(clamp(ms / 1000, 0.001, 0.05));
+      // A slow phone draws fewer pictures, but LUMI keeps time: several small steps, which cost nothing next to the drawing.
+      for (let left = clamp(ms, 1, 250); left > 0 && running; left -= 50) step(Math.min(left, 50) / 1000);
       renderer.render(scene, camera);
     }
 
@@ -277,7 +290,7 @@
     view.distance = framing().distance;
 
     return {
-      renderer, scene, camera, mascot, cosmos, moods, look, view, quality, frames,
+      renderer, scene, camera, mascot, cosmos, moods, look, view, quality, frames, envMap, duel,
       start, stop, step, resize, pick, pointAt, toScreen, setQuality,
       get lost() { return lost; },
       get running() { return running; },

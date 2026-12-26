@@ -25,7 +25,9 @@
 
     async function call(path, body, seconds = 10) {
       const abort = new AbortController();
-      const timer = root.setTimeout(() => abort.abort(), seconds * 1000);
+      // Counted second by second: while a slow phone is busy drawing, the answer may have arrived but cannot be read yet.
+      let left = seconds;
+      const timer = root.setInterval(() => { left -= 1; if (left <= 0) abort.abort(); }, 1000);
       let data = null;
       try {
         const response = await root.fetch(path, {
@@ -38,7 +40,7 @@
       } catch (error) {
         throw new ApiError("offline", "Mất kết nối với máy chủ. Kiểm tra mạng rồi thử lại nhé.");
       } finally {
-        root.clearTimeout(timer);
+        root.clearInterval(timer);
       }
       if (!data || data.ok !== true) {
         throw new ApiError((data && data.code) || "unavailable", (data && data.message) || "Máy chủ chưa sẵn sàng. Thử lại sau ít phút nhé.", data || {});

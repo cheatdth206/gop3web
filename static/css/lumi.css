@@ -603,6 +603,7 @@ img:is([src*="star_coin"], [src*="forge_stone"], [src*="essence_4d"], [src*="swe
 }
 /* With the keyboard open only LUMI, the last lines and the input remain. */
 [data-tight="true"] :is(.hud, .bubble, .front) { display: none; }
+[data-crowded="true"] .bubble { display: none; }
 [data-tight="true"] .sheet { min-height: 0; max-height: 60%; }
 [data-tight="true"] .sheet-head { padding: 12px 14px 4px; }
 @media (orientation: landscape) and (max-height: 520px) {

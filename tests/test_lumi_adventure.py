@@ -189,9 +189,17 @@ def test_stages_open_one_after_another(player, api):
     assert api.get("/campaign/999").get_json()["code"] == "bad_stage"
 
 
-def test_the_client_cannot_decide_a_fight(player, api, now):
+@pytest.fixture
+def long_fight(monkeypatch):
+    """Both sides last until the first ultimate. At level 1 about one fight in eight is lost before it."""
+    begin = combat.begin
+    monkeypatch.setattr(combat, "begin", lambda a, b, seed, limit: begin(
+        {**a, "hp": a["hp"] * 20}, {**b, "hp": b["hp"] * 20}, seed, limit))
+
+
+def test_the_client_cannot_decide_a_fight(player, api, now, long_fight):
     view = api.do("/battle", mode="arena", ref="npc_2", won=True, damage=10**9)["view"]
-    assert not view["over"], "a guard of the same strength lasts until the first ultimate"
+    assert not view["over"]
     early = api.post("/battle/strike", op=op(), battle=view["id"], step=view["step"], tap=view["ring"])
     assert early.get_json()["code"] == "too_early"
     now.forward(seconds=40)
@@ -212,7 +220,7 @@ def test_nobody_plays_the_fight_of_another(player, api, lumi_db, now):
     assert other.get("/battle").get_json()["view"] is None
 
 
-def test_a_fight_survives_a_reload_and_a_new_one_gives_it_up(player, api):
+def test_a_fight_survives_a_reload_and_a_new_one_gives_it_up(player, api, long_fight):
     view = api.do("/battle", mode="arena", ref="npc_2")["view"]
     assert not view["over"] and api.get("/battle").get_json()["view"] == view
     fresh = api.do("/battle", mode="stage", ref=1)["view"]

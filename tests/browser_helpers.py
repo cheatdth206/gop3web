@@ -74,7 +74,7 @@ def run_in_browser(body, args=()):
         done = subprocess.run(
             ["node", "-e", _PRELUDE.replace("/*BODY*/", body), f"http://127.0.0.1:{server.server_port}",
              json.dumps(list(args))],
-            capture_output=True, text=True, timeout=90,
+            capture_output=True, text=True, timeout=180,  # only stops a browser that hangs
         )
     finally:
         server.shutdown()

@@ -284,7 +284,12 @@
     page.dataset.tight = String(Boolean(open) && view.height < 430);  // a keyboard is open: LUMI and the text come first
     if (battle.open) { const [top, low] = battle.room(); app.show.setFree(top, stage.height - view.height + low, layout.first); layout.first = false; return; }
     const cover = lying.matches ? 0 : open ? open.node.offsetHeight : game.playing ? $("game").offsetHeight : $("low").offsetHeight;
-    const top = $("hud").offsetHeight + (bubble.open && $("bubble").offsetHeight ? $("bubble").offsetHeight + 4 : 0);
+    // A small phone has no room for the words between the bar and an open drawer: LUMI stays in view, the bubble comes back after.
+    page.dataset.crowded = "false";
+    const hud = $("hud").offsetHeight, words = bubble.open && $("bubble").offsetHeight ? $("bubble").offsetHeight + 4 : 0;
+    const crowded = Boolean(open && words) && view.height - cover - hud - words < 90;
+    page.dataset.crowded = String(crowded);
+    const top = hud + (crowded ? 0 : words);
     const hint = $("hint").hidden ? 0 : $("hint").offsetHeight + 12;
     app.show.setFree(top, stage.height - view.height + cover + hint, layout.first);
     $("app").style.setProperty("--cover", `${cover}px`);  // messages sit just above whatever is open

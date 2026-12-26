@@ -203,7 +203,8 @@
       frames.push(ms);
       if (frames.length > 600) frames.shift();
       watchQuality(ms);
-      step(clamp(ms / 1000, 0.001, 0.05));
+      // A slow phone draws fewer pictures, but LUMI keeps time: several small steps, which cost nothing next to the drawing.
+      for (let left = clamp(ms, 1, 250); left > 0 && running; left -= 50) step(Math.min(left, 50) / 1000);
       renderer.render(scene, camera);
     }
 

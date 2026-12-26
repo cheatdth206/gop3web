@@ -50,7 +50,7 @@ def test_everything_needs_the_admin_session(api):
     import app as app_mod
 
     routes = [rule for rule in app_mod.app.url_map.iter_rules() if rule.rule.startswith("/api/admin/lumi")]
-    assert len(routes) == 13
+    assert len(routes) == 14
     for rule in routes:
         path = rule.rule.replace("<section>", "ai").replace("<int:case_id>", "1")
         method = "POST" if "POST" in rule.methods else "GET"
@@ -263,3 +263,27 @@ def test_unlink_route(lumi_db, api, telegram, monkeypatch):
     assert unlink(api.client, {"confirm": True}).status_code == 200
     assert api.get("/state").get_json()["code"] == "not_verified"
     assert telegram.of("setChatMenuButton")[-1]["menu_button"] == {"type": "default"}
+
+
+def test_gemini_model_list_uses_draft_key_and_saves_nothing(staff_client, monkeypatch):
+    calls = []
+    def fake(token):
+        calls.append(token)
+        return ["gemini-test-flash", "gemini-test-pro"], False
+    monkeypatch.setattr(ai_client, "list_gemini_models", fake)
+    before = config(staff_client)
+    status, response = post(staff_client, "/ai/gemini-models", values={"provider": "gemini"}, token=TOKEN)
+    assert status == 200 and response["result"]["models"] == ["gemini-test-flash", "gemini-test-pro"]
+    assert config(staff_client) == before and calls == [TOKEN] and TOKEN not in json.dumps(response)
+    assert post(staff_client, "/ai/gemini-models", values={"provider": "custom", "protocol": "gemini", "base_url": "https://other.example.com"}, token=TOKEN)[0] == 400
+    assert calls == [TOKEN]
+
+
+def test_gemini_auth_error_gives_safe_specific_guidance(staff_client, monkeypatch):
+    def fake(*args, **kwargs):
+        raise ai_client.AIError("auth", 400, "API_KEY_INVALID")
+    monkeypatch.setattr(ai_client, "ask", fake)
+    _, response = post(staff_client, "/ai/test", values={"provider": "gemini", "model": "gemini-3.5-flash"}, token=TOKEN)
+    result = response["result"]
+    assert result["error_code"] == "auth" and result["provider_reason"] == "API_KEY_INVALID"
+    assert "Google AI Studio" in result["message"] and TOKEN not in json.dumps(result)

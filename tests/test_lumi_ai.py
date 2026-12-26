@@ -376,3 +376,29 @@ def test_lines_do_not_misread_words(message, avoid_topic):
              "points": 5, "level": 1, "sleeping": False, "title": "x"}
     line = lines.pick(state, message, avoid=[])
     assert line.text and line.emotion in ai_client.EMOTIONS
+
+
+def test_gemini_model_list_uses_header_only_and_filters_methods(monkeypatch):
+    calls = []
+    def transport(method, url, headers, body, timeout):
+        calls.append((method, url, headers, body))
+        return 200, json.dumps({"models": [
+            {"name": "models/gemini-test-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/embedding-test", "supportedGenerationMethods": ["embedContent"]},
+            {"name": "models/<unsafe>", "supportedGenerationMethods": ["generateContent"]},
+        ]}).encode()
+    monkeypatch.setattr(ai_client, "_request", transport)
+    assert ai_client.list_gemini_models(TOKEN) == (["gemini-test-flash"], False)
+    method, url, headers, body = calls[0]
+    assert method == "GET" and url.startswith("https://generativelanguage.googleapis.com/v1beta/models?")
+    assert TOKEN not in url and headers["x-goog-api-key"] == TOKEN and body is None
+
+
+def test_gemini_key_invalid_is_not_retried(customer, api, provider):
+    configure(provider="gemini", model="gemini-3.5-flash")
+    provider.answers.append((400, {"error": {"status": "INVALID_ARGUMENT", "details": [
+        {"reason": "API_KEY_INVALID", "metadata": {"secret": TOKEN}}
+    ]}}))
+    turn = api.do("/chat", message="Chào")
+    assert turn["turn"]["reason"] == "auth" and len(provider.requests) == 1
+    assert TOKEN not in json.dumps(turn)

@@ -145,8 +145,8 @@ h1:focus, h2:focus { outline: none; }
 .hud { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: calc(var(--top) + 10px) 12px 6px; }
 .tile { min-height: 48px; border-radius: 15px; }
 .who { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 4px 11px; text-align: left; }
-.who-name { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-.who strong { font-size: 15px; line-height: 1.2; font-weight: 800; }
+.who-name { max-width: 100%; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.who strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 1.2; font-weight: 800; }
 .who em { font-style: normal; font-size: 13px; font-weight: 700; color: var(--level); }
 .who-title { max-width: 100%; font-size: 12px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .wallet { display: flex; align-items: center; gap: 5px; padding: 4px 11px; font-variant-numeric: tabular-nums; }

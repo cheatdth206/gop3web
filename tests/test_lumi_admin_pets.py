@@ -351,6 +351,38 @@ def test_quest_settings_reach_the_customer(staff_client, api, owner):
     assert found["points"] == 77 and found["target"] == 1
 
 
+def test_a_pet_has_a_name_of_its_own(staff_client, api, owner):
+    def listed():
+        return [row["pet_name"] for row in get(staff_client, "/pets")[1]["pets"]]
+
+    assert listed() == ["LUMI"] and api.do("/open")["state"]["pet_name"] == "LUMI"
+    api.do("/rename", pet_name="  Bông   Gòn ")
+    state = api.do("/open")["state"]
+    assert state["pet_name"] == "Bông Gòn" and state["nickname"] == "An"  # what LUMI calls the owner is another thing
+    assert listed() == ["Bông Gòn"] and get(staff_client, "/pets?q=bông")[1]["total"] == 1
+    for bad in ("", "x" * 25, "0912345678", "Admin DTHub", "Hỗ trợ", 7):
+        response = api.post("/rename", op=op(), pet_name=bad)
+        assert response.status_code == 400 and response.get_json()["code"] == "bad_nickname", (bad, response.get_json())
+    # Staff may correct a name, or take it away again. Both leave a line in the log.
+    path = f"/pets/{owner.id}/edit"
+    status, data = post(staff_client, path, changes={"pet_name": "Mây"}, reason=REASON, op=op())
+    assert status == 200, data
+    assert api.do("/open")["state"]["pet_name"] == "Mây"
+    status, data = post(staff_client, path, changes={"pet_name": ""}, reason=REASON, op=op())
+    assert status == 200 and data["before"] == {"pet_name": "Mây"} and listed() == ["LUMI"]
+    assert audits("pet_edit") == 2
+
+
+def test_two_accounts_of_one_person_keep_one_name(lumi_db, api, owner):
+    from services.lumi import pets, profile
+
+    other = add_user(lumi_db(), telegram_id="555000222", name="Trần Bình")
+    Api(api.client.application.test_client(), "555000222").do("/rename", pet_name="Bông Gòn")
+    points.run(lambda db: pets.merge_accounts(db, other.id, owner.id))
+    with lumi_settings.new_session() as db:
+        assert profile.name_of(profile.of(db, owner.id)) == "Bông Gòn" and profile.of(db, other.id) is None
+
+
 def test_a_waiting_invitation_can_be_refused(staff_client, lumi_db, owner):
     with lumi_settings.new_session() as db:
         db.add(LumiReferral(code="ABCD2345", referrer_user_id=owner.id, invitee_telegram_id="999000111"))
@@ -378,22 +410,30 @@ for (const width of [1280, 390]) {
   await said('#lpStats', 'Tổng thú cưng');
   await page.waitForSelector('#lpCharts .lumi-bars');
   await fits('list');
-  await page.click('#lpRows button');
+  assert.deepEqual(await page.$$eval('.lumi-pets th', (cells) => cells.map((cell) => cell.textContent)), ['Tên pet', 'Tên Tele', 'LV', 'Chỉnh sửa']);
+  await page.click('#lpRows button:has-text("Chỉnh sửa")');
   await page.waitForSelector('#lpDetail:not([hidden]) #lpEdit_level');
   await fits('profile');
   if (width === 1280) {
+    await page.fill('#lpEdit_pet_name', 'Bông Gòn');
     await page.fill('#lpEdit_level', '9');
     await page.fill('#lpEditReason', 'Đền bù thử nghiệm');
     await page.click('#lpEdit button[type="submit"]');
     await said('#lpEdit [data-form-status]', 'Đã lưu thay đổi.');
     assert.equal(await page.inputValue('#lpEdit_level'), '9');
+    await said('#lpRows', 'Bông Gòn');
+    await said('#lpName', 'Bông Gòn của ');
     assert.equal(await page.inputValue('#lpGrantGiftQty'), '1');  // still filled after the form was reset
+    // The rest of the profile is folded: the short form is what somebody comes for.
+    assert.equal(await page.isVisible('#lpGrantGiftItem'), false);
+    await page.click('#lpDetail summary:has-text("Tặng quà")');
     await page.selectOption('#lpGrantGiftItem', 'star_milk');
     await page.fill('#lpGrantGiftQty', '2');
     await page.click('#lpGrant button:has-text("Thêm vào quà")');
     await page.fill('#lpGrantReason', 'Quà sinh nhật thử');
     await page.click('#lpGrant button[type="submit"]');
     await said('#lpGrant [data-form-status]', 'Đã tặng quà.');
+    await page.click('#lpDetail summary:has-text("Kho đồ")');
     await page.fill('#lpRevokeReason', 'Thu hồi thử nghiệm');
     await page.click('#lpInventory button[data-item="star_milk"]');
     await said('#lpRevokeStatus', 'Đã thu hồi');

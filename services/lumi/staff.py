@@ -12,7 +12,7 @@ from sqlalchemy import and_, exists, func, or_
 import models
 from models_lumi import LumiChat, LumiLedger, LumiOutbox, LumiPet, LumiPointCase
 from services.auth_session import get_session_secret
-from services.lumi import clock, health, links, pets, points, rules, settings as lumi_settings
+from services.lumi import clock, health, links, pets, points, profile, rules, settings as lumi_settings
 
 BATCH_SECONDS = 6
 CONFIRM_SECONDS = 15 * 60
@@ -105,7 +105,7 @@ def customer_card(db, user: models.AuthUser) -> dict:
         ledger = int(db.query(func.coalesce(func.sum(LumiLedger.points), 0)).filter(
             LumiLedger.user_id == user.id).scalar())
         progress = rules.level_info(pet.exp)
-        card.update(nickname=pet.owner_nickname, balance=pet.points_balance, held=pet.points_held,
+        card.update(nickname=pet.owner_nickname, pet_name=profile.name_of(profile.of(db, user.id)), balance=pet.points_balance, held=pet.points_held,
                     ledger_sum=ledger, books_agree=ledger == pet.points_balance, spent=pet.points_spent,
                     level=progress["level"], title=progress["title"], synced_at=pet.synced_at,
                     last_interacted_at=pet.last_interacted_at)

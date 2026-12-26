@@ -441,11 +441,11 @@
     dress();
   };
 
-  app.rename = async (nickname) => {
-    const answer = await care("/api/lumi/rename", { nickname });
+  app.rename = async (names) => {
+    const answer = await care("/api/lumi/rename", names);
     if (!answer) return null;
     await answer.done;
-    toast("Đã lưu. LUMI sẽ gọi bạn như vậy.", { kind: "good", seconds: 2.6 });
+    toast(names.pet_name ? `Từ giờ thú cưng của bạn tên là ${names.pet_name.trim()}.` : "Đã lưu. LUMI sẽ gọi bạn như vậy.", { kind: "good", seconds: 2.6 });
     chatter("rename");
     return answer;
   };

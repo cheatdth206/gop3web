@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 import models
 from models_lumi import (LumiBattle, LumiBossDamage, LumiClan, LumiClanMember, LumiGear, LumiGift, LumiGiftClaim,
                          LumiHero, LumiInventory, LumiPet, LumiSoul, LumiStage, LumiVisit, LumiVoucherGrant)
-from services.lumi import arsenal, care, catalog, clock, combat, perks, pets, rules
+from services.lumi import arsenal, care, catalog, clock, combat, perks, pets, profile, rules
 from services.lumi.skin_registry import BY_CODE, SETS, SKIN_REGISTRY
 
 TIER_POWER = (0, 8, 18, 30, 45)              # percent for evolution 1-5
@@ -224,7 +224,7 @@ def sheet(db, pet, row: LumiHero, conf: dict, now: int, *, rested: bool = False,
     crit_damage = 150 + 5 * stage
     known = [code for code in read_list(row.skills) if code in arsenal.SKILLS and arsenal.SKILLS[code].level <= level]
     fighter = combat.fighter(
-        name=name or f"LUMI của {pet.owner_nickname}", skin=pet.skin, weapon=weapon.code, system=weapon.system,
+        name=name or f"{profile.name_of(profile.of(db, pet.user_id))} của {pet.owner_nickname}", skin=pet.skin, weapon=weapon.code, system=weapon.system,
         element=element, hp=health, atk=attack, defence=guard, speed=speed, crit=crit, crit_damage=crit_damage,
         life=talents.get("life", 0), reflect=system.reflect + 2 * talents.get("reflect", 0),
         rage=5 * talents.get("rage", 0), immortal=bool(talents.get("immortal")), skills=known[:slots_of(stage)],
@@ -364,7 +364,8 @@ def public_card(db, pet, row: LumiHero, *, friend: bool = False) -> dict:
     stage = extra.stage if extra else 1
     name = pet.owner_nickname if friend else mask(pet.owner_nickname if pet.owner_nickname != "bạn" else "")
     level_row = db.get(LumiGear, (pet.user_id, row.weapon))
-    return {"code": row.code, "name": name, "level": rules.level_of(pet.exp), "stage": stage,
+    return {"code": row.code, "name": name, "pet_name": profile.name_of(profile.of(db, pet.user_id) if friend else None),
+            "level": rules.level_of(pet.exp), "stage": stage,
             "stage_name": rules.STAGES[stage - 1][1], "skin": pet.skin, "skin_name": catalog.skin_name(pet.skin)
             if pet.skin in catalog.ALL_SKINS else "", "rarity": catalog.skin_meta(pet.skin)[1], "aura": pet.aura,
             "accessory": pet.accessory, "weapon": row.weapon, "weapon_level": level_row.level if level_row else 0,

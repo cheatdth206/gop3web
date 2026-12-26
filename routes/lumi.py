@@ -247,7 +247,7 @@ def lumi_equip():
 @api("/api/lumi/rename", methods=["POST"])
 def lumi_rename():
     data = _body()
-    return pets.rename(_me(), data.get("op"), data.get("nickname"))
+    return pets.rename(_me(), data.get("op"), data.get("nickname"), data.get("pet_name"))
 
 
 @api("/api/lumi/play/start", methods=["POST"])

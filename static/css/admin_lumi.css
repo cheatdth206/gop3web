@@ -48,6 +48,31 @@
 .lumi-bars .lumi-bar-track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--primary); }
 .lumi-bars b { font-variant-numeric: tabular-nums; text-align: right; min-width: 3ch; }
 .lumi-block { margin-top: 20px; padding-top: 16px; border-top: 1.5px solid var(--admin-border-subtle); min-width: 0; }
+.lumi-find { margin-top: 12px; }
+.lumi-search > button { flex: 0 0 auto; }
+.lumi-more { margin-top: 12px; border-top: 1.5px solid var(--admin-border-subtle); min-width: 0; }
+.lumi-more > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: .92rem; font-weight: 700; cursor: pointer; list-style: none; }
+.lumi-more > summary::-webkit-details-marker { display: none; }
+.lumi-more > summary::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; }
+.lumi-more[open] > summary::before { transform: rotate(45deg); }
+.lumi-more[open] { padding-bottom: 12px; }
+.lumi-more > .lumi-stats + div { margin-top: 12px; font-size: .86rem; overflow-wrap: anywhere; }
+.lumi-more p { margin: 0 0 6px; }
+.lumi-find .lumi-more, #lpEdit .lumi-more { border-top: 0; margin-top: 4px; }
+.lumi-pets { width: 100%; table-layout: fixed; margin-top: 12px; border-collapse: collapse; font-size: .92rem; }
+.lumi-pets th { padding: 8px 6px; text-align: left; font-size: .78rem; font-weight: 700; color: var(--admin-text-secondary); border-bottom: 1.5px solid var(--admin-border-subtle); }
+.lumi-pets td { padding: 10px 6px; vertical-align: middle; border-bottom: 1px solid var(--admin-border-subtle); overflow-wrap: anywhere; }
+.lumi-pets tr > :first-child { padding-left: 0; }
+.lumi-pets tr > :last-child { padding-right: 0; text-align: right; }
+.lumi-pets td[colspan] { text-align: left; }
+.lumi-pets th:nth-child(1) { width: 25%; }
+.lumi-pets th:nth-child(3) { width: 36px; }
+.lumi-pets th:nth-child(4) { width: 92px; }
+.lumi-pets td:first-child { overflow-wrap: break-word; }
+#lpDetail { scroll-margin-top: 140px; }
+.lumi-pets td:nth-child(3), .lumi-pets th:nth-child(3) { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
+.lumi-pets td small { display: block; margin-top: 2px; font-size: .75rem; color: var(--admin-text-secondary); }
+.lumi-pets button { white-space: nowrap; padding-inline: 10px; }
 .lumi-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
 .lumi-filter .form-group { flex: 1 1 170px; margin: 0; }
 .lumi-filter .lumi-actions { margin: 0; }
@@ -69,12 +94,12 @@
 #lumiVoucherForm .admin-table-responsive, #lgGift .admin-table-responsive { margin-top: 16px; }
 #lumiGameForm h3 { font-size: .95rem; margin: 18px 0 0; }
 #lgKeys .lumi-actions { margin: 0; }
-/* Eight tabs, one per row and sticky, would cover half of a phone: here they stay one row that scrolls. */
-@media (max-width: 480px) {
-  .lumi-admin .adm-page-tabs { flex-wrap: nowrap; overflow-x: auto; }
-  .lumi-admin .adm-page-tabs .adm-page-tab { flex: 0 0 auto; }
+/* Eight tabs take several rows on a phone. Sticky, they would cover a third of the form below. */
+@media (max-width: 640px) {
+  .lumi-admin .adm-page-tabs { position: static; }
 }
 @media (max-width: 640px) {
   .lumi-actions > button { flex: 1 1 100%; }
   .lumi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #lpDetail { scroll-margin-top: 76px; }
 }

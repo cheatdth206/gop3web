@@ -171,27 +171,26 @@
   <section data-adm-tab-panel="pets" role="tabpanel" aria-label="Thú cưng">
     <div class="admin-card">
       <div class="card-header lumi-head">
-        <div><h2>Số liệu thú cưng</h2><p class="card-subtitle" id="lpTime" role="status" aria-live="polite">Đang tải…</p></div>
+        <div><h2>Danh sách pet</h2><p class="card-subtitle">Bấm “Chỉnh sửa” để đổi tên, cấp, điểm của một pet.</p></div>
         <button type="button" class="btn-admin-secondary" id="lpRefresh">Làm mới</button>
       </div>
-      <dl class="lumi-stats" id="lpStats"></dl>
-      <div class="lumi-charts" id="lpCharts"></div>
-    </div>
-
-    <div class="admin-card">
-      <div class="card-header"><h2>Danh sách thú cưng</h2><p class="card-subtitle">Trạng thái được tính theo thời điểm này. Đói: độ no dưới 25. Bẩn: độ sạch dưới 25.</p></div>
-      <form class="lumi-filter" id="lpFilter" role="search">
-        <div class="form-group"><label for="lpQuery">Tên người dùng, tên thú, Telegram ID</label><input class="admin-input" id="lpQuery" name="q" type="search" maxlength="80"></div>
-        <div class="form-group"><label for="lpStatus">Trạng thái</label><select class="admin-input" id="lpStatus" name="status"><option value="">Tất cả</option><option value="hungry">Đang đói</option><option value="dirty">Đang bẩn</option><option value="healthy">Khỏe</option></select></div>
-        <div class="form-group"><label for="lpRarity">Độ hiếm skin đang mặc</label><select class="admin-input" id="lpRarity" name="rarity"><option value="">Tất cả</option></select></div>
-        <div class="form-group"><label for="lpStage">Hình thái</label><select class="admin-input" id="lpStage" name="stage"><option value="">Tất cả</option></select></div>
-        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lọc</button></div>
+      <form class="lumi-find" id="lpFilter" role="search">
+        <div class="lumi-search">
+          <input class="admin-input" id="lpQuery" name="q" type="search" maxlength="80" aria-label="Tìm theo tên pet, tên Tele hoặc Telegram ID" placeholder="Tên pet, tên Tele hoặc Telegram ID" enterkeyhint="search">
+          <button type="submit" class="btn-admin-primary">Tìm</button>
+        </div>
+        <details class="lumi-more" id="lpMore">
+          <summary>Lọc thêm <span id="lpMoreCount"></span></summary>
+          <div class="lumi-grid">
+            <div class="form-group"><label for="lpStatus">Trạng thái</label><select class="admin-input" id="lpStatus" name="status"><option value="">Tất cả</option><option value="hungry">Đang đói (độ no dưới 25)</option><option value="dirty">Đang bẩn (độ sạch dưới 25)</option><option value="healthy">Khỏe</option></select></div>
+            <div class="form-group"><label for="lpRarity">Độ hiếm skin đang mặc</label><select class="admin-input" id="lpRarity" name="rarity"><option value="">Tất cả</option></select></div>
+            <div class="form-group"><label for="lpStage">Hình thái</label><select class="admin-input" id="lpStage" name="stage"><option value="">Tất cả</option></select></div>
+          </div>
+        </details>
       </form>
       <p class="lumi-note" id="lpListStatus" role="status" aria-live="polite"></p>
-      <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Danh sách thú cưng">
-        <table class="admin-table"><thead><tr><th>Người dùng</th><th>Tên thú</th><th>Cấp</th><th>Hình thái</th><th>Trạng thái</th><th>Skin</th><th>Điểm</th><th>Hoạt động</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody id="lpRows"></tbody></table>
-      </div>
-      <div class="lumi-pager"><button type="button" class="btn-admin-secondary" id="lpPrev">Trang trước</button><span id="lpPage" role="status"></span><button type="button" class="btn-admin-secondary" id="lpNext">Trang sau</button></div>
+      <table class="lumi-pets"><thead><tr><th scope="col">Tên pet</th><th scope="col">Tên Tele</th><th scope="col">LV</th><th scope="col"><span class="sr-only">Chỉnh sửa</span></th></tr></thead><tbody id="lpRows"></tbody></table>
+      <div class="lumi-pager"><button type="button" class="btn-admin-secondary" id="lpPrev">Trước</button><span id="lpPage" role="status"></span><button type="button" class="btn-admin-secondary" id="lpNext">Sau</button></div>
     </div>
 
     <div class="admin-card" id="lpDetail" hidden>
@@ -199,18 +198,18 @@
         <div><h2 id="lpName" tabindex="-1">Hồ sơ thú cưng</h2><p class="card-subtitle" id="lpWho"></p></div>
         <button type="button" class="btn-admin-secondary" id="lpClose">Đóng hồ sơ</button>
       </div>
-      <dl class="lumi-stats" id="lpFacts"></dl>
-
-      <form class="admin-form lumi-block" id="lpEdit">
-        <h3>Chỉnh chỉ số</h3>
-        <p class="card-subtitle">Chỉ những ô bạn đổi mới được ghi. Đổi điểm tạo một bút toán trong sổ.</p>
+      <form class="admin-form" id="lpEdit">
         <div class="lumi-grid" id="lpEditFields"></div>
-        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu chỉ số</button></div>
+        <details class="lumi-more"><summary>Chỉ số khác</summary><div class="lumi-grid" id="lpEditMore"></div></details>
+        <p class="card-subtitle">Chỉ những ô bạn đổi mới được ghi. Đổi điểm tạo một bút toán trong sổ.</p>
+        <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Lưu</button></div>
         <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
       </form>
 
-      <form class="admin-form lumi-block" id="lpGrant">
-        <h3>Tặng quà cho khách này</h3>
+      <details class="lumi-more"><summary>Tổng quan</summary><dl class="lumi-stats" id="lpFacts"></dl></details>
+
+      <details class="lumi-more"><summary>Tặng quà cho khách này</summary>
+      <form class="admin-form" id="lpGrant">
         <div data-gift></div>
         <div class="lumi-grid">
           <div class="form-group"><label for="lpGrantPoints">Điểm tặng kèm</label><input class="admin-input" id="lpGrantPoints" name="points" type="number" min="0" max="100000" step="1" value="0"></div>
@@ -219,23 +218,29 @@
         <div class="lumi-actions"><button type="submit" class="btn-admin-primary">Tặng quà</button></div>
         <p class="lumi-note" data-form-status role="status" aria-live="polite"></p>
       </form>
+      </details>
 
-      <div class="lumi-block"><h3>Phiêu lưu</h3><dl class="lumi-stats" id="lpHero"></dl><div id="lpGear"></div></div>
+      <details class="lumi-more"><summary>Phiêu lưu</summary><dl class="lumi-stats" id="lpHero"></dl><div id="lpGear"></div></details>
 
-      <div class="lumi-block">
-        <h3>Kho đồ</h3>
+      <details class="lumi-more"><summary>Kho đồ</summary>
         <div class="form-group"><label for="lpRevokeReason">Lý do khi thu hồi</label><input class="admin-input" id="lpRevokeReason" maxlength="200" placeholder="Bắt buộc, ít nhất 5 ký tự"></div>
         <p class="lumi-note" id="lpRevokeStatus" role="status" aria-live="polite"></p>
         <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Kho đồ"><table class="admin-table"><thead><tr><th>Món</th><th>Loại</th><th>Số lượng</th><th><span class="sr-only">Thu hồi</span></th></tr></thead><tbody id="lpInventory"></tbody></table></div>
-      </div>
+      </details>
 
-      <div class="lumi-block"><h3>Nhiệm vụ</h3><ul class="lumi-health" id="lpQuestProgress"></ul></div>
-      <div class="lumi-block"><h3>Quiz gần đây</h3><div id="lpQuizRows"></div></div>
-      <div class="lumi-block"><h3>Giới thiệu bạn bè</h3><div id="lpInvites"></div></div>
-      <div class="lumi-block"><h3>Lịch sử điểm và hoạt động</h3>
+      <details class="lumi-more"><summary>Nhiệm vụ</summary><ul class="lumi-health" id="lpQuestProgress"></ul></details>
+      <details class="lumi-more"><summary>Quiz gần đây</summary><div id="lpQuizRows"></div></details>
+      <details class="lumi-more"><summary>Giới thiệu bạn bè</summary><div id="lpInvites"></div></details>
+      <details class="lumi-more"><summary>Lịch sử điểm và hoạt động</summary>
         <div class="admin-table-responsive" tabindex="0" role="region" aria-label="Lịch sử điểm"><table class="admin-table"><thead><tr><th>Thời điểm</th><th>Loại</th><th>Điểm</th><th>Số dư sau</th><th>Ghi chú</th></tr></thead><tbody id="lpLedger"></tbody></table></div>
         <p class="card-subtitle" id="lpActivity"></p>
-      </div>
+      </details>
+    </div>
+
+    <div class="admin-card">
+      <div class="card-header"><h2>Số liệu thú cưng</h2><p class="card-subtitle" id="lpTime" role="status" aria-live="polite">Đang tải…</p></div>
+      <dl class="lumi-stats" id="lpStats"></dl>
+      <div class="lumi-charts" id="lpCharts"></div>
     </div>
 
     <form class="admin-card admin-form" id="lpBulk">

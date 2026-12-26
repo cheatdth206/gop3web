@@ -267,7 +267,7 @@ def build_prompt(conf: dict, state: dict, recent: dict, site: str = "") -> str:
                      reverse=True)[:3]
     done = ", ".join(f"{_ACTIONS[name]} {max(1, (now - at) // 60)} phút trước" for at, name in actions) or "chưa có gì"
     context = {
-        "biệt danh của chủ": redact(state["nickname"]), "cấp": state["level"], "danh hiệu": state["title"],
+        "tên chủ đặt cho bạn": redact(state.get("pet_name") or persona["name"]), "biệt danh của chủ": redact(state["nickname"]), "cấp": state["level"], "danh hiệu": state["title"],
         "độ no": state["stats"]["fullness"], "năng lượng": state["stats"]["energy"],
         "vui vẻ": state["stats"]["happiness"], "độ sạch": state["stats"]["cleanliness"],
         "chuỗi ngày ghé thăm": state["streak"], "điểm khả dụng của chủ": state["points"],

@@ -418,12 +418,16 @@
       const toggle = (name, text, on, run) => h("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "data-key": name, onclick: () => { run(!on); sheet.refresh(); } }, h("span", {}, text), h("i", { "aria-hidden": "true" }));
       const sheet = sheets.show({ id: "profile", title: "LUMI và bạn", build: () => {
         const s = app.state;
-        const field = h("input", { class: "field", id: "nickname", maxlength: 24, value: s.nickname, autocomplete: "off", "data-key": "nickname", enterkeyhint: "done" });
+        const nameForm = (key, label, now) => {
+          const field = h("input", { class: "field", id: key, maxlength: 24, value: now, autocomplete: "off", "data-key": key, enterkeyhint: "done" });
+          return h("form", { class: "rename", onsubmit: async (event) => { event.preventDefault(); if (field.value.trim() !== now && await app.rename({ [key]: field.value })) sheet.refresh(); } },
+            h("label", { for: key }, label), h("div", {}, field, h("button", { type: "submit", class: "button" }, "Lưu")));
+        };
         return [
           h("div", { class: "level" }, h("strong", {}, `Cấp ${s.level} · ${s.title}`),
             h("span", {}, s.max_level ? "Đã đạt cấp cao nhất" : `Còn ${number(s.exp_to_next - s.exp_in_level)} EXP để lên cấp ${s.level + 1}`)),
-          h("form", { class: "rename", onsubmit: async (event) => { event.preventDefault(); if (field.value.trim() !== s.nickname && await app.rename(field.value)) sheet.refresh(); } },
-            h("label", { for: "nickname" }, "LUMI gọi bạn là"), h("div", {}, field, h("button", { type: "submit", class: "button" }, "Lưu"))),
+          nameForm("pet_name", "Tên thú cưng", s.pet_name),
+          nameForm("nickname", `${s.pet_name} gọi bạn là`, s.nickname),
           h("div", { class: "switches" },
             toggle("sound", "Âm thanh", !audio.muted, (on) => { audio.setMuted(!on); app.drawSound(); }),
             toggle("haptic", "Rung nhẹ khi chạm", !haptic.off, (on) => { haptic.setOff(!on); haptic.tap(); }),

@@ -13,8 +13,8 @@ from sqlalchemy.exc import IntegrityError
 
 import models
 from models_lumi import LumiHero, LumiOutbox, LumiPet
-from services.lumi import (auth, cards, care, clock, gifts, hero, idle, outbox, points as lumi_points, rules,
-                           settings as lumi_settings, staff)
+from services.lumi import (auth, cards, care, clock, gifts, hero, idle, outbox, points as lumi_points, profile,
+                           rules, settings as lumi_settings, staff)
 from services.telegram_cards import bar, button, code, esc, keyboard, points, vnd, when
 
 logger = logging.getLogger("services.telegram_customer_account")
@@ -203,7 +203,7 @@ def lumi_card(db, user, note: str = "") -> tuple[str, dict]:
     presents = len(gifts.mailbox(db, user.id, now))
     extra = care.extra_of(db, user.id)
     stage = rules.STAGES[(extra.stage if extra else 1) - 1][1]
-    lines = [f"🐉 <b>LUMI của {esc(pet.owner_nickname)}</b>", RULE,
+    lines = [f"🐉 <b>{esc(profile.name_of(profile.of(db, user.id)))} của {esc(pet.owner_nickname)}</b>", RULE,
              f"🧬 {esc(stage)}, cấp {rules.level_of(pet.exp)}",
              f"⚔️ Lực chiến: <b>{int(row.power):,}</b>".replace(",", "."),
              f"🗺 Ải cao nhất: <b>{row.stage_best}</b>, tháp tầng <b>{row.tower_best}</b>",
@@ -231,7 +231,7 @@ def visit_card(db, chat_id: str, visit: str) -> tuple[str, dict]:
     row, pet = found
     return "\n".join([
         f"🏡 <b>Nhà của {esc(pet.owner_nickname)}</b>", RULE,
-        f"🧬 LUMI cấp {rules.level_of(pet.exp)}, lực chiến <b>{int(row.power):,}</b>".replace(",", "."),
+        f"🧬 {esc(profile.name_of(profile.of(db, pet.user_id)))} cấp {rules.level_of(pet.exp)}, lực chiến <b>{int(row.power):,}</b>".replace(",", "."),
         "Vào xoa đầu chúc phúc để cả hai cùng nhận quà, hoặc giao hữu một hiệp.",
     ]), keyboard(cards.open_row("🏡 Ghé thăm ngay", visit), [button("🐉 LUMI của tôi", "lumi:open"), BACK])
 

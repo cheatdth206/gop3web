@@ -8104,8 +8104,9 @@ def admin_ping_indexnow():
 @admin_bp.route("/api/admin/watchdog/run", methods=["POST"])
 def api_admin_watchdog_run():
     """Phase 5.4: Manually or cron-trigger Admin Telegram operational watchdog checks."""
+    import app as app_mod
     from services.admin_watchdog import run_admin_watchdog_checks
-    cfg = load_config()
+    cfg = app_mod.load_config()
     bal_vnd = None
     try:
         bal_vnd, _, _ = app_mod.tangtim_fetch_balance()

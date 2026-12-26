@@ -320,7 +320,7 @@ Thêm: bảng theo dõi trong ngày, quà cho một người hoặc toàn server
 | Việc | Kết quả | Trạng thái |
 |---|---|---|
 | Toàn bộ kiểm thử, LUMI tắt (SQLite) | 2.327 ca phía server đạt, 1 ca trượt là lỗi thật (dòng dưới), đã sửa và chạy lại đạt; 38 ca Mini App trên trình duyệt đạt | Đạt, mô phỏng |
-| Toàn bộ kiểm thử, LUMI bật | @@ON@@ | Đạt, mô phỏng |
+| Toàn bộ kiểm thử, LUMI bật | 2.328 ca phía server đạt, không ca nào trượt | Đạt, mô phỏng |
 | Kiểm thử LUMI phía server trên PostgreSQL 16 | 338 ca đạt. Lượt đầu lộ 1 lỗi thật: gom nhóm theo biểu thức làm "Vận hành hôm nay" và bảng theo dõi ở `/admin/lumi` báo lỗi trên PostgreSQL | Đạt sau khi sửa |
 | Nâng cấp cơ sở dữ liệu của `main` | 77 → 93 bảng; mọi dòng của bảng cũ giữ nguyên, chỉ số phiên bản trong `dth_schema_meta` đổi; SQLite và PostgreSQL 16 | Đạt |
 | Chưa xác minh mở Mini App, `initData` giả hoặc quá hạn | Bị chặn ở API và thấy màn khóa | Đạt, mô phỏng |

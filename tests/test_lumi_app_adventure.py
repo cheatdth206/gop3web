@@ -17,10 +17,18 @@ const key = (page, name) => page.locator(`.sheet[data-open="true"] [data-key="${
 /** Tap each ring at the right moment. ``window.grades`` lists what the page showed. */
 const perfect = (page) => page.evaluate(() => {
   window.grades = [];
-  // In the very frame that the rings meet: a timer would come late on a slow machine.
-  new MutationObserver((changes) => { for (const { target } of changes) if (target.dataset.near === 'true' && !target.dataset.grade) {
-    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); grades.push(target.dataset.grade);
-  } }).observe(document.getElementById('battle'), { subtree: true, attributes: true, attributeFilter: ['data-near'] });
+  // The tap falls on the very frame that shows the rings meeting. Software drawing of the 3D scene behind the rings can
+  // take longer than they need to meet, so it rests meanwhile.
+  const { stage } = LUMI.app.show;
+  new MutationObserver((changes) => { for (const { target, addedNodes } of changes) {
+    if (stage && [...addedNodes].some((node) => node.matches && node.matches('.qte'))) stage.stop();
+    if (target.dataset.near !== 'true' || target.dataset.grade) continue;
+    const tap = new PointerEvent('pointerdown', { bubbles: true });
+    Object.defineProperty(tap, 'timeStamp', { value: document.timeline.currentTime });
+    target.dispatchEvent(tap);
+    grades.push(target.dataset.grade);
+    if (stage) stage.start();
+  } }).observe(document.getElementById('battle'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-near'] });
 });
 """
 
@@ -38,8 +46,8 @@ def ready(customer):  # noqa: F811
     in_db(lambda db: setattr(db.get(LumiPetExtra, customer.id), "stage", 4))
     api.do("/hero/wear", slot="weapon", item="cannon_omega")
     api.do("/hero/wear", slot="mount", item="mount_dragon")
-    # A strong foe, so that the fight is long enough to fill the rage bar.
-    change(LumiHero, customer.id, stage_best=70)
+    # A strong foe, so that the fight is always long enough to fill the rage bar and always won.
+    change(LumiHero, customer.id, stage_best=77)
     return customer
 
 
@@ -49,7 +57,7 @@ def test_a_whole_fight_with_the_timing_ring(ready):
       await perfect(page);
       await page.click('[data-action="adventure"]');
       await key(page, 'map').click();
-      await key(page, 'stage-71').click();
+      await key(page, 'stage-78').click();
       await key(page, 'fight').click();
       await page.waitForSelector('#battle:not([hidden]) .fighter');
       const during = await page.evaluate(() => ({ dock: getComputedStyle(document.querySelector('.low')).display, sheet: Boolean(document.querySelector('.sheet[data-open="true"]')), names: [...document.querySelectorAll('.fighter strong')].map((n) => n.textContent) }));
@@ -67,7 +75,7 @@ def test_a_whole_fight_with_the_timing_ring(ready):
     assert "Chiến thắng" in out["card"] and "EXP" in out["card"]
     assert out["after"] == {"battle": False, "dock": out["after"]["dock"]} and out["after"]["dock"] != "none"
     fight, = rows(LumiBattle, ready)
-    assert fight.status == "done" and rows(LumiHero, ready)[0].stage_best == 71
+    assert fight.status == "done" and rows(LumiHero, ready)[0].stage_best == 78
     assert set(json.loads(fight.result)["grades"]) == {"perfect"}  # The server judged the same taps.
 
 
@@ -76,7 +84,7 @@ def test_a_fight_opens_when_the_answer_was_lost_on_the_way(ready):
       const page = await phone(S.me);
       let sent = 0;
       await page.route('**/api/lumi/battle', async (route) => { sent += 1; if (sent > 1) return route.continue(); await route.fetch(); return route.abort(); });
-      await page.evaluate(() => { LUMI.app.battle.begin('stage', 71); });
+      await page.evaluate(() => { LUMI.app.battle.begin('stage', 78); });
       await page.waitForSelector('#battle:not([hidden]) .fighter', { timeout: 15000 });
       return { sent, asked: page.calls.filter((c) => c.startsWith('/operation/')).length };
     """, me=ready)
@@ -86,7 +94,7 @@ def test_a_fight_opens_when_the_answer_was_lost_on_the_way(ready):
 def test_leaving_a_fight_and_coming_back_after_a_lost_connection(ready):
     out = play(r"""
       const page = await phone(S.me);
-      await page.evaluate(() => { LUMI.app.battle.begin('stage', 71); });
+      await page.evaluate(() => { LUMI.app.battle.begin('stage', 78); });
       await page.waitForSelector('#battle:not([hidden]) .fighter');
       await page.locator('.battle-bar .icon-button').first().click();
       const ask = await page.locator('.battle-card').innerText();
@@ -143,6 +151,7 @@ def test_forge_gems_and_eggs_count_once_under_a_double_tap(ready, api):
 def test_a_friends_link_opens_their_home(ready, api, lumi_db):
     mate, other = friend(api, lumi_db)
     code = other.get("/hero").get_json()["hero"]["code"]
+    api.do("/seen", level=api.do("/open")["moments"]["level_up"])  # The home opens after the show of a new level.
     out = play(r"""
       const page = await phone(S.me);
       await page.waitForSelector('.sheet-home', { timeout: 15000 });
@@ -195,7 +204,7 @@ def test_everything_works_without_webgl(ready):
       const page = await phone(S.me);
       await perfect(page);
       const kind = await page.evaluate(() => LUMI.app.show.kind);
-      await page.evaluate(() => { LUMI.app.battle.begin('stage', 71); });
+      await page.evaluate(() => { LUMI.app.battle.begin('stage', 78); });
       await page.waitForSelector('.duel .duel-side');
       await page.click('.battle-speed');
       await page.waitForSelector('.battle-result', { timeout: 40000 });
@@ -233,7 +242,7 @@ def test_every_adventure_screen_fits_small_phones(ready, width, height):
       for (const [name, ...rest] of [['open'], ['campaign'], ['tower'], ['arena'], ['boss'], ['chests'], ['gifts'], ['gear', 'weapons'], ['gear', 'mounts'], ['gear', 'gems'], ['skills'], ['forms'], ['gacha'], ['exchange'], ['clan'], ['friends'], ['booth']]) { await go(page, name, ...rest); await look([name, ...rest].join(' ')); }
       await go(page, 'gear', 'weapons'); await key(page, 'cannon_omega').click(); await look('weapon');
       await go(page, 'forms'); await key(page, 'lumi_021').click(); await look('form');
-      await go(page, 'campaign'); await key(page, 'stage-71').click(); await look('stage');
+      await go(page, 'campaign'); await key(page, 'stage-78').click(); await look('stage');
       return faults;
     """.replace("SIZE", json.dumps({"width": width, "height": height})), me=ready)
     assert not faults, "\n".join(faults)

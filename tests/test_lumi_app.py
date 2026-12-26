@@ -26,6 +26,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Open the Mini App on a phone. ``sdk``: with the stand-in for Telegram's script. */
 async function phone(data, { width = 375, height = 700, sdk = false, wait = true, before, ...options } = {}) {
   const page = await open(null, { viewport: { width, height }, hasTouch: true, isMobile: true, ...options });
+  page.setDefaultTimeout(30000);  // Without a graphics card a slow machine draws a few pictures a second.
   page.calls = [];
   page.on('request', (r) => { const url = new URL(r.url()); if (url.pathname.startsWith('/api/lumi/')) page.calls.push(url.pathname.slice(9)); });
   if (sdk) await page.route('https://telegram.org/**', (r) => r.fulfill({ contentType: 'text/javascript', body: `
@@ -41,7 +42,7 @@ async function phone(data, { width = 375, height = 700, sdk = false, wait = true
   if (before) await before(page);
   await page.goto(base + '/lumi' + (data ? '#tgWebAppData=' + encodeURIComponent(data) + '&tgWebAppVersion=9.0' : ''));
   if (wait) {
-    await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#app:not([hidden])', { timeout: 60000 });
     // Software drawing is slow: use the smallest picture and count what LUMI is told to do.
     await page.evaluate(() => {
       const { show, audio } = LUMI.app;

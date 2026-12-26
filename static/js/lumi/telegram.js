@@ -95,6 +95,13 @@
         if (app && app.openTelegramLink && this.inside) { app.openTelegramLink(url); if (app.close) app.close(); }
         else root.location.href = url;
       },
+      /** Telegram's "forward to a friend" screen, or a new tab outside Telegram. */
+      share(url, text) {
+        const link = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+        const app = web();
+        if (app && app.openTelegramLink && this.inside) app.openTelegramLink(link);
+        else root.open(link, "_blank", "noopener");
+      },
       haptic: {
         select: () => buzz((h) => h.selectionChanged()),
         tap: () => buzz((h) => h.impactOccurred("light")),

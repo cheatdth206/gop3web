@@ -4,6 +4,26 @@
 
   const LUMI = (root.LUMI = root.LUMI || {});
 
+  // Care items do not fly into the mouth: they are used in the bath scene, each with its own foam.
+  const CARE_COLORS = {
+    scent_soap: [0xffffff, 0xffc2d9, 0xffe3ee],
+    galaxy_foam: [0xffffff, 0xa9c8ff, 0xc9b6ff, 0x9fe8dc],
+    herbal_gel: [0xffffff, 0xb9f6c4, 0xd9f99d],
+    star_spa: [0xffffff, 0xfde68a, 0xfbcfe8, 0xc4b5fd],
+  };
+  const ITEM_CODES = ["star_milk", "star_onigiri", "star_mochi", "locket_candy", "qr_battery", "arena_fire", "moon_ramen", "cosmic_sushi",
+    "royal_cake", "phoenix_feast", "scent_soap", "galaxy_foam", "herbal_gel", "star_spa", "soft_brush", "skin_shard"];
+
+  /** A flat five-pointed star, used on several items. */
+  function starShape(outer, inner) {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? inner : outer;
+      shape[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    return shape;
+  }
+
   function createItem(code, materials) {
     const group = new THREE.Group();
     const standard = (color, more) => new THREE.MeshStandardMaterial({ color: LUMI.vivid(color), roughness: 0.35, ...more });
@@ -63,6 +83,126 @@
       [[0, 0, 0, 0.2], [-0.19, -0.05, 0.04, 0.14], [0.19, -0.03, 0.03, 0.15], [0.05, 0.19, 0.02, 0.13], [-0.13, 0.14, 0, 0.1],
         [0.02, -0.17, 0.08, 0.13], [0.23, 0.15, 0, 0.07], [-0.27, 0.1, 0, 0.05]].forEach(([x, y, z, r], i) =>
         add(new THREE.SphereGeometry(r, 22, 18), i % 2 ? violet : foam, x, y, z));
+    } else if (code === "star_onigiri") {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0.26);
+      shape.quadraticCurveTo(0.09, 0.27, 0.27, -0.1);
+      shape.quadraticCurveTo(0.33, -0.22, 0.18, -0.22);
+      shape.lineTo(-0.18, -0.22);
+      shape.quadraticCurveTo(-0.33, -0.22, -0.27, -0.1);
+      shape.quadraticCurveTo(-0.09, 0.27, 0, 0.26);
+      add(new THREE.ExtrudeGeometry(shape, { depth: 0.14, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.05, bevelSegments: 4 }),
+        standard(0xfffaf2, { roughness: 0.75 }), 0, 0, -0.07);
+      add(new THREE.BoxGeometry(0.22, 0.17, 0.26), standard(0x173b2c, { roughness: 0.6 }), 0, -0.14, 0);
+      add(new THREE.ExtrudeGeometry(starShape(0.07, 0.033), { depth: 0.03, bevelEnabled: false }), materials.gold, 0, 0.07, 0.11);
+    } else if (code === "moon_ramen") {
+      const bowl = add(new THREE.SphereGeometry(0.29, 30, 18, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48), gloss(0xc02635, { side: THREE.DoubleSide }), 0, 0.02, 0);
+      bowl.scale.set(1.1, 0.95, 1.1);
+      add(new THREE.TorusGeometry(0.315, 0.022, 10, 40), materials.gold, 0, 0.005, 0).rotation.x = Math.PI / 2;
+      add(new THREE.CircleGeometry(0.3, 32), standard(0xf0b458), 0, -0.005, 0).rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 4; i++) {
+        const noodle = add(new THREE.TorusGeometry(0.1 + i * 0.035, 0.016, 8, 28, Math.PI * 1.5), standard(0xffe6a3), 0, 0.02 + i * 0.006, 0);
+        noodle.rotation.set(-Math.PI / 2, 0, i * 1.7);
+      }
+      add(new THREE.SphereGeometry(0.095, 18, 14), gloss(0xfffdf6), -0.1, 0.05, 0.08).scale.set(1, 0.55, 1.25);
+      add(new THREE.SphereGeometry(0.045, 14, 10), gloss(0xffb515), -0.1, 0.09, 0.08).scale.set(1, 0.7, 1.1);
+      for (const off of [0, 0.075]) {
+        const stick = add(new THREE.CylinderGeometry(0.012, 0.018, 0.56, 8), standard(0x8a4b22), 0.13 + off, 0.16, -0.02);
+        stick.rotation.z = -0.85;
+      }
+    } else if (code === "cosmic_sushi") {
+      for (const [x, color, tilt] of [[-0.16, 0x8b5cf6, 0.16], [0.17, 0xff5fa2, -0.14]]) {
+        const piece = new THREE.Group();
+        const rice = new THREE.Mesh(new THREE.SphereGeometry(0.15, 22, 16), standard(0xfffaf2, { roughness: 0.75 }));
+        rice.scale.set(0.95, 0.72, 1.35);
+        const fish = new THREE.Mesh(new THREE.SphereGeometry(0.16, 22, 16), gloss(color, { emissive: LUMI.vivid(color), emissiveIntensity: 0.22 }));
+        fish.scale.set(0.95, 0.42, 1.45);
+        fish.position.y = 0.11;
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.09), standard(0x14203a));
+        band.position.y = 0.035;
+        piece.add(rice, fish, band);
+        piece.position.x = x;
+        piece.rotation.set(0.25, tilt, 0);
+        group.add(piece);
+      }
+      add(new THREE.ExtrudeGeometry(starShape(0.075, 0.034), { depth: 0.025, bevelEnabled: false }), materials.gold, 0, 0.25, 0);
+    } else if (code === "royal_cake") {
+      add(new THREE.CylinderGeometry(0.3, 0.3, 0.17, 36), standard(0xfff1dc, { roughness: 0.55 }), 0, -0.14, 0);
+      add(new THREE.CylinderGeometry(0.21, 0.21, 0.15, 36), standard(0xffc2d4, { roughness: 0.55 }), 0, 0.02, 0);
+      for (const [r, y] of [[0.302, -0.06], [0.212, 0.095]]) add(new THREE.TorusGeometry(r, 0.02, 10, 44), materials.gold, 0, y, 0).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2;
+        add(new THREE.SphereGeometry(0.033, 12, 10), gloss(0xd11645), Math.cos(a) * 0.25, -0.035, Math.sin(a) * 0.25);
+      }
+      add(new THREE.CylinderGeometry(0.09, 0.075, 0.06, 20), materials.gold, 0, 0.13, 0);
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2;
+        add(new THREE.ConeGeometry(0.028, 0.09, 8), materials.gold, Math.cos(a) * 0.075, 0.2, Math.sin(a) * 0.075);
+      }
+    } else if (code === "phoenix_feast") {
+      add(new THREE.CylinderGeometry(0.33, 0.26, 0.07, 36), materials.gold, 0, -0.2, 0);
+      add(new THREE.SphereGeometry(0.17, 24, 18), gloss(0xd9771e, { roughness: 0.3 }), 0, -0.07, 0).scale.set(1.35, 0.8, 1);
+      for (const [x, y, size, color] of [[0, 0.14, 1, 0xff5a1a], [-0.15, 0.07, 0.72, 0xff9a1f], [0.15, 0.07, 0.72, 0xff9a1f], [-0.26, -0.03, 0.5, 0xfde047], [0.26, -0.03, 0.5, 0xfde047]]) {
+        const flame = add(new THREE.ConeGeometry(0.085, 0.27, 14), gloss(color, { emissive: LUMI.vivid(color), emissiveIntensity: 0.6 }), x, y, -0.06);
+        flame.scale.setScalar(size);
+        flame.rotation.z = -x * 1.4;
+      }
+    } else if (code === "scent_soap") {
+      const shape = new THREE.Shape();
+      const w = 0.22, h = 0.12, r = 0.09;
+      shape.moveTo(-w + r, -h);
+      shape.lineTo(w - r, -h);
+      shape.quadraticCurveTo(w, -h, w, -h + r);
+      shape.lineTo(w, h - r);
+      shape.quadraticCurveTo(w, h, w - r, h);
+      shape.lineTo(-w + r, h);
+      shape.quadraticCurveTo(-w, h, -w, h - r);
+      shape.lineTo(-w, -h + r);
+      shape.quadraticCurveTo(-w, -h, -w + r, -h);
+      add(new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.05, bevelSegments: 5 }),
+        gloss(0xff8fb8, { roughness: 0.3 }), 0, -0.05, -0.06);
+      add(new THREE.ExtrudeGeometry(starShape(0.075, 0.036), { depth: 0.02, bevelEnabled: false }), gloss(0xffffff), 0, -0.05, 0.115);
+      const bubble = gloss(0xdff3ff, { roughness: 0.05, transparent: true, opacity: 0.55 });
+      [[0.18, 0.17, 0.09], [0.29, 0.06, 0.05], [0.04, 0.22, 0.055]].forEach(([x, y, size]) => add(new THREE.SphereGeometry(size, 18, 14), bubble, x, y, 0));
+    } else if (code === "herbal_gel") {
+      add(new THREE.CylinderGeometry(0.17, 0.19, 0.4, 28), gloss(0x2f9e58, { transparent: true, opacity: 0.93 }), 0, -0.07, 0);
+      add(new THREE.CylinderGeometry(0.07, 0.14, 0.09, 24), gloss(0x2f9e58), 0, 0.175, 0);
+      add(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 20), materials.gold, 0, 0.26, 0);
+      add(new THREE.BoxGeometry(0.15, 0.035, 0.05), materials.gold, 0.06, 0.32, 0);
+      add(new THREE.CylinderGeometry(0.185, 0.19, 0.17, 28), standard(0xfffaf0), 0, -0.09, 0);
+      const leaf = add(new THREE.SphereGeometry(0.075, 16, 12), gloss(0x3fae4f), 0, -0.09, 0.19);
+      leaf.scale.set(0.6, 1.15, 0.25);
+      leaf.rotation.z = -0.6;
+    } else if (code === "star_spa") {
+      add(new THREE.CylinderGeometry(0.31, 0.26, 0.24, 30, 1, true), standard(0xb7793f, { side: THREE.DoubleSide, roughness: 0.65 }), 0, -0.08, 0);
+      add(new THREE.CircleGeometry(0.26, 30), standard(0x8a5528), 0, -0.2, 0).rotation.x = -Math.PI / 2;
+      for (const [r, y] of [[0.31, 0.035], [0.285, -0.12]]) add(new THREE.TorusGeometry(r, 0.018, 8, 40), materials.gold, 0, y, 0).rotation.x = Math.PI / 2;
+      add(new THREE.CircleGeometry(0.295, 30), gloss(0x7fd8e8, { transparent: true, opacity: 0.92 }), 0, 0.015, 0).rotation.x = -Math.PI / 2;
+      const foam = gloss(0xffffff, { roughness: 0.3 });
+      [[-0.14, 0.05, 0.05, 0.085], [0.02, 0.07, -0.08, 0.1], [0.15, 0.04, 0.07, 0.07], [-0.02, 0.04, 0.12, 0.055]].forEach(([x, y, z, size]) => add(new THREE.SphereGeometry(size, 16, 12), foam, x, y, z));
+      const star = add(new THREE.ExtrudeGeometry(starShape(0.095, 0.045), { depth: 0.03, bevelEnabled: false }), materials.gold, 0.09, 0.24, 0);
+      star.rotation.z = -0.3;
+    } else if (code === "soft_brush") {
+      const handle = gloss(0x8b5cf6);
+      const back = add(new THREE.SphereGeometry(0.17, 24, 18), handle, 0, 0.05, 0);
+      back.scale.set(1.45, 0.55, 0.9);
+      const grip = add(new THREE.CylinderGeometry(0.045, 0.06, 0.28, 16), handle, 0.3, 0.1, 0);
+      grip.rotation.z = -1.3;
+      add(new THREE.ExtrudeGeometry(starShape(0.065, 0.03), { depth: 0.02, bevelEnabled: false }), materials.gold, 0, 0.15, 0).rotation.x = -Math.PI / 2;
+      const bristle = standard(0xffe4f0, { roughness: 0.6 });
+      for (let x = -3; x <= 3; x++) for (let z = -2; z <= 2; z++) {
+        if (x * x / 11 + z * z / 6 > 1) continue;
+        add(new THREE.CylinderGeometry(0.014, 0.01, 0.13, 6), bristle, x * 0.058, -0.075, z * 0.048);
+      }
+    } else if (code === "skin_shard") {
+      const crystal = gloss(0x8b5cf6, { emissive: LUMI.vivid(0x4c1d95), emissiveIntensity: 0.6, transparent: true, opacity: 0.9 });
+      for (const [x, y, size, tilt] of [[0, 0.03, 1, 0.08], [-0.19, -0.09, 0.62, 0.55], [0.19, -0.07, 0.7, -0.5]]) {
+        const shard = add(new THREE.OctahedronGeometry(0.17, 0), crystal, x, y, 0);
+        shard.scale.set(0.75 * size, 1.65 * size, 0.75 * size);
+        shard.rotation.z = tilt;
+      }
+      add(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshBasicMaterial({ color: LUMI.vivid(0xf5d0fe) }), 0, 0.03, 0.1).scale.set(0.8, 1.6, 0.8);
+      add(new THREE.TorusGeometry(0.33, 0.015, 8, 40), materials.gold, 0, -0.03, 0).rotation.x = Math.PI * 0.42;
     } else {  // star_milk
       const glass = gloss(0xdff3ff, { roughness: 0.05, transparent: true, opacity: 0.36, depthWrite: false });
       add(new THREE.CylinderGeometry(0.185, 0.15, 0.36, 28, 1, true), standard(0xfffaf0, { roughness: 0.5, side: THREE.DoubleSide }), 0, -0.05, 0).scale.set(0.93, 0.82, 0.93);
@@ -77,5 +217,5 @@
     return group;
   }
 
-  Object.assign(LUMI, { createItem });
+  Object.assign(LUMI, { createItem, ITEM_CODES, CARE_COLORS });
 })(typeof window === "undefined" ? globalThis : window);

@@ -22,7 +22,7 @@ def admin_lumi_page():
         abort(404)
     resp = make_response(render_template(
         "admin/lumi.html", active_page="lumi", providers=lumi_settings.PROVIDERS,
-        items=[item for item in catalog.ITEMS.values() if not item.daily],
+        items=[item for item in catalog.ITEMS.values() if item.sold],
         token_limits=(lumi_settings.MIN_OUTPUT_TOKENS, lumi_settings.MAX_OUTPUT_TOKENS)))
     resp.headers["Cache-Control"] = "private, no-store, max-age=0"
     return resp
@@ -67,7 +67,7 @@ def _config(db) -> dict:
     conf = lumi_settings.load(db)
     return {**conf, "token": lumi_settings.token_status(db, conf["ai"]),
             "effective_prices": {item.code: lumi_settings.price_of(conf, item)
-                                 for item in catalog.ITEMS.values() if not item.daily}}
+                                 for item in catalog.ITEMS.values() if item.sold}}
 
 
 @api("/overview")
@@ -131,8 +131,8 @@ def admin_lumi_ai_test():
     result = {"target": draft["base_url"], "model": draft["model"], "provider": draft["provider"],
               "is_saved_config": same, "at": clock.now()}
     try:
-        sample = {"nickname": "bạn", "level": 1, "title": "Mầm Sao Nhỏ", "points": 0, "mood": "calm",
-                  "stats": {"fullness": 70, "energy": 80, "happiness": 70}}
+        sample = {"nickname": "bạn", "level": 1, "title": "Mầm Sao Nhỏ", "points": 0, "mood": "calm", "streak": 1,
+                  "stats": {"fullness": 70, "energy": 80, "happiness": 70, "cleanliness": 80}}
         reply = ai_client.ask(draft, token, chat.build_prompt(saved, sample, {}),
                               [{"role": "user", "content": "Chào LUMI, hôm nay cậu thế nào?"}])
         result.update(success=True, latency_ms=reply.latency_ms, reply=reply.text, emotion=reply.emotion,

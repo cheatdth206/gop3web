@@ -5660,7 +5660,8 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         low_text = text.lower()
         cmd = low_text.split()[0].split("@")[0] if low_text else ""
 
-        if cmd == "/start":
+        if cmd == "/start" and not (customer_account.enabled()
+                                    and re.fullmatch(r"/start(@\w+)? lumi(_[a-z0-9]{8})?", low_text)):
             parts = text.split(None, 1)
             start_arg = parts[1].strip() if len(parts) > 1 else ""
             if re.fullmatch(r"webnap_[a-f0-9]{32}", start_arg):
@@ -5695,9 +5696,11 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             )
             return {"handled": True, **res}
 
-        if customer_account.enabled() and (cmd in ("/lumi", "/diem") or low_text == "/start lumi"):
+        if customer_account.enabled() and cmd in ("/lumi", "/diem", "/start"):
             _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
             sess.commit()
+            if cmd == "/start" and "_" in low_text and wallet_user is not None:
+                customer_account.invite(chat_id, text.rsplit("_", 1)[1])
             card, markup = customer_account.handle("acc:me" if cmd == "/diem" else "lumi:open", chat_id)
             send_customer_message(chat_id, card, reply_markup=markup)
             return {"handled": True, "action": "lumi_card", "state": STATE_IDLE}

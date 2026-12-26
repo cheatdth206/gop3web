@@ -7,6 +7,7 @@
    | hungry    | slightly deflated       | shallow        | worried brows, small mouth   | slow, dim              | perks up for a moment   |
    | sleepy    | nods, headset droops    | long           | heavy lids                   | very slow, violet      | lids open half way      |
    | lonely    | small, looks at you     | quiet          | big eyes, worried brows      | a little slower        | cheeks light up         |
+   | dirty     | leans, ill at ease      | even           | wry mouth, grey specks       | a little slower, dull  | hopes for a wash        |
    | asleep    | lies low, tilted        | slow and deep  | closed arcs, sleep bubble    | crawls, night light    | wiggles, stays asleep   |
 
    Layers, from weakest to strongest: mood < emotion of a spoken line < act (petted < playing < eating < bath
@@ -38,6 +39,8 @@
       lid: 0.5, smile: 0.35, mouthWidth: 0.7, cheek: 0.95, orbit: 0.38, spin: 0.45, light: 0.6, flame: 0.5, droop: 0.8, ...color(0x8b8cf8) },
     lonely: { bob: 0.75, bobSpeed: 0.8, arms: 0.07, armSpeed: 2, breath: 0.85, breathSpeed: 0.85, sag: 0.3, nod: 0.05, brow: 0.8,
       eyeSize: 1.1, smile: -0.12, mouthWidth: 0.62, cheek: 0.8, orbit: 0.75, spin: 0.8, light: 0.65, droop: 0.25, ...color(0x818cf8) },
+    dirty: { bob: 0.85, bobSpeed: 0.9, tilt: 1.3, roll: 0.07, arms: 0.14, armSpeed: 3.6, sag: 0.25, brow: 0.45, lid: 0.18, smile: -0.2,
+      mouthWidth: 0.78, cheek: 0.6, orbit: 0.75, spin: 0.8, light: 0.62, ...color(0xa8a29e) },
     asleep: { bob: 0.35, bobSpeed: 0.38, tilt: 0.5, lift: -0.2, nod: 0.1, roll: 0.13, arms: 0.025, armSpeed: 0.9, breath: 1.75,
       breathSpeed: 0.42, sag: 0.25, doze: 1, smile: 0.45, mouthWidth: 0.55, bubble: 1, cheek: 1.1, orbit: 0.2, spin: 0.25,
       light: 0.4, night: 1, flame: 0.2, droop: 1, ...color(0x8b8cf8) },

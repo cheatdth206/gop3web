@@ -13,7 +13,10 @@ from functools import wraps
 from flask import Blueprint, current_app, g, jsonify, render_template, request
 
 from models_lumi import LumiPet
-from services.lumi import chat, clock, links, pets, points, settings as lumi_settings
+from services.lumi import (
+    chat, clock, codex, expedition, growth, links, pets, points, quests, quiz, referral, settings as lumi_settings,
+    training,
+)
 from services.lumi.auth import MESSAGES, require_owner
 from validation import safe_json_dict
 
@@ -96,6 +99,7 @@ def _pet(db) -> LumiPet:
 def lumi_open():
     """First call of a visit: the pet exists afterwards and recent orders have been counted."""
     links.open_pet(_me())
+    visit = links.visit(_me())
     syncing = False
     if lumi_settings.points_enabled():
         with lumi_settings.new_session() as db:
@@ -107,7 +111,17 @@ def lumi_open():
             except Exception:  # The visit goes on with the points confirmed so far.
                 logger.exception("lumi_open_sync_failed")
                 syncing = True
-    return {**_overview(), "syncing": syncing}
+    referral.try_settle(_me())
+    return {**_overview(), "syncing": syncing, "visit": visit}
+
+
+def _hub(db, pet, conf) -> dict:
+    """The little numbers on the feature buttons."""
+    today = quiz.status(db, pet.user_id, conf)
+    trips = expedition.status(db, pet)["running"]
+    return {"quests": quests.board(db, pet, conf)["claimable"],
+            "quiz": {"enabled": today["enabled"], "used": today["answered"], "limit": today["limit"]},
+            "expeditions": {"running": len(trips), "ready": sum(1 for trip in trips if trip["ready"])}}
 
 
 def _overview() -> dict:
@@ -115,7 +129,13 @@ def _overview() -> dict:
         conf = lumi_settings.load(db)
         pet = _pet(db)
         return {"ok": True, "state": pets.snapshot(db, pet, conf), "moments": pets.moments(db, pet),
-                "chat": chat.terms(db, pet.user_id, conf), "shop": pets.shop(conf)}
+                "chat": chat.terms(db, pet.user_id, conf), "shop": pets.shop(conf), "hub": _hub(db, pet, conf)}
+
+
+def _read(view) -> dict:
+    """One private read: ``view(db, pet, conf)``."""
+    with lumi_settings.new_session() as db:
+        return {"ok": True, **view(db, _pet(db), lumi_settings.load(db))}
 
 
 @api("/api/lumi/state")
@@ -232,3 +252,136 @@ def lumi_chat():
     with lumi_settings.new_session() as db:
         return {"ok": True, "turns": chat.recent_turns(db, _me()),
                 "chat": chat.terms(db, _me(), lumi_settings.load(db))}
+
+
+@api("/api/lumi/groom", methods=["POST"])
+def lumi_groom():
+    return pets.groom(_me(), _body().get("op"))
+
+
+@api("/api/lumi/wardrobe")
+def lumi_wardrobe():
+    return _read(lambda db, pet, conf: {"skins": pets.skins(db, pet.user_id, conf),
+                                        "state": pets.snapshot(db, pet, conf)})
+
+
+@api("/api/lumi/quests")
+def lumi_quests():
+    return _read(lambda db, pet, conf: {"board": quests.board(db, pet, conf)})
+
+
+@api("/api/lumi/quests/claim", methods=["POST"])
+def lumi_quest_claim():
+    data = _body()
+    return quests.claim(_me(), data.get("op"), data.get("quest"))
+
+
+@api("/api/lumi/quiz")
+def lumi_quiz():
+    return _read(lambda db, pet, conf: {"quiz": quiz.status(db, pet.user_id, conf)})
+
+
+@api("/api/lumi/quiz/next", methods=["POST"])
+def lumi_quiz_next():
+    return quiz.next_question(_me())
+
+
+@api("/api/lumi/quiz/answer", methods=["POST"])
+def lumi_quiz_answer():
+    data = _body()
+    result = quiz.answer(_me(), data.get("attempt"), data.get("choice"))
+    referral.try_settle(_me())
+    return result
+
+
+@api("/api/lumi/growth")
+def lumi_growth():
+    return _read(lambda db, pet, conf: {"growth": growth.status(db, pet), "state": pets.snapshot(db, pet, conf)})
+
+
+@api("/api/lumi/growth/evolve", methods=["POST"])
+def lumi_evolve():
+    data = _body()
+    return growth.evolve(_me(), data.get("op"), data.get("cost"))
+
+
+@api("/api/lumi/growth/room", methods=["POST"])
+def lumi_room():
+    data = _body()
+    return growth.upgrade_room(_me(), data.get("op"), data.get("cost"))
+
+
+@api("/api/lumi/growth/upgrade", methods=["POST"])
+def lumi_upgrade():
+    data = _body()
+    return growth.upgrade_skill(_me(), data.get("op"), data.get("code"), data.get("cost"))
+
+
+@api("/api/lumi/growth/craft", methods=["POST"])
+def lumi_craft():
+    data = _body()
+    return growth.craft(_me(), data.get("op"), data.get("item"))
+
+
+@api("/api/lumi/train")
+def lumi_train():
+    return _read(lambda db, pet, conf: {"training": training.status(db, pet.user_id)})
+
+
+@api("/api/lumi/train/start", methods=["POST"])
+def lumi_train_start():
+    return training.start(_me(), _body().get("op"))
+
+
+@api("/api/lumi/train/finish", methods=["POST"])
+def lumi_train_finish():
+    data = _body()
+    return training.finish(_me(), data.get("op"), data.get("lesson"), data.get("taps"))
+
+
+@api("/api/lumi/expeditions")
+def lumi_expeditions():
+    return _read(lambda db, pet, conf: {"expeditions": expedition.status(db, pet)})
+
+
+@api("/api/lumi/expeditions/start", methods=["POST"])
+def lumi_expedition_start():
+    data = _body()
+    return expedition.start(_me(), data.get("op"), data.get("zone"))
+
+
+@api("/api/lumi/expeditions/claim", methods=["POST"])
+def lumi_expedition_claim():
+    data = _body()
+    return expedition.claim(_me(), data.get("op"), data.get("id"))
+
+
+@api("/api/lumi/referral")
+def lumi_referral():
+    from services.telegram_customer_service import get_customer_bot_username
+
+    bot = get_customer_bot_username()
+
+    def work(db):
+        _pet(db)
+        return referral.summary(db, _me(), bot, lumi_settings.load(db))
+
+    return {"ok": True, "referral": points.run(work)}
+
+
+@api("/api/lumi/referral/redeem", methods=["POST"])
+def lumi_referral_redeem():
+    data = _body()
+    result = referral.redeem(_me(), data.get("op"), data.get("code"))
+    referral.try_settle(_me())
+    return result
+
+
+@api("/api/lumi/codex")
+def lumi_codex():
+    return _read(lambda db, pet, conf: {"codex": codex.book(db, pet, conf)})
+
+
+@api("/api/lumi/leaderboard")
+def lumi_leaderboard():
+    return _read(lambda db, pet, conf: {"board": codex.leaderboard(db, pet.user_id)})

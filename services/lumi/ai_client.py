@@ -186,7 +186,22 @@ _SCHEMA = {
 }
 
 
-def _openai_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool) -> tuple[str, dict, dict]:
+def _gemini_schema(schema: dict) -> dict:
+    """The same JSON schema in Gemini's spelling (upper-case type names)."""
+    result = {"type": schema["type"].upper()}
+    if "enum" in schema:
+        result["enum"] = schema["enum"]
+    if "properties" in schema:
+        result["properties"] = {name: _gemini_schema(value) for name, value in schema["properties"].items()}
+    if "items" in schema:
+        result["items"] = _gemini_schema(schema["items"])
+    if "required" in schema:
+        result["required"] = schema["required"]
+    return result
+
+
+def _openai_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool,
+                    schema: dict) -> tuple[str, dict, dict]:
     body = {"model": ai["model"], "messages": [{"role": "system", "content": system}, *messages]}
     # OpenAI and OpenRouter replaced ``max_tokens``; most self-hosted servers only know the old name.
     body["max_tokens" if ai["provider"] == "custom" else "max_completion_tokens"] = ai["max_tokens"]
@@ -196,12 +211,12 @@ def _openai_request(ai: dict, token: str, system: str, messages: list[dict], pla
     return f"{ai['base_url']}/chat/completions", {"Authorization": f"Bearer {token}"}, body
 
 
-def _gemini_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool) -> tuple[str, dict, dict]:
+def _gemini_request(ai: dict, token: str, system: str, messages: list[dict], plain: bool,
+                    schema: dict) -> tuple[str, dict, dict]:
     config = {"maxOutputTokens": ai["max_tokens"], "responseMimeType": "application/json"}
     if not plain:
         config["temperature"] = ai["temperature"]
-        config["responseSchema"] = {**_SCHEMA, "type": "OBJECT", "properties": {
-            "reply": {"type": "STRING"}, "emotion": {"type": "STRING", "enum": list(EMOTIONS)}}}
+        config["responseSchema"] = _gemini_schema(schema)
         if not re.match(r"(models/)?gemini-[12]\b", ai["model"]):  # Those know no levels and answer 400.
             config["thinkingConfig"] = {"thinkingLevel": "LOW"}
     body = {
@@ -271,7 +286,9 @@ def parse_reply(text) -> tuple[str, str]:
     return reply, data["emotion"]
 
 
-def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float = TIMEOUT_SECONDS) -> Reply:
+def _complete(ai: dict, token: str, system: str, messages: list[dict], timeout: float,
+              schema: dict) -> tuple[str, int]:
+    """The provider's text answer and how long it took, or ``AIError``."""
     if not ai.get("model") or not ai.get("base_url"):
         raise AIError("unconfigured")
     if not token:
@@ -285,7 +302,7 @@ def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float 
                       else (_openai_request, _openai_text))
     started = time.monotonic()
     for plain in (False, True):
-        url, auth, body = build(ai, token, system, messages, plain)
+        url, auth, body = build(ai, token, system, messages, plain, schema)
         left = timeout - (time.monotonic() - started)
         if left <= 0.5:
             raise AIError("timeout")
@@ -300,8 +317,27 @@ def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float 
         text = extract(json.loads(raw))
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise AIError("bad_format", status) from None
+    return text, int((time.monotonic() - started) * 1000)
+
+
+def ask(ai: dict, token: str, system: str, messages: list[dict], timeout: float = TIMEOUT_SECONDS) -> Reply:
+    text, latency = _complete(ai, token, system, messages, timeout, _SCHEMA)
     reply, emotion = parse_reply(text)
-    return Reply(reply, emotion, int((time.monotonic() - started) * 1000))
+    return Reply(reply, emotion, latency)
+
+
+def ask_json(ai: dict, token: str, system: str, messages: list[dict], schema: dict,
+             timeout: float = TIMEOUT_SECONDS) -> tuple[dict, int]:
+    """A JSON object of the asked shape. The caller checks its values."""
+    text, latency = _complete(ai, token, system, messages, timeout, schema)
+    match = re.search(r"\{.*\}", text, re.S) if isinstance(text, str) else None
+    try:
+        data = json.loads(match.group(0)) if match else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise AIError("bad_format", 200)
+    return data, latency
 
 
 def diagnostic_message(error: AIError, provider: str) -> str:

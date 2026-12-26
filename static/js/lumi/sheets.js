@@ -5,14 +5,19 @@
   const LUMI = (root.LUMI = root.LUMI || {});
   const { h, icon, number, duration } = LUMI;
 
-  const STAT = { fullness: ["No", "food"], energy: ["Năng lượng", "bolt"], happiness: ["Vui vẻ", "heart"], exp: ["EXP", "star"] };
-  const KIND = { food: "Món ăn", care: "Chăm sóc", aura: "Hào quang", accessory: "Phụ kiện", skin: "Skin" };
-  const FREE_SKINS = [["light", "Bento Gốc"], ["anime-paper", "Sakura Locket"], ["dark", "Arena Cyber"], ["holo", "Liquid Holo"]];
-  const SOURCES = { order_base: "receipt", order_adjust: "receipt", welcome_bonus: "gift", purchase: "shop", chat_fee: "chat", staff_adjust: "star", merge: "star" };
+  const STAT = { fullness: ["No", "food"], energy: ["Năng lượng", "bolt"], happiness: ["Vui vẻ", "heart"], cleanliness: ["Sạch", "bath"], exp: ["EXP", "star"] };
+  const KIND = { food: "Món ăn", care: "Chăm sóc", tool: "Dụng cụ", aura: "Hào quang", accessory: "Phụ kiện", skin: "Skin" };
+  const RARITY = { common: "Common", rare: "Rare", epic: "Epic", legendary: "Legendary", mythic: "Mythic" };
+  const THEMES = [["", "Tất cả"], ["classic", "Cổ điển"], ["cyber", "Cyberpunk"], ["myth", "Thần thoại"], ["royal", "Hoàng gia"],
+    ["cosmos", "Vũ trụ"], ["element", "Nguyên tố"], ["festival", "Lễ hội"]];
+  const SOURCES = { order_base: "receipt", order_adjust: "receipt", welcome_bonus: "gift", purchase: "shop", chat_fee: "chat", staff_adjust: "star", merge: "star",
+    quest: "check", quiz: "quiz", referral: "users", expedition: "rocket", training: "bolt", upgrade: "up" };
+  const art = (code) => (/^(item|skin)-/.test(code) ? code : code.startsWith("skin_") && code !== "skin_shard" ? `skin-${code}` : `item-${code}`);
+  const badge = (rarity) => LUMI.h("span", { class: "rarity", "data-rarity": rarity }, RARITY[rarity] || rarity);
 
   function createDrawers(app) {
     const { sheets, audio, haptic } = app;
-    const picture = (code, name) => h("img", { class: "item-picture", src: app.images(/^(item|skin)-/.test(code) ? code : code.startsWith("skin_") ? `skin-${code}` : `item-${code}`), alt: name || "", width: 96, height: 96, decoding: "sync" });
+    const picture = (code, name) => h("img", { class: "item-picture", src: app.images(art(code)), alt: name || "", width: 96, height: 96, decoding: "sync" });
     const owned = (item) => app.state.inventory[item.code] || 0;
     const find = (code) => app.shop.find((item) => item.code === code);
     const points = (value) => h("span", { class: "points" }, icon("star"), `${number(value)} điểm`);
@@ -56,14 +61,14 @@
     function card(item, onPick) {
       const have = item.daily ? app.state.daily_ready : owned(item) > 0;
       const worn = item.permanent && app.state[item.kind] === item.code;
-      return h("button", { type: "button", class: "card", "data-key": item.code, "data-have": String(have), onclick: () => onPick(item) },
-        picture(item.code), h("span", { class: "card-name" }, item.name),
+      return h("button", { type: "button", class: "card", "data-key": item.code, "data-have": String(have), "data-rarity": item.rarity, onclick: () => onPick(item) },
+        picture(item.code), item.rarity ? badge(item.rarity) : null, h("span", { class: "card-name" }, item.name),
         h("span", { class: "card-status" }, worn ? icon("check") : have ? icon(item.daily ? "gift" : "bag") : item.daily ? icon("clock") : icon("star"), worn ? "Đang mặc" : status(item)));
     }
 
     /** Use one item now: from storage, today's free one, or bought with one clear confirmation. */
     function useButtons(item, sheet) {
-      const verb = item.kind === "care" ? "Tắm bọt" : "Cho LUMI ăn";
+      const verb = item.kind === "care" ? (item.code === "galaxy_foam" ? "Tắm bọt" : "Tắm cho LUMI") : "Cho LUMI ăn";
       const ready = item.daily ? app.state.daily_ready : owned(item) > 0;
       const use = async (price) => { if (await app.use(item, price)) sheet.close(); };
       if (app.state.sleeping) return [note("moon", "LUMI đang ngủ. Đánh thức bé trước nhé."), action([icon("sun"), "Đánh thức LUMI"], async () => { await app.wake(); sheet.refresh(); }, { class: "button button-main" })];
@@ -75,24 +80,53 @@
           { class: "button button-main", disabled: short, "data-key": "use" })];
     }
 
+    function extras(item) {
+      const lines = [];
+      if (item.buff) lines.push(`+${item.buff[0]}% EXP trong ${duration(item.buff[1])}`);
+      if (item.mood) lines.push(`LUMI phấn khích trong ${duration(item.mood[1])}`);
+      if (item.perk) lines.push(`Nội tại: ${item.perk}`);
+      return lines.length ? h("ul", { class: "perks" }, lines.map((line) => h("li", {}, icon("star"), line))) : null;
+    }
+
     function itemPage(item, sheet, buttons) {
       return () => h("div", { class: "detail" }, h("div", { class: "detail-top" }, picture(item.code, item.name),
-        h("div", {}, h("p", { class: "detail-kind" }, KIND[item.kind], h("span", {}, status(item))), h("p", { class: "detail-text" }, item.text),
-          Object.keys(item.gains).length ? gains(item) : null)), buttons(item, sheet));
+        h("div", {}, h("p", { class: "detail-kind" }, item.rarity ? badge(item.rarity) : null, KIND[item.kind], h("span", {}, status(item))), h("p", { class: "detail-text" }, item.text),
+          Object.keys(item.gains).length ? gains(item) : null, extras(item))), buttons(item, sheet));
     }
+
+    /** The soft brush: bought once, used again after a short rest. */
+    function brushButtons(item, sheet) {
+      if (!owned(item)) {
+        const short = app.state.points < item.price;
+        return [bill(item.price), short ? shortNote() : null,
+          action(short ? `Thiếu ${number(item.price - app.state.points)} điểm` : [icon("star"), `Mua dùng mãi · ${number(item.price)} điểm`],
+            async () => { if (await app.buy(item, 1)) sheet.refresh(); }, { class: "button button-main", disabled: short, "data-key": "buy" })];
+      }
+      if (app.state.sleeping) return [note("moon", "LUMI đang ngủ. Đánh thức bé trước nhé.")];
+      const left = app.cooldown("groom");
+      if (left > 0) return [note("info", `LUMI vẫn mượt. Chải tiếp được sau ${duration(left)}.`)];
+      return [action([icon("brush"), "Chải lông cho LUMI"], async () => { if (await app.groom()) sheet.close(); }, { class: "button button-main", "data-key": "groom" })];
+    }
+
+    const buttonsFor = (item) => (item.kind === "tool" ? brushButtons : item.permanent ? wearButtons : useButtons);
 
     function food() {
       sheets.show({ id: "food", title: "Cho LUMI ăn", build: (sheet) => {
-        const open = (item) => sheet.page(item.name, itemPage(item, sheet, useButtons));
+        const open = (item) => sheet.page(item.name, itemPage(item, sheet, useButtons), () => app.setPreview(null));
         return h("div", { class: "shelf" }, app.shop.filter((item) => item.kind === "food").map((item) => card(item, open)));
       } });
     }
 
     function bath() {
-      const foam = find("galaxy_foam");
-      sheets.show({ id: "bath", title: "Tắm cho LUMI", build: (sheet) => [
-        h("p", { class: "lead" }, icon("clock"), `LUMI vẫn thơm. Lượt tắm miễn phí tiếp theo có sau ${duration(app.cooldown("bathe"))}.`),
-        itemPage(foam, sheet, useButtons)()] });
+      sheets.show({ id: "bath", title: "Tắm và chải lông", build: (sheet) => {
+        const open = (item) => sheet.page(item.name, itemPage(item, sheet, buttonsFor(item)));
+        const left = app.cooldown("bathe");
+        return [
+          h("p", { class: "lead" }, icon(left > 0 ? "clock" : "bath"), left > 0 ? `Lượt tắm miễn phí tiếp theo có sau ${duration(left)}.` : "Lượt tắm miễn phí đang chờ bạn."),
+          left > 0 ? null : action([icon("bath"), "Tắm miễn phí"], async () => { sheet.close(); app.bathe(); }, { class: "button button-main", "data-key": "free-bath" }),
+          h("div", { class: "shelf" }, app.shop.filter((item) => item.kind === "care" || item.kind === "tool").map((item) => card(item, open))),
+        ].filter(Boolean);
+      } });
     }
 
     // --- Shop and storage -----------------------------------------------------------------------------------------
@@ -134,10 +168,10 @@
 
     let tab = "food";
     const TABS = [["food", "Món ăn"], ["aura", "Hào quang"], ["accessory", "Phụ kiện"], ["skin", "Skin"]];
-    const inTab = (item) => item.kind === tab || (tab === "food" && item.kind === "care");
+    const inTab = (item) => item.kind === tab || (tab === "food" && item.kind === "care") || (tab === "accessory" && item.kind === "tool");
     const openItem = (item, sheet) => {
       quantity = 1;
-      sheet.page(item.name, itemPage(item, sheet, item.permanent ? wearButtons : stockButtons), () => app.setPreview(null));
+      sheet.page(item.name, itemPage(item, sheet, item.permanent ? buttonsFor(item) : stockButtons), () => app.setPreview(null));
     };
 
     function shop(start) {
@@ -152,8 +186,10 @@
       sheets.show({ id: "storage", title: "Kho của LUMI", build: (sheet) => {
         const mine = app.shop.filter((item) => owned(item) > 0 || (item.daily && app.state.daily_ready));
         const groups = [["Dùng được ngay", mine.filter((item) => !item.permanent)], ["Tủ đồ của LUMI", mine.filter((item) => item.permanent)]].filter(([, list]) => list.length);
-        const open = (item) => sheet.page(item.name, itemPage(item, sheet, item.permanent ? wearButtons : useButtons));
+        const open = (item) => sheet.page(item.name, itemPage(item, sheet, buttonsFor(item)), () => app.setPreview(null));
+        const shards = app.state.shards || 0;
         return [
+          shards ? h("p", { class: "lead" }, icon("shirt"), `Bạn đang có ${number(shards)} mảnh trang phục. Ghép skin trong tủ đồ.`) : null,
           ...groups.flatMap(([name, list]) => [h("h3", { class: "group" }, name), h("div", { class: "shelf" }, list.map((item) => card(item, open)))]),
           groups.length ? null : h("div", { class: "empty" }, icon("bag"), h("p", {}, "Kho đang trống. Món bạn mua cất sẽ nằm ở đây.")),
           h("button", { type: "button", class: "button", onclick: () => shop("food") }, icon("shop"), "Sang Cửa hàng"),
@@ -162,18 +198,68 @@
     }
 
     // --- Skins ----------------------------------------------------------------------------------------------------
+    let theme = "";
+
+    /** Every skin there is: owned ones can be worn, the others tried on, bought or pieced together from shards. */
     function skins() {
-      sheets.show({ id: "skins", title: "Đổi áo cho LUMI", build: (sheet) => {
-        const now = app.state.skin;
-        const tile = (code, name, state, run) => h("button", { type: "button", class: "card", "data-key": code, "data-have": "true", "aria-pressed": String(now === code), onclick: run },
-          picture(`skin-${code}`), h("span", { class: "card-name" }, name), h("span", { class: "card-status" }, icon(now === code ? "check" : state === "Miễn phí" ? "gift" : "star"), now === code ? "Đang mặc" : state));
-        return h("div", { class: "shelf" },
-          FREE_SKINS.map(([code, name]) => tile(code, name, "Miễn phí", async () => { if (now !== code && await app.equip("skin", code)) sheet.refresh(); })),
-          app.shop.filter((item) => item.kind === "skin").map((item) => tile(item.code, item.name, status(item), async () => {
-            if (!owned(item)) { sheet.page(item.name, itemPage(item, sheet, wearButtons), () => app.setPreview(null)); return; }
-            if (now !== item.code && await app.equip("skin", item.code)) sheet.refresh();
-          })));
+      let list = null, failed = "";
+      const load = async () => {
+        try {
+          const data = await app.api.get("/api/lumi/wardrobe");
+          list = data.skins;
+          failed = "";
+          app.accept(data.state);
+        } catch (error) { failed = error.message; }
+        sheet.refresh();
+      };
+      const have = (skin) => skin.free || skin.owned || (app.state.inventory[skin.code] || 0) > 0;
+      const tag = (skin) => (app.state.skin === skin.code ? "Đang mặc" : have(skin) ? "Đã có" : skin.price ? `${number(skin.price)} điểm` : `${number(skin.craft)} mảnh`);
+
+      const detail = (code) => () => {
+        const skin = list.find((entry) => entry.code === code);
+        const worn = app.state.skin === code, mine = have(skin), shards = app.state.shards || 0;
+        const trying = app.preview && app.preview.skin === code;
+        const item = find(code);
+        const short = Boolean(item) && app.state.points < item.price;
+        return h("div", { class: "detail" },
+          h("div", { class: "detail-top" }, picture(skin.free ? `skin-${code}` : code, skin.name),
+            h("div", {}, h("p", { class: "detail-kind" }, badge(skin.rarity), skin.theme_name, h("span", {}, tag(skin))),
+              h("p", { class: "detail-text" }, skin.text),
+              skin.perk ? h("ul", { class: "perks" }, h("li", {}, icon("star"), `Nội tại: ${skin.perk}`)) : null)),
+          worn ? null : h("button", { type: "button", class: "button", "aria-pressed": String(Boolean(trying)), "data-key": "preview", onclick: () => {
+            app.setPreview(trying ? null : { skin: code });
+            haptic.select();
+            sheet.refresh();
+          } }, icon("eye"), trying ? "Dừng xem thử" : "Xem thử trên LUMI"),
+          worn ? note("info", "LUMI đang mặc bộ này.") : null,
+          !worn && mine ? action([icon("check"), "Mặc cho LUMI"], async () => { if (await app.equip("skin", code)) sheet.refresh(); }, { class: "button button-main", "data-key": "wear" }) : null,
+          !mine && item ? bill(item.price) : null,
+          !mine && item ? action(short ? `Thiếu ${number(item.price - app.state.points)} điểm` : [icon("star"), `Mua dùng mãi · ${number(item.price)} điểm`], async () => {
+            if (await app.buy(item, 1)) { await app.equip("skin", code); await load(); }
+          }, { class: `button ${short ? "" : "button-main"}`, disabled: short, "data-key": "buy" }) : null,
+          !mine && skin.craft ? action([icon("shirt"), `Ghép bằng mảnh · ${number(shards)}/${number(skin.craft)}`], async () => {
+            if (await app.craft(code)) await load();
+          }, { disabled: shards < skin.craft, "data-key": "craft" }) : null,
+          !mine && !item ? note("info", "Skin này không bán. Kiếm mảnh trang phục từ thám hiểm, nhiệm vụ tuần và thành tựu rồi ghép.") : null);
+      };
+
+      const tile = (skin) => h("button", { type: "button", class: "card", "data-key": skin.code, "data-have": String(have(skin)), "data-rarity": skin.rarity,
+        "aria-pressed": String(app.state.skin === skin.code), onclick: () => sheet.page(skin.name, detail(skin.code), () => app.setPreview(null)) },
+        picture(`skin-${skin.code}`), badge(skin.rarity), h("span", { class: "card-name" }, skin.name),
+        h("span", { class: "card-status" }, icon(app.state.skin === skin.code ? "check" : have(skin) ? "gift" : skin.price ? "star" : "shirt"), tag(skin)));
+
+      const sheet = sheets.show({ id: "skins", title: "Tủ skin", build: () => {
+        if (failed) return h("div", { class: "empty" }, icon("wifi"), h("p", {}, failed), action("Thử lại", load));
+        if (!list) return h("p", { class: "lead", role: "status" }, "Đang mở tủ đồ…");
+        const shown = list.filter((skin) => !theme || skin.theme === theme);
+        return [
+          h("p", { class: "lead" }, icon("shirt"), `Đã sưu tầm ${list.filter(have).length}/${list.length} skin · ${number(app.state.shards || 0)} mảnh`),
+          h("div", { class: "chips", role: "group", "aria-label": "Chủ đề" }, THEMES.map(([code, name]) => h("button", { type: "button", class: "chip", "data-key": `theme-${code || "all"}`,
+            "aria-pressed": String(theme === code), onclick: () => { theme = code; haptic.select(); sheet.refresh(); } }, name))),
+          h("div", { class: "shelf" }, shown.map(tile)),
+        ];
       } });
+      load();
     }
 
     // --- Chat -----------------------------------------------------------------------------------------------------
@@ -314,7 +400,7 @@
       } });
     }
 
-    return { food, bath, shop, storage, skins, chat, history, profile, forgetChat() { talk.turns = null; } };
+    return { food, bath, shop, storage, skins, chat, history, profile, action, note, bill, shortNote, picture, points, forgetChat() { talk.turns = null; } };
   }
 
   Object.assign(LUMI, { createDrawers });

@@ -27,6 +27,11 @@ BY_MOOD = {
         Line("Độ no của mình còn {fullness} thôi. Một ly sữa sao là mình tươi liền!", "hungry"),
         Line("Mình vẫn cười được, mà nếu có miếng mochi thì cười to hơn đó.", "hungry"),
     ],
+    "dirty": [
+        Line("Ui, mình lấm lem quá {name} ơi. Tắm cho mình một cái nha?", "hungry"),
+        Line("Độ sạch còn {cleanliness} thôi. Bọt xà phòng đâu rồi ta?", "wink"),
+        Line("Lông mình rối hết cả lên. Chải cho mình xíu đi mà.", "love"),
+    ],
     "sleepy": [
         Line("Mắt mình cứ díp lại… {name} cho mình ngủ một giấc nha?", "sleepy"),
         Line("Năng lượng còn {energy} thôi, tai nghe cũng thấy nặng ghê.", "sleepy"),
@@ -87,15 +92,25 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", "".join(ch for ch in folded if unicodedata.category(ch) != "Mn"))
 
 
+STREAK_LINES = [
+    Line("{streak} ngày liền {name} ghé thăm mình đó! Mình để dành một cái ôm thật to.", "love"),
+    Line("Chuỗi {streak} ngày rồi nè. Giữ phong độ nha {name}!", "proud"),
+]
+
+
 def pick(state: dict, message: str = "", avoid=()) -> Line:
     """A line that fits the state and the topic, and was not just said."""
     pool: list[Line] = []
     if state["mood"] != "asleep":
         plain = _plain(message)
         pool = next((lines for pattern, lines in BY_TOPIC if re.search(pattern, plain)), [])
+    streak = state.get("streak", 0)
     values = {"name": state["nickname"], "level": state["level"], "title": state["title"],
-              "points": state["points"], **state["stats"]}
-    options = [Line(_fill(line.text, values), line.emotion) for line in (pool or BY_MOOD[state["mood"]])]
+              "points": state["points"], "streak": streak, **state["stats"]}
+    fitting = BY_MOOD[state["mood"]]
+    if streak >= 3 and state["mood"] in ("calm", "energetic"):
+        fitting = fitting + STREAK_LINES
+    options = [Line(_fill(line.text, values), line.emotion) for line in (pool or fitting)]
     said = set(avoid)
     fresh = [line for line in options if line.text not in said]
     if not fresh and pool:

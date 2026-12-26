@@ -31,7 +31,11 @@
 
     function draw() {
       const look = { ...state, ...preview };
-      const pose = chewing ? "chewing" : state.sleeping ? "asleep" : emotion || state.mood;
+      const wished = chewing ? "chewing" : state.sleeping ? "asleep" : emotion || state.mood;
+      const pose = POSES.includes(wished) ? wished : "lonely";  // no picture of its own for "dirty"
+      const skin = LUMI.SKIN_LOOKS && LUMI.SKIN_LOOKS[look.skin];
+      scene.dataset.rarity = (skin && skin.rarity) || "";
+      scene.dataset.dirty = String(!state.sleeping && state.mood === "dirty");
       body.style.backgroundImage = `url("${images(`lite-${look.skin}`)}")`;
       body.style.backgroundPosition = extra.style.backgroundPosition = cell(POSES.indexOf(pose));
       for (const [node, code] of [[aura, look.aura], [extra, look.accessory]]) {
@@ -127,7 +131,7 @@
       react: feel,
       shake() { move(body, [{ translate: "0" }, { translate: "-3%" }, { translate: "3%" }, { translate: "0" }], 0.4); },
       async feed(code) {
-        if (code === "galaxy_foam") { await this.bathe(); return; }
+        if (LUMI.CARE_COLORS && LUMI.CARE_COLORS[code]) { await this.bathe(); return; }
         const item = document.createElement("img");
         item.src = images(`item-${code}`);
         item.alt = "";
@@ -158,6 +162,21 @@
         beam.remove();
         feel("joy", 2);
         sparks("star", 5);
+      },
+      async groom() {
+        const brush = document.createElement("img");
+        brush.src = images("item-soft_brush");
+        brush.alt = "";
+        brush.className = "lite-item";
+        scene.appendChild(brush);
+        audio.purr(true);
+        await brush.animate([{ transform: "translate(-150%,-160%)" }, { transform: "translate(50%,-90%)" }, { transform: "translate(-150%,-30%)" },
+          { transform: "translate(50%,30%)" }], { duration: reduced ? 500 : 1800, easing: "ease-in-out" }).finished.catch(() => null);
+        brush.remove();
+        audio.purr(false);
+        haptic.success();
+        sparks("heart", 6);
+        feel("love", 2.2);
       },
       async arrive() {
         lights.forEach((node) => { node.style.visibility = "hidden"; });

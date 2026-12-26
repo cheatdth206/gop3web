@@ -39,6 +39,31 @@
 .lumi-customer p strong { color: var(--admin-text); font-size: .95rem; }
 #lumiLedgerWrap { margin-top: 12px; }
 #lumiMore, #lumiSyncRun { margin-top: 12px; }
+.lumi-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; margin-top: 16px; }
+.lumi-charts h3, .lumi-block h3 { font-size: .95rem; margin: 0 0 8px; }
+.lumi-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .82rem; }
+.lumi-bars li { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; gap: 8px; align-items: center; }
+.lumi-bars .lumi-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--admin-text-secondary); }
+.lumi-bars .lumi-bar-track { height: 10px; border-left: 1.5px solid var(--admin-border-subtle); }
+.lumi-bars .lumi-bar-track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--primary); }
+.lumi-bars b { font-variant-numeric: tabular-nums; text-align: right; min-width: 3ch; }
+.lumi-block { margin-top: 20px; padding-top: 16px; border-top: 1.5px solid var(--admin-border-subtle); min-width: 0; }
+.lumi-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+.lumi-filter .form-group { flex: 1 1 170px; margin: 0; }
+.lumi-filter .lumi-actions { margin: 0; }
+.lumi-pager { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; margin-top: 12px; font-size: .86rem; }
+.lumi-gift { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 12px 0; }
+.lumi-gift .form-group { flex: 1 1 200px; margin: 0; }
+.lumi-gift .lumi-qty { flex: 0 1 110px; }
+.lumi-gift ul { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.lumi-gift ul:empty { display: none; }
+.lumi-gift li { display: flex; align-items: center; gap: 6px; padding: 2px 2px 2px 12px; border: 1.5px solid var(--admin-border-subtle); border-radius: 99px; font-size: .84rem; font-weight: 700; }
+.lumi-gift li button { min-width: 44px; border: 0; background: transparent; color: var(--admin-text); cursor: pointer; }
+.lumi-quiz { margin: 0 0 8px; padding: 10px 12px; border: 1.5px solid var(--admin-border-subtle); border-radius: 10px; font-size: .86rem; }
+#lpDetail[hidden] { display: none; }
+#lpQuestProgress { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); column-gap: 24px; }
+#lpQuests input[type="number"] { width: 92px; }
+#lpQuests td input[type="checkbox"] { width: 22px; height: 22px; }
 @media (max-width: 640px) {
   .lumi-actions > button { flex: 1 1 100%; }
   .lumi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

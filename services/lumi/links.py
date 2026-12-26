@@ -8,7 +8,7 @@ from sqlalchemy import or_
 
 from models_lumi import LumiOutbox, LumiPet
 import models
-from services.lumi import auth, outbox, pets, points, settings as lumi_settings
+from services.lumi import auth, care, clock, outbox, pets, points, referral, settings as lumi_settings
 
 logger = logging.getLogger("dth.lumi.links")
 
@@ -26,14 +26,28 @@ def open_pet(user_id: str, announce: bool = False) -> list[int]:
         conf = lumi_settings.load(db)
         if auth.is_banned(db, user.telegram_id) or not lumi_settings.allowed(conf, user.telegram_id):
             return []
-        pet, _created = pets.ensure_pet(db, user)
+        pet, created = pets.ensure_pet(db, user)
         if lumi_settings.points_enabled() and pet.bonus_at is None:
             points.grant_welcome_bonus(db, user, conf["economy"]["welcome_bonus"])
+        if created:
+            referral.on_pet_created(db, user, pet, conf)
         if not announce or not lumi_settings.bots_enabled():
             return []
         card = outbox.put(db, "welcome", user_id, user.telegram_id)
         db.query(LumiOutbox).filter(LumiOutbox.id == card).update({"message_id": None}, synchronize_session=False)
         return [card, outbox.put(db, "menu_on", user_id, user.telegram_id)]
+
+    return points.run(work)
+
+
+def visit(user_id: str) -> dict:
+    """The first opening of a day: the streak grows and a "daily EXP" skin pays."""
+    def work(db):
+        pet = pets._locked(db, user_id)
+        result = care.visit(db, pet, clock.now())
+        if result["daily_exp"]:
+            pet.version = LumiPet.version + 1
+        return result
 
     return points.run(work)
 

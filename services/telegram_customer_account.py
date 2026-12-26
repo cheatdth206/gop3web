@@ -194,6 +194,18 @@ def _sync_menu(chat_id: str, user_id: str) -> bool:
     return outbox.deliver([row_id]) == 1
 
 
+def invite(chat_id: str, code: str) -> None:
+    """``/start lumi_<code>`` from this verified sender. The gift comes when their pet is created."""
+    from services.lumi import referral
+
+    try:
+        outcome = referral.invite(chat_id, code)
+        if outcome != "recorded":
+            logger.info("lumi_invite_refused reason=%s", outcome)
+    except Exception:
+        logger.exception("lumi_invite_failed")
+
+
 def handle(data: str, chat_id: str, username: str = "", first_name: str = "") -> tuple[str, dict]:
     """The card for one button of this section."""
     action, _, value = data.partition(":")[2].partition(":")

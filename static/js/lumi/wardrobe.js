@@ -227,35 +227,96 @@
       } };
   }
 
+  // --- Evolution: what a grown LUMI carries, whatever it wears ----------------------------------------------------
+
+  /** Stage 2: three star crystals circle. Stage 3 adds a halo behind the head, stage 4 two wings of light. */
+  function form(level) {
+    const group = new THREE.Group();
+    const crystal = (color) => new THREE.MeshStandardMaterial({ color: LUMI.vivid(color), emissive: LUMI.vivid(color), emissiveIntensity: 0.7, roughness: 0.2 });
+    const stones = [0x8b5cf6, 0x22d3ee, 0xfac10a].map((color) => {
+      const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), crystal(color));
+      stone.scale.y = 1.5;
+      group.add(stone);
+      return stone;
+    });
+    let halo = null;
+    const wings = [];
+    if (level >= 3) {
+      halo = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.028, 10, 72), new THREE.MeshBasicMaterial({ color: LUMI.vivid(0xffd23f), transparent: true, opacity: 0.9 }));
+      halo.position.set(0, 0.48, -0.62);
+      group.add(halo);
+    }
+    if (level >= 4) {
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Group();
+        [[0.95, 0.42, 0x8b8cf8], [0.82, 0.05, 0x5eead4], [0.62, -0.3, 0xf9a8d4]].forEach(([length, angle, color]) => {
+          const feather = new THREE.Mesh(new THREE.ConeGeometry(0.13, length, 4), new THREE.MeshBasicMaterial({ color: LUMI.vivid(color), transparent: true, opacity: 0.78, depthWrite: false }));
+          feather.scale.z = 0.18;
+          feather.rotation.z = -side * (Math.PI / 2 - angle);
+          feather.position.set(side * Math.cos(angle) * length * 0.5, Math.sin(angle) * length * 0.5, 0);
+          wing.add(feather);
+        });
+        wing.position.set(side * 0.78, -0.02, -0.55);
+        group.add(wing);
+        wings.push([wing, side]);
+      }
+    }
+    return { group, on: "rig", update(t) {
+      stones.forEach((stone, i) => {
+        const a = t * 0.9 + i * Math.PI * 2 / 3;
+        stone.position.set(Math.cos(a) * 1.42, -0.52 + Math.sin(t * 2 + i) * 0.09, Math.sin(a) * 0.85);
+        stone.rotation.y = t * 1.6 + i;
+      });
+      if (halo) halo.rotation.z = t * 0.25;
+      for (const [wing, side] of wings) wing.rotation.y = side * (0.12 + Math.sin(t * 2.4) * 0.2);
+    } };
+  }
+
+  /** The legendary and mythic skins light up the space around them. */
+  function glow(code) {
+    const look = LUMI.SKIN_LOOKS[code];
+    const group = new THREE.Group();
+    const light = softGlow(look.dust, look.rarity === "mythic" ? 5.4 : 4.6, 0.3);
+    group.add(light);
+    return { group, update(t) { light.material.opacity = 0.26 + 0.1 * Math.sin(t * 1.7); } };
+  }
+
   const AURAS = { aura_sakura: sakura, aura_galaxy: galaxy, aura_pulse: pulse };
   const ACCESSORIES = { bow_sakura: bow, visor_neon: visor, scarf_gold: scarf };
 
   function createWardrobe(stage) {
     const { mascot, cosmos } = stage;
-    const worn = { aura: null, accessory: null };
+    const worn = { aura: null, accessory: null, form: null, glow: null };
     const shift = new THREE.Vector3();
     let clock = 0;
 
+    function maker(slot, code) {
+      if (!code) return null;
+      if (slot === "form") return () => form(Number(code.split("_")[1]));
+      if (slot === "glow") return () => glow(code);
+      return (slot === "aura" ? AURAS : ACCESSORIES)[code] || null;
+    }
+
     function wear(slot, code) {
-      const make = (slot === "aura" ? AURAS : ACCESSORIES)[code];
+      const make = maker(slot, code);
       if (worn[slot] && worn[slot].code === code) return;
       if (worn[slot]) free(worn[slot].group);
       worn[slot] = null;
       if (!make) return;
       const thing = make(cosmos.uniforms);
       thing.code = code;
-      if (slot === "aura") cosmos.group.add(thing.group);
-      else {
+      if (slot === "accessory") {
         thing.group.position.set(...thing.home);
         thing.group.rotation.set(...thing.tilt);
         mascot.rig.add(thing.group);
-      }
+      } else if (thing.on === "rig") mascot.rig.add(thing.group);
+      else cosmos.group.add(thing.group);
       worn[slot] = thing;
     }
 
     stage.onFrame((dt, pose) => {
       clock += dt * (0.35 + 0.65 * Math.min(1.6, pose.orbit));
-      if (worn.aura) worn.aura.update(clock, pose, mascot.time.breath);
+      for (const slot of ["aura", "form", "glow"]) if (worn[slot]) worn[slot].update(clock, pose, mascot.time.breath);
       if (worn.accessory) {
         const { group, home, rest } = worn.accessory;
         mascot.body.shift(rest, shift);

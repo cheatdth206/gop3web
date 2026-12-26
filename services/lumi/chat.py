@@ -16,7 +16,7 @@ import re
 from sqlalchemy import func, update
 
 from models_lumi import LumiChat, LumiDailyQuota, LumiPet
-from services.lumi import ai_client, clock, health, lines, pets, points, settings as lumi_settings
+from services.lumi import ai_client, clock, counters, health, lines, pets, points, settings as lumi_settings
 
 logger = logging.getLogger("dth.lumi.chat")
 
@@ -195,6 +195,7 @@ def _settle(user_id: str, row_id: int, reply: ai_client.Reply | None, reason: st
                      latency_ms=reply.latency_ms) and row.charge == "paid" and row.fee:
             points.post(db, user_id, -row.fee, kind="chat_fee", source="chat", biz_key=f"chat:{row_id}", spend=True,
                         from_hold=row.fee, ref=str(row_id), note="Lượt trò chuyện AI")
+        counters.bump(db, user_id, "chat", clock.now())
         db.flush()
         db.refresh(row)
         db.refresh(pet)
@@ -263,8 +264,10 @@ def recent_turns(db, user_id: str, limit: int = 20) -> list[dict]:
 # --- Prompt -----------------------------------------------------------------------------------------------
 
 _MOODS = {"asleep": "đang ngủ và nói mớ", "hungry": "đang đói", "sleepy": "đang buồn ngủ",
-          "lonely": "hơi cô đơn, muốn được quan tâm", "energetic": "tràn đầy năng lượng", "calm": "bình yên"}
-_ACTIONS = {"pet": "được xoa đầu", "poke": "được chọc nhẹ", "bathe": "được tắm", "play": "chơi bắt vệ tinh"}
+          "lonely": "hơi cô đơn, muốn được quan tâm", "energetic": "tràn đầy năng lượng", "calm": "bình yên",
+          "dirty": "lấm lem, muốn được tắm"}
+_ACTIONS = {"pet": "được xoa đầu", "poke": "được chọc nhẹ", "bathe": "được tắm", "play": "chơi bắt vệ tinh",
+            "groom": "được chải lông", "train": "tập nhịp sao"}
 
 
 def build_prompt(conf: dict, state: dict, recent: dict) -> str:
@@ -276,7 +279,8 @@ def build_prompt(conf: dict, state: dict, recent: dict) -> str:
     context = {
         "biệt danh của chủ": redact(state["nickname"]), "cấp": state["level"], "danh hiệu": state["title"],
         "độ no": state["stats"]["fullness"], "năng lượng": state["stats"]["energy"],
-        "vui vẻ": state["stats"]["happiness"], "điểm khả dụng của chủ": state["points"],
+        "vui vẻ": state["stats"]["happiness"], "độ sạch": state["stats"]["cleanliness"],
+        "chuỗi ngày ghé thăm": state["streak"], "điểm khả dụng của chủ": state["points"],
         "trạng thái": _MOODS[state["mood"]], "vừa được": done,
     }
     parts = [

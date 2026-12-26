@@ -170,7 +170,7 @@ def test_every_item_mood_and_emotion_has_its_own_look():
       console.log(JSON.stringify({ moods: LUMI.MOODS, emotions: looks }));
     """, str(ROOT / "static/vendor/three/three.r128.min.js"), str(JS)], capture_output=True, text=True, check=True)
     looks = json.loads(result.stdout)
-    assert set(looks["moods"]) == {"calm", "energetic", "hungry", "sleepy", "lonely", "asleep"}
+    assert set(looks["moods"]) == {"calm", "energetic", "hungry", "sleepy", "lonely", "dirty", "asleep"}
     emotions = looks["emotions"]
     assert set(emotions) == {"joy", "love", "hungry", "sleepy", "fire", "proud", "wink"} == set(ai_client.EMOTIONS)
     colours = ("red", "green", "blue", "light")

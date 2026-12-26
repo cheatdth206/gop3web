@@ -1036,6 +1036,9 @@ def test_profit_summary_and_mother_balance_alert_cooldown(monkeypatch):
     oid = "DTHPROFIT01"
     db = models.SessionLocal()
     try:
+        # The database is shared with other tests, which may leave paid orders without a recorded cost.
+        # Those are deliberately left out of the profit, so measure what this order adds.
+        before = models.get_profit_summary(db)
         db.add(
             models.Order(
                 order_id=oid,
@@ -1054,10 +1057,9 @@ def test_profit_summary_and_mother_balance_alert_cooldown(monkeypatch):
         db.commit()
 
         summary = models.get_profit_summary(db)
-        assert summary["today"]["revenue"] >= 50000
-        assert summary["today"]["cost"] >= 32000
-        assert summary["today"]["profit"] == summary["today"]["revenue"] - summary["today"]["cost"]
-        assert summary["month"]["profit"] == summary["month"]["revenue"] - summary["month"]["cost"]
+        for period in ("today", "month"):
+            added = {name: summary[period][name] - before[period][name] for name in ("revenue", "cost", "profit")}
+            assert added == {"revenue": 50000, "cost": 32000, "profit": 18000}, period
 
         sent_alerts = []
         mem_cfg = {
@@ -1117,6 +1119,8 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
     oid = "DTHTGNOTIFY01"
     db = models.SessionLocal()
     try:
+        # A message is sent once per order and event; a receipt left by an earlier run would swallow it.
+        db.query(models.TelegramOrderNotification).filter(models.TelegramOrderNotification.order_code == oid).delete()
         db.add(
             models.Order(
                 order_id=oid,

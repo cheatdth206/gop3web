@@ -35,7 +35,7 @@ import models
 
 Base = models.Base
 SCHEMA_KEY = "lumi_schema_version"
-SCHEMA_VERSION = "2026_12_25_lumi_v1"
+SCHEMA_VERSION = "2026_12_26_lumi_v2"
 
 # Autoincrement needs plain INTEGER on SQLite.
 _BigId = BigInteger().with_variant(Integer, "sqlite")
@@ -253,9 +253,143 @@ class LumiOutbox(Base):
     updated_at = Column(BigInteger, nullable=False, default=epoch)
 
 
+class LumiPetExtra(Base):
+    """Everything about a pet that came after the first release. A table of its own, so ``lumi_pets`` is never
+    altered. It is only written while the pet row is locked."""
+    __tablename__ = "lumi_pet_extra"
+    __table_args__ = (
+        CheckConstraint("bond >= 0", name="ck_lumi_pet_extra_bond"),
+        CheckConstraint("stage >= 1 AND room >= 1", name="ck_lumi_pet_extra_growth"),
+    )
+
+    user_id = Column(String(64), ForeignKey("auth_users.id"), primary_key=True)
+    cleanliness = Column(Integer, nullable=False)  # ticks, like the stats of the pet
+    clean_at = Column(BigInteger, nullable=False)  # its decay has been applied up to this moment
+    bond = Column(Integer, nullable=False, default=0)
+    stage = Column(Integer, nullable=False, default=1)
+    room = Column(Integer, nullable=False, default=1)
+    upgrades = Column(Text, nullable=False, default="{}")  # code -> level
+    buffs = Column(Text, nullable=False, default="{}")  # exp / mood with their end
+    streak = Column(Integer, nullable=False, default=0)
+    best_streak = Column(Integer, nullable=False, default=0)
+    streak_day = Column(String(10), nullable=False, default="")  # Asia/Ho_Chi_Minh
+    created_at = Column(BigInteger, nullable=False, default=epoch)
+
+
+class LumiCounter(Base):
+    """How often something happened in a day, a week or ever. Quest progress is read from here."""
+    __tablename__ = "lumi_counters"
+
+    user_id = Column(String(64), ForeignKey("auth_users.id"), primary_key=True)
+    period = Column(String(16), primary_key=True)  # d:2026-12-26 | w:2026-52 | all
+    metric = Column(String(24), primary_key=True)
+    value = Column(Integer, nullable=False, default=0)
+
+
+class LumiQuestClaim(Base):
+    """A quest reward that was paid. The key is what makes it payable once."""
+    __tablename__ = "lumi_quest_claims"
+
+    user_id = Column(String(64), ForeignKey("auth_users.id"), primary_key=True)
+    quest = Column(String(32), primary_key=True)
+    period = Column(String(16), primary_key=True)
+    points = Column(Integer, nullable=False, default=0)
+    claimed_at = Column(BigInteger, nullable=False, default=epoch)
+
+
+class LumiQuizAttempt(Base):
+    """One quiz question shown to one account. At most five rows per account and day can exist."""
+    __tablename__ = "lumi_quiz_attempts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "day", "seq", name="uq_lumi_quiz_user_day_seq"),
+        CheckConstraint("seq >= 1 AND seq <= 5", name="ck_lumi_quiz_seq"),
+        Index("ix_lumi_quiz_created", "created_at"),
+    )
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    user_id = Column(String(64), ForeignKey("auth_users.id"), nullable=False)
+    day = Column(String(10), nullable=False)
+    seq = Column(Integer, nullable=False)
+    ready = Column(Boolean, nullable=False, default=False)  # False while the AI is still writing the question
+    source = Column(String(8), nullable=False, default="bank")  # bank | ai
+    ref = Column(String(24), nullable=False, default="")  # bank question id, so it is not asked again soon
+    topic = Column(String(40), nullable=False, default="")
+    question = Column(String(400), nullable=False)
+    options = Column(Text, nullable=False)  # JSON list of four
+    answer = Column(Integer, nullable=False)
+    explain = Column(String(600), nullable=False, default="")
+    chosen = Column(Integer, nullable=True)
+    correct = Column(Boolean, nullable=True)
+    points = Column(Integer, nullable=False, default=0)
+    created_at = Column(BigInteger, nullable=False, default=epoch)
+    answered_at = Column(BigInteger, nullable=True)
+
+
+class LumiTraining(Base):
+    """A server-issued rhythm lesson. Its reward can be claimed once."""
+    __tablename__ = "lumi_trainings"
+    __table_args__ = (Index("ix_lumi_trainings_user_started", "user_id", "started_at"),)
+
+    id = Column(String(32), primary_key=True)
+    user_id = Column(String(64), ForeignKey("auth_users.id"), nullable=False)
+    sequence = Column(String(16), nullable=False)
+    status = Column(String(12), nullable=False, default="open")  # open | done | void
+    score = Column(Integer, nullable=False, default=0)
+    started_at = Column(BigInteger, nullable=False)
+    finished_at = Column(BigInteger, nullable=True)
+
+
+class LumiExpedition(Base):
+    """A timed trip. The loot is drawn when it starts, so asking again cannot draw again."""
+    __tablename__ = "lumi_expeditions"
+    __table_args__ = (Index("ix_lumi_expeditions_user_status", "user_id", "status"),)
+
+    id = Column(String(32), primary_key=True)
+    user_id = Column(String(64), ForeignKey("auth_users.id"), nullable=False)
+    zone = Column(String(24), nullable=False)
+    status = Column(String(12), nullable=False, default="running")  # running | claimed
+    loot = Column(Text, nullable=False)  # JSON, not shown before the trip ends
+    started_at = Column(BigInteger, nullable=False)
+    ends_at = Column(BigInteger, nullable=False)
+    claimed_at = Column(BigInteger, nullable=True)
+
+
+class LumiReferralCode(Base):
+    __tablename__ = "lumi_referral_codes"
+    __table_args__ = (UniqueConstraint("code", name="uq_lumi_referral_codes_code"),)
+
+    user_id = Column(String(64), ForeignKey("auth_users.id"), primary_key=True)
+    code = Column(String(12), nullable=False)
+    created_at = Column(BigInteger, nullable=False, default=epoch)
+
+
+class LumiReferral(Base):
+    """One invitation per Telegram identity, ever. ``invitee_user_id`` is set when that person has a pet."""
+    __tablename__ = "lumi_referrals"
+    __table_args__ = (
+        UniqueConstraint("invitee_telegram_id", name="uq_lumi_referrals_telegram"),
+        UniqueConstraint("invitee_user_id", name="uq_lumi_referrals_invitee"),
+        Index("ix_lumi_referrals_referrer", "referrer_user_id", "status"),
+    )
+
+    id = Column(_BigId, primary_key=True, autoincrement=True)
+    code = Column(String(12), nullable=False)
+    referrer_user_id = Column(String(64), ForeignKey("auth_users.id"), nullable=False)
+    invitee_telegram_id = Column(String(32), nullable=False)
+    invitee_user_id = Column(String(64), ForeignKey("auth_users.id"), nullable=True)
+    status = Column(String(12), nullable=False, default="pending")  # pending | joined | rewarded | rejected
+    reason = Column(String(32), nullable=False, default="")
+    referrer_points = Column(Integer, nullable=False, default=0)
+    invitee_points = Column(Integer, nullable=False, default=0)
+    created_at = Column(BigInteger, nullable=False, default=epoch)
+    joined_at = Column(BigInteger, nullable=True)
+    rewarded_at = Column(BigInteger, nullable=True)
+
+
 ALL_TABLES = tuple(cls.__table__ for cls in (
     LumiPet, LumiLedger, LumiPointCase, LumiInventory, LumiOperation, LumiGame, LumiChat,
-    LumiDailyQuota, LumiHealth, LumiOutbox,
+    LumiDailyQuota, LumiHealth, LumiOutbox, LumiPetExtra, LumiCounter, LumiQuestClaim, LumiQuizAttempt,
+    LumiTraining, LumiExpedition, LumiReferralCode, LumiReferral,
 ))
 
 _lock = threading.Lock()

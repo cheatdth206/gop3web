@@ -45,6 +45,14 @@
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200" class="solid"/><path d="M4.200 16.500C1.500 13 8 7 13.500 5s8.500 0 6.300 3.500M19.800 7.500c2.700 3.500-3.800 9.500-9.300 11.500s-8.500 0-6.300-3.500"/><circle cx="19.500" cy="6.500" r="1.500" class="solid"/></symbol>
+    <symbol id="i-quiz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.200 9.400a2.900 2.900 0 1 1 4.100 3c-.9.500-1.300 1-1.300 2M12 17.200v.1"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/></symbol>
+    <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M12 3c3.500 2.500 4.500 6.500 3 11.500H9C7.500 9.500 8.500 5.500 12 3zM9 12l-3.500 3v3.500L9.500 17M15 12l3.500 3v3.500L14.500 17M12 17.500V21M12 8.500v.1"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.500 5.500c3-1.500 5.500-1 7.500 1 2-2 4.500-2.500 7.500-1v13c-3-1.500-5.500-1-7.500 1-2-2-4.500-2.500-7.500-1zM12 6.500v13"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7.500 4h9v5.500a4.500 4.500 0 0 1-9 0zM7.500 6H4.500c0 3 1.500 4.500 3.500 4.500M16.500 6h3c0 3-1.500 4.500-3.500 4.500M12 14v3.500M8.500 20.500h7M10 17.500h4v3h-4z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="M4 9.500h13a3.500 3.500 0 0 0 3.500-3.500M4 9.500v3h13v-3M5.500 12.500v5M8.500 12.500v6M11.500 12.500v5M14.500 12.500v6"/></symbol>
     <symbol id="i-turn" viewBox="0 0 24 24"><path d="M3.500 12c0-2 3.800-3.500 8.500-3.500s8.500 1.500 8.500 3.500-3 3.200-7 3.500M15.500 13l-3 2.700 3 2.800M3.500 12c0 1.200 1.500 2.300 4 3"/></symbol>
   </svg>
 
@@ -71,6 +79,11 @@
       </button>
       <button type="button" class="icon-button" data-action="skins" aria-label="Đổi áo cho LUMI"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shirt"/></svg></button>
       <button type="button" class="icon-button" id="sound" data-action="sound" aria-label="Âm thanh" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="sound-icon" href="#i-sound"/></svg></button>
+      <nav id="rail" class="rail" aria-label="Hoạt động">
+        <button type="button" data-action="quests"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gift"/></svg><span>Nhiệm vụ</span><b id="quest-badge" class="badge" data-private hidden></b></button>
+        <button type="button" data-action="quiz"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-quiz"/></svg><span>Quiz</span><b id="quiz-badge" class="badge" data-private hidden></b></button>
+        <button type="button" data-action="explore"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-grid"/></svg><span>Khám phá</span><b id="explore-badge" class="badge" data-private hidden></b></button>
+      </nav>
     </header>
 
     <button type="button" id="bubble" class="bubble" data-open="false" aria-hidden="true" tabindex="-1"><span data-words data-private></span></button>
@@ -109,7 +122,7 @@
 
   <script type="application/json" id="lumi-config">{{ lumi_config | tojson }}</script>
   <script src="/static/vendor/three/three.r128.min.js?v={{ asset_ver }}" defer></script>
-  {% for name in ["moods", "body", "face", "mascot", "cosmos", "stage", "effects", "items", "wardrobe", "gestures", "audio", "telegram", "api", "ui", "speech", "show", "lite", "game", "sheets", "app"] %}
+  {% for name in ["moods", "body", "face", "mascot", "cosmos", "stage", "effects", "items", "wardrobe", "gestures", "audio", "telegram", "api", "ui", "speech", "show", "lite", "game", "sheets", "features", "app"] %}
   <script src="/static/js/lumi/{{ name }}.js?v={{ asset_ver }}" defer></script>
   {% endfor %}
 </body>

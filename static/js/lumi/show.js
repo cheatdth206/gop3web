@@ -11,6 +11,11 @@
     locket_candy: { crumbs: [0xfac10a, 0xf0315f], feel: "love", taste: "yum", satellite: 0 },
     arena_fire: { crumbs: [0xff7a3c, 0xffd166], feel: "fire", taste: "fire", satellite: 1 },
     qr_battery: { crumbs: [0x34d399, 0xffd84a], feel: "wink", taste: "charge", satellite: 2 },
+    star_onigiri: { crumbs: [0xffffff, 0x2f5d46], feel: "joy", taste: "yum" },
+    moon_ramen: { crumbs: [0xffe6a3, 0xffffff], feel: "joy", taste: "yum", burst: ["spark", [0xffe6a3, 0xffffff]] },
+    cosmic_sushi: { crumbs: [0x8b5cf6, 0xff5fa2], feel: "love", taste: "yum", burst: ["star", [0x8b5cf6, 0xff5fa2, 0x22d3ee]] },
+    royal_cake: { crumbs: [0xffc2d4, 0xfac10a], feel: "proud", taste: "yum", burst: ["star", [0xfac10a, 0xffffff]] },
+    phoenix_feast: { crumbs: [0xff5a1a, 0xfde047], feel: "fire", taste: "fire", burst: ["flame", [0xff5a3c, 0xffa13c, 0xffd166]] },
   };
 
   /** ``on``: touch(kind, zone), satellite(index), turned(isTurned), lost(), restored(). */
@@ -26,7 +31,7 @@
     let reduced = false, night = false, disposed = false;
     let state = null, preview = null;
     let turned = false, gazeAt = null, gazeUntil = 0, clock = 0, wander = 3, wanderTo = { x: 0, y: 0 };
-    let petUntil = 0, petSpark = 0, zzz = 0, feeling = 0, playing = false, curious = 0;
+    let petUntil = 0, petSpark = 0, zzz = 0, feeling = 0, playing = false, curious = 0, shed = 1, grime = 1;
     const timers = new Set();
     let leave;
     const gone = new Promise((resolve) => { leave = resolve; });  // a scene that never ends must not hold the buttons
@@ -93,6 +98,15 @@
           zzz = reduced ? 2.6 : 1.25;
           effects.burst("zzz", spot.copy(headAt).add(eyeTarget.set(0.5, -0.1, 0.4)), 1, { size: 0.3, life: 2.6, speed: 0.05, rise: 0.42, sway: 0.45,
             drag: 0.2, color: 0x8b8cf8, flat: true });
+        }
+      }
+      shimmer(dt);
+      if (moods.mood === "dirty") {  // Little grey specks: something to wash off.
+        grime -= dt;
+        if (grime < 0) {
+          grime = reduced ? 3 : 1.1;
+          spot.set((Math.random() - 0.5) * 1.5, mascot.rig.position.y - 0.5 + Math.random() * 1.2, 0.75);
+          effects.burst("crumb", spot, 3, { size: 0.09, life: 1.4, speed: 0.15, gravity: 0.5, color: [0x8a7a66, 0xa89c8c] });
         }
       }
       const away = stage.facing < 0.82;
@@ -180,8 +194,8 @@
 
     // --- Scenes -------------------------------------------------------------------------------------------------
     async function feed(code) {
-      if (code === "galaxy_foam") return bathe(true);
-      const food = FOOD[code];
+      if (LUMI.CARE_COLORS[code]) return bathe(code);
+      const food = FOOD[code] || FOOD.star_milk;
       stage.faceFront();
       if (stage.facing < 0.3) await wait(0.45);
       const box = canvas.getBoundingClientRect();
@@ -239,7 +253,8 @@
       } else if (code === "star_mochi") {
         effects.burst("petal", mouthAt, 12, { size: 0.24, life: 1.5, speed: 1.2, rise: 0.6, gravity: 0.7, spin: 4, color: [0xffa3bd, 0xff6f9c] });
       } else {
-        effects.burst("star", headAt, 12, { size: 0.24, life: 1.4, speed: 1.3, rise: 0.6, spin: 4, color: [0xffffff, 0xfac10a] });
+        const [kind, color] = (FOOD[code] && FOOD[code].burst) || ["star", [0xffffff, 0xfac10a]];
+        effects.burst(kind, headAt, kind === "flame" ? 18 : 12, { size: 0.24, life: 1.4, speed: 1.3, rise: 0.6, spin: 4, color });
       }
     }
 
@@ -259,7 +274,8 @@
       });
     }
 
-    async function bathe(foam) {
+    async function bathe(code) {
+      const foam = LUMI.CARE_COLORS[code] || null;
       stage.faceFront();
       moods.act("bathing");
       audio.play("scan");
@@ -270,7 +286,7 @@
         drip = foam ? 0.06 : 0.11;
         const y = mascot.body.uniforms.uScan.value;
         if (y > -2) effects.burst("bubble", spot.set((Math.random() - 0.5) * 2, mascot.rig.position.y + y, 0.7), foam ? 3 : 2, {
-          size: foam ? 0.34 : 0.24, life: 1.7, speed: 0.4, rise: 0.75, sway: 0.4, color: [0xffffff, 0xa9c8ff, 0xc9b6ff, 0x9fe8dc] });
+          size: foam ? 0.34 : 0.24, life: 1.7, speed: 0.4, rise: 0.75, sway: 0.4, color: foam || [0xffffff, 0xa9c8ff, 0xc9b6ff, 0x9fe8dc] });
       });
       for (let pass = 0; pass < (foam ? 3 : 2); pass++) {
         audio.play("bubbles");
@@ -284,6 +300,47 @@
       feel("joy", 2);
       audio.play("yum");
       await wait(0.3);
+    }
+
+    /** The soft brush travels over LUMI, which closes its eyes and purrs. */
+    async function groom() {
+      stage.faceFront();
+      const brush = LUMI.createItem("soft_brush", mascot.materials);
+      brush.scale.setScalar(1.25);
+      stage.scene.add(brush);
+      moods.act("petted");
+      audio.purr(true);
+      let spark = 0;
+      await animate(reduced ? 0.9 : 2.2, (t) => {
+        const swing = Math.sin(t * Math.PI * 5);
+        brush.position.set(swing * 0.72, mascot.rig.position.y + 0.72 - t * 1.05 + Math.abs(swing) * 0.08, 0.98);
+        brush.rotation.set(0.35, 0, -swing * 0.45);
+        lookToward(brush.position, 0.2);
+        spark += 1;
+        if (spark % 6 === 0) effects.burst("spark", brush.position, 2, { size: 0.2, life: 0.8, speed: 0.5, rise: 0.5, color: [0xffffff, 0xfac10a, 0xffc2d9] });
+      });
+      stage.scene.remove(brush);
+      brush.traverse((node) => {
+        if (node.geometry) node.geometry.dispose();
+        if (node.material && !Object.values(mascot.materials).includes(node.material)) node.material.dispose();
+      });
+      moods.end("petted");
+      audio.purr(false);
+      haptic.success();
+      effects.burst("heart", headAt, 10, { size: 0.3, life: 1.4, speed: 1, rise: 0.8, color: [0xf0315f, 0xfac10a, 0xff8fae] });
+      feel("love", 2.2);
+      await wait(0.3);
+    }
+
+    /** Rare skins shed something of their own now and then. */
+    function shimmer(dt) {
+      const look = mascot.skinLook;
+      if (!look || !look.fx || reduced || moods.asleep) return;
+      shed -= dt;
+      if (shed > 0) return;
+      shed = look.fx.every * (0.7 + Math.random() * 0.6);
+      spot.set((Math.random() - 0.5) * 2.3, mascot.rig.position.y - 0.7 + Math.random() * 1.7, 0.25 + Math.random() * 0.45);
+      effects.burst(look.fx.kind, spot, 1, { size: 0.2, life: 1.7, speed: 0.18, rise: 0.4, sway: 0.3, spin: 1.5, color: look.fx.colors });
     }
 
     async function arrive() {
@@ -355,10 +412,12 @@
     }
 
     function dress() {
-      const wear = { ...(state || { skin: "light", aura: "", accessory: "" }), ...preview };
+      const wear = { ...(state || { skin: "light", aura: "", accessory: "", stage: 1 }), ...preview };
       stage.setSkin(wear.skin);
       wardrobe.wear("aura", wear.aura);
       wardrobe.wear("accessory", wear.accessory);
+      wardrobe.wear("form", wear.stage > 1 ? `stage_${wear.stage}` : "");
+      wardrobe.wear("glow", LUMI.SKIN_LOOKS[wear.skin] && LUMI.SKIN_LOOKS[wear.skin].halo ? wear.skin : "");
     }
 
     dress();
@@ -368,10 +427,17 @@
       kind: "3d", stage, effects, gone,
       setState(next) {
         const fellAsleep = next.sleeping && state && !state.sleeping, woke = !next.sleeping && state && state.sleeping;
-        state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping };
+        const evolved = state && next.stage > state.stage;
+        state = { skin: next.skin, aura: next.aura, accessory: next.accessory, sleeping: next.sleeping, stage: next.stage };
         night = next.sleeping;
         moods.setMood(next.mood);
         dress();
+        if (evolved) {
+          audio.play("level");
+          mascot.nudge(1);
+          effects.burst("star", headAt, 26, { size: 0.34, life: 1.8, speed: 2.4, gravity: 0.8, spin: 6, color: [0xfac10a, 0xffffff, 0x8b8cf8, 0xfb7185] });
+          feel("proud", 3);
+        }
         if (fellAsleep) { audio.play("lullaby"); feel("", 0); }
         if (woke) {
           audio.play("wake");
@@ -388,7 +454,7 @@
       hush() { moods.talk(0); },
       react(emotion, seconds) { feel(emotion, seconds); },
       shake() { mascot.nudge(0.35); wanderTo = { x: -0.7, y: 0 }; wander = 0.25; wait(0.25).then(() => { wanderTo = { x: 0.7, y: 0 }; wander = 0.3; }); },
-      feed, bathe, arrive, orders, levelUp,
+      feed, bathe, groom, arrive, orders, levelUp,
       awaitFirstTouch() { curious = 1; },
       preview(look3d) { preview = look3d; dress(); },
       game: {

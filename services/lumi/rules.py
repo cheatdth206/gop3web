@@ -5,6 +5,10 @@
 | Fullness      | -4.0  | -2.0   | 25 h awake                    |
 | Energy        | -3.0  | +12.5  | 33 h awake, full after 8 h asleep |
 | Happiness     | -2.5  | -1.0   | 40 h awake                    |
+| Cleanliness   | -2.0  | -2.0   | 50 h                          |
+
+Cleanliness lives apart from the other three (``lumi_pet_extra``) and has its own clock. Skins, the room and
+upgrades can slow a decay, never speed it up or stop it (see ``services.lumi.perks``).
 
 - Stats stay within 0-100 and stop at 0: LUMI gets hungry, never sick, and EXP is never lost.
 - LUMI wakes by itself at the moment energy is full. The rest of the absence counts as awake.
@@ -26,6 +30,10 @@ ASLEEP = {"fullness": -20, "energy": 125, "happiness": -10}
 
 START = {"fullness": 70 * TICKS, "energy": 80 * TICKS, "happiness": 70 * TICKS}
 
+CLEAN_START = 80 * TICKS
+CLEAN_RATE = -20
+MAX_SLOW = 60  # percent: however much is stacked, a stat still falls
+
 LOW = 25 * TICKS   # below this LUMI is hungry, sleepy or lonely
 HIGH = 75 * TICKS  # all three above this: full of energy
 
@@ -37,7 +45,9 @@ SLEEP_MAX_ENERGY = 95 * TICKS  # above this LUMI is not sleepy
 
 PET_REWARD = {"happiness": 3 * TICKS, "exp": 1}
 POKE_REWARD = {"happiness": 1 * TICKS, "exp": 0}
-BATHE_REWARD = {"happiness": 12 * TICKS, "energy": 6 * TICKS, "exp": 6}
+BATHE_REWARD = {"happiness": 12 * TICKS, "energy": 6 * TICKS, "exp": 6, "cleanliness": 40 * TICKS}
+GROOM_COOLDOWN = 30 * 60
+TRAIN_COOLDOWN = 2 * 60
 
 PLAY_MIN_ENERGY = 15 * TICKS
 PLAY_ENERGY_COST = 10 * TICKS
@@ -73,23 +83,38 @@ def _clamp(value: int) -> int:
     return max(0, min(FULL, value))
 
 
-def advance(stats: dict, is_sleeping: bool, since: int, until: int) -> Progress:
+def slowed(rate: int, percent: int) -> int:
+    """A falling rate made slower by ``percent``. Rising rates (sleep) are left alone."""
+    if rate >= 0:
+        return rate
+    percent = max(0, min(MAX_SLOW, int(percent)))
+    return -max(1, -rate * (100 - percent) // 100)
+
+
+def advance(stats: dict, is_sleeping: bool, since: int, until: int, slow: dict | None = None) -> Progress:
     """Move the stats from ``since`` to ``until``. A clock that went backwards changes nothing."""
+    slow = slow or {}
+    awake = {name: slowed(rate, slow.get(name, 0)) for name, rate in AWAKE.items()}
+    resting = {name: slowed(rate, slow.get(name, 0)) for name, rate in ASLEEP.items()}
     values = {name: _clamp(int(stats[name])) for name in STATS}
     elapsed = max(0, until - since)
     woke_at = None
     if is_sleeping:
         missing = FULL - values["energy"]
-        to_full = -(-missing // ASLEEP["energy"])
+        to_full = -(-missing // resting["energy"])
         asleep = min(elapsed, to_full)
-        values = {name: _clamp(values[name] + ASLEEP[name] * asleep) for name in STATS}
+        values = {name: _clamp(values[name] + resting[name] * asleep) for name in STATS}
         elapsed -= asleep
         if asleep == to_full:
             is_sleeping = False
             woke_at = since + asleep
     if elapsed and not is_sleeping:
-        values = {name: _clamp(values[name] + AWAKE[name] * elapsed) for name in STATS}
+        values = {name: _clamp(values[name] + awake[name] * elapsed) for name in STATS}
     return Progress(values["fullness"], values["energy"], values["happiness"], is_sleeping, woke_at)
+
+
+def decayed(cleanliness: int, since: int, until: int, slow: int = 0) -> int:
+    return _clamp(int(cleanliness) + slowed(CLEAN_RATE, slow) * max(0, until - since))
 
 
 def shown(ticks: int) -> int:
@@ -124,7 +149,7 @@ def level_info(exp: int) -> dict:
             "exp_in_level": exp - start, "exp_to_next": max(0, end - start), "max_level": level >= MAX_LEVEL}
 
 
-def mood_of(stats: dict, is_sleeping: bool) -> str:
+def mood_of(stats: dict, is_sleeping: bool, cleanliness: int = FULL) -> str:
     """One mood at a time. The first need that applies wins."""
     if is_sleeping:
         return "asleep"
@@ -132,6 +157,8 @@ def mood_of(stats: dict, is_sleeping: bool) -> str:
         return "hungry"
     if stats["energy"] < LOW:
         return "sleepy"
+    if cleanliness < LOW:
+        return "dirty"
     if stats["happiness"] < LOW:
         return "lonely"
     if all(stats[name] >= HIGH for name in STATS):
@@ -148,3 +175,30 @@ def play_reward(hits: int) -> dict:
 def order_points(eligible_vnd: int, rate: int) -> int:
     """floor(eligible VND / 1,000) x rate, for one order."""
     return max(0, int(eligible_vnd)) // 1000 * max(0, int(rate))
+
+
+# --- Growing up -------------------------------------------------------------------------------------------
+
+STAGES = (  # stage, name, level, bond, skins owned, points
+    (1, "Mầm Sao", 1, 0, 0, 0),
+    (2, "Tinh Vân", 6, 40, 0, 100),
+    (3, "Siêu Tân Tinh", 14, 150, 0, 300),
+    (4, "Thần Tinh", 25, 400, 8, 800),
+)
+
+ROOMS = (  # level, name, points to reach it, expedition slots
+    (1, "Tổ Sao", 0, 1),
+    (2, "Phòng Tinh Vân", 80, 1),
+    (3, "Biệt Thự Ngân Hà", 200, 2),
+    (4, "Cung Điện Thiên Hà", 450, 2),
+    (5, "Thiên Đường Tesseract", 900, 3),
+)
+
+UPGRADES = {  # code: name, what it does, perk kind, percent per level
+    "appetite": ("Dạ Dày Sao", "Chậm đói hơn", "fullness", 4),
+    "stamina": ("Lõi Năng Lượng", "Chậm mệt hơn", "energy", 4),
+    "heart": ("Trái Tim Ấm", "Vui lâu hơn", "happiness", 4),
+    "shine": ("Lớp Sáng Bóng", "Sạch lâu hơn", "cleanliness", 4),
+    "talent": ("Khéo Léo", "Thêm EXP từ mọi việc chăm", "exp", 3),
+}
+UPGRADE_COSTS = (30, 60, 120, 220, 360)  # to level 1, 2, 3, 4, 5

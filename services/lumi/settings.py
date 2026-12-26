@@ -66,6 +66,27 @@ DEFAULTS = {
         "system_prompt": "",
     },
     "access": {"mode": "all", "pilot_ids": []},
+    "quests": {},  # quest code -> {"enabled", "points", "target"}, only what staff changed
+    "referral": {
+        "enabled": True,
+        "referrer_points": 20,
+        "invitee_points": 10,
+        "qualify_days": 2,  # days of visits before the inviter is paid (a paid order also qualifies)
+        "daily_cap": 10,    # invitations one account can be paid for in a day
+    },
+    "quiz": {"enabled": True, "per_day": 5, "points": 3, "perfect_bonus": 5, "use_ai": True},
+}
+
+_REFERRAL_LIMITS = {
+    "referrer_points": (0, 10_000, "Điểm cho người giới thiệu"),
+    "invitee_points": (0, 10_000, "Điểm cho người được mời"),
+    "qualify_days": (1, 30, "Số ngày ghé thăm để tính thành công"),
+    "daily_cap": (0, 500, "Số lượt được thưởng mỗi ngày"),
+}
+_QUIZ_LIMITS = {
+    "per_day": (1, 5, "Số câu mỗi ngày"),
+    "points": (0, 1000, "Điểm mỗi câu đúng"),
+    "perfect_bonus": (0, 1000, "Thưởng đúng hết"),
 }
 
 _ECONOMY_LIMITS = {
@@ -168,7 +189,7 @@ def _apply_prices(current: dict, patch: dict) -> dict:
     result = dict(current)
     for code, value in patch.items():
         item = catalog.ITEMS.get(code)
-        if item is None or item.daily:
+        if item is None or not item.sold:
             raise SettingsError("Món hàng không tồn tại hoặc không đổi giá được.")
         price = _whole(value, 1, 100_000, f"Giá {item.name}")
         if price == item.price:
@@ -252,8 +273,48 @@ def _apply_access(current: dict, patch: dict) -> dict:
     return result
 
 
+def _flag(value, label: str) -> bool:
+    if not isinstance(value, bool):
+        raise SettingsError(f"{label} không hợp lệ.")
+    return value
+
+
+def _apply_limited(limits: dict, flags: tuple):
+    def apply(current: dict, patch: dict) -> dict:
+        result = dict(current)
+        for name in flags:
+            if name in patch:
+                result[name] = _flag(patch[name], "Công tắc")
+        for name, (low, high, label) in limits.items():
+            if name in patch:
+                result[name] = _whole(patch[name], low, high, label)
+        return result
+    return apply
+
+
+def _apply_quests(current: dict, patch: dict) -> dict:
+    from services.lumi import quests
+
+    result = dict(current)
+    for code, change in patch.items():
+        quest = quests.QUESTS.get(code)
+        if quest is None or not isinstance(change, dict):
+            raise SettingsError("Nhiệm vụ không tồn tại.")
+        entry = dict(result.get(code) or {})
+        if "enabled" in change:
+            entry["enabled"] = _flag(change["enabled"], "Trạng thái nhiệm vụ")
+        if "points" in change:
+            entry["points"] = _whole(change["points"], 0, 10_000, f"Điểm của '{quest.title}'")
+        if "target" in change:
+            entry["target"] = _whole(change["target"], 1, 100_000, f"Mục tiêu của '{quest.title}'")
+        result[code] = entry
+    return result
+
+
 _SECTIONS = {"economy": _apply_economy, "prices": _apply_prices, "ai": normalize_ai,
-             "persona": _apply_persona, "access": _apply_access}
+             "persona": _apply_persona, "access": _apply_access, "quests": _apply_quests,
+             "referral": _apply_limited(_REFERRAL_LIMITS, ("enabled",)),
+             "quiz": _apply_limited(_QUIZ_LIMITS, ("enabled", "use_ai"))}
 
 
 def save(db, section: str, patch: dict, version: int, token: str | None = None, delete_token: bool = False) -> dict:
@@ -384,7 +445,7 @@ def token_status(db, ai: dict) -> dict:
 
 
 def price_of(settings: dict, item: catalog.Item) -> int:
-    return 0 if item.daily else int(settings["prices"].get(item.code, item.price))
+    return 0 if not item.sold else int(settings["prices"].get(item.code, item.price))
 
 
 def allowed(settings: dict, telegram_id: str) -> bool:

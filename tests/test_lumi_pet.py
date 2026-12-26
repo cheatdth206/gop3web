@@ -191,10 +191,10 @@ def test_absence_follows_the_table(customer, api, now):
     api.do("/open")
     now.forward(hours=2)
     stats = api.get("/state").get_json()["state"]["stats"]
-    assert stats == {"fullness": 62, "energy": 74, "happiness": 65}
+    assert stats == {"fullness": 62, "energy": 74, "happiness": 65, "cleanliness": 76}
     now.forward(days=30)
     state = Api(api.client).get("/state").get_json()["state"]
-    assert state["stats"] == {"fullness": 0, "energy": 0, "happiness": 0}
+    assert state["stats"] == {"fullness": 0, "energy": 0, "happiness": 0, "cleanliness": 0}
     assert (state["mood"], state["exp"]) == ("hungry", 0)
 
 
@@ -210,7 +210,8 @@ def test_opening_often_changes_nothing(customer, api, now):
     now.forward(seconds=10 * 3600 - 50 * 37)
     expected = rules.advance(stats, False, 0, 10 * 3600)
     assert Api(api.client).get("/state").get_json()["state"]["stats"] == {
-        name: rules.shown(getattr(expected, name)) for name in rules.STATS}
+        **{name: rules.shown(getattr(expected, name)) for name in rules.STATS},
+        "cleanliness": rules.shown(rules.decayed(rules.CLEAN_START, 0, 10 * 3600))}
 
 
 def test_time_split_into_steps_equals_one_step():
@@ -431,7 +432,7 @@ def test_a_failure_half_way_changes_nothing(customer, api, monkeypatch):
     from services.lumi import pets
 
     api.do("/open")
-    monkeypatch.setattr(pets, "_give", lambda *a: 1 / 0)
+    monkeypatch.setattr(pets, "give", lambda *a: 1 / 0)
     assert api.post("/buy", op=op(), item="locket_candy", price=8).status_code == 500
     state = api.get("/state").get_json()["state"]
     assert (state["points"], state["inventory"]) == (10, {})

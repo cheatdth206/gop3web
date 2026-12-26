@@ -85,7 +85,7 @@ function render() {
     }
     wardrobe.wear("accessory", "");
   }
-  for (const [name, board] of Object.entries(sheets)) board.save(`lite-${name}`, 0.82);
+  for (const [name, board] of Object.entries(sheets)) board.save(`lite-${name}`, 0.8);
   moods.end("chewing");
   settle(1.5);
 
@@ -108,13 +108,19 @@ function render() {
   mascot.world.visible = false;
   cosmos.ground.visible = false;
   view.polar = view.to.polar = 1.36;
-  for (const code of ["star_milk", "locket_candy", "star_mochi", "arena_fire", "qr_battery", "galaxy_foam"]) {
+  // Each model is fitted to the same box, so a big cake and a small bar of soap sit alike in the shop.
+  const fit = (item) => new THREE.Box3().setFromObject(item);
+  const largest = (box) => Math.max(...box.getSize(new THREE.Vector3()).toArray());
+  const reference = LUMI.createItem("star_milk", mascot.materials);
+  const target = largest(fit(reference)) * 3.6;
+  for (const code of LUMI.ITEM_CODES) {
     const item = LUMI.createItem(code, mascot.materials);
-    item.scale.setScalar(code === "locket_candy" || code === "arena_fire" ? 3 : 3.6);
     item.rotation.set(0.1, -0.35, 0);
+    item.scale.setScalar(target / largest(fit(item)));
     stage.scene.add(item);
-    const box = new THREE.Box3().setFromObject(item);
-    item.position.y -= (box.max.y + box.min.y) / 2;
+    const box = fit(item), middle = box.getCenter(new THREE.Vector3());
+    item.position.x -= middle.x;
+    item.position.y -= middle.y;
     stage.step(0.001);
     one(`item-${code}`, 192, 0.76, 0);
     stage.scene.remove(item);

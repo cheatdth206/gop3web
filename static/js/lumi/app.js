@@ -22,7 +22,7 @@
     unavailable: ["wifi", "Máy chủ đang bận", "Tài khoản của bạn không bị khóa. Chờ một chút rồi thử lại nhé.", "Thử lại"],
   };
   const LOCKS = ["session_missing", "session_invalid", "session_expired", "not_verified", "locked", "not_open", "feature_off"];
-  const MOOD_TEXT = { calm: "bình yên", energetic: "sung sức", hungry: "đói bụng", sleepy: "buồn ngủ", lonely: "muốn được quan tâm", asleep: "đang ngủ" };
+  const MOOD_TEXT = { calm: "bình yên", energetic: "sung sức", hungry: "đói bụng", sleepy: "buồn ngủ", lonely: "muốn được quan tâm", dirty: "lấm lem", asleep: "đang ngủ" };
 
   const telegram = LUMI.createTelegram();
   const audio = LUMI.createAudio();
@@ -31,12 +31,12 @@
   const toast = LUMI.createToasts($("toasts"));
 
   const app = {
-    api, audio, haptic, state: null, shop: [], chat: null, preview: null, show: null, pointsOn: config.points_on,
+    api, audio, haptic, toast, state: null, shop: [], chat: null, hub: null, preview: null, show: null, pointsOn: config.points_on,
     images: (name) => `${config.images}${name}.webp?v=${config.version}`,
   };
   let offset = 0;          // server clock minus this device's clock, in seconds
   let acting = false;      // one care action at a time
-  let game = null, bubble = null, sheets = null, drawers = null;
+  let game = null, bubble = null, sheets = null, drawers = null, features = null;
   let closed = true, hidden = 0, idle = 0, idleLines = 0, lastLine = 0, firstTouch = false, lostTimer = 0, wakeTimer = 0;
   const resting = {};      // touches that must not ask the server again yet
 
@@ -69,12 +69,15 @@
     if (sheets) sheets.close(true);
     if (bubble) bubble.hide();
     if (app.show) app.show.dispose();
-    app.show = app.state = app.chat = app.preview = null;
+    app.show = app.state = app.chat = app.hub = app.preview = null;
     app.shop = [];
     $("app").hidden = true;
     for (const node of document.querySelectorAll("[data-private]")) { node.textContent = ""; delete node.dataset.value; }
     if (drawers) drawers.forgetChat();
   }
+
+  /** True when the session is no longer good: the screen is locked and the caller stops. */
+  app.locked = (error) => { if (!LOCKS.includes(error.code)) return false; gate(error.code); return true; };
 
   /** A refusal: LUMI says why, or the screen locks when the session is no longer good. */
   function refuse(error, again) {
@@ -105,15 +108,36 @@
     root.clearTimeout(wakeTimer);
     if (state.energy_full_at) wakeTimer = root.setTimeout(refresh, Math.min(2 ** 31 - 1, (app.until(state.energy_full_at) + 1) * 1000));
     const open = sheets.current;
-    if (open && !["sheet-chat", "sheet-profile", "sheet-points"].some((name) => open.node.classList.contains(name)) && app.sheet) app.sheet.refresh();
+    if (open && !["sheet-chat", "sheet-profile", "sheet-points", "sheet-train"].some((name) => open.node.classList.contains(name)) && app.sheet) app.sheet.refresh();
     return true;
   }
 
   function take(answer) {
     app.shop = answer.shop || app.shop;
     app.chat = answer.chat || app.chat;
+    if (answer.hub) { app.hub = answer.hub; drawHub(); }
     return accept(answer.state);
   }
+  app.accept = accept;
+
+  /** The numbers on the activity buttons. */
+  function drawHub() {
+    const at = app.hub;
+    if (!at) return;
+    const badge = (id, text) => { $(id).hidden = !text; $(id).textContent = text || ""; };
+    badge("quest-badge", at.quests ? String(at.quests) : "");
+    badge("quiz-badge", at.quiz.enabled && at.quiz.used < at.quiz.limit ? `${at.quiz.limit - at.quiz.used}` : "");
+    badge("explore-badge", at.expeditions.ready ? String(at.expeditions.ready) : "");
+  }
+
+  /** Ask again after something that changes those numbers. */
+  app.refreshHub = async () => {
+    if (closed) return;
+    try {
+      const answer = await api.get("/api/lumi/state");
+      if (!closed) take(answer);
+    } catch (error) { app.locked(error); }
+  };
 
   async function refresh() {
     if (closed) return;
@@ -161,7 +185,7 @@
   // --- Screen ---------------------------------------------------------------------------------------------------
   const meters = {};
   function buildMeters() {
-    for (const [name, label, picture] of [["fullness", "No", "food"], ["energy", "Năng lượng", "bolt"], ["happiness", "Vui vẻ", "heart"], ["exp", "EXP", "star"]]) {
+    for (const [name, label, picture] of [["fullness", "No", "food"], ["energy", "Năng lượng", "bolt"], ["happiness", "Vui vẻ", "heart"], ["cleanliness", "Sạch", "bath"], ["exp", "EXP", "star"]]) {
       const value = h("b", { "data-private": "" }), fill = h("i"), warn = h("span", { class: "meter-low" }, "Thấp");
       const node = h("div", { class: `meter meter-${name}`, role: "meter", "aria-label": label, "aria-valuemin": 0 },
         h("span", { class: "meter-name" }, icon(picture), label), h("span", { class: "meter-value" }, warn, value), h("span", { class: "meter-bar" }, fill));
@@ -184,6 +208,7 @@
   function mainAction(state) {
     if (state.sleeping || state.mood === "sleepy") return "sleep";
     if (state.mood === "hungry" || (state.daily_ready && state.stats.fullness < 95)) return "food";
+    if (state.mood === "dirty") return "bath";
     if (app.cooldown("play") === 0 && state.stats.energy >= 15) return "play";
     if (app.cooldown("bathe") === 0) return "bath";
     return "chat";
@@ -315,12 +340,37 @@
     return answer;
   }
 
+  app.care = care;
+  app.chatter = (kind) => chatter(kind);
+
   app.use = (item, price) => care("/api/lumi/use", { item: item.code, price }, async () => {
     haptic.success();
     bubble.hide();
     await app.show.feed(item.code);
-    if (!closed) chatter({ arena_fire: "fire", qr_battery: "battery", galaxy_foam: "bathe" }[item.code] || "feed");
+    if (!closed) chatter(LUMI.CARE_COLORS[item.code] ? "bathe" : { arena_fire: "fire", phoenix_feast: "fire", qr_battery: "battery" }[item.code] || "feed");
   }, () => app.use(item, price));
+
+  app.groom = () => care("/api/lumi/groom", {}, async () => {
+    haptic.success();
+    bubble.hide();
+    if (sheets.current) sheets.close(true);
+    await app.show.groom();
+    if (!closed) chatter("groom");
+  }, () => app.groom());
+
+  app.craft = async (code) => {
+    const answer = await care("/api/lumi/growth/craft", { item: code });
+    if (!answer) return null;
+    await answer.done;
+    haptic.success();
+    audio.play("sparkle");
+    toast("Đã ghép xong skin mới. Mặc thử ngay nhé!", { kind: "good" });
+    return answer;
+  };
+
+  /** The free bath, from the dock or from the bath drawer. */
+  app.bathe = () => care("/api/lumi/bathe", {}, async () => { bubble.hide(); await app.show.bathe(); if (!closed) chatter("bathe"); }, () => app.bathe());
+  app.share = (url, text) => telegram.share(url, text);
 
   app.buy = async (item, quantity) => {
     const answer = await care("/api/lumi/buy", { item: item.code, quantity, price: item.price }, null, () => app.buy(item, quantity));
@@ -388,7 +438,7 @@
     bath() {
       if (!needAwake()) return;
       if (app.cooldown("bathe") > 0) { drawers.bath(); return; }
-      care("/api/lumi/bathe", {}, async () => { bubble.hide(); await app.show.bathe(); if (!closed) chatter("bathe"); }, actions.bath);
+      app.bathe();
     },
     async play() {
       if (!needAwake()) return;
@@ -396,7 +446,7 @@
       if (!answer) return;
       if (sheets.current) sheets.close(true);
       bubble.hide();
-      $("low").hidden = true;
+      $("low").hidden = $("rail").hidden = true;
       telegram.push(gameLayer);
       game.start(answer.game);
       layout();
@@ -408,6 +458,9 @@
     skins: () => drawers.skins(),
     points: () => drawers.history(),
     profile: () => drawers.profile(),
+    quests: () => features.quests(),
+    quiz: () => features.quiz(),
+    explore: () => features.hub(),
     sound() {
       audio.setMuted(!audio.muted);
       if (!audio.muted) audio.play("sparkle");
@@ -429,7 +482,7 @@
   const gameLayer = { close: () => game.leave() };
   function gameClosed() {
     telegram.pop(gameLayer);
-    $("low").hidden = false;
+    $("low").hidden = $("rail").hidden = false;
     layout();
   }
 
@@ -444,6 +497,7 @@
       audio.play(hits ? "yum" : "miss");
       chatter(hits >= total - 2 ? "game_great" : "game_fine");
       result(hits, total, delta);
+      app.refreshHub();
     };
     await send();
   }
@@ -587,6 +641,7 @@
     sheets.show = (options) => (app.sheet = show(options));
     app.sheets = sheets;
     drawers = LUMI.createDrawers(app);
+    features = LUMI.createFeatures(app, drawers);
     game = LUMI.createGame({ panel: $("game"), show: () => app.show, audio, onDone: gameDone, onLeave: () => { gameClosed(); toast("Đã dừng ván này. LUMI không mất năng lượng.", { seconds: 2.6 }); } });
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
@@ -630,6 +685,8 @@
     $("app").hidden = false;
     app.shop = answer.shop;
     app.chat = answer.chat;
+    app.hub = answer.hub;
+    drawHub();
     app.state = null;
     app.show = makeShow(LUMI.recall("lumi.light") === "on" ? "lite" : "3d");
     app.show.setReducedMotion(calm.matches);
@@ -641,7 +698,17 @@
     $("splash").dataset.leaving = "true";
     root.setTimeout(() => { $("splash").hidden = true; delete $("splash").dataset.leaving; }, 350);
     if (answer.syncing) app.sync();
+    greet(answer.visit);
     await welcome(answer.moments);
+  }
+
+  /** The first visit of a day: say how long the streak is and what it brought. */
+  function greet(visit) {
+    if (!visit || !visit.new_day) return;
+    const parts = [];
+    if (visit.streak >= 2) parts.push(`Chuỗi ${visit.streak} ngày ghé thăm!`);
+    if (visit.daily_exp) parts.push(`Skin đang mặc tặng ${visit.daily_exp} EXP hôm nay.`);
+    if (parts.length) root.setTimeout(() => { if (!closed) toast(parts.join(" "), { kind: "good", seconds: 5 }); }, 1800);
   }
 
   async function welcome(moments) {

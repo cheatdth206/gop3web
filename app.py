@@ -11884,7 +11884,7 @@ def _query_public_reviews_summary():
                 key = str(order_code or "").strip().upper()
                 if not key:
                     return
-                dt = created_at or now_gmt7()
+                dt = created_at or models.now_gmt7()
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=models.VN_TZ)
                 prev = entries.get(key)

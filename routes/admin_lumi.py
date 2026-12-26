@@ -7,7 +7,8 @@ from functools import wraps
 from flask import Blueprint, abort, g, jsonify, make_response, render_template, request
 
 from routes.admin import admin_required, check_owner_password
-from services.lumi import ai_client, catalog, chat, clock, health, outbox, points, settings as lumi_settings, staff
+from services.lumi import (admin_pets, ai_client, catalog, chat, clock, health, outbox, points,
+                           settings as lumi_settings, staff)
 from validation import safe_json_dict
 
 admin_lumi_bp = Blueprint("admin_lumi_bp", __name__)
@@ -22,7 +23,7 @@ def admin_lumi_page():
         abort(404)
     resp = make_response(render_template(
         "admin/lumi.html", active_page="lumi", providers=lumi_settings.PROVIDERS,
-        items=[item for item in catalog.ITEMS.values() if not item.daily],
+        items=[item for item in catalog.ITEMS.values() if item.sold],
         token_limits=(lumi_settings.MIN_OUTPUT_TOKENS, lumi_settings.MAX_OUTPUT_TOKENS)))
     resp.headers["Cache-Control"] = "private, no-store, max-age=0"
     return resp
@@ -67,7 +68,7 @@ def _config(db) -> dict:
     conf = lumi_settings.load(db)
     return {**conf, "token": lumi_settings.token_status(db, conf["ai"]),
             "effective_prices": {item.code: lumi_settings.price_of(conf, item)
-                                 for item in catalog.ITEMS.values() if not item.daily}}
+                                 for item in catalog.ITEMS.values() if item.sold}}
 
 
 @api("/overview")
@@ -131,8 +132,8 @@ def admin_lumi_ai_test():
     result = {"target": draft["base_url"], "model": draft["model"], "provider": draft["provider"],
               "is_saved_config": same, "at": clock.now()}
     try:
-        sample = {"nickname": "bạn", "level": 1, "title": "Mầm Sao Nhỏ", "points": 0, "mood": "calm",
-                  "stats": {"fullness": 70, "energy": 80, "happiness": 70}}
+        sample = {"nickname": "bạn", "level": 1, "title": "Mầm Sao Nhỏ", "points": 0, "mood": "calm", "streak": 1,
+                  "stats": {"fullness": 70, "energy": 80, "happiness": 70, "cleanliness": 80}}
         reply = ai_client.ask(draft, token, chat.build_prompt(saved, sample, {}),
                               [{"role": "user", "content": "Chào LUMI, hôm nay cậu thế nào?"}])
         result.update(success=True, latency_ms=reply.latency_ms, reply=reply.text, emotion=reply.emotion,
@@ -251,3 +252,112 @@ def admin_lumi_retry_messages():
     waiting = points.run(outbox.revive_failed)
     sent = outbox.deliver(waiting)
     return {"ok": True, "msg": f"Đã gửi {sent}/{len(waiting)} tin.", "sent": sent}
+
+
+# --- Pets: numbers, the list, one pet, gifts ---------------------------------------------------------------
+
+def _filters(source) -> dict:
+    return {name: str(source.get(name) or "") for name in ("q", "status", "rarity", "stage", "page")}
+
+
+@api("/pets/analytics")
+def admin_lumi_pet_analytics():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "analytics": admin_pets.analytics(db)}
+
+
+@api("/pets/choices")
+def admin_lumi_pet_choices():
+    return {"ok": True, "choices": admin_pets.choices()}
+
+
+@api("/pets")
+def admin_lumi_pet_list():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, **admin_pets.list_pets(db, _filters(request.args))}
+
+
+@api("/pets/<user_id>")
+def admin_lumi_pet_detail(user_id):
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "pet": admin_pets.detail(db, user_id[:64])}
+
+
+def _record(action: str, user_id: str, result: dict, before=None, after=None) -> None:
+    if result["replayed"]:
+        g._admin_action_audited = True  # Recorded when it was first done.
+    else:
+        _audit(action, user_id, before=before, after=after)
+
+
+@api("/pets/<user_id>/edit", methods=["POST"])
+def admin_lumi_pet_edit(user_id):
+    data = safe_json_dict(request)
+    result = admin_pets.edit(user_id[:64], data.get("changes"), data.get("reason"), data.get("op"), ACTOR)
+    _record("pet_edit", user_id, result, before=result["before"],
+            after={**result["after"], "reason": data.get("reason")})
+    return {"ok": True, "msg": "Đã lưu thay đổi.", **result}
+
+
+@api("/pets/<user_id>/grant", methods=["POST"])
+def admin_lumi_pet_grant(user_id):
+    data = safe_json_dict(request)
+    result = admin_pets.grant(user_id[:64], data.get("items"), data.get("points"), data.get("reason"), data.get("op"), ACTOR)
+    _record("pet_grant", user_id, result, after={"items": result["given"], "points": result["points"], "reason": data.get("reason")})
+    return {"ok": True, "msg": "Đã tặng quà." if not result["replayed"] else "Quà này đã được tặng trước đó.", **result}
+
+
+@api("/pets/<user_id>/revoke", methods=["POST"])
+def admin_lumi_pet_revoke(user_id):
+    data = safe_json_dict(request)
+    result = admin_pets.revoke(user_id[:64], data.get("code"), data.get("quantity"), data.get("reason"), data.get("op"))
+    _record("pet_revoke", user_id, result, after={"code": result["code"], "taken": result["taken"], "reason": data.get("reason")})
+    return {"ok": True, "msg": f"Đã thu hồi {result['taken']} {result['name']}.", **result}
+
+
+@api("/pets/bulk/preview", methods=["POST"])
+def admin_lumi_pet_bulk_preview():
+    g._admin_action_audited = True  # Counting only.
+    data = safe_json_dict(request)
+    with lumi_settings.new_session() as db:
+        return {"ok": True, "preview": admin_pets.bulk_preview(db, data.get("filters"), data.get("items"), data.get("points"))}
+
+
+@api("/pets/bulk/run", methods=["POST"])
+def admin_lumi_pet_bulk_run():
+    """A gift to many accounts at once: the owner password is asked again."""
+    data = safe_json_dict(request)
+    refused = check_owner_password(data.get("password"))
+    if refused:
+        return {"ok": False, "msg": refused[0]}, refused[1]
+    result = admin_pets.bulk_grant(data.get("filters"), data.get("items"), data.get("points"), data.get("reason"),
+                                   data.get("op"), ACTOR, str(data.get("cursor") or ""))
+    _audit("pet_bulk_grant", str(data.get("op"))[:64], after={
+        "filters": data.get("filters"), "items": data.get("items"), "points": data.get("points"),
+        "reason": data.get("reason"), "accounts": result["accounts"], "finished": result["finished"]})
+    return {"ok": True, "result": result}
+
+
+@api("/quests")
+def admin_lumi_quests():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, **admin_pets.quest_config(db)}
+
+
+@api("/quiz-logs")
+def admin_lumi_quiz_logs():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, **admin_pets.quiz_logs(db, {"user": request.args.get("user", ""), "page": request.args.get("page", "")})}
+
+
+@api("/referrals")
+def admin_lumi_referrals():
+    with lumi_settings.new_session() as db:
+        return {"ok": True, **admin_pets.referrals(db, _filters(request.args))}
+
+
+@api("/referrals/<int:referral_id>/reject", methods=["POST"])
+def admin_lumi_referral_reject(referral_id):
+    result = admin_pets.reject_referral(referral_id, safe_json_dict(request).get("reason"))
+    _audit("referral_reject", str(referral_id), after=result)
+    return {"ok": True, "msg": "Đã hủy lời mời."}

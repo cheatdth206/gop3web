@@ -32,7 +32,7 @@ import models
 logger = logging.getLogger("routes.pay_for_me")
 pay_for_me_bp = Blueprint("pay_for_me_bp", __name__)
 
-_PAID_STATUSES = frozenset({"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE"})
+_PAID_STATUSES = frozenset(models.PAID_STATUSES)
 _CANCELLED_STATUSES = frozenset({"CANCELLED", "CANCELED", "REFUNDED"})
 
 _PROVIDER_NOISE_RE = re.compile(

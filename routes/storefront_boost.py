@@ -64,7 +64,7 @@ def _set_cached_payload(slot: str, payload: dict) -> None:
                 _STOREFRONT_BOOST_CACHE.pop(k, None)
         _STOREFRONT_BOOST_CACHE[key] = (now_mono, payload)
 
-_PAID_STATUSES = ("PAID", "PROCESSING", "COMPLETED", "DONE")
+_PAID_STATUSES = models.PAID_STATUSES
 
 # Strip internal upstream provider/vendor identifiers & accidental phone numbers from public payloads
 _PROVIDER_TOKEN_RE = re.compile(

@@ -610,6 +610,28 @@ def test_reduced_motion_is_calm_but_complete(customer):
     assert result[0] and result[1].startswith(result[0])  # The whole line at once, no typing.
 
 
+def test_a_slow_phone_sees_fewer_pictures_but_no_slow_motion(customer):
+    open_pet(customer)
+    lived = browse(r"""
+      const page = await phone(S.me);
+      return page.evaluate(() => {
+        const { stage } = LUMI.app.show, real = window.requestAnimationFrame;
+        let next = null, at = performance.now(), lived = 0;
+        stage.stop();
+        stage.onFrame((dt) => { lived += dt; });
+        window.requestAnimationFrame = (run) => { next = run; return 0; };
+        const after = (ms) => { const run = next, from = lived; next = null; at += ms; run(at); return Math.round((lived - from) * 1000); };
+        stage.start();
+        after(0);
+        const out = [16, 100, 200, 5000].map(after);  // The last one is a phone that was put away, not a slow picture.
+        stage.stop();
+        window.requestAnimationFrame = real;
+        return out;
+      });
+    """, me=customer)
+    assert lived == [16, 100, 200, 250]
+
+
 def test_a_busy_phone_is_not_a_lost_connection(customer):
     """The first drawing of the 3D scene can block a slow phone for longer than the app waits for the server."""
     open_pet(customer)
